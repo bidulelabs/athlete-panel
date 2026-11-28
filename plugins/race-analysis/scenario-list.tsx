@@ -36,6 +36,7 @@ import {
 
 export function Scenarios({
   race,
+  revision,
   course,
   estimate,
   estimateReasons,
@@ -44,7 +45,7 @@ export function Scenarios({
   reload,
   onOpenCourse,
 }: Pick<PluginPageProps, 'data' | 'request'> &
-  Pick<RaceAnalysis, 'race' | 'course' | 'estimate' | 'estimateReasons'> & {
+  Pick<RaceAnalysis, 'race' | 'revision' | 'course' | 'estimate' | 'estimateReasons'> & {
     reload: () => Promise<RaceAnalysis | null>;
     onOpenCourse: () => void;
   }) {
@@ -108,7 +109,12 @@ export function Scenarios({
   async function reloadedPreview(scenario: RaceScenario) {
     const analysis = await reload();
     if (!analysis) throw new Error('Unable to reload course analysis.');
-    return { planOutcome: outcomeOf(null, analysis), outcome: outcomeOf(scenario, analysis) };
+    return {
+      planOutcome: outcomeOf(null, analysis),
+      outcome: outcomeOf(scenario, analysis),
+      courseId: analysis.course?.id ?? null,
+      analysisRevision: analysis.revision,
+    };
   }
   function runScenarioAction(scenario: RaceScenario, scenarioAction: ScenarioAction) {
     if (scenarioAction === 'Apply') setApplyingScenarioId(scenario.id);
@@ -189,6 +195,8 @@ export function Scenarios({
           racePlan={racePlan}
           planOutcome={planOutcome!}
           outcome={columnBeingApplied.outcome}
+          courseId={courseId}
+          analysisRevision={revision}
           blockedReason={applyBlockedReason(columnBeingApplied)}
           reloadedPreview={reloadedPreview}
           onApply={(command) => mutate(request, [command])}

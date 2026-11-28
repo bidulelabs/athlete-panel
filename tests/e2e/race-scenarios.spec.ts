@@ -848,6 +848,28 @@ test('refuses Apply once when the estimate changed for a scenario saved without 
   expect((await readRacePlan(page, raceId)).effortPercent).toBe(-5);
 });
 
+test('refuses Apply when the course was replaced since the window opened, even with the same finish', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await raceWithEstimateAndAmbitiousScenario(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await openScenarios(page);
+  const planBefore = await readRacePlan(page, raceId);
+
+  await actionsOf(page, 'Ambitious').selectOption('Apply');
+  const finishAtOpening = await previewedFinish(page).textContent();
+  const otherTab = await page.context().newPage();
+  await otherTab.goto(`/races?race=${raceId}`);
+  await uploadCourse(otherTab, syntheticGpx(), true);
+  await otherTab.close();
+  await applyButton(page).click();
+  await expect(estimateChangedError(page)).toBeVisible();
+  await expect(previewedFinish(page)).toHaveText(finishAtOpening!);
+  expect((await readRacePlan(page, raceId)).revision).toBe(planBefore.revision);
+});
+
 for (const theme of ['light', 'dark']) {
   test(`applies a scenario to the plan by keyboard, then undoes it from History (${theme})`, async ({
     page,

@@ -40,6 +40,8 @@ export function ApplyScenarioDialog({
   racePlan,
   planOutcome,
   outcome,
+  courseId,
+  analysisRevision,
   blockedReason,
   reloadedPreview,
   onApply,
@@ -49,15 +51,27 @@ export function ApplyScenarioDialog({
   racePlan: RacePlan;
   planOutcome: ScenarioOutcome;
   outcome: ScenarioOutcome;
+  courseId: string | null;
+  analysisRevision: number;
   blockedReason: string | null;
-  reloadedPreview: (
-    scenario: RaceScenario,
-  ) => Promise<{ planOutcome: ScenarioOutcome; outcome: ScenarioOutcome }>;
+  reloadedPreview: (scenario: RaceScenario) => Promise<{
+    planOutcome: ScenarioOutcome;
+    outcome: ScenarioOutcome;
+    courseId: string | null;
+    analysisRevision: number;
+  }>;
   onApply: (command: CommandInput) => Promise<unknown>;
   onClose: () => void;
 }) {
   const action = useAction();
-  const [opened, setOpened] = useState({ scenario, plan: racePlan, planOutcome, outcome });
+  const [opened, setOpened] = useState({
+    scenario,
+    plan: racePlan,
+    planOutcome,
+    outcome,
+    courseId,
+    analysisRevision,
+  });
   const finishBefore = finishText(opened.planOutcome);
   const finishAfter = finishText(opened.outcome);
   const range = arrivalRangeLabel(opened.outcome.finish)?.range;
@@ -76,8 +90,8 @@ export function ApplyScenarioDialog({
           void action.run(async () => {
             const latest = await reloadedPreview(opened.scenario);
             if (
-              JSON.stringify([latest.planOutcome.finish, latest.outcome.finish]) !==
-              JSON.stringify([opened.planOutcome.finish, opened.outcome.finish])
+              latest.courseId !== opened.courseId ||
+              latest.analysisRevision !== opened.analysisRevision
             ) {
               setOpened({ ...opened, ...latest });
               throw new Error(

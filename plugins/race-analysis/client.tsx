@@ -465,6 +465,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
           <Scenarios
             race={value.race}
             course={value.course}
+            revision={value.revision}
             estimate={value.estimate}
             estimateReasons={value.estimateReasons}
             data={props.data}

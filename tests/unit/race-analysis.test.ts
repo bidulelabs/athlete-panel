@@ -174,6 +174,13 @@ describe('file validation and factual measurements', () => {
     });
     expect(analyze(oneHertzGpx(1200, walkStopWalk, true)).movingSeconds).toBe(600);
   });
+  it('counts a 10 min stop whose elevation rises 2 m and comes back down each minute as a pause', () => {
+    const runThenStop = (second: number) => ({
+      north: Math.min(second, 1200) * 3,
+      up: second <= 1200 ? 0 : 2 - Math.abs(((second % 60) - 30) / 15),
+    });
+    expect(analyze(oneHertzGpx(1800, runThenStop, false)).movingSeconds).toBe(1200);
+  });
   it.each([
     [
       'a 60% climb at 400 m an hour with GPS and barometer noise',

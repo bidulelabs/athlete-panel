@@ -27,17 +27,17 @@ export function movingSeconds(points: readonly SourcePoint[]): number | null {
   let windowStart = 0;
   const closeWindowAt = (end: number) => {
     let pathMeters = 0,
-      climbMeters = 0,
       chordStart = windowStart;
     for (let i = windowStart + 1; i <= end; i++) {
       if (i < end && secondsBetween(chordStart, i) < shortestChordSeconds) continue;
       const a = points[chordStart]!,
         b = points[i]!;
       pathMeters += groundDistance(a, b);
-      if (a.elevation !== null && b.elevation !== null)
-        climbMeters += Math.abs(b.elevation - a.elevation);
       chordStart = i;
     }
+    const first = points[windowStart]!.elevation,
+      last = points[end]!.elevation;
+    const climbMeters = first !== null && last !== null ? Math.abs(last - first) : 0;
     const duration = secondsBetween(windowStart, end);
     if (
       duration > 0 &&

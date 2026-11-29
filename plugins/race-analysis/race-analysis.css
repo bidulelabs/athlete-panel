@@ -422,6 +422,9 @@
 .race-data-notice p {
   margin: 6px 0;
 }
+.race-notice-danger {
+  border-left-color: var(--danger);
+}
 .race-notice {
   color: var(--muted);
   font-size: 13px;
@@ -473,7 +476,8 @@
 .race-day-cutoff {
   margin: 12px 0 0;
 }
-.race-stations small {
+.race-stations small,
+.race-scenario-table small {
   display: block;
   color: var(--muted);
   font-size: 12px;
@@ -508,7 +512,8 @@
   font-weight: 600;
   padding: 0 0 4px;
 }
-.race-day-start {
+.race-day-start,
+.race-day-effort-weather {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -516,6 +521,10 @@
   margin-top: 20px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
+}
+.race-day-effort-weather {
+  margin-top: 12px;
+  padding-top: 12px;
 }
 .race-day-stations,
 .race-carry {
@@ -552,13 +561,16 @@
 .race-carry .race-disclosure-body li + li {
   margin-top: 6px;
 }
-.race-stations {
+.race-stations,
+.race-scenario-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 14px;
 }
 .race-stations th,
-.race-stations td {
+.race-stations td,
+.race-scenario-table th,
+.race-scenario-table td {
   text-align: left;
   vertical-align: top;
   padding: 12px 8px;
@@ -570,7 +582,8 @@
   font-weight: 600;
   border-top: 0;
 }
-.race-stations th[scope='row'] {
+.race-stations th[scope='row'],
+.race-scenario-table th[scope='row'] {
   font-weight: 400;
   overflow-wrap: anywhere;
 }
@@ -925,6 +938,37 @@
     animation: none;
   }
 }
+.race-scenario-scroll {
+  overflow-x: auto;
+  margin-top: 16px;
+}
+.race-scenario-table {
+  table-layout: fixed;
+}
+.race-scenario-table th strong {
+  display: block;
+}
+.race-scenario-table [data-slot='badge'] {
+  margin: 4px 0;
+  color: var(--accent-ink);
+  border-color: var(--accent-line);
+}
+.race-scenario-table select {
+  margin-top: 8px;
+}
+.race-scenario-plan {
+  background: var(--surface-raised);
+}
+.race-scenario-table tbody tr:first-child td > span:first-child {
+  display: block;
+  font-size: 22px;
+  font-weight: 640;
+}
+@media (min-width: 761px) {
+  .race-scenario-table {
+    min-width: 720px;
+  }
+}
 .race-agent {
   margin: 24px 0;
 }
@@ -1088,4 +1132,18 @@
     font-weight: 700;
     text-decoration: underline;
   }
+}
+.race-scenario-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+.race-scenario-toolbar .race-hint {
+  margin: 0;
+}
+.race-stations .race-was {
+  color: var(--muted);
+  text-decoration: line-through;
 }

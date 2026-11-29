@@ -53,12 +53,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.10.0",
+    "version": "2.11.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.10.0",
+      "version": "2.11.0",
       "hostApi": "^1.3.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -259,16 +259,16 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.7.1",
+    "version": "1.13.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.7.1",
+      "version": "1.13.0",
       "hostApi": "^1.4.0",
       "dependencies": {
         "athlete": "^1.6.0",
-        "training": "^2.8.0"
+        "training": "^2.11.0"
       },
       "optionalDependencies": {},
       "required": false,

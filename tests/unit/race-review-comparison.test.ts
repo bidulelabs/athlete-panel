@@ -1,0 +1,405 @@
+import { describe, expect, it } from 'vitest';
+import { raceReviewSchema, type Activity, type RaceReview } from '@athlete-panel/contracts';
+import { reviewComparison } from '../../plugins/race-analysis/race-review-comparison';
+import {
+  instantAtLocalTime,
+  localSecondsAfterMidnight,
+} from '../../plugins/race-analysis/local-time';
+
+const stationId = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
+const activityId = '00000000-0000-4000-8000-0000000000c1';
+const hours = (hour: number, minute = 0) => hour * 3600 + minute * 60;
+const range = (centre: number, spread: number) => ({
+  seconds: centre,
+  lowSeconds: centre - spread,
+  highSeconds: centre + spread,
+});
+const plannedStation = (
+  number: number,
+  distanceMeters: number,
+  arrival: number | null,
+  values: Record<string, unknown> = {},
+) => ({
+  id: stationId(number),
+  name: `Synthetic station ${number}`,
+  distanceMeters,
+  cutoff: null,
+  stopSeconds: 300,
+  beyondCourse: false,
+  arrival: arrival === null ? null : range(arrival, 600),
+  ...values,
+});
+const planned = (values: Record<string, unknown> = {}) => ({
+  frozenAt: '2026-08-30T08:00:00.000Z',
+  planRevision: 1,
+  courseId: '00000000-0000-4000-8000-0000000000a3',
+  startTime: '07:00',
+  finishCutoff: { dayOffset: 0, time: '14:00' },
+  effortPercent: 0,
+  weatherPercent: 0,
+  estimate: { seconds: 18000, lowSeconds: 16000, highSeconds: 20000 },
+  finish: range(hours(12), 1800),
+  stations: [
+    plannedStation(1, 9000, hours(8)),
+    plannedStation(2, 19000, hours(9)),
+    plannedStation(3, 28000, hours(10), { cutoff: { dayOffset: 0, time: '10:30' } }),
+    plannedStation(4, 35000, hours(11)),
+  ],
+  fueling: [],
+  ...values,
+});
+const review = (values: Record<string, unknown> = {}): RaceReview =>
+  raceReviewSchema.parse({
+    id: '00000000-0000-4000-8000-0000000000b1',
+    revision: 1,
+    eventId: '00000000-0000-4000-8000-0000000000a2',
+    raceDate: '2026-08-30',
+    planned: planned(),
+    activity: null,
+    outcome: null,
+    outcomeStationId: null,
+    startedAt: null,
+    finishedAt: null,
+    stations: [],
+    fueling: [],
+    explanation: '',
+    lessons: [],
+    ...values,
+  });
+const entered = (number: number, time: string, stopSeconds: number | null = null) => ({
+  stationId: stationId(number),
+  arrivedAt: { dayOffset: 0, time },
+  stopSeconds,
+});
+const activity = (values: Record<string, unknown> = {}) =>
+  ({
+    id: activityId,
+    startedAt: '2026-08-30T05:00:00.000Z',
+    durationSeconds: 5 * 3600,
+    distanceMeters: 42000,
+    elevationGainMeters: 2000,
+    averageHeartRate: 150,
+    ...values,
+  }) as NonNullable<RaceReview['activity']>;
+const liveActivity = (values: Record<string, unknown> = {}) => {
+  const saved = activity(values);
+  return {
+    id: saved.id,
+    startedAt: saved.startedAt,
+    durationSeconds: saved.durationSeconds,
+    distanceMeters: saved.distanceMeters,
+    elevationMeters: saved.elevationGainMeters,
+    averageHeartRateBpm: saved.averageHeartRate,
+  } as Activity;
+};
+const compare = (value: RaceReview, activities: Activity[] = [], zone = 'Europe/Paris') =>
+  reviewComparison(value, activities, zone);
+
+describe('local time to an instant', () => {
+  it('reads a wall-clock time in the zone, on both sides of the clocks going forward', () => {
+    expect(
+      new Date(instantAtLocalTime('2026-03-28', hours(12), 'Europe/Paris')).toISOString(),
+    ).toBe('2026-03-28T11:00:00.000Z');
+    expect(
+      new Date(instantAtLocalTime('2026-03-29', hours(12), 'Europe/Paris')).toISOString(),
+    ).toBe('2026-03-29T10:00:00.000Z');
+  });
+
+  it('reads a time past midnight as the next day, and goes back to the wall clock', () => {
+    const instant = instantAtLocalTime('2026-08-30', hours(24, 30), 'Europe/Paris');
+    expect(new Date(instant).toISOString()).toBe('2026-08-30T22:30:00.000Z');
+    expect(localSecondsAfterMidnight(instant, '2026-08-30', 'Europe/Paris')).toBe(hours(24, 30));
+  });
+});
+
+describe('comparing a review with its plan', () => {
+  it('shows every time unknown when nothing was entered, and spreads nothing', () => {
+    const result = compare(review());
+    expect(result.stations.map((row) => [row.arrivedSeconds, row.differenceSeconds])).toEqual(
+      Array(4).fill([null, null]),
+    );
+    expect(result.finish).toMatchObject({ finishedSeconds: null, differenceSeconds: null });
+    expect(result.elapsedSeconds).toBeNull();
+    expect(result.stops).toMatchObject({ knownSeconds: 0, knownCount: 0, stationCount: 4 });
+    expect(result.points).toEqual([]);
+    expect(result.legs).toEqual([]);
+  });
+
+  it('compares each station with the plan, in minutes, from the arrival before the stop', () => {
+    const result = compare(review({ stations: [entered(1, '07:57'), entered(2, '09:06')] }));
+    expect(result.stations.map((row) => row.differenceSeconds)).toEqual([-180, 360, null, null]);
+    expect(result.stations[0]!.planned).toEqual(range(hours(8), 600));
+  });
+
+  it('compares only the finish, with the range and the margin to the cutoff', () => {
+    const result = compare(
+      review({ outcome: 'finished', finishedAt: { dayOffset: 0, time: '12:27' } }),
+    );
+    expect(result.finish).toMatchObject({
+      differenceSeconds: 27 * 60,
+      insidePlannedRange: true,
+      actualCutoffMarginSeconds: hours(1, 33),
+      plannedCutoffMarginSeconds: hours(1, 30),
+    });
+    expect(result.points.map((point) => point.name)).toEqual(['Finish']);
+    expect(result.legs).toEqual([]);
+  });
+
+  it('says a finish outside the range is outside it, on both sides', () => {
+    const finishAt = (time: string) =>
+      compare(review({ outcome: 'finished', finishedAt: { dayOffset: 0, time } })).finish
+        .insidePlannedRange;
+    expect([finishAt('11:29'), finishAt('11:30'), finishAt('12:30'), finishAt('12:31')]).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it('keeps a station without a time in the middle unknown and tells which stretch cannot be placed', () => {
+    const result = compare(
+      review({ stations: [entered(1, '08:01', 240), entered(3, '10:12', 360)] }),
+    );
+    expect(result.stations[1]!.differenceSeconds).toBeNull();
+    expect(result.legs).toHaveLength(1);
+    expect(result.legs[0]).toMatchObject({
+      from: 'Synthetic station 1',
+      to: 'Synthetic station 3',
+      lostSeconds: 11 * 60,
+      unplacedStations: ['Synthetic station 2'],
+    });
+  });
+
+  it('counts the stops of a stretch from its first time up to the station before its last, never the last', () => {
+    const result = compare(
+      review({
+        stations: [entered(1, '08:00', 900), entered(2, '09:20', 700), entered(3, '10:00', 5000)],
+      }),
+    );
+    expect(
+      result.legs.map(({ to, actualStopSeconds, plannedStopSeconds }) => [
+        to,
+        actualStopSeconds,
+        plannedStopSeconds,
+      ]),
+    ).toEqual([
+      ['Synthetic station 2', 900, 300],
+      ['Synthetic station 3', 700, 300],
+    ]);
+  });
+
+  it('marks a stretch "at least" when one of its stops was not entered', () => {
+    const result = compare(
+      review({
+        stations: [entered(1, '08:00', 900), entered(2, '09:00', null), entered(3, '10:00')],
+      }),
+    );
+    expect(result.legs.map((leg) => leg.stopsAreAtLeast)).toEqual([false, true]);
+    expect(result.legs[1]).toMatchObject({ actualStopSeconds: 0, plannedStopSeconds: 0 });
+  });
+
+  it('ties the first stretch to the start when the start was entered', () => {
+    const result = compare(review({ startedAt: '07:10', stations: [entered(1, '08:25', 300)] }));
+    expect(result.points.map((point) => [point.name, point.behindSeconds])).toEqual([
+      ['Start', 600],
+      ['Synthetic station 1', 1500],
+    ]);
+    expect(result.legs[0]).toMatchObject({ from: 'Start', lostSeconds: 900, actualStopSeconds: 0 });
+  });
+
+  it('does not let a station depend on what was entered after it', () => {
+    const before = compare(review({ stations: [entered(1, '08:03')] })).stations[0]!;
+    const after = compare(review({ stations: [entered(1, '08:03'), entered(2, '09:40', 3000)] }))
+      .stations[0]!;
+    expect(after).toEqual(before);
+  });
+
+  it('computes the total as finish minus the entered start, and no total when either is missing', () => {
+    const finishedAt = { dayOffset: 0, time: '13:52' };
+    const total = (values: Record<string, unknown>) =>
+      compare(review({ outcome: 'finished', ...values })).elapsedSeconds;
+    expect([
+      total({ startedAt: '07:10', finishedAt }),
+      total({ startedAt: null, finishedAt }),
+      total({ startedAt: '07:10', finishedAt: null }),
+    ]).toEqual([hours(6, 42), null, null]);
+  });
+
+  it('counts the stops entered out of the stations on the course, adding nothing it does not know', () => {
+    const result = compare(
+      review({
+        stations: [entered(1, '08:00', 240), entered(2, '09:00', null), entered(3, '10:00', 720)],
+      }),
+    );
+    expect(result.stops).toEqual({
+      knownSeconds: 960,
+      knownCount: 2,
+      stationCount: 4,
+      plannedSeconds: 1200,
+    });
+  });
+
+  it('shows the stations after the one where the race stopped as not reached', () => {
+    const result = compare(
+      review({
+        outcome: 'stoppedAtStation',
+        outcomeStationId: stationId(3),
+        stations: [entered(1, '08:00'), entered(3, '10:31')],
+      }),
+    );
+    expect(result.stations.map((row) => row.reached)).toEqual([true, true, true, false]);
+    expect(result.finish.reached).toBe(false);
+    expect(result.stops).toMatchObject({ stationCount: 3, plannedSeconds: 900 });
+  });
+
+  it('reports a missed cutoff with the minutes after it and the plan margin', () => {
+    const result = compare(
+      review({
+        outcome: 'missedCutoff',
+        outcomeStationId: stationId(3),
+        stations: [entered(3, '10:37')],
+      }),
+    );
+    expect(result.stations[2]).toMatchObject({
+      actualCutoffMarginSeconds: -7 * 60,
+      plannedCutoffMarginSeconds: 1200,
+    });
+    expect(result.finish.reached).toBe(false);
+  });
+
+  it('marks every station and the finish as not reached for a race that did not start', () => {
+    const result = compare(review({ outcome: 'didNotStart' }));
+    expect(result.stations.every((row) => !row.reached)).toBe(true);
+    expect(result.finish.reached).toBe(false);
+    expect(result.stops.stationCount).toBe(0);
+  });
+
+  it('has no planned times, margins or stations without a plan, and still takes the entered finish', () => {
+    const result = compare(
+      review({
+        planned: null,
+        outcome: 'finished',
+        startedAt: '07:00',
+        finishedAt: { dayOffset: 0, time: '13:52' },
+      }),
+    );
+    expect(result.stations).toEqual([]);
+    expect(result.finish).toMatchObject({
+      planned: null,
+      differenceSeconds: null,
+      insidePlannedRange: null,
+      actualCutoffMarginSeconds: null,
+      finishedSeconds: hours(13, 52),
+    });
+    expect(result.elapsedSeconds).toBe(hours(6, 52));
+  });
+
+  it('treats a start 10 minutes late as 10 minutes behind from the first point', () => {
+    const result = compare(review({ startedAt: '07:10' }));
+    expect(result.points).toMatchObject([{ name: 'Start', behindSeconds: 600 }]);
+    expect(result.startedSeconds).toBe(hours(7, 10));
+  });
+
+  it('reads a finish after midnight as the next day', () => {
+    const result = compare(
+      review({
+        planned: planned({
+          startTime: '20:00',
+          finish: range(hours(24, 15), 1800),
+          finishCutoff: { dayOffset: 1, time: '02:00' },
+        }),
+        outcome: 'finished',
+        startedAt: '20:00',
+        finishedAt: { dayOffset: 1, time: '00:30' },
+      }),
+    );
+    expect(result.elapsedSeconds).toBe(hours(4, 30));
+    expect(result.finish).toMatchObject({
+      differenceSeconds: 900,
+      actualCutoffMarginSeconds: hours(1, 30),
+    });
+  });
+
+  it('counts a night when the clocks go forward as one hour shorter, start before and finish after the change', () => {
+    const result = compare(
+      review({
+        raceDate: '2026-03-29',
+        outcome: 'finished',
+        startedAt: '01:30',
+        finishedAt: { dayOffset: 0, time: '05:30' },
+      }),
+    );
+    expect(result.elapsedSeconds).toBe(hours(3));
+  });
+
+  it('counts a night when the clocks go back as one hour longer', () => {
+    const result = compare(
+      review({
+        raceDate: '2026-10-25',
+        outcome: 'finished',
+        startedAt: '01:30',
+        finishedAt: { dayOffset: 0, time: '05:30' },
+      }),
+    );
+    expect(result.elapsedSeconds).toBe(hours(5));
+  });
+});
+
+describe('comparing the watch activity', () => {
+  const finishedReview = (time: string, saved = activity()) =>
+    review({ outcome: 'finished', finishedAt: { dayOffset: 0, time }, activity: saved });
+  const disagreement = (time: string, saved = activity()) => {
+    const value = finishedReview(time, saved);
+    return compare(value, [liveActivity(saved)]).watch;
+  };
+
+  it('agrees when the activity ends 4 minutes from the entered finish, either side', () => {
+    expect(disagreement('11:56')).toMatchObject({ differenceSeconds: 240, disagrees: false });
+    expect(disagreement('12:04')).toMatchObject({ differenceSeconds: -240, disagrees: false });
+  });
+
+  it('disagrees at 6 minutes, either side, and shows when the activity ends in local time', () => {
+    expect(disagreement('11:54')).toMatchObject({ differenceSeconds: 360, disagrees: true });
+    expect(disagreement('12:06')).toMatchObject({ differenceSeconds: -360, disagrees: true });
+    expect(disagreement('12:06').endSeconds).toBe(hours(12));
+  });
+
+  it('flags nothing while the finish is unknown, and nothing without a recorded duration', () => {
+    const noFinish = review({ outcome: 'finished', activity: activity() });
+    expect(compare(noFinish, [liveActivity()]).watch).toMatchObject({
+      differenceSeconds: null,
+      disagrees: null,
+    });
+    expect(disagreement('12:30', activity({ durationSeconds: null }))).toMatchObject({
+      endSeconds: null,
+      disagrees: null,
+    });
+  });
+
+  it('says there is no activity when none was linked', () => {
+    expect(compare(review()).activity).toBe('none');
+  });
+
+  it('keeps the review as linked when the activity is unchanged', () => {
+    const result = compare(finishedReview('12:00'), [liveActivity()]);
+    expect([result.activity, result.revisedFields]).toEqual(['linked', []]);
+  });
+
+  it('flags a source revised after a re-import, with the value before and after', () => {
+    const result = compare(finishedReview('12:00'), [
+      liveActivity({ durationSeconds: 5 * 3600 - 120 }),
+    ]);
+    expect(result.activity).toBe('revised');
+    expect(result.revisedFields).toEqual([
+      { field: 'durationSeconds', before: 18000, after: 17880 },
+    ]);
+  });
+
+  it('flags an activity that is gone from the race day', () => {
+    expect(compare(finishedReview('12:00'), []).activity).toBe('removed');
+    expect(
+      compare(finishedReview('12:00'), [{ ...liveActivity(), id: stationId(9) }]).activity,
+    ).toBe('removed');
+  });
+});

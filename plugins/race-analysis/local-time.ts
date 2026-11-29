@@ -1,0 +1,42 @@
+const zoneFields = {
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: 'numeric',
+  second: 'numeric',
+  hourCycle: 'h23',
+} as const;
+
+const wallClockAsUtcMilliseconds = (instantMilliseconds: number, timeZone: string) => {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone, ...zoneFields })
+      .formatToParts(instantMilliseconds)
+      .map(({ type, value }) => [type, Number(value)]),
+  );
+  return Date.UTC(
+    parts.year!,
+    parts.month! - 1,
+    parts.day!,
+    parts.hour!,
+    parts.minute!,
+    parts.second!,
+  );
+};
+const midnightAsUtcMilliseconds = (date: string) => Date.parse(`${date}T00:00:00Z`);
+
+export const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+export function instantAtLocalTime(date: string, secondsAfterMidnight: number, timeZone: string) {
+  const wall = midnightAsUtcMilliseconds(date) + secondsAfterMidnight * 1000;
+  const firstGuess = wall - (wallClockAsUtcMilliseconds(wall, timeZone) - wall);
+  return wall - (wallClockAsUtcMilliseconds(firstGuess, timeZone) - firstGuess);
+}
+
+export const localSecondsAfterMidnight = (
+  instantMilliseconds: number,
+  date: string,
+  timeZone: string,
+) =>
+  (wallClockAsUtcMilliseconds(instantMilliseconds, timeZone) - midnightAsUtcMilliseconds(date)) /
+  1000;

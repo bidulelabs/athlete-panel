@@ -4,9 +4,9 @@ type RaceDay = Pick<RacePlan, 'startTime' | 'finishCutoff' | 'stations'>;
 type Station = RacePlan['stations'][number];
 type Cutoff = RacePlan['finishCutoff'];
 
-const secondsAfterMidnight = (time: string) =>
+export const secondsAfterMidnight = (time: string) =>
   Number(time.slice(0, 2)) * 3600 + Number(time.slice(3)) * 60;
-const cutoffToSeconds = (cutoff: Cutoff) =>
+export const cutoffToSeconds = (cutoff: Cutoff) =>
   cutoff && cutoff.dayOffset * 86400 + secondsAfterMidnight(cutoff.time);
 const sectionFraction = (section: CourseSection, fromMeters: number, toMeters: number) =>
   Math.max(

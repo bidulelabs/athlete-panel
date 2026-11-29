@@ -118,6 +118,8 @@ test('sleep cards show complete, incomplete and score-only data with accessible 
 test('notes, events and dated constraints open full details under either week start', async ({
   page,
 }) => {
+  // At this instant it is 10 January in Paris and 9 January in Los Angeles.
+  await page.clock.setFixedTime(new Date('2030-01-09T23:30:00Z'));
   const { fixture, mutations } = await preview(page);
   await page.getByRole('button', { name: 'Open note Travel day', exact: true }).click();
   await expect(dialog(page).locator('.ui-markdown')).toHaveText(fixture.notes[0].body);
@@ -150,16 +152,21 @@ test('notes, events and dated constraints open full details under either week st
       .locator('[data-date="2030-01-09"]')
       .getByRole('button', { name: 'Open injury Left knee', exact: true }),
   ).toHaveCount(0);
-  await page
-    .locator('[data-date="2030-01-09"]')
-    .getByRole('button', { name: 'Open injury Right shoulder', exact: true })
-    .click();
+  const shoulder = (date: string) =>
+    page
+      .locator(`[data-date="${date}"]`)
+      .getByRole('button', { name: 'Open injury Right shoulder', exact: true });
+  await shoulder('2030-01-10').click();
   await expect(metric(page, 'Active through')).toContainText('Ongoing');
   await close(page);
+  await expect(shoulder('2030-01-11')).toHaveCount(0);
   fixture.profile!.weekStartsOnPreference = 'sunday';
+  fixture.profile!.timezone = 'America/Los_Angeles';
   await page.reload();
   await page.getByLabel('Go to date').fill('2030-01-06');
   await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-06');
+  await expect(shoulder('2030-01-09')).toBeVisible();
+  await expect(shoulder('2030-01-10')).toHaveCount(0);
   await expect(
     page
       .locator('[data-date="2030-01-06"]')
@@ -222,16 +229,17 @@ for (const { scenario, endDate, visibleDates } of [
   { scenario: 'defaults to one day', endDate: undefined, visibleDates: [selectedDay] },
   {
     scenario: 'includes a chosen end date',
-    endDate: nextDay,
-    visibleDates: [selectedDay, nextDay],
+    endDate: monday,
+    visibleDates: [selectedDay, nextDay, monday],
   },
   {
-    scenario: 'continues when the end date is cleared',
+    scenario: 'appears through today when the end date is cleared',
     endDate: '',
-    visibleDates: [selectedDay, nextDay, monday],
+    visibleDates: [selectedDay, nextDay],
   },
 ]) {
   test(`an injury added from the calendar ${scenario}`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2031-01-12T12:00:00Z'));
     await login(page);
     const bodyArea = `Test ankle ${randomUUID()}`;
     const day = (date: string) => page.locator(`[data-date="${date}"]`);
@@ -252,7 +260,7 @@ for (const { scenario, endDate, visibleDates } of [
 
       await page.reload();
       await page.getByLabel('Go to date').fill(selectedDay);
-      for (const date of ['2031-01-10', selectedDay, nextDay, monday]) {
+      for (const date of ['2031-01-10', selectedDay, nextDay, monday, '2031-01-14']) {
         await expect(day(date)).toBeVisible();
         const card = day(date).getByRole('button', {
           name: `Open injury ${bodyArea}`,

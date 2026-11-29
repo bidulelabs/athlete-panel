@@ -151,7 +151,7 @@ export function ContextEditor({
                   defaultValue={record?.startDate ?? defaultDate ?? localDate()}
                 />
               </Field>
-              <Field label="End date" hint="Leave blank for an ongoing injury.">
+              <Field label="End date" hint="Leave blank to show an ongoing injury through today.">
                 <Input
                   type="date"
                   name="endDate"

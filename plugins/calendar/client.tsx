@@ -66,7 +66,7 @@ function Day({
     .sort((a, b) => a.order - b.order);
   const notes = data.notes.filter((note) => effectiveDate(note, data.plans) === date);
   const events = data.events.filter((event) => event.date === date);
-  const injuries = injuriesOnDate(data.injuries, date);
+  const injuries = injuriesOnDate(data.injuries, date, today);
   const activities = data.activities.filter(
     (activity) =>
       activity.localDate === date &&

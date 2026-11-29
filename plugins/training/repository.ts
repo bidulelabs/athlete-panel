@@ -8,6 +8,7 @@ import {
   racePlanSchema,
   rehearsalSchema,
   raceScenarioSchema,
+  raceReviewSchema,
   type Plan,
   type Workout,
   type Note,
@@ -16,9 +17,10 @@ import {
   type RacePlan,
   type Rehearsal,
   type RaceScenario,
+  type RaceReview,
 } from '@athlete-panel/contracts';
 export const trainingRepository = new RecordRepository<
-  Plan | Workout | Note | TrainingEvent | Period | RacePlan | Rehearsal | RaceScenario
+  Plan | Workout | Note | TrainingEvent | Period | RacePlan | Rehearsal | RaceScenario | RaceReview
 >('training', {
   plan: planSchema,
   workout: workoutSchema,
@@ -28,4 +30,5 @@ export const trainingRepository = new RecordRepository<
   racePlan: racePlanSchema,
   rehearsal: rehearsalSchema,
   raceScenario: raceScenarioSchema,
+  raceReview: raceReviewSchema,
 });

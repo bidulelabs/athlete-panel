@@ -1,6 +1,7 @@
 import { eventSchema, type Command } from '@athlete-panel/contracts';
 import type { CommandContext } from '../context';
 import { deleteRehearsalsWithoutRaceOrSession } from './rehearsal';
+import { deleteReviewsWithoutRace } from './race-review';
 import { deleteScenariosWithoutRace } from './race-scenario';
 
 export function handleEvent(
@@ -25,6 +26,7 @@ export function handleEvent(
       state.racePlans = state.racePlans.filter((racePlan) => racePlan.eventId !== command.id);
       deleteRehearsalsWithoutRaceOrSession(state);
       deleteScenariosWithoutRace(state);
+      deleteReviewsWithoutRace(state);
       break;
     }
   }

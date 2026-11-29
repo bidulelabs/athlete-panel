@@ -742,6 +742,144 @@ export const raceScenarioSchema = z
   .strict()
   .extend(base);
 export type RaceScenario = z.infer<typeof raceScenarioSchema>;
+export const RACE_REVIEW_STATION_LIMIT = 60;
+export const RACE_REVIEW_FUELING_LIMIT = 50;
+const raceReviewLessonLimit = 20;
+const raceReviewTimeRange = z
+  .object({
+    seconds: nonnegativeSchema,
+    lowSeconds: nonnegativeSchema,
+    highSeconds: nonnegativeSchema,
+  })
+  .strict();
+const raceReviewPlannedSchema = z
+  .object({
+    frozenAt: timestampSchema,
+    planRevision: revisionSchema,
+    courseId: racePlanCourseId,
+    startTime: raceClockTime.nullable(),
+    finishCutoff: raceCutoff,
+    effortPercent: racePlanAssumptionFields.effortPercent,
+    weatherPercent: racePlanAssumptionFields.weatherPercent,
+    estimate: z
+      .object({
+        seconds: z.number().finite().positive(),
+        lowSeconds: z.number().finite().positive(),
+        highSeconds: z.number().finite().positive(),
+      })
+      .strict()
+      .nullable(),
+    finish: raceReviewTimeRange.nullable(),
+    stations: z
+      .array(
+        z
+          .object({
+            id: idSchema,
+            name: racePlanStationFields.name,
+            distanceMeters: racePlanStationFields.distanceMeters,
+            cutoff: racePlanStationFields.cutoff,
+            stopSeconds: racePlanStationFields.stopSeconds,
+            beyondCourse: z.boolean(),
+            arrival: raceReviewTimeRange.nullable(),
+          })
+          .strict(),
+      )
+      .max(RACE_REVIEW_STATION_LIMIT),
+    fueling: z
+      .array(
+        z
+          .object({
+            id: idSchema,
+            productName: text,
+            carbohydrateGrams: amountPerServing(500),
+            fluidMillilitres: amountPerServing(5000),
+            plannedServings: z.number().finite().min(0).max(144000).nullable(),
+          })
+          .strict(),
+      )
+      .max(RACE_REVIEW_FUELING_LIMIT),
+  })
+  .strict()
+  .nullable();
+export const raceReviewOutcomes = [
+  'finished',
+  'stoppedAtStation',
+  'missedCutoff',
+  'didNotStart',
+] as const;
+const raceReviewFields = {
+  activity: z
+    .object({
+      id: idSchema,
+      startedAt: timestampSchema,
+      durationSeconds: nullableNumber,
+      distanceMeters: nullableNumber,
+      elevationGainMeters: nullableNumber,
+      averageHeartRate: nullableNumber,
+    })
+    .strict()
+    .nullable(),
+  outcome: z.enum(raceReviewOutcomes).nullable(),
+  outcomeStationId: idSchema.nullable(),
+  startedAt: raceClockTime.nullable(),
+  finishedAt: raceCutoff,
+  stations: z
+    .array(
+      z
+        .object({
+          stationId: idSchema,
+          arrivedAt: raceCutoff,
+          stopSeconds: racePlanStationFields.stopSeconds.nullable(),
+        })
+        .strict(),
+    )
+    .max(RACE_REVIEW_STATION_LIMIT),
+  fueling: z
+    .array(
+      z
+        .object({
+          fuelingId: idSchema,
+          takenServings: z.number().finite().min(0).max(100).multipleOf(0.5).nullable(),
+        })
+        .strict(),
+    )
+    .max(RACE_REVIEW_FUELING_LIMIT),
+  explanation: notes.refine(withoutHalfCharacters),
+  lessons: z
+    .array(
+      z
+        .object({
+          id: idSchema,
+          kind: z.enum(['repeat', 'change']),
+          text: z.string().trim().min(1).max(500).refine(withoutHalfCharacters),
+        })
+        .strict(),
+    )
+    .max(raceReviewLessonLimit),
+};
+export const emptyRaceReviewFields: {
+  [Field in keyof typeof raceReviewFields]: z.infer<(typeof raceReviewFields)[Field]>;
+} = {
+  activity: null,
+  outcome: null,
+  outcomeStationId: null,
+  startedAt: null,
+  finishedAt: null,
+  stations: [],
+  fueling: [],
+  explanation: '',
+  lessons: [],
+};
+const raceReviewIdentityFields = {
+  eventId: idSchema.describe('Id of the race this review looks back on.'),
+  raceDate: dateSchema,
+  planned: raceReviewPlannedSchema,
+};
+export const raceReviewSchema = z
+  .object({ ...raceReviewIdentityFields, ...raceReviewFields })
+  .strict()
+  .extend(base);
+export type RaceReview = z.infer<typeof raceReviewSchema>;
 const weeklyRange = z
   .object({
     min: nonnegativeSchema.describe('Lowest weekly value, in the unit named by the target field.'),
@@ -929,6 +1067,7 @@ export const workspaceStateSchema = z
     racePlans: z.array(racePlanSchema).default([]),
     rehearsals: z.array(rehearsalSchema).default([]),
     raceScenarios: z.array(raceScenarioSchema).default([]),
+    raceReviews: z.array(raceReviewSchema).default([]),
     injuries: z.array(injurySchema),
     activities: z.array(activitySchema),
     health: z.array(healthRecordSchema),
@@ -945,6 +1084,7 @@ export const emptyWorkspace = (): WorkspaceState => ({
   racePlans: [],
   rehearsals: [],
   raceScenarios: [],
+  raceReviews: [],
   injuries: [],
   activities: [],
   health: [],
@@ -1244,6 +1384,24 @@ export const commandSchema = z.discriminatedUnion('action', [
     .strict(),
   z.object({ action: z.literal('raceScenario.delete'), ...existing }).strict(),
   z
+    .object({
+      action: z.literal('raceReview.create'),
+      values: z
+        .object(raceReviewFields)
+        .partial()
+        .extend({ ...createId, ...raceReviewIdentityFields })
+        .strict(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('raceReview.update'),
+      ...existing,
+      values: nonemptyPatch(z.object(raceReviewFields).strict()),
+    })
+    .strict(),
+  z.object({ action: z.literal('raceReview.delete'), ...existing }).strict(),
+  z
     .object({ action: z.literal('injury.create'), values: injuryValuesSchema.extend(createId) })
     .strict(),
   z.object({ action: z.literal('injury.update'), ...existing, values: injuryPatchSchema }).strict(),
@@ -1263,6 +1421,7 @@ export type EntityKind =
   | 'racePlan'
   | 'rehearsal'
   | 'raceScenario'
+  | 'raceReview'
   | 'injury'
   | 'activity'
   | 'health';
@@ -1276,6 +1435,7 @@ export type Entity =
   | RacePlan
   | Rehearsal
   | RaceScenario
+  | RaceReview
   | Injury
   | Activity
   | HealthRecord;

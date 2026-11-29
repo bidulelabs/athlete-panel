@@ -4,7 +4,7 @@
 
 Help the owner understand an existing race's route, elevation, terrain and likely moving time to the finish using selected past efforts. Race analysis is an optional source plugin linked to Training-owned race events; it does not own another calendar or race record.
 
-Outside scope: AI preparation, training-plan generation, scenario comparison and post-race learning (issues 121–124), base maps, live navigation, watch export and automatic Garmin GPS/FIT ingestion.
+Outside scope: AI preparation, training-plan generation, scenario comparison and post-race learning (issues 121–124; the post-race review is stored by Training and described in [race preparation](race-preparation.md#post-race-review)), base maps, live navigation, watch export and automatic Garmin GPS/FIT ingestion.
 
 ## Intended behavior
 

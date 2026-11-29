@@ -5,6 +5,7 @@ export function eventDeleteQuestion(state: WorkspaceState, eventId: string): str
     state.racePlans.some((racePlan) => racePlan.eventId === eventId) && 'its race plan',
     state.raceScenarios.some((scenario) => scenario.eventId === eventId) && 'its race scenarios',
     state.rehearsals.some((rehearsal) => rehearsal.eventId === eventId) && 'its fueling rehearsals',
+    state.raceReviews.some((review) => review.eventId === eventId) && 'its race review',
   ].filter((name) => name !== false);
   const last = deletedWithRace.pop();
   if (last === undefined) return null;

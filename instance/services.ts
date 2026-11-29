@@ -24,6 +24,7 @@ export const repositories = {
   racePlan: trainingRepository,
   rehearsal: trainingRepository,
   raceScenario: trainingRepository,
+  raceReview: trainingRepository,
   activity: recordsRepository,
   health: recordsRepository,
 };
@@ -36,6 +37,7 @@ export const collections = {
   racePlan: 'racePlans',
   rehearsal: 'rehearsals',
   raceScenario: 'raceScenarios',
+  raceReview: 'raceReviews',
   injury: 'injuries',
   activity: 'activities',
   health: 'health',

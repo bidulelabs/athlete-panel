@@ -227,6 +227,10 @@ Race plans gain `nutrition` (targets per hour, a food schedule, cues and days-be
 
 Race plans gain `effortPercent`, `weatherPercent` and `weatherNote`, owner fields only, released in Training 2.10 and Agent Bridge 2.6.1 with contracts 2.11. Upgrade the application and CLI together, no SQL migration. Stored plans are read with no effort, no weather and an empty note. A planning context never includes these fields, so no context digest changes with the upgrade. Older parsers reject a race plan holding these fields, so roll back from the backup taken before the upgrade.
 
+#### Race review upgrade
+
+Training gains the `raceReview` record (the post-race review of a race, with a frozen copy of its plan) and the owner commands `raceReview.create`, `raceReview.update` and `raceReview.delete`, released in Training 2.12 with contracts 2.13. Upgrade the application and CLI together, no SQL migration. Agents cannot write reviews and no planning context holds them, so no context digest changes and a proposal waiting before the upgrade stays valid. Older releases ignore stored reviews but cannot read a change history that holds one, so roll back only with the matching pre-upgrade backup.
+
 #### Race scenario upgrade
 
 Training gains the `raceScenario` record and the owner commands `raceScenario.create`, `raceScenario.update` and `raceScenario.delete`, released in Training 2.11 with contracts 2.12. Upgrade the application and CLI together, no SQL migration. Agents cannot write scenarios and no planning context holds them, so no context digest changes. Older releases ignore stored scenarios but cannot read a change history that holds one, so roll back only with the matching pre-upgrade backup.

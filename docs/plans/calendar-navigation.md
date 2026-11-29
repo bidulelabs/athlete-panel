@@ -1,4 +1,4 @@
-# Calendar navigation — issue 125
+# Calendar navigation
 
 ## Authority and scope
 
@@ -68,3 +68,15 @@ Local verification passed on synthetic data. The calendar cards, navigation and 
 The [review on PR #162](https://github.com/bidulelabs/athlete-panel/pull/162#discussion_r4751122693) identified a failure after the first workspace response. On both desktop and phone, returning HTTP 500 for the athlete's Monday week left the previous build on “Opening your workspace…”. With the fix, the calendar shows the already loaded Sunday and its note. Settings opens, an unsaved profile edit survives **Try again**, and Sunday can be selected once the correct week loads.
 
 All 50 local browser scenarios across calendar navigation, cards, week starts and the workspace passed on synthetic desktop and phone instances, including both themes. The production build, repository checks (1,012 unit tests) and 393 integration tests passed with the changes from main.
+
+## Month picker on desktop and phone — 2026-11-29
+
+The owner selected the month-picker variant and requested one date range per week. [Issue 164](https://github.com/bidulelabs/athlete-panel/issues/164) records the acceptance criteria. The [training workspace specification](../features/training-workspace.md#persistent-calendar-navigation-and-day-creation) and [design record](../../DESIGN.md#layout) describe the interaction.
+
+The Calendar plugin owns the month grid, the visible day selection and navigation from the pinned week. It uses the workspace’s accepted date bounds and exact anchor, plus the shared popover and sheet. On a narrow calendar only the date heading and summary disclosure stay pinned below navigation. The metrics and expanded details scroll with their week. Opening the picker and browsing months are local operations. Date selection reuses the existing range request and retry path.
+
+Activation uses the existing Calendar plugin registration and the normal application build and restart. Rollback uses the previous application build with the same database.
+
+Screenshots from the synthetic browser tests show the picker and the selected day on both layouts. [Desktop picker](../images/calendar-month-picker/desktop-light-picker.png) · [Desktop selection](../images/calendar-month-picker/desktop-dark-selected.png) · [Phone picker](../images/calendar-month-picker/phone-dark-picker.png) · [Phone selection](../images/calendar-month-picker/phone-light-selected.png)
+
+Verification used isolated PostgreSQL 17 databases on loopback. The production build passed. The repository checks passed, including both type checks, 983 unit tests and documentation validation. All 362 integration tests passed. Thirteen Playwright suites on the finished build passed 132 scenarios with four existing project-specific skips. They covered exact-day selection, keyboard and touch, visible-week arrows, delayed and failed loads, summary expansion, workout inspection and logging in light and dark themes. The desktop picker and the 320px phone sheet were also inspected in the built app. Build and test logs and the light and dark screenshots are in the ignored `.runtime/month-picker/` directory. The local synthetic preview runs on port 3164.

@@ -79,7 +79,13 @@ import {
 } from './primitives';
 import { operationalHealth } from './operational-status';
 import { ReloadableRequestError } from './request-error';
-import { resolveWeekStartsOn, startOfWeek, type WeekStartsOn } from './calendar-dates';
+import {
+  earliestAnchorDate,
+  latestAnchorDate,
+  resolveWeekStartsOn,
+  startOfWeek,
+  type WeekStartsOn,
+} from './calendar-dates';
 
 export interface PluginPageProps {
   data: WorkspaceState;
@@ -129,6 +135,8 @@ export interface WorkspacePage {
 interface WorkspaceContextValue extends PluginPageProps {
   slots: WorkspaceSlot[];
   envelope: ClientWorkspaceEnvelope;
+  anchorDate: string | undefined;
+  isMobile: boolean;
   from: string;
   to: string;
   path: string;
@@ -137,8 +145,6 @@ interface WorkspaceContextValue extends PluginPageProps {
   setFrom: (from: string) => boolean;
   navigate: (path: string) => void;
 }
-const earliestAnchorDate = '0001-01-07';
-const latestAnchorDate = '9999-12-11';
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 export function useWorkspace() {
   const context = useContext(WorkspaceContext);
@@ -542,6 +548,8 @@ export function WorkspaceApp({
               envelope,
               refresh,
               request,
+              anchorDate,
+              isMobile,
               from: loadedRange?.from ?? from,
               to: loadedRange?.to ?? to,
               path,

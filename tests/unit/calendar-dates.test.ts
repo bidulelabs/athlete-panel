@@ -1,3 +1,4 @@
+import { monthWeeks, moveDays, moveMonth } from '../../plugins/calendar/month-dates';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { profileSchema, profileValuesSchema } from '@athlete-panel/contracts';
 import {
@@ -95,5 +96,32 @@ describe('calendar week preferences', () => {
     expect(localDate(instant, 'Europe/Paris')).toBe('2026-10-25');
     expect(startOfWeek(localDate(instant, 'America/Los_Angeles'), 0)).toBe('2026-10-18');
     expect(startOfWeek(localDate(instant, 'Europe/Paris'), 0)).toBe('2026-10-25');
+  });
+});
+
+describe('the calendar month picker', () => {
+  it('selects the closest available day across leap years and the supported limits', () => {
+    expect(moveMonth('2028-02-29', 2029, 1)).toBe('2029-02-28');
+    expect(moveMonth('2030-01-31', 2030, 1)).toBe('2030-02-28');
+    expect(moveMonth('0099-12-31', 99, 12)).toBe('0100-01-31');
+    expect(moveDays('0001-01-07', -7)).toBe('0001-01-07');
+    expect(moveMonth('9999-12-11', 9999, 12)).toBe('9999-12-11');
+  });
+
+  it('aligns complete weeks to the preference and disables unsupported endpoints', () => {
+    expect(monthWeeks('2026-11-30', 1)[0]![0]!.date).toBe('2026-10-26');
+    expect(monthWeeks('2026-11-30', 0)[0]![0]!.date).toBe('2026-11-01');
+    expect(
+      monthWeeks('2028-02-29', 1)
+        .flat()
+        .find((day) => day.date === '2028-02-29'),
+    ).toMatchObject({ outside: false, disabled: false });
+    const earliest = monthWeeks('0001-01-07', 0).flat();
+    expect(earliest[0]).toMatchObject({ date: null, disabled: true });
+    expect(earliest.find((day) => day.date === '0001-01-06')?.disabled).toBe(true);
+    expect(earliest.find((day) => day.date === '0001-01-07')?.disabled).toBe(false);
+    const latest = monthWeeks('9999-12-11', 1).flat();
+    expect(latest.find((day) => day.date === '9999-12-12')?.disabled).toBe(true);
+    expect(latest.at(-1)).toMatchObject({ date: null, disabled: true });
   });
 });

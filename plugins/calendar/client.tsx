@@ -8,7 +8,6 @@ import {
   AddButton,
   addDays,
   dateLabel,
-  DateNavigation,
   ExtensionSlot,
   localDate,
   Modal,
@@ -35,6 +34,7 @@ import {
 import { injuriesOnDate, sleepNights, type SleepNight } from './projection';
 import './layout.css';
 import { useCalendarNavigation } from './navigation';
+import { CalendarNavigation } from './month-picker';
 
 type EditorState = {
   kind: 'note' | 'event' | 'injury';
@@ -85,6 +85,7 @@ function InjurySaveConfirmation({
 function Day({
   date,
   today,
+  selectedDate,
   data,
   nights,
   selectedId,
@@ -95,6 +96,7 @@ function Day({
 }: {
   date: string;
   today: string;
+  selectedDate: string | null;
   data: WorkspaceState;
   nights: SleepNight[];
   selectedId: string | null;
@@ -134,12 +136,21 @@ function Day({
     <div
       className={`calendar-day ${date === today ? 'is-today' : ''} ${empty ? 'is-empty' : ''}`}
       data-date={date}
+      data-selected={date === selectedDate || undefined}
+      tabIndex={-1}
+      aria-current={date === today ? 'date' : undefined}
+      aria-describedby={date === selectedDate ? 'calendar-selected-day' : undefined}
       role="group"
       aria-label={dateLabel(date, { weekday: 'long', day: 'numeric', month: 'long' })}
     >
       <div className="calendar-day-head">
         <span className="week-mobile-label">{dateLabel(date, { weekday: 'short' })}</span>
         <span className="day-number">{Number(date.slice(-2))}</span>
+        {date === selectedDate && (
+          <span id="calendar-selected-day" className="calendar-selected-label">
+            Selected
+          </span>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -298,7 +309,6 @@ function CardDetails({
 
 export default function CalendarPage({ data }: PluginPageProps) {
   const { from } = useWorkspace();
-  const { calendarRef, navigationRef, navigate } = useCalendarNavigation();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [addingDate, setAddingDate] = useState<string | null>(null);
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
@@ -306,6 +316,9 @@ export default function CalendarPage({ data }: PluginPageProps) {
     originDate: string;
     startDate: string;
   } | null>(null);
+  const { calendarRef, navigationRef, selectedDate, ...navigation } = useCalendarNavigation(() =>
+    setSavedOpenInjury(null),
+  );
   const [context, setContext] = useState<EditorState | null>(null);
   const [detail, setDetail] = useState<(CardSelection & { originDate?: string }) | null>(null);
   const nights = useMemo(() => sleepNights(data.health), [data.health]);
@@ -324,12 +337,7 @@ export default function CalendarPage({ data }: PluginPageProps) {
       <ExtensionSlot kind="calendar-header" />
       <div ref={navigationRef} className="calendar-sticky">
         <nav className="calendar-navigation" aria-label="Calendar date navigation">
-          <DateNavigation
-            onNavigate={(date) => {
-              setSavedOpenInjury(null);
-              navigate(date);
-            }}
-          />
+          <CalendarNavigation today={today} {...navigation} />
         </nav>
         <div className={`calendar-layout ${selected ? '' : 'no-inspector'}`}>
           <div className="calendar-weekdays">
@@ -366,6 +374,7 @@ export default function CalendarPage({ data }: PluginPageProps) {
             return (
               <section
                 className="calendar-week"
+                data-week-start={weekStart}
                 key={weekStart}
                 aria-label={`Week of ${dateLabel(weekStart)}`}
               >
@@ -399,6 +408,7 @@ export default function CalendarPage({ data }: PluginPageProps) {
                         key={date}
                         date={date}
                         today={today}
+                        selectedDate={selectedDate}
                         data={data}
                         nights={nights}
                         selectedId={selectedId}

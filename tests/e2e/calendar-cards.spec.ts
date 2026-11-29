@@ -1,3 +1,4 @@
+import { firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { calendarFixture } from '../fixtures/calendar';
@@ -22,7 +23,7 @@ async function preview(page: Page) {
     await route.fulfill({ response, json: { ...envelope, state: fixture } });
   });
   await login(page);
-  await page.getByLabel('Go to date').fill('2030-01-06');
+  await goToCalendarDate(page, '2030-01-06');
   await expect(page.locator('[data-date="2030-01-06"]')).toBeVisible();
   return { fixture, mutations: () => mutations };
 }
@@ -163,8 +164,8 @@ test('notes, events and dated constraints open full details under either week st
   fixture.profile!.weekStartsOnPreference = 'sunday';
   fixture.profile!.timezone = 'America/Los_Angeles';
   await page.reload();
-  await page.getByLabel('Go to date').fill('2030-01-06');
-  await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-06');
+  await goToCalendarDate(page, '2030-01-06');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-06');
   await expect(shoulder('2030-01-09')).toBeVisible();
   await expect(shoulder('2030-01-10')).toHaveCount(0);
   await expect(
@@ -201,7 +202,7 @@ test('activity details preserve recorded dates, units and links without navigati
   await close(page);
   fixture.profile!.units = 'imperial';
   await page.reload();
-  await page.getByLabel('Go to date').fill('2030-01-06');
+  await goToCalendarDate(page, '2030-01-06');
   await expect(
     page.getByRole('button', { name: 'Open activity River path run', exact: true }),
   ).toContainText('5.0 mi');
@@ -243,7 +244,7 @@ async function save(page: Page, commands: unknown[]) {
 }
 
 async function openInjuryForm(page: Page, date: string) {
-  await page.getByLabel('Go to date').fill(date);
+  await goToCalendarDate(page, date);
   await page
     .locator(`[data-date="${date}"]`)
     .getByRole('button', { name: /^Add to / })
@@ -295,7 +296,7 @@ for (const { scenario, endDate, visibleDates } of [
       await expect(page.getByRole('status').filter({ hasText: 'Injury saved.' })).toHaveCount(0);
 
       await page.reload();
-      await page.getByLabel('Go to date').fill(selectedDay);
+      await goToCalendarDate(page, selectedDay);
       for (const date of ['2031-01-10', selectedDay, today, monday, '2031-01-14']) {
         await expect(day(date)).toBeVisible();
         const card = day(date).getByRole('button', {
@@ -353,7 +354,7 @@ test('the calendar confirms a future ongoing injury on the day where Add was tap
 
     await page.clock.setFixedTime(new Date(`${startDate}T12:00:00Z`));
     await page.goto('/calendar');
-    await page.getByLabel('Go to date').fill(startDate);
+    await goToCalendarDate(page, startDate);
     await expect(
       page
         .locator(`[data-date="${startDate}"]`)
@@ -407,7 +408,7 @@ test('context cards use existing edit, confirmed delete and retry flows', async 
         },
       },
     ]);
-    await page.getByLabel('Go to date').fill(date);
+    await goToCalendarDate(page, date);
     await page.getByRole('button', { name: `Open note ${title}`, exact: true }).click();
     await dialog(page).getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(dialog(page).getByRole('heading', { name: 'Edit note' })).toBeVisible();
@@ -517,7 +518,7 @@ test('a stale editor keeps the draft and does not overwrite a newer note', async
         },
       },
     ]);
-    await page.getByLabel('Go to date').fill('2031-01-08');
+    await goToCalendarDate(page, '2031-01-08');
     await page.getByRole('button', { name: `Open note ${title}`, exact: true }).click();
     await dialog(page).getByRole('button', { name: 'Edit', exact: true }).click();
     await dialog(page)

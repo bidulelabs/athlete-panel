@@ -1,3 +1,4 @@
+import { calendarDateOption, firstCalendarWeek } from './calendar-picker';
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { noteSchema } from '@athlete-panel/contracts';
 import { calendarFixture, calendarId } from '../fixtures/calendar';
@@ -42,7 +43,7 @@ async function preview(page: Page, theme = 'dark') {
     await route.fulfill({ response, json: { ...(await response.json()), state: data } });
   });
   await signIn(page);
-  await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-07');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
   return { data, writes: () => writes };
 }
 
@@ -51,8 +52,18 @@ async function expectUncovered(page: Page, target: Locator) {
     .poll(async () => {
       const bar = await page.locator('.calendar-sticky').boundingBox();
       const box = await target.boundingBox();
+      const heading = await target.evaluate(
+        (el) =>
+          el
+            .closest('.calendar-week')
+            ?.querySelector('.week-summary-heading')
+            ?.getBoundingClientRect().bottom ?? 0,
+      );
       return (
-        !!bar && !!box && box.y >= bar.y + bar.height - 1 && box.y < page.viewportSize()!.height
+        !!bar &&
+        !!box &&
+        box.y >= Math.max(heading, bar.y + bar.height) - 1 &&
+        box.y < page.viewportSize()!.height
       );
     })
     .toBe(true);
@@ -63,6 +74,106 @@ function dayAdd(page: Page, date: string) {
 }
 
 for (const theme of ['light', 'dark']) {
+  test(`month picker jumps to an exact day and keeps one range per week in ${theme}`, async ({
+    page,
+  }, info) => {
+    await preview(page, theme);
+    const mobile = info.project.name === 'mobile';
+    if (mobile) await page.setViewportSize({ width: 320, height: 720 });
+    const trigger = page.getByRole('button', { name: 'Go to date', exact: true });
+    const picker = page.getByRole('dialog', { name: 'Go to date', exact: true });
+    if (mobile) {
+      const box = (await trigger.boundingBox())!;
+      const arrows = (await page.getByRole('group', { name: 'Week navigation' }).boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(Math.abs(box.y + box.height / 2 - arrows.y - arrows.height / 2)).toBeLessThan(2);
+    }
+    await trigger.click();
+    await expect(picker).toHaveAttribute('data-slot', mobile ? 'sheet-content' : 'popover-content');
+    await expect(picker.getByRole('button', { name: 'Wednesday, 9 January 2030' })).toBeFocused();
+    await expect(picker.getByRole('button', { name: 'Wednesday, 9 January 2030' })).toHaveAttribute(
+      'aria-current',
+      'date',
+    );
+    await expect(picker.getByRole('columnheader').first()).toHaveText('mo');
+    if (mobile) {
+      await page.keyboard.press('Tab');
+      await expect(picker.getByRole('button', { name: 'Close date picker' })).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(picker.getByRole('button', { name: 'Wednesday, 9 January 2030' })).toBeFocused();
+    }
+    await picker.getByRole('button', { name: 'Previous month' }).click();
+    await expect(picker.getByRole('grid')).toHaveAccessibleName('December 2029');
+    await picker.getByRole('button', { name: 'Next month' }).click();
+    await expect(picker.getByRole('grid')).toHaveAccessibleName('January 2030');
+    await page.screenshot({
+      path: `.runtime/month-picker/${info.project.name}-${theme}-picker.png`,
+      animations: 'disabled',
+    });
+    for (const item of [
+      picker.getByLabel('Calendar month'),
+      picker.getByLabel('Calendar year'),
+      picker.getByRole('button', { name: 'Thursday, 10 January 2030' }),
+    ]) {
+      if (mobile) {
+        const box = (await item.boundingBox())!;
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+    }
+    if (mobile)
+      expect((await picker.boundingBox())!.y + (await picker.boundingBox())!.height).toBeCloseTo(
+        720,
+        0,
+      );
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    const leapDay = await calendarDateOption(page, '2028-02-29');
+    if (mobile) await leapDay.tap();
+    else await leapDay.click();
+    const day = page.locator('[data-date="2028-02-29"]');
+    await expect(day).toBeFocused();
+    await expect(day.getByText('Selected', { exact: true })).toBeVisible();
+    await expect(day).toHaveAccessibleDescription('Selected');
+    await expect(page.locator('.calendar-day[data-selected]')).toHaveCount(1);
+    await expect(page.locator('.calendar-week .week-summary-date h2')).toHaveCount(3);
+    await expect(
+      page.locator('.calendar-week').first().getByRole('heading', { name: '28 Feb – 5 Mar 2028' }),
+    ).toHaveCount(1);
+    await expect(
+      page.getByRole('navigation', { name: 'Calendar date navigation' }),
+    ).not.toContainText(/2028|Feb|Mar/);
+    await expectUncovered(page, day);
+    if (mobile) {
+      const heading = (await firstCalendarWeek(page)
+        .locator('.week-summary-heading')
+        .boundingBox())!;
+      expect(heading.height).toBeLessThanOrEqual(48);
+      expect(
+        (await firstCalendarWeek(page).locator('.week-header-metrics').boundingBox())!.y,
+      ).toBeLessThan(heading.y);
+    }
+    await page.screenshot({
+      path: `.runtime/month-picker/${info.project.name}-${theme}-selected.png`,
+      animations: 'disabled',
+    });
+    await trigger.click();
+    await expect(picker.getByRole('button', { name: 'Tuesday, 29 February 2028' })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(picker.getByRole('button', { name: 'Wednesday, 1 March 2028' })).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(picker.getByRole('button', { name: 'Monday, 28 February 2028' })).toBeFocused();
+    await page.keyboard.press('End');
+    await page.keyboard.press('PageDown');
+    await page.keyboard.press('Shift+PageUp');
+    await expect(picker.getByRole('button', { name: 'Monday, 5 April 2027' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-date="2027-04-05"]')).toBeFocused();
+  });
+
   test(`sticky navigation, weekday alignment and overlays in ${theme}`, async ({ page }, info) => {
     const { writes } = await preview(page, theme);
     await page
@@ -83,7 +194,7 @@ for (const theme of ['light', 'dark']) {
       await expect(page.locator('.calendar-weekdays')).toBeHidden();
     } else {
       await expect(page.locator('.calendar-weekdays')).toBeInViewport();
-      await expect(page.locator('.week-summary-header').first()).not.toBeInViewport();
+      await expect(page.locator('.week-summary-heading').first()).not.toBeInViewport();
       const labels = page.locator('.calendar-weekdays > span');
       const days = page.locator('.calendar-week').last().locator('.calendar-day');
       for (let index = 0; index < 7; index++) {
@@ -122,7 +233,7 @@ for (const theme of ['light', 'dark']) {
       await page.setViewportSize({ width: 320, height: 720 });
       await page.getByRole('button', { name: 'Today', exact: true }).click();
       await expectUncovered(page, page.locator('[data-date="2030-01-09"]'));
-      await expect(page.getByLabel('Go to date')).toBeInViewport();
+      await expect(page.getByRole('button', { name: 'Go to date', exact: true })).toBeInViewport();
       await page.screenshot({ path: `.runtime/calendar-navigation/phone-narrow-${theme}.png` });
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -223,17 +334,15 @@ test('the first date jump keeps Sunday when the saved calendar week loads slowly
     await route.fallback();
   });
   const requested = page.waitForRequest(athleteWeek);
-  const picker = page.getByLabel('Go to date');
   try {
     await signIn(page);
     await requested;
-    // Choose Sunday as soon as the picker allows it, even on a slow first load.
-    if (!(await picker.isVisible())) release();
-    await picker.fill('2030-01-06');
+    await expect(page.getByRole('button', { name: 'Go to date', disabled: false })).toHaveCount(0);
   } finally {
     release();
   }
-  await expect(picker).toHaveValue('2029-12-31');
+  await goToCalendarDate(page, '2030-01-06');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2029-12-31');
   await expectUncovered(page, page.locator('[data-date="2030-01-06"]'));
 });
 
@@ -252,7 +361,7 @@ test('a failed initial week keeps the loaded dates and Settings usable through r
   await expect(error).toContainText('Showing the last loaded dates: 6 Jan — 26 Jan.');
   const sunday = page.locator('[data-date="2030-01-06"]');
   await expect(sunday.getByRole('button', { name: 'Open note Travel day' })).toBeVisible();
-  const picker = page.getByLabel('Go to date');
+  const picker = page.getByRole('button', { name: 'Go to date', exact: true });
   await expect(picker).toBeDisabled();
   for (const name of ['Previous week', 'Today', 'Next week']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
@@ -269,9 +378,9 @@ test('a failed initial week keeps the loaded dates and Settings usable through r
   await expect(displayName).toHaveValue('Unsaved name');
 
   await page.goBack();
-  await expect(picker).toHaveValue('2030-01-07');
-  await picker.fill('2030-01-06');
-  await expect(picker).toHaveValue('2029-12-31');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
+  await goToCalendarDate(page, '2030-01-06');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2029-12-31');
   await expectUncovered(page, sunday);
 });
 
@@ -285,10 +394,10 @@ test('date navigation waits for loaded ranges, retries failures and reveals Toda
   await page.getByRole('button', { name: 'Today', exact: true }).click();
   await expectUncovered(page, page.locator('[data-date="2030-01-09"]'));
   await page.getByRole('button', { name: 'Next week', exact: true }).click();
-  await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-14');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-14');
   await expectUncovered(page, page.locator('[data-date="2030-01-14"]'));
   await page.getByRole('button', { name: 'Previous week', exact: true }).click();
-  await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-07');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
   await expectUncovered(page, page.locator('[data-date="2030-01-07"]'));
 
   let release!: () => void;
@@ -302,14 +411,13 @@ test('date navigation waits for loaded ranges, retries failures and reveals Toda
   // This day already exists in the loaded three-week grid. Without the loaded-range
   // guard, navigation would scroll to that stale element before the request settles.
   await expect(page.locator('[data-date="2030-01-16"]')).toHaveCount(1);
-  // Focus the native date input before measuring, so its own focus scrolling
-  // is separate from scrolling caused by the date navigation request.
-  await page.getByLabel('Go to date').focus();
+  // Measure before opening the picker to catch scrolling while the range is pending.
+  await page.getByRole('button', { name: 'Go to date', exact: true }).focus();
   const scrollBeforeRequest = await page.evaluate(() => scrollY);
   const requested = page.waitForRequest((request) =>
     request.url().includes('/api/workspace?from=2030-01-14&'),
   );
-  await page.getByLabel('Go to date').fill('2030-01-16');
+  await (await calendarDateOption(page, '2030-01-16')).click();
   try {
     await requested;
     // Let effects and browser scrolling run while the response is still held.
@@ -328,21 +436,57 @@ test('date navigation waits for loaded ranges, retries failures and reveals Toda
     'Synthetic range outage',
   );
   await expect(page.locator('.page-error')).toContainText('Showing the last loaded dates');
-  await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-07');
+  await expect(page.locator('.calendar-day[data-selected]')).toHaveAttribute(
+    'data-date',
+    '2030-01-07',
+  );
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
   await page.unroute('**/api/workspace?from=2030-01-14&**');
   await page.getByRole('button', { name: 'Try again', exact: true }).click();
-  await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-14');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-14');
   await expectUncovered(page, page.locator('[data-date="2030-01-16"]'));
   await page.getByRole('button', { name: 'Today', exact: true }).click();
   await expectUncovered(page, page.locator('[data-date="2030-01-09"]'));
   data.profile!.weekStartsOnPreference = 'sunday';
   await page.reload();
-  await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-06');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-06');
   await expect(page.locator('.calendar-weekdays span').first()).toHaveText('Sun');
-  await page.getByLabel('Go to date').fill('2029-12-31');
-  await expect(page.getByLabel('Go to date')).toHaveValue('2029-12-30');
+  const decemberDay = await calendarDateOption(page, '2029-12-31');
+  await expect(page.getByRole('grid').getByRole('columnheader').first()).toHaveText('su');
+  await decemberDay.click();
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2029-12-30');
   await expectUncovered(page, page.locator('[data-date="2029-12-31"]'));
-  await page.getByLabel('Go to date').fill('0001-01-01');
-  await expect(page.getByLabel('Go to date')).toHaveValue('2029-12-30');
+  await expect(await calendarDateOption(page, '0001-01-01')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2029-12-30');
   expect(errors).toEqual([]);
+});
+
+test('week arrows follow the pinned week while scrolling', async ({ page }) => {
+  await preview(page);
+  const middleWeek = page.locator('[data-week-start="2030-01-14"]');
+  await middleWeek
+    .locator('.calendar-day')
+    .first()
+    .evaluate((el) => {
+      const bar = document.querySelector('.calendar-sticky')!;
+      const header = document.querySelector('.week-summary-heading')!;
+      window.scrollBy(
+        0,
+        el.getBoundingClientRect().top -
+          (parseFloat(getComputedStyle(bar).top) + bar.getBoundingClientRect().height) -
+          header.getBoundingClientRect().height +
+          65,
+      );
+    });
+  await expect
+    .poll(async () => {
+      const header = (await middleWeek.locator('.week-summary-heading').boundingBox())!;
+      const bar = (await page.locator('.calendar-sticky').boundingBox())!;
+      return Math.abs(header.y - bar.y - bar.height);
+    })
+    .toBeLessThan(2);
+  await page.getByRole('button', { name: 'Next week', exact: true }).click();
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-21');
+  await expect(page.locator('[data-date="2030-01-21"]')).toBeFocused();
 });

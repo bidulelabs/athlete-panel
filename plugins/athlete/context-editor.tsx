@@ -151,8 +151,12 @@ export function ContextEditor({
                   defaultValue={record?.startDate ?? defaultDate ?? localDate()}
                 />
               </Field>
-              <Field label="End date" hint="Leave blank while ongoing.">
-                <Input type="date" name="endDate" defaultValue={record?.endDate ?? ''} />
+              <Field label="End date" hint="Leave blank for an ongoing injury.">
+                <Input
+                  type="date"
+                  name="endDate"
+                  defaultValue={(record ? record.endDate : defaultDate) ?? ''}
+                />
               </Field>
             </div>
             <Field label="Severity">

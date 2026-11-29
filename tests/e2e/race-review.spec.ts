@@ -1,0 +1,206 @@
+import { randomUUID } from 'node:crypto';
+import { test, expect, type Page } from '@playwright/test';
+import { syntheticGpx } from '../fixtures/race-analysis';
+import { addReferences, createRace, ownerCommand, signIn, uploadCourse } from './race-helpers';
+
+const raceDate = '2026-01-10';
+const watchActivityId = randomUUID();
+const station = (name: string, distanceMeters: number) => ({
+  id: randomUUID(),
+  name,
+  distanceMeters,
+  cutoff: null,
+  stopSeconds: 240,
+  water: true,
+  food: '',
+  dropBag: [],
+  action: '',
+  source: '',
+  verified: true,
+});
+const openReview = async (page: Page, raceId: string) => {
+  await page.goto(`/races?race=${raceId}`);
+  await page.getByRole('tab', { name: 'Review', exact: true }).click();
+};
+const savedReviews = async (page: Page, raceId: string) => {
+  const response = await page.request.get(`/api/workspace?from=${raceDate}&to=${raceDate}`);
+  const { raceReviews } = (await response.json()).state;
+  return (raceReviews as Array<Record<string, any>>).filter((review) => review.eventId === raceId);
+};
+
+async function pastRace(page: Page, baseURL: string) {
+  const raceId = randomUUID();
+  await ownerCommand(page, baseURL, {
+    action: 'event.create',
+    values: { id: raceId, title: 'Alpine Trail 42', date: raceDate, kind: 'race', notes: '' },
+  });
+  return raceId;
+}
+
+async function plannedPastRace(page: Page, baseURL: string) {
+  const raceId = await pastRace(page, baseURL);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await addReferences(page, baseURL, raceId);
+  const analysis = await page.request.post('/api/plugins/race-analysis/analysis', {
+    headers: { Origin: baseURL },
+    data: { raceId },
+  });
+  const { course } = (await analysis.json()) as { course: { id: string } };
+  await ownerCommand(page, baseURL, {
+    action: 'racePlan.create',
+    values: {
+      eventId: raceId,
+      courseId: course.id,
+      target: 'Finish comfortably',
+      startTime: '07:00',
+      finishCutoff: { dayOffset: 0, time: '15:00' },
+      stations: [
+        station('Les Pins', 9000),
+        station('La Combe', 19000),
+        station('Past the finish', 50000),
+      ],
+    },
+  });
+  return raceId;
+}
+
+async function showWatchActivity(page: Page) {
+  await page.route('**/api/workspace?**', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    if (route.request().url().includes(`from=${raceDate}`))
+      body.state.activities = [
+        {
+          id: watchActivityId,
+          revision: 1,
+          provider: 'garmin',
+          externalId: 'synthetic-race-watch',
+          title: 'Alpine Trail 42',
+          sport: 'running',
+          sportResolution: 'resolved',
+          startedAt: `${raceDate}T07:01:00Z`,
+          localDate: raceDate,
+          dateSource: 'provider',
+          durationSeconds: 24720,
+          distanceMeters: 42600,
+          elevationMeters: 2300,
+          averageHeartRateBpm: 151,
+        },
+      ];
+    await route.fulfill({ response, json: body });
+  });
+}
+
+const fitsWidth = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+for (const theme of ['light', 'dark']) {
+  test(`starts a review and freezes the plan (${theme})`, async ({ page, baseURL }) => {
+    await signIn(page, theme);
+    await showWatchActivity(page);
+    const raceId = await plannedPastRace(page, baseURL!);
+    await openReview(page, raceId);
+
+    await expect(page.getByRole('heading', { name: 'Review this race' })).toBeVisible();
+    await expect(page.getByText('Planned finish', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Watch activity of the race')).toContainText(
+      'Alpine Trail 42 · 6h 52m',
+    );
+    await expect(page.locator('.race-review-facts')).toContainText('2');
+    await expect(page.locator('.race-review-facts')).toContainText('8 min of stops');
+    await page.getByLabel('Watch activity of the race').selectOption(watchActivityId);
+    await page.getByRole('button', { name: 'Start the review' }).click();
+    await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
+
+    const [started] = await savedReviews(page, raceId);
+    expect(started).toMatchObject({
+      eventId: raceId,
+      raceDate,
+      outcome: null,
+      startedAt: null,
+      finishedAt: null,
+      stations: [],
+      activity: { id: watchActivityId, durationSeconds: 24720, averageHeartRate: 151 },
+    });
+    expect(started.planned.stations.map((line: { name: string }) => line.name)).toEqual([
+      'Les Pins',
+      'La Combe',
+      'Past the finish',
+    ]);
+    expect(
+      started.planned.stations.map((line: { beyondCourse: boolean }) => line.beyondCourse),
+    ).toEqual([false, false, true]);
+    await expect(page.getByText('Outcome', { exact: true })).toBeVisible();
+    await expect(page.getByText('Unknown').first()).toBeVisible();
+  });
+
+  test(`shows each state before a review can start (${theme})`, async ({ page, baseURL }) => {
+    await signIn(page, theme);
+    const futureRaceId = await createRace(page, baseURL!);
+    await openReview(page, futureRaceId);
+    await expect(page.getByRole('heading', { name: 'Review after race day' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start the review' })).toHaveCount(0);
+
+    const planlessRaceId = await pastRace(page, baseURL!);
+    await openReview(page, planlessRaceId);
+    await page.getByRole('button', { name: 'Record result only' }).click();
+    await expect(page.getByText('This review has no plan to compare with.')).toBeVisible();
+    expect((await savedReviews(page, planlessRaceId))[0]).toMatchObject({
+      eventId: planlessRaceId,
+      planned: null,
+    });
+
+    const plannedRaceId = await plannedPastRace(page, baseURL!);
+    await page.goto(`/races?race=${plannedRaceId}`);
+    await uploadCourse(page, syntheticGpx({ km: 30, salt: 'new-route' }), true);
+    await page.getByRole('tab', { name: 'Review', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Plan written for an earlier course' }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start the review' })).toHaveCount(0);
+  });
+}
+
+test('a second tab that starts the same review is asked to reload', async ({
+  page,
+  baseURL,
+  context,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await plannedPastRace(page, baseURL!);
+  await openReview(page, raceId);
+  const secondTab = await context.newPage();
+  await openReview(secondTab, raceId);
+  await expect(secondTab.getByRole('heading', { name: 'Review this race' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
+
+  await secondTab.getByRole('button', { name: 'Start the review' }).click();
+  await secondTab.getByRole('button', { name: 'Reload saved data' }).click();
+  await expect(secondTab.getByText('Outcome', { exact: true })).toBeVisible();
+  expect(await savedReviews(page, raceId)).toHaveLength(1);
+});
+
+test('the review works by keyboard on a 320 px screen without overflow', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'dark');
+  const raceId = await plannedPastRace(page, baseURL!);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto(`/races?race=${raceId}`);
+  await page.getByRole('tab', { name: 'Race card', exact: true }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toBeVisible();
+  expect(await fitsWidth(page)).toBe(true);
+  await page.getByRole('button', { name: 'Start the review' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Outcome', { exact: true })).toBeVisible();
+  expect(await fitsWidth(page)).toBe(true);
+});

@@ -108,6 +108,12 @@ for (const theme of ['light', 'dark']) {
       'aria-selected',
       'true',
     );
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await page.keyboard.press('ArrowLeft');
     await expect(page.getByRole('heading', { name: 'Your race card' })).toBeVisible();
     await expect(
       page.getByText('Written for alpine-trail-42.gpx', { exact: false }).first(),

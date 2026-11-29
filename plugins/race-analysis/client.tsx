@@ -28,6 +28,7 @@ import { Preparation } from './preparation';
 import { Nutrition } from './nutrition-tab';
 import { RaceCard } from './race-card-tab';
 import { RaceDay } from './race-day-tab';
+import { RaceReviewTab } from './race-review-tab';
 import { Scenarios } from './scenario-list';
 import { useRaceAction, useRaceAnalysis } from './use-analysis';
 import { estimateCourse } from './estimate';
@@ -404,7 +405,7 @@ function AnalysisView({
 function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }) {
   const { value, error, loading, reload } = useRaceAnalysis(raceId);
   const [tab, setTab] = useState<
-    'course' | 'preparation' | 'race-day' | 'scenarios' | 'nutrition' | 'race-card'
+    'course' | 'preparation' | 'race-day' | 'scenarios' | 'nutrition' | 'race-card' | 'review'
   >('course');
   if (!value)
     return (
@@ -439,6 +440,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
         <TabsTrigger value="scenarios">Scenarios</TabsTrigger>
         <TabsTrigger value="nutrition">Nutrition</TabsTrigger>
         <TabsTrigger value="race-card">Race card</TabsTrigger>
+        <TabsTrigger value="review">Review</TabsTrigger>
       </TabsList>
       <TabsContent value={tab}>
         {tab === 'course' ? (
@@ -486,6 +488,14 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
             race={value.race}
             course={value.course}
             estimate={estimateWithEffortAndWeather}
+            data={props.data}
+            request={props.request}
+          />
+        ) : tab === 'review' ? (
+          <RaceReviewTab
+            race={value.race}
+            course={value.course}
+            estimate={value.estimate}
             data={props.data}
             request={props.request}
           />

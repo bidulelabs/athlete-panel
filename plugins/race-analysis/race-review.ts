@@ -1,0 +1,75 @@
+import type {
+  Activity,
+  CourseEstimate,
+  CourseSection,
+  NutritionProduct,
+  RacePlan,
+  RaceReview,
+} from '@athlete-panel/contracts';
+import { adjustedEstimate, stationArrivals } from './race-day';
+import { plannedItems } from './rehearsal';
+
+export type PlannedRace = NonNullable<RaceReview['planned']>;
+
+export const outcomeLabels = {
+  finished: 'Finished',
+  stoppedAtStation: 'Stopped at a station',
+  missedCutoff: 'Missed a cutoff',
+  didNotStart: 'Did not start',
+} as const;
+
+export const reachableStations = (planned: PlannedRace) =>
+  planned.stations.filter((station) => !station.beyondCourse);
+
+export const reviewActivity = (activity: Activity): NonNullable<RaceReview['activity']> => ({
+  id: activity.id,
+  startedAt: activity.startedAt,
+  durationSeconds: activity.durationSeconds,
+  distanceMeters: activity.distanceMeters,
+  elevationGainMeters: activity.elevationMeters,
+  averageHeartRate: activity.averageHeartRateBpm,
+});
+
+export const writtenForEarlierCourse = (plan: RacePlan, currentCourseId: string | null) =>
+  plan.writtenFor.courseId !== currentCourseId;
+
+export function freezePlan(
+  plan: RacePlan,
+  estimate: CourseEstimate | null,
+  sections: readonly CourseSection[],
+  products: readonly NutritionProduct[],
+  now: Date,
+  currentCourseId: string | null,
+): PlannedRace {
+  if (writtenForEarlierCourse(plan, currentCourseId))
+    throw new Error('Written for an earlier course: review the plan first.');
+  const planned = adjustedEstimate(estimate, plan);
+  const arrivals = stationArrivals(planned, sections, plan);
+  return {
+    frozenAt: now.toISOString(),
+    planRevision: plan.revision,
+    courseId: plan.writtenFor.courseId,
+    startTime: plan.startTime,
+    finishCutoff: plan.finishCutoff,
+    effortPercent: plan.effortPercent,
+    weatherPercent: plan.weatherPercent,
+    estimate: planned && {
+      seconds: planned.seconds,
+      lowSeconds: planned.lowSeconds,
+      highSeconds: planned.highSeconds,
+    },
+    finish: arrivals.finish.timeOfDay,
+    stations: arrivals.stations.map(({ station, beyondCourse, timeOfDay }) => ({
+      id: station.id,
+      name: station.name,
+      distanceMeters: station.distanceMeters,
+      cutoff: station.cutoff,
+      stopSeconds: station.stopSeconds,
+      beyondCourse,
+      arrival: timeOfDay,
+    })),
+    fueling: plannedItems(plan.nutrition.schedule, products, planned?.seconds ?? null).map(
+      (item) => ({ id: crypto.randomUUID(), ...item }),
+    ),
+  };
+}

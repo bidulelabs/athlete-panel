@@ -1,0 +1,332 @@
+'use client';
+
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Flag } from 'lucide-react';
+import {
+  Button,
+  EmptyState,
+  ErrorMessage,
+  Field,
+  NativeSelect,
+  PageHeader,
+  addDays,
+  dateLabel,
+  duration,
+  localDate,
+  useAction,
+  type PluginPageProps,
+} from '@athlete-panel/ui';
+import {
+  workspaceEnvelopeSchema,
+  type Activity,
+  type CommandInput,
+  type RaceAnalysis,
+  type RaceReview,
+} from '@athlete-panel/contracts';
+import { mutate } from '../training/public/client';
+import {
+  freezePlan,
+  outcomeLabels,
+  reachableStations,
+  reviewActivity,
+  writtenForEarlierCourse,
+  type PlannedRace,
+} from './race-review';
+import { clockTime } from './presentation';
+
+const longDate = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } as const;
+const cutoffText = (cutoff: { dayOffset: number; time: string } | null) =>
+  cutoff === null
+    ? 'Unknown'
+    : `${cutoff.time}${cutoff.dayOffset ? ` +${cutoff.dayOffset} d` : ''}`;
+const secondsText = (seconds: number | null) => (seconds === null ? 'Unknown' : duration(seconds));
+
+function useRaceDayActivities(raceDate: string, enabled: boolean) {
+  const [state, setState] = useState<{ activities: Activity[]; error: string | null } | null>(null);
+  const load = useCallback(async () => {
+    setState(null);
+    try {
+      const response = await fetch(`/api/workspace?from=${raceDate}&to=${addDays(raceDate, 1)}`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!response.ok) throw new Error('The activities could not be loaded.');
+      const { state: workspace } = workspaceEnvelopeSchema.parse(await response.json());
+      setState({
+        activities: workspace.activities.filter((activity) => activity.localDate === raceDate),
+        error: null,
+      });
+    } catch {
+      setState({ activities: [], error: 'The activities of race day could not be loaded.' });
+    }
+  }, [raceDate]);
+  useEffect(() => {
+    if (enabled) void load();
+  }, [enabled, load]);
+  return { state, reload: load };
+}
+
+function PlannedFacts({
+  planned,
+  courseName,
+}: {
+  planned: PlannedRace;
+  courseName: string | undefined;
+}) {
+  const reachable = reachableStations(planned);
+  return (
+    <dl
+      className="race-metrics race-review-facts"
+      aria-label="Plan as it was when the review started"
+    >
+      <div>
+        <dt>Planned finish</dt>
+        <dd>
+          {planned.finish ? clockTime(planned.finish.seconds) : 'Unknown'}
+          {planned.finish && (
+            <small>
+              range {clockTime(planned.finish.lowSeconds)}–{clockTime(planned.finish.highSeconds)}
+            </small>
+          )}
+        </dd>
+      </div>
+      <div>
+        <dt>Stations</dt>
+        <dd>
+          {reachable.length}
+          <small>
+            {Math.round(reachable.reduce((sum, station) => sum + station.stopSeconds, 0) / 60)} min
+            of stops
+          </small>
+        </dd>
+      </div>
+      <div>
+        <dt>Effort · weather</dt>
+        <dd>
+          {planned.effortPercent} % · {planned.weatherPercent} %<small>your assumptions</small>
+        </dd>
+      </div>
+      <div>
+        <dt>Course</dt>
+        <dd>{courseName ?? 'An earlier course'}</dd>
+      </div>
+    </dl>
+  );
+}
+
+function StartPanel({
+  race,
+  planned,
+  courseName,
+  activities,
+  onStart,
+}: {
+  race: RaceAnalysis['race'];
+  planned: PlannedRace | null;
+  courseName: string | undefined;
+  activities: ReturnType<typeof useRaceDayActivities>;
+  onStart: (activity: RaceReview['activity']) => Promise<unknown>;
+}) {
+  const action = useAction();
+  const found = activities.state?.activities ?? [];
+  return (
+    <form
+      className="race-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const id = String(new FormData(event.currentTarget).get('activity'));
+        void action.run(() =>
+          onStart(found.filter((activity) => activity.id === id).map(reviewActivity)[0] ?? null),
+        );
+      }}
+    >
+      <h2>Review this race</h2>
+      <p className="race-hint">
+        {planned
+          ? 'Starting the review keeps a copy of the plan as it is now, so you can compare it with what happened.'
+          : 'This race has no saved plan. Only the result and your lessons are recorded.'}
+      </p>
+      {planned && <PlannedFacts planned={planned} courseName={courseName} />}
+      <Field
+        label="Watch activity of the race"
+        hint={`Activities from ${dateLabel(race.date)}. You can link one later.`}
+      >
+        <NativeSelect
+          name="activity"
+          disabled={action.busy || activities.state === null}
+          defaultValue=""
+        >
+          <option value="">No activity</option>
+          {found.map((activity) => (
+            <option key={activity.id} value={activity.id}>
+              {activity.title} · {duration(activity.durationSeconds)}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+      {activities.state?.error && (
+        <p className="race-recovery" role="alert">
+          {activities.state.error}{' '}
+          <Button type="button" variant="outline" onClick={() => void activities.reload()}>
+            Try again
+          </Button>
+        </p>
+      )}
+      <ErrorMessage error={action.error} />
+      <Button type="submit" disabled={action.busy}>
+        {action.busy ? 'Starting…' : planned ? 'Start the review' : 'Record result only'}
+      </Button>
+      {planned && (
+        <p className="race-hint">
+          Later edits to the plan, the course or your reference efforts do not change this copy.
+        </p>
+      )}
+    </form>
+  );
+}
+
+function EnteredResult({ review }: { review: RaceReview }) {
+  const stationName = (id: string) =>
+    review.planned?.stations.find((station) => station.id === id)?.name ?? '';
+  return (
+    <dl className="race-model">
+      <div>
+        <dt>Outcome</dt>
+        <dd>{review.outcome ? outcomeLabels[review.outcome] : 'Unknown'}</dd>
+      </div>
+      {review.outcomeStationId && (
+        <div>
+          <dt>Station</dt>
+          <dd>{stationName(review.outcomeStationId)}</dd>
+        </div>
+      )}
+      <div>
+        <dt>Started</dt>
+        <dd>{review.startedAt ?? 'Unknown'}</dd>
+      </div>
+      {review.outcome === 'finished' && (
+        <div>
+          <dt>Finished</dt>
+          <dd>{cutoffText(review.finishedAt)}</dd>
+        </div>
+      )}
+      <div>
+        <dt>Watch activity</dt>
+        <dd>
+          {review.activity ? `${secondsText(review.activity.durationSeconds)}` : 'No activity'}
+        </dd>
+      </div>
+      {review.stations.map((line) => (
+        <div key={line.stationId}>
+          <dt>{stationName(line.stationId)}</dt>
+          <dd>
+            {cutoffText(line.arrivedAt)} · stop{' '}
+            {line.stopSeconds === null ? 'unknown' : duration(line.stopSeconds)}
+          </dd>
+        </div>
+      ))}
+      {review.fueling.map((line) => (
+        <div key={line.fuelingId}>
+          <dt>{review.planned?.fueling.find((item) => item.id === line.fuelingId)?.productName}</dt>
+          <dd>{line.takenServings ?? 'Unknown'} taken</dd>
+        </div>
+      ))}
+      {review.explanation && (
+        <div>
+          <dt>Your explanation</dt>
+          <dd>{review.explanation}</dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
+export function RaceReviewTab({
+  race,
+  course,
+  estimate,
+  data,
+  request,
+}: Pick<PluginPageProps, 'data' | 'request'> & Pick<RaceAnalysis, 'race' | 'course' | 'estimate'>) {
+  const timezone = data.profile?.timezone;
+  const raceHasRun = race.date <= localDate(new Date(), timezone);
+  const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
+  const review = data.raceReviews.find((candidate) => candidate.eventId === race.id);
+  const activities = useRaceDayActivities(race.date, raceHasRun);
+  const currentCourseId = course?.id ?? null;
+  const header = (
+    <PageHeader
+      eyebrow="Race / Review"
+      title={race.title}
+      description={dateLabel(race.date, longDate)}
+    />
+  );
+  const message = (title: string, body: ReactNode, extra?: ReactNode) => (
+    <div className="race-analysis">
+      {header}
+      <EmptyState icon={<Flag size={25} />} title={title} action={extra}>
+        {body}
+      </EmptyState>
+    </div>
+  );
+  const freeze = () =>
+    racePlan
+      ? freezePlan(
+          racePlan,
+          estimate,
+          course?.analysis.sections ?? [],
+          data.profile?.nutrition?.products ?? [],
+          new Date(),
+          currentCourseId,
+        )
+      : null;
+  const send = (command: CommandInput) => mutate(request, [command]);
+  const start = (planned: PlannedRace | null, activity: RaceReview['activity']) =>
+    send({
+      action: 'raceReview.create',
+      values: {
+        id: crypto.randomUUID(),
+        eventId: race.id,
+        raceDate: race.date,
+        planned,
+        activity,
+      },
+    });
+  if (!review && !raceHasRun)
+    return message(
+      'Review after race day',
+      `You can start the review from ${dateLabel(race.date, longDate)}. Until then, Race day and Scenarios are where the plan changes.`,
+    );
+  if (!review && racePlan && writtenForEarlierCourse(racePlan, currentCourseId))
+    return message(
+      'Plan written for an earlier course',
+      'The saved plan was written for a different course than the one on this race. Review the plan in Preparation first, then start the review.',
+    );
+  if (!review)
+    return (
+      <div className="race-analysis">
+        {header}
+        <StartPanel
+          race={race}
+          planned={freeze()}
+          courseName={course?.filename}
+          activities={activities}
+          onStart={(activity) => start(freeze(), activity)}
+        />
+      </div>
+    );
+  return (
+    <div className="race-analysis">
+      {header}
+      {review.planned ? (
+        <PlannedFacts
+          planned={review.planned}
+          courseName={review.planned.courseId === currentCourseId ? course?.filename : undefined}
+        />
+      ) : (
+        <p className="race-hint">This review has no plan to compare with.</p>
+      )}
+      <EnteredResult review={review} />
+    </div>
+  );
+}

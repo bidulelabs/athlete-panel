@@ -4,7 +4,7 @@
 
 The athlete keeps one plan per race: what they want from it, a briefing and the effort to hold on each section of the course. An external assistant can write the strategy; the owner reviews it before anything is saved. Settings keeps the nutrition products the athlete trains and races with, how much they can carry and their diet preferences, reused by every race.
 
-Outside scope: a list of past versions and watch export. The post-race review is stored here; its screens come later.
+Outside scope: a list of past versions and watch export. The post-race review is stored here; its tab starts it, and editing the result, the comparison and the lessons come later.
 
 ## Intended behavior
 
@@ -94,7 +94,7 @@ Requirement source: [issue #121](https://github.com/bidulelabs/athlete-panel/iss
 
 ### Post-race review
 
-Requirement source: [issue #124](https://github.com/bidulelabs/athlete-panel/issues/124) and the decisions posted on it on 2026-11-29. Record: [decision 025](../decisions/025-post-race-review-record.md). Training stores the record; no screen shows it yet.
+Requirement source: [issue #124](https://github.com/bidulelabs/athlete-panel/issues/124) and the decisions posted on it on 2026-11-29. Record: [decision 025](../decisions/025-post-race-review-record.md). Training stores the record; the **Review** tab of Races starts it. Editing the result, the comparison with the plan and the lessons come later.
 
 - A race review belongs to one race, an event of kind race that is today or earlier in the profile's timezone (UTC without a profile), and a race has at most one. It copies the race date when it is created: changing the race date later changes nothing in the review.
 - It freezes the plan when it is created (`planned`): the plan's revision, course, start time, finish cutoff, effort and weather, the estimate with its range, the expected finish, each aid station (id, name, distance, cutoff, stop, whether it lies beyond the course, expected arrival with its range, up to 60) and each fueling line (id, product name, carbohydrate, fluid, planned servings, up to 50). A race without a plan has `planned: null`. Nothing changes `planned` afterwards, so a later change to the plan leaves the review as it was.
@@ -103,6 +103,14 @@ Requirement source: [issue #124](https://github.com/bidulelabs/athlete-panel/iss
 - The aid station of the outcome goes with stopped at a station (required) or missed a cutoff (optional: the finish cutoff may be the one missed). A finish time goes with finished only. A race that did not start has no start time, arrival, stop or servings. A station after the outcome station, or beyond the course, has no arrival and no stop. Arrivals follow the order of the plan's stations and are never earlier than the start time or the station before; the finish is never earlier than the last arrival; equal times are accepted; a station without a time is skipped.
 - Deleting the race deletes its review; the confirmation says so (`Delete this event, its race plan and its race review?`) and one undo restores both. An undo that would restore a review when the race already has another is refused and changes nothing. Turning the race into a goal is refused while a review exists. History calls it a race review.
 - Only the owner writes a review. An assistant never reads or writes it: it is in no planning context and an agent proposal that holds a review command is refused.
+
+#### Review tab
+
+- **Races** gains a **Review** tab after **Race card**. Times are wall-clock times in the profile's timezone.
+- Before the race day it reads **Review after race day** ("You can start the review from <date>. Until then, Race day and Scenarios are where the plan changes."). A race with a plan written for a course other than the one in use reads **Plan written for an earlier course** and offers no start: review the plan in Preparation first.
+- With a plan on the current course, the tab shows what will be kept (planned finish with its range, number of aid stations on the course and their minutes of stops, effort and weather, course) and a **Watch activity of the race** choice listing the Garmin activities of the race day, read by the tab itself because the workspace only loads 21 days. **Start the review** freezes the plan in one `raceReview.create` command: the adjusted estimate, the arrival at each aid station and at the finish as **Race day** shows them, and one fueling line per product with the servings planned over the moving time. A race without a plan offers **Record result only**, which stores `planned: null`.
+- A second tab that starts the same review is told the review already exists and offers **Reload saved data**.
+- Once started, the tab shows the frozen facts and what was entered, each value unknown until entered. It counts only the aid stations on the course.
 
 ### Nutrition in Settings
 

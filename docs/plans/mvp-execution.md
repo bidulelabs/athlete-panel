@@ -814,3 +814,12 @@ The complete browser suite passed 141 tests with three existing platform-specifi
 
 
 The 2026-10-31 historical review and annual proposal implementation has a dedicated [execution record](historical-agent-review.md).
+
+### Garmin key expiry reminders
+
+On 2026-11-29, local verification covered the optional key expiry date and seven-day reminder on Calendar and Garmin import. The owner can also edit the date for an existing key. These checks ran on the feature branch after rebasing onto `0a09ac1` and updating to contracts 2.13. [Issue #163](https://github.com/bidulelabs/athlete-panel/issues/163) · [Feature specification](../features/garmin-import.md#personal-api-key-expiry-reminders)
+
+- The repository checks passed, including both TypeScript checks, contract and registry freshness, plugin boundaries, 982 unit tests and documentation validation.
+- All 364 integration tests passed on an isolated PostgreSQL 17 cluster. Docker was offline, so verification used the locally installed PostgreSQL binaries. A synthetic worker verified its connection with a recorded expiry in the past. An edit for a replaced key was rejected.
+- The production web and worker builds passed on retry. The pinned Next.js 16.4.3 build emitted a security advisory.
+- Six browser suites ran against a separate synthetic database. Desktop and phone Chromium passed 72 cases, with two existing viewport-specific skips. The new cases verified the seven-day boundary at Paris midnight from a browser in Los Angeles, an unrelated displayed week, date editing and clearing across two open tabs, and both themes. The Calendar navigation and workout creation, logging and reload paths also passed. Screenshot evidence is under `.runtime/garmin-key-expiry/`.

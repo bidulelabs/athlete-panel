@@ -61,7 +61,19 @@ Failed catch-up checkpoints remain inspectable until explicit retry. Forbidden h
 | Failed historical window retried with the same scope | Resume that checkpoint, retain prior records, and replace failed coverage when the window succeeds | Historical retry integration tests |
 | Garmin is disconnected or down | Stored data remains readable and manual training works | Application integration/release check |
 
+### Personal API key expiry reminders
+
+The owner can copy the optional **Key expiry date** from Garmin Connect when connecting or replacing a key, or add, change and clear the date for a connected key without entering the key again. Each new key starts with an empty date field. Saving a replacement applies its date in the same transaction. Cancelling or failing to save preserves the previous key and date. Disconnecting clears the date. [Issue #163](https://github.com/bidulelabs/athlete-panel/issues/163)
+
+| Situation | Expected result | Verification |
+| --- | --- | --- |
+| Existing key with no saved date, or expiry more than seven days away | The owner can edit the date in Garmin import. Both pages omit the reminder. | [Browser scenarios](../../tests/e2e/garmin-key-expiry.spec.ts) |
+| Expiry is 15 May | From 8 May, one notice below the Calendar heading links to Garmin import. Garmin import shows the same date beside the connection controls. On 15 May both say “Expires today”. From 16 May both say “Recorded expiry date has passed”. Today follows the athlete's timezone even when another week is open. | [Date boundaries](../../tests/unit/garmin-page-status.test.ts) and [desktop and phone scenarios](../../tests/e2e/garmin-key-expiry.spec.ts) |
+| Date edited, cleared, or key replaced or disconnected | Both reminders follow the current key's saved date. Date-only edits leave credentials, queued work and import eligibility intact. A stale edit for a replaced key is rejected. | [Persistence and replacement tests](../../tests/integration/garmin.test.ts) |
+
 ## Observed implementation
+
+The [Garmin service](../../plugins/garmin/service.ts) persists the optional date in the existing connection settings. The owner-only `garmin/set-key-expiry` operation checks the viewed key generation under the domain write lock. The [reminder and editor](../../plugins/garmin/key-expiry-client.tsx) use the public workspace status. The same reminder renders through the optional Calendar header contribution and in Garmin import. Import scheduling and bearer-token expiry use their existing inputs.
 
 The [transport](../../plugins/garmin/transport.ts), [normalizers](../../plugins/garmin/normalize.ts) and [step engine](../../plugins/garmin/sync.ts) are implemented with injected HTTP, clock, sleep and token-cache interfaces. The public entry point is [the Garmin plugin index](../../plugins/garmin/index.ts). The host owns encrypted credentials/token persistence, jobs, transaction boundaries, UI and account binding storage.
 
@@ -95,6 +107,7 @@ The HTTP client permits only these read endpoints and the token exchange on a fi
 
 ## Verification and release details
 
+Key expiry reminders use Garmin 2.4, Calendar 2.4, host API 1.6 and contracts 2.15. The existing settings row accepts the date without a SQL migration. Activate the updated composition, restart the matched web and worker, and reload open tabs. The previous composition and build can use the same database, although older code can drop the optional date when it next writes the connection settings. [Coordinated upgrade procedure](../development.md#coordinated-upgrades-and-plugin-activation) · [Local verification record](../plans/mvp-execution.md#garmin-key-expiry-reminders)
 Use synthetic fixtures and isolated storage for routine checks. The [development guide](../development.md) owns commands and operating procedures. A credentialed smoke check must separately confirm key onboarding, stable identity, available metric mappings, history traversal and revocation handling without recording secrets or raw health payloads in logs.
 
 The host must upsert records, rejection diagnostics and the checkpoint atomically, respect lease ownership and credential generation, and preserve history on disconnect. Collection envelopes and all account identities are checked before accepting records; malformed envelopes or account violations remain fatal. Invalid individual records are rejected while valid neighbours import. Activity offsets use raw page length, including rejected rows; only an empty raw page ends pagination and repeated pages stop visibly. Retry-After is a duration returned to scheduling, not a long request-path sleep.

@@ -83,6 +83,8 @@ export const coveragePageSchema = z.object({
   limit: z.number().int().positive(),
 });
 export const garminStatusSchema = garminConnectionSchema.extend({
+  keyExpiryDate: dateSchema.nullish(),
+  keyGeneration: z.uuid().optional(),
   earliestDate: dateSchema.nullable(),
   accountId: z.string().optional(),
   lastSync: z.iso.datetime().nullable(),

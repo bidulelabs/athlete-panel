@@ -152,11 +152,7 @@ export function ContextEditor({
                 />
               </Field>
               <Field label="End date" hint="Leave blank to show an ongoing injury through today.">
-                <Input
-                  type="date"
-                  name="endDate"
-                  defaultValue={(record ? record.endDate : defaultDate) ?? ''}
-                />
+                <Input type="date" name="endDate" defaultValue={record?.endDate ?? ''} />
               </Field>
             </div>
             <Field label="Severity">

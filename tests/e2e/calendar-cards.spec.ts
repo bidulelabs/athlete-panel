@@ -223,23 +223,23 @@ async function save(page: Page, commands: unknown[]) {
 }
 
 const selectedDay = '2031-01-11';
-const nextDay = '2031-01-12';
+const today = '2031-01-12';
 const monday = '2031-01-13';
 for (const { scenario, endDate, visibleDates } of [
-  { scenario: 'defaults to one day', endDate: undefined, visibleDates: [selectedDay] },
   {
-    scenario: 'includes a chosen end date',
-    endDate: monday,
-    visibleDates: [selectedDay, nextDay, monday],
-  },
-  {
-    scenario: 'appears through today when the end date is cleared',
+    scenario: 'appears from the selected day through today by default',
     endDate: '',
-    visibleDates: [selectedDay, nextDay],
+    visibleDates: [selectedDay, today],
+  },
+  { scenario: 'can end on the selected day', endDate: selectedDay, visibleDates: [selectedDay] },
+  {
+    scenario: 'includes a chosen future end date',
+    endDate: monday,
+    visibleDates: [selectedDay, today, monday],
   },
 ]) {
   test(`an injury added from the calendar ${scenario}`, async ({ page }) => {
-    await page.clock.setFixedTime(new Date('2031-01-12T12:00:00Z'));
+    await page.clock.setFixedTime(new Date(`${today}T12:00:00Z`));
     await login(page);
     const bodyArea = `Test ankle ${randomUUID()}`;
     const day = (date: string) => page.locator(`[data-date="${date}"]`);
@@ -252,15 +252,15 @@ for (const { scenario, endDate, visibleDates } of [
       const editor = dialog(page);
       await expect(editor.getByLabel('Start date')).toHaveValue(selectedDay);
       const end = editor.getByLabel('End date');
-      await expect(end).toHaveValue(selectedDay);
-      if (endDate !== undefined) await end.fill(endDate);
+      await expect(end).toHaveValue('');
+      if (endDate) await end.fill(endDate);
       await editor.getByLabel('Body area').fill(bodyArea);
       await editor.getByRole('button', { name: 'Add injury', exact: true }).click();
       await expect(editor).toHaveCount(0);
 
       await page.reload();
       await page.getByLabel('Go to date').fill(selectedDay);
-      for (const date of ['2031-01-10', selectedDay, nextDay, monday, '2031-01-14']) {
+      for (const date of ['2031-01-10', selectedDay, today, monday, '2031-01-14']) {
         await expect(day(date)).toBeVisible();
         const card = day(date).getByRole('button', {
           name: `Open injury ${bodyArea}`,
@@ -272,7 +272,7 @@ for (const { scenario, endDate, visibleDates } of [
         .getByRole('button', { name: `Open injury ${bodyArea}`, exact: true })
         .click();
       await dialog(page).getByRole('button', { name: 'Edit', exact: true }).click();
-      await expect(dialog(page).getByLabel('End date')).toHaveValue(endDate ?? selectedDay);
+      await expect(dialog(page).getByLabel('End date')).toHaveValue(endDate);
     } finally {
       const injury = (await workspace(page)).injuries.find(
         (record: { bodyPart: string }) => record.bodyPart === bodyArea,

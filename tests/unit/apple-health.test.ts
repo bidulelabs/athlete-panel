@@ -33,18 +33,36 @@ describe('Sync for Health v1', () => {
     expect(() => parseUpload({ ...appleConnectionTest, versione: 2 })).toThrow();
   });
 
+  it.each(['identity', 'gzip'])(
+    'reads a 64 MiB workout batch with %s encoding',
+    async (encoding) => {
+      const workout = appleWorkout(1, { percorso: appleRoutePoints });
+      const json = JSON.stringify(appleBatch({ allenamenti: [workout] })).padEnd(64 * 1024 * 1024);
+      const request = new Request('https://athlete.example/api/apple-health/workouts', {
+        method: 'POST',
+        body: encoding === 'gzip' ? new Uint8Array(gzipSync(json)) : json,
+        headers: { 'Content-Encoding': encoding },
+      });
+      await expect(readUpload(request)).resolves.toMatchObject({
+        kind: 'batch',
+        batch: { allenamenti: [workout] },
+      });
+    },
+  );
+
   it('bounds both the wire bytes and the gzip expansion', async () => {
     const url = 'https://athlete.example/api/apple-health/workouts';
+    const overLimit = 64 * 1024 * 1024 + 1;
     await expect(
       readUpload(
         new Request(url, {
           method: 'POST',
           body: '{}',
-          headers: { 'Content-Length': String(33 * 1024 * 1024) },
+          headers: { 'Content-Length': String(overLimit) },
         }),
       ),
     ).rejects.toMatchObject({ status: 413 });
-    const body = new Uint8Array(gzipSync(Buffer.alloc(32 * 1024 * 1024 + 1)));
+    const body = new Uint8Array(gzipSync(Buffer.alloc(overLimit)));
     await expect(
       readUpload(
         new Request(url, {

@@ -14,7 +14,7 @@ The owner approved implementation of the issue plan on 2026-11-27. The plan star
 2. Install Sync for Health on an iPhone with iOS 26 or later. Enter the URL and token in the app’s settings, enable **Workouts**, and run **Test connection**. Athlete Panel displays the connection test and last workout upload separately. [Sync for Health](https://apps.apple.com/app/sync-for-health/id6819742018)
 3. Run **Sync now** with GPS workout routes off for the initial history upload. Enable GPS workout routes afterward to import routes for new workouts. The iPhone schedules background delivery and can retry after it unlocks.
 
-The phone can resume from its last acknowledged batch. Use **Sync now** to retry, or **Resend all history** to recover earlier workouts or add older routes. If a GPS history upload exceeds 32 MiB, turn GPS routes off and resend the summaries. The received date range describes the workouts that arrived. **Rotate upload token** replaces the credential. **Disconnect** revokes it and keeps imported history.
+The phone can resume from its last acknowledged batch. Use **Sync now** to retry, or **Resend all history** to recover earlier workouts or add older routes. If a GPS history upload exceeds 64 MiB, turn GPS routes off and resend the summaries. The received date range describes the workouts that arrived. **Rotate upload token** replaces the credential. **Disconnect** revokes it and keeps imported history.
 
 Each Copy button lines up with its field. Creating or rotating a token moves keyboard focus to **Copy token**. Copy feedback appears below the field. If clipboard access fails, the field is focused and its full value is selected for manual copying.
 
@@ -40,6 +40,7 @@ A deletion takes effect even if the workout arrives later in a history resend. T
 | Import mixed workouts and exclude a duplicate source | Dates, source labels and weekly totals reflect the visible records. Resend restores stable IDs | [Import integration tests](../../tests/integration/apple-health.test.ts) |
 | Link, correct or delete a workout | The link counts once, corrections preserve owner annotations, and deletion restores the plan with an audited change | [Import integration tests](../../tests/integration/apple-health.test.ts) |
 | Import optional GPS | Summary-only workouts remain visible. Valid routes round-trip through Race Analysis with elevation and time | [Wire and route tests](../../tests/unit/apple-health.test.ts) |
+| Backfill a large GPS history batch | JSON and gzip uploads are accepted up to 64 MiB. Requests that exceed the limit before or after decompression receive HTTP 413 | [Upload size tests](../../tests/unit/apple-health.test.ts) |
 | Pair and view a workout from the browser | Setup, source labels, source exclusion and GPX download work on desktop and phone in both themes | [Browser tests](../../tests/e2e/apple-health.spec.ts) |
 
 ## Observed implementation
@@ -48,6 +49,6 @@ The [Apple Health plugin](../../plugins/apple-health) owns connection and upload
 
 ## Contracts and rollout
 
-`POST /api/apple-health/workouts` accepts a bearer-authenticated JSON or gzip upload, with a 32 MiB limit on wire and decoded data. The response acknowledges a batch after the database transaction commits. Format errors leave the batch retryable. Rejected workout rows have bounded, sanitized reasons. The endpoint acknowledges diagnostic envelopes and discards their contents. See the [upstream protocol](https://github.com/vcnngr/sync-for-health/blob/main/docs/PROTOCOL.md) and [decision 025](../decisions/025-apple-health-workout-ingestion.md).
+`POST /api/apple-health/workouts` accepts a bearer-authenticated JSON or gzip upload, with a 64 MiB limit on wire and decoded data. If a custom reverse proxy enforces a request body limit, allow 64 MiB on this endpoint. The response acknowledges a batch after the database transaction commits. Format errors leave the batch retryable. Rejected workout rows have bounded, sanitized reasons. The endpoint acknowledges diagnostic envelopes and discards their contents. See the [upstream protocol](https://github.com/vcnngr/sync-for-health/blob/main/docs/PROTOCOL.md) and [decision 025](../decisions/025-apple-health-workout-ingestion.md).
 
 Enable the matching release composition, run the additive migrations, and refresh runtime schema grants through the [coordinated upgrade procedure](../development.md#coordinated-upgrades-and-plugin-activation). Keep the matched pre-upgrade backup and artifact together for rollback.

@@ -5,7 +5,8 @@ import { timestampSchema } from '@athlete-panel/contracts';
 import { AppError } from '../../packages/host/src/errors';
 import { readBytes } from '../../packages/host/src/http';
 
-const payloadLimit = 32 * 1024 * 1024;
+const payloadLimitMiB = 64;
+const payloadLimit = payloadLimitMiB * 1024 * 1024;
 const batchLimit = 5000;
 const unpack = promisify(gunzip);
 export const workoutUuid = z.uuid().transform((id) => id.toLowerCase());
@@ -65,8 +66,7 @@ export async function readUpload(request: Request) {
       'Use a JSON upload with optional gzip compression.',
       415,
     );
-  const tooLarge =
-    'The upload exceeds 32 MiB. Turn off GPS workout routes and retry history from the iPhone.';
+  const tooLarge = `The upload exceeds ${payloadLimitMiB} MiB. Turn off GPS workout routes and retry history from the iPhone.`;
   const bytes = await readBytes(request, payloadLimit, tooLarge);
   let decoded = bytes;
   if (encoding === 'gzip') {

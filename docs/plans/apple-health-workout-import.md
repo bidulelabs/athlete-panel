@@ -41,3 +41,17 @@ The importer records fingerprints for early deletions and keeps unresolved issue
 A PostgreSQL 17 upgrade rehearsal started from main with synthetic Garmin configuration, a sync cursor, activities, health records and planned workouts. The previous PR revision then imported Multisport, Pilates, elliptical and an unknown workout type with routes. After the two new migrations, the restricted runtime role verified the Garmin data, stable Apple activity IDs and GPX downloads. The three recognized sports became matchable and the unknown sport kept its original identity. A separate upgrade cleared the false workout receipt for an instance that had received only an unrelated deletion.
 
 All 28 focused desktop and mobile Chromium scenarios passed. They covered pairing with synthetic phone requests, workout source labels, persistent correction warnings, previous completion annotations, source exclusion and keyboard navigation.
+
+## Larger GPS history uploads
+
+The Apple Health upload accepts 64 MiB on the wire and after decompression. The initial verification used the standalone build from the upload-limit checkout before it incorporated the PR review fixes. It returned HTTP 204 for a 62,745,879-byte synthetic request and saved 66 workouts and 66 GPX routes in a disposable PostgreSQL database. Six Apple Health unit tests and three Apple Health integration tests passed, including the 64 MiB boundary for JSON and gzip and rejection above the limit.
+
+All 843 unit tests passed on Node 22 with a 45-second timeout and a child process reaper for the test environment. Formatting, lint, generated-file, dependency-boundary, type and documentation checks passed.
+
+The limit is part of the web build. Deploy the updated build to retry the iPhone upload with routes enabled. Rollback uses the previous compatible web build.
+
+## Rebase onto main
+
+The three Apple Health commits were rebased onto `main` at `0a09ac1`. Race analysis uses the shared GPS distance helper in its moving-time calculations. The contracts and plugin registry were regenerated for the combined versions.
+
+The production build and `pnpm check` passed, including all 994 unit tests. All 87 focused integration tests passed against disposable PostgreSQL 17 storage. They covered Apple Health, onboarding, race analysis, race scenarios, agent race proposals and response contracts.

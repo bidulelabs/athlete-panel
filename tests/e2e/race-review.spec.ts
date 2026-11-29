@@ -96,7 +96,10 @@ const fitsWidth = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
 for (const theme of ['light', 'dark']) {
-  test(`starts a review and freezes the plan (${theme})`, async ({ page, baseURL }) => {
+  test(`starts a review, records the result and keeps unknown values unknown (${theme})`, async ({
+    page,
+    baseURL,
+  }) => {
     await signIn(page, theme);
     await showWatchActivity(page);
     const raceId = await plannedPastRace(page, baseURL!);
@@ -131,8 +134,50 @@ for (const theme of ['light', 'dark']) {
     expect(
       started.planned.stations.map((line: { beyondCourse: boolean }) => line.beyondCourse),
     ).toEqual([false, false, true]);
-    await expect(page.getByText('Outcome', { exact: true })).toBeVisible();
-    await expect(page.getByText('Unknown').first()).toBeVisible();
+
+    let commands = 0;
+    page.on('request', (request) => {
+      if (request.url().includes('/api/plugins/training/mutate')) commands++;
+    });
+    await page.getByRole('button', { name: 'Edit result' }).click();
+    await page.getByRole('button', { name: 'Save result' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(commands).toBe(0);
+
+    await page.getByRole('button', { name: 'Edit result' }).click();
+    await expect(page.getByLabel('Past the finish arrival time')).toHaveCount(0);
+    await page.getByRole('radio', { name: 'Finished' }).check();
+    await page.getByLabel('Finish time', { exact: true }).fill('13:52');
+    await page.getByLabel('Les Pins arrival time').fill('08:04');
+    await page.getByLabel('Les Pins stop (minutes)').fill('4');
+    await page.getByLabel('Your explanation').fill('Hot from 11:00 in the climb.');
+    await page.getByRole('button', { name: 'Save result' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    const [recorded] = await savedReviews(page, raceId);
+    expect(commands).toBe(1);
+    expect(recorded).toMatchObject({
+      revision: 2,
+      outcome: 'finished',
+      startedAt: null,
+      finishedAt: { dayOffset: 0, time: '13:52' },
+      stations: [
+        {
+          stationId: started.planned.stations[0].id,
+          arrivedAt: { dayOffset: 0, time: '08:04' },
+          stopSeconds: 240,
+        },
+      ],
+      explanation: 'Hot from 11:00 in the climb.',
+      planned: started.planned,
+    });
+
+    await page.getByRole('button', { name: 'Edit result' }).click();
+    await page.getByLabel('Les Pins arrival time').fill('');
+    await page.getByLabel('Les Pins stop (minutes)').fill('');
+    await page.getByRole('button', { name: 'Save result' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect((await savedReviews(page, raceId))[0]!.stations).toEqual([]);
   });
 
   test(`shows each state before a review can start (${theme})`, async ({ page, baseURL }) => {
@@ -183,6 +228,30 @@ test('a second tab that starts the same review is asked to reload', async ({
   expect(await savedReviews(page, raceId)).toHaveLength(1);
 });
 
+test('an edit made on a result saved elsewhere is refused and the draft stays open', async ({
+  page,
+  baseURL,
+  context,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await plannedPastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  const secondTab = await context.newPage();
+  await openReview(secondTab, raceId);
+  await secondTab.getByRole('button', { name: 'Edit result' }).click();
+  await page.getByRole('button', { name: 'Edit result' }).click();
+  await page.getByLabel('Your explanation').fill('Written first.');
+  await page.getByRole('button', { name: 'Save result' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await secondTab.getByLabel('Your explanation').fill('Written second.');
+  await secondTab.getByRole('button', { name: 'Save result' }).click();
+  await expect(secondTab.getByRole('button', { name: 'Reload saved data' })).toBeVisible();
+  await expect(secondTab.getByLabel('Your explanation')).toHaveValue('Written second.');
+  expect((await savedReviews(page, raceId))[0]!.explanation).toBe('Written first.');
+});
+
 test('the review works by keyboard on a 320 px screen without overflow', async ({
   page,
   baseURL,
@@ -201,6 +270,10 @@ test('the review works by keyboard on a 320 px screen without overflow', async (
   expect(await fitsWidth(page)).toBe(true);
   await page.getByRole('button', { name: 'Start the review' }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Outcome', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit result' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
   expect(await fitsWidth(page)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });

@@ -24,6 +24,7 @@ import {
   type RaceReview,
 } from '@athlete-panel/contracts';
 import { mutate } from '../training/public/client';
+import { ResultDialog } from './race-review-dialog';
 import {
   freezePlan,
   outcomeLabels,
@@ -247,18 +248,28 @@ export function RaceReviewTab({
   estimate,
   data,
   request,
-}: Pick<PluginPageProps, 'data' | 'request'> & Pick<RaceAnalysis, 'race' | 'course' | 'estimate'>) {
+  refresh,
+}: Pick<PluginPageProps, 'data' | 'request' | 'refresh'> &
+  Pick<RaceAnalysis, 'race' | 'course' | 'estimate'>) {
   const timezone = data.profile?.timezone;
   const raceHasRun = race.date <= localDate(new Date(), timezone);
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const review = data.raceReviews.find((candidate) => candidate.eventId === race.id);
   const activities = useRaceDayActivities(race.date, raceHasRun);
+  const [editing, setEditing] = useState(false);
   const currentCourseId = course?.id ?? null;
   const header = (
     <PageHeader
       eyebrow="Race / Review"
       title={race.title}
       description={dateLabel(race.date, longDate)}
+      actions={
+        review && (
+          <Button variant="outline" onClick={() => setEditing(true)}>
+            Edit result
+          </Button>
+        )
+      }
     />
   );
   const message = (title: string, body: ReactNode, extra?: ReactNode) => (
@@ -327,6 +338,17 @@ export function RaceReviewTab({
         <p className="race-hint">This review has no plan to compare with.</p>
       )}
       <EnteredResult review={review} />
+      {editing && (
+        <ResultDialog
+          review={review}
+          activities={activities.state?.activities ?? []}
+          timezone={timezone}
+          units={data.profile?.units ?? 'metric'}
+          refresh={refresh}
+          onSave={send}
+          onClose={() => setEditing(false)}
+        />
+      )}
     </div>
   );
 }

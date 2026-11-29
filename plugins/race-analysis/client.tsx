@@ -498,6 +498,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
             estimate={value.estimate}
             data={props.data}
             request={props.request}
+            refresh={props.refresh}
           />
         ) : (
           <Preparation

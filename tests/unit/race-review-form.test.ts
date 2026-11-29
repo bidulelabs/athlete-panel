@@ -1,0 +1,300 @@
+import { describe, expect, it } from 'vitest';
+import { raceReviewSchema, type RaceReview } from '@athlete-panel/contracts';
+import { changedResult, resultFromForm } from '../../plugins/race-analysis/race-review-form';
+
+const id = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
+const [pins, combe, beyond, gel, drink] = [id(1), id(2), id(3), id(4), id(5)];
+const plannedStation = (stationId: string, name: string, beyondCourse = false) => ({
+  id: stationId,
+  name,
+  distanceMeters: 9000,
+  cutoff: null,
+  stopSeconds: 300,
+  beyondCourse,
+  arrival: beyondCourse ? null : { seconds: 30000, lowSeconds: 29000, highSeconds: 31000 },
+});
+const planned = {
+  frozenAt: '2026-08-30T08:00:00.000Z',
+  planRevision: 1,
+  courseId: id(9),
+  startTime: '07:00',
+  finishCutoff: null,
+  effortPercent: 0,
+  weatherPercent: 0,
+  estimate: { seconds: 6000, lowSeconds: 4800, highSeconds: 7200 },
+  finish: { seconds: 40000, lowSeconds: 39000, highSeconds: 41000 },
+  stations: [
+    plannedStation(pins, 'Synthetic Pins'),
+    plannedStation(combe, 'Synthetic Combe'),
+    plannedStation(beyond, 'Synthetic Beyond', true),
+  ],
+  fueling: [
+    {
+      id: gel,
+      productName: 'Synthetic gel',
+      carbohydrateGrams: 25,
+      fluidMillilitres: null,
+      plannedServings: 9,
+    },
+    {
+      id: drink,
+      productName: 'Synthetic drink',
+      carbohydrateGrams: 20,
+      fluidMillilitres: 500,
+      plannedServings: 6,
+    },
+  ],
+};
+const arrival = (time: string) => ({ dayOffset: 0, time });
+const review = (values: Record<string, unknown> = {}): RaceReview =>
+  raceReviewSchema.parse({
+    id: id(20),
+    revision: 1,
+    eventId: id(21),
+    raceDate: '2026-08-29',
+    planned,
+    activity: null,
+    outcome: null,
+    outcomeStationId: null,
+    startedAt: null,
+    finishedAt: null,
+    stations: [],
+    fueling: [],
+    explanation: '',
+    lessons: [],
+    ...values,
+  });
+const formOf = (entries: Array<[string, string]>) => {
+  const form = new FormData();
+  for (const [name, value] of entries) form.append(name, value);
+  return form;
+};
+const blankForm = (changes: Array<[string, string]> = []) => {
+  const entries: Array<[string, string]> = [
+    ['outcome', ''],
+    ['activity', ''],
+    ['startedAt', ''],
+    ['stationArrivalDay', '0'],
+    ['stationArrivalTime', ''],
+    ['stopMinutes', ''],
+    ['stationArrivalDay', '0'],
+    ['stationArrivalTime', ''],
+    ['stopMinutes', ''],
+    ['takenServings', ''],
+    ['takenServings', ''],
+    ['explanation', ''],
+  ];
+  for (const [name, value] of changes) {
+    const existing = entries.find(([entryName]) => entryName === name);
+    if (existing) existing[1] = value;
+    else entries.push([name, value]);
+  }
+  return formOf(entries);
+};
+const noActivity = () => null;
+const typed = (opened: RaceReview, form: FormData) =>
+  resultFromForm(form, opened.planned, noActivity);
+const stationLine = (
+  stationId: string,
+  time: string | null,
+  stopSeconds: number | null = null,
+) => ({
+  stationId,
+  arrivedAt: time === null ? null : arrival(time),
+  stopSeconds,
+});
+
+describe('reading the result form', () => {
+  it('lists only the stations on the course, in plan order, and keeps empty fields unknown', () => {
+    const edited = typed(review(), blankForm());
+    expect(edited.stations.map((line) => line.stationId)).toEqual([pins, combe]);
+    expect(edited.stations[0]).toEqual({ stationId: pins, arrivedAt: null, stopSeconds: null });
+    expect(edited.fueling.map((line) => line.takenServings)).toEqual([null, null]);
+    expect(edited).toMatchObject({ outcome: null, startedAt: null, finishedAt: null });
+  });
+
+  it('reads times, minutes and half servings, and zero stays zero', () => {
+    const form = formOf([
+      ['outcome', 'finished'],
+      ['activity', ''],
+      ['startedAt', '07:05'],
+      ['finishedAtDay', '1'],
+      ['finishedAtTime', '00:10'],
+      ['stationArrivalDay', '0'],
+      ['stationArrivalTime', '08:04'],
+      ['stopMinutes', '0'],
+      ['stationArrivalDay', '0'],
+      ['stationArrivalTime', ''],
+      ['stopMinutes', ''],
+      ['takenServings', '4.5'],
+      ['takenServings', '0'],
+      ['explanation', '  Hot.  '],
+    ]);
+    const edited = typed(review(), form);
+    expect(edited.finishedAt).toEqual({ dayOffset: 1, time: '00:10' });
+    expect(edited.stations[0]).toEqual({
+      stationId: pins,
+      arrivedAt: arrival('08:04'),
+      stopSeconds: 0,
+    });
+    expect(edited.fueling.map((line) => line.takenServings)).toEqual([4.5, 0]);
+    expect(edited).toMatchObject({ startedAt: '07:05', explanation: 'Hot.' });
+  });
+
+  it('drops the finish time and the station unless the outcome needs them', () => {
+    const form = blankForm([
+      ['outcome', 'stoppedAtStation'],
+      ['outcomeStationId', combe],
+      ['finishedAtDay', '0'],
+      ['finishedAtTime', '13:00'],
+    ]);
+    const edited = typed(review(), form);
+    expect(edited).toMatchObject({
+      outcome: 'stoppedAtStation',
+      outcomeStationId: combe,
+      finishedAt: null,
+    });
+    const finished = typed(
+      review(),
+      blankForm([
+        ['outcome', 'finished'],
+        ['outcomeStationId', combe],
+      ]),
+    );
+    expect(finished.outcomeStationId).toBeNull();
+  });
+});
+
+describe('changes to save', () => {
+  it('sends nothing when nothing was touched', () => {
+    const saved = review({ stations: [stationLine(pins, '08:04', 120)], explanation: 'Hot.' });
+    const unchanged = typed(
+      saved,
+      blankForm([
+        ['explanation', 'Hot.'],
+        ['stationArrivalTime', '08:04'],
+        ['stopMinutes', '2'],
+      ]),
+    );
+    expect(changedResult(saved, unchanged, saved)).toEqual({ values: {} });
+  });
+
+  it('leaves the start unknown when the planned start was not typed in', () => {
+    const saved = review();
+    expect(saved.planned!.startTime).toBe('07:00');
+    const edited = typed(saved, blankForm([['explanation', 'Hot.']]));
+    expect(edited.startedAt).toBeNull();
+    expect(changedResult(saved, edited, saved)).toEqual({ values: { explanation: 'Hot.' } });
+  });
+
+  it('sends only the touched fields', () => {
+    const saved = review();
+    const edited = { ...typed(saved, blankForm()), startedAt: '07:03', explanation: 'Hot.' };
+    expect(changedResult(saved, edited, saved)).toEqual({
+      values: { startedAt: '07:03', explanation: 'Hot.' },
+    });
+  });
+
+  it('sends null, not zero, for a field that was emptied', () => {
+    const saved = review({ startedAt: '07:00', stations: [stationLine(pins, '08:04', 300)] });
+    const edited = {
+      ...typed(saved, blankForm()),
+      startedAt: null,
+    };
+    expect(changedResult(saved, edited, saved)).toEqual({
+      values: { startedAt: null, stations: [] },
+    });
+  });
+
+  it('keeps the saved version of an untouched line that changed elsewhere', () => {
+    const opened = review({ stations: [stationLine(pins, '08:04')] });
+    const saved = review({
+      revision: 2,
+      stations: [stationLine(pins, '08:04'), stationLine(combe, '09:50', 600)],
+    });
+    const edited = {
+      ...typed(opened, blankForm()),
+      stations: [stationLine(pins, '08:09'), stationLine(combe, null)],
+    };
+    expect(changedResult(opened, edited, saved)).toEqual({
+      values: { stations: [stationLine(pins, '08:09'), stationLine(combe, '09:50', 600)] },
+    });
+  });
+
+  it('refuses a touched line that changed elsewhere, and keeps the other lines out of it', () => {
+    const opened = review({ stations: [stationLine(pins, '08:04')] });
+    const saved = review({ revision: 2, stations: [stationLine(pins, '08:20')] });
+    const edited = {
+      ...typed(opened, blankForm()),
+      stations: [stationLine(pins, '08:09'), stationLine(combe, null)],
+    };
+    expect(changedResult(opened, edited, saved)).toEqual({
+      conflict: 'A line changed in another tab.',
+    });
+  });
+
+  it('accepts a touched line that someone else saved with the same value', () => {
+    const opened = review();
+    const saved = review({ revision: 2, stations: [stationLine(pins, '08:09')] });
+    const edited = {
+      ...typed(opened, blankForm()),
+      stations: [stationLine(pins, '08:09'), stationLine(combe, null)],
+    };
+    expect(changedResult(opened, edited, saved)).toEqual({ values: {} });
+  });
+
+  it('refuses a touched fueling line that changed elsewhere, and keeps an untouched one', () => {
+    const opened = review({ fueling: [{ fuelingId: gel, takenServings: 3 }] });
+    const savedElsewhere = review({
+      revision: 2,
+      fueling: [
+        { fuelingId: gel, takenServings: 3 },
+        { fuelingId: drink, takenServings: 2 },
+      ],
+    });
+    const touchedGel = {
+      ...typed(opened, blankForm()),
+      fueling: [
+        { fuelingId: gel, takenServings: 5 },
+        { fuelingId: drink, takenServings: null },
+      ],
+    };
+    expect(changedResult(opened, touchedGel, savedElsewhere)).toEqual({
+      values: {
+        fueling: [
+          { fuelingId: gel, takenServings: 5 },
+          { fuelingId: drink, takenServings: 2 },
+        ],
+      },
+    });
+    const gelChangedElsewhere = review({
+      revision: 2,
+      fueling: [{ fuelingId: gel, takenServings: 4 }],
+    });
+    expect(changedResult(opened, touchedGel, gelChangedElsewhere)).toEqual({
+      conflict: 'A line changed in another tab.',
+    });
+  });
+
+  it('accepts a touched field that someone else saved with the same value, and sends nothing for it', () => {
+    const opened = review();
+    const saved = review({ revision: 2, outcome: 'finished' });
+    const edited = { ...typed(opened, blankForm()), outcome: 'finished' as const };
+    expect(changedResult(opened, edited, saved)).toEqual({ values: {} });
+  });
+
+  it('refuses a touched field that changed elsewhere, and keeps an untouched one from the saved version', () => {
+    const opened = review({ explanation: 'Hot.' });
+    const saved = review({ revision: 2, explanation: 'Hot and dry.', startedAt: '07:02' });
+    const touchedExplanation = { ...typed(opened, blankForm()), explanation: 'Very hot.' };
+    expect(changedResult(opened, touchedExplanation, saved)).toEqual({
+      conflict: 'The result changed in another tab.',
+    });
+    const touchedStart = { ...typed(opened, blankForm()), explanation: 'Hot.', startedAt: '07:03' };
+    expect(changedResult(opened, touchedStart, saved)).toEqual({
+      conflict: 'The result changed in another tab.',
+    });
+    const untouchedStart = { ...typed(opened, blankForm()), explanation: 'Hot.', startedAt: null };
+    expect(changedResult(opened, untouchedStart, saved)).toEqual({ values: {} });
+  });
+});

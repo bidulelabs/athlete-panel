@@ -1,0 +1,123 @@
+import type { RaceReview } from '@athlete-panel/contracts';
+import { cutoffFromForm } from './race-plan-form';
+import { reachableStations, type PlannedRace } from './race-review';
+
+type Outcome = NonNullable<RaceReview['outcome']>;
+type StationEntry = RaceReview['stations'][number];
+type FuelingEntry = RaceReview['fueling'][number];
+
+export type ResultValues = Pick<
+  RaceReview,
+  | 'activity'
+  | 'outcome'
+  | 'outcomeStationId'
+  | 'startedAt'
+  | 'finishedAt'
+  | 'stations'
+  | 'fueling'
+  | 'explanation'
+>;
+export type RaceReviewValues = Partial<ResultValues>;
+export type ResultChange = { values: RaceReviewValues } | { conflict: string };
+
+const scalarFields = [
+  'activity',
+  'outcome',
+  'outcomeStationId',
+  'startedAt',
+  'finishedAt',
+  'explanation',
+] as const;
+const outcomesWithStation: Array<Outcome | null> = ['stoppedAtStation', 'missedCutoff'];
+
+const sameValue = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+const typedNumber = (typed: FormDataEntryValue | undefined) =>
+  typed === undefined || typed === '' ? null : Number(typed);
+
+export function resultFromForm(
+  form: FormData,
+  planned: PlannedRace | null,
+  chosenActivity: (id: string) => RaceReview['activity'],
+): ResultValues {
+  const outcome = (String(form.get('outcome')) || null) as Outcome | null;
+  const arrivalDays = form.getAll('stationArrivalDay');
+  const arrivalTimes = form.getAll('stationArrivalTime');
+  const stopMinutes = form.getAll('stopMinutes');
+  const taken = form.getAll('takenServings');
+  return {
+    activity: chosenActivity(String(form.get('activity'))),
+    outcome,
+    outcomeStationId: outcomesWithStation.includes(outcome)
+      ? String(form.get('outcomeStationId')) || null
+      : null,
+    startedAt: String(form.get('startedAt')) || null,
+    finishedAt: outcome === 'finished' ? cutoffFromForm(form, 'finishedAt') : null,
+    stations: (planned ? reachableStations(planned) : []).map((station, index) => ({
+      stationId: station.id,
+      arrivedAt: arrivalTimes[index]
+        ? { dayOffset: Number(arrivalDays[index]), time: String(arrivalTimes[index]) }
+        : null,
+      stopSeconds: stopMinutes[index] === '' ? null : Math.round(Number(stopMinutes[index]) * 60),
+    })),
+    fueling: (planned?.fueling ?? []).map((line, index) => ({
+      fuelingId: line.id,
+      takenServings: typedNumber(taken[index]),
+    })),
+    explanation: String(form.get('explanation')).trim(),
+  };
+}
+
+function mergeLines<Line extends StationEntry | FuelingEntry>(
+  orderedIds: string[],
+  idOf: (line: Line) => string,
+  isEmpty: (line: Line) => boolean,
+  blank: (id: string) => Line,
+  lines: { opened: Line[]; edited: Line[]; saved: Line[] },
+): { merged: Line[]; conflict: string | null } {
+  const lineOf = (from: Line[], id: string) => from.find((line) => idOf(line) === id) ?? blank(id);
+  const merged: Line[] = [];
+  for (const id of orderedIds) {
+    const [opened, edited, saved] = [lines.opened, lines.edited, lines.saved].map((from) =>
+      lineOf(from, id),
+    ) as [Line, Line, Line];
+    const touched = !sameValue(edited, opened);
+    const changedElsewhere = !sameValue(saved, opened);
+    if (touched && changedElsewhere && !sameValue(saved, edited)) return { merged, conflict: id };
+    const kept = touched ? edited : saved;
+    if (!isEmpty(kept)) merged.push(kept);
+  }
+  return { merged, conflict: null };
+}
+
+export function changedResult(
+  opened: RaceReview,
+  edited: ResultValues,
+  saved: RaceReview,
+): ResultChange {
+  const values: RaceReviewValues = {};
+  for (const field of scalarFields) {
+    if (sameValue(edited[field], opened[field]) || sameValue(edited[field], saved[field])) continue;
+    if (!sameValue(saved[field], opened[field]))
+      return { conflict: 'The result changed in another tab.' };
+    (values as Record<string, unknown>)[field] = edited[field];
+  }
+  const stationIds = (opened.planned?.stations ?? []).map((station) => station.id);
+  const stations = mergeLines<StationEntry>(
+    stationIds,
+    (line) => line.stationId,
+    (line) => line.arrivedAt === null && line.stopSeconds === null,
+    (stationId) => ({ stationId, arrivedAt: null, stopSeconds: null }),
+    { opened: opened.stations, edited: edited.stations, saved: saved.stations },
+  );
+  const fueling = mergeLines<FuelingEntry>(
+    (opened.planned?.fueling ?? []).map((line) => line.id),
+    (line) => line.fuelingId,
+    (line) => line.takenServings === null,
+    (fuelingId) => ({ fuelingId, takenServings: null }),
+    { opened: opened.fueling, edited: edited.fueling, saved: saved.fueling },
+  );
+  if (stations.conflict || fueling.conflict) return { conflict: 'A line changed in another tab.' };
+  if (!sameValue(stations.merged, saved.stations)) values.stations = stations.merged;
+  if (!sameValue(fueling.merged, saved.fueling)) values.fueling = fueling.merged;
+  return { values };
+}

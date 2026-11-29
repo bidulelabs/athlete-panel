@@ -114,7 +114,7 @@ const metersPerDistanceUnit = (units: string) => (units === 'imperial' ? 1609.34
 export const distanceFieldText = (meters: number, units: string) =>
   String(Number((meters / metersPerDistanceUnit(units)).toFixed(3)));
 
-function cutoffFromForm(form: FormData, field: string): RacePlan['finishCutoff'] {
+export function cutoffFromForm(form: FormData, field: string): RacePlan['finishCutoff'] {
   const time = String(form.get(`${field}Time`));
   return time ? { dayOffset: Number(form.get(`${field}Day`)), time } : null;
 }

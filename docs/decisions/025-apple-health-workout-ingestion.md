@@ -17,6 +17,7 @@ Use one Apple Health upload endpoint with a revocable, hashed token. Keep connec
 ## Consequences
 
 - The same Apple activity appears across the existing calendar and history views, with stable IDs when the phone resends it.
+- The panel’s activity ID identifies an Apple workout in approved agent reads. The original HealthKit ID supports import replay, and the recording-source label supports owner review and exclusion. Those two fields remain on the owner side of the grant. [Grant and snapshot verification](../../tests/integration/apple-health.test.ts)
 - Sync progress is observed through received batches. The client’s supported completion boundary is a batch, so the owner confirms Apple links.
 - Revisit route history limits if the sender adds bounded route batches or a documented completion signal.
 

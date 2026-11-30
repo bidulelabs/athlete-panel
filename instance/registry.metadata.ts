@@ -104,7 +104,9 @@ export const registry = [
       "dependencies": {
         "training": "^2.0.0"
       },
-      "optionalDependencies": {},
+      "optionalDependencies": {
+        "apple-health": "^1.2.0"
+      },
       "required": true,
       "client": "client.tsx",
       "server": "server.ts",
@@ -173,16 +175,16 @@ export const registry = [
   {
     "path": "plugins/garmin",
     "enabled": true,
-    "version": "2.3.1",
+    "version": "2.3.2",
     "manifest": {
       "id": "garmin",
       "name": "Garmin import",
       "description": "Personal API activities and health imports",
-      "version": "2.3.1",
+      "version": "2.3.2",
       "hostApi": "^1.2.0",
       "dependencies": {
         "activity-records": "^2.0.0",
-        "training": "^2.3.0"
+        "training": "^2.12.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -395,12 +397,12 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.6.1",
+    "version": "2.6.2",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.6.1",
+      "version": "2.6.2",
       "hostApi": "^1.3.0",
       "dependencies": {
         "training": "^2.9.0",

@@ -1,5 +1,5 @@
 import { gzipSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { canLinkSport } from '@athlete-panel/contracts';
 import { secondsInHeartRateZones } from '../../plugins/apple-health/heart-rate-zones';
 import { normalizeWorkout } from '../../plugins/apple-health/normalize';
@@ -64,6 +64,30 @@ describe('Sync for Health v1', () => {
     expect(() => parseUpload({ ...batch, eliminati: [appleUuid(3), appleUuid(4)] })).toThrow();
     expect(() => parseUpload({ ...appleConnectionTest, campioni: [sample] })).toThrow();
     expect(() => parseUpload(appleBatch({ diagnostica: {}, campioni: [] }))).toThrow();
+  });
+  it('allows exactly 24 hours of send-clock skew regardless of the workout date', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-30T12:00:00Z'));
+    try {
+      expect(parseUpload(appleBatch({ inviato: '2026-12-01T12:00:00Z' })).kind).toBe('batch');
+      expect(() => parseUpload(appleBatch({ inviato: '2026-12-01T12:00:00.001Z' }))).toThrow(
+        /iPhone date and time/,
+      );
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it.each([
+    ['1 km', 1000],
+    ['150 cm', 1.5],
+  ] as const)('converts recorded elevation of %s to meters', (value, expected) => {
+    const workout = appleWorkout(1, {
+      metadati: { HKElevationAscended: value, HKElevationDescended: value },
+    });
+    expect(normalizeWorkout(workout, 'UTC')?.facts).toMatchObject({
+      elevationMeters: expected,
+      elevationLossMeters: expected,
+    });
   });
 
   it('bounds both the wire bytes and the gzip expansion', async () => {

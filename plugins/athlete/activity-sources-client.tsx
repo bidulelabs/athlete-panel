@@ -33,7 +33,7 @@ export function ActivitySourceOptions({
   selection?: ActivityProvider[];
 }) {
   const { envelope, request, navigate } = useWorkspace();
-  const selected = selection ?? envelope.activitySources?.selected ?? [];
+  const selected = selection ?? envelope.activitySources.selected;
   const available = sources.filter(({ id }) =>
     envelope.plugins.some((plugin) => plugin.id === id && plugin.enabled),
   );

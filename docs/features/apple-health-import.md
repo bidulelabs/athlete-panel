@@ -22,6 +22,8 @@ Each Copy button lines up with its field. Creating or rotating a token moves key
 
 Activities record their source, sport, date, duration, distance, recorded ascent and available average and peak heart rate. Workout timezone metadata supplies the local date when present. The profile timezone supplies an inferred date otherwise. Missing facts stay unavailable and measured zero stays visible.
 
+For the same workout start time, a summary-only resend keeps the saved calendar day and GPX route. Changing the profile timezone therefore preserves earlier inferred days. If the watch later supplies timezone metadata, its local date takes precedence.
+
 Workouts arrive immediately. Under **Recording sources**, exclude a source to remove its Apple Health copies from the calendar and totals. Including it again lets the phone restore prior workouts on a history resend. Link a workout through the existing planned-session picker. The owner confirms Apple links because the phone confirms individual batches. A linked pair counts once.
 
 Apple deletions and source exclusions return affected linked sessions to planned. When the Apple Health page refreshes its status, Calendar, Activities and Training plans reflect those changes on the next visit. Open **Training plans → Recent changes → View details** to read the previous completion status, notes, reason and perceived effort. Compatible corrections preserve the link and annotations. Calendar’s weekly recorded sessions label workouts with their recording provider.
@@ -30,7 +32,7 @@ Tennis, rowing, HIIT, multisport, Pilates, elliptical and other recognized worko
 
 **Unresolved workout issues** keeps corrections and route problems visible across uploads. A sport change that conflicts with a link identifies the planned session to unlink before resending. A missing or invalid route can be corrected by resending a valid route. Source exclusion or deletion clears the affected issues. **Issues in last batch** also reports malformed rows whose workout ID could not be read.
 
-A deletion takes effect even if the workout arrives later in a history resend. The receiver keeps a fingerprint for HealthKit deletion IDs so retries respect the deletion. Deletion notices for other sample types leave the workout receipt intact.
+A deletion takes effect even if the workout arrives later in a history resend. The receiver keeps a fingerprint of every supplied HealthKit deletion ID, including unknown sample types. These fingerprints have no expiry and survive disconnecting and pairing again. This lets the owner resend all history without restoring deleted workouts or readings. Deletion notices for other sample types leave the workout receipt intact.
 
 **Download GPX** appears in activity details when a route is available. It preserves coordinates, timestamps and available point elevations for use in Race Analysis. The activity detail labels smoothed climbing as an estimate. Weekly elevation totals use the watch’s recorded ascent.
 
@@ -42,7 +44,7 @@ The importer matches a reading when exactly one included workout with the same r
 
 Open a run or ride in Calendar or Activities to see time in your current zones. The chart assigns the interval to the earlier reading, up to a 30-second gap. Upper bounds are inclusive. Identical readings at the same timestamp count once, and conflicting readings interrupt coverage on both sides. Only intervals between qualifying readings contribute. The chart shows the share of covered time and how much of the workout’s elapsed time was covered. Usable readings with empty thresholds link to the profile. [Activity details](activity-summary.md#activity-details)
 
-Readings stay in Apple Health’s private tables. The owner popup receives zone totals, BPM bounds and elapsed time. Agent reads use the normal activity facts for included workouts. Upload logs report counts of received, matched, staged and skipped readings and matches recovered from earlier batches.
+Readings stay in Apple Health’s private tables. The owner popup receives zone totals, BPM bounds and elapsed time. Within the grant dates, agents receive normal activity facts and the stable Athlete Panel activity ID in both planning and historical reads. The recording-source name and original HealthKit UUID stay with the owner and importer. New planning snapshots use the same projection. Upload logs report counts of received, matched, staged and skipped readings and matches recovered from earlier batches.
 
 ## Acceptance scenarios
 
@@ -64,6 +66,8 @@ The Apple Health plugin owns connection state, accepted workout windows and priv
 
 ## Contracts and rollout
 
+The batch send timestamp (`inviato`) may be up to 24 hours ahead of server time. A later timestamp rejects the whole batch with HTTP 400 before saving any entries. Correct the iPhone date and time, check the server clock, then resend. A correctly dated resend can also recover a workout whose earlier upload recorded an implausibly future send time. Older workouts and delayed delivery remain eligible. For accepted batches, the receiver continues to ignore older copies of the same workout.
+
 `POST /api/apple-health/workouts` accepts a bearer-authenticated JSON or gzip upload with a 64 MiB limit on wire and decoded data. The limit of 5,100 combined workout, sample and deletion entries allows for the phone’s page overflow. The importer validates the timestamp, source, UUID and positive BPM in `count/min` of each heart-rate sample and skips malformed samples. If a custom reverse proxy enforces a request body limit, allow 64 MiB on this endpoint. The response acknowledges a batch after the database transaction commits. Format errors leave the batch retryable. Rejected workout rows have bounded, sanitized reasons. The endpoint acknowledges diagnostic envelopes and discards their contents. [Upstream protocol](https://github.com/vcnngr/sync-for-health/blob/main/docs/PROTOCOL.md) · [Decision 025](../decisions/025-apple-health-workout-ingestion.md)
 
-Install the matched web and worker builds, apply the Activity Records and Apple Health migrations, refresh runtime schema grants and reload open tabs. The migrations update recognized sports in place, preserving activity IDs and GPS routes. Calendar requires Activity Records 2.3.0 or a compatible later 2.x release for its activity details. Keep the pre-upgrade backup and its matching release artifact for rollback. [Coordinated upgrade procedure](../development.md#coordinated-upgrades-and-plugin-activation)
+Install the matched web and worker builds, apply the Activity Records and Apple Health migrations, refresh runtime schema grants and reload open tabs. The migrations update recognized sports in place, preserving activity IDs and GPS routes. Calendar requires Activity Records 2.3.0 or a compatible later 2.x release for its activity details. When Apple Health is enabled, its chart operation requires Apple Health 1.2.0 or a compatible later 1.x release. Disabling the plugin keeps imported activity details and GPX available. Keep the pre-upgrade backup and its matching release artifact for rollback. [Coordinated upgrade procedure](../development.md#coordinated-upgrades-and-plugin-activation)

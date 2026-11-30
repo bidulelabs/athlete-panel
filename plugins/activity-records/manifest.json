@@ -7,6 +7,9 @@
   "dependencies": {
     "training": "^2.0.0"
   },
+  "optionalDependencies": {
+    "apple-health": "^1.2.0"
+  },
   "required": true,
   "routes": [
     {

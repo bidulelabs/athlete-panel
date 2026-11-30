@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import type { WorkspaceState } from '@athlete-panel/contracts';
+import type { WorkspaceEnvelope, WorkspaceState } from '@athlete-panel/contracts';
 import {
   appleBatch,
   appleConnectionTest,
@@ -167,6 +167,34 @@ for (const theme of ['dark', 'light'] as const) {
       }
       const calendarChart = await expectRunningZones(calendarDetails);
       await calendarChart.screenshot({ path: info.outputPath('calendar-zones.png') });
+
+      // A disabled plugin keeps its imported activities available in both owner screens.
+      await page.route('**/api/workspace?*', async (route) => {
+        const response = await route.fetch();
+        const body: WorkspaceEnvelope = await response.json();
+        const plugins = body.plugins.map((p) =>
+          p.id === 'apple-health' ? { ...p, enabled: false } : p,
+        );
+        await route.fulfill({ response, json: { ...body, plugins } });
+      });
+      const zoneRequests: string[] = [];
+      page.on('request', (req) => {
+        if (req.url().endsWith(zonesOperation)) zoneRequests.push(req.url());
+      });
+      const disabledDetails = await openActivities();
+      await expect(disabledDetails.getByText(`Apple Health · ${source}`)).toBeVisible();
+      await expect(disabledDetails.getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(
+        0,
+      );
+      await page.goto('/calendar');
+      await page.getByLabel('Go to date').fill(appleWorkoutDate);
+      await card.click();
+      await expect(calendarDetails.getByText(`Apple Health · ${source}`)).toBeVisible();
+      await expect(calendarDetails.getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(
+        0,
+      );
+      expect(zoneRequests).toEqual([]);
+      await page.unroute('**/api/workspace?*');
     } finally {
       await setZones(profile.heartRateZones);
     }

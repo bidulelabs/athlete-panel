@@ -75,3 +75,13 @@ A PostgreSQL 17 upgrade rehearsal started at `2b3ca29` with four synthetic Apple
 The production web and worker builds and `pnpm check` passed, including 1,003 unit tests. All 381 integration tests passed on PostgreSQL 17. They cover a resend before and alongside the workout, sweeping an expired reading that was never resent, a heart-only retry after a rejected batch, and upgrading existing activity records.
 
 Across seven Chromium suites, 68 desktop and phone cases passed. Two viewport-specific cases ran only on their intended device. Both viewport sizes verified that a deletion-only upload removed the activity during sidebar navigation and preserved the former completion annotations in Recent changes. The suites also covered both themes, activity detail, sport planning and workout logging.
+
+## Agent privacy and upload corrections
+
+Planning reads, saved proposal snapshots and historical activity pages now use the panel activity ID for Apple workouts. The owner retains the watch source name and the importer retains the original HealthKit ID. A historical review started before the change can restart with its existing grant. The receiver accepts a corrected send time after a bad phone clock and preserves the full planned workout title when reporting a sport conflict.
+
+A PostgreSQL 17 upgrade rehearsal started at `2b3ca29` with two routed workouts, one future-dated upload, an agent grant, a saved planning read and a pending proposal. After applying migrations and refreshing grants, the restricted application role used the original phone token and agent grant. Both activity IDs and GPX files survived. The pending proposal still passed review, a new proposal required a fresh planning read, and the first correctly dated resend fixed the duration. A replay added zero duplicates. A historical review token issued by the earlier build returned `history_changed` after the upgrade. The original grant opened a new review and read the same panel IDs on subsequent requests.
+
+`pnpm check` passed with 1,009 unit tests. All 386 PostgreSQL integration tests passed. They cover clock skew, a title containing an emoji at the former truncation point, retained routes and local dates, old and new grants, private snapshot contents and restarting a historical review after the identifier change.
+
+Across nine Chromium suites, 84 cases passed on desktop and phone layouts in both themes. Two device-specific cases ran only on their intended viewport. Separate production builds exercised Apple Health enabled and disabled. With Apple Health disabled, the 1440-pixel desktop and 320-pixel phone both opened a previously imported workout in Calendar and Activities, downloaded its GPX and made zero chart requests. All uploads used synthetic fixtures.

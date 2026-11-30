@@ -85,3 +85,17 @@ it.each(['2.1.0', '2.2.1'])(
     expect(() => validateComposition(older, enabled)).toThrow(/calendar → activity-records/);
   },
 );
+
+it('allows Activity Records alone and checks the zone operation version when Apple Health is enabled', () => {
+  const required = ['training', 'activity-records'];
+  const withApple = [...required, 'apple-health'];
+  const manifests = registry
+    .filter(({ manifest }) => withApple.includes(manifest.id))
+    .map(({ manifest }) => manifestSchema.parse(manifest));
+  const older = manifests.map((m) => (m.id === 'apple-health' ? { ...m, version: '1.1.0' } : m));
+  expect(() => validateComposition(older, required)).not.toThrow();
+  expect(() => validateComposition(manifests, withApple)).not.toThrow();
+  expect(() => validateComposition(older, withApple)).toThrow(
+    /optional dependency activity-records → apple-health/,
+  );
+});

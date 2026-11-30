@@ -32,17 +32,17 @@ import {
 import type { GarminConnection } from '../../contracts/src/garmin-connection';
 import {
   dateSchema,
-  workspaceEnvelopeSchema,
+  parseWorkspaceEnvelope,
   createPluginRequester,
   operationContract,
   responseError,
   operationalValuesSchema,
   type AppleHealthConnection,
   type PluginRequest,
-  type WorkspaceEnvelope,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
 export type { PluginInfo, WorkspaceEnvelope } from '@athlete-panel/contracts';
+type ClientWorkspaceEnvelope = ReturnType<typeof parseWorkspaceEnvelope>;
 import {
   Activity,
   CalendarDays,
@@ -116,11 +116,11 @@ export interface WorkspacePage {
   title: string;
   icon?: string;
   component: ComponentType<PluginPageProps>;
-  showInSidebar?: (envelope: WorkspaceEnvelope | null) => boolean;
+  showInSidebar?: (envelope: ClientWorkspaceEnvelope | null) => boolean;
 }
 interface WorkspaceContextValue extends PluginPageProps {
   slots: WorkspaceSlot[];
-  envelope: WorkspaceEnvelope;
+  envelope: ClientWorkspaceEnvelope;
   from: string;
   to: string;
   path: string;
@@ -187,7 +187,7 @@ export function WorkspaceApp({
     return false;
   }, []);
   const [locale, setLocale] = useState<string>();
-  const [envelope, setEnvelope] = useState<WorkspaceEnvelope | null>(null);
+  const [envelope, setEnvelope] = useState<ClientWorkspaceEnvelope | null>(null);
   const weekStartsOn = resolveWeekStartsOn(envelope?.state.profile?.weekStartsOnPreference, locale);
   const from = startOfWeek(anchorDate, weekStartsOn);
   const to = addDays(from, 20);
@@ -247,7 +247,7 @@ export function WorkspaceApp({
         const result: unknown = await response.json().catch(() => null);
         if (!response.ok) throw new Error(responseError(result, 'Unable to load your workspace.'));
         if (sequence === refreshSequence.current) {
-          setEnvelope(workspaceEnvelopeSchema.parse(result));
+          setEnvelope(parseWorkspaceEnvelope(result));
           setLoadedRange({ from, to });
           setError(null);
           setRefreshNotice(null);

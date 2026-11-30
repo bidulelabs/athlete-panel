@@ -98,7 +98,7 @@ export function handleCompletion(
       if (!canLinkSport(workout, activity))
         fail(
           'INVALID_LINK',
-          'Link an activity with the same Garmin sport group and the prescribed subgroup.',
+          'Link an activity with the same sport group and the prescribed subgroup.',
         );
       if (
         state.workouts.some(

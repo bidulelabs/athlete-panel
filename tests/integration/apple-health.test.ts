@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { activitySchema, type CommandInput } from '@athlete-panel/contracts';
 import { POST } from '../../apps/web/app/api/apple-health/workouts/route';
 import { loadWorkspace } from '../../instance/services';
+import { canonical, decrypt, encrypt } from '../../packages/host/src/crypto';
 import {
   closeDatabase,
   connection,
@@ -14,7 +15,12 @@ import { migrate } from '../../packages/host/src/migrations';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import records from '../../plugins/activity-records/server';
 import { readHistory } from '../../plugins/agent-bridge/history';
-import { contextForToken, createGrant } from '../../plugins/agent-bridge/service';
+import {
+  contextForToken,
+  createGrant,
+  reviewProposal,
+  submitProposal,
+} from '../../plugins/agent-bridge/service';
 import apple from '../../plugins/apple-health/server';
 import { normalizeWorkout } from '../../plugins/apple-health/normalize';
 import { disconnect, issueToken, status } from '../../plugins/apple-health/repository';
@@ -93,6 +99,11 @@ describe('Apple Health workout imports', () => {
         'https://localhost',
         'https://127.0.0.8',
         'https://[::1]',
+        'https://watch.localhost',
+        'https://[::ffff:127.0.0.1]',
+        'https://0.0.0.0',
+        'https://[::]',
+        'https://phone:password@athlete.example',
         'http://athlete.example',
       ]) {
         vi.stubEnv('APP_ORIGIN', appOrigin);
@@ -384,6 +395,188 @@ describe('Apple Health workout imports', () => {
     await upload(token, { allenamenti: [copy], campioni: excluded });
     expect((await loadWorkspace()).activities.map(({ id }) => id)).toContain(copyId);
     expect(await connection()`select uuid from apple_health.heart_rate_samples`).toHaveLength(4);
+  });
+
+  it('shares the panel activity ID with existing and new planning grants and keeps phone identifiers private', async () => {
+    const range = { from: appleWorkoutDate, to: appleWorkoutDate };
+    const existing = await createGrant({ label: 'Existing coach', ...range });
+    const phone = await issueToken();
+    const run = appleWorkout(1, { fonte: 'Camille’s personal watch' });
+    await upload(phone.token, { allenamenti: [run] });
+    const [activity] = (await loadWorkspace()).activities;
+    expect(activity).toMatchObject({
+      externalId: `apple-health:${run.uuid}`,
+      appleHealth: { recordingSource: run.fonte },
+    });
+    const modern = await createGrant({
+      label: 'New coach',
+      version: 2,
+      planning: range,
+      history: { ...range, categories: ['activities'], weekStartsOn: 1 },
+    });
+    const history = await readHistory(modern.token, 'records', { category: 'activities' });
+    expect(history.records).toMatchObject([
+      { id: activity!.id, data: { externalId: activity!.id } },
+    ]);
+    const oldReview = JSON.parse(decrypt(history.reviewToken));
+    delete oldReview.versions.activityIdentifiers;
+    await expect(
+      readHistory(modern.token, 'records', {
+        category: 'activities',
+        reviewToken: encrypt(canonical(oldReview)),
+      }),
+    ).rejects.toMatchObject({ code: 'history_changed', status: 409 });
+    for (const { token, grant } of [existing, modern]) {
+      const read = await contextForToken(token);
+      expect(read.context.activities).toMatchObject([
+        { id: activity!.id, externalId: activity!.id, sport: 'running' },
+      ]);
+      const [savedRead] =
+        await connection()`select snapshot from agent_bridge.planning_reads where grant_id=${grant.id} and digest=${read.contextDigest}`;
+      const proposal = await submitProposal(token, {
+        commands: [
+          {
+            action: 'plan.create',
+            values: { title: 'Recovery week', startDate: appleWorkoutDate },
+          },
+        ],
+        summary: 'Plan after this run',
+        contextDigest: read.contextDigest,
+        idempotencyKey: randomUUID(),
+      });
+      const [savedProposal] =
+        await connection()`select context from host.proposals where id=${proposal.id}`;
+      expect(
+        (await reviewProposal({ id: proposal.id, digest: proposal.digest })).applicability,
+      ).toBe('ready');
+      for (const data of [read, history, savedRead!.snapshot, savedProposal!.context]) {
+        expect(JSON.stringify(data)).not.toContain(run.uuid);
+        expect(JSON.stringify(data)).not.toContain(run.fonte);
+      }
+    }
+    await upload(phone.token, { allenamenti: [run] });
+    expect((await loadWorkspace()).activities).toEqual([activity]);
+  });
+
+  it('rejects a future batch atomically and accepts a valid historical resend after an old bad clock', async () => {
+    const { token } = await issueToken();
+    const run = appleWorkout(1, { inizio: '2019-04-02T09:00:00Z', fine: '2019-04-02T09:45:00Z' });
+    const future = new Date(Date.now() + 72 * 3600000).toISOString();
+    const first = new Date(Date.now() - 7200000).toISOString();
+    const current = new Date(Date.now() - 3600000).toISOString();
+    const before = await status();
+    const rejected = await POST(
+      request(
+        token,
+        appleBatch({ inviato: future, allenamenti: [run], eliminati: [appleUuid(2)] }),
+      ),
+    );
+    expect(rejected.status).toBe(400);
+    expect(await status()).toEqual({
+      ...before,
+      error: expect.stringContaining('iPhone date and time'),
+    });
+    expect(await connection()`select uuid_hash from apple_health.deleted_samples`).toHaveLength(0);
+    await upload(token, { inviato: first, allenamenti: [run] });
+    const [activity] = (await loadWorkspace()).activities;
+    expect(activity?.localDate).toBe('2019-04-02');
+    // Simulate the ordering timestamp retained by a pre-upgrade receiver.
+    await connection()`update apple_health.workouts set sent_at=${future} where uuid=${run.uuid}`;
+    await upload(token, { inviato: current, allenamenti: [{ ...run, durata_s: 2400 }] });
+    expect((await status()).lastBatch?.imported).toBe(1);
+    await upload(token, { inviato: first, allenamenti: [run] });
+    expect((await loadWorkspace()).activities).toMatchObject([
+      { id: activity!.id, durationSeconds: 2400, revision: 2 },
+    ]);
+  });
+
+  it('preserves the inferred day and GPX on a summary resend until the watch supplies its timezone', async () => {
+    const { token } = await issueToken();
+    const run = appleWorkout(1, {
+      inizio: '2026-11-17T00:12:00Z',
+      fine: '2026-11-17T00:57:00Z',
+      metadati: {},
+    });
+    await save({ action: 'profile.set', expectedRevision: null, values: { timezone: 'UTC' } });
+    await upload(token, {
+      allenamenti: [
+        {
+          ...run,
+          percorso: appleRoutePoints.map((p) => ({ ...p, t: p.t.replace('T09:', 'T00:') })),
+        },
+      ],
+    });
+    const state = await loadWorkspace();
+    const activity = state.activities[0]!;
+    const route = () => records.operations['download-gpx']!({ id: activity.id }, owner);
+    const initialRoute = await route();
+    expect(activity).toMatchObject({
+      localDate: appleWorkoutDate,
+      dateSource: 'inferred',
+      appleHealth: { routeAvailable: true },
+    });
+    await save({
+      action: 'profile.set',
+      expectedRevision: state.profile!.revision,
+      values: { timezone: 'America/Los_Angeles' },
+    });
+    await upload(token, { allenamenti: [run] });
+    expect((await loadWorkspace()).activities).toEqual([activity]);
+    expect(await route()).toEqual(initialRoute);
+    await upload(token, {
+      allenamenti: [{ ...run, metadati: { HKTimeZone: 'America/Los_Angeles' } }],
+    });
+    expect((await loadWorkspace()).activities).toMatchObject([
+      {
+        id: activity.id,
+        localDate: '2026-11-16',
+        dateSource: 'provider',
+        appleHealth: { routeAvailable: true },
+      },
+    ]);
+    expect((await route()).gpx).toBe(initialRoute.gpx);
+  });
+
+  it('reports reversed workout times and still imports the valid workout in the batch', async () => {
+    const { token } = await issueToken();
+    await upload(token, {
+      allenamenti: [appleWorkout(1, { fine: `${appleWorkoutDate}T09:00:00Z` }), appleWorkout(2)],
+    });
+    expect(await status()).toMatchObject({
+      lastBatch: { imported: 1, issueCount: 1 },
+      unresolvedIssues: { count: 1 },
+    });
+    expect((await loadWorkspace()).activities.map((a) => a.externalId)).toEqual([
+      `apple-health:${appleUuid(2)}`,
+    ]);
+  });
+
+  it('keeps the whole title in a sport conflict and acknowledges the rest of the upload', async () => {
+    const { token } = await issueToken();
+    const id = randomUUID();
+    const title = 'x'.repeat(119) + '🏃' + 'y'.repeat(134);
+    await save({
+      action: 'workout.create',
+      values: {
+        id,
+        title,
+        sport: 'running',
+        schedule: { kind: 'independent', date: appleWorkoutDate },
+      },
+    });
+    await upload(token, { allenamenti: [appleWorkout(1)] });
+    const [activity] = (await loadWorkspace()).activities;
+    await save({ action: 'workout.link', id, expectedRevision: 1, activityId: activity!.id });
+    await upload(token, {
+      allenamenti: [appleWorkout(1, { attivita: 'cycling' }), appleWorkout(2)],
+    });
+    expect(await status()).toMatchObject({
+      lastBatch: { imported: 1, issueCount: 1 },
+      unresolvedIssues: { count: 1, messages: [expect.stringContaining(title)] },
+    });
+    const state = await loadWorkspace();
+    expect(state.workouts[0]?.completion?.activityId).toBe(activity!.id);
+    expect(state.activities).toHaveLength(2);
   });
 
   it('matches expired pending readings on the first resend before or with a workout', async () => {

@@ -22,9 +22,7 @@ const workspacePages: WorkspacePage[] = [...pages]
     if (!source) return page;
     return {
       ...page,
-      showInSidebar: (envelope) =>
-        envelope?.activitySources?.selected.includes(source) ??
-        (source === 'garmin' && envelope?.garmin.connected === true),
+      showInSidebar: (envelope) => envelope?.activitySources.selected.includes(source) ?? false,
     };
   });
 

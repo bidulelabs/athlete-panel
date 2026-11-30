@@ -16,6 +16,10 @@ export const appleTimestamp = timestampSchema.refine((value) => {
   return year >= 1 && year <= 9999;
 });
 
+export function exceedsSendClockTolerance(sentAt: number) {
+  return sentAt > Date.now() + 24 * 60 * 60 * 1000;
+}
+
 const envelopeSchema = z
   .object({
     app: z.literal('salute-libera'),
@@ -62,6 +66,12 @@ export function parseUpload(payload: unknown) {
     throw new AppError(
       'invalid_apple_batch',
       'The upload batch has an invalid date, deletion ID, or size.',
+      400,
+    );
+  if (exceedsSendClockTolerance(Date.parse(batch.data.inviato)))
+    throw new AppError(
+      'apple_clock_ahead',
+      'The upload time is more than 24 hours ahead of the server. Check the iPhone date and time, then resend.',
       400,
     );
   return { kind: 'batch' as const, batch: batch.data };

@@ -1,9 +1,8 @@
 'use client';
 import {
   activityProviderLabel,
-  onboardingStatusSchema,
+  parseOnboardingStatus,
   onboardingActionSchema,
-  type ActivityProvider,
 } from '@athlete-panel/contracts';
 import {
   Button,
@@ -149,7 +148,7 @@ export function OnboardingDialog() {
         return;
       }
       if (!response.ok) throw new Error('Status unavailable');
-      const result = onboardingStatusSchema.parse(await response.json());
+      const result = parseOnboardingStatus(await response.json());
       if (sequence !== pollSequence.current) return;
       acceptState(result.onboarding);
       setConnection(result.garmin);
@@ -232,7 +231,7 @@ export function OnboardingDialog() {
         signal: AbortSignal.timeout(15000),
       });
       if (!response.ok) throw new Error('Unable to load setup');
-      const current = onboardingStatusSchema.parse(await response.json()).onboarding;
+      const current = parseOnboardingStatus(await response.json()).onboarding;
       if (current.status !== 'completed') {
         const next = (await request('athlete', 'onboarding', {
           action: 'defer',
@@ -253,11 +252,10 @@ export function OnboardingDialog() {
   }
   const workerAvailable = !operationalHealth({ worker }).workerWarning;
   const locked = busy || sourceBusy;
-  const selected: ActivityProvider[] =
-    activitySources?.selected ?? (connection.connected ? ['garmin'] : []);
+  const selected = activitySources.selected;
   const connectionProps = {
     connection,
-    appleHealth: activitySources?.appleHealth,
+    appleHealth: activitySources.appleHealth,
     workerAvailable,
     busy: locked,
     editingKey,

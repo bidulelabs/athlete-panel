@@ -16,6 +16,8 @@ Requirement source: the owner's request on 2026-10-25 for a minimal three-step f
 
 The owner approved adding Activity sources to the welcome wizard and Settings on 2026-11-27. Existing deployments use their saved connections for sidebar shortcuts. [Execution record](../plans/apple-health-workout-import.md#activity-source-setup)
 
+The browser accepts older workspace and onboarding responses that omit the activity-source list. In those responses a connected Garmin account supplies the Garmin shortcut. An explicitly empty list keeps both source shortcuts hidden.
+
 ### Dialog and navigation
 
 Show a centered dialog on desktop and a near-full-height dialog on small screens. Use the existing light/dark styles. The heading is **Welcome to Athlete Panel**. The introduction reads “Choose your preferences and activity sources.”

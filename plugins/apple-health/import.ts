@@ -24,7 +24,7 @@ import {
   saveWorkoutWindows,
 } from './heart-rate-store';
 import { normalizeWorkout } from './normalize';
-import { workoutUuid, type WorkoutBatch } from './protocol';
+import { exceedsSendClockTolerance, workoutUuid, type WorkoutBatch } from './protocol';
 import {
   identities,
   previouslyDeleted,
@@ -180,7 +180,7 @@ function stageWorkoutUpdates(
     const next = updateActivity(workout, id, previous);
     const planned = linked.get(id);
     if (planned && !canLinkSport(planned, next)) {
-      record.issues.sport = `The workout linked to “${planned.title.slice(0, 120)}” on ${next.localDate} changed sport. Unlink the planned workout and resend history from the iPhone.`;
+      record.issues.sport = `The workout linked to “${planned.title}” on ${next.localDate} changed sport. Unlink the planned workout and resend history from the iPhone.`;
       batchIssues(report, record.issues.sport);
       continue;
     }
@@ -225,7 +225,10 @@ async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
       blocked.has(uuid) ||
       deleted.has(uuid) ||
       identity?.deleted ||
-      (identity && identity.sent_at > sentAt)
+      // A valid resend can repair a future timestamp accepted by an earlier receiver.
+      (identity &&
+        identity.sent_at > sentAt &&
+        !exceedsSendClockTolerance(identity.sent_at.getTime()))
     )
       workouts.delete(uuid);
     else if (workout) sources.add(workout.facts.appleHealth.recordingSource);

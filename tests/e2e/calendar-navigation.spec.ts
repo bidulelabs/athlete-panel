@@ -1,4 +1,4 @@
-import { calendarDateOption, firstCalendarWeek } from './calendar-picker';
+import { calendarDateOption, firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { noteSchema } from '@athlete-panel/contracts';
 import { calendarFixture, calendarId } from '../fixtures/calendar';
@@ -96,6 +96,7 @@ for (const theme of ['light', 'dark']) {
       'date',
     );
     await expect(picker.getByRole('columnheader').first()).toHaveText('mo');
+    await expect(picker.getByRole('gridcell', { selected: true })).toHaveCount(0);
     if (mobile) {
       await page.keyboard.press('Tab');
       await expect(picker.getByRole('button', { name: 'Close date picker' })).toBeFocused();
@@ -164,6 +165,9 @@ for (const theme of ['light', 'dark']) {
     await expect(picker.getByRole('button', { name: 'Tuesday, 29 February 2028' })).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(picker.getByRole('button', { name: 'Wednesday, 1 March 2028' })).toBeFocused();
+    await expect(picker.getByRole('gridcell', { selected: true })).toHaveAccessibleName(
+      'Tuesday, 29 February 2028',
+    );
     await page.keyboard.press('Home');
     await expect(picker.getByRole('button', { name: 'Monday, 28 February 2028' })).toBeFocused();
     await page.keyboard.press('End');
@@ -399,6 +403,8 @@ test('date navigation waits for loaded ranges, retries failures and reveals Toda
   await page.getByRole('button', { name: 'Previous week', exact: true }).click();
   await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
   await expectUncovered(page, page.locator('[data-date="2030-01-07"]'));
+  await expect(page.locator('.calendar-day[data-selected]')).toHaveCount(0);
+  await goToCalendarDate(page, '2030-01-10');
 
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -438,7 +444,7 @@ test('date navigation waits for loaded ranges, retries failures and reveals Toda
   await expect(page.locator('.page-error')).toContainText('Showing the last loaded dates');
   await expect(page.locator('.calendar-day[data-selected]')).toHaveAttribute(
     'data-date',
-    '2030-01-07',
+    '2030-01-10',
   );
   await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
   await page.unroute('**/api/workspace?from=2030-01-14&**');
@@ -447,6 +453,10 @@ test('date navigation waits for loaded ranges, retries failures and reveals Toda
   await expectUncovered(page, page.locator('[data-date="2030-01-16"]'));
   await page.getByRole('button', { name: 'Today', exact: true }).click();
   await expectUncovered(page, page.locator('[data-date="2030-01-09"]'));
+  await expect(page.locator('.calendar-day[data-selected]')).toHaveAttribute(
+    'data-date',
+    '2030-01-16',
+  );
   data.profile!.weekStartsOnPreference = 'sunday';
   await page.reload();
   await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-06');
@@ -462,7 +472,9 @@ test('date navigation waits for loaded ranges, retries failures and reveals Toda
   expect(errors).toEqual([]);
 });
 
-test('week arrows follow the pinned week while scrolling', async ({ page }) => {
+test('week arrows follow the pinned week and keep keyboard focus while browsing', async ({
+  page,
+}) => {
   await preview(page);
   const middleWeek = page.locator('[data-week-start="2030-01-14"]');
   await middleWeek
@@ -486,7 +498,119 @@ test('week arrows follow the pinned week while scrolling', async ({ page }) => {
       return Math.abs(header.y - bar.y - bar.height);
     })
     .toBeLessThan(2);
-  await page.getByRole('button', { name: 'Next week', exact: true }).click();
+  const trigger = page.getByRole('button', { name: 'Go to date', exact: true });
+  const scrollBefore = await page.evaluate(() => scrollY);
+  await trigger.click();
+  const picker = page.getByRole('dialog', { name: 'Go to date' });
+  await expect(picker.getByRole('button', { name: 'Monday, 14 January 2030' })).toBeFocused();
+  await expect(picker.getByRole('gridcell', { selected: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(scrollBefore, 0);
+  const next = page.getByRole('button', { name: 'Next week', exact: true });
+  await page.keyboard.press('Shift+Tab');
+  await expect(next).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-21');
-  await expect(page.locator('[data-date="2030-01-21"]')).toBeFocused();
+  await expect(next).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-28');
+  await expect(next).toBeFocused();
+  const previous = page.getByRole('button', { name: 'Previous week', exact: true });
+  await previous.press('Enter');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-21');
+  await expect(previous).toBeFocused();
+  const today = page.getByRole('button', { name: 'Today', exact: true });
+  await today.press('Enter');
+  await expectUncovered(page, page.locator('[data-date="2030-01-09"]'));
+  await expect(today).toBeFocused();
+  await expect(page.locator('.calendar-day[data-selected]')).toHaveCount(0);
+});
+
+test('editing the year announces the committed date and leaves browser shortcuts available', async ({
+  page,
+}) => {
+  await preview(page);
+  await page.getByRole('button', { name: 'Go to date', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Go to date' });
+  const year = picker.getByLabel('Calendar year');
+  const caption = picker.locator('[aria-live="polite"]');
+  await year.fill('');
+  await year.pressSequentially('20');
+  await expect(caption).toHaveText('Wednesday, 9 January 2030');
+  await year.pressSequentially('28');
+  await expect(picker.getByRole('grid')).toHaveAccessibleName('January 2030');
+  await year.press('Enter');
+  const day = picker.getByRole('button', { name: 'Sunday, 9 January 2028' });
+  await expect(day).toBeFocused();
+  await expect(caption).toHaveText('Sunday, 9 January 2028');
+  const prevented = await day.evaluate((button) =>
+    [
+      { key: 'ArrowLeft', altKey: true },
+      { key: 'Home', ctrlKey: true },
+      { key: 'End', metaKey: true },
+    ].map((options) => {
+      const event = new KeyboardEvent('keydown', { ...options, bubbles: true, cancelable: true });
+      button.dispatchEvent(event);
+      return event.defaultPrevented;
+    }),
+  );
+  expect(prevented).toEqual([false, false, false]);
+  await expect(day).toBeFocused();
+  const previous = picker.getByRole('button', { name: 'Previous month' });
+  const next = picker.getByRole('button', { name: 'Next month' });
+  await year.fill('42');
+  await year.press('Tab');
+  await expect(year).toHaveValue('0042');
+  await expect(previous).toBeFocused();
+  await expect(picker.getByRole('grid')).toHaveAccessibleName('January 42');
+  await expect(picker.getByRole('gridcell', { selected: true })).toHaveCount(0);
+  await year.fill('1');
+  await year.press('Tab');
+  await expect(picker.getByRole('grid')).toHaveAccessibleName('January 1');
+  await expect(next).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(picker.getByRole('grid')).toHaveAccessibleName('February 1');
+  await previous.press('Enter');
+  await expect(previous).toBeDisabled();
+  await expect(previous).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(picker.getByRole('grid')).toHaveAccessibleName('January 1');
+  await year.fill('2026');
+  await next.click();
+  await expect(picker.getByRole('grid')).toHaveAccessibleName('February 2026');
+});
+
+test('week navigation at the supported limits reveals the week and opens on an enabled day', async ({
+  page,
+}) => {
+  await preview(page);
+  await goToCalendarDate(page, '0001-01-08');
+  const previous = page.getByRole('button', { name: 'Previous week' });
+  await previous.press('Enter');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '0001-01-01');
+  await expectUncovered(page, page.locator('[data-date="0001-01-01"]'));
+  await expect(previous).toBeDisabled();
+  await expect(previous).toBeFocused();
+  await expect(page.locator('.calendar-day[data-selected]')).toHaveAttribute(
+    'data-date',
+    '0001-01-08',
+  );
+
+  await goToCalendarDate(page, '9999-12-11');
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 390 });
+  const lastWeek = page.locator('.calendar-week').last();
+  await lastWeek.locator('.calendar-day').last().scrollIntoViewIfNeeded();
+  await expect
+    .poll(async () => {
+      const first = (await firstCalendarWeek(page).boundingBox())!;
+      const bar = (await page.locator('.calendar-sticky').boundingBox())!;
+      return first.y + first.height <= bar.y + bar.height;
+    })
+    .toBe(true);
+  await page.getByRole('button', { name: 'Go to date', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Go to date' });
+  const lastDay = picker.getByRole('button', { name: /11 December 9999$/ });
+  await expect(lastDay).toBeFocused();
+  await expect(lastDay).toBeEnabled();
 });

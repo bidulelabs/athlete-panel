@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, MapPin, X } from 'lucide-react';
 import {
   Button,
@@ -24,6 +24,7 @@ import {
 import { monthWeeks, moveDays, moveMonth } from './month-dates';
 import './month-picker.css';
 
+// Reuse the full-date formatter for all 28–42 buttons in the month grid.
 const fullDate = new Intl.DateTimeFormat('en-GB', {
   weekday: 'long',
   day: 'numeric',
@@ -35,22 +36,50 @@ const months = Array.from({ length: 12 }, (_, index) =>
   dateLabel('2000-' + String(index + 1).padStart(2, '0') + '-01', { month: 'long' }),
 );
 
+function CalendarArrow({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  // An arrow that reaches a date limit can keep focus until the next Tab.
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="calendar-nav-arrow"
+      aria-label={label}
+      aria-disabled={disabled}
+      tabIndex={disabled ? -1 : undefined}
+      onClick={disabled ? undefined : onClick}
+    >
+      {children}
+    </Button>
+  );
+}
+
 function MonthGrid({
-  initialDate,
+  initialCursor,
+  selectedDate,
   today,
   weekStartsOn,
   onChoose,
 }: {
-  initialDate: string;
+  initialCursor: string;
+  selectedDate: string | null;
   today: string;
   weekStartsOn: WeekStartsOn;
   onChoose: (date: string) => void;
 }) {
-  const [cursor, setCursor] = useState(initialDate);
-  const [yearText, setYearText] = useState(initialDate.slice(0, 4));
+  const [cursor, setCursor] = useState(initialCursor);
+  const [yearText, setYearText] = useState(initialCursor.slice(0, 4));
   const grid = useRef<HTMLTableElement>(null);
   const focusDay = useRef(false);
-  const yearEditDate = useRef(initialDate);
   const year = Number(cursor.slice(0, 4));
   const month = Number(cursor.slice(5, 7)) - 1;
   const validYear = /^\d{1,4}$/.test(yearText) && Number(yearText) > 0;
@@ -58,14 +87,22 @@ function MonthGrid({
     setCursor(date);
     setYearText(date.slice(0, 4));
   };
+  const commitYear = () => {
+    if (!validYear) return;
+    const next = moveMonth(cursor, Number(yearText), month);
+    changeDate(next);
+    return next;
+  };
+  const focusCursor = () =>
+    grid.current
+      ?.querySelector<HTMLButtonElement>('button[tabindex="0"]')
+      ?.focus({ preventScroll: true });
   useLayoutEffect(() => {
-    if (focusDay.current)
-      grid.current
-        ?.querySelector<HTMLButtonElement>('button[tabindex="0"]')
-        ?.focus({ preventScroll: true });
+    if (focusDay.current) focusCursor();
     focusDay.current = false;
   }, [cursor]);
   function handleGridKey(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     const column = (new Date(cursor + 'T12:00:00Z').getUTCDay() - weekStartsOn + 7) % 7;
     const steps: Record<string, number> = {
       ArrowLeft: -1,
@@ -103,45 +140,37 @@ function MonthGrid({
           aria-label="Calendar year"
           aria-invalid={!validYear}
           aria-describedby={!validYear ? 'calendar-year-error' : undefined}
-          onFocus={() => {
-            yearEditDate.current = cursor;
-          }}
           type="text"
           inputMode="numeric"
           autoComplete="off"
           value={yearText}
-          onChange={(event) => {
-            const text = event.target.value;
-            setYearText(text);
-            if (/^\d{1,4}$/.test(text) && Number(text) > 0)
-              setCursor(moveMonth(yearEditDate.current, Number(text), month));
-          }}
-          onBlur={() => {
-            if (validYear) setYearText(cursor.slice(0, 4));
-          }}
+          onChange={(event) => setYearText(event.target.value)}
+          onBlur={commitYear}
           onKeyDown={(event) => {
-            if (validYear && event.key === 'Enter')
-              grid.current?.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
+            if (event.key === 'Tab') {
+              // Update the grid before the sheet moves focus to the next control.
+              commitYear();
+            } else if (event.key === 'Enter' && validYear) {
+              event.preventDefault();
+              if (commitYear() === cursor) focusCursor();
+              else focusDay.current = true;
+            }
           }}
         />
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Previous month"
+        <CalendarArrow
+          label="Previous month"
           disabled={cursor.slice(0, 7) === earliestAnchorDate.slice(0, 7)}
           onClick={() => changeDate(moveMonth(cursor, year, month - 1))}
         >
           <ChevronLeft />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Next month"
+        </CalendarArrow>
+        <CalendarArrow
+          label="Next month"
           disabled={cursor.slice(0, 7) === latestAnchorDate.slice(0, 7)}
           onClick={() => changeDate(moveMonth(cursor, year, month + 1))}
         >
           <ChevronRight />
-        </Button>
+        </CalendarArrow>
       </div>
       {!validYear && (
         <p className="calendar-year-error" id="calendar-year-error" role="status">
@@ -167,7 +196,7 @@ function MonthGrid({
           {monthWeeks(cursor, weekStartsOn).map((week) => (
             <tr key={week[3]!.date}>
               {week.map(({ date, day, outside, disabled }) => (
-                <td key={day} aria-selected={date === initialDate}>
+                <td key={day} aria-selected={date !== null && date === selectedDate}>
                   {date && (
                     <button
                       type="button"
@@ -197,18 +226,10 @@ function MonthGrid({
   );
 }
 
-function MonthPicker({
-  today,
-  initialDate,
-  navigate,
-}: {
-  today: string;
-  initialDate: string;
-  navigate: (date: string) => void;
-}) {
+function MonthPicker({ today, initialCursor, selectedDate, chooseDate }: MonthPickerProps) {
   const { isMobile, weekStartsOn } = useWorkspace();
   const [open, setOpen] = useState(false);
-  const [openingDate, setOpeningDate] = useState(initialDate);
+  const [openingDate, setOpeningDate] = useState(initialCursor);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const choice = useRef<string | null>(null);
@@ -217,7 +238,7 @@ function MonthPicker({
   const mobile = open ? sheet : isMobile;
   const onOpenChange = (next: boolean) => {
     if (next) {
-      setOpeningDate(initialDate);
+      setOpeningDate(initialCursor);
       setSheet(isMobile);
       choice.current = null;
     }
@@ -238,7 +259,7 @@ function MonthPicker({
       event.preventDefault();
       choice.current = null;
       trigger.current?.focus({ preventScroll: true });
-      navigate(date);
+      chooseDate(date);
     },
   };
   const pickerTrigger = (
@@ -260,7 +281,8 @@ function MonthPicker({
   );
   const grid = (
     <MonthGrid
-      initialDate={openingDate}
+      initialCursor={openingDate}
+      selectedDate={selectedDate}
       today={today}
       weekStartsOn={weekStartsOn}
       onChoose={(date) => {
@@ -307,17 +329,21 @@ function MonthPicker({
   );
 }
 
+type MonthPickerProps = {
+  today: string;
+  initialCursor: string;
+  selectedDate: string | null;
+  chooseDate: (date: string) => void;
+};
+
 export function CalendarNavigation({
-  today,
-  initialDate,
-  navigate,
+  goToToday,
   stepWeek,
   canStepBack,
   canStepForward,
-}: {
-  today: string;
-  initialDate: string;
-  navigate: (date: string) => void;
+  ...picker
+}: MonthPickerProps & {
+  goToToday: () => void;
   stepWeek: (direction: -1 | 1) => void;
   canStepBack: boolean;
   canStepForward: boolean;
@@ -326,29 +352,17 @@ export function CalendarNavigation({
   return (
     <fieldset className="calendar-nav-controls" disabled={!dateNavigationReady}>
       <div className="calendar-week-controls" role="group" aria-label="Week navigation">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Previous week"
-          disabled={!canStepBack}
-          onClick={() => stepWeek(-1)}
-        >
+        <CalendarArrow label="Previous week" disabled={!canStepBack} onClick={() => stepWeek(-1)}>
           <ChevronLeft />
-        </Button>
-        <Button variant="ghost" onClick={() => navigate(today)}>
+        </CalendarArrow>
+        <Button variant="ghost" onClick={goToToday}>
           Today
         </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Next week"
-          disabled={!canStepForward}
-          onClick={() => stepWeek(1)}
-        >
+        <CalendarArrow label="Next week" disabled={!canStepForward} onClick={() => stepWeek(1)}>
           <ChevronRight />
-        </Button>
+        </CalendarArrow>
       </div>
-      <MonthPicker today={today} initialDate={initialDate} navigate={navigate} />
+      <MonthPicker {...picker} />
     </fieldset>
   );
 }

@@ -6,12 +6,14 @@
 .calendar-week {
   container: week-summary / inline-size;
   --week-heading-top: calc(var(--workspace-sticky-top, 0px) + var(--calendar-sticky-height, 0px));
+  --calendar-focus-offset: calc(var(--week-heading-top) + var(--week-heading-height, 48px) + 8px);
 }
 .weekly-summary {
   display: contents;
   font-variant-numeric: tabular-nums;
 }
 .week-summary-header {
+  --calendar-focus-offset: 0px;
   position: sticky;
   top: var(--week-heading-top);
   z-index: 4;
@@ -376,9 +378,11 @@
 }
 @container week-summary (max-width: 1100px) {
   .week-summary-header {
+    --calendar-focus-offset: inherit;
     display: contents;
   }
   .week-summary-heading {
+    --calendar-focus-offset: 0px;
     position: sticky;
     top: var(--week-heading-top);
     z-index: 4;

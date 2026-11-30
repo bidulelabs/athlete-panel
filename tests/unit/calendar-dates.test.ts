@@ -106,6 +106,9 @@ describe('the calendar month picker', () => {
     expect(moveMonth('0099-12-31', 99, 12)).toBe('0100-01-31');
     expect(moveDays('0001-01-07', -7)).toBe('0001-01-07');
     expect(moveMonth('9999-12-11', 9999, 12)).toBe('9999-12-11');
+    expect(moveDays(startOfWeek('0001-01-07', 1), 0)).toBe('0001-01-07');
+    const lastVisibleWeek = addDays(startOfWeek('9999-12-11', 1), 14);
+    expect(moveDays(lastVisibleWeek, 0)).toBe('9999-12-11');
   });
 
   it('aligns complete weeks to the preference and disables unsupported endpoints', () => {

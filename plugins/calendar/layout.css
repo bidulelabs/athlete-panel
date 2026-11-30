@@ -1,4 +1,12 @@
 /* Compact desktop planner with a responsive phone day list. */
+.calendar-workspace {
+  --calendar-focus-offset: calc(
+    var(--workspace-sticky-top, 0px) + var(--calendar-sticky-height, 0px) + 8px
+  );
+}
+.calendar-workspace :where(button, a[href], input, select, textarea, [tabindex]) {
+  scroll-margin-top: var(--calendar-focus-offset);
+}
 .calendar-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -15,6 +23,7 @@
   min-height: 40px;
 }
 .calendar-sticky {
+  --calendar-focus-offset: 0px;
   position: sticky;
   top: var(--workspace-sticky-top, 0px);
   z-index: 20;

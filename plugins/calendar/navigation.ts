@@ -4,12 +4,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { earliestAnchorDate, latestAnchorDate, startOfWeek, useWorkspace } from '@athlete-panel/ui';
 import { moveDays } from './month-dates';
 
+type NavigationAction = 'pick' | 'week' | 'today';
+
 /** Scroll only an explicitly requested date, after its range has loaded. */
-export function useCalendarNavigation(onNavigate: () => void) {
+export function useCalendarNavigation(today: string, onNavigate: () => void) {
   const { anchorDate, from, setFrom, weekStartsOn } = useWorkspace();
   const calendarRef = useRef<HTMLElement>(null);
   const navigationRef = useRef<HTMLDivElement>(null);
-  const [target, setTarget] = useState<string | null>(null);
+  const [target, setTarget] = useState<{ anchor: string; action: NavigationAction } | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [visibleWeek, setVisibleWeek] = useState(from);
 
@@ -17,16 +19,10 @@ export function useCalendarNavigation(onNavigate: () => void) {
     const calendar = calendarRef.current;
     const navigation = navigationRef.current;
     if (!calendar || !navigation) return;
-    const root = document.documentElement;
-    const previousPadding = root.style.scrollPaddingTop;
     const weeks = Array.from(calendar.querySelectorAll<HTMLElement>('[data-week-start]'));
     const headings = weeks.map((week) => week.querySelector<HTMLElement>('.week-summary-heading')!);
     let frame = 0;
-    const measure = () => {
-      frame = 0;
-      const offset = parseFloat(getComputedStyle(navigation).top) || 0;
-      const height = navigation.offsetHeight;
-      calendar.style.setProperty('--calendar-sticky-height', height + 'px');
+    const updateVisibleWeek = () => {
       const edge = navigation.getBoundingClientRect().bottom;
       const index = weeks.findIndex(
         (week, i) => week.getBoundingClientRect().bottom > edge + headings[i]!.offsetHeight,
@@ -34,13 +30,23 @@ export function useCalendarNavigation(onNavigate: () => void) {
       const active = index < 0 ? weeks.length - 1 : index;
       if (!weeks[active]) return;
       setVisibleWeek(weeks[active].dataset.weekStart!);
-      root.style.scrollPaddingTop = offset + height + headings[active]!.offsetHeight + 8 + 'px';
+    };
+    const measure = () => {
+      calendar.style.setProperty('--calendar-sticky-height', navigation.offsetHeight + 'px');
+      weeks.forEach((week, index) => {
+        week.style.setProperty('--week-heading-height', headings[index]!.offsetHeight + 'px');
+      });
+      updateVisibleWeek();
     };
     const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(measure);
+      if (!frame)
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          updateVisibleWeek();
+        });
     };
     measure();
-    const observer = new ResizeObserver(schedule);
+    const observer = new ResizeObserver(measure);
     observer.observe(navigation);
     for (const heading of headings) observer.observe(heading);
     window.addEventListener('scroll', schedule, { passive: true });
@@ -50,44 +56,41 @@ export function useCalendarNavigation(onNavigate: () => void) {
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
-      root.style.scrollPaddingTop = previousPadding;
     };
   }, [from]);
 
   useEffect(() => {
-    if (!target || startOfWeek(target, weekStartsOn) !== from) return;
-    const day = calendarRef.current?.querySelector<HTMLElement>('[data-date="' + target + '"]');
-    const navigation = navigationRef.current;
-    if (!day || !navigation) return;
-    const heading = day
-      .closest('.calendar-week')!
-      .querySelector<HTMLElement>('.week-summary-heading')!;
-    const offset = parseFloat(getComputedStyle(navigation).top) || 0;
-    document.documentElement.style.scrollPaddingTop =
-      offset + navigation.offsetHeight + heading.offsetHeight + 8 + 'px';
-    setSelectedDate(target);
-    day.focus({ preventScroll: true });
+    if (!target || startOfWeek(target.anchor, weekStartsOn) !== from) return;
+    const date = target.action === 'week' ? from : target.anchor;
+    const day = calendarRef.current?.querySelector<HTMLElement>('[data-date="' + date + '"]');
+    if (!day) return;
+    if (target.action === 'pick') {
+      setSelectedDate(date);
+      day.focus({ preventScroll: true });
+    }
     day.scrollIntoView({ block: 'start', behavior: 'instant' });
     setTarget(null);
   }, [from, target, weekStartsOn]);
 
-  const navigate = (date: string) => {
-    if (setFrom(date)) {
+  const navigate = (anchor: string, action: NavigationAction) => {
+    if (setFrom(anchor)) {
       onNavigate();
-      setTarget(date);
+      setTarget({ anchor, action });
     }
   };
-  const initialDate = [selectedDate, anchorDate].find(
+  const initialCursor = [selectedDate, anchorDate].find(
     (date) => date && startOfWeek(date, weekStartsOn) === visibleWeek,
   );
   return {
     calendarRef,
     navigationRef,
-    navigate,
     selectedDate,
-    initialDate: initialDate ?? moveDays(visibleWeek, 0),
+    // Loaded week starts can extend past the first or last selectable anchor.
+    initialCursor: initialCursor ?? moveDays(visibleWeek, 0),
     canStepBack: visibleWeek > startOfWeek(earliestAnchorDate, weekStartsOn),
     canStepForward: visibleWeek < startOfWeek(latestAnchorDate, weekStartsOn),
-    stepWeek: (direction: -1 | 1) => navigate(moveDays(visibleWeek, 7 * direction)),
+    chooseDate: (date: string) => navigate(date, 'pick'),
+    goToToday: () => navigate(today, 'today'),
+    stepWeek: (direction: -1 | 1) => navigate(moveDays(visibleWeek, 7 * direction), 'week'),
   };
 }

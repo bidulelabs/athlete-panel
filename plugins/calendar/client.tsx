@@ -309,6 +309,7 @@ function CardDetails({
 
 export default function CalendarPage({ data }: PluginPageProps) {
   const { from } = useWorkspace();
+  const today = localDate(new Date(), data.profile?.timezone);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [addingDate, setAddingDate] = useState<string | null>(null);
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
@@ -316,14 +317,14 @@ export default function CalendarPage({ data }: PluginPageProps) {
     originDate: string;
     startDate: string;
   } | null>(null);
-  const { calendarRef, navigationRef, selectedDate, ...navigation } = useCalendarNavigation(() =>
-    setSavedOpenInjury(null),
+  const { calendarRef, navigationRef, selectedDate, ...navigation } = useCalendarNavigation(
+    today,
+    () => setSavedOpenInjury(null),
   );
   const [context, setContext] = useState<EditorState | null>(null);
   const [detail, setDetail] = useState<(CardSelection & { originDate?: string }) | null>(null);
   const nights = useMemo(() => sleepNights(data.health), [data.health]);
   const selected = data.workouts.find((workout) => workout.id === selectedId);
-  const today = localDate(new Date(), data.profile?.timezone);
   return (
     <section
       ref={calendarRef}
@@ -337,7 +338,7 @@ export default function CalendarPage({ data }: PluginPageProps) {
       <ExtensionSlot kind="calendar-header" />
       <div ref={navigationRef} className="calendar-sticky">
         <nav className="calendar-navigation" aria-label="Calendar date navigation">
-          <CalendarNavigation today={today} {...navigation} />
+          <CalendarNavigation today={today} selectedDate={selectedDate} {...navigation} />
         </nav>
         <div className={`calendar-layout ${selected ? '' : 'no-inspector'}`}>
           <div className="calendar-weekdays">

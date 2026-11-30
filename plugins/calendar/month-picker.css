@@ -21,6 +21,10 @@
   height: 34px;
   border-radius: 5px;
 }
+.calendar-nav-arrow[aria-disabled='true'] {
+  pointer-events: none;
+  opacity: 0.5;
+}
 .calendar-nav-controls .calendar-picker-trigger {
   height: 38px;
   gap: 8px;

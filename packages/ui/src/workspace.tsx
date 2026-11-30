@@ -590,17 +590,8 @@ export function WorkspaceApp({
   );
 }
 
-export function DateNavigation({
-  weeks = 3,
-  onNavigate,
-}: {
-  weeks?: number;
-  onNavigate?: (date: string) => void;
-}) {
+export function DateNavigation({ weeks = 3 }: { weeks?: number }) {
   const { data, from, setFrom, dateNavigationReady } = useWorkspace();
-  const navigate = (date: string) => {
-    if (setFrom(date)) onNavigate?.(date);
-  };
   return (
     <div className="date-navigation">
       <Button
@@ -609,7 +600,7 @@ export function DateNavigation({
         className="icon-button"
         aria-label="Previous week"
         disabled={!dateNavigationReady}
-        onClick={() => navigate(addDays(from, -7))}
+        onClick={() => setFrom(addDays(from, -7))}
       >
         <ChevronLeft size={17} />
       </Button>
@@ -617,7 +608,7 @@ export function DateNavigation({
         variant="ghost"
         className="button subtle"
         disabled={!dateNavigationReady}
-        onClick={() => navigate(localDate(new Date(), data.profile?.timezone))}
+        onClick={() => setFrom(localDate(new Date(), data.profile?.timezone))}
       >
         Today
       </Button>
@@ -627,7 +618,7 @@ export function DateNavigation({
         className="icon-button"
         aria-label="Next week"
         disabled={!dateNavigationReady}
-        onClick={() => navigate(addDays(from, 7))}
+        onClick={() => setFrom(addDays(from, 7))}
       >
         <ChevronRight size={17} />
       </Button>
@@ -641,7 +632,7 @@ export function DateNavigation({
           value={from}
           aria-label="Go to date"
           disabled={!dateNavigationReady}
-          onChange={(event) => event.target.value && navigate(event.target.value)}
+          onChange={(event) => event.target.value && setFrom(event.target.value)}
         />
       </label>
     </div>

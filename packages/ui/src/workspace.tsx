@@ -134,6 +134,8 @@ export interface WorkspacePage {
 }
 interface WorkspaceContextValue extends PluginPageProps {
   refresh: (reportFailure?: boolean) => Promise<void>;
+  /** A pending save and its recovery can outlive the page that started it. */
+  backgroundSave: ReturnType<typeof useAction> & { reload: () => Promise<void> };
   slots: WorkspaceSlot[];
   envelope: ClientWorkspaceEnvelope;
   anchorDate: string | undefined;
@@ -210,6 +212,7 @@ export function WorkspaceApp({
   const to = addDays(from, 20);
   const [loadedRange, setLoadedRange] = useState<{ from: string; to: string } | null>(null);
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
+  const backgroundSave = useAction();
   useEffect(() => {
     const update = () => setLocale(navigator.language);
     update();
@@ -284,6 +287,7 @@ export function WorkspaceApp({
   );
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
+  const reloadSavedData = useCallback(() => latestRefresh.current(true), []);
   useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -299,8 +303,7 @@ export function WorkspaceApp({
       const readOnly = operationContract(pluginId, operation)?.readOnly;
       const serverDidNotAnswerMessage =
         'The server did not answer, so the change may have been saved. Use Reload saved data to check before trying again.';
-      const reloadError = (message: string) =>
-        new ReloadableRequestError(message, () => latestRefresh.current(true));
+      const reloadError = (message: string) => new ReloadableRequestError(message, reloadSavedData);
       const response = await fetch(
         `/api/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(operation)}`,
         {
@@ -342,7 +345,7 @@ export function WorkspaceApp({
       await latestRefresh.current();
       return result;
     }),
-    [],
+    [reloadSavedData],
   );
   const navigate = useCallback((nextPath: string) => {
     setPath(nextPath);
@@ -548,6 +551,7 @@ export function WorkspaceApp({
               data: envelope.state,
               envelope,
               refresh,
+              backgroundSave: { ...backgroundSave, reload: reloadSavedData },
               request,
               anchorDate,
               isMobile,

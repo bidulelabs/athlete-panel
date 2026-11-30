@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState, type DragEvent, type RefObject } from 'react';
+import { useEffect, useState, type DragEvent, type RefObject } from 'react';
 import type { Workout, WorkspaceState } from '@athlete-panel/contracts';
-import { dateLabel, ReloadableRequestError, useAction, useWorkspace } from '@athlete-panel/ui';
+import { dateLabel, ReloadableRequestError, useWorkspace } from '@athlete-panel/ui';
 import { mutate } from '../training/public/client';
 import { effectiveDate } from '../training/public/shared';
 import { workoutMoveCommands, type DropTarget } from './workout-move';
@@ -24,7 +24,13 @@ function targetAt(event: DragEvent, date: string): DropTarget {
 }
 
 type Pickup = { workout: Workout; snapshot: WorkspaceState };
-type FocusAfterRefresh = { id: string; revision: number; snapshot: WorkspaceState };
+type FocusAfterRefresh = {
+  id: string;
+  revision: number;
+  snapshot: WorkspaceState;
+  from: string;
+  focusAtDrop: Element | null;
+};
 
 function useDesktopPointer() {
   const [enabled, setEnabled] = useState(false);
@@ -39,32 +45,33 @@ function useDesktopPointer() {
 }
 
 export function useWorkoutDrag(calendar: RefObject<HTMLElement | null>) {
-  const { data, request, refresh } = useWorkspace();
-  const currentRefresh = useRef(refresh);
-  currentRefresh.current = refresh;
-  const action = useAction();
+  const { data, request, from, backgroundSave } = useWorkspace();
   const desktopPointer = useDesktopPointer();
   const [pickup, setPickup] = useState<Pickup | null>(null);
   const [target, setTarget] = useState<DropTarget | null>(null);
   const [saved, setSaved] = useState<FocusAfterRefresh | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const active = desktopPointer ? pickup : null;
-  const enabled = desktopPointer && !action.busy && !saved && !action.error;
+  const enabled = desktopPointer && !backgroundSave.busy && !saved && !backgroundSave.error;
 
   // A committed mutation can be followed by a failed read. Wait for saved workspace data.
   useEffect(() => {
-    if (!saved || saved.snapshot === data) return;
+    if (!saved || backgroundSave.busy || backgroundSave.error || saved.snapshot === data) return;
     const workout = data.workouts.find((item) => item.id === saved.id);
     if (workout && workout.revision < saved.revision) return;
     const date = workout && effectiveDate(workout, data.plans);
     if (workout && date) {
-      calendar.current
-        ?.querySelector<HTMLElement>(`[data-scheduled-workout="${workout.id}"]`)
-        ?.focus({ preventScroll: true });
+      const focused = document.activeElement;
+      // Moving the card between days can detach the focused button and leave focus on body.
+      if (from === saved.from && (focused === saved.focusAtDrop || focused === document.body)) {
+        calendar.current
+          ?.querySelector<HTMLElement>(`[data-scheduled-workout="${workout.id}"]`)
+          ?.focus({ preventScroll: true });
+      }
       setAnnouncement(`${workout.title} is now on ${dateLabel(date)}, position ${workout.order}.`);
     }
     setSaved(null);
-  }, [calendar, data, saved]);
+  }, [backgroundSave.busy, backgroundSave.error, calendar, data, from, saved]);
 
   function start(event: DragEvent, workout: Workout) {
     if (!enabled || workout.completion) {
@@ -100,8 +107,15 @@ export function useWorkoutDrag(calendar: RefObject<HTMLElement | null>) {
     event.preventDefault();
     const position = targetAt(event, date);
     const { workout, snapshot } = active;
+    const move = {
+      id: workout.id,
+      revision: workout.revision,
+      snapshot,
+      from,
+      focusAtDrop: document.activeElement,
+    };
     end();
-    void action.run(async () => {
+    void backgroundSave.run(async () => {
       try {
         const commands = workoutMoveCommands(snapshot, workout, position);
         if (!commands.length) return;
@@ -113,14 +127,14 @@ export function useWorkoutDrag(calendar: RefObject<HTMLElement | null>) {
             : error instanceof Error
               ? error.message
               : 'The workout could not be moved.';
-        throw new ReloadableRequestError(message, async () => {
-          if (error instanceof ReloadableRequestError) await error.reload();
-          else await currentRefresh.current(true);
-          action.setError(null);
-          setSaved({ id: workout.id, revision: workout.revision, snapshot });
+        const recovery = new ReloadableRequestError(message, async () => {
+          await backgroundSave.reload();
+          backgroundSave.setError((current) => (current === recovery ? null : current));
         });
+        if (calendar.current) setSaved(move);
+        throw recovery;
       }
-      setSaved({ id: workout.id, revision: workout.revision + 1, snapshot });
+      if (calendar.current) setSaved({ ...move, revision: workout.revision + 1 });
     });
   }
 
@@ -143,6 +157,6 @@ export function useWorkoutDrag(calendar: RefObject<HTMLElement | null>) {
     drop,
     end,
     announcement,
-    error: action.error,
+    error: backgroundSave.error,
   };
 }

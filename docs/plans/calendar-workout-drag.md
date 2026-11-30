@@ -11,3 +11,10 @@ Verification ran on the pull request branch based on `main` at `0a09ac1` on 2026
 - All 362 database integration tests passed.
 - Desktop Chromium verified exact insertion, cancellation, same-day and cross-week moves, reload persistence, single-step Undo, and recovery after a concurrent insertion, a lost response and a failed read after a committed save. Reloading a rejected move after navigating to another week kept the newly selected week visible. Visual inspection confirmed the destination outline and insertion line in light and dark themes.
 - Across five calendar, inspector and workspace browser suites, 53 scenarios passed and three were skipped on the devices they do not target. Phone checks covered opening details, editing the plan day and saving a manual log in both themes.
+
+## Navigation during a save
+
+On `6ff75f2`, Chromium reproduced both review findings. Leaving Calendar before a move response was lost hid **Reload saved data** on return. Using **Next week** during a slow move let the saved workout take keyboard focus.
+
+- Four new regression tests passed in desktop Chromium and WebKit. They cover returning before or after the response, retrying a failed reload without sending a second move, reloading the selected week, and preserving focus on week navigation and the date field.
+- Across eight Chromium suites, 89 tests passed and nine device-specific cases were skipped. The repository checks, 985 unit tests, 362 PostgreSQL 17 integration tests and both production builds passed.

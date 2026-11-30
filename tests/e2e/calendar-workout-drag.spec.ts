@@ -91,6 +91,25 @@ async function holdOver(page: Page, source: Locator, target: Locator) {
   await page.mouse.move(to.x + 13, to.y + 9);
 }
 
+async function holdMoveResponse(page: Page, outcome: 'saved' | 'lost') {
+  let markCommitted!: () => void;
+  let release!: () => void;
+  const committed = new Promise<void>((resolve) => (markCommitted = resolve));
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    '**/api/plugins/training/mutate',
+    async (route) => {
+      const response = await route.fetch();
+      await expect(response).toBeOK();
+      markCommitted();
+      await held;
+      await route.fulfill(outcome === 'saved' ? { response } : { status: 502, body: '' });
+    },
+    { times: 1 },
+  );
+  return { committed, release };
+}
+
 for (const theme of ['light', 'dark']) {
   test(`calendar placement and inspector controls in ${theme}`, async ({
     page,
@@ -235,4 +254,105 @@ test('reloads a changed destination and an uncertain save without replaying the 
   await expect(card(day(page, '2026-03-27'), run)).toBeVisible();
   await page.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect(card(day(page, start), run)).toBeFocused();
+});
+
+test('keeps move recovery when returning to Calendar after a lost response', async ({
+  page,
+  sessions: { run, ride },
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'The drag gesture uses a desktop pointer.');
+  await openCalendar(page, 'dark', run);
+  const move = await holdMoveResponse(page, 'lost');
+  let writes = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith('/training/mutate')) writes++;
+  });
+  await card(page, run).dragTo(card(page, ride), { targetPosition: { x: 12, y: 8 } });
+  await move.committed;
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  await nav.getByRole('link', { name: 'Training plans', exact: true }).click();
+  await expect(page).toHaveURL(/\/plans$/);
+  const lost = page.waitForResponse(
+    (r) => r.url().endsWith('/training/mutate') && r.status() === 502,
+  );
+  move.release();
+  await lost;
+  await nav.getByRole('link', { name: 'Calendar', exact: true }).click();
+  const reload = page.getByRole('button', { name: 'Reload saved data' });
+  await expect(reload).toBeVisible();
+  await expect(card(day(page, start), run)).toHaveAttribute('draggable', 'false');
+  await page.route('**/api/workspace?**', (route) => route.fulfill({ status: 503, body: '' }), {
+    times: 1,
+  });
+  await reload.click();
+  await expect(page.getByText(/Saved data could not reload/)).toBeVisible();
+  await reload.click();
+  await expect(reload).toHaveCount(0);
+  await expect(card(day(page, start), run)).toHaveCount(0);
+  await expect(card(day(page, destination), run)).toHaveAttribute('draggable', 'true');
+  expect(writes).toBe(1);
+});
+
+test('keeps the move pending through a round trip and reloads the currently selected week', async ({
+  page,
+  sessions: { run, ride },
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'The drag gesture uses a desktop pointer.');
+  await openCalendar(page, 'light', run);
+  const move = await holdMoveResponse(page, 'lost');
+  await card(page, run).dragTo(card(page, ride));
+  await move.committed;
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  await nav.getByRole('link', { name: 'Training plans', exact: true }).click();
+  await nav.getByRole('link', { name: 'Calendar', exact: true }).click();
+  await expect(card(day(page, start), run)).toHaveAttribute('draggable', 'false');
+  await page.getByRole('button', { name: 'Next week', exact: true }).click();
+  await expect(day(page, start)).toHaveCount(0);
+  move.release();
+  const reload = page.getByRole('button', { name: 'Reload saved data' });
+  await reload.click();
+  await expect(reload).toHaveCount(0);
+  await expect(day(page, start)).toHaveCount(0);
+  await expect(card(day(page, destination), run)).toHaveAttribute('draggable', 'true');
+});
+
+test('keeps keyboard focus on week navigation when a slow move finishes', async ({
+  page,
+  sessions: { run, rest },
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'The drag gesture uses a desktop pointer.');
+  await openCalendar(page, 'light', run);
+  const move = await holdMoveResponse(page, 'saved');
+  await card(page, run).dragTo(card(page, rest), { targetPosition: { x: 12, y: 8 } });
+  await move.committed;
+  const next = page.getByRole('button', { name: 'Next week', exact: true });
+  await next.focus();
+  await page.keyboard.press('Enter');
+  await expect(day(page, start)).toHaveCount(0);
+  await expect(next).toBeFocused();
+  move.release();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Spring run is now on 30 Mar, position 2.' }),
+  ).toBeAttached();
+  await expect(next).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(day(page, destination)).toHaveCount(0);
+});
+
+test('keeps focus on a control chosen in the same week while saving', async ({
+  page,
+  sessions: { run, rest },
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'The drag gesture uses a desktop pointer.');
+  await openCalendar(page, 'dark', run);
+  const move = await holdMoveResponse(page, 'saved');
+  await card(page, run).dragTo(card(page, rest), { targetPosition: { x: 12, y: 8 } });
+  await move.committed;
+  const date = page.getByRole('button', { name: 'Go to date', exact: true });
+  await date.focus();
+  move.release();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Spring run is now on 30 Mar, position 2.' }),
+  ).toBeAttached();
+  await expect(date).toBeFocused();
 });

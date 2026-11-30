@@ -37,7 +37,7 @@ import './layout.css';
 import { useCalendarNavigation } from './navigation';
 import { CalendarNavigation } from './month-picker';
 import { useWorkoutDrag } from './workout-drag';
-import { scheduledWorkouts, scheduleOnDate } from './workout-move';
+import { isCurrentSlot, scheduledWorkouts, scheduleOnDate } from './workout-move';
 
 type EditorState = {
   kind: 'note' | 'event' | 'injury';
@@ -114,6 +114,10 @@ function Day({
   const schedule = drag.active && scheduleOnDate(drag.active, data.plans, date);
   const unavailable = typeof schedule === 'string' ? schedule : undefined;
   const target = drag.target?.date === date ? drag.target : null;
+  const insertion =
+    target && !unavailable && drag.active && !isCurrentSlot(workouts, drag.active.id, target)
+      ? target
+      : null;
   const notes = data.notes.filter((note) => effectiveDate(note, data.plans) === date);
   const events = data.events.filter((event) => event.date === date);
   const injuries = injuriesOnDate(data.injuries, date, today);
@@ -183,12 +187,10 @@ function Day({
             units={data.profile?.units}
             onClick={() => onWorkout(workout.id)}
             onPickup={drag.enabled && !workout.completion ? drag.start : undefined}
-            dropEdge={target?.anchorId === workout.id && !unavailable ? target.edge : undefined}
+            dropEdge={insertion?.anchorId === workout.id ? insertion.edge : undefined}
           />
         ))}
-        {target?.anchorId === null && !unavailable && (
-          <div className="calendar-drop-end" aria-hidden="true" />
-        )}
+        {insertion?.anchorId === null && <div className="calendar-drop-end" aria-hidden="true" />}
         {activities.map((activity) => {
           const linked = data.workouts.find(
             (workout) => workout.completion?.activityId === activity.id,

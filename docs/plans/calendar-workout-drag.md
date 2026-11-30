@@ -18,3 +18,12 @@ On `6ff75f2`, Chromium reproduced both review findings. Leaving Calendar before 
 
 - Four new regression tests passed in desktop Chromium and WebKit. They cover returning before or after the response, retrying a failed reload without sending a second move, reloading the selected week, and preserving focus on week navigation and the date field.
 - Across eight Chromium suites, 89 tests passed and nine device-specific cases were skipped. The repository checks, 985 unit tests, 362 PostgreSQL 17 integration tests and both production builds passed.
+
+## Rejected moves and drops between cards
+
+On `c88ad47`, Chromium reproduced the missing stale-edit reason, the success announcement after an unanswered move that never reached the server, and the insertion line disappearing when the pointer entered the gap between two scheduled cards.
+
+- The browser scenarios now exercise a real stale-revision rejection and lost replies both before and after a commit. They check the live announcement, focus, and the saved date and order after recovery.
+- Releasing in the gap saved the indicated placement after a full reload. Escape over the same valid destination sent zero writes. The insertion line and destination outline were visible in light and dark themes.
+- A Training-engine regression covers both a same-day reorder and a cross-day insertion beside a completed session. Both preserve its recorded completion and exact place in the requested order.
+- Nine Chromium suites passed 110 desktop and phone scenarios, with 12 device-specific skips. All ten desktop Calendar drag scenarios passed in WebKit. The repository checks passed with 986 unit tests, and all 362 PostgreSQL 17 integration tests passed. The production web and worker builds completed on retry after the pinned Next.js version displayed its upgrade notice.

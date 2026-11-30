@@ -327,10 +327,14 @@ export function WorkspaceApp({
           'code' in result.error
             ? result.error.code
             : null;
-        if (code === 'STALE_REVISION' || code === 'RACE_PLAN_EXISTS')
-          throw reloadError(
-            `${responseError(result, 'This item changed.')} Use Reload saved data to review the saved version. Your draft will stay open.`,
+        if (code === 'STALE_REVISION' || code === 'RACE_PLAN_EXISTS') {
+          const reason = responseError(result, 'This item changed.');
+          throw new ReloadableRequestError(
+            `${reason} Use Reload saved data to review the saved version. Your draft will stay open.`,
+            reloadSavedData,
+            reason,
           );
+        }
         throw new Error(
           responseError(
             result,

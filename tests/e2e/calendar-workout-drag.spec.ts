@@ -139,6 +139,11 @@ for (const theme of ['light', 'dark']) {
     await page.mouse.up();
     await expect(page.locator('[data-drop-target]')).toHaveCount(0);
     await holdOver(page, runner, runner);
+    await expect(page.locator('[data-drop-edge], .calendar-drop-end')).toHaveCount(0);
+    await page.mouse.up();
+    await holdOver(page, card(page, ride), card(page, rest));
+    await expect(day(page, destination)).toHaveAttribute('data-drop-target', 'true');
+    await expect(page.locator('[data-drop-edge], .calendar-drop-end')).toHaveCount(0);
     await page.mouse.up();
     await runner.dragTo(page.getByRole('heading', { name: 'Training calendar', exact: true }));
     expect(writes).toBe(0);
@@ -198,6 +203,79 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
+test('Escape cancels a valid drop and releasing in the gap inserts between the cards', async ({
+  page,
+  sessions: { run, ride, rest },
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'The drag gesture uses a desktop pointer.');
+  await openCalendar(page, 'light', run);
+  const runner = card(page, run);
+  const first = card(page, ride);
+  const second = card(page, rest);
+  let writes = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith('/training/mutate')) writes++;
+  });
+
+  await holdOver(page, runner, second);
+  await expect(second).toHaveAttribute('data-drop-edge', 'before');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(page.locator('[data-drop-target]')).toHaveCount(0);
+  await expect(card(day(page, start), run)).toBeVisible();
+  expect(writes).toBe(0);
+
+  await holdOver(page, runner, second);
+  const upper = (await first.boundingBox())!;
+  const lower = (await second.boundingBox())!;
+  expect(lower.y).toBeGreaterThan(upper.y + upper.height);
+  const gapY = (upper.y + upper.height + lower.y) / 2;
+  await page.mouse.move(lower.x + 12, gapY);
+  await page.mouse.move(lower.x + 13, gapY);
+  await expect(second).toHaveAttribute('data-drop-edge', 'before');
+  await page.mouse.up();
+  await expect(card(day(page, destination), run)).toBeFocused();
+  await page.reload();
+  await expect(day(page, destination).locator('[data-scheduled-workout] strong')).toHaveText([
+    'Spring ride',
+    'Spring run',
+    'Spring rest',
+  ]);
+  expect(writes).toBe(1);
+});
+
+test('reports a rejected stale move and reloads without announcing or focusing a move', async ({
+  page,
+  sessions: { run, ride },
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'The drag gesture uses a desktop pointer.');
+  await openCalendar(page, 'dark', run);
+  await save(page, [
+    {
+      action: 'workout.update',
+      id: run,
+      expectedRevision: 1,
+      values: { title: 'Updated spring run' },
+    },
+  ]);
+  const runner = card(day(page, start), run);
+  const rejected = page.waitForResponse((response) => response.url().endsWith('/training/mutate'));
+  await runner.dragTo(card(page, ride));
+  expect((await rejected).status()).toBe(409);
+  const calendar = page.getByRole('region', { name: 'Training calendar workspace' });
+  await expect(calendar.getByRole('alert')).toContainText(
+    'This item changed. Reload before saving.',
+  );
+  await expect(page.getByText(/The move could not be confirmed/)).toHaveCount(0);
+  await calendar.getByRole('button', { name: 'Reload saved data' }).press('Enter');
+  await expect(runner).toContainText('Updated spring run');
+  await expect(runner).toHaveAttribute('draggable', 'true');
+  await expect(page.locator('.calendar-sticky [role="status"]')).toHaveText(
+    'Saved schedule reloaded.',
+  );
+  await expect(runner).not.toBeFocused();
+});
+
 test('reloads a changed destination and an uncertain save without replaying the move', async ({
   page,
   sessions,
@@ -241,6 +319,9 @@ test('reloads a changed destination and an uncertain save without replaying the 
   await expect(card(day(page, start), run)).toBeVisible();
   await reload.click();
   await expect(card(day(page, '2026-03-27'), run)).toBeFocused();
+  await expect(page.locator('.calendar-sticky [role="status"]')).toHaveText(
+    'The saved schedule shows Spring run on 27 Mar, position 1.',
+  );
   expect(writes).toBe(1);
 
   await page.unroute('**/api/plugins/training/mutate');
@@ -254,6 +335,28 @@ test('reloads a changed destination and an uncertain save without replaying the 
   await expect(card(day(page, '2026-03-27'), run)).toBeVisible();
   await page.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect(card(day(page, start), run)).toBeFocused();
+});
+
+test('reports the saved position when an unanswered move never reached the server', async ({
+  page,
+  sessions: { run, ride },
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'The drag gesture uses a desktop pointer.');
+  await openCalendar(page, 'light', run);
+  await page.route(
+    '**/api/plugins/training/mutate',
+    (route) => route.fulfill({ status: 502, body: '' }),
+    { times: 1 },
+  );
+  const runner = card(day(page, start), run);
+  await runner.dragTo(card(page, ride));
+  await expect(page.getByText(/The move could not be confirmed/)).toBeVisible();
+  await page.getByRole('button', { name: 'Reload saved data' }).click();
+  await expect(page.locator('.calendar-sticky [role="status"]')).toHaveText(
+    'The saved schedule shows Spring run on 25 Mar, position 1.',
+  );
+  await expect(runner).toHaveAttribute('draggable', 'true');
+  await expect(runner).not.toBeFocused();
 });
 
 test('keeps move recovery when returning to Calendar after a lost response', async ({
@@ -290,6 +393,9 @@ test('keeps move recovery when returning to Calendar after a lost response', asy
   await expect(reload).toHaveCount(0);
   await expect(card(day(page, start), run)).toHaveCount(0);
   await expect(card(day(page, destination), run)).toHaveAttribute('draggable', 'true');
+  await expect(page.locator('.calendar-sticky [role="status"]')).toHaveText(
+    'The saved schedule shows Spring run on 30 Mar, position 1.',
+  );
   expect(writes).toBe(1);
 });
 

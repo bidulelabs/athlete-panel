@@ -97,6 +97,36 @@ it('supports both plan-day limits and rejects drops outside them', () => {
   }
 });
 
+it('reorders within or into a day with a completed workout and preserves its recorded result', () => {
+  const { data, run, ride, rest } = scenario();
+  const completed = workoutSchema.parse({
+    ...ride,
+    completion: {
+      source: 'manual',
+      activityId: null,
+      status: 'completed',
+      performedDate: destination,
+      durationSeconds: 3300,
+    },
+  });
+  data.workouts = [run, completed, rest];
+  const beforeRide = { date: destination, anchorId: ride.id, edge: 'before' } as const;
+  for (const [moving, expectedOrder] of [
+    [run, [run.id, ride.id, rest.id]],
+    [rest, [rest.id, ride.id]],
+  ] as const) {
+    const commands = workoutMoveCommands(data, moving, beforeRide);
+    const moved = applyCommands(data, commands, { actor: 'owner' }).state;
+    expect(scheduledWorkouts(moved, destination).map(({ id }) => id)).toEqual(expectedOrder);
+    expect(moved.workouts.find(({ id }) => id === ride.id)?.completion).toEqual(
+      completed.completion,
+    );
+  }
+  expect(
+    workoutMoveCommands(data, completed, { date: start, anchorId: run.id, edge: 'after' }),
+  ).toEqual([]);
+});
+
 it('reorders on either side, appends to an empty day, and skips unchanged slots', () => {
   const { data, ride, rest } = scenario();
   const afterRest = { date: destination, anchorId: rest.id, edge: 'after' } as const;

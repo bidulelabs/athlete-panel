@@ -20,6 +20,16 @@ export function scheduledWorkouts(data: WorkspaceState, date: string) {
     .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
 }
 
+/** The same slot can be hit on the source, on either neighbor, or after the last card. */
+export function isCurrentSlot(day: Workout[], id: string, target: DropTarget) {
+  if (target.anchorId === id) return true;
+  const source = day.findIndex((item) => item.id === id);
+  if (source < 0) return false;
+  if (target.anchorId === null) return source === day.length - 1;
+  const neighbor = day[source + (target.edge === 'before' ? 1 : -1)];
+  return neighbor?.id === target.anchorId;
+}
+
 /** Return the original kind of schedule, or the reason this day is unavailable. */
 export function scheduleOnDate(workout: Workout, plans: Plan[], date: string): Schedule | string {
   const { schedule } = workout;
@@ -38,11 +48,12 @@ export function workoutMoveCommands(
   workout: Workout,
   target: DropTarget,
 ): CommandInput[] {
-  if (workout.completion || target.anchorId === workout.id) return [];
+  if (workout.completion) return [];
   const schedule = scheduleOnDate(workout, snapshot.plans, target.date);
   if (typeof schedule === 'string') return [];
   const sameDay = effectiveDate(workout, snapshot.plans) === target.date;
   const day = scheduledWorkouts(snapshot, target.date);
+  if (isCurrentSlot(day, workout.id, target)) return [];
   const siblings = day.filter((item) => item.id !== workout.id);
   let index = siblings.length;
   if (target.anchorId !== null) {
@@ -50,7 +61,6 @@ export function workoutMoveCommands(
     if (index < 0) throw new Error('The workouts on this day changed during the drag.');
     if (target.edge === 'after') index++;
   }
-  if (sameDay && day[index]?.id === workout.id) return [];
   siblings.splice(index, 0, workout);
   const commands: CommandInput[] = [];
   if (!sameDay) {

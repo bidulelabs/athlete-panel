@@ -25,9 +25,10 @@ import {
 } from '@athlete-panel/contracts';
 import { mutate } from '../training/public/client';
 import { ResultDialog } from './race-review-dialog';
+import { ReviewComparisonView } from './race-review-comparison-view';
+import { reviewComparison } from './race-review-comparison';
 import {
   freezePlan,
-  outcomeLabels,
   reachableStations,
   reviewActivity,
   writtenForEarlierCourse,
@@ -36,14 +37,11 @@ import {
 import { clockTime } from './presentation';
 
 const longDate = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } as const;
-const cutoffText = (cutoff: { dayOffset: number; time: string } | null) =>
-  cutoff === null
-    ? 'Unknown'
-    : `${cutoff.time}${cutoff.dayOffset ? ` +${cutoff.dayOffset} d` : ''}`;
-const secondsText = (seconds: number | null) => (seconds === null ? 'Unknown' : duration(seconds));
-
-function useRaceDayActivities(raceDate: string, enabled: boolean) {
-  const [state, setState] = useState<{ activities: Activity[]; error: string | null } | null>(null);
+function useRaceDayRead(raceDate: string, enabled: boolean) {
+  const [state, setState] = useState<{
+    activities: Activity[];
+    error: string | null;
+  } | null>(null);
   const load = useCallback(async () => {
     setState(null);
     try {
@@ -52,13 +50,16 @@ function useRaceDayActivities(raceDate: string, enabled: boolean) {
         signal: AbortSignal.timeout(15000),
       });
       if (!response.ok) throw new Error('The activities could not be loaded.');
-      const { state: workspace } = workspaceEnvelopeSchema.parse(await response.json());
+      const envelope = workspaceEnvelopeSchema.parse(await response.json());
       setState({
-        activities: workspace.activities.filter((activity) => activity.localDate === raceDate),
+        activities: envelope.state.activities.filter((activity) => activity.localDate === raceDate),
         error: null,
       });
     } catch {
-      setState({ activities: [], error: 'The activities of race day could not be loaded.' });
+      setState({
+        activities: [],
+        error: 'The activities of race day could not be loaded.',
+      });
     }
   }, [raceDate]);
   useEffect(() => {
@@ -125,7 +126,7 @@ function StartPanel({
   race: RaceAnalysis['race'];
   planned: PlannedRace | null;
   courseName: string | undefined;
-  activities: ReturnType<typeof useRaceDayActivities>;
+  activities: ReturnType<typeof useRaceDayRead>;
   onStart: (activity: RaceReview['activity']) => Promise<unknown>;
 }) {
   const action = useAction();
@@ -186,62 +187,6 @@ function StartPanel({
   );
 }
 
-function EnteredResult({ review }: { review: RaceReview }) {
-  const stationName = (id: string) =>
-    review.planned?.stations.find((station) => station.id === id)?.name ?? '';
-  return (
-    <dl className="race-model">
-      <div>
-        <dt>Outcome</dt>
-        <dd>{review.outcome ? outcomeLabels[review.outcome] : 'Unknown'}</dd>
-      </div>
-      {review.outcomeStationId && (
-        <div>
-          <dt>Station</dt>
-          <dd>{stationName(review.outcomeStationId)}</dd>
-        </div>
-      )}
-      <div>
-        <dt>Started</dt>
-        <dd>{review.startedAt ?? 'Unknown'}</dd>
-      </div>
-      {review.outcome === 'finished' && (
-        <div>
-          <dt>Finished</dt>
-          <dd>{cutoffText(review.finishedAt)}</dd>
-        </div>
-      )}
-      <div>
-        <dt>Watch activity</dt>
-        <dd>
-          {review.activity ? `${secondsText(review.activity.durationSeconds)}` : 'No activity'}
-        </dd>
-      </div>
-      {review.stations.map((line) => (
-        <div key={line.stationId}>
-          <dt>{stationName(line.stationId)}</dt>
-          <dd>
-            {cutoffText(line.arrivedAt)} · stop{' '}
-            {line.stopSeconds === null ? 'unknown' : duration(line.stopSeconds)}
-          </dd>
-        </div>
-      ))}
-      {review.fueling.map((line) => (
-        <div key={line.fuelingId}>
-          <dt>{review.planned?.fueling.find((item) => item.id === line.fuelingId)?.productName}</dt>
-          <dd>{line.takenServings ?? 'Unknown'} taken</dd>
-        </div>
-      ))}
-      {review.explanation && (
-        <div>
-          <dt>Your explanation</dt>
-          <dd>{review.explanation}</dd>
-        </div>
-      )}
-    </dl>
-  );
-}
-
 export function RaceReviewTab({
   race,
   course,
@@ -255,7 +200,7 @@ export function RaceReviewTab({
   const raceHasRun = race.date <= localDate(new Date(), timezone);
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const review = data.raceReviews.find((candidate) => candidate.eventId === race.id);
-  const activities = useRaceDayActivities(race.date, raceHasRun);
+  const activities = useRaceDayRead(race.date, raceHasRun);
   const [editing, setEditing] = useState(false);
   const currentCourseId = course?.id ?? null;
   const header = (
@@ -329,15 +274,14 @@ export function RaceReviewTab({
   return (
     <div className="race-analysis">
       {header}
-      {review.planned ? (
-        <PlannedFacts
-          planned={review.planned}
-          courseName={review.planned.courseId === currentCourseId ? course?.filename : undefined}
-        />
-      ) : (
-        <p className="race-hint">This review has no plan to compare with.</p>
-      )}
-      <EnteredResult review={review} />
+      <ReviewComparisonView
+        review={review}
+        comparison={reviewComparison(review, activities.state?.activities ?? [], timezone)}
+        units={data.profile?.units ?? 'metric'}
+        frozenOn={
+          review.planned && dateLabel(localDate(new Date(review.planned.frozenAt), timezone))
+        }
+      />
       {editing && (
         <ResultDialog
           review={review}

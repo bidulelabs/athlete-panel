@@ -94,7 +94,7 @@ Requirement source: [issue #121](https://github.com/bidulelabs/athlete-panel/iss
 
 ### Post-race review
 
-Requirement source: [issue #124](https://github.com/bidulelabs/athlete-panel/issues/124) and the decisions posted on it on 2026-11-29. Record: [decision 025](../decisions/025-post-race-review-record.md). Training stores the record; the **Review** tab of Races starts it and edits the result. The comparison with the plan and the lessons come later.
+Requirement source: [issue #124](https://github.com/bidulelabs/athlete-panel/issues/124) and the decisions posted on it on 2026-11-29. Record: [decision 025](../decisions/025-post-race-review-record.md). Training stores the record; the **Review** tab of Races starts it and edits the result. The Review tab also compares the result with the plan; the lessons come later.
 
 - A race review belongs to one race, an event of kind race that is today or earlier in the profile's timezone (UTC without a profile), and a race has at most one. It copies the race date when it is created: changing the race date later changes nothing in the review.
 - It freezes the plan when it is created (`planned`): the plan's revision, course, start time, finish cutoff, effort and weather, the estimate with its range, the expected finish, each aid station (id, name, distance, cutoff, stop, whether it lies beyond the course, expected arrival with its range, up to 60) and each fueling line (id, product name, carbohydrate, fluid, planned servings, up to 50). A race without a plan has `planned: null`. Nothing changes `planned` afterwards, so a later change to the plan leaves the review as it was.
@@ -111,7 +111,7 @@ Requirement source: [issue #124](https://github.com/bidulelabs/athlete-panel/iss
 - With a plan on the current course, the tab shows what will be kept (planned finish with its range, number of aid stations on the course and their minutes of stops, effort and weather, course) and a **Watch activity of the race** choice listing the Garmin activities of the race day, read by the tab itself because the workspace only loads 21 days. **Start the review** freezes the plan in one `raceReview.create` command: the adjusted estimate, the arrival at each aid station and at the finish as **Race day** shows them, and one fueling line per product with the servings planned over the moving time. A race without a plan offers **Record result only**, which stores `planned: null`.
 - A second tab that starts the same review is told the review already exists and offers **Reload saved data**.
 - **Edit result** opens a window with the outcome, the aid station of the outcome, the watch activity, the start time (the planned start is only a placeholder: an empty field stays unknown), the finish time and day, per aid station on the course the arrival and the stop in minutes, the servings taken per product and the explanation. It sends only the fields touched since it opened, and nothing when none were. An emptied field becomes unknown, never 0. Arrivals, stops and servings are merged by line with the saved version: a line you did not touch keeps the version saved elsewhere, and a field or line you touched that changed elsewhere is refused with **Reload saved data**, the draft staying open.
-- Once started, the tab shows the frozen facts and what was entered, each value unknown until entered. It counts only the aid stations on the course.
+- Once started, the tab shows the comparison below. It counts only the aid stations on the course.
 
 #### Comparison with the plan
 
@@ -120,6 +120,8 @@ Requirement source: [issue #124](https://github.com/bidulelabs/athlete-panel/iss
 - At the finish: the difference with the planned finish, whether it is inside the planned range, and the margin to the finish cutoff. The total time is the entered finish minus the entered start, unknown when either is missing; the stops known are the sum of those entered, counted against the stations on the course. There is no moving time: no source gives it.
 - Where the data shows time going: only between two consecutive known times (the start, an entered arrival, the entered finish), as minutes lost or gained against the plan. The stops of a stretch are those of its first station up to the station before its last, never the last one's, and are marked "at least" when one was not entered. A station without a time inside a stretch is named, and nothing is spread over it.
 - The watch disagrees with your finish when the activity start plus its recorded duration, in the profile timezone, is more than 5 minutes from it. The review is marked **revised** when the linked activity now differs from the copy kept in the review, and **removed** when the activity is no longer among those of the race day.
+- The screen shows, for every value, where it comes from (the plan copy, "you entered", the watch) and "Unknown" or "Not reached" otherwise. Desktop and phone list the same facts.
+- Your explanation is shown apart as a possible reason, never as a cause; no observation is worded as one.
 - Each time is turned into an instant in the profile timezone, so the total, the minutes lost and the difference count real time on the night the clocks change. The planned arrivals come from Race day, which does not handle a clock change (see above): across that night the planned side is off by the change.
 
 ### Nutrition in Settings

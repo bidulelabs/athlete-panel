@@ -5,11 +5,15 @@ import { addReferences, createRace, ownerCommand, signIn, uploadCourse } from '.
 
 const raceDate = '2026-01-10';
 const watchActivityId = randomUUID();
-const station = (name: string, distanceMeters: number) => ({
+const station = (
+  name: string,
+  distanceMeters: number,
+  cutoff: { dayOffset: number; time: string } | null = null,
+) => ({
   id: randomUUID(),
   name,
   distanceMeters,
-  cutoff: null,
+  cutoff,
   stopSeconds: 240,
   water: true,
   food: '',
@@ -57,7 +61,7 @@ async function plannedPastRace(page: Page, baseURL: string) {
       finishCutoff: { dayOffset: 0, time: '15:00' },
       stations: [
         station('Les Pins', 9000),
-        station('La Combe', 19000),
+        station('La Combe', 19000, { dayOffset: 0, time: '09:30' }),
         station('Past the finish', 50000),
       ],
     },
@@ -172,6 +176,21 @@ for (const theme of ['light', 'dark']) {
       planned: started.planned,
     });
 
+    await expect(page.getByRole('heading', { name: 'Station by station' })).toBeVisible();
+    const lesPins = page.locator('.race-review-station', { hasText: 'Les Pins' });
+    await expect(lesPins).toContainText('08:04');
+    await expect(lesPins).toContainText('you entered');
+    await expect(page.locator('.race-review-station', { hasText: 'La Combe' })).toContainText(
+      'Unknown',
+    );
+    await expect(page.getByText('Past the finish')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'What the data shows' })).toBeVisible();
+    await expect(page.getByText('Times in', { exact: false })).toBeVisible();
+    await expect(page.getByLabel('How the race went against the plan')).toContainText('Started');
+    await expect(
+      page.getByText('Your words: a possible reason, not a measured one.'),
+    ).toBeVisible();
+
     await page.getByRole('button', { name: 'Edit result' }).click();
     await page.getByLabel('Les Pins arrival time').fill('');
     await page.getByLabel('Les Pins stop (minutes)').fill('');
@@ -250,6 +269,59 @@ test('an edit made on a result saved elsewhere is refused and the draft stays op
   await expect(secondTab.getByRole('button', { name: 'Reload saved data' })).toBeVisible();
   await expect(secondTab.getByLabel('Your explanation')).toHaveValue('Written second.');
   expect((await savedReviews(page, raceId))[0]!.explanation).toBe('Written first.');
+});
+
+test('shows what was not reached after a stop and the margin to a cutoff', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'dark');
+  await showWatchActivity(page);
+  const raceId = await plannedPastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
+  const [started] = await savedReviews(page, raceId);
+  const [lesPins, laCombe] = started.planned.stations.map((line: { id: string }) => line.id);
+  const arrivedAt = (time: string) => ({ dayOffset: 0, time });
+  const update = (values: Record<string, unknown>) =>
+    ownerCommand(page, baseURL!, {
+      action: 'raceReview.update',
+      id: started.id,
+      expectedRevision: started.revision,
+      values,
+    });
+
+  await update({
+    outcome: 'missedCutoff',
+    outcomeStationId: laCombe,
+    stations: [{ stationId: laCombe, arrivedAt: arrivedAt('09:37'), stopSeconds: null }],
+  });
+  await openReview(page, raceId);
+  await expect(page.locator('.race-review-station', { hasText: 'La Combe' })).toContainText(
+    '7 min after the 09:30 cutoff',
+  );
+  await expect(page.locator('.race-review-station', { hasText: 'Finish' })).toContainText(
+    'Not reached',
+  );
+  expect(await fitsWidth(page)).toBe(true);
+
+  const [missed] = await savedReviews(page, raceId);
+  await ownerCommand(page, baseURL!, {
+    action: 'raceReview.update',
+    id: missed.id,
+    expectedRevision: missed.revision,
+    values: {
+      outcome: 'stoppedAtStation',
+      outcomeStationId: lesPins,
+      stations: [{ stationId: lesPins, arrivedAt: arrivedAt('08:04'), stopSeconds: null }],
+    },
+  });
+  await openReview(page, raceId);
+  await expect(page.locator('.race-review-station', { hasText: 'La Combe' })).toContainText(
+    'Not reached',
+  );
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('the review works by keyboard on a 320 px screen without overflow', async ({

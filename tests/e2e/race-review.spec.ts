@@ -69,30 +69,92 @@ async function plannedPastRace(page: Page, baseURL: string) {
   return raceId;
 }
 
-async function showWatchActivity(page: Page) {
+const proposalSummary = () => ({
+  id: randomUUID(),
+  status: 'pending',
+  digest: 'synthetic-digest',
+  createdAt: `${raceDate}T08:00:00.000Z`,
+  summary: 'Synthetic proposal',
+  warnings: [],
+  affectedCount: 1,
+  dateBounds: { from: null, to: null },
+});
+
+async function serveRaceDay(page: Page) {
+  const server = {
+    activity: true,
+    startedAt: `${raceDate}T07:01:00Z`,
+    durationSeconds: 24720,
+    distanceMeters: 42600,
+    pendingProposals: 0,
+    failing: false,
+  };
   await page.route('**/api/workspace?**', async (route) => {
+    const raceDayRead = route.request().url().includes(`from=${raceDate}`);
+    if (raceDayRead && server.failing) return route.abort();
     const response = await route.fetch();
     const body = await response.json();
-    if (route.request().url().includes(`from=${raceDate}`))
-      body.state.activities = [
-        {
-          id: watchActivityId,
-          revision: 1,
-          provider: 'garmin',
-          externalId: 'synthetic-race-watch',
-          title: 'Alpine Trail 42',
-          sport: 'running',
-          sportResolution: 'resolved',
-          startedAt: `${raceDate}T07:01:00Z`,
-          localDate: raceDate,
-          dateSource: 'provider',
-          durationSeconds: 24720,
-          distanceMeters: 42600,
-          elevationMeters: 2300,
-          averageHeartRateBpm: 151,
-        },
-      ];
+    if (raceDayRead) {
+      body.state.activities = server.activity
+        ? [
+            {
+              id: watchActivityId,
+              revision: 1,
+              provider: 'garmin',
+              externalId: 'synthetic-race-watch',
+              title: 'Alpine Trail 42',
+              sport: 'running',
+              sportResolution: 'resolved',
+              startedAt: server.startedAt,
+              localDate: raceDate,
+              dateSource: 'provider',
+              durationSeconds: server.durationSeconds,
+              distanceMeters: server.distanceMeters,
+              elevationMeters: 2300,
+              averageHeartRateBpm: 151,
+            },
+          ]
+        : [];
+      body.proposals = Array.from({ length: server.pendingProposals }, proposalSummary);
+    }
     await route.fulfill({ response, json: body });
+  });
+  return server;
+}
+
+async function serveFailedImports(page: Page, windows: Array<{ from: string; to: string }>) {
+  await page.route('**/api/plugins/garmin/coverage', (route) =>
+    route.fulfill({
+      json: {
+        rows: windows.map((window) => ({
+          stream: 'activities',
+          status: 'failed',
+          records: 0,
+          missingDays: 0,
+          unknownMetrics: 0,
+          error: 'synthetic_failure',
+          ...window,
+        })),
+        total: windows.length,
+        offset: 0,
+        limit: 50,
+      },
+    }),
+  );
+}
+
+async function updateReview(
+  page: Page,
+  baseURL: string,
+  raceId: string,
+  values: Record<string, unknown>,
+) {
+  const [review] = await savedReviews(page, raceId);
+  await ownerCommand(page, baseURL, {
+    action: 'raceReview.update',
+    id: review.id,
+    expectedRevision: review.revision,
+    values,
   });
 }
 
@@ -105,7 +167,7 @@ for (const theme of ['light', 'dark']) {
     baseURL,
   }) => {
     await signIn(page, theme);
-    await showWatchActivity(page);
+    await serveRaceDay(page);
     const raceId = await plannedPastRace(page, baseURL!);
     await openReview(page, raceId);
 
@@ -276,7 +338,7 @@ test('shows what was not reached after a stop and the margin to a cutoff', async
   baseURL,
 }) => {
   await signIn(page, 'dark');
-  await showWatchActivity(page);
+  await serveRaceDay(page);
   const raceId = await plannedPastRace(page, baseURL!);
   await openReview(page, raceId);
   await page.getByRole('button', { name: 'Start the review' }).click();
@@ -321,6 +383,176 @@ test('shows what was not reached after a stop and the margin to a cutoff', async
   await expect(page.locator('.race-review-station', { hasText: 'La Combe' })).toContainText(
     'Not reached',
   );
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('shows each state of the comparison with its exact text', async ({ page, baseURL }) => {
+  await signIn(page, 'dark');
+  const server = await serveRaceDay(page);
+  const raceId = await plannedPastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByLabel('Watch activity of the race').selectOption(watchActivityId);
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
+  const [started] = await savedReviews(page, raceId);
+  const [lesPins, laCombe] = started.planned.stations.map((line: { id: string }) => line.id);
+  const arrivedAt = (time: string) => ({ dayOffset: 0, time });
+  const showing = async (values: Record<string, unknown>, text: string | RegExp) => {
+    await updateReview(page, baseURL!, raceId, values);
+    await openReview(page, raceId);
+    await expect(page.getByRole('status').filter({ hasText: text })).toBeVisible();
+  };
+
+  await showing(
+    {
+      outcome: 'stoppedAtStation',
+      outcomeStationId: lesPins,
+      stations: [{ stationId: lesPins, arrivedAt: arrivedAt('08:04'), stopSeconds: null }],
+    },
+    'Stopped at Les Pins',
+  );
+  await expect(page.locator('.race-review-station', { hasText: 'La Combe' })).toContainText(
+    'Not reached',
+  );
+  await expect(page.locator('.race-review-station', { hasText: 'Finish' })).toContainText(
+    'Not reached',
+  );
+  await showing(
+    {
+      outcome: 'missedCutoff',
+      outcomeStationId: laCombe,
+      stations: [{ stationId: laCombe, arrivedAt: arrivedAt('09:37'), stopSeconds: null }],
+    },
+    'Arrived 09:37, cutoff 09:30.',
+  );
+  await expect(page.getByText('Missed the La Combe cutoff')).toBeVisible();
+  await showing(
+    { outcome: 'didNotStart', outcomeStationId: null, stations: [] },
+    'Every station and the finish show “not reached”, not a time.',
+  );
+  await showing(
+    { outcome: 'finished', finishedAt: arrivedAt('06:00') },
+    'Stations: no times entered, so where the time went is unknown.',
+  );
+  await expect(page.getByText(/Your finish and the watch differ by/)).toBeVisible();
+  await page.getByRole('button', { name: 'Add station times' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  server.pendingProposals = 2;
+  await openReview(page, raceId);
+  await expect(
+    page.getByText(
+      '2 assistant proposals are waiting. This review keeps its frozen copy of the plan.',
+    ),
+  ).toBeVisible();
+  server.pendingProposals = 0;
+
+  server.durationSeconds = 24600;
+  server.startedAt = `${raceDate}T07:03:00Z`;
+  server.distanceMeters = 42800;
+  await openReview(page, raceId);
+  await expect(page.getByText('The linked activity changed after you saved')).toBeVisible();
+  await expect(
+    page.getByText(/Start 08:01 → 08:03 · Duration 6h 52m → 6h 50m · Distance 42\.6 km → 42\.8 km/),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Use the updated activity' }).click();
+  await expect(page.getByText('The linked activity changed after you saved')).toHaveCount(0);
+  expect((await savedReviews(page, raceId))[0].activity.durationSeconds).toBe(24600);
+
+  server.activity = false;
+  await openReview(page, raceId);
+  await expect(page.getByText('The linked activity no longer exists')).toBeVisible();
+
+  server.failing = true;
+  await openReview(page, raceId);
+  await expect(page.getByText('The activities of race day could not be loaded')).toBeVisible();
+  await expect(page.getByText('The linked activity no longer exists')).toHaveCount(0);
+  server.failing = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('The linked activity no longer exists')).toBeVisible();
+
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx({ km: 30, salt: 'new-route' }), true);
+  await page.getByRole('tab', { name: 'Review', exact: true }).click();
+  await expect(page.getByText('Course changed after the race')).toBeVisible();
+  await expect(page.locator('.race-review-station', { hasText: 'Les Pins' })).toBeVisible();
+
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await fitsWidth(page)).toBe(true);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('says the Garmin import failed only for a window that covers the race day', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  await serveRaceDay(page).then((server) => (server.activity = false));
+  const raceId = await pastRace(page, baseURL!);
+  await serveFailedImports(page, [{ from: '2026-01-09', to: '2026-01-11' }]);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Record result only' }).click();
+  await expect(page.getByText('The Garmin import failed for 10 Jan')).toBeVisible();
+  await expect(page.getByText('No watch activity on 10 Jan')).toHaveCount(0);
+  await expect(page.getByText('Your change was saved')).toHaveCount(0);
+
+  await page.unroute('**/api/plugins/garmin/coverage');
+  await serveFailedImports(page, [{ from: '2026-01-02', to: '2026-01-04' }]);
+  await openReview(page, raceId);
+  await expect(page.getByText('No watch activity on 10 Jan')).toBeVisible();
+  await expect(page.getByText('The Garmin import failed for 10 Jan')).toHaveCount(0);
+});
+
+test('a missing Garmin plugin is no failed import, a failing coverage read is a failed load', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  await serveRaceDay(page).then((server) => (server.activity = false));
+  const raceId = await pastRace(page, baseURL!);
+  await page.route('**/api/plugins/garmin/coverage', (route) =>
+    route.fulfill({ status: 404, json: { code: 'plugin_disabled' } }),
+  );
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Record result only' }).click();
+  await expect(page.getByText('No watch activity on 10 Jan')).toBeVisible();
+  await expect(page.getByText('The activities of race day could not be loaded')).toHaveCount(0);
+
+  await page.unroute('**/api/plugins/garmin/coverage');
+  await page.route('**/api/plugins/garmin/coverage', (route) =>
+    route.fulfill({ status: 500, json: { code: 'internal_error' } }),
+  );
+  await openReview(page, raceId);
+  await expect(page.getByText('The activities of race day could not be loaded')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(page.getByText(/No watch activity on/)).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('does not call the watch activity removed or missing while race day cannot be loaded', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const server = await serveRaceDay(page);
+  const raceId = await plannedPastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByLabel('Watch activity of the race').selectOption(watchActivityId);
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
+
+  server.failing = true;
+  await openReview(page, raceId);
+  await expect(page.getByText('The activities of race day could not be loaded')).toBeVisible();
+  await expect(page.getByText('The linked activity no longer exists')).toHaveCount(0);
+  await expect(page.getByText(/No watch activity on/)).toHaveCount(0);
+  await expect(page.getByText('Station by station')).toBeVisible();
+
+  server.failing = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('The activities of race day could not be loaded')).toHaveCount(0);
+  await expect(page.getByText('The linked activity no longer exists')).toHaveCount(0);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 

@@ -17,6 +17,7 @@ import {
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import {
+  coveragePageSchema,
   workspaceEnvelopeSchema,
   type Activity,
   type CommandInput,
@@ -30,6 +31,7 @@ import { reviewComparison } from './race-review-comparison';
 import {
   freezePlan,
   reachableStations,
+  activityImportFailedOn,
   reviewActivity,
   writtenForEarlierCourse,
   type PlannedRace,
@@ -40,6 +42,8 @@ const longDate = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeri
 function useRaceDayRead(raceDate: string, enabled: boolean) {
   const [state, setState] = useState<{
     activities: Activity[];
+    pendingProposals: number;
+    importFailed: boolean;
     error: string | null;
   } | null>(null);
   const load = useCallback(async () => {
@@ -53,11 +57,16 @@ function useRaceDayRead(raceDate: string, enabled: boolean) {
       const envelope = workspaceEnvelopeSchema.parse(await response.json());
       setState({
         activities: envelope.state.activities.filter((activity) => activity.localDate === raceDate),
+        pendingProposals: envelope.proposals.filter((proposal) => proposal.status === 'pending')
+          .length,
+        importFailed: await garminImportFailedOn(raceDate),
         error: null,
       });
     } catch {
       setState({
         activities: [],
+        pendingProposals: 0,
+        importFailed: false,
         error: 'The activities of race day could not be loaded.',
       });
     }
@@ -66,6 +75,24 @@ function useRaceDayRead(raceDate: string, enabled: boolean) {
     if (enabled) void load();
   }, [enabled, load]);
   return { state, reload: load };
+}
+
+async function garminImportFailedOn(raceDate: string) {
+  for (let offset = 0; ;) {
+    const response = await fetch('/api/plugins/garmin/coverage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filter: 'failed', offset }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (response.status === 404) return false;
+    if (!response.ok) throw new Error('The Garmin import could not be checked.');
+    const page = coveragePageSchema.parse(await response.json());
+    if (activityImportFailedOn(page.rows, raceDate)) return true;
+    offset += page.limit;
+    const oldest = page.rows.at(-1);
+    if (!oldest || oldest.to < raceDate || offset >= page.total) return false;
+  }
 }
 
 function PlannedFacts({
@@ -277,9 +304,32 @@ export function RaceReviewTab({
       <ReviewComparisonView
         review={review}
         comparison={reviewComparison(review, activities.state?.activities ?? [], timezone)}
+        read={{
+          failed: !!activities.state?.error,
+          loading: activities.state === null,
+          importFailed: activities.state?.importFailed ?? false,
+          pendingProposals: activities.state?.pendingProposals ?? 0,
+        }}
         units={data.profile?.units ?? 'metric'}
+        courseChanged={!!review.planned && review.planned.courseId !== currentCourseId}
         frozenOn={
           review.planned && dateLabel(localDate(new Date(review.planned.frozenAt), timezone))
+        }
+        onEdit={() => setEditing(true)}
+        onReload={() => void activities.reload()}
+        onUseCurrentActivity={() =>
+          send({
+            action: 'raceReview.update',
+            id: review.id,
+            expectedRevision: review.revision,
+            values: {
+              activity: reviewActivity(
+                activities.state!.activities.find(
+                  (activity) => activity.id === review.activity?.id,
+                )!,
+              ),
+            },
+          })
         }
       />
       {editing && (

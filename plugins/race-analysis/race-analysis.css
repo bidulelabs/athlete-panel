@@ -1186,6 +1186,9 @@
   font-size: 15px;
   overflow-wrap: anywhere;
 }
+.race-data-notice [data-slot='button'] {
+  margin: 4px 0 8px;
+}
 .race-review-sources {
   margin: 24px 0;
   font-size: 13px;

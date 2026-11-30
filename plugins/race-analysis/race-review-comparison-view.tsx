@@ -1,13 +1,27 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { distance, duration } from '@athlete-panel/ui';
+import {
+  Button,
+  ErrorMessage,
+  dateLabel,
+  distance,
+  duration,
+  elevation,
+  useAction,
+} from '@athlete-panel/ui';
 import type { RaceReview } from '@athlete-panel/contracts';
 import { clockTime } from './presentation';
 import { outcomeLabels } from './race-review';
 import type { ReviewComparison } from './race-review-comparison';
 
 type Station = ReviewComparison['stations'][number];
+export type RaceDayRead = {
+  failed: boolean;
+  loading: boolean;
+  importFailed: boolean;
+  pendingProposals: number;
+};
 
 const minutes = (seconds: number) => `${Math.round(Math.abs(seconds) / 60)} min`;
 const againstPlan = (seconds: number | null) =>
@@ -24,6 +38,34 @@ const marginText = (seconds: number | null, cutoff: Station['cutoff']) =>
     : seconds >= 0
       ? `${duration(seconds)} before the ${cutoffText(cutoff)} cutoff`
       : `${minutes(seconds)} after the ${cutoffText(cutoff)} cutoff`;
+const activityFieldLabels = {
+  startedAt: 'Start',
+  durationSeconds: 'Duration',
+  distanceMeters: 'Distance',
+  elevationGainMeters: 'Climb',
+  averageHeartRate: 'Heart rate',
+} as const;
+
+const revisedValueText = (
+  field: keyof typeof activityFieldLabels,
+  value: string | number | null,
+  units: string,
+  timezone: string,
+) => {
+  if (value === null) return 'unknown';
+  if (field === 'startedAt')
+    return new Intl.DateTimeFormat('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone: timezone,
+    }).format(new Date(value));
+  if (field === 'durationSeconds') return duration(value as number);
+  if (field === 'distanceMeters') return distance(value as number, units);
+  if (field === 'elevationGainMeters') return elevation(value as number, units);
+  return `${value} bpm`;
+};
+
 function Fact({ label, children, note }: { label: string; children: ReactNode; note?: ReactNode }) {
   return (
     <div>
@@ -178,16 +220,192 @@ function Observations({ comparison }: { comparison: ReviewComparison }) {
   );
 }
 
-export function ReviewComparisonView({
+function Notice({
+  title,
+  danger,
+  children,
+}: {
+  title: string;
+  danger?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`race-data-notice${danger ? ' race-notice-danger' : ''}`} role="status">
+      <strong>{title}</strong>
+      {children}
+    </div>
+  );
+}
+
+function Notices({
   review,
   comparison,
+  read,
   units,
-  frozenOn,
+  courseChanged,
+  onEdit,
+  onReload,
+  onUseCurrentActivity,
 }: {
   review: RaceReview;
   comparison: ReviewComparison;
+  read: RaceDayRead;
   units: string;
+  courseChanged: boolean;
+  onEdit: () => void;
+  onReload: () => void;
+  onUseCurrentActivity: () => Promise<unknown>;
+}) {
+  const action = useAction();
+  const outcomeStation = comparison.stations.find(
+    (station) => station.id === review.outcomeStationId,
+  );
+  const checkable = !read.failed && !read.loading;
+  const { activity, watch, finish } = comparison;
+  const date = dateLabel(review.raceDate);
+  return (
+    <>
+      {read.failed && (
+        <Notice title="The activities of race day could not be loaded" danger>
+          <p>Your saved review is safe. The watch activity cannot be checked until they load.</p>
+          <Button type="button" variant="outline" onClick={onReload}>
+            Try again
+          </Button>
+        </Notice>
+      )}
+      {read.pendingProposals > 0 && (
+        <Notice title="An assistant proposal is waiting">
+          <p>
+            {read.pendingProposals} assistant{' '}
+            {read.pendingProposals === 1 ? 'proposal is' : 'proposals are'} waiting. This review
+            keeps its frozen copy of the plan.
+          </p>
+        </Notice>
+      )}
+      {courseChanged && (
+        <Notice title="Course changed after the race">
+          <p>This review keeps the course you raced and its planned times.</p>
+        </Notice>
+      )}
+      {review.outcome === 'didNotStart' && (
+        <Notice title="Did not start">
+          <p>Every station and the finish show “not reached”, not a time.</p>
+        </Notice>
+      )}
+      {review.outcome === 'stoppedAtStation' && outcomeStation && (
+        <Notice title={`Stopped at ${outcomeStation.name}`}>
+          <p>
+            Compared up to {outcomeStation.name}. The stations after it and the finish show “not
+            reached”, not a time.
+          </p>
+        </Notice>
+      )}
+      {review.outcome === 'missedCutoff' && outcomeStation && (
+        <Notice title={`Missed the ${outcomeStation.name} cutoff`} danger>
+          <p>
+            {outcomeStation.arrivedSeconds === null
+              ? 'The arrival time was not entered.'
+              : `Arrived ${clockTime(outcomeStation.arrivedSeconds)}, cutoff ${cutoffText(outcomeStation.cutoff)}.`}
+            {outcomeStation.planned &&
+              ` The plan's latest arrival was ${clockTime(outcomeStation.planned.highSeconds)}.`}
+          </p>
+        </Notice>
+      )}
+      {finish.finishedSeconds !== null &&
+        comparison.stations.every((station) => station.arrivedSeconds === null) && (
+          <Notice title="Only the finish entered">
+            <p>
+              Stations: no times entered, so where the time went is unknown. Nothing is spread from
+              the total.
+            </p>
+            <Button type="button" variant="outline" onClick={onEdit}>
+              Add station times
+            </Button>
+          </Notice>
+        )}
+      {checkable && activity === 'none' && (
+        <Notice
+          title={
+            read.importFailed
+              ? `The Garmin import failed for ${date}`
+              : `No watch activity on ${date}`
+          }
+        >
+          <p>
+            {read.importFailed
+              ? 'The watch is unknown, which is not the same as no activity. Distance and climb stay unknown.'
+              : 'The review uses only the times you enter. Distance and climb stay unknown.'}
+          </p>
+          <Button type="button" variant="outline" onClick={onEdit}>
+            Link an activity
+          </Button>
+        </Notice>
+      )}
+      {checkable && activity === 'removed' && (
+        <Notice title="The linked activity no longer exists" danger>
+          <p>Your entered times stay. Link another activity or keep the review without one.</p>
+          <Button type="button" variant="outline" onClick={onEdit}>
+            Link an activity
+          </Button>
+        </Notice>
+      )}
+      {checkable && activity === 'revised' && (
+        <Notice title="The linked activity changed after you saved">
+          <p>
+            {comparison.revisedFields
+              .map(
+                ({ field, before, after }) =>
+                  `${activityFieldLabels[field]} ${revisedValueText(field, before, units, comparison.timezone)} → ${revisedValueText(field, after, units, comparison.timezone)}`,
+              )
+              .join(' · ')}{' '}
+            after a Garmin re-import. This review still shows the values it saved.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={action.busy}
+            onClick={() => void action.run(onUseCurrentActivity)}
+          >
+            Use the updated activity
+          </Button>
+          <ErrorMessage error={action.error} />
+        </Notice>
+      )}
+      {watch.disagrees &&
+        watch.differenceSeconds !== null &&
+        watch.endSeconds !== null &&
+        finish.finishedSeconds !== null && (
+          <Notice title={`Your finish and the watch differ by ${minutes(watch.differenceSeconds)}`}>
+            <p>
+              You entered {clockTime(finish.finishedSeconds)}, the activity ends at{' '}
+              {clockTime(watch.endSeconds)}. The review uses your time.
+            </p>
+          </Notice>
+        )}
+    </>
+  );
+}
+
+export function ReviewComparisonView({
+  review,
+  comparison,
+  read,
+  units,
+  courseChanged,
+  frozenOn,
+  onEdit,
+  onReload,
+  onUseCurrentActivity,
+}: {
+  review: RaceReview;
+  comparison: ReviewComparison;
+  read: RaceDayRead;
+  units: string;
+  courseChanged: boolean;
   frozenOn: string | null;
+  onEdit: () => void;
+  onReload: () => void;
+  onUseCurrentActivity: () => Promise<unknown>;
 }) {
   const { finish, stops: stopTotals, elapsedSeconds } = comparison;
   const stationName = (id: string) =>
@@ -200,6 +418,16 @@ export function ReviewComparisonView({
           plan now does not change it. Times in {comparison.timezone}.
         </p>
       )}
+      <Notices
+        review={review}
+        comparison={comparison}
+        read={read}
+        units={units}
+        courseChanged={courseChanged}
+        onEdit={onEdit}
+        onReload={onReload}
+        onUseCurrentActivity={onUseCurrentActivity}
+      />
       {!review.planned && <p className="race-hint">This review has no plan to compare with.</p>}
       <dl
         className="race-metrics race-review-facts"

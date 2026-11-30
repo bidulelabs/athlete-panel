@@ -8,7 +8,11 @@ import {
   type RacePlan,
 } from '@athlete-panel/contracts';
 import { adjustedEstimate, stationArrivals } from '../../plugins/race-analysis/race-day';
-import { freezePlan, writtenForEarlierCourse } from '../../plugins/race-analysis/race-review';
+import {
+  activityImportFailedOn,
+  freezePlan,
+  writtenForEarlierCourse,
+} from '../../plugins/race-analysis/race-review';
 
 const courseId = '00000000-0000-4000-8000-0000000000a3';
 const gelId = '00000000-0000-4000-8000-0000000000a4';
@@ -193,5 +197,19 @@ describe('freezing a race plan', () => {
       writtenFor: { courseId: null, target: 'Finish comfortably' },
     });
     expect(freezePlan(withoutCourse, null, [], products, now, null).stations).toHaveLength(3);
+  });
+});
+
+describe('failed Garmin import windows', () => {
+  const window = (stream: string, from: string, to: string) => ({ stream, from, to });
+  it('count only when an activities window covers the race day, ends included', () => {
+    expect([
+      activityImportFailedOn([window('activities', '2026-08-29', '2026-08-31')], '2026-08-30'),
+      activityImportFailedOn([window('activities', '2026-08-30', '2026-08-30')], '2026-08-30'),
+      activityImportFailedOn([window('activities', '2026-08-31', '2026-09-02')], '2026-08-30'),
+      activityImportFailedOn([window('activities', '2026-08-01', '2026-08-29')], '2026-08-30'),
+      activityImportFailedOn([window('sleep', '2026-08-29', '2026-08-31')], '2026-08-30'),
+      activityImportFailedOn([], '2026-08-30'),
+    ]).toEqual([true, true, false, false, false, false]);
   });
 });

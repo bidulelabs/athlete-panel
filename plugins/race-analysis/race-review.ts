@@ -73,3 +73,11 @@ export function freezePlan(
     ),
   };
 }
+
+export const activityImportFailedOn = (
+  failedWindows: ReadonlyArray<{ stream: string; from: string; to: string }>,
+  date: string,
+) =>
+  failedWindows.some(
+    (window) => window.stream === 'activities' && window.from <= date && date <= window.to,
+  );

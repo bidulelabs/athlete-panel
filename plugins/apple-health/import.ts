@@ -16,7 +16,8 @@ import {
   saveActivityRoute,
   type StoredImportedActivity,
 } from '../activity-records/public/server';
-import { reconcileImportedCompletion } from '../training/public/server';
+import { autoLinkImportedActivities, reconcileImportedCompletion } from '../training/public/server';
+import { effectiveDate } from '../training/public/shared';
 import {
   deleteHeartRateSamples,
   importHeartRateSamples,
@@ -148,6 +149,8 @@ function stageWorkoutUpdates(
   const retracted: Activity[] = [];
   const tracks: { id: string; gpx: string }[] = [];
   const dates: string[] = [];
+  const inserted: Activity[] = [];
+  let allWorkoutsAccepted = report.issueCount === 0;
   const windows: NormalizedWorkout['window'][] = [];
   for (const [uuid, workout] of workouts) {
     const identity = existing.get(uuid);
@@ -180,6 +183,7 @@ function stageWorkoutUpdates(
     const next = updateActivity(workout, id, previous);
     const planned = linked.get(id);
     if (planned && !canLinkSport(planned, next)) {
+      allWorkoutsAccepted = false;
       record.issues.sport = `The workout linked to “${planned.title}” on ${next.localDate} changed sport. Unlink the planned workout and resend history from the iPhone.`;
       batchIssues(report, record.issues.sport);
       continue;
@@ -195,6 +199,7 @@ function stageWorkoutUpdates(
     if (before && canonical(before) === canonical(next)) continue;
     const after = before ? { ...next, revision: before.revision + 1 } : next;
     changed.push({ entity: 'activity', id, before, after });
+    if (!previous) inserted.push(after);
     if (planned) {
       const correction = reconcileImportedCompletion(planned, after);
       if (correction) changed.push(correction);
@@ -202,7 +207,15 @@ function stageWorkoutUpdates(
     report.imported++;
   }
 
-  return { changed, touched, retracted, tracks, dates, windows };
+  return {
+    changed,
+    touched,
+    retracted,
+    tracks,
+    dates,
+    windows,
+    candidates: allWorkoutsAccepted ? inserted : [],
+  };
 }
 
 async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
@@ -246,7 +259,7 @@ async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
   const state = await loadWorkspace(tx, undefined, { records: 'linked' });
   const linked = linkedWorkouts(state.workouts);
   const excludedSources = await observeSources(tx, [...sources]);
-  const { changed, touched, retracted, tracks, dates, windows } = stageWorkoutUpdates(
+  const { changed, touched, retracted, tracks, dates, windows, candidates } = stageWorkoutUpdates(
     workouts,
     sentAt,
     { existing, stored, linked, excludedSources },
@@ -276,8 +289,21 @@ async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
   for (const { id, gpx } of tracks) await saveActivityRoute(tx, id, gpx);
   await saveIdentities(tx, touched);
   const changedWindows = await saveWorkoutWindows(tx, windows);
-  // Validate linked corrections and removals as one final domain state before acknowledging.
-  if (changed.length || removed.length || retracted.length)
+  // A retraction in this batch can switch a workout from its performed date back to its plan date.
+  const workoutDates = new Set(
+    state.workouts.flatMap((workout) => [
+      effectiveDate(workout, state.plans),
+      workout.completion?.performedDate,
+    ]),
+  );
+  const eligible = candidates.filter((activity) => workoutDates.has(activity.localDate));
+  if (eligible.length)
+    await autoLinkImportedActivities(
+      tx,
+      eligible.map((activity) => activity.localDate),
+      eligible.map((activity) => activity.id),
+    );
+  else if (changed.length || removed.length || retracted.length)
     await loadWorkspace(tx, undefined, { records: 'linked' });
   dates.sort();
   if (touched.length || report.issueCount)

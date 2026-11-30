@@ -166,7 +166,7 @@ Garmin imports are read-only: there is no Garmin workout/plan export or automati
 
 ## Apple Health integration
 
-Choose **Add Apple Health** under **Settings → Activity sources** or during welcome setup to connect the free Sync for Health iPhone app. Apple Watch workouts appear in Calendar and Activities alongside Garmin rides. If a route is included, download its GPX from the activity details. [iPhone setup and import behavior](docs/features/apple-health-import.md)
+Choose **Add Apple Health** under **Settings → Activity sources** or during welcome setup to connect the free Sync for Health iPhone app. Apple Watch workouts appear in Calendar and Activities alongside Garmin rides. A new recording links automatically when there is one compatible workout and one compatible recording on that day. If a route is included, download its GPX from the activity details. [iPhone setup and import behavior](docs/features/apple-health-import.md)
 
 ## AI agent integration
 

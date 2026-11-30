@@ -224,11 +224,12 @@ for (const theme of ['dark', 'light'] as const) {
   });
 }
 
-test('keeps a rejected correction visible and shows prior annotations after deletion', async ({
+test('shows an automatic Apple link, a rejected correction and prior annotations after deletion', async ({
   page,
   baseURL,
-}) => {
-  await signIn(page, 'light');
+}, info) => {
+  const mobile = info.project.name === 'mobile';
+  await signIn(page, mobile ? 'dark' : 'light');
   const origin = baseURL!;
   const issued = await page.request.post('/api/plugins/apple-health/issue-token', {
     headers: { Origin: origin },
@@ -245,7 +246,11 @@ test('keeps a rejected correction visible and shows prior annotations after dele
   };
   const id = randomUUID();
   const uuid = randomUUID();
-  const date = '2020-11-17';
+  const date = mobile ? '2020-11-18' : '2020-11-17';
+  const workspace = async () => {
+    const response = await page.request.get(`/api/workspace?from=${date}&to=${date}`);
+    return ((await response.json()) as WorkspaceEnvelope).state;
+  };
   const title = `Watch session ${id.slice(0, 8)}`;
   const run = appleWorkout(1, { uuid, inizio: date + 'T10:00:00Z', fine: date + 'T10:45:00Z' });
   await ownerCommand(page, origin, {
@@ -253,13 +258,11 @@ test('keeps a rejected correction visible and shows prior annotations after dele
     values: { id, title, sport: 'running', schedule: { kind: 'independent', date } },
   });
   await upload({ allenamenti: [run] });
-  const workspace = await page.request.get(`/api/workspace?from=${date}&to=${date}`);
-  const { state } = (await workspace.json()) as { state: WorkspaceState };
+  const state = await workspace();
   const activity = state.activities.find((item) => item.externalId === `apple-health:${uuid}`)!;
-  await ownerCommand(page, origin, {
-    action: 'workout.link',
-    id,
-    expectedRevision: 1,
+  expect(state.workouts.find((workout) => workout.id === id)?.completion).toMatchObject({
+    source: 'apple-health',
+    linkMethod: 'automatic',
     activityId: activity.id,
   });
   await ownerCommand(page, origin, {
@@ -298,6 +301,9 @@ test('keeps a rejected correction visible and shows prior annotations after dele
   await expect(archery).toHaveCount(0);
   await navigate(page, 'Training plans');
   await page.getByRole('button', { name: 'Recent changes' }).click();
+  await expect(
+    page.getByText(`Automatically linked Apple Health activity to ${title}`, { exact: true }),
+  ).toBeVisible();
   const entry = page
     .locator('.training-history-entry')
     .filter({ hasText: 'Apple Health deleted an activity' })
@@ -310,4 +316,10 @@ test('keeps a rejected correction visible and shows prior annotations after dele
   await expect(entry.locator('dd').filter({ hasText: 'Before: Partial' })).toContainText(
     'After: Planned',
   );
+  const restored = (await workspace()).workouts.find((workout) => workout.id === id)!;
+  await ownerCommand(page, origin, {
+    action: 'workout.delete',
+    id,
+    expectedRevision: restored.revision,
+  });
 });

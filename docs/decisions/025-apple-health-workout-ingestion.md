@@ -19,7 +19,7 @@ Use one Apple Health upload endpoint with a revocable, hashed token. Keep connec
 - Apple Health supplies its chart through the activity-detail contribution. Activity Records serves saved routes by activity provider, so a disabled importer still leaves routes available to the owner. [Composition verification](../../tests/unit/registry-contributions.test.ts)
 - The same Apple activity appears across the existing calendar and history views, with stable IDs when the phone resends it.
 - The panel’s activity ID identifies an Apple workout in approved agent reads. The original HealthKit ID supports import replay, and the recording-source label supports owner review and exclusion. Those two fields remain on the owner side of the grant. [Grant and snapshot verification](../../tests/integration/apple-health.test.ts)
-- Sync progress is observed through received batches. The client’s supported completion boundary is a batch, so the owner confirms Apple links.
+- Sync progress is observed through received batches. The original owner-confirmation rule for Apple links was superseded on 2026-11-30. [Automatic Apple Health linking](026-apple-health-automatic-linking.md)
 - Revisit route history limits if the sender adds bounded route batches or a documented completion signal.
 
 ## Relationships

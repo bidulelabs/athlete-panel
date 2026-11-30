@@ -5,6 +5,7 @@ import { connection, type Transaction } from './db';
 export type StoredRecord = { id: string; revision: number; [key: string]: unknown };
 export type RecordSelection = {
   range?: { from: string; to: string };
+  dates?: readonly string[];
   ids?: readonly string[];
   externalIds?: readonly string[];
 };
@@ -36,7 +37,8 @@ export class RecordRepository<T extends StoredRecord> {
   async select(kind: string, selection: RecordSelection, tx?: Transaction): Promise<T[]> {
     const ids = [...new Set(selection.ids ?? [])],
       externalIds = [...new Set(selection.externalIds ?? [])];
-    if (!selection.range && !ids.length && !externalIds.length) return [];
+    const dates = [...new Set(selection.dates)];
+    if (!selection.range && !dates.length && !ids.length && !externalIds.length) return [];
     const sql = tx ?? connection(),
       range = selection.range;
     const dateMatch = range
@@ -45,7 +47,8 @@ export class RecordRepository<T extends StoredRecord> {
     const rows = await sql<
       { data: unknown }[]
     >`select data from ${sql(this.schema + '.records')} where kind=${kind} and deleted=false
-      and (${dateMatch} or id=any(${ids}) or data->>'externalId'=any(${externalIds})) order by id`;
+      and (${dateMatch} ${dates.length ? sql`or data->>'localDate'=any(${dates}::text[])` : sql``}
+        or id=any(${ids}) or data->>'externalId'=any(${externalIds})) order by id`;
     return rows.map((row) => this.parse(kind, row.data));
   }
   private parse(kind: string, value: unknown): T {

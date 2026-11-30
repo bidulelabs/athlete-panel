@@ -34,14 +34,15 @@ export function automaticActivityMatches(
     (activity) => !linked.has(activity.id) && activity.localDate <= today,
   );
   const workouts = state.workouts.filter((workout) => isLinkableWorkout(workout, state.plans));
-  const candidates = workouts.map((workout) => ({
-    workout,
-    activities: activities.filter(
-      (activity) =>
-        activity.localDate === matchingDate(workout, state.plans) &&
-        canLinkSport(workout, activity),
-    ),
-  }));
+  const candidates = workouts.map((workout) => {
+    const date = matchingDate(workout, state.plans);
+    return {
+      workout,
+      activities: activities.filter(
+        (activity) => activity.localDate === date && canLinkSport(workout, activity),
+      ),
+    };
+  });
   return candidates.flatMap(({ workout, activities: matches }) => {
     const activity = matches[0];
     if (

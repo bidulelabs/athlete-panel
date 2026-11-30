@@ -95,3 +95,11 @@ A PostgreSQL 17 rehearsal upgraded the synthetic database from `c7b3d02` and ref
 The production web and worker builds passed with Apple Health enabled and disabled. `pnpm check` passed with 1,011 unit tests. All 386 PostgreSQL integration tests passed. The restricted application role downloaded both saved routes and returned the same workouts from the earlier Apple-specific lookup functions and the new provider-filtered functions.
 
 Across six Chromium suites, 66 desktop and phone cases passed in the enabled build. Two viewport-specific cases ran only on their intended device. The runs covered both themes, both chart entry points, retry, returning to profile zones, Garmin's recorded zones, and a swim that made zero Apple chart requests. In the disabled build, a 1440-pixel desktop and 320-pixel phone both opened the retained Apple run in Calendar and Activities and downloaded its GPX. Neither screen requested a chart.
+
+## Automatic workout linking
+
+On 2026-11-30 the owner requested automatic Apple Health linking for a unique same-day workout. The Apple importer now submits newly inserted recordings to Training after the complete upload is saved. Training checks both providers for competing recordings, writes an undoable link, and displays the recording provider in Recent changes. [Matching decision](../decisions/026-apple-health-automatic-linking.md)
+
+`pnpm check` passed with 1,011 unit tests. All 393 PostgreSQL 17 integration tests passed. A synthetic 26-minute strength workout completed a 30-minute prescription on the watch’s local day. Tests also covered ambiguity on both sides, an earlier Garmin recording, competing Apple batches, rejected workouts, corrections, retractions, and resends after Unlink and Undo.
+
+The production web and worker builds passed on retry after Next.js displayed a security advisory for the pinned 16.4.3 release. Against the built app and a restricted database role, 33 Chromium cases passed across Apple Health, Calendar, Activities and Training plans. One desktop-only layout matrix was skipped in the phone project. The browser checks covered both themes and displayed the Apple Health automatic link in Recent changes. A matched rebuild and restart activates this change on the existing PR schema. The preceding PR build can read the stored completion and audit records.

@@ -28,9 +28,10 @@ import {
 import apple from '../../plugins/apple-health/server';
 import { normalizeWorkout } from '../../plugins/apple-health/normalize';
 import { disconnect, issueToken, status } from '../../plugins/apple-health/repository';
-import { mutate } from '../../plugins/training/service';
+import { mutate, undoChange } from '../../plugins/training/service';
 import { weeklySummary } from '../../plugins/training/summary';
 import { historyFields } from '../../plugins/training/history-summary';
+import { recentChanges } from '../../plugins/training/history-read';
 import {
   appleBatch,
   appleConnectionTest,
@@ -46,6 +47,30 @@ const databaseUrl = isolatedDatabaseUrl();
 const origin = 'https://athlete.example';
 const owner = { actor: 'owner' } as const;
 const save = (...commands: CommandInput[]) => mutate({ commands, idempotencyKey: randomUUID() });
+
+function strengthPlan(id: number, date = appleWorkoutDate): CommandInput {
+  return {
+    action: 'workout.create',
+    values: {
+      id: appleUuid(id),
+      title: 'Planned strength',
+      sport: 'fitness_equipment',
+      sportSubgroup: 'strength_training',
+      durationSeconds: 1800,
+      schedule: { kind: 'independent', date },
+    },
+  };
+}
+
+function watchStrength(id: number, date = appleWorkoutDate) {
+  return appleWorkout(id, {
+    attivita: 'traditional_strength_training',
+    inizio: `${date}T13:17:00Z`,
+    fine: `${date}T13:43:00Z`,
+    durata_s: 1560,
+    distanza_m: null,
+  });
+}
 
 function request(token: string, body: unknown) {
   return new Request(`${origin}/api/apple-health/workouts`, {
@@ -555,6 +580,149 @@ describe('Apple Health workout imports', () => {
     ]);
   });
 
+  it.each(['undo', 'unlink'])(
+    'automatically links a unique strength session and respects %s on resend',
+    async (action) => {
+      const { token } = await issueToken();
+      await save(strengthPlan(90));
+      // The local workout day in Paris is already the 17th.
+      const recording = {
+        ...watchStrength(1),
+        inizio: '2026-11-16T23:17:00Z',
+        fine: '2026-11-16T23:43:00Z',
+      };
+      await upload(token, { allenamenti: [recording] });
+      const state = await loadWorkspace();
+      const activityId = state.activities[0]!.id;
+      expect(state.workouts[0]).toMatchObject({
+        durationSeconds: 1800,
+        revision: 2,
+        completion: {
+          activityId,
+          source: 'apple-health',
+          linkMethod: 'automatic',
+          status: 'completed',
+          performedDate: appleWorkoutDate,
+          durationSeconds: 1560,
+          distanceMeters: null,
+        },
+      });
+      expect(weeklySummary(state, appleWorkoutDate).actual.sessions).toBe(1);
+      const links = (await recentChanges()).filter((row) => row.summary === 'workout.autoLink');
+      expect(links).toMatchObject([
+        {
+          title: 'Automatically linked Apple Health activity to Planned strength',
+          affectedCount: 1,
+        },
+      ]);
+      // A later recording cannot take a link that has already been made.
+      await upload(token, { allenamenti: [watchStrength(2)] });
+      expect((await loadWorkspace()).workouts[0]?.completion?.activityId).toBe(activityId);
+      await upload(token, { eliminati: [appleUuid(2)] });
+      if (action === 'undo') await undoChange({ id: links[0]!.id, idempotencyKey: randomUUID() });
+      else await save({ action: 'workout.unlink', id: appleUuid(90), expectedRevision: 2 });
+      await upload(token, { allenamenti: [recording] });
+      await upload(token, { allenamenti: [{ ...recording, durata_s: 1500 }] });
+      const after = await loadWorkspace();
+      expect(after.workouts[0]?.completion).toBeNull();
+      expect(after.activities).toMatchObject([{ id: activityId, durationSeconds: 1500 }]);
+      expect(
+        (await recentChanges()).filter((row) => row.summary === 'workout.autoLink'),
+      ).toHaveLength(1);
+    },
+  );
+
+  it('checks both sides for ambiguity across the whole upload and links independent days', async () => {
+    const { token } = await issueToken();
+    const twoPlans = '2026-11-18';
+    const unique = '2026-10-10';
+    await save(
+      strengthPlan(90),
+      strengthPlan(91, twoPlans),
+      strengthPlan(92, twoPlans),
+      strengthPlan(93, unique),
+    );
+    await upload(token, {
+      allenamenti: [
+        watchStrength(1),
+        watchStrength(2, twoPlans),
+        watchStrength(3, unique),
+        watchStrength(4),
+      ],
+    });
+    const state = await loadWorkspace();
+    expect(
+      state.workouts.filter((workout) => workout.completion).map((workout) => workout.id),
+    ).toEqual([appleUuid(93)]);
+    expect(
+      state.workouts.find((workout) => workout.id === appleUuid(93))?.completion?.activityId,
+    ).toBe(
+      state.activities.find((activity) => activity.externalId === `apple-health:${appleUuid(3)}`)
+        ?.id,
+    );
+  });
+
+  it.each(['garmin', 'apple-health'] as const)(
+    'includes an older %s recording when checking a new Apple match',
+    async (provider) => {
+      const { token } = await issueToken();
+      const original = watchStrength(1);
+      if (provider === 'garmin') {
+        const { facts } = normalizeWorkout(original, 'UTC')!;
+        await transaction((tx) =>
+          recordsRepository.save(
+            'activity',
+            {
+              ...facts,
+              appleHealth: undefined,
+              provider,
+              externalId: 'synthetic-garmin:1',
+              id: appleUuid(50),
+              revision: 1,
+            },
+            tx,
+          ),
+        );
+      } else await upload(token, { allenamenti: [original] });
+      await save(strengthPlan(90));
+      if (provider === 'apple-health') await upload(token, { allenamenti: [original] });
+      await upload(token, { allenamenti: [watchStrength(2)] });
+      const state = await loadWorkspace();
+      expect(state.activities).toHaveLength(2);
+      expect(state.workouts[0]?.completion).toBeNull();
+    },
+  );
+
+  it('leaves valid recordings for manual review when a workout in the batch was rejected', async () => {
+    const { token } = await issueToken();
+    await save(strengthPlan(90));
+    await upload(token, { allenamenti: [watchStrength(1), { bad: true }] });
+    const state = await loadWorkspace();
+    expect(state.activities).toHaveLength(1);
+    expect(state.workouts[0]?.completion).toBeNull();
+  });
+
+  it('uses the scheduled day when the same upload retracts a previously linked recording', async () => {
+    const { token } = await issueToken();
+    await upload(token, { allenamenti: [watchStrength(1, '2026-11-18')] });
+    const [original] = (await loadWorkspace()).activities;
+    await save(strengthPlan(90));
+    await save({
+      action: 'workout.link',
+      id: appleUuid(90),
+      expectedRevision: 1,
+      activityId: original!.id,
+    });
+    await upload(token, { eliminati: [appleUuid(1)], allenamenti: [watchStrength(2)] });
+    const state = await loadWorkspace();
+    expect(state.activities).toHaveLength(1);
+    expect(state.workouts[0]?.completion).toMatchObject({
+      activityId: state.activities[0]!.id,
+      performedDate: appleWorkoutDate,
+      linkMethod: 'automatic',
+    });
+  });
+
   it('keeps the whole title in a sport conflict and acknowledges the rest of the upload', async () => {
     const { token } = await issueToken();
     const id = randomUUID();
@@ -570,7 +738,6 @@ describe('Apple Health workout imports', () => {
     });
     await upload(token, { allenamenti: [appleWorkout(1)] });
     const [activity] = (await loadWorkspace()).activities;
-    await save({ action: 'workout.link', id, expectedRevision: 1, activityId: activity!.id });
     await upload(token, {
       allenamenti: [appleWorkout(1, { attivita: 'cycling' }), appleWorkout(2)],
     });
@@ -821,9 +988,10 @@ describe('Apple Health workout imports', () => {
           durationSeconds: 2400,
         },
       });
-      await upload(token, { allenamenti: [appleWorkout(1)] });
-      const firstActivity = (await loadWorkspace()).activities[0]!;
-      await upload(token, { allenamenti: [appleWorkout(2)] });
+      await upload(token, { allenamenti: [appleWorkout(1), appleWorkout(2)] });
+      const firstActivity = (await loadWorkspace()).activities.find(
+        (activity) => activity.externalId === `apple-health:${appleUuid(1)}`,
+      )!;
       expect((await loadWorkspace()).workouts[0]?.completion).toBeNull();
       await save({
         action: 'workout.link',
@@ -899,6 +1067,13 @@ describe('Apple Health workout imports', () => {
           { label: 'Perceived effort', before: '6 / 10', after: 'Not set' },
         ]),
       );
+      if (reason === 'excluded') {
+        await source('Synthetic Apple Watch', false);
+        await upload(token, { inviato: '2026-11-28T10:01:00Z', allenamenti: [appleWorkout(1)] });
+        const restored = await loadWorkspace();
+        expect(restored.activities).toMatchObject([{ id: firstActivity.id }]);
+        expect(restored.workouts[0]?.completion).toBeNull();
+      }
     },
   );
 
@@ -916,7 +1091,6 @@ describe('Apple Health workout imports', () => {
     });
     await upload(token, { allenamenti: [appleWorkout(1)] });
     const activityId = (await loadWorkspace()).activities[0]!.id;
-    await save({ action: 'workout.link', id, expectedRevision: 1, activityId });
     const correction = {
       inviato: '2026-11-28T10:00:00Z',
       allenamenti: [appleWorkout(1, { attivita: 'elliptical' })],

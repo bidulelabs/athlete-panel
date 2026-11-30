@@ -24,7 +24,11 @@ Activities record their source, sport, date, duration, distance, recorded ascent
 
 For the same workout start time, a summary-only resend keeps the saved calendar day and GPX route. Changing the profile timezone therefore preserves earlier inferred days. If the watch later supplies timezone metadata, its local date takes precedence.
 
-Workouts arrive immediately. Under **Recording sources**, exclude a source to remove its Apple Health copies from the calendar and totals. Including it again lets the phone restore prior workouts on a history resend. Link a workout through the existing planned-session picker. The owner confirms Apple links because the phone confirms individual batches. A linked pair counts once.
+Workouts arrive immediately. At the end of each upload, a new Apple recording links automatically when exactly one scheduled workout matches its local day and sport, and that workout has exactly one compatible unlinked recording across Apple Health and Garmin. A 26-minute strength recording can complete a 30-minute strength plan. The plan keeps its prescription, the completion uses the recorded measurements, and the pair counts once. For a manually logged session, matching uses its performed date and keeps its status, notes and effort. [Shared matching rules](training-workspace.md#calendar-state-clarity-and-automatic-garmin-linking)
+
+The phone sends history in batches. Each match uses the recordings received so far. A later recording keeps its own identity and leaves an established link in place. If several sessions fit, or the upload rejected a workout, use **Link workout** to choose. Previously imported activities also use this picker. A history resend respects an **Unlink** or **Undo**. Individual automatic links appear in **Training plans → Recent changes**. [Decision on Apple Health matching](../decisions/026-apple-health-automatic-linking.md)
+
+Under **Recording sources**, exclude a source to remove its Apple Health copies from the calendar and totals. Including it again lets the phone restore prior workouts on a history resend.
 
 Apple deletions and source exclusions return affected linked sessions to planned. When the Apple Health page refreshes its status, Calendar, Activities and Training plans reflect those changes on the next visit. Open **Training plans → Recent changes → View details** to read the previous completion status, notes, reason and perceived effort. Compatible corrections preserve the link and annotations. Calendar’s weekly recorded sessions label workouts with their recording provider.
 
@@ -52,6 +56,7 @@ Readings stay in Apple Health’s private tables. The owner popup receives zone 
 | --- | --- | --- |
 | Connect, retry or rotate a token | The connection test stays distinct from data arrival, retries are safe, and old credentials are rejected | [Import integration tests](../../tests/integration/apple-health.test.ts) |
 | Import mixed workouts and exclude a duplicate source | Dates, source labels and weekly totals reflect the visible records. Resend restores stable IDs | [Import integration tests](../../tests/integration/apple-health.test.ts) |
+| Import a new strength recording for a scheduled session | A unique same-day pair links once. Competing workouts or recordings leave the choice to the owner. Undo and Unlink survive a resend | [Import integration tests](../../tests/integration/apple-health.test.ts) |
 | Link, correct or delete a workout | The link counts once, corrections preserve owner annotations, and deletion restores the plan with an audited change | [Import integration tests](../../tests/integration/apple-health.test.ts) |
 | Import optional GPS | Summary-only workouts remain visible. Valid routes round-trip through Race Analysis with elevation and time | [Wire and route tests](../../tests/unit/apple-health.test.ts) |
 | Backfill a large GPS history batch | JSON and gzip uploads are accepted up to 64 MiB. Requests that exceed the limit before or after decompression receive HTTP 413 | [Upload size tests](../../tests/unit/apple-health.test.ts) |

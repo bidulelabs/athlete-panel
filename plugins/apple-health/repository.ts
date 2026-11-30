@@ -9,6 +9,7 @@ import {
   type Transaction,
 } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
+import { recordsHistoryVersion } from '../activity-records/public/server';
 
 export const uploadPath = '/api/apple-health/workouts';
 export type BatchResult = NonNullable<AppleHealthStatus['lastBatch']>;
@@ -70,6 +71,7 @@ export async function connectionStatus(tx: Transaction): Promise<AppleHealthStat
     where issues <> '{}' order by sent_at desc, uuid, issue.key limit 10`;
   return {
     ...pairingStatus(row),
+    recordsHistoryVersion: await recordsHistoryVersion(tx),
     importedFrom: row?.imported_from ?? null,
     importedTo: row?.imported_to ?? null,
     lastBatch: row?.last_batch ?? null,
@@ -125,7 +127,7 @@ export async function updateImportStatus(
 ) {
   await tx`update apple_health.connection set last_upload_at=case when ${receivedWorkout} then now() else last_upload_at end,
     imported_from=least(imported_from,${from}::date), imported_to=greatest(imported_to,${to}::date),
-    last_batch=${tx.json(batch)},last_error=null where singleton`;
+    last_batch=${tx.json(batch)} where singleton`;
 }
 
 export async function recordUploadError(hash: string, message: string) {

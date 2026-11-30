@@ -21,6 +21,7 @@ export type AppleHealthConnection = z.infer<typeof appleHealthConnectionSchema>;
 
 export const appleHealthStatusSchema = appleHealthConnectionSchema
   .extend({
+    recordsHistoryVersion: z.string().regex(/^\d+$/),
     importedFrom: dateSchema.nullable(),
     importedTo: dateSchema.nullable(),
     sources: z.array(z.object({ name: appleRecordingSourceSchema, excluded: z.boolean() })),

@@ -21,7 +21,9 @@ export async function receiveAppleUpload(request: Request) {
       if (upload.kind === 'test') {
         await tx`update apple_health.connection set tested_at=now(),last_error=null where singleton`;
       } else if (upload.kind === 'batch') {
-        return importAppleBatch(tx, upload.batch);
+        const result = await importAppleBatch(tx, upload.batch);
+        await tx`update apple_health.connection set last_error=null where singleton and last_error is not null`;
+        return result;
       }
     });
     if (heartRate && (heartRate.received || heartRate.reconciled))

@@ -94,12 +94,12 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.2.1",
+    "version": "2.3.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.2.1",
+      "version": "2.3.0",
       "hostApi": "^1.1.0",
       "dependencies": {
         "training": "^2.0.0"
@@ -127,7 +127,8 @@ export const registry = [
         "migrations/002-identity-index.sql",
         "migrations/003-history-reads.sql",
         "migrations/004-activity-routes.sql",
-        "migrations/005-apple-workout-sports.sql"
+        "migrations/005-apple-workout-sports.sql",
+        "migrations/006-apple-sport-aliases.sql"
       ],
       "services": [],
       "jobs": [],
@@ -138,17 +139,17 @@ export const registry = [
   {
     "path": "plugins/calendar",
     "enabled": true,
-    "version": "2.2.2",
+    "version": "2.3.0",
     "manifest": {
       "id": "calendar",
       "name": "Training calendar",
       "description": "Plan and review your week",
-      "version": "2.2.2",
+      "version": "2.3.0",
       "hostApi": "^1.1.0",
       "dependencies": {
         "athlete": "^1.2.0",
         "training": "^2.8.0",
-        "activity-records": "^2.0.0"
+        "activity-records": "^2.3.0"
       },
       "optionalDependencies": {},
       "required": true,
@@ -231,15 +232,15 @@ export const registry = [
   {
     "path": "plugins/apple-health",
     "enabled": true,
-    "version": "1.2.0",
+    "version": "1.2.1",
     "manifest": {
       "id": "apple-health",
       "name": "Apple Health import",
       "description": "Apple Watch workouts and workout heart rate sent from Sync for Health",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "hostApi": "^1.4.0",
       "dependencies": {
-        "activity-records": "^2.2.0",
+        "activity-records": "^2.3.0",
         "training": "^2.12.0"
       },
       "optionalDependencies": {},
@@ -267,7 +268,8 @@ export const registry = [
       "migrations": [
         "migrations/001-initial.sql",
         "migrations/002-import-state.sql",
-        "migrations/003-heart-rate.sql"
+        "migrations/003-heart-rate.sql",
+        "migrations/004-workout-window-sports.sql"
       ],
       "services": [],
       "jobs": [],
@@ -462,4 +464,4 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="e233440d4299095b0d01fa3079ecb15b56665ba6b12ecfdd3ade8f0b35590d13";
+export const schemaSignature="e387df8844e983f58d8a994ef3f0b979afb3b64d8747adad8bfbfef59e876daa";

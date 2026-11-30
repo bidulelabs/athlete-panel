@@ -2,7 +2,7 @@
   "id": "activity-records",
   "name": "Activity history",
   "description": "Normalized activities and health history",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "hostApi": "^1.1.0",
   "dependencies": {
     "training": "^2.0.0"
@@ -20,7 +20,8 @@
     "migrations/002-identity-index.sql",
     "migrations/003-history-reads.sql",
     "migrations/004-activity-routes.sql",
-    "migrations/005-apple-workout-sports.sql"
+    "migrations/005-apple-workout-sports.sql",
+    "migrations/006-apple-sport-aliases.sql"
   ],
   "services": [],
   "jobs": [],

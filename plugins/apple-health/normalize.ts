@@ -38,12 +38,15 @@ const sportAliases = new Map([
   ['traditional_strength_training', 'strength_training'],
   ['functional_strength_training', 'strength_training'],
   ['mixed_cardio', 'indoor_cardio'],
+  ['tennis', 'tennis_v2'],
+  ['rowing', 'rowing_v2'],
+  ['high_intensity_interval_training', 'hiit'],
   ['swim_bike_run', 'multi_sport'],
   ['multisport', 'multi_sport'],
 ]);
 function sportSelection(type: string, indoor: boolean) {
   const key =
-    indoor && (type === 'running' || type === 'cycling')
+    indoor && (type === 'running' || type === 'cycling' || type === 'rowing')
       ? `indoor_${type}`
       : (sportAliases.get(type) ?? type);
   const group = sportGroup(key)?.typeKey;

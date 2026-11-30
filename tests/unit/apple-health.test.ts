@@ -140,6 +140,9 @@ describe('Sync for Health v1', () => {
     ['elliptical', 'fitness_equipment', 'elliptical'],
     ['traditional_strength_training', 'fitness_equipment', 'strength_training'],
     ['mixed_cardio', 'fitness_equipment', 'indoor_cardio'],
+    ['tennis', 'racket_sports', 'tennis_v2'],
+    ['rowing', 'water_sports', 'rowing_v2'],
+    ['high_intensity_interval_training', 'fitness_equipment', 'hiit'],
     ['other', 'other', null],
   ])('matches the phone workout type %s to a planned session', (attivita, sport, sportSubgroup) => {
     const activity = normalizeWorkout(appleWorkout(1, { attivita }), 'UTC')!.facts;
@@ -150,6 +153,19 @@ describe('Sync for Health v1', () => {
       appleHealth: { workoutType: attivita },
     });
     expect(canLinkSport({ sport: sport!, sportSubgroup }, activity)).toBe(true);
+  });
+
+  it('links explicitly indoor rowing to the indoor rowing subgroup', () => {
+    const activity = normalizeWorkout(
+      appleWorkout(1, { attivita: 'rowing', metadati: { HKIndoorWorkout: '1' } }),
+      'UTC',
+    )!.facts;
+    expect(
+      canLinkSport({ sport: 'fitness_equipment', sportSubgroup: 'indoor_rowing' }, activity),
+    ).toBe(true);
+    expect(canLinkSport({ sport: 'water_sports', sportSubgroup: 'rowing_v2' }, activity)).toBe(
+      false,
+    );
   });
 
   it('round-trips the GPX with elevation and time while keeping route-derived ascent separate', () => {

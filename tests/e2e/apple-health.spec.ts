@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { WorkspaceState } from '@athlete-panel/contracts';
 import {
   appleBatch,
@@ -12,6 +12,15 @@ import {
 import { ownerCommand, signIn } from './race-helpers';
 
 const zonesOperation = '/api/plugins/apple-health/heart-rate-zones';
+
+async function navigate(page: Page, name: string) {
+  const menu = page.getByRole('button', { name: 'Open navigation', exact: true });
+  if (await menu.isVisible()) await menu.click();
+  await page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('link', { name, exact: true })
+    .click();
+}
 
 async function expectRunningZones(dialog: Locator) {
   const chart = dialog.getByRole('region', { name: 'Heart-rate zones' });
@@ -223,15 +232,36 @@ test('keeps a rejected correction visible and shows prior annotations after dele
   });
   await upload({ inviato: '2026-11-28T10:00:00Z', allenamenti: [{ ...run, attivita: 'cycling' }] });
   const otherUuid = randomUUID();
-  await upload({ allenamenti: [{ ...run, uuid: otherUuid }] });
-  await page.goto('/apple-health');
+  const now = new Date();
+  await upload({
+    allenamenti: [
+      appleWorkout(2, {
+        uuid: otherUuid,
+        attivita: 'archery',
+        inizio: new Date(now.getTime() - 3600000).toISOString(),
+        fine: now.toISOString(),
+      }),
+    ],
+  });
+  await page.goto('/activities');
+  const archery = page.getByRole('button', { name: 'View Archery', exact: true });
+  await expect(archery).toBeVisible();
+  const initialRefresh = page.waitForResponse(
+    (res) => res.url().includes('/api/workspace?') && res.ok(),
+  );
+  await navigate(page, 'Apple Health');
+  await initialRefresh;
   await page.getByText('Unresolved workout issues (1)', { exact: true }).click();
   await expect(page.getByText(new RegExp(`linked to “${title}”`))).toBeVisible();
 
   await upload({ eliminati: [uuid, otherUuid] });
   await page.getByRole('button', { name: 'Refresh status' }).click();
+  await expect(page.getByText(/Last batch.*2 removed/)).toBeVisible();
   await expect(page.getByText(/Unresolved workout issues/)).toHaveCount(0);
-  await page.goto('/plans');
+  await navigate(page, 'Activities');
+  await expect(page.getByRole('heading', { name: 'Activities', exact: true })).toBeVisible();
+  await expect(archery).toHaveCount(0);
+  await navigate(page, 'Training plans');
   await page.getByRole('button', { name: 'Recent changes' }).click();
   const entry = page
     .locator('.training-history-entry')

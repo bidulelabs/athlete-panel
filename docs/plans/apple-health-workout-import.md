@@ -65,3 +65,13 @@ The production web and worker builds and `pnpm check` passed. All 997 unit tests
 All 24 focused Chromium cases passed against the built app with a restricted runtime role. Desktop and 320px phone checks covered both themes, both activity popups, the link to profile zones, retry after a failed chart request, and rejection of a phone upload token on the owner-only chart operation.
 
 A disposable upgrade from Apple Health 1.1.0 preserved the pairing and activity identity. After migration and grant refresh, the restricted runtime role matched a Heart upload when the workout arrived again. A release check with a consenting Apple Watch and iPhone still needs to confirm that the workout and heart-rate samples carry matching source labels.
+
+## Import retry and history refresh fixes
+
+Apple Health status now exposes the Activity Records history revision. When a status refresh picks up a deletion, sidebar navigation shows the updated activities and linked plans. A resent unmatched reading gets another 48 hours to find its workout. A successful heart-only retry clears the upload error while preserving the workout receipt. Calendar 2.3.0 declares the Activity Records 2.3.0 client dependency used by its detail view.
+
+A PostgreSQL 17 upgrade rehearsal started at `2b3ca29` with four synthetic Apple workouts and GPX routes. Using the restricted runtime role after migration, tennis, rowing and HIIT matched their catalog sports, the unknown sport stayed unresolved, and all four activity IDs and route files survived. Replaying the batch with the original upload token saved zero duplicate workouts.
+
+The production web and worker builds and `pnpm check` passed, including 1,003 unit tests. All 381 integration tests passed on PostgreSQL 17. They cover a resend before and alongside the workout, sweeping an expired reading that was never resent, a heart-only retry after a rejected batch, and upgrading existing activity records.
+
+Across seven Chromium suites, 68 desktop and phone cases passed. Two viewport-specific cases ran only on their intended device. Both viewport sizes verified that a deletion-only upload removed the activity during sidebar navigation and preserved the former completion annotations in Recent changes. The suites also covered both themes, activity detail, sport planning and workout logging.

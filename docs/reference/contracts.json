@@ -27636,6 +27636,10 @@
                 }
               ]
             },
+            "recordsHistoryVersion": {
+              "type": "string",
+              "pattern": "^\\d+$"
+            },
             "importedFrom": {
               "anyOf": [
                 {
@@ -27767,6 +27771,7 @@
             "connected",
             "testedAt",
             "lastUploadAt",
+            "recordsHistoryVersion",
             "importedFrom",
             "importedTo",
             "sources",
@@ -27937,6 +27942,10 @@
                     }
                   ]
                 },
+                "recordsHistoryVersion": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                },
                 "importedFrom": {
                   "anyOf": [
                     {
@@ -28068,6 +28077,7 @@
                 "connected",
                 "testedAt",
                 "lastUploadAt",
+                "recordsHistoryVersion",
                 "importedFrom",
                 "importedTo",
                 "sources",
@@ -28133,6 +28143,10 @@
                   "type": "null"
                 }
               ]
+            },
+            "recordsHistoryVersion": {
+              "type": "string",
+              "pattern": "^\\d+$"
             },
             "importedFrom": {
               "anyOf": [
@@ -28265,6 +28279,7 @@
             "connected",
             "testedAt",
             "lastUploadAt",
+            "recordsHistoryVersion",
             "importedFrom",
             "importedTo",
             "sources",
@@ -28337,6 +28352,10 @@
                 }
               ]
             },
+            "recordsHistoryVersion": {
+              "type": "string",
+              "pattern": "^\\d+$"
+            },
             "importedFrom": {
               "anyOf": [
                 {
@@ -28468,6 +28487,7 @@
             "connected",
             "testedAt",
             "lastUploadAt",
+            "recordsHistoryVersion",
             "importedFrom",
             "importedTo",
             "sources",

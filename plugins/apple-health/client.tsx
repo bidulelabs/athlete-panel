@@ -169,8 +169,8 @@ export default function AppleHealthPage({ data, request, refresh }: PluginPagePr
     };
   }, [fetchStatus]);
   useEffect(() => {
-    if (status?.lastUploadAt) void refresh();
-  }, [status?.lastUploadAt, refresh]);
+    if (status?.recordsHistoryVersion !== undefined) void refresh();
+  }, [status?.recordsHistoryVersion, refresh]);
   useEffect(() => {
     if (!status?.connected) return;
     const timer = setInterval(() => {

@@ -89,15 +89,16 @@ async function saveSamples(tx: Transaction, entries: unknown[]) {
   }
   const deleted = await previouslyDeleted(tx, [...samples.keys()]);
   for (const uuid of deleted) samples.delete(uuid);
-  if (!samples.size) return { received, inserted: [] };
-  const inserted = await tx<{ uuid: string }[]>`
-    insert into apple_health.heart_rate_samples (uuid, recording_source, started_at, ended_at, bpm)
+  if (!samples.size) return { received, pending: [] };
+  const pending = await tx<{ uuid: string }[]>`
+    insert into apple_health.heart_rate_samples as stored (uuid, recording_source, started_at, ended_at, bpm)
       select sample.* from jsonb_to_recordset(${tx.json([...samples.values()])})
         as sample(uuid uuid, recording_source text, started_at timestamptz,
           ended_at timestamptz, bpm double precision)
         where not exists (select from apple_health.sources where name=sample.recording_source and excluded)
-      on conflict (uuid) do nothing returning uuid`;
-  return { received, inserted: inserted.map((row) => row.uuid) };
+      on conflict (uuid) do update set received_at=excluded.received_at
+        where stored.workout_uuid is null returning uuid`;
+  return { received, pending: pending.map((row) => row.uuid) };
 }
 
 const unmatchedLifetimeHours = 48;
@@ -141,14 +142,14 @@ export async function importHeartRateSamples(
   entries: unknown[],
   ranges: HeartRateRange[],
 ) {
-  const { received, inserted } = await saveSamples(tx, entries);
-  const counts = await matchSamples(tx, inserted, ranges);
+  const { received, pending } = await saveSamples(tx, entries);
+  const counts = await matchSamples(tx, pending, ranges);
   const matched = counts?.matched ?? 0;
   return {
     received,
     matched,
-    staged: inserted.length - matched,
-    skipped: received - inserted.length,
+    staged: pending.length - matched,
+    skipped: received - pending.length,
     reconciled: counts?.recovered ?? 0,
   };
 }

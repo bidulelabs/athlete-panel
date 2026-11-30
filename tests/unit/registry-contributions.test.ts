@@ -70,3 +70,18 @@ it('rejects a prior provider version for the new public interfaces while retaini
   );
   expect(() => validateComposition(older, enabled)).toThrow(/Unsatisfied dependency/);
 });
+
+it.each(['2.1.0', '2.2.1'])(
+  'rejects Activity Records %s for Calendar activity details',
+  (version) => {
+    const enabled = ['training', 'athlete', 'activity-records', 'calendar'];
+    const manifests = registry
+      .filter(({ manifest }) => enabled.includes(manifest.id))
+      .map(({ manifest }) => manifestSchema.parse(manifest));
+    const older = manifests.map((manifest) =>
+      manifest.id === 'activity-records' ? { ...manifest, version } : manifest,
+    );
+    expect(() => validateComposition(manifests, enabled)).not.toThrow();
+    expect(() => validateComposition(older, enabled)).toThrow(/calendar → activity-records/);
+  },
+);

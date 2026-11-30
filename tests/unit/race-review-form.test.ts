@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { raceReviewSchema, type RaceReview } from '@athlete-panel/contracts';
-import { changedResult, resultFromForm } from '../../plugins/race-analysis/race-review-form';
+import {
+  changedLessons,
+  changedResult,
+  resultFromForm,
+} from '../../plugins/race-analysis/race-review-form';
 
 const id = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
 const [pins, combe, beyond, gel, drink] = [id(1), id(2), id(3), id(4), id(5)];
@@ -296,5 +300,75 @@ describe('changes to save', () => {
     });
     const untouchedStart = { ...typed(opened, blankForm()), explanation: 'Hot.', startedAt: null };
     expect(changedResult(opened, untouchedStart, saved)).toEqual({ values: {} });
+  });
+});
+
+describe('merging lessons by id', () => {
+  const lesson = (number: number, text: string, kind: 'repeat' | 'change' = 'repeat') => ({
+    id: id(100 + number),
+    kind,
+    text,
+  });
+  const [first, second, third] = [
+    lesson(1, 'Start easy'),
+    lesson(2, 'More water'),
+    lesson(3, 'Poles'),
+  ];
+
+  it('keeps a lesson added elsewhere when another one is edited', () => {
+    const edited = { ...first, text: 'Start very easy' };
+    expect(changedLessons([first], [edited], [first, second])).toEqual({
+      lessons: [edited, second],
+    });
+  });
+
+  it('keeps the saved version of a lesson that was not touched', () => {
+    const savedElsewhere = { ...first, text: 'Start at plan pace' };
+    expect(
+      changedLessons(
+        [first, second],
+        [first, { ...second, text: 'Drink' }],
+        [savedElsewhere, second],
+      ),
+    ).toEqual({
+      lessons: [savedElsewhere, { ...second, text: 'Drink' }],
+    });
+  });
+
+  it('refuses a touched lesson that was changed elsewhere to another text', () => {
+    const savedElsewhere = { ...first, text: 'Start at plan pace' };
+    expect(
+      changedLessons([first], [{ ...first, text: 'Start very easy' }], [savedElsewhere]),
+    ).toEqual({ conflict: 'A lesson changed in another tab.' });
+  });
+
+  it('accepts a touched lesson that was changed elsewhere to the same text', () => {
+    const same = { ...first, text: 'Start very easy' };
+    expect(changedLessons([first], [same], [same])).toEqual({ lessons: [same] });
+  });
+
+  it('refuses to edit a lesson deleted elsewhere', () => {
+    expect(changedLessons([first], [{ ...first, text: 'Edited' }], [])).toEqual({
+      conflict: 'A lesson changed in another tab.',
+    });
+  });
+
+  it('deletes only the chosen lesson, and a lesson deleted elsewhere stays deleted', () => {
+    expect(changedLessons([first, second, third], [first, third], [first, second, third])).toEqual({
+      lessons: [first, third],
+    });
+    expect(changedLessons([first, second], [first], [first])).toEqual({ lessons: [first] });
+  });
+
+  it('refuses to delete a lesson changed elsewhere', () => {
+    expect(changedLessons([first], [], [{ ...first, text: 'Changed elsewhere' }])).toEqual({
+      conflict: 'A lesson changed in another tab.',
+    });
+  });
+
+  it('adds a lesson at the end of the saved ones', () => {
+    expect(changedLessons([first], [first, third], [first, second])).toEqual({
+      lessons: [first, second, third],
+    });
   });
 });

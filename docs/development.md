@@ -231,6 +231,10 @@ Race plans gain `effortPercent`, `weatherPercent` and `weatherNote`, owner field
 
 Training gains the `raceReview` record (the post-race review of a race, with a frozen copy of its plan) and the owner commands `raceReview.create`, `raceReview.update` and `raceReview.delete`, released in Training 2.12 with contracts 2.13. Upgrade the application and CLI together, no SQL migration. Agents cannot write reviews and no planning context holds them, so no context digest changes and a proposal waiting before the upgrade stays valid. Older releases ignore stored reviews but cannot read a change history that holds one, so roll back only with the matching pre-upgrade backup.
 
+#### Race lessons upgrade
+
+A planning scope gains the optional `includeRaceLessons`, refused without `raceId`, and a context approved with it gains `raceLessons`, released in Agent Bridge 2.7.0 and Race analysis 1.18.0 with contracts 2.13. Upgrade the application and CLI together, no SQL migration. A grant approved before the upgrade has no flag, so its context and digest do not change and a proposal waiting before the upgrade stays valid; approve the connection again to share lessons. Older parsers reject a stored proposal or a scope holding the new fields, so roll back only with the matching pre-upgrade backup.
+
 #### Race scenario upgrade
 
 Training gains the `raceScenario` record and the owner commands `raceScenario.create`, `raceScenario.update` and `raceScenario.delete`, released in Training 2.11 with contracts 2.12. Upgrade the application and CLI together, no SQL migration. Agents cannot write scenarios and no planning context holds them, so no context digest changes. Older releases ignore stored scenarios but cannot read a change history that holds one, so roll back only with the matching pre-upgrade backup.

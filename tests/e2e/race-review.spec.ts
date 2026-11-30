@@ -581,3 +581,82 @@ test('the review works by keyboard on a 320 px screen without overflow', async (
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+for (const theme of ['light', 'dark']) {
+  test(`adds, edits and deletes a lesson, each saved on its own (${theme})`, async ({
+    page,
+    baseURL,
+  }) => {
+    await signIn(page, theme);
+    const raceId = await pastRace(page, baseURL!);
+    await openReview(page, raceId);
+    await page.getByRole('button', { name: 'Record result only' }).click();
+    await expect(page.getByRole('heading', { name: 'Lessons for the next race' })).toBeVisible();
+    await expect(page.getByText('No lesson yet.')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Add lesson' }).click();
+    await page.getByLabel('Kind').selectOption('change');
+    await page
+      .getByRole('dialog')
+      .getByRole('textbox', { name: 'Lesson' })
+      .fill('  Leave La Combe with 1.5 L  ');
+    await page.getByRole('button', { name: 'Save lesson' }).click();
+    await expect(page.getByText('Leave La Combe with 1.5 L')).toBeVisible();
+    expect((await savedReviews(page, raceId))[0].lessons).toMatchObject([
+      { kind: 'change', text: 'Leave La Combe with 1.5 L' },
+    ]);
+
+    await page.getByRole('button', { name: 'Add lesson' }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('textbox', { name: 'Lesson' })
+      .fill('Start at plan pace');
+    await page.getByRole('button', { name: 'Save lesson' }).click();
+    await expect(page.getByText('Start at plan pace')).toBeVisible();
+
+    await page.getByLabel(/Actions for the repeat lesson/).selectOption('edit');
+    await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Lesson' })).toHaveValue(
+      'Start at plan pace',
+    );
+    await page
+      .getByRole('dialog')
+      .getByRole('textbox', { name: 'Lesson' })
+      .fill('Start slower than plan pace');
+    await page.getByRole('button', { name: 'Save lesson' }).click();
+    await expect(page.getByText('Start slower than plan pace')).toBeVisible();
+    expect(
+      (await savedReviews(page, raceId))[0].lessons.map((lesson: { text: string }) => lesson.text),
+    ).toEqual(['Leave La Combe with 1.5 L', 'Start slower than plan pace']);
+
+    await page.getByLabel(/Actions for the change lesson/).selectOption('delete');
+    await expect(page.getByText('Leave La Combe with 1.5 L')).toHaveCount(0);
+    expect(
+      (await savedReviews(page, raceId))[0].lessons.map((lesson: { text: string }) => lesson.text),
+    ).toEqual(['Start slower than plan pace']);
+    expect(await fitsWidth(page)).toBe(true);
+  });
+}
+
+test('the lessons work by keyboard on a 320 px screen without overflow', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'dark');
+  const raceId = await pastRace(page, baseURL!);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Add lesson' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Kind')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.type(
+    'A lesson written with the keyboard only, long enough to wrap ' + 'word '.repeat(30),
+  );
+  expect(await fitsWidth(page)).toBe(true);
+  await page.getByRole('button', { name: 'Save lesson' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(/A lesson written with the keyboard only/)).toBeVisible();
+  expect(await fitsWidth(page)).toBe(true);
+  expect((await savedReviews(page, raceId))[0].lessons).toHaveLength(1);
+});

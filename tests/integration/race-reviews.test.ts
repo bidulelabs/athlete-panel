@@ -92,6 +92,20 @@ it('answers 400 to a lesson holding half of an emoji', async () => {
   expect((await loadWorkspace()).raceReviews[0]!.lessons).toEqual([]);
 });
 
+it('refuses a lesson that is blank once trimmed', async () => {
+  await raceWithoutPlan();
+  const created = review();
+  await run(created);
+  const refusal = await run({
+    action: 'raceReview.update',
+    id: createdId(created),
+    expectedRevision: 1,
+    values: { lessons: [{ id: randomUUID(), kind: 'repeat', text: '   ' }] },
+  }).catch((error: unknown) => failure(error));
+  expect((refusal as Response).status).toBe(400);
+  expect((await loadWorkspace()).raceReviews[0]!.lessons).toEqual([]);
+});
+
 it('moves no revision when the same update is sent again', async () => {
   await raceWithoutPlan();
   const created = review();

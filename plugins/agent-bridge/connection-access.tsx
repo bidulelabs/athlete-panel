@@ -91,6 +91,7 @@ export function ConnectionAccess({
   const [allowEventCreation, setAllowEventCreation] = useState(true);
   const [allowPhaseChanges, setAllowPhaseChanges] = useState(true);
   const [raceId, setRaceId] = useState('');
+  const [includeRaceLessons, setIncludeRaceLessons] = useState(false);
   const raceToPrepare = racesToPrepare.find((race) => race.id === raceId);
   const [historyRange, setHistoryRange] = useState<Range>({ from: addDays(today, -27), to: today });
   const [planningRange, setPlanningRange] = useState<Range>({
@@ -229,6 +230,16 @@ export function ConnectionAccess({
                 </NativeSelect>
               </Field>
             )}
+            {raceToPrepare && (
+              <label className="checkbox-row">
+                <Checkbox
+                  name="includeRaceLessons"
+                  checked={includeRaceLessons}
+                  onCheckedChange={(value) => setIncludeRaceLessons(value === true)}
+                />
+                Lessons from past race reviews
+              </label>
+            )}
           </>
         )}
       </div>
@@ -336,7 +347,7 @@ export function ConnectionAccess({
                   <br />
                   Race preparation:{' '}
                   {raceToPrepare
-                    ? `${raceToPrepare.title}, with its fueling rehearsals and your nutrition profile (products, carry capacity, preferences)`
+                    ? `${raceToPrepare.title}, with its fueling rehearsals${includeRaceLessons ? ', your lessons from past race reviews (with the titles and dates of your other races)' : ''} and your nutrition profile (products, carry capacity, preferences)`
                     : 'not permitted'}
                   <br />
                   Can also read profile, goals, availability, zones, training, events, injuries,

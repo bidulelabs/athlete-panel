@@ -191,7 +191,13 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                         allowEventCreation: form.get('allowEventCreation') === 'on',
                         allowPhaseChanges: form.get('allowPhaseChanges') === 'on',
                         ...(form.get('raceId')
-                          ? { raceId: String(form.get('raceId')), includeRehearsals: true }
+                          ? {
+                              raceId: String(form.get('raceId')),
+                              includeRehearsals: true,
+                              ...(form.get('includeRaceLessons') === 'on'
+                                ? { includeRaceLessons: true }
+                                : {}),
+                            }
                           : {}),
                       },
                   expiresInHours: Number(form.get('expiresInHours')),

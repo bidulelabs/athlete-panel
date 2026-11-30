@@ -5,6 +5,7 @@ import { reachableStations, type PlannedRace } from './race-review';
 type Outcome = NonNullable<RaceReview['outcome']>;
 type StationEntry = RaceReview['stations'][number];
 type FuelingEntry = RaceReview['fueling'][number];
+export type Lesson = RaceReview['lessons'][number];
 
 export type ResultValues = Pick<
   RaceReview,
@@ -67,7 +68,7 @@ export function resultFromForm(
   };
 }
 
-function mergeLines<Line extends StationEntry | FuelingEntry>(
+function mergeLines<Line extends StationEntry | FuelingEntry | Lesson>(
   orderedIds: string[],
   idOf: (line: Line) => string,
   isEmpty: (line: Line) => boolean,
@@ -120,4 +121,20 @@ export function changedResult(
   if (!sameValue(stations.merged, saved.stations)) values.stations = stations.merged;
   if (!sameValue(fueling.merged, saved.fueling)) values.fueling = fueling.merged;
   return { values };
+}
+
+export function changedLessons(
+  opened: Lesson[],
+  edited: Lesson[],
+  saved: Lesson[],
+): { lessons: Lesson[] } | { conflict: string } {
+  const orderedIds = [...new Set([...saved, ...opened, ...edited].map((lesson) => lesson.id))];
+  const { merged, conflict } = mergeLines<Lesson>(
+    orderedIds,
+    (lesson) => lesson.id,
+    (lesson) => lesson.text === '',
+    (id) => ({ id, kind: 'repeat', text: '' }),
+    { opened, edited, saved },
+  );
+  return conflict ? { conflict: 'A lesson changed in another tab.' } : { lessons: merged };
 }

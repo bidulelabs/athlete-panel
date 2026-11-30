@@ -44,7 +44,7 @@
     {
       "path": "plugins/agent-bridge",
       "enabled": true,
-      "version": "2.6.1"
+      "version": "2.7.0"
     },
     {
       "path": "personal-plugins/printable-training-week",

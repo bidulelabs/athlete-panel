@@ -4169,6 +4169,9 @@
                           },
                           "includeRehearsals": {
                             "type": "boolean"
+                          },
+                          "includeRaceLessons": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -40128,6 +40131,9 @@
                         },
                         "includeRehearsals": {
                           "type": "boolean"
+                        },
+                        "includeRaceLessons": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -40293,6 +40299,9 @@
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                             },
                             "includeRehearsals": {
+                              "type": "boolean"
+                            },
+                            "includeRaceLessons": {
                               "type": "boolean"
                             }
                           },
@@ -54964,6 +54973,25 @@
                 ]
               }
             },
+            "changedLessonRaces": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "eventId": {
+                    "type": "string"
+                  },
+                  "raceTitle": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "eventId",
+                  "raceTitle"
+                ],
+                "additionalProperties": false
+              }
+            },
             "conflicts": {
               "type": "array",
               "items": {
@@ -62407,6 +62435,9 @@
                                 },
                                 "includeRehearsals": {
                                   "type": "boolean"
+                                },
+                                "includeRaceLessons": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -62611,6 +62642,9 @@
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
                         "includeRehearsals": {
+                          "type": "boolean"
+                        },
+                        "includeRaceLessons": {
                           "type": "boolean"
                         }
                       },
@@ -62821,6 +62855,9 @@
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                 },
                                 "includeRehearsals": {
+                                  "type": "boolean"
+                                },
+                                "includeRaceLessons": {
                                   "type": "boolean"
                                 }
                               },
@@ -63058,6 +63095,9 @@
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                 },
                                 "includeRehearsals": {
+                                  "type": "boolean"
+                                },
+                                "includeRaceLessons": {
                                   "type": "boolean"
                                 }
                               },
@@ -76893,6 +76933,9 @@
                   },
                   "includeRehearsals": {
                     "type": "boolean"
+                  },
+                  "includeRaceLessons": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -78903,6 +78946,9 @@
                     },
                     "includeRehearsals": {
                       "type": "boolean"
+                    },
+                    "includeRaceLessons": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -79112,6 +79158,9 @@
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                             },
                             "includeRehearsals": {
+                              "type": "boolean"
+                            },
+                            "includeRaceLessons": {
                               "type": "boolean"
                             }
                           },

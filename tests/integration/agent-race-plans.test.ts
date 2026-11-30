@@ -27,6 +27,8 @@ const range = { from: '2026-11-01', to: '2027-06-30' };
 const raceId = randomUUID();
 const otherRaceId = randomUUID();
 const raceAfterRangeId = randomUUID();
+const pastRaceId = randomUUID();
+const olderRaceId = randomUUID();
 let courseId: string;
 beforeAll(async () => {
   await closeDatabase();
@@ -40,6 +42,8 @@ beforeEach(async () => {
     race(raceId, 'Synthetic mountain race', '2027-06-20'),
     race(otherRaceId, 'Synthetic spring race', '2027-04-04'),
     race(raceAfterRangeId, 'Synthetic autumn race', '2027-10-16'),
+    race(pastRaceId, 'Synthetic summer race', '2026-08-15'),
+    race(olderRaceId, 'Synthetic winter race', '2026-02-07'),
   ]);
   courseId = await uploadCourse();
 });
@@ -940,4 +944,133 @@ it('blocks a waiting proposal when the owner changes the assumption', async () =
     applicability: 'conflict',
     contextChanges: [{ entity: 'racePlan', id: racePlanId }],
   });
+});
+
+const lessonOf = (kind: 'repeat' | 'change', text: string) => ({ id: randomUUID(), kind, text });
+async function reviewRace(
+  eventId: string,
+  raceDate: string,
+  ...lessons: ReturnType<typeof lessonOf>[]
+) {
+  const id = randomUUID();
+  await owner([
+    {
+      action: 'raceReview.create',
+      values: { id, eventId, raceDate, planned: null, explanation: 'Private explanation', lessons },
+    },
+  ]);
+  return id;
+}
+const editLessons = (id: string, lessons: ReturnType<typeof lessonOf>[]) =>
+  owner([{ action: 'raceReview.update', id, expectedRevision: 1, values: { lessons } }]);
+
+it('shares no lessons without the flag, and keeps the digest when a lesson is written', async () => {
+  const { token } = await grantWithRace();
+  const before = await contextForToken(token);
+  await reviewRace(pastRaceId, '2026-08-15', lessonOf('repeat', 'Start at plan pace'));
+  const after = await contextForToken(token);
+  expect(after.context).not.toHaveProperty('raceLessons');
+  expect(after.contextDigest).toBe(before.contextDigest);
+});
+
+it('shares the lessons of the other races with the flag, newest race first and nothing else', async () => {
+  const older = lessonOf('change', 'Carry more water');
+  const newer = lessonOf('repeat', 'Start at plan pace');
+  await reviewRace(olderRaceId, '2026-02-07', older);
+  await reviewRace(pastRaceId, '2026-08-15', newer);
+  const { context } = await contextForToken(
+    (await grantWithRace({ raceId, includeRaceLessons: true })).token,
+  );
+  expect(context.raceLessons).toEqual([
+    { ...newer, eventId: pastRaceId, raceTitle: 'Synthetic summer race', raceDate: '2026-08-15' },
+    { ...older, eventId: olderRaceId, raceTitle: 'Synthetic winter race', raceDate: '2026-02-07' },
+  ]);
+  expect(JSON.stringify(context)).not.toContain('Private explanation');
+});
+
+it('leaves out the lessons of the granted race itself', async () => {
+  await reviewRace(pastRaceId, '2026-08-15', lessonOf('repeat', 'Start at plan pace'));
+  const { context } = await contextForToken(
+    (await grantWithRace({ raceId: pastRaceId, includeRaceLessons: true })).token,
+  );
+  expect(context.raceLessons).toEqual([]);
+});
+
+it('shares an empty list when no other race has lessons, and changes the digest when one is written', async () => {
+  const { token } = await grantWithRace({ raceId, includeRaceLessons: true });
+  const before = await contextForToken(token);
+  expect(before.context.raceLessons).toEqual([]);
+  await reviewRace(pastRaceId, '2026-08-15', lessonOf('repeat', 'Start at plan pace'));
+  expect((await contextForToken(token)).contextDigest).not.toBe(before.contextDigest);
+});
+
+it('puts a stored proposal back in review when a lesson changes, only for a grant with the flag', async () => {
+  const reviewId = await reviewRace(
+    pastRaceId,
+    '2026-08-15',
+    lessonOf('repeat', 'Start at plan pace'),
+  );
+  const withFlag = await grantWithRace({ raceId, includeRaceLessons: true });
+  const withoutFlag = await grantWithRace();
+  const storedWithFlag = await submit(withFlag.token, [createRacePlan()]);
+  const storedWithoutFlag = await submit(withoutFlag.token, [createRacePlan()]);
+  expect((await reviewProposal(storedWithFlag)).changedLessonRaces).toBeUndefined();
+  expect((await reviewProposal(storedWithFlag)).applicability).toBe('ready');
+  await editLessons(reviewId, [lessonOf('change', 'Leave earlier')]);
+  const changed = await reviewProposal(storedWithFlag);
+  expect(changed.applicability).toBe('review-required');
+  expect(changed.contextChanges).toEqual([]);
+  expect(changed.changedLessonRaces).toEqual([
+    { eventId: pastRaceId, raceTitle: 'Synthetic summer race' },
+  ]);
+  const unchanged = await reviewProposal(storedWithoutFlag);
+  expect(unchanged.applicability).toBe('ready');
+  expect(unchanged.changedLessonRaces).toBeUndefined();
+});
+
+it('shares the lessons of the ten most recent other races only', async () => {
+  const raceIds: string[] = [];
+  for (let month = 1; month <= 11; month++) {
+    const eventId = randomUUID();
+    const date = `2025-${String(month).padStart(2, '0')}-10`;
+    await owner([race(eventId, `Synthetic race ${month}`, date)]);
+    await reviewRace(eventId, date, lessonOf('repeat', `Lesson ${month}`));
+    raceIds.push(eventId);
+  }
+  const { context } = await contextForToken(
+    (await grantWithRace({ raceId, includeRaceLessons: true })).token,
+  );
+  expect(context.raceLessons?.map((lesson) => lesson.text)).toEqual(
+    Array.from({ length: 10 }, (_, index) => `Lesson ${11 - index}`),
+  );
+});
+
+it('skips races whose review has no lesson when counting the ten', async () => {
+  for (let day = 1; day <= 10; day++) {
+    const eventId = randomUUID();
+    const date = `2026-10-${String(day).padStart(2, '0')}`;
+    await owner([race(eventId, `Synthetic race ${day}`, date)]);
+    await reviewRace(eventId, date);
+  }
+  await reviewRace(olderRaceId, '2026-02-07', lessonOf('repeat', 'Carry more water'));
+  const { context } = await contextForToken(
+    (await grantWithRace({ raceId, includeRaceLessons: true })).token,
+  );
+  expect(context.raceLessons?.map((lesson) => lesson.text)).toEqual(['Carry more water']);
+});
+
+it('removes a deleted lesson from the shared lessons, and an undo brings it back', async () => {
+  const kept = lessonOf('repeat', 'Start at plan pace');
+  const removed = lessonOf('change', 'Leave earlier');
+  const reviewId = await reviewRace(pastRaceId, '2026-08-15', kept, removed);
+  const { token } = await grantWithRace({ raceId, includeRaceLessons: true });
+  const texts = async () =>
+    (await contextForToken(token)).context.raceLessons?.map((lesson) => lesson.text);
+  expect(await texts()).toEqual(['Start at plan pace', 'Leave earlier']);
+  const deletion = (await owner([
+    { action: 'raceReview.update', id: reviewId, expectedRevision: 1, values: { lessons: [kept] } },
+  ])) as { id: string };
+  expect(await texts()).toEqual(['Start at plan pace']);
+  await undoChange({ id: deletion.id, idempotencyKey: randomUUID() });
+  expect(await texts()).toEqual(['Start at plan pace', 'Leave earlier']);
 });

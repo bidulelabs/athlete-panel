@@ -1197,3 +1197,31 @@
   cursor: pointer;
   font-weight: 600;
 }
+.race-lessons {
+  margin: 24px 0;
+}
+.race-lessons ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.race-lessons li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.race-lessons li p {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.race-lessons li select {
+  width: auto;
+}

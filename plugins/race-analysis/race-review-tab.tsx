@@ -26,6 +26,7 @@ import {
 } from '@athlete-panel/contracts';
 import { mutate } from '../training/public/client';
 import { ResultDialog } from './race-review-dialog';
+import { RaceLessons } from './race-review-lessons';
 import { ReviewComparisonView } from './race-review-comparison-view';
 import { reviewComparison } from './race-review-comparison';
 import {
@@ -332,6 +333,7 @@ export function RaceReviewTab({
           })
         }
       />
+      <RaceLessons review={review} refresh={refresh} onSave={send} />
       {editing && (
         <ResultDialog
           review={review}

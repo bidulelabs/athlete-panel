@@ -880,6 +880,17 @@ export const raceReviewSchema = z
   .strict()
   .extend(base);
 export type RaceReview = z.infer<typeof raceReviewSchema>;
+export const raceLessonSchema = z
+  .object({
+    id: idSchema,
+    eventId: idSchema,
+    raceTitle: z.string(),
+    raceDate: dateSchema,
+    kind: z.enum(['repeat', 'change']),
+    text: z.string(),
+  })
+  .strict();
+export type RaceLesson = z.infer<typeof raceLessonSchema>;
 const weeklyRange = z
   .object({
     min: nonnegativeSchema.describe('Lowest weekly value, in the unit named by the target field.'),
@@ -1488,9 +1499,18 @@ export const planningScopeSchema = z
     allowPhaseChanges: z.boolean().optional(),
     raceId: idSchema.optional(),
     includeRehearsals: z.boolean().optional(),
+    includeRaceLessons: z.boolean().optional(),
   })
   .strict()
-  .superRefine((scope, ctx) => calendarRange(scope, 1, ctx));
+  .superRefine((scope, ctx) => {
+    calendarRange(scope, 1, ctx);
+    if (scope.includeRaceLessons !== undefined && !scope.raceId)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['includeRaceLessons'],
+        message: 'Lessons from past race reviews can only be shared with a race connection.',
+      });
+  });
 export const historyCategorySchema = z.enum(['activities', 'health', 'training', 'context']);
 export const historyScopeSchema = z
   .object({
@@ -1597,7 +1617,7 @@ export function describeAgentAccess(scope: GrantScope): string[] {
           `Training proposals: ${planning.from} through ${planning.to}; profile, training, events, injuries, activities and health; ${planning.includeNotes ? 'private notes included' : 'private notes excluded'}.`,
           `Create races and goals: ${planning.allowEventCreation === true ? 'permitted within the proposal dates' : 'not permitted'}.`,
           `Change plan phases: ${planning.allowPhaseChanges === true ? 'permitted for phases within the proposal dates' : 'not permitted'}.`,
-          `Race preparation: ${planning.raceId ? `course summary and race plan of the selected race, ${planning.includeRehearsals === true ? 'its fueling rehearsals, ' : ''}your nutrition profile (products, carry capacity, preferences) shared, race plan proposals permitted` : 'not permitted'}.`,
+          `Race preparation: ${planning.raceId ? `course summary and race plan of the selected race, ${planning.includeRehearsals === true ? 'its fueling rehearsals, ' : ''}${planning.includeRaceLessons === true ? 'your lessons from past race reviews (with the titles and dates of your other races), ' : ''}your nutrition profile (products, carry capacity, preferences) shared, race plan proposals permitted` : 'not permitted'}.`,
         ]
       : ['Proposal submission is not permitted.']),
     'Applying training changes requires your review and explicit approval in Athlete Panel.',

@@ -295,36 +295,48 @@ for (const { scenario, endDate, visibleDates } of [
   });
 }
 
-test('the calendar confirms a future ongoing injury before its first card appears', async ({
+test('the calendar confirms a future ongoing injury on the day where Add was tapped', async ({
   page,
-}) => {
+}, info) => {
   await page.clock.setFixedTime(new Date(`${today}T12:00:00Z`));
   await login(page);
   const bodyArea = `Future ankle ${randomUUID()}`;
+  const startDate = '2031-01-14';
+  const tappedDay = page.locator(`[data-date="${monday}"]`);
   const card = page.getByRole('button', { name: `Open injury ${bodyArea}`, exact: true });
   try {
     const editor = await openInjuryForm(page, monday);
+    await editor.getByLabel('Start date').fill(startDate);
     await expect(editor.getByLabel('End date')).toHaveValue('');
     await editor.getByLabel('Body area').fill(bodyArea);
     await editor.getByRole('button', { name: 'Add injury', exact: true }).click();
     await expect(editor).toHaveCount(0);
-    const notice = page.getByRole('status').filter({ hasText: 'Injury saved.' });
-    await expect(notice).toContainText('13 January 2031');
+    const notice = tappedDay.getByRole('status').filter({ hasText: 'Injury saved.' });
+    await expect(notice).toContainText('14 January 2031');
     await expect(notice).toBeInViewport();
     await expect(card).toHaveCount(0);
-    await page.getByRole('button', { name: 'Dismiss injury confirmation' }).click();
+    await expect(page.locator('.calendar-sticky')).not.toContainText('Injury saved.');
+    if (info.project.name === 'mobile') {
+      await page.locator('.calendar-day').last().scrollIntoViewIfNeeded();
+      await expect(tappedDay).not.toBeInViewport();
+      await expect(notice).not.toBeInViewport();
+      await expect(page.getByRole('button', { name: 'Today', exact: true })).toBeInViewport();
+      await tappedDay.scrollIntoViewIfNeeded();
+      await expect(notice).toBeInViewport();
+    }
+    await tappedDay.getByRole('button', { name: 'Dismiss injury confirmation' }).click();
     await expect(notice).toHaveCount(0);
 
     await page.goto('/settings');
     await page.getByRole('tab', { name: 'Injury constraints' }).click();
     await expect(page.getByText(bodyArea, { exact: true })).toBeVisible();
 
-    await page.clock.setFixedTime(new Date(`${monday}T12:00:00Z`));
+    await page.clock.setFixedTime(new Date(`${startDate}T12:00:00Z`));
     await page.goto('/calendar');
-    await page.getByLabel('Go to date').fill(monday);
+    await page.getByLabel('Go to date').fill(startDate);
     await expect(
       page
-        .locator(`[data-date="${monday}"]`)
+        .locator(`[data-date="${startDate}"]`)
         .getByRole('button', { name: `Open injury ${bodyArea}` }),
     ).toBeVisible();
     await expect(card).toHaveCount(1);

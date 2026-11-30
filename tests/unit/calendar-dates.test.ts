@@ -118,13 +118,25 @@ describe('the calendar month picker', () => {
       monthWeeks('2028-02-29', 1)
         .flat()
         .find((day) => day.date === '2028-02-29'),
-    ).toMatchObject({ outside: false, disabled: false });
+    ).toMatchObject({ outside: false, selectableDate: '2028-02-29' });
     const earliest = monthWeeks('0001-01-07', 0).flat();
-    expect(earliest[0]).toMatchObject({ date: null, disabled: true });
-    expect(earliest.find((day) => day.date === '0001-01-06')?.disabled).toBe(true);
-    expect(earliest.find((day) => day.date === '0001-01-07')?.disabled).toBe(false);
+    expect(earliest[0]).toMatchObject({ date: null, selectableDate: null });
+    expect(earliest.find((day) => day.date === '0001-01-06')?.selectableDate).toBeNull();
+    expect(earliest.find((day) => day.date === '0001-01-07')?.selectableDate).toBe('0001-01-07');
     const latest = monthWeeks('9999-12-11', 1).flat();
-    expect(latest.find((day) => day.date === '9999-12-12')?.disabled).toBe(true);
-    expect(latest.at(-1)).toMatchObject({ date: null, disabled: true });
+    expect(latest.find((day) => day.date === '9999-12-12')?.selectableDate).toBeNull();
+    expect(latest.at(-1)).toMatchObject({ date: null, selectableDate: null });
+  });
+
+  it('maps visible days into a typed year across New Year, leap days and the date limits', () => {
+    const january = monthWeeks('2030-01-09', 1, -3).flat();
+    expect(january[0]).toMatchObject({ date: '2029-12-31', selectableDate: '2026-12-31' });
+    expect(january.find((day) => day.date === '2030-01-15')?.selectableDate).toBe('2027-01-15');
+    const february = monthWeeks('2028-02-01', 1, -1).flat();
+    expect(february.find((day) => day.date === '2028-02-29')?.selectableDate).toBeNull();
+    const lastYear = monthWeeks('9998-12-01', 1, 1).flat();
+    expect(lastYear.find((day) => day.date === '9998-12-12')?.selectableDate).toBeNull();
+    const secondYear = monthWeeks('0001-01-07', 1, 1).flat();
+    expect(secondYear.find((day) => day.date === '0001-01-01')?.selectableDate).toBe('0002-01-01');
   });
 });

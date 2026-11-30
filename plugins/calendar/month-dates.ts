@@ -28,7 +28,8 @@ export function moveMonth(date: string, year: number, month: number) {
   return bounded(value);
 }
 
-export function monthWeeks(date: string, weekStartsOn: WeekStartsOn) {
+/** Keep days in their displayed columns while a typed year changes which dates they select. */
+export function monthWeeks(date: string, weekStartsOn: WeekStartsOn, yearOffset = 0) {
   const value = new Date(date.slice(0, 7) + '-01T12:00:00Z');
   const month = value.getUTCMonth();
   value.setUTCDate(1 - ((value.getUTCDay() - weekStartsOn + 7) % 7));
@@ -37,11 +38,18 @@ export function monthWeeks(date: string, weekStartsOn: WeekStartsOn) {
     const week = [];
     for (let index = 0; index < 7; index++) {
       const year = value.getUTCFullYear();
+      const day = value.getUTCDate();
+      const visibleDate = year >= 1 && year <= 9999 ? value.toISOString().slice(0, 10) : null;
+      const target = new Date(value);
+      target.setUTCFullYear(year + yearOffset);
       week.push({
-        date: year >= 1 && year <= 9999 ? value.toISOString().slice(0, 10) : null,
-        day: value.getUTCDate(),
+        date: visibleDate,
+        day,
         outside: value.getUTCMonth() !== month,
-        disabled: value < first || value > last,
+        selectableDate:
+          visibleDate && target >= first && target <= last && target.getUTCDate() === day
+            ? target.toISOString().slice(0, 10)
+            : null,
       });
       value.setUTCDate(value.getUTCDate() + 1);
     }

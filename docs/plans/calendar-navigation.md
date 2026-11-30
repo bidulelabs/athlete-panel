@@ -90,3 +90,11 @@ The picker reuses one full-date formatter across the month grid. Its opening cur
 All 20 navigation scenarios passed on the production build in desktop Chromium and phone emulation. They cover focus and scroll position across repeated week navigation, date selection after retry, partial year entry, tab order in the phone sheet, browser shortcuts and both ends of the supported calendar. The opening-picker screenshots above show the keyboard cursor before the athlete chooses a day.
 
 Twelve related browser suites passed another 116 scenarios, with four existing project-specific skips. They covered Activities, week-start preferences, weekly summaries, workout inspection and logging in both themes. `pnpm check` passed both type checks, all 983 unit tests and documentation validation. All 362 integration tests passed against isolated PostgreSQL. The production build passed on retry after Next.js displayed its dependency advisory. Logs are in `.runtime/month-picker/review-*.log`.
+
+### Choosing a day directly after typing a year
+
+On `f65b7d1`, pressing day 15 after typing 2027 rebuilt the grid before the click completed. All four new browser cases reproduced the lost selection with a desktop mouse and an emulated phone tap in both themes. The picker now keeps the grid under the pointer until the native click and uses the entered year for the chosen day. [Review thread](https://github.com/bidulelabs/athlete-panel/pull/168#discussion_r4739708480)
+
+All 24 Chromium calendar navigation scenarios passed on the fixed production build. The four new cases also passed in WebKit with desktop Safari and iPhone profiles. Additional browser checks covered a canceled mouse drag, selecting December from a January grid and disabling 29 February for a non-leap year. The existing desktop and phone screenshots matched the final build.
+
+The 12 related browser suites passed 116 more scenarios with four existing project-specific skips. `pnpm check` passed with 984 unit tests. All 362 integration tests passed on isolated PostgreSQL. The production build passed on retry after the existing Next.js dependency advisory. Verification logs are in `.runtime/month-picker/year-gesture-*.log`.

@@ -83,6 +83,7 @@ function MonthGrid({
   const year = Number(cursor.slice(0, 4));
   const month = Number(cursor.slice(5, 7)) - 1;
   const validYear = /^\d{1,4}$/.test(yearText) && Number(yearText) > 0;
+  const yearOffset = validYear ? Number(yearText) - year : 0;
   const changeDate = (date: string) => {
     setCursor(date);
     setYearText(date.slice(0, 4));
@@ -193,21 +194,25 @@ function MonthGrid({
           </tr>
         </thead>
         <tbody>
-          {monthWeeks(cursor, weekStartsOn).map((week) => (
+          {monthWeeks(cursor, weekStartsOn, yearOffset).map((week) => (
             <tr key={week[3]!.date}>
-              {week.map(({ date, day, outside, disabled }) => (
+              {week.map(({ date, day, outside, selectableDate }) => (
                 <td key={day} aria-selected={date !== null && date === selectedDate}>
                   {date && (
                     <button
                       type="button"
                       tabIndex={date === cursor && validYear ? 0 : -1}
-                      disabled={disabled || !validYear}
+                      disabled={!selectableDate || !validYear}
                       data-outside={outside || undefined}
                       data-cursor={date === cursor || undefined}
                       aria-label={fullDate.format(new Date(date + 'T12:00:00Z'))}
                       aria-current={date === today ? 'date' : undefined}
                       onKeyDown={handleGridKey}
-                      onClick={() => onChoose(date)}
+                      onMouseDown={(event) => {
+                        // Keep the year focused until click. WebKit also generates mousedown for a completed tap.
+                        if (yearOffset && event.button === 0) event.preventDefault();
+                      }}
+                      onClick={() => selectableDate && onChoose(selectableDate)}
                     >
                       {day}
                     </button>

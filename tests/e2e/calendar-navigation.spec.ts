@@ -178,6 +178,38 @@ for (const theme of ['light', 'dark']) {
     await expect(page.locator('[data-date="2027-04-05"]')).toBeFocused();
   });
 
+  test(`one click or tap selects a day directly after typing a year in ${theme}`, async ({
+    page,
+  }, info) => {
+    await preview(page, theme);
+    await page.getByRole('button', { name: 'Go to date', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: 'Go to date' });
+    const year = picker.getByLabel('Calendar year');
+    await year.fill('');
+    await year.pressSequentially('2027');
+    await expect(year).toBeFocused();
+    await expect(picker.getByRole('grid')).toHaveAccessibleName('January 2030');
+
+    // Use one physical gesture at the displayed day, even if the grid moves during it.
+    const day = picker.getByRole('button', { name: 'Tuesday, 15 January 2030' });
+    await expect(day).toBeInViewport();
+    const box = (await day.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    if (info.project.use.hasTouch) await page.touchscreen.tap(x, y);
+    else {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await expect(picker).toHaveAttribute('data-state', 'open');
+      await page.mouse.up();
+    }
+
+    await expect(picker).toBeHidden();
+    const selected = page.locator('.calendar-day[data-selected]');
+    await expect(selected).toHaveAttribute('data-date', '2027-01-15');
+    await expect(selected).toBeFocused();
+  });
+
   test(`sticky navigation, weekday alignment and overlays in ${theme}`, async ({ page }, info) => {
     const { writes } = await preview(page, theme);
     await page

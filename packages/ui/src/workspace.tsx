@@ -133,6 +133,7 @@ export interface WorkspacePage {
   showInSidebar?: (envelope: ClientWorkspaceEnvelope | null) => boolean;
 }
 interface WorkspaceContextValue extends PluginPageProps {
+  refresh: (reportFailure?: boolean) => Promise<void>;
   slots: WorkspaceSlot[];
   envelope: ClientWorkspaceEnvelope;
   anchorDate: string | undefined;

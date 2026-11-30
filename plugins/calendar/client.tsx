@@ -8,6 +8,7 @@ import {
   AddButton,
   addDays,
   dateLabel,
+  ErrorMessage,
   ExtensionSlot,
   localDate,
   Modal,
@@ -35,6 +36,8 @@ import { injuriesOnDate, sleepNights, type SleepNight } from './projection';
 import './layout.css';
 import { useCalendarNavigation } from './navigation';
 import { CalendarNavigation } from './month-picker';
+import { useWorkoutDrag } from './workout-drag';
+import { scheduledWorkouts, scheduleOnDate } from './workout-move';
 
 type EditorState = {
   kind: 'note' | 'event' | 'injury';
@@ -89,6 +92,7 @@ function Day({
   data,
   nights,
   selectedId,
+  drag,
   onWorkout,
   onCard,
   onQuickAdd,
@@ -100,14 +104,16 @@ function Day({
   data: WorkspaceState;
   nights: SleepNight[];
   selectedId: string | null;
+  drag: ReturnType<typeof useWorkoutDrag>;
   onWorkout: (id: string) => void;
   onCard: (card: CardSelection) => void;
   onQuickAdd: (date: string) => void;
   children?: ReactNode;
 }) {
-  const workouts = data.workouts
-    .filter((workout) => effectiveDate(workout, data.plans) === date)
-    .sort((a, b) => a.order - b.order);
+  const workouts = useMemo(() => scheduledWorkouts(data, date), [data, date]);
+  const schedule = drag.active && scheduleOnDate(drag.active, data.plans, date);
+  const unavailable = typeof schedule === 'string' ? schedule : undefined;
+  const target = drag.target?.date === date ? drag.target : null;
   const notes = data.notes.filter((note) => effectiveDate(note, data.plans) === date);
   const events = data.events.filter((event) => event.date === date);
   const injuries = injuriesOnDate(data.injuries, date, today);
@@ -140,6 +146,11 @@ function Day({
       tabIndex={-1}
       aria-current={date === today ? 'date' : undefined}
       aria-describedby={date === selectedDate ? 'calendar-selected-day' : undefined}
+      data-drop-unavailable={unavailable ? true : undefined}
+      data-drop-target={target ? true : undefined}
+      onDragOver={(event) => drag.over(event, date, Boolean(unavailable))}
+      onDragLeave={(event) => drag.leave(event, date)}
+      onDrop={(event) => drag.drop(event, date)}
       role="group"
       aria-label={dateLabel(date, { weekday: 'long', day: 'numeric', month: 'long' })}
     >
@@ -161,6 +172,7 @@ function Day({
           <Plus size={13} />
         </Button>
       </div>
+      {target && unavailable && <span className="calendar-drop-reason">{unavailable}</span>}
       <div className="calendar-day-content">
         {workouts.map((workout) => (
           <WorkoutCard
@@ -170,8 +182,13 @@ function Day({
             selected={selectedId === workout.id}
             units={data.profile?.units}
             onClick={() => onWorkout(workout.id)}
+            onPickup={drag.enabled && !workout.completion ? drag.start : undefined}
+            dropEdge={target?.anchorId === workout.id && !unavailable ? target.edge : undefined}
           />
         ))}
+        {target?.anchorId === null && !unavailable && (
+          <div className="calendar-drop-end" aria-hidden="true" />
+        )}
         {activities.map((activity) => {
           const linked = data.workouts.find(
             (workout) => workout.completion?.activityId === activity.id,
@@ -321,10 +338,25 @@ export default function CalendarPage({ data }: PluginPageProps) {
     today,
     () => setSavedOpenInjury(null),
   );
+  const drag = useWorkoutDrag(calendarRef);
   const [context, setContext] = useState<EditorState | null>(null);
   const [detail, setDetail] = useState<(CardSelection & { originDate?: string }) | null>(null);
   const nights = useMemo(() => sleepNights(data.health), [data.health]);
   const selected = data.workouts.find((workout) => workout.id === selectedId);
+  const weeks = useMemo(
+    () =>
+      [0, 1, 2].map((week) => {
+        const weekStart = addDays(from, week * 7);
+        return {
+          weekStart,
+          total: weeklySummary(data, weekStart),
+          sleep: weeklySleep(data.health, weekStart, today),
+          hrv: weeklyHrv(data.health, weekStart, today),
+          durationTarget: weekTargets(data.periods, weekStart)?.weeklyDurationSeconds ?? null,
+        };
+      }),
+    [data, from, today],
+  );
   return (
     <section
       ref={calendarRef}
@@ -340,6 +372,10 @@ export default function CalendarPage({ data }: PluginPageProps) {
         <nav className="calendar-navigation" aria-label="Calendar date navigation">
           <CalendarNavigation today={today} selectedDate={selectedDate} {...navigation} />
         </nav>
+        <ErrorMessage error={drag.error} />
+        <span role="status" aria-atomic="true" className="sr-only">
+          {drag.announcement}
+        </span>
         <div className={`calendar-layout ${selected ? '' : 'no-inspector'}`}>
           <div className="calendar-weekdays">
             {Array.from({ length: 7 }, (_, index) =>
@@ -368,10 +404,8 @@ export default function CalendarPage({ data }: PluginPageProps) {
         </div>
       )}
       <div className={`calendar-layout ${selected ? '' : 'no-inspector'}`}>
-        <div className="calendar-main">
-          {[0, 1, 2].map((week) => {
-            const weekStart = addDays(from, week * 7);
-            const total = weeklySummary(data, weekStart);
+        <div className="calendar-main" onDragEnd={drag.end}>
+          {weeks.map(({ weekStart, total, sleep, hrv, durationTarget }) => {
             return (
               <section
                 className="calendar-week"
@@ -381,13 +415,11 @@ export default function CalendarPage({ data }: PluginPageProps) {
               >
                 <WeeklySummary
                   summary={total}
-                  sleep={weeklySleep(data.health, weekStart, today)}
-                  hrv={weeklyHrv(data.health, weekStart, today)}
+                  sleep={sleep}
+                  hrv={hrv}
                   units={data.profile?.units ?? 'metric'}
                   today={today}
-                  durationTarget={
-                    weekTargets(data.periods, weekStart)?.weeklyDurationSeconds ?? null
-                  }
+                  durationTarget={durationTarget}
                   onSession={(session) => {
                     if (session.kind === 'activity')
                       setDetail({ kind: 'activity', id: session.id });
@@ -413,6 +445,7 @@ export default function CalendarPage({ data }: PluginPageProps) {
                         data={data}
                         nights={nights}
                         selectedId={selectedId}
+                        drag={drag}
                         onWorkout={setSelectedId}
                         onCard={(card) => setDetail({ ...card, originDate: date })}
                         onQuickAdd={setQuickAddDate}

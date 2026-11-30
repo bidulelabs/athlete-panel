@@ -125,6 +125,9 @@ test('workout buttons are named by title and described by status', async ({ page
     name: 'Open actual Long ride',
   });
   await expect(recordedLongRide).toHaveAccessibleDescription(/Completed/);
+  for (const recorded of [hillRepeats, tempoRun, plannedLongRide, recordedLongRide]) {
+    await expect(recorded).toHaveAttribute('draggable', 'false');
+  }
 });
 
 test('each day is a group named by its full date', async ({ page }) => {

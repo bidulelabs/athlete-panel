@@ -9,7 +9,7 @@ import {
 } from '@athlete-panel/ui';
 import { Button } from '@athlete-panel/ui';
 import { activityProviderLabel, sportSelectionLabel, isRest } from '@athlete-panel/contracts';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState, type DragEvent, type ReactNode } from 'react';
 import type {
   Activity,
   CommandInput,
@@ -61,6 +61,8 @@ export function WorkoutCard({
   selected = false,
   units,
   onClick,
+  onPickup,
+  dropEdge,
 }: {
   workout: Workout;
   plannedDate: string;
@@ -68,6 +70,8 @@ export function WorkoutCard({
   selected?: boolean;
   units?: string;
   onClick: () => void;
+  onPickup?: (event: DragEvent, workout: Workout) => void;
+  dropEdge?: 'before' | 'after';
 }) {
   const description = useId();
   const completion = workout.completion;
@@ -78,6 +82,10 @@ export function WorkoutCard({
       variant="unstyled"
       className={`calendar-session ${selected ? 'selected' : ''}`}
       data-status={isRest(workout) ? 'rest' : (completion?.status ?? 'planned')}
+      data-scheduled-workout={actual ? undefined : workout.id}
+      data-drop-edge={dropEdge}
+      draggable={Boolean(onPickup)}
+      onDragStart={onPickup ? (event) => onPickup(event, workout) : undefined}
       onClick={onClick}
       aria-label={`Open ${actual ? 'actual ' : ''}${workout.title}`}
       aria-describedby={description}

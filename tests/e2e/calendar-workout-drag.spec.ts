@@ -1,0 +1,238 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
+import type { CommandInput } from '@athlete-panel/contracts';
+
+const start = '2026-03-25';
+const destination = '2026-03-30';
+const day = (page: Page, date: string) => page.locator(`[data-date="${date}"]`);
+const card = (page: Page | Locator, id: string) => page.locator(`[data-scheduled-workout="${id}"]`);
+
+async function save(page: Page, commands: CommandInput[]) {
+  const response = await page.request.post('/api/plugins/training/mutate', {
+    headers: { Origin: process.env.PLAYWRIGHT_BASE_URL! },
+    data: { commands, idempotencyKey: randomUUID() },
+  });
+  await expect(response).toBeOK();
+}
+
+const test = base.extend<{ sessions: { plan: string; run: string; ride: string; rest: string } }>({
+  sessions: async ({ page, baseURL }, use) => {
+    const login = await page.request.post('/api/auth/login', {
+      headers: { Origin: baseURL! },
+      data: { password: process.env.E2E_PASSWORD },
+    });
+    await expect(login).toBeOK();
+    const plan = randomUUID(),
+      run = randomUUID(),
+      ride = randomUUID(),
+      rest = randomUUID();
+    const inPlan = (day: number) => ({ kind: 'plan' as const, planId: plan, day });
+    await save(page, [
+      {
+        action: 'plan.create',
+        values: { id: plan, title: 'Calendar drag test', startDate: start },
+      },
+      {
+        action: 'workout.create',
+        values: {
+          id: run,
+          title: 'Spring run',
+          sport: 'running',
+          schedule: inPlan(1),
+          durationSeconds: 1800,
+        },
+      },
+      {
+        action: 'workout.create',
+        values: {
+          id: ride,
+          title: 'Spring ride',
+          sport: 'cycling',
+          schedule: inPlan(6),
+          durationSeconds: 3600,
+        },
+      },
+      {
+        action: 'workout.create',
+        values: {
+          id: rest,
+          title: 'Spring rest',
+          kind: 'rest',
+          sport: null,
+          schedule: inPlan(6),
+          order: 2,
+        },
+      },
+    ]);
+    try {
+      await page.clock.setFixedTime(new Date('2026-03-26T12:00:00Z'));
+      await use({ plan, run, ride, rest });
+    } finally {
+      await save(page, [{ action: 'plan.delete', id: plan, expectedRevision: 1 }]);
+    }
+  },
+});
+
+async function openCalendar(page: Page, theme: string, run: string) {
+  await page.addInitScript((name) => localStorage.setItem('athlete-panel-theme', name), theme);
+  await page.goto('/calendar');
+  await expect(card(day(page, start), run)).toBeVisible();
+}
+
+async function holdOver(page: Page, source: Locator, target: Locator) {
+  const from = (await source.boundingBox())!;
+  const to = (await target.boundingBox())!;
+  const x = from.x + 15,
+    y = from.y + 12;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 14, y, { steps: 4 });
+  await page.mouse.move(to.x + 12, to.y + 9, { steps: 6 });
+  await page.mouse.move(to.x + 13, to.y + 9);
+}
+
+for (const theme of ['light', 'dark']) {
+  test(`calendar placement and inspector controls in ${theme}`, async ({
+    page,
+    sessions,
+  }, info) => {
+    const { run, ride, rest } = sessions;
+    await openCalendar(page, theme, run);
+    const runner = card(page, run);
+    if (info.project.name === 'mobile') {
+      await expect(runner).toHaveAttribute('draggable', 'false');
+      await runner.tap();
+      const inspector = page.getByRole('complementary', { name: 'Workout details' });
+      await expect(inspector.getByRole('button', { name: 'Log workout' })).toBeVisible();
+      await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+      await expect(page.getByLabel('Day in plan')).toHaveValue('1');
+      return;
+    }
+    await expect(runner).toHaveAttribute('draggable', 'true');
+    await expect(card(page, rest)).toHaveAttribute('draggable', 'true');
+    let writes = 0;
+    page.on('request', (request) => {
+      if (request.url().endsWith('/training/mutate')) writes++;
+    });
+    await holdOver(page, runner, day(page, '2026-03-24'));
+    await expect(page.getByText('This plan starts on 2026-03-25.')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(page.locator('[data-drop-target]')).toHaveCount(0);
+    await holdOver(page, runner, runner);
+    await page.mouse.up();
+    await runner.dragTo(page.getByRole('heading', { name: 'Training calendar', exact: true }));
+    expect(writes).toBe(0);
+
+    await holdOver(page, runner, card(page, rest));
+    await expect(card(page, rest)).toHaveAttribute('data-drop-edge', 'before');
+    await page.screenshot({ path: `.runtime/calendar-drag/${theme}-insertion.png` });
+    await page.mouse.up();
+    const moved = card(day(page, destination), run);
+    await expect(moved).toBeFocused();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Spring run is now on 30 Mar, position 2.' }),
+    ).toBeAttached();
+    expect(writes).toBe(1);
+    await page.reload();
+    await expect(day(page, destination).locator('[data-scheduled-workout] strong')).toHaveText([
+      'Spring ride',
+      'Spring run',
+      'Spring rest',
+    ]);
+    await moved.press('Enter');
+    await expect(page.getByRole('button', { name: 'Move earlier in day' })).toBeVisible();
+    await page.getByRole('button', { name: 'Close workout details' }).click();
+
+    await page.goto('/plans');
+    await page.getByRole('button', { name: 'Recent changes', exact: true }).click();
+    await page
+      .locator('.training-history-entry')
+      .first()
+      .getByRole('button', { name: 'Undo', exact: true })
+      .click();
+    await page.getByRole('alertdialog').getByRole('button', { name: /Undo/ }).click();
+    await expect(
+      page.locator('.training-history-entry').filter({ hasText: 'Undone' }).first(),
+    ).toBeVisible();
+    await page.goto('/calendar');
+    await expect(card(day(page, start), run)).toBeVisible();
+    await expect(day(page, destination).locator('[data-scheduled-workout] strong')).toHaveText([
+      'Spring ride',
+      'Spring rest',
+    ]);
+
+    await card(page, rest).dragTo(card(page, ride), { targetPosition: { x: 12, y: 8 } });
+    await expect(card(page, rest)).toBeFocused();
+    await expect(day(page, destination).locator('[data-scheduled-workout] strong')).toHaveText([
+      'Spring rest',
+      'Spring ride',
+    ]);
+    await runner.dragTo(day(page, '2026-03-27'));
+    await expect(card(day(page, '2026-03-27'), run)).toBeFocused();
+    await runner.dragTo(day(page, destination).locator('.day-number'));
+    await expect(day(page, destination).locator('[data-scheduled-workout] strong')).toHaveText([
+      'Spring rest',
+      'Spring ride',
+      'Spring run',
+    ]);
+  });
+}
+
+test('reloads a changed destination and an uncertain save without replaying the move', async ({
+  page,
+  sessions,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'The drag gesture uses a desktop pointer.');
+  const { run, ride, plan } = sessions;
+  await openCalendar(page, 'dark', run);
+  const runner = card(page, run);
+  await holdOver(page, runner, card(page, ride));
+  await expect(card(page, ride)).toHaveAttribute('data-drop-edge', 'before');
+  await save(page, [
+    {
+      action: 'workout.create',
+      values: {
+        title: 'Concurrent addition',
+        sport: 'running',
+        schedule: { kind: 'plan', planId: plan, day: 6 },
+        order: 3,
+      },
+    },
+  ]);
+  await page.mouse.up();
+  const reload = page.getByRole('button', { name: 'Reload saved data' });
+  await expect(reload).toBeVisible();
+  await page.getByRole('button', { name: 'Next week', exact: true }).click();
+  await expect(day(page, start)).toHaveCount(0);
+  await reload.click();
+  await expect(reload).toHaveCount(0);
+  await expect(day(page, start)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Previous week', exact: true }).click();
+  await expect(card(day(page, start), run)).toBeVisible();
+  await expect(day(page, destination).getByText('Concurrent addition')).toBeVisible();
+  let writes = 0;
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    writes++;
+    expect((await route.fetch()).ok()).toBe(true);
+    await route.fulfill({ status: 502, body: '' });
+  });
+  await runner.dragTo(day(page, '2026-03-27'));
+  await expect(reload).toBeVisible();
+  await expect(card(day(page, start), run)).toBeVisible();
+  await reload.click();
+  await expect(card(day(page, '2026-03-27'), run)).toBeFocused();
+  expect(writes).toBe(1);
+
+  await page.unroute('**/api/plugins/training/mutate');
+  await page.route('**/api/workspace?**', (route) => route.fulfill({ status: 503, body: '' }), {
+    times: 1,
+  });
+  await runner.dragTo(day(page, start));
+  await expect(
+    page.getByText(/Your change was saved, but the workspace could not refresh/),
+  ).toBeVisible();
+  await expect(card(day(page, '2026-03-27'), run)).toBeVisible();
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(card(day(page, start), run)).toBeFocused();
+});

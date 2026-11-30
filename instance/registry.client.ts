@@ -26,5 +26,6 @@ export const slots = [
 {...{"id":"welcome","kind":"workspace","title":"Welcome setup"},kind:"workspace" as const,pluginId:"athlete",component:Contributions1["welcome"]},
 {...{"id":"connection","kind":"onboarding","title":"Garmin connection"},kind:"onboarding" as const,pluginId:"garmin",component:Contributions4["connection"]},
 {...{"id":"connection","kind":"onboarding","title":"Apple Health connection"},kind:"onboarding" as const,pluginId:"apple-health",component:Contributions5["connection"]},
+{...{"id":"heart-rate-zones","kind":"activity-detail","title":"Apple Health heart-rate zones"},kind:"activity-detail" as const,pluginId:"apple-health",component:Contributions5["heart-rate-zones"]},
 {...{"id":"race-course-link","kind":"inspector","title":"Course analysis"},kind:"inspector" as const,pluginId:"race-analysis",component:Contributions7["race-course-link"]}
 ];

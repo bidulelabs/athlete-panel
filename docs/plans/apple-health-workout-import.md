@@ -85,3 +85,13 @@ A PostgreSQL 17 upgrade rehearsal started at `2b3ca29` with two routed workouts,
 `pnpm check` passed with 1,009 unit tests. All 386 PostgreSQL integration tests passed. They cover clock skew, a title containing an emoji at the former truncation point, retained routes and local dates, old and new grants, private snapshot contents and restarting a historical review after the identifier change.
 
 Across nine Chromium suites, 84 cases passed on desktop and phone layouts in both themes. Two device-specific cases ran only on their intended viewport. Separate production builds exercised Apple Health enabled and disabled. With Apple Health disabled, the 1440-pixel desktop and 320-pixel phone both opened a previously imported workout in Calendar and Activities, downloaded its GPX and made zero chart requests. All uploads used synthetic fixtures.
+
+## Apple chart ownership and shared import dates
+
+Apple Health supplies the chart through the activity-detail contribution used by Calendar and Activities. Activity Records provides the zone bars, provider-filtered lookups and saved route downloads. Apple Health and Garmin both use Training’s date formatter and retain their own rules for choosing the timezone. Cross-provider tests cover New Year in Los Angeles and the switch to summer time in Paris.
+
+A PostgreSQL 17 rehearsal upgraded the synthetic database from `c7b3d02` and refreshed its restricted runtime grants. All 31 migration names, checksums and application times matched before and after. Both saved Apple workouts, their IDs and their GPX files also matched.
+
+The production web and worker builds passed with Apple Health enabled and disabled. `pnpm check` passed with 1,011 unit tests. All 386 PostgreSQL integration tests passed. The restricted application role downloaded both saved routes and returned the same workouts from the earlier Apple-specific lookup functions and the new provider-filtered functions.
+
+Across six Chromium suites, 66 desktop and phone cases passed in the enabled build. Two viewport-specific cases ran only on their intended device. The runs covered both themes, both chart entry points, retry, returning to profile zones, Garmin's recorded zones, and a swim that made zero Apple chart requests. In the disabled build, a 1440-pixel desktop and 320-pixel phone both opened the retained Apple run in Calendar and Activities and downloaded its GPX. Neither screen requested a chart.

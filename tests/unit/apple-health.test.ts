@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { canLinkSport } from '@athlete-panel/contracts';
 import { secondsInHeartRateZones } from '../../plugins/apple-health/heart-rate-zones';
 import { normalizeWorkout } from '../../plugins/apple-health/normalize';
+import { normalizeActivities } from '../../plugins/garmin/normalize';
 import { parseUpload, readUpload } from '../../plugins/apple-health/protocol';
 import { parseTrack } from '../../plugins/race-analysis/parse';
 import {
@@ -112,6 +113,23 @@ describe('Sync for Health v1', () => {
         }),
       ),
     ).rejects.toMatchObject({ status: 413 });
+  });
+
+  it.each([
+    ['2026-01-01T00:30:00Z', 'America/Los_Angeles', '2025-12-31'],
+    ['2026-03-29T22:30:00Z', 'Europe/Paris', '2026-03-30'],
+  ])('assigns both imports the same local day at %s in %s', (instant, zone, day) => {
+    const garmin = normalizeActivities([{ activityId: '1', startTimeGMT: instant }], zone)[0];
+    const apple = normalizeWorkout(
+      appleWorkout(1, {
+        inizio: instant,
+        fine: instant,
+        metadati: { HKTimeZone: 'Unknown/Zone' },
+      }),
+      zone,
+    );
+    expect(garmin).toMatchObject({ localDate: day, dateSource: 'inferred' });
+    expect(apple?.facts).toMatchObject({ localDate: day, dateSource: 'inferred' });
   });
 
   it('preserves provider facts and zeroes and falls back to the profile timezone', () => {

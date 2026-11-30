@@ -65928,7 +65928,8 @@
                 "inspector",
                 "dashboard",
                 "workspace",
-                "onboarding"
+                "onboarding",
+                "activity-detail"
               ]
             },
             "title": {

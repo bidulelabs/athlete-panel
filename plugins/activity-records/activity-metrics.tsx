@@ -1,12 +1,8 @@
 'use client';
 
-import {
-  activityProviderLabel,
-  type Activity,
-  type AppleHeartRateZones,
-} from '@athlete-panel/contracts';
-import { Button, distance, duration, elevation, useWorkspace } from '@athlete-panel/ui';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { activityProviderLabel, type Activity } from '@athlete-panel/contracts';
+import { ActivityDetailSlot, distance, duration, elevation } from '@athlete-panel/ui';
+import { useId, type ReactNode } from 'react';
 import './activity-metrics.css';
 
 type Units = 'metric' | 'imperial';
@@ -77,7 +73,7 @@ function zoneRange(bounds: number[], index: number) {
   return upper === undefined ? `> ${lower} bpm` : `>${lower} to ${upper} bpm`;
 }
 
-function HeartRateZones({
+export function HeartRateZones({
   zones,
   source,
   upperBoundsBpm,
@@ -135,73 +131,6 @@ function HeartRateZones({
   );
 }
 
-function AppleActivityZones({
-  activity,
-  sport,
-}: {
-  activity: Activity;
-  sport: 'running' | 'cycling';
-}) {
-  const { request, data, envelope } = useWorkspace();
-  const activityId = activity.id;
-  const enabled = envelope.plugins.some((plugin) => plugin.id === 'apple-health' && plugin.enabled);
-  const [retry, setRetry] = useState(0);
-  const [lastLoad, setLastLoad] = useState<{
-    key: string;
-    result: AppleHeartRateZones | 'failed';
-  }>();
-  const key = `${activityId}:${activity.revision}:${data.profile?.heartRateZones[sport].join(',')}:${retry}`;
-  useEffect(() => {
-    if (!enabled) return;
-    let current = true;
-    void request('apple-health', 'heart-rate-zones', { activityId }).then(
-      (result) => {
-        if (current) setLastLoad({ key, result });
-      },
-      () => {
-        if (current) setLastLoad({ key, result: 'failed' });
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [activityId, enabled, key, request]);
-  if (!enabled || lastLoad?.key !== key) return null;
-  const { result } = lastLoad;
-  if (result === 'failed')
-    return (
-      <div className="activity-zone-chart" role="status">
-        <p>Heart-rate zones couldn’t load.</p>
-        <Button
-          variant="link"
-          className="text-button"
-          onClick={() => setRetry((count) => count + 1)}
-        >
-          Retry
-        </Button>
-      </div>
-    );
-  if (result.status === 'needs-zones')
-    return (
-      <div className="activity-zone-chart">
-        <h3>Heart-rate zones</h3>
-        <p>
-          Set {result.sport} heart-rate zones in{' '}
-          <a href="/settings">Settings → Profile &amp; zones</a>.
-        </p>
-      </div>
-    );
-  if (result.status === 'unavailable') return null;
-  return (
-    <HeartRateZones
-      zones={result.secondsByZone}
-      source={`Athlete Panel ${result.sport}`}
-      upperBoundsBpm={result.upperBoundsBpm}
-      elapsedSeconds={result.elapsedSeconds}
-    />
-  );
-}
-
 export function ActivityMetrics({
   activity,
   units = 'metric',
@@ -215,7 +144,6 @@ export function ActivityMetrics({
   const apple = activity.appleHealth;
   const rate = averageRate(activity, units);
   const zones = activity.heartRateZoneSeconds;
-  const { sport } = activity;
   return (
     <div className="activity-detail-facts">
       <dl className="activity-detail-metrics">
@@ -256,9 +184,7 @@ export function ActivityMetrics({
         </Metric>
         <Metric label="Source">{apple ? `${source} · ${apple.recordingSource}` : source}</Metric>
       </dl>
-      {activity.provider === 'apple-health' && (sport === 'running' || sport === 'cycling') && (
-        <AppleActivityZones activity={activity} sport={sport} />
-      )}
+      <ActivityDetailSlot activity={activity} />
       {activity.provider === 'garmin' && zones?.some((seconds) => seconds !== null) && (
         <HeartRateZones zones={zones} source={source} />
       )}

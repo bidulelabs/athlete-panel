@@ -13,6 +13,10 @@ import {
 } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { recordsRepository } from '../../plugins/activity-records/repository';
+import {
+  importedActivitiesById,
+  saveActivityRoute,
+} from '../../plugins/activity-records/public/server';
 import records from '../../plugins/activity-records/server';
 import { readHistory } from '../../plugins/agent-bridge/history';
 import {
@@ -765,6 +769,17 @@ describe('Apple Health workout imports', () => {
     const copyId = workspace.activities.find(
       (record) => record.externalId === `apple-health:${appleUuid(3)}`,
     )!.id;
+    const garminId = appleUuid(99);
+    await transaction(async (tx) => {
+      const ids = [copyId, garminId];
+      expect([...(await importedActivitiesById(tx, 'garmin', ids)).keys()]).toEqual([garminId]);
+      expect([...(await importedActivitiesById(tx, 'apple-health', ids)).keys()]).toEqual([copyId]);
+      await saveActivityRoute(tx, garminId, '<gpx/>');
+    });
+    expect(await records.operations['download-gpx']!({ id: garminId }, owner)).toEqual({
+      filename: `garmin-${appleWorkoutDate}.gpx`,
+      gpx: '<gpx/>',
+    });
     expect(
       workspace.activities.find((record) => record.sportSubgroup === 'indoor_running')
         ?.distanceMeters,

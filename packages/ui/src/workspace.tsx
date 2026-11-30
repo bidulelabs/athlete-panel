@@ -37,6 +37,7 @@ import {
   operationContract,
   responseError,
   operationalValuesSchema,
+  type Activity as RecordedActivity,
   type AppleHealthConnection,
   type PluginRequest,
   type WorkspaceState,
@@ -101,15 +102,22 @@ export interface OnboardingConnectionProps {
   onRefresh: () => Promise<void>;
   onError: (message: string) => void;
 }
-export interface WorkspaceSlot {
+export interface ActivityDetailProps extends PluginPageProps {
+  activity: RecordedActivity;
+}
+export type WorkspaceSlot = {
   id: string;
   pluginId: string;
-  kind: 'calendar' | 'inspector' | 'dashboard' | 'workspace' | 'onboarding';
   title: string;
-  component: ComponentType<
-    PluginPageProps & { selection?: ExtensionSelection; onboarding?: OnboardingConnectionProps }
-  >;
-}
+} & (
+  | { kind: 'activity-detail'; component: ComponentType<ActivityDetailProps> }
+  | {
+      kind: 'calendar' | 'inspector' | 'dashboard' | 'workspace' | 'onboarding';
+      component: ComponentType<
+        PluginPageProps & { selection?: ExtensionSelection; onboarding?: OnboardingConnectionProps }
+      >;
+    }
+);
 export interface WorkspacePage {
   path: string;
   pluginId: string;
@@ -779,9 +787,8 @@ export function OnboardingConnectionSlot({
   const { slots, data, refresh, request } = useWorkspace();
   return (
     <>
-      {slots
-        .filter((slot) => slot.kind === 'onboarding' && (!pluginId || slot.pluginId === pluginId))
-        .map((slot) => (
+      {slots.map((slot) =>
+        slot.kind === 'onboarding' && (!pluginId || slot.pluginId === pluginId) ? (
           <slot.component
             key={`${slot.pluginId}:${slot.id}`}
             data={data}
@@ -789,8 +796,27 @@ export function OnboardingConnectionSlot({
             request={request}
             onboarding={props}
           />
-        ))}
+        ) : null,
+      )}
     </>
+  );
+}
+
+export function ActivityDetailSlot({ activity }: Pick<ActivityDetailProps, 'activity'>) {
+  const workspace = useContext(WorkspaceContext);
+  if (!workspace) return null;
+  const { slots, data, refresh, request, envelope } = workspace;
+  return slots.map((slot) =>
+    slot.kind === 'activity-detail' &&
+    envelope.plugins.some((p) => p.id === slot.pluginId && p.enabled) ? (
+      <slot.component
+        key={`${slot.pluginId}:${slot.id}`}
+        activity={activity}
+        data={data}
+        refresh={refresh}
+        request={request}
+      />
+    ) : null,
   );
 }
 
@@ -798,14 +824,16 @@ export function ExtensionSlot({
   kind,
   selection,
 }: {
-  kind: WorkspaceSlot['kind'];
+  kind: Exclude<WorkspaceSlot['kind'], 'activity-detail'>;
   selection?: ExtensionSelection;
 }) {
   const { slots, data, refresh, request } = useWorkspace();
   return (
     <>
       {slots
-        .filter((slot) => slot.kind === kind)
+        .filter(
+          (slot): slot is Exclude<WorkspaceSlot, { kind: 'activity-detail' }> => slot.kind === kind,
+        )
         .map((slot) =>
           kind === 'workspace' ? (
             <slot.component

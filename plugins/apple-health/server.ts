@@ -3,7 +3,7 @@ import { loadWorkspace } from '../../instance/services';
 import { transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
-import { appleActivitiesForSource } from '../activity-records/public/server';
+import { activeImportedActivitiesByField } from '../activity-records/public/server';
 import { excludeHeartRateSource, sweepUnmatchedHeartRate } from './heart-rate-store';
 import { readHeartRateZones } from './heart-rate-zones';
 import { linkedWorkouts, persistRetractions } from './import';
@@ -28,7 +28,12 @@ export default {
         assert(source, 'not_found', 'This recording source has not uploaded any workouts.', 404);
         if (source.excluded === excluded) return connectionStatus(tx);
         if (excluded) {
-          const existing = await appleActivitiesForSource(tx, name);
+          const existing = await activeImportedActivitiesByField(
+            tx,
+            'apple-health',
+            ['appleHealth', 'recordingSource'],
+            name,
+          );
           await tx`update apple_health.workouts set issues='{}' where issues <> '{}'
             and (recording_source=${name} or activity_id=any(${existing.map((activity) => activity.id)}::uuid[]))`;
           const state = await loadWorkspace(tx, undefined, { records: 'linked' });

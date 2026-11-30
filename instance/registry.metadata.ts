@@ -54,12 +54,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.12.0",
+    "version": "2.13.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.12.0",
+      "version": "2.13.0",
       "hostApi": "^1.3.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -94,19 +94,17 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.3.0",
+    "version": "2.4.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.3.0",
-      "hostApi": "^1.1.0",
+      "version": "2.4.0",
+      "hostApi": "^1.5.0",
       "dependencies": {
         "training": "^2.0.0"
       },
-      "optionalDependencies": {
-        "apple-health": "^1.2.0"
-      },
+      "optionalDependencies": {},
       "required": true,
       "client": "client.tsx",
       "server": "server.ts",
@@ -175,16 +173,16 @@ export const registry = [
   {
     "path": "plugins/garmin",
     "enabled": true,
-    "version": "2.3.2",
+    "version": "2.3.3",
     "manifest": {
       "id": "garmin",
       "name": "Garmin import",
       "description": "Personal API activities and health imports",
-      "version": "2.3.2",
+      "version": "2.3.3",
       "hostApi": "^1.2.0",
       "dependencies": {
         "activity-records": "^2.0.0",
-        "training": "^2.12.0"
+        "training": "^2.13.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -234,16 +232,16 @@ export const registry = [
   {
     "path": "plugins/apple-health",
     "enabled": true,
-    "version": "1.2.1",
+    "version": "1.3.0",
     "manifest": {
       "id": "apple-health",
       "name": "Apple Health import",
       "description": "Apple Watch workouts and workout heart rate sent from Sync for Health",
-      "version": "1.2.1",
-      "hostApi": "^1.4.0",
+      "version": "1.3.0",
+      "hostApi": "^1.5.0",
       "dependencies": {
-        "activity-records": "^2.3.0",
-        "training": "^2.12.0"
+        "activity-records": "^2.4.0",
+        "training": "^2.13.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -264,6 +262,11 @@ export const registry = [
           "id": "connection",
           "kind": "onboarding",
           "title": "Apple Health connection"
+        },
+        {
+          "id": "heart-rate-zones",
+          "kind": "activity-detail",
+          "title": "Apple Health heart-rate zones"
         }
       ],
       "schema": "apple_health",

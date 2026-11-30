@@ -1,26 +1,32 @@
 import { activitySchema, type Activity } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
 
-export type StoredAppleActivity = { activity: Activity; deleted: boolean; revision: number };
+export type StoredImportedActivity = { activity: Activity; deleted: boolean; revision: number };
 
 /** Includes inactive rows so a source replay can recover the same internal identity. */
-export async function appleActivitiesById(tx: Transaction, ids: string[]) {
-  if (!ids.length) return new Map<string, StoredAppleActivity>();
+export async function importedActivitiesById(
+  tx: Transaction,
+  provider: Activity['provider'],
+  ids: string[],
+) {
+  if (!ids.length) return new Map<string, StoredImportedActivity>();
   const rows = await tx<{ id: string; data: unknown; deleted: boolean; revision: number }[]>`
     select id,data,deleted,revision from activity_records.records
-    where kind='activity' and id=any(${ids}) and data->>'provider'='apple-health'`;
+    where kind='activity' and id=any(${ids}) and data->>'provider'=${provider}`;
   return new Map(
     rows.map(({ id, data, ...row }) => [id, { ...row, activity: activitySchema.parse(data) }]),
   );
 }
 
-export async function appleActivitiesForSource(
+export async function activeImportedActivitiesByField(
   tx: Transaction,
-  source: string,
+  provider: Activity['provider'],
+  fieldPath: string[],
+  value: string,
 ): Promise<Activity[]> {
   const rows = await tx<{ data: unknown }[]>`
     select data from activity_records.records where kind='activity' and not deleted
-    and data->>'provider'='apple-health' and data#>>'{appleHealth,recordingSource}'=${source}`;
+    and data->>'provider'=${provider} and data #>> ${fieldPath}::text[] = ${value}`;
   return rows.map(({ data }) => activitySchema.parse(data));
 }
 

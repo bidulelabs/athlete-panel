@@ -53,12 +53,18 @@ it('omits disabled optional contributions from generated imports without changin
   const disabled = generate();
   expect(disabled).not.toContain('../plugins/garmin/client');
   expect(disabled).toContain('Apple Health connection');
+  expect(disabled).toContain('"kind":"activity-detail"');
+  expect(disabled).toContain('"heart-rate-zones"');
   expect(disabled).not.toContain('Garmin connection');
   expect(disabled).toContain('../plugins/athlete/client');
   composition.plugins.find(
     (entry: { path: string }) => entry.path === 'plugins/apple-health',
   ).enabled = false;
-  expect(generate()).not.toContain('"kind":"onboarding"');
+  const withoutProviders = generate();
+  expect(withoutProviders).not.toContain('"kind":"onboarding"');
+  expect(withoutProviders).not.toContain('"kind":"activity-detail"');
+  expect(withoutProviders).not.toContain('../plugins/apple-health/client');
+  expect(withoutProviders).toContain('../plugins/activity-records/client');
 });
 
 it('rejects a prior provider version for the new public interfaces while retaining 1.0 extensions', () => {
@@ -86,16 +92,18 @@ it.each(['2.1.0', '2.2.1'])(
   },
 );
 
-it('allows Activity Records alone and checks the zone operation version when Apple Health is enabled', () => {
+it('loads Activity Records alone and requires its chart and lookup interfaces for Apple Health', () => {
   const required = ['training', 'activity-records'];
   const withApple = [...required, 'apple-health'];
   const manifests = registry
     .filter(({ manifest }) => withApple.includes(manifest.id))
     .map(({ manifest }) => manifestSchema.parse(manifest));
-  const older = manifests.map((m) => (m.id === 'apple-health' ? { ...m, version: '1.1.0' } : m));
+  const older = manifests.map((m) =>
+    m.id === 'activity-records' ? { ...m, version: '2.3.0' } : m,
+  );
   expect(() => validateComposition(older, required)).not.toThrow();
   expect(() => validateComposition(manifests, withApple)).not.toThrow();
   expect(() => validateComposition(older, withApple)).toThrow(
-    /optional dependency activity-records → apple-health/,
+    /Unsatisfied dependency apple-health → activity-records/,
   );
 });

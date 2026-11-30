@@ -20,7 +20,7 @@ A group-only workout accepts the same resolved group; a workout prescribing a su
 
 Linking retains completed/partial status, RPE, reason and completion notes, including repeated links to the same activity. An unrecorded workout defaults to completed. Skipped workouts cannot link; one imported activity can belong to only one workout. Garmin supplies actual date, duration, distance and imported measurements. A conflicting provider correction rolls its transaction back and remains retryable for owner reconciliation.
 
-Garmin and Apple use the same Training rule to update a linked session’s recorded day, duration and distance. A Garmin activity arriving on the same day as an Apple-linked session leaves that link in place.
+Garmin and Apple use the same Training rule to update a linked session’s recorded day, duration and distance. A Garmin activity arriving on the same day as an Apple-linked session leaves that link in place. Both importers use Training’s shared local-date formatter. Garmin prefers the local day it receives and reports an invalid profile timezone if it must infer the day. Apple uses a valid watch timezone first and otherwise uses the profile.
 
 ### Prescriptions and narrative
 

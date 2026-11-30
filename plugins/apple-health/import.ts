@@ -11,10 +11,10 @@ import { persistAndAudit } from '../../instance/commit';
 import { canonical } from '../../packages/host/src/crypto';
 import type { Transaction } from '../../packages/host/src/db';
 import {
-  appleActivitiesById,
+  importedActivitiesById,
   removeActivityRoutes,
   saveActivityRoute,
-  type StoredAppleActivity,
+  type StoredImportedActivity,
 } from '../activity-records/public/server';
 import { reconcileImportedCompletion } from '../training/public/server';
 import {
@@ -78,7 +78,7 @@ export function linkedWorkouts(workouts: readonly Workout[]) {
 
 type NormalizedWorkout = NonNullable<ReturnType<typeof normalizeWorkout>>;
 
-function updateActivity(workout: NormalizedWorkout, id: string, previous?: StoredAppleActivity) {
+function updateActivity(workout: NormalizedWorkout, id: string, previous?: StoredImportedActivity) {
   const active = previous?.deleted === false ? previous.activity : null;
   const facts = { ...workout.facts };
   if (previous?.activity.startedAt === facts.startedAt && facts.dateSource === 'inferred') {
@@ -136,7 +136,7 @@ function stageWorkoutUpdates(
   sentAt: Date,
   previousRecords: {
     existing: ReadonlyMap<string, WorkoutIdentity>;
-    stored: ReadonlyMap<string, StoredAppleActivity>;
+    stored: ReadonlyMap<string, StoredImportedActivity>;
     linked: ReadonlyMap<string, Workout>;
     excludedSources: ReadonlySet<string>;
   },
@@ -237,8 +237,9 @@ async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
     if (report.issueCount) await updateImportStatus(tx, report, false, null, null);
     return [];
   }
-  const stored = await appleActivitiesById(
+  const stored = await importedActivitiesById(
     tx,
+    'apple-health',
     [...existing.values()].map((row) => row.activity_id),
   );
   // Only load the linked records in the workspace. Backfill is not a full activity-history read.

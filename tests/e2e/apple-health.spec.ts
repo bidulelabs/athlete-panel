@@ -68,6 +68,13 @@ for (const theme of ['dark', 'light'] as const) {
           appleBatch({
             allenamenti: [
               appleWorkout(1, { uuid: randomUUID(), fonte: source, percorso: appleRoutePoints }),
+              appleWorkout(2, {
+                uuid: randomUUID(),
+                fonte: source,
+                attivita: 'lap_swimming',
+                inizio: `${appleWorkoutDate}T14:00:00Z`,
+                fine: `${appleWorkoutDate}T14:45:00Z`,
+              }),
             ],
           }),
         )
@@ -105,7 +112,9 @@ for (const theme of ['dark', 'light'] as const) {
     };
     const state = await profileSnapshot();
     const profile = state.profile!;
-    const activity = state.activities.find((item) => item.appleHealth?.recordingSource === source)!;
+    const activity = state.activities.find(
+      (item) => item.sport === 'running' && item.appleHealth?.recordingSource === source,
+    )!;
     const denied = await request.post(zonesOperation, {
       headers: { ...headers, Origin: baseURL! },
       data: { activityId: activity.id },
@@ -168,6 +177,17 @@ for (const theme of ['dark', 'light'] as const) {
       const calendarChart = await expectRunningZones(calendarDetails);
       await calendarChart.screenshot({ path: info.outputPath('calendar-zones.png') });
 
+      const zoneRequests: string[] = [];
+      page.on('request', (req) => {
+        if (req.url().endsWith(zonesOperation)) zoneRequests.push(req.url());
+      });
+      await page.goto('/activities');
+      await page.getByLabel('Go to date').fill(appleWorkoutDate);
+      await page.getByRole('button', { name: 'View Pool swimming', exact: true }).click();
+      const swim = page.getByRole('dialog', { name: 'Pool swimming', exact: true });
+      await expect(swim.getByText(`Apple Health · ${source}`)).toBeVisible();
+      await expect(swim.getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(0);
+
       // A disabled plugin keeps its imported activities available in both owner screens.
       await page.route('**/api/workspace?*', async (route) => {
         const response = await route.fetch();
@@ -176,10 +196,6 @@ for (const theme of ['dark', 'light'] as const) {
           p.id === 'apple-health' ? { ...p, enabled: false } : p,
         );
         await route.fulfill({ response, json: { ...body, plugins } });
-      });
-      const zoneRequests: string[] = [];
-      page.on('request', (req) => {
-        if (req.url().endsWith(zonesOperation)) zoneRequests.push(req.url());
       });
       const disabledDetails = await openActivities();
       await expect(disabledDetails.getByText(`Apple Health · ${source}`)).toBeVisible();

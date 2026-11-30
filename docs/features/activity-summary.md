@@ -49,7 +49,7 @@ Apple Health runs and rides with usable readings show **Athlete Panel running zo
 
 [ActivitiesPage](../../plugins/activity-records/client.tsx) passes its existing filtered list to the plugin-local [metric summary](../../plugins/activity-records/summary.ts). The helper returns the known sum (or null), known count and missing count independently for each metric. Existing shared formatters and `Stat` hints render the result. [Plugin-local styles](../../plugins/activity-records/client.css) let the explanation wrap, give the two measurements a shared row on phones and reflow the activity table at narrow widths.
 
-Both popups render [ActivityMetrics](../../plugins/activity-records/activity-metrics.tsx) from the authenticated workspace's existing records. Viewing and filtering use the recorded values and read-only calculations. Explicit workout linking continues through the existing training flow.
+Both popups render [ActivityMetrics](../../plugins/activity-records/activity-metrics.tsx) from the authenticated workspace's existing records. The `activity-detail` slot passes the current activity to enabled contributions. Apple Health supplies its run and ride zone chart through this slot. Garmin’s recorded zone values use the same bar display. Viewing and filtering use the recorded values and read-only calculations. Explicit workout linking continues through the existing training flow.
 
 ## Verification and release details
 

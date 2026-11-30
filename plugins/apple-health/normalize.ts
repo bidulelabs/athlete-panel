@@ -8,6 +8,7 @@ import {
   type Activity,
 } from '@athlete-panel/contracts';
 import { z } from 'zod';
+import { formatDateInTimeZone } from '../training/public/shared';
 import { appleTimestamp, workoutUuid } from './protocol';
 import { appleRoute } from './route-data';
 
@@ -80,12 +81,7 @@ export function normalizeWorkout(input: unknown, athleteZone: string) {
   const metadata = metadataSchema.safeParse(workout.metadati).data ?? {};
   const zone = timezoneSchema.safeParse(metadata.HKTimeZone).data;
   const localDate = dateSchema.safeParse(
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone: zone ?? athleteZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date(startedAt)),
+    formatDateInTimeZone(new Date(startedAt), zone ?? athleteZone),
   ).data;
   if (!localDate) return null;
   const sport = sportSelection(workout.attivita, metadata.HKIndoorWorkout === '1');

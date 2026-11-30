@@ -13,9 +13,13 @@ import { RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PhoneSetup, appleHealthConnectionLabel } from './phone-setup';
 import { AppleHealthOnboarding } from './onboarding-contribution';
+import { AppleActivityZones } from './activity-zones';
 import './page.css';
 
-export const contributions = { connection: AppleHealthOnboarding };
+export const contributions = {
+  connection: AppleHealthOnboarding,
+  'heart-rate-zones': AppleActivityZones,
+};
 
 function ConnectionSummary({ status, zone }: { status: AppleHealthStatus; zone?: string }) {
   return (

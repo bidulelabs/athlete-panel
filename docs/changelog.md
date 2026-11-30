@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- The calendar shows **Course analysis** only when you open a race event.
+
 ## v0.6.0 (2026-12-01)
 
 ### Activity imports and calendar

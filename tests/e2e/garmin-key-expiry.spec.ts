@@ -1,23 +1,30 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 // The synthetic athlete uses Europe/Paris. Make the browser's calendar day different.
 test.use({ timezoneId: 'America/Los_Angeles' });
+
+async function signIn(page: Page, theme: string) {
+  await page.addInitScript((value) => localStorage.setItem('athlete-panel-theme', value), theme);
+  await page.goto('/login');
+  await page.getByLabel('Password', { exact: true }).fill(process.env.E2E_PASSWORD!);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
+}
+
+async function disconnect(page: Page) {
+  const response = await page.request.post('/api/plugins/garmin/disconnect', {
+    headers: { Origin: new URL(page.url()).origin },
+    data: {},
+  });
+  expect(response.ok()).toBe(true);
+}
 
 for (const theme of ['light', 'dark']) {
   test(`Garmin key expiry follows the athlete's date on both pages in ${theme}`, async ({
     page,
   }, info) => {
-    await page.addInitScript((value) => localStorage.setItem('athlete-panel-theme', value), theme);
-    await page.goto('/login');
-    await page.getByLabel('Password', { exact: true }).fill(process.env.E2E_PASSWORD!);
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
-    const disconnect = () =>
-      page.request.post('/api/plugins/garmin/disconnect', {
-        headers: { Origin: new URL(page.url()).origin },
-        data: {},
-      });
-    expect((await disconnect()).ok()).toBe(true);
+    await signIn(page, theme);
+    await disconnect(page);
     const reminder = page.getByRole('status', { name: 'Garmin key expiry' });
     const dialog = page.getByRole('dialog');
     const date = dialog.getByLabel('Key expiry date (optional)');
@@ -111,7 +118,81 @@ for (const theme of ['light', 'dark']) {
       await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
       await expect(reminder).toHaveCount(0);
     } finally {
-      expect((await disconnect()).ok()).toBe(true);
+      await disconnect(page);
     }
   });
+
+  for (const refresh of ['tab notification', 'manual reload']) {
+    test(`a ${refresh} keeps the expiry draft open after key replacement (${theme})`, async ({
+      page,
+      context,
+      browser,
+      baseURL,
+    }) => {
+      await signIn(page, theme);
+      const needsReload = refresh === 'manual reload';
+      // Separate browser sessions do not share tab notifications.
+      const other = needsReload
+        ? await browser.newPage({ baseURL, storageState: await context.storageState() })
+        : await context.newPage();
+      const workspace = '/api/workspace?from=2027-05-01&to=2027-05-31';
+      const draftDate = '2027-06-12';
+      const replacementDate = '2028-07-14';
+      try {
+        const connected = await page.request.post('/api/plugins/garmin/configure', {
+          headers: { Origin: new URL(page.url()).origin },
+          data: { key: 'synthetic-original-key', keyExpiryDate: '2027-05-10' },
+        });
+        expect(connected.ok()).toBe(true);
+        await page.goto('/garmin');
+        // Pause polling so each scenario uses only its chosen refresh path.
+        await page.getByRole('button', { name: 'Pause', exact: true }).click();
+        await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
+        const edit = page.getByRole('button', { name: 'Edit key expiry date' });
+        await edit.click();
+        const editor = page.getByRole('dialog', { name: 'Key expiry date' });
+        const date = editor.getByLabel('Key expiry date (optional)');
+        const save = editor.getByRole('button', { name: 'Save date' });
+        await date.fill(draftDate);
+
+        await other.goto('/garmin');
+        await other.getByRole('button', { name: 'Replace API key' }).click();
+        const replacement = other.getByRole('dialog', { name: 'Replace API key' });
+        await replacement.getByLabel('Garmin Personal API key').fill('synthetic-replacement-key');
+        await replacement.getByLabel('Key expiry date (optional)').fill(replacementDate);
+        await replacement.getByRole('button', { name: 'Save connection' }).click();
+        await expect(replacement).toBeHidden();
+
+        if (needsReload) {
+          const conflict = page.waitForResponse('**/api/plugins/garmin/set-key-expiry');
+          await save.click();
+          const response = await conflict;
+          expect(response.status()).toBe(409);
+          expect(await response.json()).toMatchObject({ error: { code: 'STALE_REVISION' } });
+          await expect(date).toHaveValue(draftDate);
+          await editor.getByRole('button', { name: 'Reload saved data' }).click();
+        }
+        await expect(editor.getByRole('status')).toContainText('The Garmin key was replaced.');
+        await expect(date).toHaveValue(draftDate);
+        await expect(date).not.toBeEditable();
+        await expect(save).toBeDisabled();
+        await page.screenshot({
+          path: test.info().outputPath('replaced-key-draft.png'),
+          animations: 'disabled',
+        });
+        await date.press('Enter');
+        await expect(editor).toBeVisible();
+        const saved = await page.request.get(workspace);
+        expect((await saved.json()).garmin.keyExpiryDate).toBe(replacementDate);
+
+        await editor.getByRole('button', { name: 'Close', exact: true }).click();
+        await edit.click();
+        await expect(date).toHaveValue(replacementDate);
+        await expect(save).toBeEnabled();
+      } finally {
+        await other.close();
+        await disconnect(page);
+      }
+    });
+  }
 }

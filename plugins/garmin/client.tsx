@@ -202,7 +202,6 @@ export default function GarminPage() {
             <KeyExpiryReminder />
             {garmin.connected && garmin.keyGeneration && (
               <KeyExpiryEditor
-                key={garmin.keyGeneration}
                 keyGeneration={garmin.keyGeneration}
                 savedDate={garmin.keyExpiryDate}
               />

@@ -30,10 +30,12 @@ export function KeyExpiryField({
   value,
   onChange,
   disabled,
+  readOnly = false,
 }: {
   value: string;
   onChange: (value: string) => void;
   disabled: boolean;
+  readOnly?: boolean;
 }) {
   return (
     <Field label="Key expiry date (optional)" hint="Use the date shown in Garmin Connect.">
@@ -41,6 +43,7 @@ export function KeyExpiryField({
         type="date"
         value={value}
         disabled={disabled}
+        readOnly={readOnly}
         onChange={(event) => onChange(event.target.value)}
       />
     </Field>
@@ -150,8 +153,8 @@ export function KeyExpiryEditor({
 }) {
   const { request } = useWorkspace();
   const action = useAction();
-  // null closes the form; an empty string is a deliberate request to clear the date.
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{ keyGeneration: string; date: string } | null>(null);
+  const keyChanged = draft !== null && draft.keyGeneration !== keyGeneration;
   return (
     <>
       <Button
@@ -159,7 +162,7 @@ export function KeyExpiryEditor({
         className="garmin-expiry-edit"
         onClick={() => {
           action.setError(null);
-          setDraft(savedDate ?? '');
+          setDraft({ keyGeneration, date: savedDate ?? '' });
         }}
       >
         {savedDate ? 'Edit key expiry date' : 'Add key expiry date'}
@@ -175,11 +178,12 @@ export function KeyExpiryEditor({
           className="dialog-body"
           onSubmit={(event) => {
             event.preventDefault();
+            if (!draft || keyChanged) return;
             void action.run(
               () =>
                 request('garmin', 'set-key-expiry', {
-                  keyGeneration,
-                  keyExpiryDate: draft || null,
+                  keyGeneration: draft.keyGeneration,
+                  keyExpiryDate: draft.date || null,
                 }),
               () => {
                 notifyKeyChange();
@@ -188,8 +192,22 @@ export function KeyExpiryEditor({
             );
           }}
         >
-          <KeyExpiryField value={draft ?? ''} onChange={setDraft} disabled={action.busy} />
-          <ErrorMessage error={action.error} />
+          <KeyExpiryField
+            value={draft?.date ?? ''}
+            onChange={(date) => setDraft((current) => current && { ...current, date })}
+            disabled={action.busy}
+            readOnly={keyChanged}
+          />
+          {keyChanged ? (
+            <Alert className="callout" role="status">
+              <p>
+                The Garmin key was replaced. This draft is for the previous key. Close it to edit
+                the new key’s expiry date.
+              </p>
+            </Alert>
+          ) : (
+            <ErrorMessage error={action.error} />
+          )}
           <div className="dialog-actions">
             <Button
               type="button"
@@ -197,9 +215,11 @@ export function KeyExpiryEditor({
               disabled={action.busy}
               onClick={() => setDraft(null)}
             >
-              Cancel
+              {keyChanged ? 'Close' : 'Cancel'}
             </Button>
-            <SubmitButton busy={action.busy}>Save date</SubmitButton>
+            <SubmitButton busy={action.busy} disabled={keyChanged}>
+              Save date
+            </SubmitButton>
           </div>
         </form>
       </Modal>

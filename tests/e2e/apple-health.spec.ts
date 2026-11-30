@@ -232,18 +232,9 @@ test('keeps a rejected correction visible and shows prior annotations after dele
   });
   await upload({ inviato: '2026-11-28T10:00:00Z', allenamenti: [{ ...run, attivita: 'cycling' }] });
   const otherUuid = randomUUID();
-  const now = new Date();
-  await upload({
-    allenamenti: [
-      appleWorkout(2, {
-        uuid: otherUuid,
-        attivita: 'archery',
-        inizio: new Date(now.getTime() - 3600000).toISOString(),
-        fine: now.toISOString(),
-      }),
-    ],
-  });
+  await upload({ allenamenti: [{ ...run, uuid: otherUuid, attivita: 'archery' }] });
   await page.goto('/activities');
+  await page.getByLabel('Go to date').fill(date);
   const archery = page.getByRole('button', { name: 'View Archery', exact: true });
   await expect(archery).toBeVisible();
   const initialRefresh = page.waitForResponse(

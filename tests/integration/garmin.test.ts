@@ -152,6 +152,18 @@ describe('durable Garmin worker with synthetic Personal API', () => {
     expect((await status(false)).keyExpiryDate).toBeNull();
   });
 
+  it('rejects an impossible expiry date when connecting or replacing a key', async () => {
+    const invalid = { key: 'synthetic-replacement', keyExpiryDate: '2026-02-30' };
+    const dateError = { issues: [{ path: ['keyExpiryDate'] }] };
+    await expect(configure(invalid)).rejects.toMatchObject(dateError);
+    expect(await getConfiguration()).toBeNull();
+
+    await configure({ key, keyExpiryDate: '2027-05-15' });
+    const original = await getConfiguration();
+    await expect(configure(invalid)).rejects.toMatchObject(dateError);
+    expect(await getConfiguration()).toEqual(original);
+  });
+
   it('saves expiry with its key, binds retries to the date and rejects edits for replaced keys', async () => {
     const input = { key, keyExpiryDate: '2027-05-15', idempotencyKey: randomUUID() };
     await configure(input);
@@ -174,6 +186,7 @@ describe('durable Garmin worker with synthetic Personal API', () => {
       keyExpiryDate: input.keyExpiryDate,
     });
     await disconnect();
+    expect(await getConfiguration()).toMatchObject({ keyExpiryDate: null });
     expect(await status(false)).toMatchObject({ connected: false, keyExpiryDate: null });
     await expect(
       setKeyExpiry({ keyGeneration: replaced.keyGeneration, keyExpiryDate: input.keyExpiryDate }),

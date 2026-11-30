@@ -115,10 +115,27 @@ export function KeyExpiryReminder({ children }: { children?: ReactNode }) {
 }
 
 export function CalendarKeyExpiryReminder() {
+  const { navigate } = useWorkspace();
   return (
     <KeyExpiryReminder>
       <Button variant="link" asChild>
-        <a href="/garmin">Manage Garmin key</a>
+        <a
+          href="/garmin"
+          onClick={(event) => {
+            if (
+              event.button !== 0 ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.shiftKey ||
+              event.altKey
+            )
+              return;
+            event.preventDefault();
+            navigate(event.currentTarget.pathname);
+          }}
+        >
+          Manage Garmin key
+        </a>
       </Button>
     </KeyExpiryReminder>
   );

@@ -1,7 +1,7 @@
 import { digest } from '../../../packages/host/src/crypto';
 import { transaction } from '../../../packages/host/src/db';
 import { AppError, assert } from '../../../packages/host/src/errors';
-import { importWorkouts } from '../import';
+import { importAppleBatch } from '../import';
 import { readUpload } from '../protocol';
 import { recordUploadError, requireUploadToken } from '../repository';
 
@@ -16,14 +16,16 @@ export async function receiveAppleUpload(request: Request) {
   await requireUploadToken(hash);
   try {
     const upload = await readUpload(request);
-    await transaction(async (tx) => {
+    const heartRate = await transaction(async (tx) => {
       await requireUploadToken(hash, tx);
       if (upload.kind === 'test') {
         await tx`update apple_health.connection set tested_at=now(),last_error=null where singleton`;
       } else if (upload.kind === 'batch') {
-        await importWorkouts(tx, upload.batch);
+        return importAppleBatch(tx, upload.batch);
       }
     });
+    if (heartRate && (heartRate.received || heartRate.reconciled))
+      console.info(JSON.stringify({ event: 'apple_heart_rate_import', ...heartRate }));
   } catch (error) {
     const message =
       error instanceof AppError && error.status < 500

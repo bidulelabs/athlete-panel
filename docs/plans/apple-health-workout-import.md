@@ -55,3 +55,13 @@ The limit is part of the web build. Deploy the updated build to retry the iPhone
 The three Apple Health commits were rebased onto `main` at `0a09ac1`. Race analysis uses the shared GPS distance helper in its moving-time calculations. The contracts and plugin registry were regenerated for the combined versions.
 
 The production build and `pnpm check` passed, including all 994 unit tests. All 87 focused integration tests passed against disposable PostgreSQL 17 storage. They covered Apple Health, onboarding, race analysis, race scenarios, agent race proposals and response contracts.
+
+## Apple Watch heart-rate zones
+
+Apple Health 1.2.0 accepts timestamped Heart data through the existing workout endpoint. The migration adds private workout windows and readings. The importer reconciles both arrival orders, uses HealthKit deletion fingerprints and clears readings for excluded sources. The worker sweeps expired unmatched readings in batches. The Calendar and Activities popups request totals using the current sport thresholds.
+
+The production web and worker builds and `pnpm check` passed. All 997 unit tests and 378 PostgreSQL integration tests passed. The import suite covered a combined 5,100-entry upload, sample replay and deletion, overlapping workouts, expiry, source exclusion and both agent read paths.
+
+All 24 focused Chromium cases passed against the built app with a restricted runtime role. Desktop and 320px phone checks covered both themes, both activity popups, the link to profile zones, retry after a failed chart request, and rejection of a phone upload token on the owner-only chart operation.
+
+A disposable upgrade from Apple Health 1.1.0 preserved the pairing and activity identity. After migration and grant refresh, the restricted runtime role matched a Heart upload when the workout arrived again. A release check with a consenting Apple Watch and iPhone still needs to confirm that the workout and heart-rate samples carry matching source labels.

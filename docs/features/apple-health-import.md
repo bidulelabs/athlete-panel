@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-Bring Apple Watch workouts into the same private calendar, activity history and weekly totals as Garmin rides. Sync for Health sends workout summaries and optional GPS routes to the athlete’s own instance. Issue #157 tracks daily health metrics and TCX export as follow-ups. [Issue #157](https://github.com/bidulelabs/athlete-panel/issues/157)
+Bring Apple Watch workouts into the same private calendar, activity history and weekly totals as Garmin rides. Sync for Health sends workout summaries, optional GPS routes and heart-rate readings to the athlete’s own instance. Issue #157 tracks daily health metrics and TCX export as follow-ups. [Issue #157](https://github.com/bidulelabs/athlete-panel/issues/157)
 
 ## Intended behavior
 
@@ -14,7 +14,7 @@ The owner approved implementation of the issue plan on 2026-11-27. The plan star
 2. Install Sync for Health on an iPhone with iOS 26 or later. Enter the URL and token in the app’s settings, enable **Workouts**, and run **Test connection**. Athlete Panel displays the connection test and last workout upload separately. [Sync for Health](https://apps.apple.com/app/sync-for-health/id6819742018)
 3. Run **Sync now** with GPS workout routes off for the initial history upload. Enable GPS workout routes afterward to import routes for new workouts. The iPhone schedules background delivery and can retry after it unlocks.
 
-The phone can resume from its last acknowledged batch. Use **Sync now** to retry, or **Resend all history** to recover earlier workouts or add older routes. If a GPS history upload exceeds 64 MiB, turn GPS routes off and resend the summaries. The received date range describes the workouts that arrived. **Rotate upload token** replaces the credential. **Disconnect** revokes it and keeps imported history.
+The phone can resume from its last acknowledged batch. Use **Sync now** to retry, or **Resend the whole history** to recover earlier workouts or add older routes. If a GPS history upload exceeds 64 MiB, turn GPS routes off and resend. The received date range describes the workouts that arrived. **Rotate upload token** replaces the credential. **Disconnect** revokes it and keeps imported history.
 
 Each Copy button lines up with its field. Creating or rotating a token moves keyboard focus to **Copy token**. Copy feedback appears below the field. If clipboard access fails, the field is focused and its full value is selected for manual copying.
 
@@ -28,9 +28,19 @@ Apple deletions and source exclusions return affected linked sessions to planned
 
 **Unresolved workout issues** keeps corrections and route problems visible across uploads. A sport change that conflicts with a link identifies the planned session to unlink before resending. A missing or invalid route can be corrected by resending a valid route. Source exclusion or deletion clears the affected issues. **Issues in last batch** also reports malformed rows whose workout ID could not be read.
 
-A deletion takes effect even if the workout arrives later in a history resend. The phone also reports deletions for other HealthKit sample types. The receiver keeps a fingerprint for an unidentified deletion. Those notices leave the last workout upload and batch summary intact.
+A deletion takes effect even if the workout arrives later in a history resend. The receiver keeps a fingerprint for HealthKit deletion IDs so retries respect the deletion. Deletion notices for other sample types leave the workout receipt intact.
 
 **Download GPX** appears in activity details when a route is available. It preserves coordinates, timestamps and available point elevations for use in Race Analysis. The activity detail labels smoothed climbing as an estimate. Weekly elevation totals use the watch’s recorded ascent.
+
+### Heart-rate zones
+
+Enable **Heart** and **Workouts** in Sync for Health. A paired iPhone already sending Heart data starts importing readings after the upgrade. To add charts to older workouts, set your running and cycling thresholds under **Settings → Profile & zones**, grant the iPhone app full history access, then run **Resend the whole history** once. Turn off **GPS workout routes** and retry if a backfill exceeds the upload limit.
+
+The importer matches a reading when exactly one included workout with the same recording-source label fully contains it. Other sports also count when checking for ambiguity. Samples and workout summaries can arrive in either order. The worker expires unmatched readings after 48 hours from receipt. The plugin retains matches for runs and rides. Workout deletion removes retained readings, and excluding a source also clears its unmatched readings. The phone’s HealthKit deletions block retries of deleted samples. Heart-only uploads keep the workout receipt and dates intact.
+
+Open a run or ride in Calendar or Activities to see time in your current zones. The chart assigns the interval to the earlier reading, up to a 30-second gap. Upper bounds are inclusive. Identical readings at the same timestamp count once, and conflicting readings interrupt coverage on both sides. Only intervals between qualifying readings contribute. The chart shows the share of covered time and how much of the workout’s elapsed time was covered. Usable readings with empty thresholds link to the profile. [Activity details](activity-summary.md#activity-details)
+
+Readings stay in Apple Health’s private tables. The owner popup receives zone totals, BPM bounds and elapsed time. Agent reads use the normal activity facts for included workouts. Upload logs report counts of received, matched, staged and skipped readings and matches recovered from earlier batches.
 
 ## Acceptance scenarios
 
@@ -42,13 +52,16 @@ A deletion takes effect even if the workout arrives later in a history resend. T
 | Import optional GPS | Summary-only workouts remain visible. Valid routes round-trip through Race Analysis with elevation and time | [Wire and route tests](../../tests/unit/apple-health.test.ts) |
 | Backfill a large GPS history batch | JSON and gzip uploads are accepted up to 64 MiB. Requests that exceed the limit before or after decompression receive HTTP 413 | [Upload size tests](../../tests/unit/apple-health.test.ts) |
 | Pair and view a workout from the browser | Setup, source labels, source exclusion and GPX download work on desktop and phone in both themes | [Browser tests](../../tests/e2e/apple-health.spec.ts) |
+| Heart data arrives before the workout or on a history resend | A later workout window restores matches based on source and elapsed time. Retries keep the same activity and sample identities | [Import integration tests](../../tests/integration/apple-health.test.ts) |
+| Readings overlap two workouts, age out or come from an excluded source | Only a unique eligible match contributes to the chart. The worker sweeps expired unmatched readings, and exclusions clear both matched and staged readings | [Import integration tests](../../tests/integration/apple-health.test.ts) |
+| Open an Apple run or ride with partial heart-rate coverage | Both popups show the athlete’s current sport zones and elapsed-time coverage. The owner can open the profile to set missing thresholds | [Chart calculation](../../tests/unit/apple-health.test.ts) and [browser tests](../../tests/e2e/apple-health.spec.ts) |
 
 ## Observed implementation
 
-The [Apple Health plugin](../../plugins/apple-health) owns connection and upload state. [Activity Records](../../plugins/activity-records) owns the normalized records and private GPX files. Training supplies the linked completion update and audit. The implementation is based on Sync for Health v1 and synthetic fixtures. A credentialed iPhone check is tracked separately. [Execution record](../plans/apple-health-workout-import.md)
+The Apple Health plugin owns connection state, accepted workout windows and private heart-rate readings. Activity Records owns normalized records and private GPX files. Training supplies the linked completion update and audit. Synthetic verification follows Sync for Health v1. The release check needs a consenting Apple Watch and iPhone to confirm matching source labels. [Apple Health plugin](../../plugins/apple-health) · [Activity Records](../../plugins/activity-records) · [Execution record](../plans/apple-health-workout-import.md)
 
 ## Contracts and rollout
 
-`POST /api/apple-health/workouts` accepts a bearer-authenticated JSON or gzip upload, with a 64 MiB limit on wire and decoded data. If a custom reverse proxy enforces a request body limit, allow 64 MiB on this endpoint. The response acknowledges a batch after the database transaction commits. Format errors leave the batch retryable. Rejected workout rows have bounded, sanitized reasons. The endpoint acknowledges diagnostic envelopes and discards their contents. See the [upstream protocol](https://github.com/vcnngr/sync-for-health/blob/main/docs/PROTOCOL.md) and [decision 025](../decisions/025-apple-health-workout-ingestion.md).
+`POST /api/apple-health/workouts` accepts a bearer-authenticated JSON or gzip upload with a 64 MiB limit on wire and decoded data. The limit of 5,100 combined workout, sample and deletion entries allows for the phone’s page overflow. The importer validates the timestamp, source, UUID and positive BPM in `count/min` of each heart-rate sample and skips malformed samples. If a custom reverse proxy enforces a request body limit, allow 64 MiB on this endpoint. The response acknowledges a batch after the database transaction commits. Format errors leave the batch retryable. Rejected workout rows have bounded, sanitized reasons. The endpoint acknowledges diagnostic envelopes and discards their contents. [Upstream protocol](https://github.com/vcnngr/sync-for-health/blob/main/docs/PROTOCOL.md) · [Decision 025](../decisions/025-apple-health-workout-ingestion.md)
 
-Enable the matching release composition, run the additive migrations, and refresh runtime schema grants through the [coordinated upgrade procedure](../development.md#coordinated-upgrades-and-plugin-activation). Keep the matched pre-upgrade backup and artifact together for rollback.
+Install the matched web and worker builds, run the additive migration and refresh runtime schema grants. Keep the pre-upgrade backup and its matching release artifact for rollback. [Coordinated upgrade procedure](../development.md#coordinated-upgrades-and-plugin-activation)

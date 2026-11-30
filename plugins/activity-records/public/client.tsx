@@ -3,6 +3,8 @@
 import { Button, ErrorMessage, useAction, useWorkspace } from '@athlete-panel/ui';
 import { Download } from 'lucide-react';
 
+export { ActivityMetrics } from '../activity-metrics';
+
 export function DownloadActivityRoute({ id }: { id: string }) {
   const { request } = useWorkspace();
   const action = useAction();

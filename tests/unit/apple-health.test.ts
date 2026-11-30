@@ -1,13 +1,16 @@
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { canLinkSport } from '@athlete-panel/contracts';
+import { secondsInHeartRateZones } from '../../plugins/apple-health/heart-rate-zones';
 import { normalizeWorkout } from '../../plugins/apple-health/normalize';
 import { parseUpload, readUpload } from '../../plugins/apple-health/protocol';
 import { parseTrack } from '../../plugins/race-analysis/parse';
 import {
   appleBatch,
   appleConnectionTest,
+  appleHeartRate,
   appleRoutePoints,
+  appleUuid,
   appleWorkout,
 } from '../fixtures/apple-health';
 
@@ -49,6 +52,19 @@ describe('Sync for Health v1', () => {
       });
     },
   );
+
+  it('accepts the phone page overflow and caps the combined upload entries', () => {
+    const sample = appleHeartRate(1, 0, 150);
+    const batch = appleBatch({
+      campioni: Array(5098).fill(sample),
+      allenamenti: [appleWorkout(2)],
+      eliminati: [appleUuid(3)],
+    });
+    expect(parseUpload(batch)).toMatchObject({ kind: 'batch' });
+    expect(() => parseUpload({ ...batch, eliminati: [appleUuid(3), appleUuid(4)] })).toThrow();
+    expect(() => parseUpload({ ...appleConnectionTest, campioni: [sample] })).toThrow();
+    expect(() => parseUpload(appleBatch({ diagnostica: {}, campioni: [] }))).toThrow();
+  });
 
   it('bounds both the wire bytes and the gzip expansion', async () => {
     const url = 'https://athlete.example/api/apple-health/workouts';
@@ -161,5 +177,45 @@ describe('Sync for Health v1', () => {
       invalidRoute: true,
       facts: { appleHealth: { routeAvailable: false } },
     });
+  });
+});
+
+describe('Apple activity zone time', () => {
+  const reading = (seconds: number, bpm: number) => ({ timestampMs: seconds * 1000, bpm });
+
+  it('uses inclusive upper bounds, the earlier reading, and only gaps of up to 30 seconds', () => {
+    expect(
+      secondsInHeartRateZones(
+        [
+          reading(45, 151),
+          reading(5, 120),
+          reading(195, 130),
+          reading(15, 150),
+          reading(100, 151),
+          reading(115, 130),
+        ],
+        [120, 150],
+      ),
+    ).toEqual([10, 30, 15]);
+  });
+
+  it('deduplicates equal readings and breaks both intervals at a conflicting timestamp', () => {
+    expect(
+      secondsInHeartRateZones(
+        [
+          reading(0, 110),
+          reading(0, 110),
+          reading(5, 130),
+          reading(10, 135),
+          reading(10, 132),
+          reading(10, 132),
+          reading(20, 155),
+          reading(25, 145),
+          reading(25, 145),
+        ],
+        [120, 150],
+      ),
+    ).toEqual([5, 0, 5]);
+    expect(secondsInHeartRateZones([reading(0, 110), reading(30.001, 130)], [])).toEqual([0]);
   });
 });

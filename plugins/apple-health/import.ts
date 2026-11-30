@@ -17,12 +17,17 @@ import {
   type StoredAppleActivity,
 } from '../activity-records/public/server';
 import { reconcileImportedCompletion } from '../training/public/server';
+import {
+  deleteHeartRateSamples,
+  importHeartRateSamples,
+  removeWorkoutWindows,
+  saveWorkoutWindows,
+} from './heart-rate-store';
 import { normalizeWorkout } from './normalize';
 import { workoutUuid, type WorkoutBatch } from './protocol';
 import {
   identities,
   previouslyDeleted,
-  rememberUnidentifiedDeletions,
   saveIdentities,
   updateImportStatus,
   type BatchResult,
@@ -35,7 +40,7 @@ export async function persistRetractions(
   reason: 'deleted' | 'excluded',
   planned: ReadonlyMap<string, Workout>,
 ) {
-  if (!activities.length) return;
+  if (!activities.length) return [];
   const linked = activities.flatMap((activity) => {
     const workout = planned.get(activity.id);
     const change = workout ? reconcileImportedCompletion(workout, null) : null;
@@ -59,10 +64,9 @@ export async function persistRetractions(
     })),
     tx,
   );
-  await removeActivityRoutes(
-    tx,
-    activities.map((activity) => activity.id),
-  );
+  const activityIds = activities.map((activity) => activity.id);
+  await removeActivityRoutes(tx, activityIds);
+  return removeWorkoutWindows(tx, activityIds);
 }
 
 export function linkedWorkouts(workouts: readonly Workout[]) {
@@ -144,6 +148,7 @@ function stageWorkoutUpdates(
   const retracted: Activity[] = [];
   const tracks: { id: string; gpx: string }[] = [];
   const dates: string[] = [];
+  const windows: NormalizedWorkout['window'][] = [];
   for (const [uuid, workout] of workouts) {
     const identity = existing.get(uuid);
     const id = identity?.activity_id ?? randomUUID();
@@ -185,6 +190,7 @@ function stageWorkoutUpdates(
       batchIssues(report, record.issues.route);
     } else if (workout.route) delete record.issues.route;
     dates.push(next.localDate);
+    windows.push(workout.window);
     if (workout.route) tracks.push({ id, gpx: workout.route.gpx });
     if (before && canonical(before) === canonical(next)) continue;
     const after = before ? { ...next, revision: before.revision + 1 } : next;
@@ -196,20 +202,18 @@ function stageWorkoutUpdates(
     report.imported++;
   }
 
-  return { changed, touched, retracted, tracks, dates };
+  return { changed, touched, retracted, tracks, dates, windows };
 }
 
-export async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
-  if (!batch.allenamenti.length && !batch.eliminati.length) return;
+async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
+  if (!batch.allenamenti.length && !batch.eliminati.length) return [];
   const report: BatchResult = { imported: 0, removed: 0, excluded: 0, issues: [], issueCount: 0 };
   const sentAt = new Date(batch.inviato);
   const zone = batch.allenamenti.length ? (await loadProfile(tx))?.timezone : null;
   const workouts = receivedWorkouts(batch, zone ?? 'UTC', report);
   const deleted = new Set(batch.eliminati);
   const existing = await identities(tx, [...new Set([...workouts.keys(), ...deleted])]);
-  const unidentified = [...deleted].filter((uuid) => !existing.has(uuid) && !workouts.has(uuid));
-  await rememberUnidentifiedDeletions(tx, unidentified);
-  for (const uuid of unidentified) deleted.delete(uuid);
+  for (const uuid of deleted) if (!existing.has(uuid) && !workouts.has(uuid)) deleted.delete(uuid);
   const blocked = await previouslyDeleted(
     tx,
     [...workouts.keys()].filter((uuid) => !existing.has(uuid)),
@@ -228,7 +232,7 @@ export async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
   }
   if (!workouts.size && !deleted.size) {
     if (report.issueCount) await updateImportStatus(tx, report, false, null, null);
-    return;
+    return [];
   }
   const stored = await appleActivitiesById(
     tx,
@@ -238,7 +242,7 @@ export async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
   const state = await loadWorkspace(tx, undefined, { records: 'linked' });
   const linked = linkedWorkouts(state.workouts);
   const excludedSources = await observeSources(tx, [...sources]);
-  const { changed, touched, retracted, tracks, dates } = stageWorkoutUpdates(
+  const { changed, touched, retracted, tracks, dates, windows } = stageWorkoutUpdates(
     workouts,
     sentAt,
     { existing, stored, linked, excludedSources },
@@ -262,15 +266,23 @@ export async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
     });
   }
   report.removed = removed.length;
-  await persistRetractions(tx, retracted, 'excluded', linked);
-  await persistRetractions(tx, removed, 'deleted', linked);
+  const retractedWindows = await persistRetractions(tx, retracted, 'excluded', linked);
+  const removedWindows = await persistRetractions(tx, removed, 'deleted', linked);
   if (changed.length) await persistChanges(changed, tx);
   for (const { id, gpx } of tracks) await saveActivityRoute(tx, id, gpx);
   await saveIdentities(tx, touched);
+  const changedWindows = await saveWorkoutWindows(tx, windows);
   // Validate linked corrections and removals as one final domain state before acknowledging.
   if (changed.length || removed.length || retracted.length)
     await loadWorkspace(tx, undefined, { records: 'linked' });
   dates.sort();
   if (touched.length || report.issueCount)
     await updateImportStatus(tx, report, sources.size > 0, dates[0] ?? null, dates.at(-1) ?? null);
+  return [...retractedWindows, ...removedWindows, ...changedWindows];
+}
+
+export async function importAppleBatch(tx: Transaction, batch: WorkoutBatch) {
+  await deleteHeartRateSamples(tx, batch.eliminati);
+  const windows = await importWorkouts(tx, batch);
+  return importHeartRateSamples(tx, batch.campioni, windows);
 }

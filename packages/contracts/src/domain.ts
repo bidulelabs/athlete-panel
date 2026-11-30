@@ -57,7 +57,7 @@ export const scheduleSchema = z
   .describe('Either an independent date or a day within a plan, never both.');
 export type Schedule = z.infer<typeof scheduleSchema>;
 
-const zoneBounds = z
+export const heartRateZoneBoundsSchema = z
   .array(z.number().int().min(1).max(300))
   .max(6)
   .refine(
@@ -83,7 +83,9 @@ const weeklyAvailability = z
     sunday: availableSeconds,
   })
   .strict();
-const heartRateZones = z.object({ cycling: zoneBounds, running: zoneBounds }).strict();
+const heartRateZones = z
+  .object({ cycling: heartRateZoneBoundsSchema, running: heartRateZoneBoundsSchema })
+  .strict();
 const ftpWatts = z.number().int().min(1).max(3000).nullable();
 const restingHeartRateBpm = z.number().int().min(25).max(120).nullable();
 const maxHeartRateBpm = z.number().int().min(100).max(240).nullable();

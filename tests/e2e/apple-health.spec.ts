@@ -1,19 +1,43 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import type { WorkspaceState } from '@athlete-panel/contracts';
 import {
   appleBatch,
   appleConnectionTest,
+  appleHeartRate,
   appleRoutePoints,
   appleWorkout,
   appleWorkoutDate,
 } from '../fixtures/apple-health';
 import { ownerCommand, signIn } from './race-helpers';
 
+const zonesOperation = '/api/plugins/apple-health/heart-rate-zones';
+
+async function expectRunningZones(dialog: Locator) {
+  const chart = dialog.getByRole('region', { name: 'Heart-rate zones' });
+  await expect(
+    chart.getByText('Athlete Panel running zones · Share of covered time'),
+  ).toBeVisible();
+  await expect(chart.getByText('Covered 45s of 45m elapsed (1.7%)')).toBeVisible();
+  await expect(chart.getByText('≤ 140 bpm', { exact: true })).toBeVisible();
+  await expect(chart.getByText('>140 to 160 bpm', { exact: true })).toBeVisible();
+  await expect(chart.getByText('> 160 bpm', { exact: true })).toBeVisible();
+  await expect(chart.getByText('20s', { exact: true })).toBeVisible();
+  await expect(chart.getByText('44.4%', { exact: true })).toBeVisible();
+  expect(await chart.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  const track = chart.locator('.activity-zone-track').first();
+  await expect(track).toBeVisible();
+  expect(await track.evaluate((element) => element.clientWidth)).toBeGreaterThan(64);
+  return chart;
+}
+
 for (const theme of ['dark', 'light'] as const) {
-  test(`pairs an iPhone, opens an Apple workout and downloads its route in ${theme}`, async ({
+  test(`pairs an iPhone, opens Apple workout zones and downloads its route in ${theme}`, async ({
     page,
-  }) => {
+    baseURL,
+    request,
+  }, info) => {
+    if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 650 });
     await signIn(page, theme);
     await page.goto('/apple-health');
     await expect(page.getByRole('heading', { name: 'Apple Health', exact: true })).toBeVisible();
@@ -52,18 +76,91 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(
       week.getByRole('button', { name: 'View recorded session Running', exact: true }),
     ).toContainText('Apple Health');
+    const withoutReadings = page.waitForResponse(`**${zonesOperation}`);
     await card.click();
+    expect(await (await withoutReadings).json()).toEqual({ status: 'unavailable' });
     await expect(page.getByText(`Apple Health · ${source}`, { exact: true })).toBeVisible();
+    const calendarDetails = page.getByRole('dialog', { name: 'Running', exact: true });
+    await expect(calendarDetails.getByText('Average pace', { exact: true })).toBeVisible();
+    await expect(calendarDetails.getByText('171 bpm', { exact: true })).toBeVisible();
+    await expect(calendarDetails.getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(0);
     const downloaded = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download GPX', exact: true }).click();
     expect((await downloaded).suggestedFilename()).toBe(`apple-health-${appleWorkoutDate}.gpx`);
 
-    await page.goto('/activities');
-    await page.getByLabel('Go to date').fill(appleWorkoutDate);
-    await page.getByRole('button', { name: 'View Running', exact: true }).click();
-    const details = page.getByRole('dialog', { name: 'Running', exact: true });
-    await expect(details.getByRole('button', { name: 'Link workout', exact: true })).toBeDisabled();
-    await expect(details.getByRole('button', { name: 'Saving…', exact: true })).toHaveCount(0);
+    const profileSnapshot = async () => {
+      const response = await page.request.get(
+        `/api/workspace?from=${appleWorkoutDate}&to=${appleWorkoutDate}`,
+      );
+      return ((await response.json()) as { state: WorkspaceState }).state;
+    };
+    const state = await profileSnapshot();
+    const profile = state.profile!;
+    const activity = state.activities.find((item) => item.appleHealth?.recordingSource === source)!;
+    const denied = await request.post(zonesOperation, {
+      headers: { ...headers, Origin: baseURL! },
+      data: { activityId: activity.id },
+    });
+    expect(denied.status()).toBe(401);
+    const setZones = async (heartRateZones: typeof profile.heartRateZones) =>
+      ownerCommand(page, baseURL!, {
+        action: 'profile.set',
+        expectedRevision: (await profileSnapshot()).profile!.revision,
+        values: { heartRateZones },
+      });
+    try {
+      await setZones({ ...profile.heartRateZones, running: [] });
+      const samples = [
+        [0, 140],
+        [10, 160],
+        [30, 170],
+        [45, 171],
+        [100, 140],
+      ] as const;
+      const uploaded = await upload(
+        appleBatch({
+          campioni: samples.map(([seconds, bpm]) =>
+            appleHeartRate(1, seconds, bpm, { uuid: randomUUID(), fonte: source }),
+          ),
+        }),
+      );
+      expect(uploaded.status(), await uploaded.text()).toBe(204);
+
+      const openActivities = async () => {
+        await page.goto('/activities');
+        await page.getByLabel('Go to date').fill(appleWorkoutDate);
+        await page.getByRole('button', { name: 'View Running', exact: true }).click();
+        return page.getByRole('dialog', { name: 'Running', exact: true });
+      };
+      const details = await openActivities();
+      await expect(
+        details.getByRole('button', { name: 'Link workout', exact: true }),
+      ).toBeDisabled();
+      await expect(details.getByRole('button', { name: 'Saving…', exact: true })).toHaveCount(0);
+      await details.getByRole('link', { name: 'Settings → Profile & zones' }).click();
+      await expect(page.getByRole('tab', { name: 'Profile & zones', exact: true })).toBeVisible();
+      await page.getByLabel('Running heart-rate zones').fill('140, 160');
+      await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+      await expect(page.getByText('Profile saved.', { exact: true })).toBeVisible();
+      const activitiesChart = await expectRunningZones(await openActivities());
+      await activitiesChart.screenshot({ path: info.outputPath('activities-zones.png') });
+
+      await page.goto('/calendar');
+      await page.getByLabel('Go to date').fill(appleWorkoutDate);
+      if (theme === 'dark')
+        await page.route(`**${zonesOperation}`, (route) => route.fulfill({ status: 503 }), {
+          times: 1,
+        });
+      await card.click();
+      if (theme === 'dark') {
+        await expect(calendarDetails.getByText('Heart-rate zones couldn’t load.')).toBeVisible();
+        await calendarDetails.getByRole('button', { name: 'Retry', exact: true }).click();
+      }
+      const calendarChart = await expectRunningZones(calendarDetails);
+      await calendarChart.screenshot({ path: info.outputPath('calendar-zones.png') });
+    } finally {
+      await setZones(profile.heartRateZones);
+    }
 
     await page.goto('/apple-health');
     await page.getByRole('button', { name: `Exclude ${source}` }).click();

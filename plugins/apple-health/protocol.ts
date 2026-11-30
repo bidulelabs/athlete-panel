@@ -7,10 +7,14 @@ import { readBytes } from '../../packages/host/src/http';
 
 const payloadLimitMiB = 64;
 const payloadLimit = payloadLimitMiB * 1024 * 1024;
-const batchLimit = 5000;
+// Sync for Health can finish a HealthKit page just past its 5,000-item target.
+const batchLimit = 5100;
 const unpack = promisify(gunzip);
 export const workoutUuid = z.uuid().transform((id) => id.toLowerCase());
-export const appleTimestamp = timestampSchema.refine((value) => Number.isFinite(Date.parse(value)));
+export const appleTimestamp = timestampSchema.refine((value) => {
+  const year = new Date(value).getUTCFullYear();
+  return year >= 1 && year <= 9999;
+});
 
 const envelopeSchema = z
   .object({
@@ -24,10 +28,14 @@ const batchSchema = z
   .object({
     inviato: appleTimestamp,
     allenamenti: z.array(z.unknown()).max(batchLimit).default([]),
+    campioni: z.array(z.unknown()).max(batchLimit).default([]),
     // The protocol uses a single list for deletions of every sample type.
     eliminati: z.array(workoutUuid).max(batchLimit).default([]),
   })
-  .refine((batch) => batch.allenamenti.length + batch.eliminati.length <= batchLimit);
+  .refine(
+    (batch) =>
+      batch.allenamenti.length + batch.campioni.length + batch.eliminati.length <= batchLimit,
+  );
 
 export type WorkoutBatch = z.infer<typeof batchSchema>;
 
@@ -39,11 +47,12 @@ export function parseUpload(payload: unknown) {
     if (
       (envelope.data.prova && envelope.data.diagnostica) ||
       Object.hasOwn(payload as object, 'allenamenti') ||
+      Object.hasOwn(payload as object, 'campioni') ||
       Object.hasOwn(payload as object, 'eliminati')
     )
       throw new AppError(
         'invalid_apple_upload',
-        'Send workout batches separately from tests and diagnostics.',
+        'Send data batches separately from tests and diagnostics.',
         400,
       );
     return { kind: envelope.data.prova ? ('test' as const) : ('diagnostics' as const) };
@@ -52,7 +61,7 @@ export function parseUpload(payload: unknown) {
   if (!batch.success)
     throw new AppError(
       'invalid_apple_batch',
-      'The workout batch has an invalid date, deletion ID, or size.',
+      'The upload batch has an invalid date, deletion ID, or size.',
       400,
     );
   return { kind: 'batch' as const, batch: batch.data };

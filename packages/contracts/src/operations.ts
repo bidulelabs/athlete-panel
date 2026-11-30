@@ -16,7 +16,11 @@ import {
 import { onboardingActionSchema, onboardingSchema } from './onboarding';
 import { activitySourceChoiceSchema } from './activity-sources';
 import { chartsSummaryInputSchema, chartsSummarySchema } from './charts';
-import { appleHealthStatusSchema, appleRecordingSourceSchema } from './apple-health';
+import {
+  appleHealthStatusSchema,
+  appleHeartRateZonesSchema,
+  appleRecordingSourceSchema,
+} from './apple-health';
 import {
   raceFileLimit,
   raceAnalysisSchema,
@@ -96,6 +100,10 @@ export const operationContracts = {
   },
   'apple-health': {
     status: { ...operation(z.object({}).strict(), appleHealthStatusSchema), readOnly: true },
+    'heart-rate-zones': {
+      ...operation(z.object({ activityId: z.uuid() }).strict(), appleHeartRateZonesSchema),
+      readOnly: true,
+    },
     'issue-token': operation(
       z.object({}).strict(),
       z.object({ token: z.string().length(43), status: appleHealthStatusSchema }),

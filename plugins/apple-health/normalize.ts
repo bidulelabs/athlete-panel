@@ -88,8 +88,7 @@ export function normalizeWorkout(input: unknown, athleteZone: string) {
   const sport = sportSelection(workout.attivita, metadata.HKIndoorWorkout === '1');
   const route = appleRoute(workout.percorso);
   const heart = heartSchema.safeParse(workout.statistiche).data?.HKQuantityTypeIdentifierHeartRate;
-  const recordingSource =
-    appleRecordingSourceSchema.safeParse(workout.fonte).data ?? 'Unknown source';
+  const recordingSource = appleRecordingSourceSchema.safeParse(workout.fonte).data ?? null;
   const facts: AppleWorkout = {
     provider: 'apple-health',
     externalId: `apple-health:${workout.uuid}`,
@@ -106,7 +105,7 @@ export function normalizeWorkout(input: unknown, athleteZone: string) {
     maxHeartRateBpm: numbers.safeParse(heart?.massimo).data ?? null,
     provenance: { sourceAccountId: 'apple-health', source: 'workouts' },
     appleHealth: {
-      recordingSource,
+      recordingSource: recordingSource ?? 'Unknown source',
       workoutType: workout.attivita,
       routeAvailable: route !== null,
       estimatedElevationMeters: route?.estimatedElevationMeters ?? null,
@@ -114,6 +113,13 @@ export function normalizeWorkout(input: unknown, athleteZone: string) {
   };
   return {
     uuid: workout.uuid,
+    window: {
+      workout_uuid: workout.uuid,
+      recording_source: recordingSource,
+      started_at: startedAt,
+      ended_at: new Date(workout.fine).toISOString(),
+      sport: facts.sport,
+    },
     facts,
     route,
     invalidRoute: workout.percorso != null && route === null,

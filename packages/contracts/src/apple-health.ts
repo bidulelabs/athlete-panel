@@ -1,7 +1,12 @@
 import { z } from 'zod';
-import { dateSchema, timestampSchema } from './domain';
+import { dateSchema, heartRateZoneBoundsSchema, timestampSchema } from './domain';
 
-export const appleRecordingSourceSchema = z.string().trim().min(1).max(255);
+export const appleRecordingSourceSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(255)
+  .refine((value) => !value.includes('\u0000') && !/[\uD800-\uDFFF]/u.test(value));
 
 export const appleHealthConnectionSchema = z
   .object({
@@ -37,3 +42,23 @@ export const appleHealthStatusSchema = appleHealthConnectionSchema
   .strict();
 
 export type AppleHealthStatus = z.infer<typeof appleHealthStatusSchema>;
+
+const zoneSport = z.enum(['running', 'cycling']);
+export const appleHeartRateZonesSchema = z.discriminatedUnion('status', [
+  z
+    .object({
+      status: z.literal('ready'),
+      sport: zoneSport,
+      upperBoundsBpm: heartRateZoneBoundsSchema.min(1),
+      secondsByZone: z.array(z.number().nonnegative()).min(2).max(7),
+      elapsedSeconds: z.number().positive(),
+    })
+    .strict()
+    .refine(
+      ({ upperBoundsBpm, secondsByZone }) => secondsByZone.length === upperBoundsBpm.length + 1,
+    ),
+  z.object({ status: z.literal('needs-zones'), sport: zoneSport }).strict(),
+  z.object({ status: z.literal('unavailable') }).strict(),
+]);
+
+export type AppleHeartRateZones = z.infer<typeof appleHeartRateZonesSchema>;

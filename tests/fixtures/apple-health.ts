@@ -37,3 +37,24 @@ export function appleWorkout(id: number, overrides: Record<string, unknown> = {}
     ...overrides,
   };
 }
+
+export function appleHeartRate(
+  id: number,
+  secondsFromStart: number,
+  bpm: number,
+  overrides: Record<string, unknown> = {},
+) {
+  const timestamp = new Date(
+    Date.parse(`${appleWorkoutDate}T09:12:00Z`) + secondsFromStart * 1000,
+  ).toISOString();
+  return {
+    uuid: appleUuid(id),
+    tipo: 'HKQuantityTypeIdentifierHeartRate',
+    unita: 'count/min',
+    valore: bpm,
+    inizio: timestamp,
+    fine: timestamp,
+    fonte: 'Synthetic Apple Watch',
+    ...overrides,
+  };
+}

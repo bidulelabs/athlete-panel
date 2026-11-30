@@ -173,6 +173,8 @@ The compact header stays attached to its week. Keep dates/This week, five icon/v
 
 The inspector retains the selected session context and makes the next action easy to locate. Date, sport and prescribed totals lead to a prominent logging action. Read-only session steps retain repeat groups, time/distance lengths, targets and notes. On phones, detail content scrolls while close and logging controls remain reachable. Modal dialogs use a title, close action, Escape dismissal and focus restoration; overlay behavior must preserve coherent keyboard navigation.
 
+Activity popups lead with a compact measurement grid, then local start time and source. The heart-rate zone chart uses aligned horizontal bars with explicit durations and percentages. Apple Health charts put BPM ranges below zone labels and show coverage of elapsed time above the bars. **More details** opens UTC and advanced metrics within the same dialog.
+
 ### Training plan review
 
 Use compact, full-width plan rows for discovery, with bounded description previews and wrapping metadata. A shared dialog contains the complete plan: a distinct action toolbar, rendered Markdown at 14px/1.7 with a 70ch maximum measure, and flat week/day groups. Week bands use the raised surface; dates occupy a small desktop rail and move above sessions on phones. Workout titles lead, factual summaries support, and Edit stays separate from inspection. Phone plan dialogs use a scrollable bottom sheet with a fixed title/close region and 44px controls. The existing workout Sheet can layer over a plan at every viewport; calendar inspector behavior remains responsive as before.

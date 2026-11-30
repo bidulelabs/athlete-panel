@@ -32,7 +32,6 @@ import {
   dateLabel,
   distance,
   duration,
-  elevation,
   ErrorMessage,
   Modal,
   MarkdownContent,
@@ -43,7 +42,7 @@ import {
   useWorkspace,
   ExtensionSlot,
 } from '@athlete-panel/ui';
-import { DownloadActivityRoute } from '../activity-records/public/client';
+import { ActivityMetrics, DownloadActivityRoute } from '../activity-records/public/client';
 import { effectiveDate } from '../training/public/shared';
 import {
   eventDeleteQuestion,
@@ -521,7 +520,6 @@ export function ActivityDetails({
 }) {
   const { data } = useWorkspace();
   const [linking, setLinking] = useState(false);
-  const units = data.profile?.units ?? 'metric';
   const source = activityProviderLabel(activity.provider);
   const apple = activity.appleHealth;
   return (
@@ -530,55 +528,11 @@ export function ActivityDetails({
       description={`${sportSelectionLabel(activity)} · ${fullDate(activity.localDate)}`}
       onClose={onClose}
     >
-      <dl className="calendar-detail-metrics">
-        <Metric label="Duration">{time(activity.durationSeconds)}</Metric>
-        <Metric label="Distance">
-          {activity.distanceMeters === null
-            ? 'Unavailable'
-            : distance(activity.distanceMeters, units)}
-        </Metric>
-        <Metric label="Elevation gain">
-          {activity.elevationMeters === null
-            ? 'Unavailable'
-            : `${Math.round(activity.elevationMeters * (units === 'imperial' ? 3.28084 : 1))} ${units === 'imperial' ? 'ft' : 'm'}`}
-        </Metric>
-        <Metric label="Average heart rate">
-          {activity.averageHeartRateBpm === null
-            ? 'Unavailable'
-            : `${Math.round(activity.averageHeartRateBpm)} bpm`}
-        </Metric>
-        {apple && (
-          <Metric label="Peak heart rate">
-            {activity.maxHeartRateBpm == null
-              ? 'Unavailable'
-              : `${Math.round(activity.maxHeartRateBpm)} bpm`}
-          </Metric>
-        )}
-        {apple?.estimatedElevationMeters != null && (
-          <Metric label="Route climbing estimate">
-            {elevation(apple.estimatedElevationMeters, units)}
-          </Metric>
-        )}
-        <Metric label="Start time (UTC)">
-          {new Date(activity.startedAt).toLocaleString('en-GB', {
-            timeZone: 'UTC',
-            dateStyle: 'medium',
-            timeStyle: 'short',
-          })}
-        </Metric>
-        {activity.provider === 'garmin' && (
-          <>
-            <Metric label="TSS">{activity.trainingStressScore ?? 'Unavailable'}</Metric>
-            <Metric label="Intensity factor">{activity.intensityFactor ?? 'Unavailable'}</Metric>
-            <Metric label="Normalized power">
-              {activity.normalizedPowerWatts == null
-                ? 'Unavailable'
-                : `${activity.normalizedPowerWatts} W`}
-            </Metric>
-          </>
-        )}
-        <Metric label="Source">{apple ? `${source} · ${apple.recordingSource}` : source}</Metric>
-      </dl>
+      <ActivityMetrics
+        activity={activity}
+        units={data.profile?.units}
+        timeZone={data.profile?.timezone}
+      />
       {apple?.routeAvailable && <DownloadActivityRoute id={activity.id} />}
       {activity.dateSource === 'inferred' && (
         <p className="form-footnote">The activity’s calendar date was inferred during import.</p>

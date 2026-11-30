@@ -152,7 +152,7 @@ export async function identities(tx: Transaction, uuids: string[]) {
   return new Map(rows.map((row) => [row.uuid, row]));
 }
 
-export async function rememberUnidentifiedDeletions(tx: Transaction, uuids: string[]) {
+export async function rememberDeletedSamples(tx: Transaction, uuids: string[]) {
   if (uuids.length)
     await tx`insert into apple_health.deleted_samples (uuid_hash)
       select unnest(${uuids.map(digest)}::text[]) on conflict do nothing`;

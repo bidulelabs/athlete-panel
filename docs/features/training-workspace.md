@@ -116,7 +116,7 @@ Sleep cards show total sleep, score and same-account/date overnight HRV when kno
 
 A proportional stage bar and percentages appear only when all four stages are known and their sum is positive. The denominator is recorded stage time including awake time, labelled as such. Partial/all-zero stage data has no percentages. Unknown measurements never become zero; the reported sleep duration remains independent of stage sums, and awake time is not added to it. The breakdown is not a chronological sleep-stage timeline. Bedtime/wake-time inference, new recovery scores and sample-level sleep imports are outside this change.
 
-Imported activity cards open duration, distance, elevation gain, average heart rate, recorded date, explicit UTC start time and linked-workout information. Unknown and known-zero measurements remain distinct; distance/elevation follow the profile units. Provider dates do not shift with the viewing timezone. Measurements stay read-only. An activity already represented by a linked workout on the same calendar date has no duplicate standalone card; **View imported activity** in the workout inspector opens its details. The linked-workout action returns to that inspector without leaving the calendar. Summary counting and completion/link rules remain unchanged.
+Imported activity cards open [recorded measurements, local start time and available heart-rate zones](activity-summary.md#activity-details) alongside linked-workout information. The calendar still uses the provider's recorded date. An activity on the same calendar date as its linked workout shares that workout's card. **View imported activity** in the workout inspector opens its details, and the linked-workout action returns to the inspector.
 
 ### Richer weekly summaries
 

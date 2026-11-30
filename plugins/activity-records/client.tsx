@@ -19,7 +19,6 @@ import {
   DateNavigation,
   distance,
   duration,
-  elevation,
   EmptyState,
   ErrorMessage,
   Field,
@@ -35,7 +34,7 @@ import {
 import { mutate } from '../training/public/client';
 import { effectiveDate } from '../training/public/shared';
 import { activityMetricSummary } from './summary';
-import { DownloadActivityRoute } from './public/client';
+import { ActivityMetrics, DownloadActivityRoute } from './public/client';
 import './client.css';
 
 function metricCoverage(
@@ -306,74 +305,11 @@ function ActivityDetail({ activity, onClose }: { activity: ActivityRecord; onClo
       description={`${sportSelectionLabel(activity)} · ${dateLabel(activity.localDate, { day: 'numeric', month: 'long', year: 'numeric' })}`}
     >
       <div className="dialog-body">
-        <div className="summary-strip" style={{ marginBottom: 20, marginTop: 0 }}>
-          <Stat label="Duration" value={duration(activity.durationSeconds)} />
-          <Stat label="Distance" value={distance(activity.distanceMeters, data.profile?.units)} />
-        </div>
-        <dl className="inspector-details">
-          <div>
-            <dt>Average heart rate</dt>
-            <dd>
-              {activity.averageHeartRateBpm == null
-                ? '—'
-                : `${Math.round(activity.averageHeartRateBpm)} bpm`}
-            </dd>
-          </div>
-          {apple && (
-            <div>
-              <dt>Peak heart rate</dt>
-              <dd>
-                {activity.maxHeartRateBpm == null
-                  ? '—'
-                  : `${Math.round(activity.maxHeartRateBpm)} bpm`}
-              </dd>
-            </div>
-          )}
-          <div>
-            <dt>Elevation</dt>
-            <dd>
-              {activity.elevationMeters == null
-                ? '—'
-                : `${Math.round(activity.elevationMeters * (data.profile?.units === 'imperial' ? 3.28084 : 1))} ${data.profile?.units === 'imperial' ? 'ft' : 'm'}`}
-            </dd>
-          </div>
-          {apple?.estimatedElevationMeters != null && (
-            <div>
-              <dt>Route climbing estimate</dt>
-              <dd>{elevation(apple.estimatedElevationMeters, data.profile?.units)}</dd>
-            </div>
-          )}
-          {activity.provider === 'garmin' && (
-            <>
-              <div>
-                <dt>TSS</dt>
-                <dd>{activity.trainingStressScore ?? '—'}</dd>
-              </div>
-              <div>
-                <dt>Intensity factor</dt>
-                <dd>{activity.intensityFactor ?? '—'}</dd>
-              </div>
-              <div>
-                <dt>Normalized power</dt>
-                <dd>
-                  {activity.normalizedPowerWatts == null
-                    ? '—'
-                    : `${activity.normalizedPowerWatts} W`}
-                </dd>
-              </div>
-            </>
-          )}
-          <div>
-            <dt>Date source</dt>
-            <dd>
-              {activity.dateSource === 'provider' ? `${source} local date` : 'Inferred local date'}
-            </dd>
-          </div>
-          <div>
-            <dt>Source</dt>
-            <dd>{apple ? `${source} · ${apple.recordingSource}` : 'Garmin Connect'}</dd>
-          </div>
-        </dl>
+        <ActivityMetrics
+          activity={activity}
+          units={data.profile?.units}
+          timeZone={data.profile?.timezone}
+        />
         {apple?.routeAvailable && <DownloadActivityRoute id={activity.id} />}
         <div className="form-divider" />
         {linked ? (

@@ -5,6 +5,12 @@ import { calendarFixture, calendarId } from '../fixtures/calendar';
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
 
+async function signIn(page: Page) {
+  await page.goto('/login');
+  await page.getByLabel('Password', { exact: true }).fill(password!);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+}
+
 async function preview(page: Page, theme = 'dark') {
   if (test.info().project.name === 'desktop')
     await page.setViewportSize({ width: 1600, height: 900 });
@@ -35,9 +41,7 @@ async function preview(page: Page, theme = 'dark') {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), state: data } });
   });
-  await page.goto('/login');
-  await page.getByLabel('Password', { exact: true }).fill(password!);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await signIn(page);
   await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-07');
   return { data, writes: () => writes };
 }
@@ -193,6 +197,41 @@ for (const theme of ['light', 'dark']) {
     expect(writes()).toBe(0);
   });
 }
+
+test('the first date jump keeps Sunday when the saved calendar week loads slowly', async ({
+  page,
+}) => {
+  // It is still Sunday in the browser, but already Monday for the athlete.
+  await page.clock.setFixedTime(new Date('2030-01-06T15:30:00Z'));
+  const data = calendarFixture();
+  data.profile!.timezone = 'Asia/Tokyo';
+  const athleteWeek = '**/api/workspace?from=2030-01-07&**';
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/workspace?**', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), state: data } });
+  });
+  await page.route(athleteWeek, async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  const requested = page.waitForRequest(athleteWeek);
+  const picker = page.getByLabel('Go to date');
+  try {
+    await signIn(page);
+    await requested;
+    // Choose Sunday as soon as the picker allows it, even on a slow first load.
+    if (!(await picker.isVisible())) release();
+    await picker.fill('2030-01-06');
+  } finally {
+    release();
+  }
+  await expect(picker).toHaveValue('2029-12-31');
+  await expectUncovered(page, page.locator('[data-date="2030-01-06"]'));
+});
 
 test('date navigation waits for loaded ranges, retries failures and reveals Today again', async ({
   page,

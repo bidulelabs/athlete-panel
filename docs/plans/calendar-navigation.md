@@ -56,3 +56,9 @@ Rebased onto `main` at `849e18d`, including the plan phases and weekly targets f
 Fresh verification passed: `pnpm check` (56 unit files / 471 tests, both type checks, zero lint errors and documentation validation), `pnpm test:integration` (21 files / 288 tests), and `pnpm build`. The eight relevant calendar/accessibility, inspector and workspace browser suites passed **86 scenarios with 4 existing project-specific skips**, including weekly phase targets and desktop/phone coverage in both themes. Logs are `.runtime/issue125-rebase-{check,integration,build,browser}.log`.
 
 Browser verification used a separate synthetic database and fixed production build on port 3026. The temporary test server was stopped; the owner's preview on port 3025 was left unchanged. No real server deployment was performed.
+
+## Sunday selection on first load, 2026-11-30
+
+On [PR #162](https://github.com/bidulelabs/athlete-panel/pull/162), delaying the first Monday range reproduced the lost Sunday selection on desktop and phone. Both showed January 6 in the picker and then switched to January 7 when the saved settings took effect. The workspace now opens date navigation when the loaded week matches the athlete's timezone and week-start preference. The regression test selects Sunday at the first opportunity and checks that it is visible below the calendar controls.
+
+Local verification passed on synthetic data. The calendar cards, navigation and week-start suites passed all 36 desktop and phone scenarios, including both themes and the injury confirmation. The production build, repository checks (982 unit tests) and 362 integration tests also passed.

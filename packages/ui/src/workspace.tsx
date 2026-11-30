@@ -170,7 +170,7 @@ export function WorkspaceApp({
   const [path, setPath] = useState(initialPath === '/' ? '/calendar' : initialPath);
   // Keep the selected day, so changing week starts never moves the viewed week
   // repeatedly backwards as the owner switches preferences.
-  const [anchorDate, setAnchorDate] = useState(() => localDate());
+  const [anchorDate, setAnchorDate] = useState<string>();
   const setFrom = useCallback((date: string) => {
     if (
       dateSchema.safeParse(date).success &&
@@ -185,11 +185,11 @@ export function WorkspaceApp({
   const [locale, setLocale] = useState<string>();
   const [envelope, setEnvelope] = useState<WorkspaceEnvelope | null>(null);
   const weekStartsOn = resolveWeekStartsOn(envelope?.state.profile?.weekStartsOnPreference, locale);
-  const from = startOfWeek(anchorDate, weekStartsOn);
+  const selectedDate = anchorDate ?? localDate(new Date(), envelope?.state.profile?.timezone);
+  const from = startOfWeek(selectedDate, weekStartsOn);
   const to = addDays(from, 20);
   const [loadedRange, setLoadedRange] = useState<{ from: string; to: string } | null>(null);
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
-  const initialDateResolved = useRef(false);
   useEffect(() => {
     const update = () => setLocale(navigator.language);
     update();
@@ -197,10 +197,12 @@ export function WorkspaceApp({
     return () => window.removeEventListener('languagechange', update);
   }, []);
   useEffect(() => {
-    if (!envelope || initialDateResolved.current) return;
-    initialDateResolved.current = true;
-    setFrom(localDate(new Date(), envelope.state.profile?.timezone));
-  }, [envelope]);
+    // The first response supplies the athlete's timezone and week start. Open the
+    // workspace once the loaded dates match them, so the first date jump sticks.
+    if (!anchorDate && locale !== undefined && loadedRange?.from === from) {
+      setAnchorDate(selectedDate);
+    }
+  }, [anchorDate, locale, loadedRange, from, selectedDate]);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const refreshSequence = useRef(0);
@@ -477,7 +479,7 @@ export function WorkspaceApp({
               </p>
             )}
             <ErrorMessage error={error} />
-            {loadedRange && (
+            {anchorDate && loadedRange && (
               <p className="muted-text">
                 Showing the last loaded dates: {dateLabel(loadedRange.from)} —{' '}
                 {dateLabel(loadedRange.to)}.
@@ -493,7 +495,7 @@ export function WorkspaceApp({
             </Button>
           </div>
         )}
-        {!envelope ? (
+        {!envelope || !anchorDate ? (
           <div className="workspace-loading" role="status">
             <Skeleton className="h-7 w-48" />
             <Skeleton className="h-24 w-full" />

@@ -157,7 +157,7 @@ test('notes, events and dated constraints open full details under either week st
       .locator(`[data-date="${date}"]`)
       .getByRole('button', { name: 'Open injury Right shoulder', exact: true });
   await shoulder('2030-01-10').click();
-  await expect(metric(page, 'Active through')).toContainText('Ongoing');
+  await expect(metric(page, 'Active through')).toContainText('Ongoing · shown through today');
   await close(page);
   await expect(shoulder('2030-01-11')).toHaveCount(0);
   fixture.profile!.weekStartsOnPreference = 'sunday';
@@ -222,6 +222,26 @@ async function save(page: Page, commands: unknown[]) {
   expect(response.ok()).toBe(true);
 }
 
+async function openInjuryForm(page: Page, date: string) {
+  await page.getByLabel('Go to date').fill(date);
+  await page
+    .locator(`[data-date="${date}"]`)
+    .getByRole('button', { name: /^Add to / })
+    .click();
+  await dialog(page).getByRole('button', { name: 'Injury constraint', exact: true }).click();
+  return dialog(page);
+}
+
+async function deleteTestInjury(page: Page, bodyArea: string) {
+  const injury = (await workspace(page)).injuries.find(
+    (record: { bodyPart: string }) => record.bodyPart === bodyArea,
+  );
+  if (injury)
+    await save(page, [
+      { action: 'injury.delete', id: injury.id, expectedRevision: injury.revision },
+    ]);
+}
+
 const selectedDay = '2031-01-11';
 const today = '2031-01-12';
 const monday = '2031-01-13';
@@ -244,12 +264,7 @@ for (const { scenario, endDate, visibleDates } of [
     const bodyArea = `Test ankle ${randomUUID()}`;
     const day = (date: string) => page.locator(`[data-date="${date}"]`);
     try {
-      await page.getByLabel('Go to date').fill(selectedDay);
-      await day(selectedDay)
-        .getByRole('button', { name: /^Add to / })
-        .click();
-      await dialog(page).getByRole('button', { name: 'Injury constraint', exact: true }).click();
-      const editor = dialog(page);
+      const editor = await openInjuryForm(page, selectedDay);
       await expect(editor.getByLabel('Start date')).toHaveValue(selectedDay);
       const end = editor.getByLabel('End date');
       await expect(end).toHaveValue('');
@@ -257,6 +272,7 @@ for (const { scenario, endDate, visibleDates } of [
       await editor.getByLabel('Body area').fill(bodyArea);
       await editor.getByRole('button', { name: 'Add injury', exact: true }).click();
       await expect(editor).toHaveCount(0);
+      await expect(page.getByRole('status').filter({ hasText: 'Injury saved.' })).toHaveCount(0);
 
       await page.reload();
       await page.getByLabel('Go to date').fill(selectedDay);
@@ -274,16 +290,48 @@ for (const { scenario, endDate, visibleDates } of [
       await dialog(page).getByRole('button', { name: 'Edit', exact: true }).click();
       await expect(dialog(page).getByLabel('End date')).toHaveValue(endDate);
     } finally {
-      const injury = (await workspace(page)).injuries.find(
-        (record: { bodyPart: string }) => record.bodyPart === bodyArea,
-      );
-      if (injury)
-        await save(page, [
-          { action: 'injury.delete', id: injury.id, expectedRevision: injury.revision },
-        ]);
+      await deleteTestInjury(page, bodyArea);
     }
   });
 }
+
+test('the calendar confirms a future ongoing injury before its first card appears', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(`${today}T12:00:00Z`));
+  await login(page);
+  const bodyArea = `Future ankle ${randomUUID()}`;
+  const card = page.getByRole('button', { name: `Open injury ${bodyArea}`, exact: true });
+  try {
+    const editor = await openInjuryForm(page, monday);
+    await expect(editor.getByLabel('End date')).toHaveValue('');
+    await editor.getByLabel('Body area').fill(bodyArea);
+    await editor.getByRole('button', { name: 'Add injury', exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    const notice = page.getByRole('status').filter({ hasText: 'Injury saved.' });
+    await expect(notice).toContainText('13 January 2031');
+    await expect(notice).toBeInViewport();
+    await expect(card).toHaveCount(0);
+    await page.getByRole('button', { name: 'Dismiss injury confirmation' }).click();
+    await expect(notice).toHaveCount(0);
+
+    await page.goto('/settings');
+    await page.getByRole('tab', { name: 'Injury constraints' }).click();
+    await expect(page.getByText(bodyArea, { exact: true })).toBeVisible();
+
+    await page.clock.setFixedTime(new Date(`${monday}T12:00:00Z`));
+    await page.goto('/calendar');
+    await page.getByLabel('Go to date').fill(monday);
+    await expect(
+      page
+        .locator(`[data-date="${monday}"]`)
+        .getByRole('button', { name: `Open injury ${bodyArea}` }),
+    ).toBeVisible();
+    await expect(card).toHaveCount(1);
+  } finally {
+    await deleteTestInjury(page, bodyArea);
+  }
+});
 
 test('context cards use existing edit, confirmed delete and retry flows', async ({
   page,

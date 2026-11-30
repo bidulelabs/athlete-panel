@@ -259,6 +259,7 @@ export default function CalendarPage({ data }: PluginPageProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [addingDate, setAddingDate] = useState<string | null>(null);
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
+  const [savedOpenInjuryStart, setSavedOpenInjuryStart] = useState('');
   const [context, setContext] = useState<EditorState | null>(null);
   const [detail, setDetail] = useState<CardSelection | null>(null);
   const nights = useMemo(() => sleepNights(data.health), [data.health]);
@@ -276,8 +277,33 @@ export default function CalendarPage({ data }: PluginPageProps) {
       </header>
       <div ref={navigationRef} className="calendar-sticky">
         <nav className="calendar-navigation" aria-label="Calendar date navigation">
-          <DateNavigation onNavigate={navigate} />
+          <DateNavigation
+            onNavigate={(date) => {
+              setSavedOpenInjuryStart('');
+              navigate(date);
+            }}
+          />
         </nav>
+        <div role="status">
+          {savedOpenInjuryStart > today && (
+            <div className="success-message">
+              <span>
+                Injury saved. Its card will appear on{' '}
+                {dateLabel(savedOpenInjuryStart, { dateStyle: 'long' })}. Find it now in Settings
+                under Injury constraints.
+              </span>
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                aria-label="Dismiss injury confirmation"
+                onClick={() => setSavedOpenInjuryStart('')}
+              >
+                Dismiss
+              </Button>
+            </div>
+          )}
+        </div>
         <div className={`calendar-layout ${selected ? '' : 'no-inspector'}`}>
           <div className="calendar-weekdays">
             {Array.from({ length: 7 }, (_, index) =>
@@ -385,7 +411,13 @@ export default function CalendarPage({ data }: PluginPageProps) {
         />
       )}
       {addingDate && <WorkoutEditor defaultDate={addingDate} onClose={() => setAddingDate(null)} />}
-      {context && <ContextEditor {...context} onClose={() => setContext(null)} />}
+      {context && (
+        <ContextEditor
+          {...context}
+          onInjurySaved={(startDate, endDate) => setSavedOpenInjuryStart(endDate ? '' : startDate)}
+          onClose={() => setContext(null)}
+        />
+      )}
       <Modal
         open={Boolean(quickAddDate)}
         onClose={() => setQuickAddDate(null)}

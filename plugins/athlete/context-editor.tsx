@@ -23,11 +23,13 @@ export function ContextEditor({
   kind,
   record,
   defaultDate,
+  onInjurySaved,
   onClose,
 }: {
   kind: ContextKind;
   record?: any;
   defaultDate?: string;
+  onInjurySaved?: (startDate: string, endDate: string | null) => void;
   onClose: () => void;
 }) {
   const { data, request } = useWorkspace();
@@ -61,7 +63,13 @@ export function ContextEditor({
     const command = record
       ? { action: `${kind}.update`, id: record.id, expectedRevision: record.revision, values }
       : { action: `${kind}.create`, values };
-    await action.run(() => mutate(request, [command as CommandInput], key), onClose);
+    await action.run(
+      () => mutate(request, [command as CommandInput], key),
+      () => {
+        if (values.startDate) onInjurySaved?.(values.startDate, values.endDate);
+        onClose();
+      },
+    );
   }
   return (
     <Modal

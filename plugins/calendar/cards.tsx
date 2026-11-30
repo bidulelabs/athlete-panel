@@ -436,7 +436,9 @@ export function ContextDetails({
           <>
             <Metric label="Severity">{sportLabel(item.record.severity)}</Metric>
             <Metric label="Active through">
-              {item.record.endDate ? fullDate(item.record.endDate) : 'Ongoing'}
+              {item.record.endDate
+                ? fullDate(item.record.endDate)
+                : 'Ongoing · shown through today'}
             </Metric>
           </>
         )}

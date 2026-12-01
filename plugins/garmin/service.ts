@@ -56,6 +56,7 @@ const configurationSchema = z.object({
   lastErrorCode: z.string().nullable().optional(),
   verifiedGeneration: z.string().optional(),
   encryptedKey: z.string().optional(),
+  keyExpiryDate: dateSchema.nullish(),
   generation: z.string(),
   earliestDate: dateSchema,
   accountId: z.string().nullable(),
@@ -74,20 +75,18 @@ async function saveConfig(tx: Transaction, config: Configuration) {
   await tx`insert into host.settings(key,value) values('garmin',${tx.json(config)}) on conflict(key) do update set value=excluded.value`;
 }
 export async function configure(body: unknown) {
-  const input = z
-    .object({
-      key: z.string().trim().min(8).max(4096),
-      earliestDate: dateSchema.optional(),
-      idempotencyKey: z.uuid().optional(),
-    })
-    .strict()
-    .parse(body);
+  const input = operationContracts.garmin.configure.input.parse(body);
   // Accept the old field from a stale client, but never let it restrict automatic history.
   return transaction((tx) =>
     idempotent(
       tx,
       input.idempotencyKey ?? randomUUID(),
-      { operation: 'garmin.configure', keyDigest: digest(input.key) },
+      {
+        operation: 'garmin.configure',
+        keyDigest: digest(input.key),
+        // Requests without an expiry retain their original idempotency fingerprint.
+        ...(input.keyExpiryDate ? { keyExpiryDate: input.keyExpiryDate } : {}),
+      },
       async () => {
         const old = await getConfiguration(tx),
           profile = await loadProfile(tx);
@@ -95,6 +94,7 @@ export async function configure(body: unknown) {
           ...old,
           generation: randomUUID(),
           encryptedKey: encrypt(input.key),
+          keyExpiryDate: input.keyExpiryDate ?? null,
           earliestDate: automaticHealthHistoryStart(old?.earliestDate),
           accountId: old?.accountId ?? null,
           paused: false,
@@ -138,6 +138,27 @@ export async function configure(body: unknown) {
       },
     ),
   );
+}
+export async function setKeyExpiry(body: unknown) {
+  const { keyGeneration, keyExpiryDate } =
+    operationContracts.garmin['set-key-expiry'].input.parse(body);
+  return transaction(async (tx) => {
+    const config = await getConfiguration(tx);
+    assert(
+      config?.encryptedKey,
+      'disconnected',
+      'Connect Garmin before saving a key expiry date.',
+      409,
+    );
+    assert(
+      config.generation === keyGeneration,
+      'STALE_REVISION',
+      'The Garmin key has changed.',
+      409,
+    );
+    await saveConfig(tx, { ...config, keyExpiryDate });
+    return { keyExpiryDate };
+  });
 }
 export async function sync(body: unknown) {
   const input = operationContracts.garmin.sync.input.parse(body);
@@ -249,7 +270,12 @@ export async function disconnect() {
     const config = await getConfiguration(tx);
     if (config) {
       const { encryptedKey: _encryptedKey, ...rest } = config;
-      await saveConfig(tx, { ...rest, paused: true, generation: randomUUID() });
+      await saveConfig(tx, {
+        ...rest,
+        keyExpiryDate: null,
+        paused: true,
+        generation: randomUUID(),
+      });
     }
     await tx`delete from host.settings where key='garminToken'`;
     await tx`update host.jobs set status='cancelled',lease_owner=null,lease_until=null where plugin_id='garmin' and status in ('queued','running','paused')`;
@@ -313,6 +339,8 @@ export async function status(includeCoverage = true) {
   const result = {
     recovery,
     connected,
+    keyExpiryDate: connected ? (config.keyExpiryDate ?? null) : null,
+    keyGeneration: connected ? config.generation : undefined,
     verified,
     lastErrorCode: config?.lastErrorCode ?? null,
     currentJob,

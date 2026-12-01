@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@athlete-panel/ui';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Injury, Note, TrainingEvent, WorkspaceState } from '@athlete-panel/contracts';
 import { Flag, NotebookPen, Plus, CalendarDays, HeartPulse, ArrowUpRight } from 'lucide-react';
 import {
@@ -42,6 +42,46 @@ type EditorState = {
   defaultDate?: string;
 };
 
+function InjurySaveConfirmation({
+  startDate,
+  onDismiss,
+}: {
+  startDate?: string;
+  onDismiss: () => void;
+}) {
+  const notice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (startDate)
+      notice.current?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  }, [startDate]);
+  return (
+    <div
+      ref={notice}
+      className={startDate ? 'success-message calendar-injury-confirmation' : undefined}
+    >
+      <span role="status">
+        {startDate && (
+          <>
+            Injury saved. First card on {dateLabel(startDate, { dateStyle: 'long' })}. Find it in
+            Settings → Injury constraints.
+          </>
+        )}
+      </span>
+      {startDate && (
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          aria-label="Dismiss injury confirmation"
+          onClick={onDismiss}
+        >
+          Dismiss
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function Day({
   date,
   today,
@@ -51,6 +91,7 @@ function Day({
   onWorkout,
   onCard,
   onQuickAdd,
+  children,
 }: {
   date: string;
   today: string;
@@ -60,13 +101,14 @@ function Day({
   onWorkout: (id: string) => void;
   onCard: (card: CardSelection) => void;
   onQuickAdd: (date: string) => void;
+  children?: ReactNode;
 }) {
   const workouts = data.workouts
     .filter((workout) => effectiveDate(workout, data.plans) === date)
     .sort((a, b) => a.order - b.order);
   const notes = data.notes.filter((note) => effectiveDate(note, data.plans) === date);
   const events = data.events.filter((event) => event.date === date);
-  const injuries = injuriesOnDate(data.injuries, date);
+  const injuries = injuriesOnDate(data.injuries, date, today);
   const activities = data.activities.filter(
     (activity) =>
       activity.localDate === date &&
@@ -181,6 +223,7 @@ function Day({
             onClick={() => onCard({ kind: 'injury', id: record.id })}
           />
         ))}
+        {children}
         <Button
           variant="unstyled"
           className="calendar-day-add"
@@ -259,8 +302,12 @@ export default function CalendarPage({ data }: PluginPageProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [addingDate, setAddingDate] = useState<string | null>(null);
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
+  const [savedOpenInjury, setSavedOpenInjury] = useState<{
+    originDate: string;
+    startDate: string;
+  } | null>(null);
   const [context, setContext] = useState<EditorState | null>(null);
-  const [detail, setDetail] = useState<CardSelection | null>(null);
+  const [detail, setDetail] = useState<(CardSelection & { originDate?: string }) | null>(null);
   const nights = useMemo(() => sleepNights(data.health), [data.health]);
   const selected = data.workouts.find((workout) => workout.id === selectedId);
   const today = localDate(new Date(), data.profile?.timezone);
@@ -274,9 +321,15 @@ export default function CalendarPage({ data }: PluginPageProps) {
         <h1>Training calendar</h1>
         <AddButton onClick={() => setAddingDate(today)}>Add workout</AddButton>
       </header>
+      <ExtensionSlot kind="calendar-header" />
       <div ref={navigationRef} className="calendar-sticky">
         <nav className="calendar-navigation" aria-label="Calendar date navigation">
-          <DateNavigation onNavigate={navigate} />
+          <DateNavigation
+            onNavigate={(date) => {
+              setSavedOpenInjury(null);
+              navigate(date);
+            }}
+          />
         </nav>
         <div className={`calendar-layout ${selected ? '' : 'no-inspector'}`}>
           <div className="calendar-weekdays">
@@ -334,6 +387,13 @@ export default function CalendarPage({ data }: PluginPageProps) {
                 <div className="calendar-days">
                   {Array.from({ length: 7 }, (_, index) => {
                     const date = addDays(weekStart, index);
+                    // Mount the live region on this day before a successful save updates its text.
+                    const editingInjury =
+                      context?.kind === 'injury' && context.defaultDate === date;
+                    const noticeStart =
+                      savedOpenInjury?.originDate === date && savedOpenInjury.startDate > today
+                        ? savedOpenInjury.startDate
+                        : undefined;
                     return (
                       <Day
                         key={date}
@@ -343,9 +403,16 @@ export default function CalendarPage({ data }: PluginPageProps) {
                         nights={nights}
                         selectedId={selectedId}
                         onWorkout={setSelectedId}
-                        onCard={setDetail}
+                        onCard={(card) => setDetail({ ...card, originDate: date })}
                         onQuickAdd={setQuickAddDate}
-                      />
+                      >
+                        {(editingInjury || noticeStart) && (
+                          <InjurySaveConfirmation
+                            startDate={noticeStart}
+                            onDismiss={() => setSavedOpenInjury(null)}
+                          />
+                        )}
+                      </Day>
                     );
                   })}
                 </div>
@@ -376,7 +443,7 @@ export default function CalendarPage({ data }: PluginPageProps) {
           onClose={() => setDetail(null)}
           onEdit={(item) => {
             setDetail(null);
-            setContext(item);
+            setContext({ ...item, defaultDate: detail.originDate });
           }}
           onOpenWorkout={(id) => {
             setDetail(null);
@@ -385,7 +452,16 @@ export default function CalendarPage({ data }: PluginPageProps) {
         />
       )}
       {addingDate && <WorkoutEditor defaultDate={addingDate} onClose={() => setAddingDate(null)} />}
-      {context && <ContextEditor {...context} onClose={() => setContext(null)} />}
+      {context && (
+        <ContextEditor
+          {...context}
+          onInjurySaved={(startDate, endDate) => {
+            const originDate = context.defaultDate;
+            setSavedOpenInjury(originDate && endDate === null ? { originDate, startDate } : null);
+          }}
+          onClose={() => setContext(null)}
+        />
+      )}
       <Modal
         open={Boolean(quickAddDate)}
         onClose={() => setQuickAddDate(null)}

@@ -58,6 +58,16 @@ Previous and Next step from the week currently in view and reveal the destinatio
 
 Implementation belongs to the [calendar client](../../plugins/calendar/client.tsx), [navigation hook](../../plugins/calendar/navigation.ts) and [layout styles](../../plugins/calendar/layout.css), using the [month picker](../../plugins/calendar/month-picker.tsx) and shared popover and sheet primitives. This introduces no persisted fields, permissions, manifest changes, migrations or provider requests. Activate with the normal build/restart and browser reload; the prior code supports the same database. [Browser scenarios](../../tests/e2e/calendar-navigation.spec.ts) cover both themes and form factors; actual verification belongs in the [task record](../plans/calendar-navigation.md).
 
+### Dragging scheduled workouts
+
+On desktop, the owner can drag a planned workout or rest card with a mouse or trackpad to any eligible day in the three displayed weeks. The destination day is outlined. A line marks the new slot above, below or between scheduled workouts. Releasing in the gap between two cards inserts the workout there. The day header and open space below the scheduled cards append it to the day. Clicking opens the inspector. Escape, releasing outside a day, or dropping in the original slot cancels the move. Phone and keyboard users can change the schedule in **Edit** and use **Move earlier in day** and **Move later in day**. [Issue 170](https://github.com/bidulelabs/athlete-panel/issues/170)
+
+An independent workout takes the destination date. A plan workout keeps its plan and receives the corresponding one-based day using floating calendar dates. Unavailable dates show the reason during the drag. Only scheduled cards with no completion record can start a drag. Imported activities, recorded sessions and performed-date copies retain their detail actions.
+
+The Calendar plugin captures the workout and destination revisions at pickup. Same-day drops reorder the complete day. Cross-day drops update the schedule and reorder the destination in one Training mutation. The calendar shows saved positions while the request is pending. Refresh updates both weekly summaries and announces the saved date and position. Focus returns to the moved card if the owner is still viewing the same weeks and has not chosen another control.
+
+Further drags stay disabled while a move saves, including when the owner leaves Calendar and returns. Calendar shows the server's reason for a rejected move. If the reply was lost, it explains that the outcome is uncertain. Both offer **Reload saved data** on Calendar, including after a return visit. Reload reads the currently selected weeks and enables dragging again. Following a rejection, the screen reader announces that the schedule reloaded. Following a lost reply, it reports the workout's saved date and position when available. One **Undo** in **Training plans → Recent changes** restores the affected dates and ordering, subject to the usual conflict checks. Activation uses the normal application rebuild and browser reload with the existing storage schema. [Local verification](../plans/calendar-workout-drag.md)
+
 ### Calendar state clarity and automatic Garmin linking
 
 Specification status: approved. Requirement source: the owner explicitly requested implementation of the Calendar clarity and automatic Garmin linking plan on 2026-11-10; [task authority](../plans/calendar-linking.md#authority-and-scope) records the selected policies. No durable chat link is available.
@@ -116,7 +126,7 @@ Existing profiles without the optional `weekStartsOnPreference` field behave as 
 
 ### Calendar cards and detail views
 
-Requirement source: the owner approved the short specification for legacy-inspired calendar cards with “implement this” on 2026-10-25 in this chat. Sleep, notes, events, injury constraints and imported activities use compact tinted cards with icons and text labels. Workouts retain their existing editor/inspector. No drag interaction is required.
+Requirement source: the owner approved the short specification for legacy-inspired calendar cards with “implement this” on 2026-10-25 in this chat. Sleep, notes, events, injury constraints and imported activities use compact tinted cards with icons and text labels. Workout cards open their inspector through click, tap or keyboard activation.
 
 Selecting a card opens details without changing data or navigating away from the calendar. Desktop uses a dialog; phones use a scrollable bottom sheet with an accessible title, visible close control, keyboard navigation and Escape dismissal. Notes render their complete Markdown body and show their effective date and associated plan/day. Events show type/date/notes. Injury details show severity, the end date or ongoing status, description and additional notes. Explicit Edit actions open the existing revision-checked editors. Delete asks for confirmation, including deletion across all dates for an injury. Failed operations stay visible for retry; stale edits retain the draft and cannot overwrite newer records.
 
@@ -178,6 +188,7 @@ The expanded summary stays inside the calendar and supports native keyboard acti
 | Expand each week, change units/boundary, refresh failure | Independent accessible toggles, no mutations, correct units and week context; incomplete/empty states visible; refresh failure retains last loaded values | [Weekly browser scenarios](../../tests/e2e/weekly-summary.spec.ts), week-start scenarios |
 | Redesigned header, status and previews | Compact responsive metrics; scheduled-status counts separate from actual chronology; bounded, deduplicated previews open existing details without writes; independent HRV coverage; reduced motion and collapsed focus exclusion | Weekly calculation/browser scenarios |
 | Keyboard/mobile/light/dark use | Core editing does not depend on drag | Browser suite and visual inspection record |
+| Drag and reorder planned sessions on desktop | Precise placement, plan dates, saved focus, conflict recovery, phone controls and atomic undo | [Placement tests](../../tests/unit/calendar-workout-move.test.ts), [browser scenarios](../../tests/e2e/calendar-workout-drag.spec.ts) |
 | Compact desktop and narrow phone cards | Seven desktop columns across 21 dates, one inspector and no layout switch; phone cards and 44px controls remain usable | [Calendar layout scenario](../../tests/e2e/workout-inspector.spec.ts) |
 | Persistent calendar navigation and day creation | Sticky controls/weekday alignment, date reveal after successful loads, accessible add controls and focus/position return in both themes and form factors | [Navigation scenarios](../../tests/e2e/calendar-navigation.spec.ts) |
 

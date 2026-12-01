@@ -67,6 +67,52 @@
   line-height: 1.4;
   color: var(--accent-ink);
 }
+.calendar-session[draggable='true'] {
+  cursor: grab;
+}
+.calendar-workspace .calendar-day[data-drop-target] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.calendar-day[data-drop-unavailable] .day-number {
+  text-decoration: line-through;
+}
+.calendar-workspace .calendar-day[data-drop-unavailable][data-drop-target] {
+  outline: 2px dashed var(--muted);
+  outline-offset: -2px;
+}
+.calendar-drop-reason {
+  position: absolute;
+  z-index: 2;
+  inset: 8px 6px auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--text);
+  background: var(--surface-raised);
+  font-size: 12px;
+  pointer-events: none;
+}
+.calendar-session[data-drop-edge],
+.calendar-drop-end {
+  position: relative;
+}
+.calendar-session[data-drop-edge]::after,
+.calendar-drop-end::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.calendar-session[data-drop-edge='before']::after,
+.calendar-drop-end::after {
+  top: -5px;
+}
+.calendar-session[data-drop-edge='after']::after {
+  bottom: -5px;
+}
 .calendar-workspace .calendar-day-rail-add {
   display: none;
 }

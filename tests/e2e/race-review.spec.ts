@@ -186,7 +186,11 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByText('Past the finish')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'What the data shows' })).toBeVisible();
     await expect(page.getByText('Times in', { exact: false })).toBeVisible();
-    await expect(page.getByLabel('How the race went against the plan')).toContainText('Started');
+    const facts = page.getByLabel('How the race went against the plan');
+    await expect(facts).toContainText('Started');
+    await expect(facts).toContainText('Watch time');
+    await expect(facts).toContainText('6h 52m');
+    await expect(facts.locator('div', { hasText: 'Elapsed' }).first()).toContainText('Unknown');
     await expect(
       page.getByText('Your words: a possible reason, not a measured one.'),
     ).toBeVisible();
@@ -210,6 +214,9 @@ for (const theme of ['light', 'dark']) {
     await openReview(page, planlessRaceId);
     await page.getByRole('button', { name: 'Record result only' }).click();
     await expect(page.getByText('This review has no plan to compare with.')).toBeVisible();
+    await expect(page.getByLabel('How the race went against the plan')).not.toContainText(
+      'Watch time',
+    );
     expect((await savedReviews(page, planlessRaceId))[0]).toMatchObject({
       eventId: planlessRaceId,
       planned: null,
@@ -322,6 +329,22 @@ test('shows what was not reached after a stop and the margin to a cutoff', async
     'Not reached',
   );
   await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('a review without a plan shows the watch time on its own while the total stays unknown', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  await showWatchActivity(page);
+  const raceId = await pastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByLabel('Watch activity of the race').selectOption(watchActivityId);
+  await page.getByRole('button', { name: 'Record result only' }).click();
+  const facts = page.getByLabel('How the race went against the plan');
+  await expect(facts).toContainText('Watch time');
+  await expect(facts).toContainText('6h 52m');
+  await expect(facts.locator('div', { hasText: 'Elapsed' }).first()).toContainText('Unknown');
 });
 
 test('the review works by keyboard on a 320 px screen without overflow', async ({

@@ -236,13 +236,20 @@ export function ReviewComparisonView({
         <Fact
           label="Elapsed"
           note={
-            elapsedSeconds === null
-              ? 'needs your start and finish'
-              : `finish minus start${review.activity?.durationSeconds != null ? ` · watch ${duration(review.activity.durationSeconds)}` : ''}`
+            elapsedSeconds !== null
+              ? 'finish minus start'
+              : comparison.repeatedHour.startedAt || comparison.repeatedHour.finishedAt
+                ? 'a time you entered happens twice when the clocks go back'
+                : 'needs your start and finish'
           }
         >
           {elapsedSeconds === null ? 'Unknown' : duration(elapsedSeconds)}
         </Fact>
+        {review.activity?.durationSeconds != null && (
+          <Fact label="Watch time" note="linked activity, recorded duration">
+            {duration(review.activity.durationSeconds)}
+          </Fact>
+        )}
         <Fact
           label="Stopped"
           note={`${stopTotals.knownCount} of ${stopTotals.stationCount} stations entered · plan ${duration(stopTotals.plannedSeconds)}`}

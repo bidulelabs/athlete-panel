@@ -16,7 +16,7 @@ Store the review as a Training record of kind `raceReview`, one per race, with n
 
 The engine checks the copy against the saved plan when the review is created: the revision, the course, the start time, the cutoffs, the aid stations, the effort and the weather. The expected times, the estimate and the fueling lines come from the client, which has the course and the products; the engine checks only their bounds. A preview opened in another tab and now out of date is refused.
 
-The review keeps the race date it was created with, so moving the race does not move the times. An assistant never reads or writes a review: it is in no planning context and no agent command.
+The review keeps the race date and the profile timezone it was created with, so moving the race or changing the profile does not move or reject the times. An assistant never reads or writes a review: it is in no planning context and no agent command.
 
 ## Consequences
 

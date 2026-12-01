@@ -122,7 +122,7 @@ Requirement source: [issue #124](https://github.com/bidulelabs/athlete-panel/iss
 - The watch disagrees with your finish when the activity start plus its recorded duration, in the profile timezone, is more than 5 minutes from it. The review is marked **revised** when the linked activity now differs from the copy kept in the review, and **removed** when the activity is no longer among those of the race day.
 - The screen shows, for every value, where it comes from (the plan copy, "you entered", the watch) and "Unknown" or "Not reached" otherwise. Desktop and phone list the same facts.
 - Your explanation is shown apart as a possible reason, never as a cause; no observation is worded as one.
-- Each time is turned into an instant in the profile timezone, so the total, the minutes lost and the difference count real time on the night the clocks change. The planned arrivals come from Race day, which does not handle a clock change (see above): across that night the planned side is off by the change.
+- Each time is turned into an instant in the profile timezone, so the total, the minutes lost and the difference count real time on the night the clocks change. The planned arrivals come from Race day, which does not handle a clock change (see above): across that night the planned side is off by the change. A start or finish entered inside the hour that happens twice when the clocks go back cannot be placed in time: that result has no total, and a finish in it is not compared with the watch. The stops planned for a stretch are summed over all its stations, whether or not the stop was entered.
 
 ### Nutrition in Settings
 

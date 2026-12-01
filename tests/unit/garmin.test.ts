@@ -279,6 +279,13 @@ describe('Garmin normalization', () => {
     expect(
       normalizeActivities([activity({ startTimeLocal: null })], 'Europe/Paris')[0],
     ).toMatchObject({ localDate: '2026-10-25', dateSource: 'inferred' });
+    expect(() => normalizeActivities([activity({ startTimeLocal: null })], 'Unknown/Zone')).toThrow(
+      expect.objectContaining({ code: 'invalid_configuration' }),
+    );
+    expect(normalizeActivities([activity()], 'Unknown/Zone')[0]).toMatchObject({
+      localDate: '2026-10-25',
+      dateSource: 'provider',
+    });
     expect(() => normalizeActivities([activity({ activityId: 9007199254740992 })])).toThrow(
       GarminError,
     );

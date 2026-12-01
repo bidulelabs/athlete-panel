@@ -3,18 +3,19 @@ export const registry = [
   {
     "path": "plugins/athlete",
     "enabled": true,
-    "version": "1.6.0",
+    "version": "1.7.0",
     "manifest": {
       "id": "athlete",
       "name": "Athlete",
       "description": "Profile, preferences and training constraints",
-      "version": "1.6.0",
+      "version": "1.7.0",
       "hostApi": "^1.1.0",
       "dependencies": {
         "training": "^2.8.0"
       },
       "optionalDependencies": {
-        "garmin": "^2.0.0"
+        "garmin": "^2.0.0",
+        "apple-health": "^1.0.0"
       },
       "required": true,
       "client": "client.tsx",
@@ -53,12 +54,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.12.0",
+    "version": "2.14.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.12.0",
+      "version": "2.14.0",
       "hostApi": "^1.3.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -93,13 +94,13 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.1.0",
+    "version": "2.4.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.1.0",
-      "hostApi": "^1.1.0",
+      "version": "2.4.0",
+      "hostApi": "^1.5.0",
       "dependencies": {
         "training": "^2.0.0"
       },
@@ -109,6 +110,7 @@ export const registry = [
       "server": "server.ts",
       "public": {
         "shared": "public/shared.ts",
+        "client": "public/client.tsx",
         "server": "public/server.ts"
       },
       "routes": [
@@ -123,7 +125,10 @@ export const registry = [
       "migrations": [
         "migrations/001-initial.sql",
         "migrations/002-identity-index.sql",
-        "migrations/003-history-reads.sql"
+        "migrations/003-history-reads.sql",
+        "migrations/004-activity-routes.sql",
+        "migrations/005-apple-workout-sports.sql",
+        "migrations/006-apple-sport-aliases.sql"
       ],
       "services": [],
       "jobs": [],
@@ -134,17 +139,17 @@ export const registry = [
   {
     "path": "plugins/calendar",
     "enabled": true,
-    "version": "2.2.2",
+    "version": "2.3.0",
     "manifest": {
       "id": "calendar",
       "name": "Training calendar",
       "description": "Plan and review your week",
-      "version": "2.2.2",
+      "version": "2.3.0",
       "hostApi": "^1.1.0",
       "dependencies": {
         "athlete": "^1.2.0",
         "training": "^2.8.0",
-        "activity-records": "^2.0.0"
+        "activity-records": "^2.3.0"
       },
       "optionalDependencies": {},
       "required": true,
@@ -168,16 +173,16 @@ export const registry = [
   {
     "path": "plugins/garmin",
     "enabled": true,
-    "version": "2.3.0",
+    "version": "2.3.3",
     "manifest": {
       "id": "garmin",
       "name": "Garmin import",
       "description": "Personal API activities and health imports",
-      "version": "2.3.0",
+      "version": "2.3.3",
       "hostApi": "^1.2.0",
       "dependencies": {
         "activity-records": "^2.0.0",
-        "training": "^2.3.0"
+        "training": "^2.13.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -225,6 +230,61 @@ export const registry = [
     }
   },
   {
+    "path": "plugins/apple-health",
+    "enabled": true,
+    "version": "1.3.0",
+    "manifest": {
+      "id": "apple-health",
+      "name": "Apple Health import",
+      "description": "Apple Watch workouts and workout heart rate sent from Sync for Health",
+      "version": "1.3.0",
+      "hostApi": "^1.5.0",
+      "dependencies": {
+        "activity-records": "^2.4.0",
+        "training": "^2.13.0"
+      },
+      "optionalDependencies": {},
+      "required": false,
+      "client": "client.tsx",
+      "server": "server.ts",
+      "public": {
+        "server": "public/server.ts"
+      },
+      "routes": [
+        {
+          "path": "/apple-health",
+          "title": "Apple Health",
+          "icon": "HeartPulse"
+        }
+      ],
+      "slots": [
+        {
+          "id": "connection",
+          "kind": "onboarding",
+          "title": "Apple Health connection"
+        },
+        {
+          "id": "heart-rate-zones",
+          "kind": "activity-detail",
+          "title": "Apple Health heart-rate zones"
+        }
+      ],
+      "schema": "apple_health",
+      "migrations": [
+        "migrations/001-initial.sql",
+        "migrations/002-import-state.sql",
+        "migrations/003-heart-rate.sql",
+        "migrations/004-workout-window-sports.sql"
+      ],
+      "services": [],
+      "jobs": [],
+      "capabilities": [
+        "receive:apple-health-workouts"
+      ],
+      "configuration": {}
+    }
+  },
+  {
     "path": "plugins/health",
     "enabled": true,
     "version": "1.1.0",
@@ -267,6 +327,7 @@ export const registry = [
       "version": "1.15.0",
       "hostApi": "^1.4.0",
       "dependencies": {
+        "activity-records": "^2.2.0",
         "athlete": "^1.6.0",
         "training": "^2.12.0"
       },
@@ -339,12 +400,12 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.6.1",
+    "version": "2.6.2",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.6.1",
+      "version": "2.6.2",
       "hostApi": "^1.3.0",
       "dependencies": {
         "training": "^2.9.0",
@@ -408,4 +469,4 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="726a9953e88775612084e5fe63ccd2249272446413fc60c3c217e2f401c700ff";
+export const schemaSignature="e387df8844e983f58d8a994ef3f0b979afb3b64d8747adad8bfbfef59e876daa";

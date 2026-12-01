@@ -2,7 +2,8 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   emptyWorkspace,
   workspaceEnvelopeSchema,
-  onboardingStatusSchema,
+  parseWorkspaceEnvelope,
+  parseOnboardingStatus,
   createPluginRequester,
   operationContracts,
   type MutationResponse,
@@ -31,15 +32,28 @@ const envelope = () => ({
   },
 });
 describe('public response boundaries', () => {
-  it('preserves existing empty/null payloads and optional fields', () => {
-    expect(workspaceEnvelopeSchema.parse(envelope())).toEqual(envelope());
-    const status = {
-      onboarding: initialOnboarding(),
-      worker: null,
-      garmin: { connected: false, paused: false, lastError: null },
-    };
-    expect(onboardingStatusSchema.parse(status)).toEqual(status);
-  });
+  it.each([false, true])(
+    'reads older responses when Garmin connection is %s and honors an explicit empty selection',
+    (connected) => {
+      const value = envelope();
+      value.garmin.connected = connected;
+      const status = {
+        onboarding: initialOnboarding(),
+        worker: null,
+        garmin: { connected, paused: false, lastError: null },
+      };
+      const legacySources = { selected: connected ? ['garmin'] : [], appleHealth: null };
+      expect(parseWorkspaceEnvelope(value)).toEqual({ ...value, activitySources: legacySources });
+      expect(parseOnboardingStatus(status)).toEqual({ ...status, activitySources: legacySources });
+      const empty = { selected: [], appleHealth: null };
+      expect(parseWorkspaceEnvelope({ ...value, activitySources: empty }).activitySources).toEqual(
+        empty,
+      );
+      expect(parseOnboardingStatus({ ...status, activitySources: empty }).activitySources).toEqual(
+        empty,
+      );
+    },
+  );
   it('rejects malformed collections, dates, stored entity payloads and operational fields', () => {
     expect(() => workspaceEnvelopeSchema.parse({ ...envelope(), proposals: [{}] })).toThrow();
     expect(() =>

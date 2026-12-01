@@ -9,6 +9,7 @@ import {
   Field,
   NativeSelect,
   PageHeader,
+  ReloadableRequestError,
   addDays,
   dateLabel,
   duration,
@@ -35,6 +36,7 @@ import {
   type PlannedRace,
 } from './race-review';
 import { clockTime } from './presentation';
+import { readAnalysisRevision } from './use-analysis';
 
 const longDate = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } as const;
 function useRaceDayRead(raceDate: string, enabled: boolean) {
@@ -191,23 +193,28 @@ export function RaceReviewTab({
   race,
   course,
   estimate,
+  revision,
   data,
   request,
+  reloadAnalysis,
   refresh,
 }: Pick<PluginPageProps, 'data' | 'request' | 'refresh'> &
-  Pick<RaceAnalysis, 'race' | 'course' | 'estimate'>) {
+  Pick<RaceAnalysis, 'race' | 'course' | 'estimate' | 'revision'> & {
+    reloadAnalysis: () => Promise<unknown>;
+  }) {
   const timezone = data.profile?.timezone;
   const raceHasRun = race.date <= localDate(new Date(), timezone);
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const review = data.raceReviews.find((candidate) => candidate.eventId === race.id);
-  const activities = useRaceDayRead(race.date, raceHasRun);
+  const raceDate = review?.raceDate ?? race.date;
+  const activities = useRaceDayRead(raceDate, review !== undefined || raceHasRun);
   const [editing, setEditing] = useState(false);
   const currentCourseId = course?.id ?? null;
   const header = (
     <PageHeader
       eyebrow="Race / Review"
       title={race.title}
-      description={dateLabel(race.date, longDate)}
+      description={dateLabel(raceDate, longDate)}
       actions={
         review && (
           <Button variant="outline" onClick={() => setEditing(true)}>
@@ -237,8 +244,15 @@ export function RaceReviewTab({
         )
       : null;
   const send = (command: CommandInput) => mutate(request, [command]);
-  const start = (planned: PlannedRace | null, activity: RaceReview['activity']) =>
-    send({
+  const start = async (planned: PlannedRace | null, activity: RaceReview['activity']) => {
+    if ((await readAnalysisRevision(race.id)) !== revision)
+      throw new ReloadableRequestError(
+        'The course or its analysis changed since this page loaded. Nothing was started.',
+        async () => {
+          if (!(await reloadAnalysis())) throw new Error('Unable to reload course analysis.');
+        },
+      );
+    return send({
       action: 'raceReview.create',
       values: {
         id: crypto.randomUUID(),
@@ -248,6 +262,7 @@ export function RaceReviewTab({
         activity,
       },
     });
+  };
   if (!review && !raceHasRun)
     return message(
       'Review after race day',

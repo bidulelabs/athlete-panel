@@ -347,6 +347,77 @@ test('a review without a plan shows the watch time on its own while the total st
   await expect(facts.locator('div', { hasText: 'Elapsed' }).first()).toContainText('Unknown');
 });
 
+test('a tab opened before the course was replaced starts nothing', async ({
+  page,
+  baseURL,
+  context,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await plannedPastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toBeVisible();
+
+  const secondTab = await context.newPage();
+  await secondTab.goto(`/races?race=${raceId}`);
+  await uploadCourse(secondTab, syntheticGpx({ km: 30, salt: 'new-route' }), true);
+
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByText('Nothing was started.')).toBeVisible();
+  expect(await savedReviews(page, raceId)).toHaveLength(0);
+
+  await page.getByRole('button', { name: 'Reload saved data' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Plan written for an earlier course' }),
+  ).toBeVisible();
+  expect(await savedReviews(page, raceId)).toHaveLength(0);
+});
+
+test('a review keeps reading the activities of the day it was started for', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await plannedPastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
+
+  await ownerCommand(page, baseURL!, {
+    action: 'event.update',
+    id: raceId,
+    expectedRevision: 1,
+    values: { date: '2026-01-13' },
+  });
+  const reading = page.waitForRequest((request) =>
+    request.url().includes(`/api/workspace?from=${raceDate}&`),
+  );
+  await openReview(page, raceId);
+  await reading;
+  await expect(page.getByText('Saturday, 10 January 2026')).toBeVisible();
+});
+
+test('a stop saved in seconds does not block an unrelated edit', async ({ page, baseURL }) => {
+  await signIn(page, 'light');
+  const raceId = await plannedPastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Start the review' }).click();
+
+  await page.getByRole('button', { name: 'Edit result' }).click();
+  await page.getByLabel('Les Pins arrival time').fill('08:04');
+  await page.getByLabel('Les Pins stop (minutes)').fill('1.5');
+  await page.getByRole('button', { name: 'Save result' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect((await savedReviews(page, raceId))[0]!.stations[0]).toMatchObject({ stopSeconds: 90 });
+
+  await page.getByRole('button', { name: 'Edit result' }).click();
+  await page.getByLabel('Your explanation').fill('Hot.');
+  await page.getByRole('button', { name: 'Save result' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const [review] = await savedReviews(page, raceId);
+  expect(review).toMatchObject({ revision: 3, explanation: 'Hot.' });
+  expect(review!.stations[0]).toMatchObject({ stopSeconds: 90 });
+});
+
 test('the review works by keyboard on a 320 px screen without overflow', async ({
   page,
   baseURL,

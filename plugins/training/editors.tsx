@@ -811,12 +811,15 @@ export function WorkoutInspector({
   const date = effectiveDate(workout, data.plans);
   const completion = workout.completion;
   const linkedProvider = completion && completion.source !== 'manual' ? completion.source : null;
+  const activityId = completion?.activityId;
+  const automatic = completion?.linkMethod === 'automatic';
   const ActivityDialog = useContext(WorkoutActivityDialogContext);
-  const linkedActivity = linkedProvider
-    ? data.activities.find((item) => item.id === completion?.activityId)
+  const linkedActivity = activityId
+    ? data.activities.find((item) => item.id === activityId)
     : undefined;
   const [viewedId, setViewedId] = useState<string | null>(null);
-  const viewingActivity = linkedActivity != null && viewedId === linkedActivity.id;
+  const viewedActivity = linkedActivity?.id === viewedId ? linkedActivity : undefined;
+  const openActivity = onActivityDetails ?? setViewedId;
   const [unlinkReview, setUnlinkReview] = useState<{
     id: string;
     revision: number;
@@ -825,13 +828,6 @@ export function WorkoutInspector({
   } | null>(null);
   const unlinkButton = useRef<HTMLButtonElement>(null);
   const logButton = useRef<HTMLButtonElement>(null);
-  function closeActivity() {
-    setViewedId(null);
-  }
-  function viewActivity() {
-    if (completion?.activityId && onActivityDetails) onActivityDetails(completion.activityId);
-    else if (linkedActivity) setViewedId(linkedActivity.id);
-  }
   async function reorder(direction: -1 | 1) {
     if (!date) return;
     const siblings = data.workouts
@@ -853,7 +849,7 @@ export function WorkoutInspector({
     <>
       <InspectorPanel
         onClose={onClose}
-        deferResize={editing || completing || linking || viewingActivity || unlinkReview !== null}
+        deferResize={editing || completing || linking || !!viewedActivity || unlinkReview !== null}
         alwaysOverlay={alwaysOverlay}
       >
         <div className="inspector-head">
@@ -916,23 +912,20 @@ export function WorkoutInspector({
             </Button>
           </div>
         )}
-        {linkedProvider && completion && (
+        {linkedProvider && activityId && (
           <LinkedActivityBlock
             provider={linkedProvider}
-            automatic={completion.linkMethod === 'automatic'}
-            onView={
-              (linkedActivity && ActivityDialog) || (onActivityDetails && completion.activityId)
-                ? viewActivity
-                : undefined
-            }
+            automatic={automatic}
+            onView={() => openActivity(activityId)}
             onUnlink={() =>
               setUnlinkReview({
                 id: workout.id,
                 revision: workout.revision,
                 provider: linkedProvider,
-                automatic: completion.linkMethod === 'automatic',
+                automatic,
               })
             }
+            unlinkDisabled={action.busy}
             unlinkButton={unlinkButton}
           />
         )}
@@ -1115,11 +1108,11 @@ export function WorkoutInspector({
         <ErrorMessage error={action.error} />
         <ExtensionSlot kind="inspector" selection={{ kind: 'workout', id: workout.id }} />
       </InspectorPanel>
-      {viewingActivity && linkedActivity && ActivityDialog && (
+      {viewedActivity && (
         <ActivityDialog
-          activity={linkedActivity}
+          activity={viewedActivity}
           linkedWorkout={workout}
-          onClose={closeActivity}
+          onClose={() => setViewedId(null)}
           closeText="Back to workout"
         />
       )}

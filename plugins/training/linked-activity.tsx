@@ -23,24 +23,30 @@ import {
 import { ChevronDown, ChevronRight, Eye, Link2, Unlink } from 'lucide-react';
 import { createContext, useId, type ComponentType, type RefObject } from 'react';
 
-export const WorkoutActivityDialogContext = createContext<ComponentType<{
-  activity: Activity;
-  linkedWorkout: Workout;
-  closeText: string;
-  onClose: () => void;
-}> | null>(null);
+export const WorkoutActivityDialogContext = createContext<
+  ComponentType<{
+    activity: Activity;
+    linkedWorkout: Workout;
+    closeText: string;
+    onClose: () => void;
+  }>
+>(() => {
+  throw new Error('Viewing an imported activity requires WorkoutActivityDialogProvider.');
+});
 
 export function LinkedActivityBlock({
   provider,
   automatic,
   onView,
   onUnlink,
+  unlinkDisabled,
   unlinkButton,
 }: {
   provider: ActivityProvider;
   automatic: boolean;
-  onView?: () => void;
+  onView: () => void;
   onUnlink: () => void;
+  unlinkDisabled: boolean;
   unlinkButton: RefObject<HTMLButtonElement | null>;
 }) {
   const heading = useId();
@@ -53,7 +59,7 @@ export function LinkedActivityBlock({
       </h3>
       {automatic && <p>Linked automatically by day and sport.</p>}
       <div className="inspector-link-buttons">
-        <Button variant="outline" onClick={onView} disabled={!onView}>
+        <Button variant="outline" onClick={onView}>
           <Eye size={16} /> View imported activity{' '}
           <ChevronRight className="view-chevron" size={16} />
         </Button>
@@ -61,13 +67,13 @@ export function LinkedActivityBlock({
           ref={unlinkButton}
           variant="outline"
           className="inspector-unlink"
+          disabled={unlinkDisabled}
           aria-describedby={hint}
           onClick={onUnlink}
         >
           <Unlink size={16} /> Unlink activity
         </Button>
       </div>
-      {!onView && <p>Imported activity unavailable.</p>}
       <p className="unlink-hint" id={hint}>
         Unlinking returns the workout to Planned.
       </p>

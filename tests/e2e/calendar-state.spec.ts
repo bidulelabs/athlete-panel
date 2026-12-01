@@ -70,6 +70,7 @@ async function preview(page: Page, linkMethod: 'automatic' | 'manual' = 'automat
       },
     }),
     workout(108, 'Partial linked run', '2030-01-11', {
+      order: 2,
       completion: {
         ...manual,
         status: 'partial',
@@ -302,6 +303,51 @@ for (const entry of ['Calendar', 'Training plans'] as const) {
     }
   });
 }
+
+test('a pending reorder keeps View available and waits to unlink the saved revision', async ({
+  page,
+}) => {
+  const { requests } = await preview(page);
+  await page.getByRole('button', { name: 'Open Partial linked run', exact: true }).click();
+  const inspector = page.getByRole('complementary', { name: 'Workout details' });
+  const view = inspector.getByRole('button', { name: 'View imported activity' });
+  const unlink = inspector.getByRole('button', { name: 'Unlink activity' });
+  let releaseReorder!: () => void;
+  const heldReorder = new Promise<void>((resolve) => {
+    releaseReorder = resolve;
+  });
+  await page.route(
+    '**/api/plugins/training/mutate',
+    async (route) => {
+      await heldReorder;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  const reorder = page.waitForRequest('**/api/plugins/training/mutate');
+  await inspector.getByRole('button', { name: 'Move earlier in day' }).click();
+  try {
+    expect((await reorder).postDataJSON().commands[0].action).toBe('workout.reorder');
+    await expect(unlink).toBeDisabled();
+    await view.click();
+    const activity = page.getByRole('dialog', { name: 'Shortened Garmin run' });
+    await activity.getByRole('button', { name: 'Back to workout' }).click();
+    await expect(view).toBeFocused();
+    await expect(unlink).toBeDisabled();
+  } finally {
+    releaseReorder();
+  }
+  await expect(unlink).toBeEnabled();
+  await unlink.click();
+  const confirm = page.getByRole('alertdialog', { name: 'Unlink Garmin activity?' });
+  await expect(confirm.getByRole('button', { name: 'Keep linked' })).toBeFocused();
+  await confirm.getByRole('button', { name: 'Unlink activity' }).click();
+  await expect(inspector.getByRole('button', { name: 'Log workout' })).toBeFocused();
+  expect(requests).toHaveLength(2);
+  expect(requests[1]!.commands).toEqual([
+    { action: 'workout.unlink', id: id(108), expectedRevision: 2 },
+  ]);
+});
 
 test('activity-first linking sorts same-day workouts first and refreshes the combined card', async ({
   page,

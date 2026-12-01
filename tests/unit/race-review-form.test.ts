@@ -366,6 +366,15 @@ describe('merging lessons by id', () => {
     });
   });
 
+  it('refuses an edited lesson with no text instead of dropping it', () => {
+    expect(changedLessons([first], [{ ...first, text: '' }], [first])).toEqual({
+      conflict: 'A lesson cannot be empty. Use Delete to remove it.',
+    });
+    expect(
+      changedLessons([first, second], [first, { ...second, text: '' }], [first, second]),
+    ).toHaveProperty('conflict');
+  });
+
   it('adds a lesson at the end of the saved ones', () => {
     expect(changedLessons([first], [first, third], [first, second])).toEqual({
       lessons: [first, second, third],

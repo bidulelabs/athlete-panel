@@ -51,16 +51,16 @@ function LessonDialog({
             kind: String(form.get('kind')) as Lesson['kind'],
             text: String(form.get('text')).trim(),
           };
-          void action.run(
-            () =>
-              onSave(
-                openedLessons,
-                lesson
-                  ? openedLessons.map((opened) => (opened.id === lesson.id ? written : opened))
-                  : [...openedLessons, written],
-              ),
-            onClose,
-          );
+          void action.run(async () => {
+            if (written.text === '')
+              throw new Error('Write the lesson, or use Delete to remove it.');
+            await onSave(
+              openedLessons,
+              lesson
+                ? openedLessons.map((opened) => (opened.id === lesson.id ? written : opened))
+                : [...openedLessons, written],
+            );
+          }, onClose);
         }}
       >
         <Field label="Kind">

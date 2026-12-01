@@ -128,6 +128,8 @@ export function changedLessons(
   edited: Lesson[],
   saved: Lesson[],
 ): { lessons: Lesson[] } | { conflict: string } {
+  if (edited.some((lesson) => lesson.text === ''))
+    return { conflict: 'A lesson cannot be empty. Use Delete to remove it.' };
   const orderedIds = [...new Set([...saved, ...opened, ...edited].map((lesson) => lesson.id))];
   const { merged, conflict } = mergeLines<Lesson>(
     orderedIds,

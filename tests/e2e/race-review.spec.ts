@@ -618,6 +618,13 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Lesson' })).toHaveValue(
       'Start at plan pace',
     );
+    await page.getByRole('dialog').getByRole('textbox', { name: 'Lesson' }).fill('   ');
+    await page.getByRole('button', { name: 'Save lesson' }).click();
+    await expect(page.getByText('Write the lesson, or use Delete to remove it.')).toBeVisible();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    expect(
+      (await savedReviews(page, raceId))[0].lessons.map((lesson: { text: string }) => lesson.text),
+    ).toEqual(['Leave La Combe with 1.5 L', 'Start at plan pace']);
     await page
       .getByRole('dialog')
       .getByRole('textbox', { name: 'Lesson' })

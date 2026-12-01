@@ -26,23 +26,30 @@ const openReview = async (page: Page, raceId: string) => {
   await page.goto(`/races?race=${raceId}`);
   await page.getByRole('tab', { name: 'Review', exact: true }).click();
 };
-const savedReviews = async (page: Page, raceId: string) => {
-  const response = await page.request.get(`/api/workspace?from=${raceDate}&to=${raceDate}`);
+const savedReviews = async (page: Page, raceId: string, date = raceDate) => {
+  const response = await page.request.get(`/api/workspace?from=${date}&to=${date}`);
   const { raceReviews } = (await response.json()).state;
   return (raceReviews as Array<Record<string, any>>).filter((review) => review.eventId === raceId);
 };
 
-async function pastRace(page: Page, baseURL: string) {
+async function pastRace(page: Page, baseURL: string, date = raceDate) {
   const raceId = randomUUID();
   await ownerCommand(page, baseURL, {
     action: 'event.create',
-    values: { id: raceId, title: 'Alpine Trail 42', date: raceDate, kind: 'race', notes: '' },
+    values: { id: raceId, title: 'Alpine Trail 42', date, kind: 'race', notes: '' },
   });
   return raceId;
 }
 
-async function plannedPastRace(page: Page, baseURL: string) {
-  const raceId = await pastRace(page, baseURL);
+type PlanOptions = {
+  date?: string;
+  startTime?: string;
+  finishCutoff?: { dayOffset: number; time: string };
+  firstStationCutoff?: { dayOffset: number; time: string } | null;
+};
+
+async function plannedPastRace(page: Page, baseURL: string, options: PlanOptions = {}) {
+  const raceId = await pastRace(page, baseURL, options.date);
   await page.goto(`/races?race=${raceId}`);
   await uploadCourse(page, syntheticGpx());
   await addReferences(page, baseURL, raceId);
@@ -57,11 +64,11 @@ async function plannedPastRace(page: Page, baseURL: string) {
       eventId: raceId,
       courseId: course.id,
       target: 'Finish comfortably',
-      startTime: '07:00',
-      finishCutoff: { dayOffset: 0, time: '15:00' },
+      startTime: options.startTime ?? '07:00',
+      finishCutoff: options.finishCutoff ?? { dayOffset: 0, time: '15:00' },
       stations: [
-        station('Les Pins', 9000),
-        station('La Combe', 19000, { dayOffset: 0, time: '09:30' }),
+        station('Les Pins', 9000, options.firstStationCutoff ?? null),
+        station('La Combe', 19000, options.date ? null : { dayOffset: 0, time: '09:30' }),
         station('Past the finish', 50000),
       ],
     },
@@ -232,6 +239,52 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByRole('button', { name: 'Start the review' })).toHaveCount(0);
   });
 }
+
+test('shows a cutoff margin as unknown when the clocks show a time twice, and exact otherwise', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const nightDate = '2026-10-25';
+  const raceId = await plannedPastRace(page, baseURL!, {
+    date: nightDate,
+    startTime: '01:30',
+    finishCutoff: { dayOffset: 0, time: '03:00' },
+    firstStationCutoff: { dayOffset: 0, time: '02:45' },
+  });
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
+  const [started] = await savedReviews(page, raceId, nightDate);
+  await ownerCommand(page, baseURL!, {
+    action: 'raceReview.update',
+    id: started.id,
+    expectedRevision: started.revision,
+    values: {
+      outcome: 'finished',
+      startedAt: '01:30',
+      finishedAt: { dayOffset: 0, time: '02:30' },
+      stations: [
+        {
+          stationId: started.planned.stations[0].id,
+          arrivedAt: { dayOffset: 0, time: '02:10' },
+          stopSeconds: null,
+        },
+      ],
+    },
+  });
+  await openReview(page, raceId);
+  const unknownMargin = 'margin to the cutoff unknown: the clocks show this time twice';
+  await expect(page.locator('.race-review-station', { hasText: 'Finish' })).toContainText(
+    unknownMargin,
+  );
+  await expect(page.locator('.race-review-station', { hasText: 'Les Pins' })).toContainText(
+    unknownMargin,
+  );
+  await expect(page.locator('.race-review-station', { hasText: 'Finish' })).not.toContainText(
+    'before the 03:00 cutoff',
+  );
+});
 
 test('a second tab that starts the same review is asked to reload', async ({
   page,

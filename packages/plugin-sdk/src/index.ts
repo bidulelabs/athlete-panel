@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import semver from 'semver';
 
-export const HOST_API_VERSION = '1.5.0';
+export const HOST_API_VERSION = '1.6.0';
 const localPath = z
   .string()
   .regex(/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+$/)
@@ -44,6 +44,7 @@ export const manifestSchema = z
           id: z.string().regex(/^[a-z][a-z0-9-]*$/),
           kind: z.enum([
             'calendar',
+            'calendar-header',
             'inspector',
             'dashboard',
             'workspace',

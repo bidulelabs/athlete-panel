@@ -53,6 +53,11 @@
 .calendar-day-content {
   min-width: 0;
 }
+.calendar-day-content > .calendar-injury-confirmation {
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin: 4px 0;
+}
 .calendar-workspace .calendar-day-rail-add {
   display: none;
 }
@@ -178,6 +183,13 @@
   .calendar-workspace .calendar-day-content > button {
     width: 100%;
     margin-right: 0;
+  }
+  .calendar-day-content:has(> .calendar-injury-confirmation) {
+    display: flex;
+    flex-direction: column;
+  }
+  .calendar-injury-confirmation {
+    order: -1;
   }
   .calendar-workspace .calendar-workout {
     position: relative;

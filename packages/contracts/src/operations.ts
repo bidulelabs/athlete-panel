@@ -68,11 +68,16 @@ export const operationContracts = {
       z
         .object({
           key: z.string().trim().min(8).max(4096),
+          keyExpiryDate: dateSchema.nullish(),
           earliestDate: dateSchema.optional(),
           idempotencyKey: z.uuid().optional(),
         })
         .strict(),
       z.object({ connected: z.boolean() }),
+    ),
+    'set-key-expiry': operation(
+      z.object({ keyGeneration: z.uuid(), keyExpiryDate: dateSchema.nullable() }).strict(),
+      z.object({ keyExpiryDate: dateSchema.nullable() }),
     ),
     sync: operation(
       z

@@ -68,6 +68,8 @@ const revisedValueText = (
   return `${value} bpm`;
 };
 
+const unknownMarginNote = 'margin to the cutoff unknown: the clocks show this time twice';
+
 function Fact({ label, children, note }: { label: string; children: ReactNode; note?: ReactNode }) {
   return (
     <div>
@@ -124,7 +126,10 @@ function StationRow({ station, units }: { station: Station; units: string }) {
         </Fact>
         <Fact
           label="Difference"
-          note={marginText(station.actualCutoffMarginSeconds, station.cutoff)}
+          note={
+            marginText(station.actualCutoffMarginSeconds, station.cutoff) ??
+            (station.cutoffMarginUnknown ? unknownMarginNote : null)
+          }
         >
           {notReached ? 'Not reached' : againstPlan(station.differenceSeconds)}
         </Fact>
@@ -173,7 +178,10 @@ function FinishRow({ comparison }: { comparison: ReviewComparison }) {
         </Fact>
         <Fact
           label="Cutoff"
-          note={marginText(finish.actualCutoffMarginSeconds, finish.cutoff) ?? undefined}
+          note={
+            marginText(finish.actualCutoffMarginSeconds, finish.cutoff) ??
+            (finish.cutoffMarginUnknown ? unknownMarginNote : undefined)
+          }
         >
           {cutoffText(finish.cutoff) ?? 'None'}
         </Fact>
@@ -244,6 +252,7 @@ function Notices({
   comparison,
   read,
   units,
+  provider,
   courseChanged,
   onEdit,
   onReload,
@@ -253,6 +262,7 @@ function Notices({
   comparison: ReviewComparison;
   read: RaceDayRead;
   units: string;
+  provider: string | null;
   courseChanged: boolean;
   onEdit: () => void;
   onReload: () => void;
@@ -341,6 +351,18 @@ function Notices({
           </Button>
         </Notice>
       )}
+      {checkable && activity === 'none' && read.importFailed && (
+        <Notice title={`The Garmin import failed for ${date}`}>
+          <p>
+            {read.activitiesOnRaceDay === 0
+              ? 'The watch is unknown, which is not the same as no activity. Distance and climb stay unknown.'
+              : 'An activity of that day may be missing, so the watch is not fully known. Distance and climb stay unknown until one is linked.'}
+          </p>
+          <Button type="button" variant="outline" onClick={onEdit}>
+            Link an activity
+          </Button>
+        </Notice>
+      )}
       {checkable && activity === 'none' && read.activitiesOnRaceDay > 0 && (
         <Notice title="No activity linked">
           <p>
@@ -358,19 +380,10 @@ function Notices({
       {checkable &&
         activity === 'none' &&
         read.activitiesOnRaceDay === 0 &&
+        !read.importFailed &&
         !read.importCheckFailed && (
-          <Notice
-            title={
-              read.importFailed
-                ? `The Garmin import failed for ${date}`
-                : `No watch activity on ${date}`
-            }
-          >
-            <p>
-              {read.importFailed
-                ? 'The watch is unknown, which is not the same as no activity. Distance and climb stay unknown.'
-                : 'The review uses only the times you enter. Distance and climb stay unknown.'}
-            </p>
+          <Notice title={`No watch activity on ${date}`}>
+            <p>The review uses only the times you enter. Distance and climb stay unknown.</p>
             <Button type="button" variant="outline" onClick={onEdit}>
               Link an activity
             </Button>
@@ -393,7 +406,8 @@ function Notices({
                   `${activityFieldLabels[field]} ${revisedValueText(field, before, units, comparison.timezone)} → ${revisedValueText(field, after, units, comparison.timezone)}`,
               )
               .join(' · ')}{' '}
-            after a Garmin re-import. This review still shows the values it saved.
+            after a re-import{provider && ` from ${provider}`}. This review still shows the values
+            it saved.
           </p>
           <Button
             type="button"
@@ -426,6 +440,7 @@ export function ReviewComparisonView({
   comparison,
   read,
   units,
+  activityProvider,
   courseChanged,
   frozenOn,
   onEdit,
@@ -436,6 +451,7 @@ export function ReviewComparisonView({
   comparison: ReviewComparison;
   read: RaceDayRead;
   units: string;
+  activityProvider: string | null;
   courseChanged: boolean;
   frozenOn: string | null;
   onEdit: () => void;
@@ -458,6 +474,7 @@ export function ReviewComparisonView({
         comparison={comparison}
         read={read}
         units={units}
+        provider={activityProvider}
         courseChanged={courseChanged}
         onEdit={onEdit}
         onReload={onReload}

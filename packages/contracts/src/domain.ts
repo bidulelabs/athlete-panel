@@ -1294,6 +1294,16 @@ export const agentCommandsSchema = z
     AGENT_COMMAND_LIMIT,
     'A proposal supports at most 1,500 commands. Reduce its size without silently shortening the requested program.',
   );
+export const raceReviewCreateCommandSchema = z
+  .object({
+    action: z.literal('raceReview.create'),
+    values: z
+      .object(raceReviewFields)
+      .partial()
+      .extend({ ...createId, ...raceReviewIdentityFields })
+      .strict(),
+  })
+  .strict();
 export const commandSchema = z.discriminatedUnion('action', [
   z
     .object({
@@ -1411,16 +1421,7 @@ export const commandSchema = z.discriminatedUnion('action', [
     })
     .strict(),
   z.object({ action: z.literal('raceScenario.delete'), ...existing }).strict(),
-  z
-    .object({
-      action: z.literal('raceReview.create'),
-      values: z
-        .object(raceReviewFields)
-        .partial()
-        .extend({ ...createId, ...raceReviewIdentityFields })
-        .strict(),
-    })
-    .strict(),
+  raceReviewCreateCommandSchema,
   z
     .object({
       action: z.literal('raceReview.update'),

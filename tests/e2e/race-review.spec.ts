@@ -26,23 +26,30 @@ const openReview = async (page: Page, raceId: string) => {
   await page.goto(`/races?race=${raceId}`);
   await page.getByRole('tab', { name: 'Review', exact: true }).click();
 };
-const savedReviews = async (page: Page, raceId: string) => {
-  const response = await page.request.get(`/api/workspace?from=${raceDate}&to=${raceDate}`);
+const savedReviews = async (page: Page, raceId: string, date = raceDate) => {
+  const response = await page.request.get(`/api/workspace?from=${date}&to=${date}`);
   const { raceReviews } = (await response.json()).state;
   return (raceReviews as Array<Record<string, any>>).filter((review) => review.eventId === raceId);
 };
 
-async function pastRace(page: Page, baseURL: string) {
+async function pastRace(page: Page, baseURL: string, date = raceDate) {
   const raceId = randomUUID();
   await ownerCommand(page, baseURL, {
     action: 'event.create',
-    values: { id: raceId, title: 'Alpine Trail 42', date: raceDate, kind: 'race', notes: '' },
+    values: { id: raceId, title: 'Alpine Trail 42', date, kind: 'race', notes: '' },
   });
   return raceId;
 }
 
-async function plannedPastRace(page: Page, baseURL: string) {
-  const raceId = await pastRace(page, baseURL);
+type PlanOptions = {
+  date?: string;
+  startTime?: string;
+  finishCutoff?: { dayOffset: number; time: string };
+  firstStationCutoff?: { dayOffset: number; time: string } | null;
+};
+
+async function plannedPastRace(page: Page, baseURL: string, options: PlanOptions = {}) {
+  const raceId = await pastRace(page, baseURL, options.date);
   await page.goto(`/races?race=${raceId}`);
   await uploadCourse(page, syntheticGpx());
   await addReferences(page, baseURL, raceId);
@@ -57,11 +64,11 @@ async function plannedPastRace(page: Page, baseURL: string) {
       eventId: raceId,
       courseId: course.id,
       target: 'Finish comfortably',
-      startTime: '07:00',
-      finishCutoff: { dayOffset: 0, time: '15:00' },
+      startTime: options.startTime ?? '07:00',
+      finishCutoff: options.finishCutoff ?? { dayOffset: 0, time: '15:00' },
       stations: [
-        station('Les Pins', 9000),
-        station('La Combe', 19000, { dayOffset: 0, time: '09:30' }),
+        station('Les Pins', 9000, options.firstStationCutoff ?? null),
+        station('La Combe', 19000, options.date ? null : { dayOffset: 0, time: '09:30' }),
         station('Past the finish', 50000),
       ],
     },
@@ -83,6 +90,8 @@ const proposalSummary = () => ({
 async function serveRaceDay(page: Page) {
   const server = {
     activity: true,
+    warmUp: false,
+    provider: 'garmin',
     startedAt: `${raceDate}T07:01:00Z`,
     durationSeconds: 24720,
     distanceMeters: 42600,
@@ -95,26 +104,34 @@ async function serveRaceDay(page: Page) {
     const response = await route.fetch();
     const body = await response.json();
     if (raceDayRead) {
-      body.state.activities = server.activity
-        ? [
-            {
-              id: watchActivityId,
-              revision: 1,
-              provider: 'garmin',
-              externalId: 'synthetic-race-watch',
-              title: 'Alpine Trail 42',
-              sport: 'running',
-              sportResolution: 'resolved',
-              startedAt: server.startedAt,
-              localDate: raceDate,
-              dateSource: 'provider',
-              durationSeconds: server.durationSeconds,
-              distanceMeters: server.distanceMeters,
-              elevationMeters: 2300,
-              averageHeartRateBpm: 151,
-            },
-          ]
-        : [];
+      const watch = {
+        id: watchActivityId,
+        revision: 1,
+        provider: server.provider,
+        externalId: 'synthetic-race-watch',
+        title: 'Alpine Trail 42',
+        sport: 'running',
+        sportResolution: 'resolved',
+        startedAt: server.startedAt,
+        localDate: raceDate,
+        dateSource: 'provider',
+        durationSeconds: server.durationSeconds,
+        distanceMeters: server.distanceMeters,
+        elevationMeters: 2300,
+        averageHeartRateBpm: 151,
+      };
+      const warmUp = {
+        ...watch,
+        id: randomUUID(),
+        externalId: 'synthetic-warm-up',
+        title: 'Warm-up',
+        startedAt: `${raceDate}T05:30:00Z`,
+        durationSeconds: 1200,
+      };
+      body.state.activities = [
+        ...(server.activity ? [watch] : []),
+        ...(server.warmUp ? [warmUp] : []),
+      ];
       body.proposals = Array.from({ length: server.pendingProposals }, proposalSummary);
     }
     await route.fulfill({ response, json: body });
@@ -294,6 +311,52 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByRole('button', { name: 'Start the review' })).toHaveCount(0);
   });
 }
+
+test('shows a cutoff margin as unknown when the clocks show a time twice, and exact otherwise', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const nightDate = '2026-10-25';
+  const raceId = await plannedPastRace(page, baseURL!, {
+    date: nightDate,
+    startTime: '01:30',
+    finishCutoff: { dayOffset: 0, time: '03:00' },
+    firstStationCutoff: { dayOffset: 0, time: '02:45' },
+  });
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
+  const [started] = await savedReviews(page, raceId, nightDate);
+  await ownerCommand(page, baseURL!, {
+    action: 'raceReview.update',
+    id: started.id,
+    expectedRevision: started.revision,
+    values: {
+      outcome: 'finished',
+      startedAt: '01:30',
+      finishedAt: { dayOffset: 0, time: '02:30' },
+      stations: [
+        {
+          stationId: started.planned.stations[0].id,
+          arrivedAt: { dayOffset: 0, time: '02:10' },
+          stopSeconds: null,
+        },
+      ],
+    },
+  });
+  await openReview(page, raceId);
+  const unknownMargin = 'margin to the cutoff unknown: the clocks show this time twice';
+  await expect(page.locator('.race-review-station', { hasText: 'Finish' })).toContainText(
+    unknownMargin,
+  );
+  await expect(page.locator('.race-review-station', { hasText: 'Les Pins' })).toContainText(
+    unknownMargin,
+  );
+  await expect(page.locator('.race-review-station', { hasText: 'Finish' })).not.toContainText(
+    'before the 03:00 cutoff',
+  );
+});
 
 test('a second tab that starts the same review is asked to reload', async ({
   page,
@@ -559,6 +622,52 @@ test('keeps the activities of race day when only the Garmin coverage read fails'
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
+test('shows a failed Garmin import for the race day even when another activity was recorded', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const server = await serveRaceDay(page);
+  server.activity = false;
+  server.warmUp = true;
+  const raceId = await pastRace(page, baseURL!);
+  await serveFailedImports(page, [{ from: '2026-01-09', to: '2026-01-11' }]);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Record result only' }).click();
+  await expect(page.getByText('The Garmin import failed for 10 Jan')).toBeVisible();
+  await expect(page.getByText('No activity linked')).toBeVisible();
+
+  await page.unroute('**/api/plugins/garmin/coverage');
+  await serveFailedImports(page, [{ from: '2026-01-02', to: '2026-01-04' }]);
+  await openReview(page, raceId);
+  await expect(page.getByText('No activity linked')).toBeVisible();
+  await expect(page.getByText('The Garmin import failed for 10 Jan')).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('names the provider of the linked activity in the revised notice', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const server = await serveRaceDay(page);
+  const raceId = await plannedPastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByLabel('Watch activity of the race').selectOption(watchActivityId);
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
+
+  server.durationSeconds = 24600;
+  await openReview(page, raceId);
+  await expect(page.getByText(/after a re-import from Garmin\./)).toBeVisible();
+
+  server.provider = 'apple-health';
+  await openReview(page, raceId);
+  await expect(page.getByText(/after a re-import from Apple Health\./)).toBeVisible();
+  await expect(page.getByText(/from Garmin/)).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('tells no activity linked from no activity on the day', async ({ page, baseURL }) => {
   await signIn(page, 'light');
   const server = await serveRaceDay(page);
@@ -682,7 +791,7 @@ test('a tab opened before the course was replaced starts nothing', async ({
   await uploadCourse(secondTab, syntheticGpx({ km: 30, salt: 'new-route' }), true);
 
   await page.getByRole('button', { name: 'Start the review' }).click();
-  await expect(page.getByText('Nothing was started.')).toBeVisible();
+  await expect(page.getByText(/The course or references changed/)).toBeVisible();
   expect(await savedReviews(page, raceId)).toHaveLength(0);
 
   await page.getByRole('button', { name: 'Reload saved data' }).click();
@@ -737,6 +846,56 @@ test('a stop saved in seconds does not block an unrelated edit', async ({ page, 
   expect(review).toMatchObject({ revision: 3, explanation: 'Hot.' });
   expect(review!.stations[0]).toMatchObject({ stopSeconds: 90 });
 });
+
+const showsItsValue = (page: Page, label: string) =>
+  page.getByLabel(label).evaluate((control) => {
+    const style = getComputedStyle(control);
+    const shown =
+      control instanceof HTMLSelectElement
+        ? control.selectedOptions[0]!.text
+        : (control as HTMLInputElement).value;
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    const indicator = 28;
+    return control.clientWidth >= context.measureText(shown).width + padding + indicator;
+  });
+
+for (const screen of [
+  { name: 'phone', width: 412, height: 900 },
+  { name: 'desktop', width: 1280, height: 800 },
+]) {
+  test(`a saved Next day arrival stays readable on reopening (${screen.name})`, async ({
+    page,
+    baseURL,
+  }) => {
+    await signIn(page, 'light');
+    await page.setViewportSize({ width: screen.width, height: screen.height });
+    const raceId = await plannedPastRace(page, baseURL!);
+    await openReview(page, raceId);
+    await page.getByRole('button', { name: 'Start the review' }).click();
+    await page.getByRole('button', { name: 'Edit result' }).click();
+    await page.getByLabel('Les Pins arrival day').selectOption('1');
+    await page.getByLabel('Les Pins arrival time').fill('14:35');
+    await page.getByRole('button', { name: 'Save result' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Edit result' }).click();
+    const day = page.getByLabel('Les Pins arrival day');
+    const time = page.getByLabel('Les Pins arrival time');
+    await expect(day).toHaveValue('1');
+    await expect(time).toHaveValue('14:35');
+    expect(await showsItsValue(page, 'Les Pins arrival day')).toBe(true);
+    expect(await showsItsValue(page, 'Les Pins arrival time')).toBe(true);
+    const dialog = (await page.getByRole('dialog').boundingBox())!;
+    for (const control of [day, time]) {
+      const box = (await control.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(dialog.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(dialog.x + dialog.width);
+    }
+    expect(await fitsWidth(page)).toBe(true);
+  });
+}
 
 test('the review works by keyboard on a 320 px screen without overflow', async ({
   page,

@@ -18,6 +18,7 @@ import {
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import {
+  activityProviderLabel,
   coveragePageSchema,
   workspaceEnvelopeSchema,
   type Activity,
@@ -319,6 +320,10 @@ export function RaceReviewTab({
         />
       </div>
     );
+  const linkedActivity = activities.state?.activities.find(
+    (activity) => activity.id === review.activity?.id,
+  );
+  const provider = linkedActivity ? activityProviderLabel(linkedActivity.provider) : null;
   return (
     <div className="race-analysis">
       {header}
@@ -334,6 +339,7 @@ export function RaceReviewTab({
           pendingProposals: activities.state?.pendingProposals ?? 0,
         }}
         units={data.profile?.units ?? 'metric'}
+        activityProvider={provider}
         courseChanged={!!review.planned && review.planned.courseId !== currentCourseId}
         frozenOn={
           review.planned && dateLabel(localDate(new Date(review.planned.frozenAt), timezone))

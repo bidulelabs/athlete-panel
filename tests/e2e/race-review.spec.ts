@@ -83,6 +83,8 @@ const proposalSummary = () => ({
 async function serveRaceDay(page: Page) {
   const server = {
     activity: true,
+    warmUp: false,
+    provider: 'garmin',
     startedAt: `${raceDate}T07:01:00Z`,
     durationSeconds: 24720,
     distanceMeters: 42600,
@@ -95,26 +97,34 @@ async function serveRaceDay(page: Page) {
     const response = await route.fetch();
     const body = await response.json();
     if (raceDayRead) {
-      body.state.activities = server.activity
-        ? [
-            {
-              id: watchActivityId,
-              revision: 1,
-              provider: 'garmin',
-              externalId: 'synthetic-race-watch',
-              title: 'Alpine Trail 42',
-              sport: 'running',
-              sportResolution: 'resolved',
-              startedAt: server.startedAt,
-              localDate: raceDate,
-              dateSource: 'provider',
-              durationSeconds: server.durationSeconds,
-              distanceMeters: server.distanceMeters,
-              elevationMeters: 2300,
-              averageHeartRateBpm: 151,
-            },
-          ]
-        : [];
+      const watch = {
+        id: watchActivityId,
+        revision: 1,
+        provider: server.provider,
+        externalId: 'synthetic-race-watch',
+        title: 'Alpine Trail 42',
+        sport: 'running',
+        sportResolution: 'resolved',
+        startedAt: server.startedAt,
+        localDate: raceDate,
+        dateSource: 'provider',
+        durationSeconds: server.durationSeconds,
+        distanceMeters: server.distanceMeters,
+        elevationMeters: 2300,
+        averageHeartRateBpm: 151,
+      };
+      const warmUp = {
+        ...watch,
+        id: randomUUID(),
+        externalId: 'synthetic-warm-up',
+        title: 'Warm-up',
+        startedAt: `${raceDate}T05:30:00Z`,
+        durationSeconds: 1200,
+      };
+      body.state.activities = [
+        ...(server.activity ? [watch] : []),
+        ...(server.warmUp ? [warmUp] : []),
+      ];
       body.proposals = Array.from({ length: server.pendingProposals }, proposalSummary);
     }
     await route.fulfill({ response, json: body });
@@ -556,6 +566,52 @@ test('keeps the activities of race day when only the Garmin coverage read fails'
   await expect(page.getByText('The Garmin import could not be checked')).toBeVisible();
   await expect(page.getByText('No activity linked')).toBeVisible();
   await expect(page.getByText('The activities of race day could not be loaded')).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('shows a failed Garmin import for the race day even when another activity was recorded', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const server = await serveRaceDay(page);
+  server.activity = false;
+  server.warmUp = true;
+  const raceId = await pastRace(page, baseURL!);
+  await serveFailedImports(page, [{ from: '2026-01-09', to: '2026-01-11' }]);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Record result only' }).click();
+  await expect(page.getByText('The Garmin import failed for 10 Jan')).toBeVisible();
+  await expect(page.getByText('No activity linked')).toBeVisible();
+
+  await page.unroute('**/api/plugins/garmin/coverage');
+  await serveFailedImports(page, [{ from: '2026-01-02', to: '2026-01-04' }]);
+  await openReview(page, raceId);
+  await expect(page.getByText('No activity linked')).toBeVisible();
+  await expect(page.getByText('The Garmin import failed for 10 Jan')).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('names the provider of the linked activity in the revised notice', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const server = await serveRaceDay(page);
+  const raceId = await plannedPastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByLabel('Watch activity of the race').selectOption(watchActivityId);
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
+
+  server.durationSeconds = 24600;
+  await openReview(page, raceId);
+  await expect(page.getByText(/after a re-import from Garmin\./)).toBeVisible();
+
+  server.provider = 'apple-health';
+  await openReview(page, raceId);
+  await expect(page.getByText(/after a re-import from Apple Health\./)).toBeVisible();
+  await expect(page.getByText(/from Garmin/)).toHaveCount(0);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 

@@ -318,7 +318,7 @@ test('one annual proposal stays pending until owner acknowledgement and applies 
 test('one assistant approval keeps the receipt, categories, notes and submitted scopes in agreement', async ({
   page,
   request,
-}) => {
+}, info) => {
   const started = await request.post('/api/agent/connect', {
     data: { label: 'Synthetic combined approval' },
   });
@@ -329,6 +329,7 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
+    await page.getByLabel('Agent name', { exact: true }).fill('Trail coach');
     const history = page.getByRole('combobox', {
       name: 'How much history can your assistant read?',
       exact: true,
@@ -361,6 +362,7 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     await history.selectOption('5');
     await planning.selectOption('yes');
     await period.selectOption('year');
+    const viewport = page.viewportSize()!;
     await page.setViewportSize({ width: 320, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -408,8 +410,60 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     });
     expect(submitted.history.categories).not.toContain('health');
     await expect(
-      page.getByText('Return to your terminal to finish connecting.', { exact: false }),
+      page.getByRole('heading', { level: 1, name: 'Access approved for Trail coach' }),
     ).toBeVisible();
+    const permissions = page.getByRole('region', { name: 'Approved permissions' });
+    await expect(permissions.locator('dd').first()).not.toContainText('Health');
+    await permissions.getByText('Shared data details').click();
+    await expect(
+      permissions.locator('details p').filter({ hasText: 'Historical review:' }),
+    ).toContainText(
+      `${historyFrom} through ${today}; ${submitted.history.categories.join(', ')}; private notes included`,
+    );
+    await expect(
+      permissions.locator('details p').filter({ hasText: 'Training proposals:' }),
+    ).toContainText(
+      `${planningFrom} through ${planningTo}; profile, training, events, injuries, activities and health; private notes excluded`,
+    );
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.setViewportSize({ width: 780, height: 900 });
+    await page.evaluate(() => {
+      document.documentElement.style.zoom = '2';
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.evaluate(() => {
+      document.documentElement.style.zoom = '';
+    });
+    await permissions.getByText('Shared data details').click();
+    await page.setViewportSize(viewport);
+    for (const control of [
+      permissions.getByText('Shared data details'),
+      page.getByRole('button', { name: 'View connected agents' }),
+    ]) {
+      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    const handoff = page.getByRole('complementary', { name: 'Continue where you started' });
+    const handoffBox = (await handoff.boundingBox())!;
+    const scopeBox = (await permissions.boundingBox())!;
+    if (info.project.name === 'mobile')
+      expect(handoffBox.y + handoffBox.height).toBeLessThan(scopeBox.y);
+    else expect(handoffBox.x).toBeGreaterThan(scopeBox.x + scopeBox.width);
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => {
+        document.documentElement.dataset.theme = value;
+        document.documentElement.classList.toggle('dark', value === 'dark');
+        window.scrollTo(0, 0);
+      }, theme);
+      await page.screenshot({
+        path: `.runtime/browser/permission-receipt-${info.project.name}-${theme}.png`,
+        fullPage: true,
+        animations: 'disabled',
+      });
+    }
   } finally {
     await request.post('/api/agent/connect-cancel', {
       headers: { Authorization: `Bearer ${pending.token}` },

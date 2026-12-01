@@ -232,7 +232,35 @@ describe('browser-approved agent connections', () => {
       approved = await approveConnection(approval(next));
     await connection()`update host.grants set expires_at=now()-interval '1 second' where id=${approved.grant!.id}`;
     expect(await pollConnection(next.token)).toMatchObject({ status: 'expired' });
+    expect(await inspectConnection({ id: next.id })).toMatchObject({
+      status: 'expired',
+      grant: null,
+    });
     await expect(contextForToken(next.token)).rejects.toMatchObject({ code: 'invalid_grant' });
+  });
+
+  it('keeps the signed-in owner’s receipt for the active grant after the handoff closes', async () => {
+    const request = await start();
+    const approved = await approveConnection({ ...approval(request), expiresInHours: 24 });
+    const sql = connection();
+    await sql`update agent_bridge.connections set created_at=now()-interval '1 day 1 minute', expires_at=now()-interval '1 second' where id=${request.id}`;
+    await start(); // A subsequent enrollment cleans up old requests.
+    const receipt = await inspectConnection({ id: request.id });
+    expect(receipt).toMatchObject({ status: 'approved', grant: approved.grant });
+    expect(JSON.stringify(receipt)).not.toContain(request.token);
+    expect(await pollConnection(request.token)).toMatchObject({ status: 'expired', grant: null });
+    await expect(approveConnection(approval(request))).rejects.toMatchObject({
+      code: 'connection_expired',
+    });
+    await revokeGrant({ id: approved.grant!.id });
+    expect(await inspectConnection({ id: request.id })).toMatchObject({
+      status: 'cancelled',
+      grant: null,
+    });
+    await start();
+    await expect(inspectConnection({ id: request.id })).rejects.toMatchObject({
+      code: 'connection_missing',
+    });
   });
 
   it('cancellation cannot leave an unsaved approved grant active', async () => {

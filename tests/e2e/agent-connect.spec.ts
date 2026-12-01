@@ -54,6 +54,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(
       page.getByRole('heading', { name: 'Connect your training assistant' }),
     ).toBeVisible();
+    await expect(
+      page.getByText('Match the code in your AI conversation or terminal.', { exact: false }),
+    ).toBeVisible();
     await expect(page.getByText(code)).toHaveCount(0);
     const approve = page.getByRole('button', { name: 'Approve connection', exact: true });
     const codeField = page.getByLabel('Approval code', { exact: true });
@@ -107,8 +110,19 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(page.getByText('The connection code does not match.')).toBeVisible();
     await codeField.fill(` ${code.replace('-', ' ').toLowerCase()} `);
     const approvalStartedAt = Date.now();
-    await approve.click();
-    await expect(page.getByRole('heading', { name: 'Agent access approved' })).toBeVisible();
+    await approve.focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      page.getByRole('heading', { level: 1, name: `Access approved for ${label}` }),
+    ).toBeFocused();
+    await expect(
+      page.getByRole('complementary', { name: 'Continue where you started' }),
+    ).toContainText('Return to your AI conversation or terminal');
+    await page.keyboard.press('Tab');
+    const sharedDetails = page.getByText('Shared data details', { exact: true });
+    await expect(sharedDetails).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('details[open]')).toContainText('Create races and goals: permitted');
     expect(await process.done).toBe(0);
     const saved = JSON.parse(await readFile(config, 'utf8'));
     const monthMs = 30 * 24 * 60 * 60 * 1000;
@@ -162,7 +176,10 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     });
     expect(outOfScope.ok()).toBe(false);
     expect((await outOfScope.json()).error.code).toBe('out_of_scope');
-    await page.getByRole('button', { name: 'Back to Agent workspace' }).click();
+    await page.getByRole('button', { name: 'View connected agents' }).click();
+    const connectedTab = page.getByRole('tab', { name: 'Connected agents' });
+    await expect(connectedTab).toHaveAttribute('aria-selected', 'true');
+    await expect(connectedTab).toBeFocused();
     const row = page.locator('.agent-connection-row').filter({ hasText: label });
     await row.getByRole('button', { name: 'Access details' }).click();
     await expect(row).toContainText('Create races and goals: permitted within the proposal dates');
@@ -245,6 +262,7 @@ for (const analysisOnly of [false, true]) {
         await expect(checkbox).toHaveCount(0);
         await expect(outlineCheckbox).toHaveCount(0);
       } else {
+        await page.getByLabel('How much history can your assistant read?').selectOption('none');
         await checkbox.uncheck();
         await outlineCheckbox.uncheck();
         await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
@@ -261,6 +279,19 @@ for (const analysisOnly of [false, true]) {
       await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
       const approved = await (await response).json();
       grantId = approved.grant.id;
+      const permissions = page.getByRole('region', { name: 'Approved permissions' });
+      await expect(
+        permissions
+          .locator('dt', { hasText: analysisOnly ? 'Propose changes' : 'Read history' })
+          .locator('+ dd'),
+      ).toHaveText('Off');
+      await expect(
+        page.getByText(
+          analysisOnly
+            ? 'This connection allows history analysis only.'
+            : 'Review proposals in Agent workspace. Only you can apply them.',
+        ),
+      ).toBeVisible();
       expect(approved.grant.planning).toEqual(
         analysisOnly
           ? null
@@ -315,6 +346,69 @@ for (const analysisOnly of [false, true]) {
     }
   });
 }
+
+test.describe('reopening a permission receipt', () => {
+  test.use({ timezoneId: 'America/Los_Angeles' });
+
+  test('shows legacy access in the athlete’s time zone until the grant expires', async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const started = await request.post('/api/agent/connect', {
+      data: { label: 'Legacy assistant' },
+    });
+    const pending = await started.json();
+    try {
+      await page.goto(`/agent?connect=${pending.id}`);
+      await page.getByLabel('Password', { exact: true }).fill(password!);
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Approve connection' })).toBeVisible();
+      const label = 'A'.repeat(100);
+      const response = await page.request.post('/api/plugins/agent-bridge/approve-connection', {
+        headers: { Origin: baseURL! },
+        data: {
+          id: pending.id,
+          code: pending.code,
+          label,
+          from: '2026-02-02',
+          to: '2026-02-02',
+          expiresInHours: 1,
+        },
+      });
+      expect(response.ok()).toBe(true);
+      const { grant } = await response.json();
+      await sql`update agent_bridge.connections set expires_at=now()-interval '1 second' where id=${pending.id}`;
+      await page.clock.install();
+      await page.setViewportSize({ width: 320, height: 800 });
+      await page.reload();
+      const heading = page.getByRole('heading', { level: 1, name: `Access approved for ${label}` });
+      await expect(heading).toBeVisible();
+      await expect(heading).not.toBeFocused();
+      const scope = page.getByRole('region', { name: 'Approved permissions' });
+      await expect(scope.locator('dd').nth(0)).toHaveText('Off');
+      await expect(scope.locator('dd').nth(1)).toContainText('2 Feb 2026');
+      const instant = new Date(grant.expiresAt);
+      const profileZone = 'Europe/Paris';
+      await expect(scope.locator('time')).toHaveAttribute('datetime', grant.expiresAt);
+      await expect(scope.locator('time')).toHaveText(
+        `${instant.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: profileZone })} · ${instant.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZoneName: 'short', timeZone: profileZone })}`,
+      );
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      await page.clock.fastForward(11 * 60_000);
+      await expect(heading).toBeVisible();
+      await page.clock.fastForward(50 * 60_000);
+      await expect(page.getByRole('heading', { name: 'Agent access expired' })).toBeVisible();
+    } finally {
+      await request.post('/api/agent/connect-cancel', {
+        headers: { Authorization: `Bearer ${pending.token}` },
+        data: {},
+      });
+    }
+  });
+});
 
 test('declining preserves an existing local credential and never issues agent access', async ({
   page,

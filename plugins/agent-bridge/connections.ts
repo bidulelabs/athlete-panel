@@ -33,7 +33,8 @@ export async function startConnection(body: unknown, client = 'local') {
   );
   const { label } = agentConnectionStartSchema.parse(body);
   return transaction(async (tx) => {
-    await tx`delete from agent_bridge.connections where created_at < now() - interval '1 day'`;
+    await tx`delete from agent_bridge.connections c where c.created_at < now() - interval '1 day'
+      and not exists (select 1 from host.grants g where g.id=c.grant_id and not g.revoked and g.expires_at > now())`;
     const token = randomToken(),
       id = randomUUID();
     const value = randomBytes(4).toString('hex').toUpperCase();
@@ -53,9 +54,14 @@ export async function startConnection(body: unknown, client = 'local') {
   });
 }
 
-async function publicStatus(row: ConnectionRow, tx: Transaction): Promise<AgentConnectionStatus> {
+async function publicStatus(
+  row: ConnectionRow,
+  tx: Transaction,
+  view: 'handoff' | 'owner-receipt' = 'handoff',
+): Promise<AgentConnectionStatus> {
   let status: AgentConnectionStatus['status'] = row.status;
-  if (row.expires_at.getTime() <= Date.now()) status = 'expired';
+  const inspectGrant = view === 'owner-receipt' && status === 'approved';
+  if (!inspectGrant && row.expires_at.getTime() <= Date.now()) status = 'expired';
   let grant: AgentConnectionStatus['grant'] = null;
   if (status === 'approved') {
     const [stored] =
@@ -89,7 +95,7 @@ export async function inspectConnection(body: unknown) {
       'This connection request is unavailable. Run pnpm agent connect again.',
       404,
     );
-    return publicStatus(row, tx);
+    return publicStatus(row, tx, 'owner-receipt');
   });
 }
 

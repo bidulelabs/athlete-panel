@@ -301,6 +301,28 @@ test('a review keeps reading the activities of the day it was started for', asyn
   await expect(page.getByText('Saturday, 10 January 2026')).toBeVisible();
 });
 
+test('a stop saved in seconds does not block an unrelated edit', async ({ page, baseURL }) => {
+  await signIn(page, 'light');
+  const raceId = await plannedPastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Start the review' }).click();
+
+  await page.getByRole('button', { name: 'Edit result' }).click();
+  await page.getByLabel('Les Pins arrival time').fill('08:04');
+  await page.getByLabel('Les Pins stop (minutes)').fill('1.5');
+  await page.getByRole('button', { name: 'Save result' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect((await savedReviews(page, raceId))[0]!.stations[0]).toMatchObject({ stopSeconds: 90 });
+
+  await page.getByRole('button', { name: 'Edit result' }).click();
+  await page.getByLabel('Your explanation').fill('Hot.');
+  await page.getByRole('button', { name: 'Save result' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const [review] = await savedReviews(page, raceId);
+  expect(review).toMatchObject({ revision: 3, explanation: 'Hot.' });
+  expect(review!.stations[0]).toMatchObject({ stopSeconds: 90 });
+});
+
 test('the review works by keyboard on a 320 px screen without overflow', async ({
   page,
   baseURL,

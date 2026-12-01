@@ -59,6 +59,13 @@ function assertReviewReferences(review: RaceReview): void {
     fail('INVALID_STATE', 'The outcome aid station must come from the frozen plan.', {
       id: review.id,
     });
+  const outcomeStation = plannedStations[outcomeIndex];
+  if (outcomeStation?.beyondCourse)
+    fail(
+      'INVALID_STATE',
+      `Station ${outcomeStation.name} lies beyond the course, so the race cannot end there.`,
+      { id: review.id },
+    );
   if (
     review.outcomeStationId !== null &&
     !['stoppedAtStation', 'missedCutoff'].includes(review.outcome ?? '')
@@ -88,6 +95,7 @@ function assertReviewReferences(review: RaceReview): void {
   }
   let previous =
     review.startedAt === null ? null : secondsOfCutoff({ dayOffset: 0, time: review.startedAt });
+  let lastStationName: string | null = null;
   plannedStations.forEach((station, index) => {
     const entered = review.stations.find((item) => item.stationId === station.id);
     if (!entered) return;
@@ -102,14 +110,21 @@ function assertReviewReferences(review: RaceReview): void {
       fail('INVALID_STATE', `Station ${station.name} is earlier than the time before it.`, {
         id: review.id,
       });
-    previous = arrivedAtSeconds;
+    previous = arrivedAtSeconds + (entered.stopSeconds ?? 0);
+    lastStationName = station.name;
   });
   if (
     review.finishedAt !== null &&
     previous !== null &&
     secondsOfCutoff(review.finishedAt) < previous
   )
-    fail('INVALID_STATE', 'The finish is earlier than the last aid station.', { id: review.id });
+    fail(
+      'INVALID_STATE',
+      lastStationName === null
+        ? 'The finish is earlier than the start.'
+        : `The finish is earlier than the departure from ${lastStationName}.`,
+      { id: review.id },
+    );
 }
 
 export function assertRaceReviewReferences(state: WorkspaceState): void {

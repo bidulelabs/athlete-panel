@@ -409,6 +409,46 @@ describe('the references of a race review', () => {
     accepted({ outcome: 'missedCutoff' });
   });
 
+  describe('the station where the race ended', () => {
+    const beyondCourse = (state: WorkspaceState) => {
+      const planned = plannedFor(state);
+      return {
+        ...planned,
+        stations: planned.stations.map((item) =>
+          item.id === thirdStationId ? { ...item, beyondCourse: true } : item,
+        ),
+      };
+    };
+    const message = 'Station Lac Bleu lies beyond the course, so the race cannot end there.';
+    it.each([
+      ['stopped at a station', 'stoppedAtStation'],
+      ['missed a cutoff', 'missedCutoff'],
+    ])(
+      'refuses a station beyond the course for %s and accepts one on the course',
+      (_label, outcome) => {
+        const state = training();
+        const create = (outcomeStationId: string) =>
+          run(state, [
+            createReview(state, { planned: beyondCourse(state), outcome, outcomeStationId }),
+          ]);
+        expect(() => create(thirdStationId)).toThrow(message);
+        expect(create(lastStationId).state.raceReviews).toHaveLength(1);
+      },
+    );
+
+    it('refuses it in an update too', () => {
+      const state = training();
+      const reviewed = run(state, [createReview(state, { planned: beyondCourse(state) })]).state;
+      expect(() =>
+        update(reviewed, { outcome: 'stoppedAtStation', outcomeStationId: thirdStationId }),
+      ).toThrow(message);
+      expect(
+        update(reviewed, { outcome: 'stoppedAtStation', outcomeStationId: lastStationId }).state
+          .raceReviews[0],
+      ).toMatchObject({ outcomeStationId: lastStationId });
+    });
+  });
+
   it('accepts a finish time only with finished', () => {
     refused(
       { outcome: 'stoppedAtStation', outcomeStationId: firstStationId, finishedAt: at('15:00') },
@@ -516,9 +556,51 @@ describe('the references of a race review', () => {
       const finished = { outcome: 'finished', ...times(entered(lastStationId, at('12:00'))) };
       refused(
         { ...finished, finishedAt: at('11:59') },
-        'The finish is earlier than the last aid station.',
+        'The finish is earlier than the departure from Col du Midi.',
       );
       accepted({ ...finished, finishedAt: at('12:00') });
+    });
+
+    it('refuses a finish inside the stop of the last station and accepts it at the departure', () => {
+      const finished = {
+        outcome: 'finished',
+        ...times(entered(lastStationId, at('10:00'), 1800)),
+      };
+      refused(
+        { ...finished, finishedAt: at('10:05') },
+        'The finish is earlier than the departure from Col du Midi.',
+      );
+      accepted({ ...finished, finishedAt: at('10:30') });
+    });
+
+    it('refuses an arrival inside the stop of the station before and accepts it at the departure', () => {
+      refused(
+        times(entered(firstStationId, at('10:00'), 1800), entered(lastStationId, at('10:05'))),
+        'Station Col du Midi is earlier than the time before it.',
+      );
+      accepted(
+        times(entered(firstStationId, at('10:00'), 1800), entered(lastStationId, at('10:30'))),
+      );
+    });
+
+    it('carries a stop across midnight', () => {
+      const stop = entered(firstStationId, at('23:50'), 1800);
+      refused(
+        times(stop, entered(lastStationId, at('00:10', 1))),
+        'Station Col du Midi is earlier than the time before it.',
+      );
+      accepted(times(stop, entered(lastStationId, at('00:20', 1))));
+    });
+
+    it('leaves the arrival as the departure when the stop is unknown, and ignores a stop without an arrival', () => {
+      accepted(times(entered(firstStationId, at('10:00')), entered(lastStationId, at('10:00'))));
+      accepted(times(entered(firstStationId, null, 1800), entered(lastStationId, at('06:30'))));
+    });
+
+    it('refuses a finish before the start and accepts the start time', () => {
+      const finished = { outcome: 'finished', startedAt: '09:00' };
+      refused({ ...finished, finishedAt: at('08:59') }, 'The finish is earlier than the start.');
+      accepted({ ...finished, finishedAt: at('09:00') });
     });
   });
 });

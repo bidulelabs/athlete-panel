@@ -1,4 +1,5 @@
 import type { RaceReview, WorkspaceState } from '@athlete-panel/contracts';
+import { instantOfWallClock } from '../dates';
 import { fail } from './errors';
 
 type Cutoff = { dayOffset: number; time: string } | null;
@@ -13,7 +14,9 @@ function assertUnique(ids: string[], what: string, reviewId: string): void {
     fail('INVALID_STATE', `A race review lists each ${what} once.`, { id: reviewId });
 }
 
-function assertReviewReferences(review: RaceReview): void {
+function assertReviewReferences(review: RaceReview, timeZone: string | undefined): void {
+  const instantOf = (cutoff: NonNullable<Cutoff>) =>
+    instantOfWallClock(review.raceDate, secondsOfCutoff(cutoff), timeZone);
   const { planned } = review;
   const plannedStations = planned?.stations ?? [];
   const plannedFueling = planned?.fueling ?? [];
@@ -94,7 +97,7 @@ function assertReviewReferences(review: RaceReview): void {
       });
   }
   let previous =
-    review.startedAt === null ? null : secondsOfCutoff({ dayOffset: 0, time: review.startedAt });
+    review.startedAt === null ? null : instantOf({ dayOffset: 0, time: review.startedAt });
   let lastStationName: string | null = null;
   plannedStations.forEach((station, index) => {
     const entered = review.stations.find((item) => item.stationId === station.id);
@@ -105,19 +108,15 @@ function assertReviewReferences(review: RaceReview): void {
         id: review.id,
       });
     if (entered.arrivedAt === null) return;
-    const arrivedAtSeconds = secondsOfCutoff(entered.arrivedAt);
-    if (previous !== null && arrivedAtSeconds < previous)
+    const arrivedAt = instantOf(entered.arrivedAt);
+    if (previous !== null && arrivedAt < previous)
       fail('INVALID_STATE', `Station ${station.name} is earlier than the time before it.`, {
         id: review.id,
       });
-    previous = arrivedAtSeconds + (entered.stopSeconds ?? 0);
+    previous = arrivedAt + (entered.stopSeconds ?? 0) * 1000;
     lastStationName = station.name;
   });
-  if (
-    review.finishedAt !== null &&
-    previous !== null &&
-    secondsOfCutoff(review.finishedAt) < previous
-  )
+  if (review.finishedAt !== null && previous !== null && instantOf(review.finishedAt) < previous)
     fail(
       'INVALID_STATE',
       lastStationName === null
@@ -135,6 +134,6 @@ export function assertRaceReviewReferences(state: WorkspaceState): void {
     if (raceIdsWithReview.has(review.eventId))
       fail('RACE_REVIEW_EXISTS', 'This race already has a review.', { id: review.id });
     raceIdsWithReview.add(review.eventId);
-    assertReviewReferences(review);
+    assertReviewReferences(review, state.profile?.timezone);
   }
 }

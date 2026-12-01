@@ -3,6 +3,15 @@ import { connectionMessage } from './connection-status';
 
 type GarminStatus = WorkspaceEnvelope['garmin'];
 
+export function keyExpiryMessage(expiryDate: string, today: string): string | null {
+  // Both inputs are calendar dates. Their UTC day numbers also work across DST changes.
+  const days = (Date.parse(expiryDate) - Date.parse(today)) / 86_400_000;
+  if (days > 7) return null;
+  if (days < 0) return 'Recorded expiry date has passed';
+  if (days === 0) return 'Expires today';
+  return `Expires in ${days} ${days === 1 ? 'day' : 'days'}`;
+}
+
 export function syncTime(value: string, now = new Date()): string {
   const date = new Date(value);
   const day = new Intl.DateTimeFormat('en-GB', { dateStyle: 'short' });

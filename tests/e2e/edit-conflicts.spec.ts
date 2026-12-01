@@ -1,3 +1,4 @@
+import { calendarDateOption, firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page, type Route } from '@playwright/test';
 async function login(page: Page) {
   await page.goto('/login');
@@ -125,7 +126,7 @@ test('failed date navigation retains last loaded dates and can retry', async ({ 
     if (request.method() === 'POST' && request.url().includes('/api/plugins/garmin/')) imports++;
   });
   await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toHaveCount(0);
-  const before = await page.getByLabel('Go to date').inputValue();
+  const before = (await firstCalendarWeek(page).getAttribute('data-week-start'))!;
   await page.route('**/api/workspace?**', (route) =>
     route.fulfill({
       status: 503,
@@ -135,10 +136,10 @@ test('failed date navigation retains last loaded dates and can retry', async ({ 
   );
   await page.getByRole('button', { name: 'Next week', exact: true }).click();
   await expect(page.locator('.error-message')).toContainText('Synthetic outage');
-  await expect(page.getByLabel('Go to date')).toHaveValue(before);
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', before);
   await page.unroute('**/api/workspace?**');
   await page.getByRole('button', { name: 'Try again', exact: true }).click();
-  await expect(page.getByLabel('Go to date')).not.toHaveValue(before);
+  await expect(firstCalendarWeek(page)).not.toHaveAttribute('data-week-start', before);
   expect(imports).toBe(0);
 });
 test('successful mutation with failed refresh is clearly reported without losing the saved edit', async ({
@@ -213,19 +214,17 @@ for (const { failure, failLogin } of [
 
 test('an out-of-range year in Go to date keeps the current week', async ({ page }) => {
   await login(page);
-  const field = page.getByLabel('Go to date');
-  const before = await field.inputValue();
-  await field.evaluate((input: HTMLInputElement) => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
-      input,
-      '20261-01-01',
-    );
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
-  await expect(field).toHaveValue(before);
-  await field.fill('9999-12-31');
-  await expect(field).toHaveValue(before);
-  await field.fill('2030-01-09');
-  await expect(field).not.toHaveValue(before);
+  const first = firstCalendarWeek(page);
+  const before = (await first.getAttribute('data-week-start'))!;
+  await page.getByRole('button', { name: 'Go to date', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Go to date', exact: true });
+  await picker.getByLabel('Calendar year').fill('20261');
+  await expect(picker.getByLabel('Calendar year')).toHaveAttribute('aria-invalid', 'true');
+  await expect(picker.getByRole('grid').getByRole('button').first()).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(first).toHaveAttribute('data-week-start', before);
+  await expect(await calendarDateOption(page, '9999-12-31')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(first).toHaveAttribute('data-week-start', before);
+  await goToCalendarDate(page, '2030-01-09');
 });

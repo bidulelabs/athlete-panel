@@ -1,3 +1,4 @@
+import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { activitySchema, emptyWorkspace, profileSchema } from '@athlete-panel/contracts';
 import { calendarId } from '../fixtures/calendar';
@@ -64,7 +65,7 @@ async function preview(page: Page, units: 'metric' | 'imperial') {
   await page.getByLabel('Password', { exact: true }).fill(password!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
-  await page.getByLabel('Go to date').fill('2030-01-07');
+  await goToCalendarDate(page, '2030-01-07');
   const menu = page.getByRole('button', { name: 'Open navigation' });
   if (await menu.isVisible()) await menu.click();
   const link = page

@@ -9,6 +9,7 @@ import {
   appleWorkout,
   appleWorkoutDate,
 } from '../fixtures/apple-health';
+import { goToCalendarDate } from './calendar-picker';
 import { ownerCommand, signIn } from './race-helpers';
 
 const zonesOperation = '/api/plugins/apple-health/heart-rate-zones';
@@ -83,7 +84,7 @@ for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('button', { name: 'Refresh status' }).click();
     await expect(page.getByRole('button', { name: `Exclude ${source}` })).toBeVisible();
     await page.goto('/calendar');
-    await page.getByLabel('Go to date').fill(appleWorkoutDate);
+    await goToCalendarDate(page, appleWorkoutDate);
     const card = page.getByRole('button', { name: 'Open activity Running', exact: true });
     await expect(card).toContainText('Apple Health');
     const week = page.locator('.calendar-week').filter({ has: card });
@@ -164,7 +165,7 @@ for (const theme of ['dark', 'light'] as const) {
       await activitiesChart.screenshot({ path: info.outputPath('activities-zones.png') });
 
       await page.goto('/calendar');
-      await page.getByLabel('Go to date').fill(appleWorkoutDate);
+      await goToCalendarDate(page, appleWorkoutDate);
       if (theme === 'dark')
         await page.route(`**${zonesOperation}`, (route) => route.fulfill({ status: 503 }), {
           times: 1,
@@ -203,7 +204,7 @@ for (const theme of ['dark', 'light'] as const) {
         0,
       );
       await page.goto('/calendar');
-      await page.getByLabel('Go to date').fill(appleWorkoutDate);
+      await goToCalendarDate(page, appleWorkoutDate);
       await card.click();
       await expect(calendarDetails.getByText(`Apple Health · ${source}`)).toBeVisible();
       await expect(calendarDetails.getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(
@@ -219,7 +220,7 @@ for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('button', { name: `Exclude ${source}` }).click();
     await expect(page.getByRole('button', { name: `Include ${source}` })).toBeVisible();
     await page.goto('/calendar');
-    await page.getByLabel('Go to date').fill(appleWorkoutDate);
+    await goToCalendarDate(page, appleWorkoutDate);
     await expect(card).toHaveCount(0);
   });
 }

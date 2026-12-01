@@ -1,3 +1,4 @@
+import { firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 
@@ -63,8 +64,8 @@ test('saved week starts align headings, navigation and totals without moving wor
     );
     await setPreference(page, 'monday');
     await navigate(page, 'Calendar');
-    await page.getByLabel('Go to date').fill('2030-01-06');
-    await expect(page.getByLabel('Go to date')).toHaveValue('2029-12-31');
+    await goToCalendarDate(page, '2030-01-06');
+    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2029-12-31');
     await expect(page.locator('.calendar-weekdays span').first()).toHaveText('Mon');
     await expect(page.locator('.week-summary-header').first()).toContainText('Planned 1.5 h');
 
@@ -74,7 +75,7 @@ test('saved week starts align headings, navigation and totals without moving wor
       'sunday',
     );
     await navigate(page, 'Calendar');
-    await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-06');
+    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-06');
     await expect(page.locator('.calendar-weekdays span')).toHaveText([
       'Sun',
       'Mon',
@@ -87,11 +88,11 @@ test('saved week starts align headings, navigation and totals without moving wor
     await expect(page.locator('.calendar-day').first()).toHaveAttribute('data-date', '2030-01-06');
     await expect(page.locator('.week-summary-header').first()).toContainText('Planned 3 h');
     await page.getByRole('button', { name: 'Next week', exact: true }).click();
-    await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-13');
+    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-13');
     await page.getByRole('button', { name: 'Previous week', exact: true }).click();
-    await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-06');
+    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-06');
     await page.reload();
-    await page.getByLabel('Go to date').fill('2030-01-06');
+    await goToCalendarDate(page, '2030-01-06');
     await expect(page.locator('.calendar-day').first()).toHaveAttribute('data-date', '2030-01-06');
     const saved = await state(page);
     expect(saved.profile.weekStartsOnPreference).toBe('sunday');
@@ -167,14 +168,14 @@ test('Automatic follows browser region, while Today follows the athlete timezone
         await regional.clock.setFixedTime(new Date('2026-10-25T00:30:00Z'));
         await regional.goto('/calendar');
         await expect(regional.locator('.calendar-weekdays span').first()).toHaveText(heading);
-        await expect(regional.getByLabel('Go to date')).toHaveValue(first);
+        await expect(firstCalendarWeek(regional)).toHaveAttribute('data-week-start', first);
         await expect(regional.locator('.calendar-day.is-today')).toHaveAttribute(
           'data-date',
           '2026-10-24',
         );
-        await regional.getByLabel('Go to date').fill('2030-01-06');
+        await goToCalendarDate(regional, '2030-01-06');
         await regional.getByRole('button', { name: 'Today', exact: true }).click();
-        await expect(regional.getByLabel('Go to date')).toHaveValue(first);
+        await expect(firstCalendarWeek(regional)).toHaveAttribute('data-week-start', first);
       } finally {
         await context.close();
       }

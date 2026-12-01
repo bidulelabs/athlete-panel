@@ -1,6 +1,9 @@
 import { dateSchema, type WeekStartsOnPreference } from '@athlete-panel/contracts';
 
 export type WeekStartsOn = 0 | 1;
+// Leave room for the workspace to align to a week and load all 21 days.
+export const earliestAnchorDate = '0001-01-07';
+export const latestAnchorDate = '9999-12-11';
 const weekdays = [
   'sunday',
   'monday',

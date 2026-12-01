@@ -1,3 +1,4 @@
+import { firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { workoutSchema } from '@athlete-panel/contracts';
 import { weeklyFixture } from '../fixtures/weekly';
@@ -52,8 +53,8 @@ async function preview(page: Page) {
   await page.getByLabel('Password', { exact: true }).fill(password!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
-  await page.getByLabel('Go to date').fill('2030-01-07');
-  await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-07');
+  await goToCalendarDate(page, '2030-01-07');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
   return { data, writes: () => writes };
 }
 
@@ -218,7 +219,7 @@ test('long details reflow at narrow and landscape widths while close and logging
   data.workouts[3]!.notes = 'Review one interval at a time.\n'.repeat(60);
   await page.reload();
   // The shell can appear while locale/profile initialization is still changing the week.
-  await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-07');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
   await page.setViewportSize({ width: 320, height: 640 });
   const add = page.getByRole('button', { name: 'Add to 7 Jan', exact: true });
   await expect(add).toBeVisible();
@@ -357,7 +358,7 @@ test('a save finishing after a week change reloads the new week', async ({ page 
   );
   releaseSave();
   expect(new URL((await reload).url()).searchParams.get('from')).toBe('2030-01-14');
-  await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-14');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-14');
 });
 
 test('imperial edits keep stored distances the owner did not change', async ({ page }) => {

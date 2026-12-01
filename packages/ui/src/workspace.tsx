@@ -79,7 +79,13 @@ import {
 } from './primitives';
 import { operationalHealth } from './operational-status';
 import { ReloadableRequestError } from './request-error';
-import { resolveWeekStartsOn, startOfWeek, type WeekStartsOn } from './calendar-dates';
+import {
+  earliestAnchorDate,
+  latestAnchorDate,
+  resolveWeekStartsOn,
+  startOfWeek,
+  type WeekStartsOn,
+} from './calendar-dates';
 
 export interface PluginPageProps {
   data: WorkspaceState;
@@ -127,8 +133,13 @@ export interface WorkspacePage {
   showInSidebar?: (envelope: ClientWorkspaceEnvelope | null) => boolean;
 }
 interface WorkspaceContextValue extends PluginPageProps {
+  refresh: (reportFailure?: boolean) => Promise<void>;
+  /** A pending save and its recovery can outlive the page that started it. */
+  backgroundSave: ReturnType<typeof useAction> & { reload: () => Promise<void> };
   slots: WorkspaceSlot[];
   envelope: ClientWorkspaceEnvelope;
+  anchorDate: string | undefined;
+  isMobile: boolean;
   from: string;
   to: string;
   path: string;
@@ -137,8 +148,6 @@ interface WorkspaceContextValue extends PluginPageProps {
   setFrom: (from: string) => boolean;
   navigate: (path: string) => void;
 }
-const earliestAnchorDate = '0001-01-07';
-const latestAnchorDate = '9999-12-11';
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 export function useWorkspace() {
   const context = useContext(WorkspaceContext);
@@ -203,6 +212,7 @@ export function WorkspaceApp({
   const to = addDays(from, 20);
   const [loadedRange, setLoadedRange] = useState<{ from: string; to: string } | null>(null);
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
+  const backgroundSave = useAction();
   useEffect(() => {
     const update = () => setLocale(navigator.language);
     update();
@@ -277,6 +287,7 @@ export function WorkspaceApp({
   );
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
+  const reloadSavedData = useCallback(() => latestRefresh.current(true), []);
   useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -292,8 +303,7 @@ export function WorkspaceApp({
       const readOnly = operationContract(pluginId, operation)?.readOnly;
       const serverDidNotAnswerMessage =
         'The server did not answer, so the change may have been saved. Use Reload saved data to check before trying again.';
-      const reloadError = (message: string) =>
-        new ReloadableRequestError(message, () => latestRefresh.current(true));
+      const reloadError = (message: string) => new ReloadableRequestError(message, reloadSavedData);
       const response = await fetch(
         `/api/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(operation)}`,
         {
@@ -317,10 +327,14 @@ export function WorkspaceApp({
           'code' in result.error
             ? result.error.code
             : null;
-        if (code === 'STALE_REVISION' || code === 'RACE_PLAN_EXISTS')
-          throw reloadError(
-            `${responseError(result, 'This item changed.')} Use Reload saved data to review the saved version. Your draft will stay open.`,
+        if (code === 'STALE_REVISION' || code === 'RACE_PLAN_EXISTS') {
+          const reason = responseError(result, 'This item changed.');
+          throw new ReloadableRequestError(
+            `${reason} Use Reload saved data to review the saved version. Your draft will stay open.`,
+            reloadSavedData,
+            reason,
           );
+        }
         throw new Error(
           responseError(
             result,
@@ -335,7 +349,7 @@ export function WorkspaceApp({
       await latestRefresh.current();
       return result;
     }),
-    [],
+    [reloadSavedData],
   );
   const navigate = useCallback((nextPath: string) => {
     setPath(nextPath);
@@ -541,7 +555,10 @@ export function WorkspaceApp({
               data: envelope.state,
               envelope,
               refresh,
+              backgroundSave: { ...backgroundSave, reload: reloadSavedData },
               request,
+              anchorDate,
+              isMobile,
               from: loadedRange?.from ?? from,
               to: loadedRange?.to ?? to,
               path,
@@ -582,17 +599,8 @@ export function WorkspaceApp({
   );
 }
 
-export function DateNavigation({
-  weeks = 3,
-  onNavigate,
-}: {
-  weeks?: number;
-  onNavigate?: (date: string) => void;
-}) {
+export function DateNavigation({ weeks = 3 }: { weeks?: number }) {
   const { data, from, setFrom, dateNavigationReady } = useWorkspace();
-  const navigate = (date: string) => {
-    if (setFrom(date)) onNavigate?.(date);
-  };
   return (
     <div className="date-navigation">
       <Button
@@ -601,7 +609,7 @@ export function DateNavigation({
         className="icon-button"
         aria-label="Previous week"
         disabled={!dateNavigationReady}
-        onClick={() => navigate(addDays(from, -7))}
+        onClick={() => setFrom(addDays(from, -7))}
       >
         <ChevronLeft size={17} />
       </Button>
@@ -609,7 +617,7 @@ export function DateNavigation({
         variant="ghost"
         className="button subtle"
         disabled={!dateNavigationReady}
-        onClick={() => navigate(localDate(new Date(), data.profile?.timezone))}
+        onClick={() => setFrom(localDate(new Date(), data.profile?.timezone))}
       >
         Today
       </Button>
@@ -619,7 +627,7 @@ export function DateNavigation({
         className="icon-button"
         aria-label="Next week"
         disabled={!dateNavigationReady}
-        onClick={() => navigate(addDays(from, 7))}
+        onClick={() => setFrom(addDays(from, 7))}
       >
         <ChevronRight size={17} />
       </Button>
@@ -633,7 +641,7 @@ export function DateNavigation({
           value={from}
           aria-label="Go to date"
           disabled={!dateNavigationReady}
-          onChange={(event) => event.target.value && navigate(event.target.value)}
+          onChange={(event) => event.target.value && setFrom(event.target.value)}
         />
       </label>
     </div>

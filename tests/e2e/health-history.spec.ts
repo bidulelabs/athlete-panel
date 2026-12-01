@@ -1,3 +1,4 @@
+import { firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { emptyWorkspace, profileSchema } from '@athlete-panel/contracts';
 import { health } from '../fixtures/calendar';
@@ -90,8 +91,8 @@ for (const theme of ['dark', 'light']) {
           exact: true,
         })
         .click();
-    await page.getByLabel('Go to date').fill('2030-01-07');
-    await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-07');
+    await goToCalendarDate(page, '2030-01-07');
+    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
     await navigate(page, 'Health');
     await expect(page.locator('.health-history-range')).toHaveText('4 Oct – 2 Nov 2026');
     await expect(page.locator('.mini-column')).toHaveCount(30);
@@ -171,13 +172,13 @@ for (const theme of ['dark', 'light']) {
     await expect(rangeButton).toBeFocused();
     await page.getByRole('radio', { name: '7 days', exact: true }).click();
     await navigate(page, 'Calendar');
-    await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-07');
+    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
     await navigate(page, 'Health');
     await expect(page.locator('.mini-column')).toHaveCount(30);
     await expect(page.locator('.health-history-range')).toHaveText('4 Oct – 2 Nov 2026');
     await page.getByRole('radio', { name: '90 days', exact: true }).click();
     await page.goBack();
-    await expect(page.getByLabel('Go to date')).toHaveValue('2030-01-07');
+    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
     await page.goForward();
     await expect(page.locator('.mini-column')).toHaveCount(30);
     await page.reload();

@@ -20,11 +20,9 @@ import {
 import {
   workspaceEnvelopeSchema,
   type Activity,
-  type CommandInput,
   type RaceAnalysis,
   type RaceReview,
 } from '@athlete-panel/contracts';
-import { mutate } from '../training/public/client';
 import {
   freezePlan,
   outcomeLabels,
@@ -34,7 +32,6 @@ import {
   type PlannedRace,
 } from './race-review';
 import { clockTime } from './presentation';
-import { readAnalysisRevision } from './use-analysis';
 
 const longDate = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } as const;
 const cutoffText = (cutoff: { dayOffset: number; time: string } | null) =>
@@ -288,25 +285,29 @@ export function RaceReviewTab({
           currentCourseId,
         )
       : null;
-  const send = (command: CommandInput) => mutate(request, [command]);
   const start = async (planned: PlannedRace | null, activity: RaceReview['activity']) => {
-    if ((await readAnalysisRevision(race.id)) !== revision)
-      throw new ReloadableRequestError(
-        'The course or its analysis changed since this page loaded. Nothing was started.',
-        async () => {
-          if (!(await reloadAnalysis())) throw new Error('Unable to reload course analysis.');
+    try {
+      return await request('race-analysis', 'review-start', {
+        expectedRevision: revision,
+        idempotencyKey: crypto.randomUUID(),
+        command: {
+          action: 'raceReview.create',
+          values: {
+            id: crypto.randomUUID(),
+            eventId: race.id,
+            raceDate: race.date,
+            planned,
+            activity,
+          },
         },
-      );
-    return send({
-      action: 'raceReview.create',
-      values: {
-        id: crypto.randomUUID(),
-        eventId: race.id,
-        raceDate: race.date,
-        planned,
-        activity,
-      },
-    });
+      });
+    } catch (error) {
+      if (!(error instanceof ReloadableRequestError)) throw error;
+      throw new ReloadableRequestError(error.message, async () => {
+        await error.reload();
+        if (!(await reloadAnalysis())) throw new Error('Unable to reload course analysis.');
+      });
+    }
   };
   if (!review && !raceHasRun)
     return message(

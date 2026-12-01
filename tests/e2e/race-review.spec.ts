@@ -198,7 +198,7 @@ test('a tab opened before the course was replaced starts nothing', async ({
   await uploadCourse(secondTab, syntheticGpx({ km: 30, salt: 'new-route' }), true);
 
   await page.getByRole('button', { name: 'Start the review' }).click();
-  await expect(page.getByText('Nothing was started.')).toBeVisible();
+  await expect(page.getByText(/The course or references changed/)).toBeVisible();
   expect(await savedReviews(page, raceId)).toHaveLength(0);
 
   await page.getByRole('button', { name: 'Reload saved data' }).click();

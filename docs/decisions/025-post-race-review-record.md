@@ -14,7 +14,7 @@ The post-race review compares what happened with what the plan said. The plan ch
 
 Store the review as a Training record of kind `raceReview`, one per race, with no SQL migration. It holds a copy of the plan taken when the review starts (`planned`) and never changes it. Keeping versions of the plan was rejected: decision 023 stays true. Storing only a reference to the plan was rejected: a later edit would rewrite the comparison.
 
-The engine checks the copy against the saved plan when the review is created: the revision, the course, the start time, the cutoffs, the aid stations, the effort and the weather. The expected times, the estimate and the fueling lines come from the client, which has the course and the products; the engine checks only their bounds. A preview opened in another tab and now out of date is refused.
+The engine checks the copy against the saved plan when the review is created: the revision, the course, the start time, the cutoffs, the aid stations, the effort and the weather. The expected times, the estimate and the fueling lines come from the client, which has the course and the products; the engine checks only their bounds. A preview opened in another tab and now out of date is refused. The course lives in Race analysis, which Training cannot read, so the Review tab starts the review through a Race analysis operation that checks the course analysis revision and applies the command in the same transaction: a course replaced after the page loaded starts nothing.
 
 The review keeps the race date it was created with, so moving the race does not move the times. An assistant never reads or writes a review: it is in no planning context and no agent command.
 

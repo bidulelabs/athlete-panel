@@ -128,14 +128,14 @@ describe('the calendar month picker', () => {
     expect(latest.at(-1)).toMatchObject({ date: null, selectableDate: null });
   });
 
-  it('maps visible days into a typed year across New Year, leap days and the date limits', () => {
-    const january = monthWeeks('2030-01-09', 1, -3).flat();
-    expect(january[0]).toMatchObject({ date: '2029-12-31', selectableDate: '2026-12-31' });
-    expect(january.find((day) => day.date === '2030-01-15')?.selectableDate).toBe('2027-01-15');
-    const february = monthWeeks('2028-02-01', 1, -1).flat();
+  it('can confirm a short year by choosing a day, including adjacent months and leap days', () => {
+    const january = monthWeeks('2030-01-09', 1, 42 - 2030).flat();
+    expect(january[0]).toMatchObject({ date: '2029-12-31', selectableDate: '0041-12-31' });
+    expect(january.find((day) => day.date === '2030-01-15')?.selectableDate).toBe('0042-01-15');
+    const february = monthWeeks('2028-02-01', 1, 42 - 2028).flat();
     expect(february.find((day) => day.date === '2028-02-29')?.selectableDate).toBeNull();
-    const lastYear = monthWeeks('9998-12-01', 1, 1).flat();
-    expect(lastYear.find((day) => day.date === '9998-12-12')?.selectableDate).toBeNull();
+    const firstYear = monthWeeks('2030-01-09', 1, 1 - 2030).flat();
+    expect(firstYear.find((day) => day.date === '2030-01-06')?.selectableDate).toBeNull();
     const secondYear = monthWeeks('0001-01-07', 1, 1).flat();
     expect(secondYear.find((day) => day.date === '0001-01-01')?.selectableDate).toBe('0002-01-01');
   });

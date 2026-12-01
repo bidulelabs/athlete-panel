@@ -98,3 +98,13 @@ On `f65b7d1`, pressing day 15 after typing 2027 rebuilt the grid before the clic
 All 24 Chromium calendar navigation scenarios passed on the fixed production build. The four new cases also passed in WebKit with desktop Safari and iPhone profiles. Additional browser checks covered a canceled mouse drag, selecting December from a January grid and disabling 29 February for a non-leap year. The existing desktop and phone screenshots matched the final build.
 
 The 12 related browser suites passed 116 more scenarios with four existing project-specific skips. `pnpm check` passed with 984 unit tests. All 362 integration tests passed on isolated PostgreSQL. The production build passed on retry after the existing Next.js dependency advisory. Verification logs are in `.runtime/month-picker/year-gesture-*.log`.
+
+## Updating the grid when a year is complete — 2026-12-01
+
+On `8c7fc9f`, typing 2027 changed which day a click would select while the grid and live caption still showed the previous year. In February 2027, entering 2028 also left February 29 out of the grid. Eight browser cases reproduced these failures on the previous build. The two cases for clicking or tapping a day after entering a short year passed on that build. [Year-entry review](https://github.com/bidulelabs/athlete-panel/pull/168#discussion_r4751123027)
+
+The picker now updates its month as soon as the year field contains four valid digits. Focus stays in the field and the workspace stays on its current week until a day is chosen. Shorter entries keep the previous grid and caption while the athlete types. Choosing a day can still complete that entry with one gesture, so clicking 15 January after entering `42` selects 15 January in year 42.
+
+All 28 Chromium navigation scenarios passed on the fixed build. Eight click and tap cases also passed with desktop Safari and iPhone profiles in WebKit. The tests check the weekday column, accessible date, focused year field, first-gesture selection, leap day and partial year entry. Twelve related Chromium suites passed 116 more scenarios with four existing platform-specific skips. The four published screenshots matched the new desktop and phone captures byte for byte.
+
+`pnpm check` passed both type checks and all 984 unit tests. All 362 integration tests passed on isolated PostgreSQL. The production build passed on retry after the existing Next.js dependency advisory. Logs are in `.runtime/month-picker/year-preview-*.log`.

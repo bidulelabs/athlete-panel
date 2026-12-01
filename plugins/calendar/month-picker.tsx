@@ -36,6 +36,10 @@ const months = Array.from({ length: 12 }, (_, index) =>
   dateLabel('2000-' + String(index + 1).padStart(2, '0') + '-01', { month: 'long' }),
 );
 
+function isValidYear(value: string) {
+  return /^\d{1,4}$/.test(value) && Number(value) > 0;
+}
+
 function CalendarArrow({
   label,
   disabled,
@@ -82,18 +86,19 @@ function MonthGrid({
   const focusDay = useRef(false);
   const year = Number(cursor.slice(0, 4));
   const month = Number(cursor.slice(5, 7)) - 1;
-  const validYear = /^\d{1,4}$/.test(yearText) && Number(yearText) > 0;
-  const yearOffset = validYear ? Number(yearText) - year : 0;
+  const validYear = isValidYear(yearText);
+  const shortYearDraft = validYear && yearText.length < 4;
+  const shortYearOffset = shortYearDraft ? Number(yearText) - year : 0;
   const changeDate = (date: string) => {
     setCursor(date);
     setYearText(date.slice(0, 4));
   };
-  const commitYear = () => {
-    if (!validYear) return;
-    const next = moveMonth(cursor, Number(yearText), month);
+  const applyYear = (value: string) => {
+    const next = moveMonth(cursor, Number(value), month);
     changeDate(next);
     return next;
   };
+  const commitShortYear = () => (shortYearDraft ? applyYear(yearText) : cursor);
   const focusCursor = () =>
     grid.current
       ?.querySelector<HTMLButtonElement>('button[tabindex="0"]')
@@ -145,15 +150,20 @@ function MonthGrid({
           inputMode="numeric"
           autoComplete="off"
           value={yearText}
-          onChange={(event) => setYearText(event.target.value)}
-          onBlur={commitYear}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            if (value.length === 4 && isValidYear(value)) applyYear(value);
+            else setYearText(value);
+          }}
+          onBlur={commitShortYear}
           onKeyDown={(event) => {
+            if (!validYear) return;
             if (event.key === 'Tab') {
               // Update the grid before the sheet moves focus to the next control.
-              commitYear();
-            } else if (event.key === 'Enter' && validYear) {
+              commitShortYear();
+            } else if (event.key === 'Enter') {
               event.preventDefault();
-              if (commitYear() === cursor) focusCursor();
+              if (commitShortYear() === cursor) focusCursor();
               else focusDay.current = true;
             }
           }}
@@ -194,7 +204,7 @@ function MonthGrid({
           </tr>
         </thead>
         <tbody>
-          {monthWeeks(cursor, weekStartsOn, yearOffset).map((week) => (
+          {monthWeeks(cursor, weekStartsOn, shortYearOffset).map((week) => (
             <tr key={week[3]!.date}>
               {week.map(({ date, day, outside, selectableDate }) => (
                 <td key={day} aria-selected={date !== null && date === selectedDate}>
@@ -209,8 +219,8 @@ function MonthGrid({
                       aria-current={date === today ? 'date' : undefined}
                       onKeyDown={handleGridKey}
                       onMouseDown={(event) => {
-                        // Keep the year focused until click. WebKit also generates mousedown for a completed tap.
-                        if (yearOffset && event.button === 0) event.preventDefault();
+                        // A short year is still a draft. Keep its day under the pointer until the click or tap completes.
+                        if (shortYearOffset && event.button === 0) event.preventDefault();
                       }}
                       onClick={() => selectableDate && onChoose(selectableDate)}
                     >

@@ -188,11 +188,16 @@ for (const theme of ['light', 'dark']) {
     await year.fill('');
     await year.pressSequentially('2027');
     await expect(year).toBeFocused();
-    await expect(picker.getByRole('grid')).toHaveAccessibleName('January 2030');
+    const grid = picker.getByRole('grid', { name: 'January 2027' });
+    await expect(grid).toBeVisible();
+    await expect(picker.locator('[aria-live="polite"]')).toHaveText('Saturday, 9 January 2027');
+    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
 
-    // Use one physical gesture at the displayed day, even if the grid moves during it.
-    const day = picker.getByRole('button', { name: 'Tuesday, 15 January 2030' });
+    const day = grid.getByRole('button', { name: 'Friday, 15 January 2027' });
     await expect(day).toBeInViewport();
+    const column = await day.evaluate((button) => button.closest('td')!.cellIndex);
+    await expect(grid.getByRole('columnheader').nth(column)).toHaveAttribute('abbr', 'friday');
+    await expect(grid.getByRole('gridcell', { selected: true })).toHaveCount(0);
     const box = (await day.boundingBox())!;
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
@@ -559,6 +564,51 @@ test('week arrows follow the pinned week and keep keyboard focus while browsing'
   await expect(page.locator('.calendar-day[data-selected]')).toHaveCount(0);
 });
 
+test('a complete year immediately exposes leap day for the first click or tap', async ({
+  page,
+}, info) => {
+  await preview(page);
+  await page.getByRole('button', { name: 'Go to date', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Go to date' });
+  const year = picker.getByLabel('Calendar year');
+  await year.fill('2027');
+  await year.press('Enter');
+  await picker.getByLabel('Calendar month').selectOption('1');
+  await expect(picker.getByRole('grid', { name: 'February 2027' })).toBeVisible();
+  await expect(picker.getByRole('button', { name: /29 February/ })).toHaveCount(0);
+
+  await year.fill('2028');
+  await expect(year).toBeFocused();
+  const grid = picker.getByRole('grid', { name: 'February 2028' });
+  const leapDay = grid.getByRole('button', { name: 'Tuesday, 29 February 2028' });
+  await expect(leapDay).toBeVisible();
+  const column = await leapDay.evaluate((button) => button.closest('td')!.cellIndex);
+  await expect(grid.getByRole('columnheader').nth(column)).toHaveAttribute('abbr', 'tuesday');
+  if (info.project.use.hasTouch) await leapDay.tap();
+  else await leapDay.click();
+  await expect(page.locator('.calendar-day[data-selected]')).toHaveAttribute(
+    'data-date',
+    '2028-02-29',
+  );
+  await expect(page.locator('[data-date="2028-02-29"]')).toBeFocused();
+});
+
+test('a short year supports a direct day click or tap', async ({ page }, info) => {
+  await preview(page);
+  await page.getByRole('button', { name: 'Go to date', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Go to date' });
+  const year = picker.getByLabel('Calendar year');
+  await year.fill('42');
+  await expect(year).toHaveValue('42');
+  const day = picker.getByRole('grid').getByRole('button', { name: /, 15 January / });
+  if (info.project.use.hasTouch) await day.tap();
+  else await day.click();
+  await expect(page.locator('.calendar-day[data-selected]')).toHaveAttribute(
+    'data-date',
+    '0042-01-15',
+  );
+});
+
 test('editing the year announces the committed date and leaves browser shortcuts available', async ({
   page,
 }) => {
@@ -568,10 +618,15 @@ test('editing the year announces the committed date and leaves browser shortcuts
   const year = picker.getByLabel('Calendar year');
   const caption = picker.locator('[aria-live="polite"]');
   await year.fill('');
-  await year.pressSequentially('20');
-  await expect(caption).toHaveText('Wednesday, 9 January 2030');
-  await year.pressSequentially('28');
-  await expect(picker.getByRole('grid')).toHaveAccessibleName('January 2030');
+  for (const digit of '202') {
+    await year.press(digit);
+    await expect(picker.getByRole('grid')).toHaveAccessibleName('January 2030');
+    await expect(caption).toHaveText('Wednesday, 9 January 2030');
+  }
+  await year.press('8');
+  await expect(year).toBeFocused();
+  await expect(picker.getByRole('grid')).toHaveAccessibleName('January 2028');
+  await expect(caption).toHaveText('Sunday, 9 January 2028');
   await year.press('Enter');
   const day = picker.getByRole('button', { name: 'Sunday, 9 January 2028' });
   await expect(day).toBeFocused();

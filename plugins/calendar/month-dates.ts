@@ -28,8 +28,7 @@ export function moveMonth(date: string, year: number, month: number) {
   return bounded(value);
 }
 
-/** Keep days in their displayed columns while a typed year changes which dates they select. */
-export function monthWeeks(date: string, weekStartsOn: WeekStartsOn, yearOffset = 0) {
+export function monthWeeks(date: string, weekStartsOn: WeekStartsOn, shortYearOffset = 0) {
   const value = new Date(date.slice(0, 7) + '-01T12:00:00Z');
   const month = value.getUTCMonth();
   value.setUTCDate(1 - ((value.getUTCDay() - weekStartsOn + 7) % 7));
@@ -40,16 +39,21 @@ export function monthWeeks(date: string, weekStartsOn: WeekStartsOn, yearOffset 
       const year = value.getUTCFullYear();
       const day = value.getUTCDate();
       const visibleDate = year >= 1 && year <= 9999 ? value.toISOString().slice(0, 10) : null;
-      const target = new Date(value);
-      target.setUTCFullYear(year + yearOffset);
+      let selectableDate = value < first || value > last ? null : visibleDate;
+      if (visibleDate && shortYearOffset) {
+        // Choosing a day also confirms a one- to three-digit year that is still being edited.
+        const target = new Date(value);
+        target.setUTCFullYear(year + shortYearOffset);
+        selectableDate =
+          target >= first && target <= last && target.getUTCDate() === day
+            ? target.toISOString().slice(0, 10)
+            : null;
+      }
       week.push({
         date: visibleDate,
         day,
         outside: value.getUTCMonth() !== month,
-        selectableDate:
-          visibleDate && target >= first && target <= last && target.getUTCDate() === day
-            ? target.toISOString().slice(0, 10)
-            : null,
+        selectableDate,
       });
       value.setUTCDate(value.getUTCDate() + 1);
     }

@@ -59,6 +59,30 @@ describe('automatic activity matching', () => {
     ]);
     expect(match(fixture(), [])).toEqual([]);
   });
+  it('leaves an Apple-linked workout alone when an eligible Garmin activity arrives that day', () => {
+    const state = fixture();
+    const apple = {
+      ...state.activities[0]!,
+      id: id(3),
+      provider: 'apple-health' as const,
+      externalId: 'apple-health:3',
+    };
+    state.activities.push(apple);
+    const linked = applyCommands(
+      state,
+      [
+        {
+          action: 'workout.link',
+          id: id(1),
+          expectedRevision: 1,
+          activityId: apple.id,
+        },
+      ],
+      { actor: 'owner' },
+    ).state;
+    expect(linked.workouts[0]?.completion?.source).toBe('apple-health');
+    expect(match(linked, [id(2)])).toEqual([]);
+  });
   it('requires unique candidates on both sides, including older ineligible activities', () => {
     const state = fixture();
     state.activities.push({ ...state.activities[0]!, id: id(3), externalId: '555:3' });

@@ -82,20 +82,23 @@ describe('calendar sleep projection', () => {
 });
 
 describe('calendar injury ranges', () => {
-  it('includes both boundaries, excludes past ranges, and continues open constraints', () => {
-    const injuries = calendarFixture().injuries;
-    expect(injuriesOnDate(injuries, '2030-01-04')).toHaveLength(0);
-    expect(injuriesOnDate(injuries, '2030-01-05').map((injury) => injury.bodyPart)).toEqual([
-      'Left knee',
-    ]);
-    expect(injuriesOnDate(injuries, '2030-01-08').map((injury) => injury.bodyPart)).toEqual([
-      'Left knee',
-    ]);
-    expect(injuriesOnDate(injuries, '2030-01-09').map((injury) => injury.bodyPart)).toEqual([
-      'Right shoulder',
-    ]);
-    expect(injuriesOnDate(injuries, '2030-05-09').map((injury) => injury.bodyPart)).toEqual([
-      'Right shoulder',
-    ]);
+  const injuries = calendarFixture().injuries;
+  const [dated, ongoing] = injuries;
+
+  it('includes both endpoints of a dated injury even in the future', () => {
+    const today = '2030-01-04';
+    expect(injuriesOnDate(injuries, today, today)).toEqual([]);
+    expect(injuriesOnDate(injuries, '2030-01-05', today)).toEqual([dated]);
+    expect(injuriesOnDate(injuries, '2030-01-08', today)).toEqual([dated]);
+    expect(injuriesOnDate(injuries, '2030-01-09', today)).toEqual([]);
+  });
+
+  it('shows an ongoing injury from its start through today as the calendar advances', () => {
+    const today = '2030-01-10';
+    const tomorrow = '2030-01-11';
+    expect(injuriesOnDate(injuries, '2030-01-09', today)).toEqual([ongoing]);
+    expect(injuriesOnDate(injuries, today, today)).toEqual([ongoing]);
+    expect(injuriesOnDate(injuries, tomorrow, today)).toEqual([]);
+    expect(injuriesOnDate(injuries, tomorrow, tomorrow)).toEqual([ongoing]);
   });
 });

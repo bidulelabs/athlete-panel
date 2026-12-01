@@ -21,6 +21,14 @@ Presentation choices: the headings are **Recorded time** and **Recorded distance
 
 The Activities page uses the shared heading without an eyebrow, readable coverage text with **Partial** emphasized, and a compact session count on phones. Search and sport/subgroup controls stay together. **Clear filters** resets search, sport and subgroup while preserving the selected date range; it is also available in the filtered empty state. Desktop activities use a semantic table. Narrow layouts show each activity's title, sport, date, labeled measurements, linking status and a 44px **View** action without horizontal scrolling. Missing row measurements say **Not recorded**; known zero retains its formatted value. View buttons name their activity for assistive technology and retain the existing detail dialog and focus restoration.
 
+### Activity details
+
+The Calendar and Activities popups share the same measurements. Positive recorded duration and distance give average pace for runs and average speed for rides, in the athlete's units. Peak heart rate and elevation loss appear when supplied. Local start time uses the athlete's timezone, or the browser timezone when no profile is available. **More details** holds UTC, the calendar date source and available Garmin load and power values.
+
+**Heart-rate zones** shows five bars with recorded durations when Garmin supplies time in zone. Shares use the sum of recorded zone time and appear when all five durations are known and their sum is positive. Partial data shows the known times and labels unavailable zones. A measured zero shows **0s**.
+
+Apple Health runs and rides with usable readings show **Athlete Panel running zones** or **Athlete Panel cycling zones**. Each bar displays its BPM range, duration and share of covered time. The popup shows the covered portion of the workout’s elapsed time. Charts use current profile thresholds, and readings with no qualifying intervals leave the chart hidden. When thresholds are missing, the popup links to **Settings → Profile & zones**. [Apple Health heart-rate import](apple-health-import.md#heart-rate-zones)
+
 ## Acceptance scenarios
 
 | Situation | Expected observable result | Verification |
@@ -34,12 +42,14 @@ The Activities page uses the shared heading without an eyebrow, readable coverag
 | Desktop/phone, light/dark, metric/imperial | Visible coverage, correct units and no horizontal overflow, including 320px phones | Browser tests and rendered inspection |
 | Narrow activity list with long titles and missing values | Measurements and the View action remain reachable without sideways scrolling; keyboard inspection restores focus when closed | Browser tests and rendered inspection |
 | Filtered empty selection | Clear filters restores all sports and title matches without changing dates | Browser tests |
+| Garmin or Apple Health activity details | Recorded pace or speed uses profile units. Peak heart rate and elevation loss appear when supplied. Local and UTC start times describe the same instant | [Calendar browser tests](../../tests/e2e/calendar-cards.spec.ts) and [Apple Health browser tests](../../tests/e2e/apple-health.spec.ts) |
+| Complete, partial, all-zero or missing zone times | Complete positive data has duration and percentage labels. Partial and all-zero data show available durations. Workouts without zone times omit the chart | [Activities browser tests](../../tests/e2e/activity-summary.spec.ts) and Calendar browser tests |
 
 ## Observed implementation
 
 [ActivitiesPage](../../plugins/activity-records/client.tsx) passes its existing filtered list to the plugin-local [metric summary](../../plugins/activity-records/summary.ts). The helper returns the known sum (or null), known count and missing count independently for each metric. Existing shared formatters and `Stat` hints render the result. [Plugin-local styles](../../plugins/activity-records/client.css) let the explanation wrap, give the two measurements a shared row on phones and reflow the activity table at narrow widths.
 
-No host, shared contract, registry, migration, storage or provider change is introduced. Existing authenticated workspace reads, activity rows, detail dialogs and explicit workout-linking actions retain their behavior. Summarizing and filtering perform no mutation or new request.
+Both popups render [ActivityMetrics](../../plugins/activity-records/activity-metrics.tsx) from the authenticated workspace's existing records. The `activity-detail` slot passes the current activity to enabled contributions. Apple Health supplies its run and ride zone chart through this slot. Garmin’s recorded zone values use the same bar display. Viewing and filtering use the recorded values and read-only calculations. Explicit workout linking continues through the existing training flow.
 
 ## Verification and release details
 

@@ -1,0 +1,105 @@
+# Apple Health workout import execution
+
+## Authority and scope
+
+The owner authorized implementation of [issue #157](https://github.com/bidulelabs/athlete-panel/issues/157) on 2026-11-27. The approved plan uses immediate import, owner source exclusions, a return to planned after a linked deletion, and bounded GPS backfill with the published iPhone app. The accepted behavior is specified in [Apple Health workout import](../features/apple-health-import.md).
+
+## Implementation
+
+The bundled Apple Health plugin receives authenticated Sync for Health batches and exposes pairing, source settings and status. Shared activity and completion contracts support Apple records. Additive migrations retain the existing activity identities and store GPX files on the private instance.
+
+## Verification
+
+The production build and all 347 PostgreSQL integration tests passed with Node 22. Four Chromium scenarios passed across desktop and mobile in light and dark themes. They covered pairing, a synthetic phone upload, calendar details, GPX download and source exclusion.
+
+Formatting, lint, generated-file, dependency-boundary, type and documentation checks passed. The standard `pnpm check` reached the existing Markdown recursion test’s 20-second timeout. All 841 unit tests passed with `pnpm test:unit --testTimeout=45000`.
+
+The migration rehearsal applied the pre-Apple revision to a disposable database, seeded synthetic activity and health records, and applied the new migrations. The activity and daily health records matched their pre-upgrade fingerprint.
+
+A real iPhone and Apple Watch run through the intended HTTPS deployment still needs verification.
+
+## Activity source setup
+
+The owner approved source selection during first sign-in and from Settings on 2026-11-27. The welcome step reuses the provider setup contributions. A saved Garmin key or Apple Health token makes that provider available in the sidebar after an upgrade. Explicit choices use the existing settings table. [Onboarding behavior](../features/first-time-onboarding.md)
+
+A disposable upgrade from main at `ddb6680` preserved the Garmin credential, saved import cursor, job and activity and health records. The upgraded account opened its workspace with the Garmin shortcut. Adding Apple Health preserved the same Garmin data and checkpoint.
+
+The production build, formatting, lint, generated-file, boundary, type and documentation checks passed. All 349 integration tests and all 841 unit tests passed. The unit run used a 45-second timeout. The 24 onboarding and Apple Health browser scenarios passed across desktop and mobile in both themes after rerunning the mobile sidebar check with the welcome dialog closed. Pairing used synthetic phone requests.
+
+## UI alignment review
+
+A Chromium review reproduced offset Copy buttons, a shrinking URL field when copy feedback appeared, inconsistent provider action positions, and Continue sitting below the pairing form on narrow screens. The activity details also showed a saving spinner before a workout was chosen.
+
+Compared the built app before and after the fixes with the same synthetic fixtures at 1440 × 900, 390 × 700 and 320 × 620. The fields and Copy buttons shared the same top and bottom edges. Copy feedback kept the field width and button position stable. The 320-pixel setup kept Continue in view. Keyboard focus moved to the setup heading and the new token’s Copy button. Denied clipboard access selected the complete URL. The activity-link check confirmed the idle button state, Apple-specific wording and linked workout metrics.
+
+The production build, formatting, lint, generated-file, boundary, strict type and documentation checks passed. All 13 focused onboarding and Apple Health integration tests and 24 desktop and mobile browser cases passed. Both themes and the 320-pixel pairing controls were exercised with synthetic data.
+
+## PR review fixes
+
+The importer records fingerprints for early deletions and keeps unresolved issues with their workout across batches. Pairing requires an HTTPS address the iPhone can reach. Recent changes shows previous completion annotations for both deletions and source exclusions. The week summary identifies each recording provider, and Settings keyboard navigation follows the Activity sources tab.
+
+A PostgreSQL 17 upgrade rehearsal started from main with synthetic Garmin configuration, a sync cursor, activities, health records and planned workouts. The previous PR revision then imported Multisport, Pilates, elliptical and an unknown workout type with routes. After the two new migrations, the restricted runtime role verified the Garmin data, stable Apple activity IDs and GPX downloads. The three recognized sports became matchable and the unknown sport kept its original identity. A separate upgrade cleared the false workout receipt for an instance that had received only an unrelated deletion.
+
+All 28 focused desktop and mobile Chromium scenarios passed. They covered pairing with synthetic phone requests, workout source labels, persistent correction warnings, previous completion annotations, source exclusion and keyboard navigation.
+
+## Larger GPS history uploads
+
+The Apple Health upload accepts 64 MiB on the wire and after decompression. The initial verification used the standalone build from the upload-limit checkout before it incorporated the PR review fixes. It returned HTTP 204 for a 62,745,879-byte synthetic request and saved 66 workouts and 66 GPX routes in a disposable PostgreSQL database. Six Apple Health unit tests and three Apple Health integration tests passed, including the 64 MiB boundary for JSON and gzip and rejection above the limit.
+
+All 843 unit tests passed on Node 22 with a 45-second timeout and a child process reaper for the test environment. Formatting, lint, generated-file, dependency-boundary, type and documentation checks passed.
+
+The limit is part of the web build. Deploy the updated build to retry the iPhone upload with routes enabled. Rollback uses the previous compatible web build.
+
+## Rebase onto main
+
+The three Apple Health commits were rebased onto `main` at `0a09ac1`. Race analysis uses the shared GPS distance helper in its moving-time calculations. The contracts and plugin registry were regenerated for the combined versions.
+
+The production build and `pnpm check` passed, including all 994 unit tests. All 87 focused integration tests passed against disposable PostgreSQL 17 storage. They covered Apple Health, onboarding, race analysis, race scenarios, agent race proposals and response contracts.
+
+## Apple Watch heart-rate zones
+
+Apple Health 1.2.0 accepts timestamped Heart data through the existing workout endpoint. The migration adds private workout windows and readings. The importer reconciles both arrival orders, uses HealthKit deletion fingerprints and clears readings for excluded sources. The worker sweeps expired unmatched readings in batches. The Calendar and Activities popups request totals using the current sport thresholds.
+
+The production web and worker builds and `pnpm check` passed. All 997 unit tests and 378 PostgreSQL integration tests passed. The import suite covered a combined 5,100-entry upload, sample replay and deletion, overlapping workouts, expiry, source exclusion and both agent read paths.
+
+All 24 focused Chromium cases passed against the built app with a restricted runtime role. Desktop and 320px phone checks covered both themes, both activity popups, the link to profile zones, retry after a failed chart request, and rejection of a phone upload token on the owner-only chart operation.
+
+A disposable upgrade from Apple Health 1.1.0 preserved the pairing and activity identity. After migration and grant refresh, the restricted runtime role matched a Heart upload when the workout arrived again. A release check with a consenting Apple Watch and iPhone still needs to confirm that the workout and heart-rate samples carry matching source labels.
+
+## Import retry and history refresh fixes
+
+Apple Health status now exposes the Activity Records history revision. When a status refresh picks up a deletion, sidebar navigation shows the updated activities and linked plans. A resent unmatched reading gets another 48 hours to find its workout. A successful heart-only retry clears the upload error while preserving the workout receipt. Calendar 2.3.0 declares the Activity Records 2.3.0 client dependency used by its detail view.
+
+A PostgreSQL 17 upgrade rehearsal started at `2b3ca29` with four synthetic Apple workouts and GPX routes. Using the restricted runtime role after migration, tennis, rowing and HIIT matched their catalog sports, the unknown sport stayed unresolved, and all four activity IDs and route files survived. Replaying the batch with the original upload token saved zero duplicate workouts.
+
+The production web and worker builds and `pnpm check` passed, including 1,003 unit tests. All 381 integration tests passed on PostgreSQL 17. They cover a resend before and alongside the workout, sweeping an expired reading that was never resent, a heart-only retry after a rejected batch, and upgrading existing activity records.
+
+Across seven Chromium suites, 68 desktop and phone cases passed. Two viewport-specific cases ran only on their intended device. Both viewport sizes verified that a deletion-only upload removed the activity during sidebar navigation and preserved the former completion annotations in Recent changes. The suites also covered both themes, activity detail, sport planning and workout logging.
+
+## Agent privacy and upload corrections
+
+Planning reads, saved proposal snapshots and historical activity pages now use the panel activity ID for Apple workouts. The owner retains the watch source name and the importer retains the original HealthKit ID. A historical review started before the change can restart with its existing grant. The receiver accepts a corrected send time after a bad phone clock and preserves the full planned workout title when reporting a sport conflict.
+
+A PostgreSQL 17 upgrade rehearsal started at `2b3ca29` with two routed workouts, one future-dated upload, an agent grant, a saved planning read and a pending proposal. After applying migrations and refreshing grants, the restricted application role used the original phone token and agent grant. Both activity IDs and GPX files survived. The pending proposal still passed review, a new proposal required a fresh planning read, and the first correctly dated resend fixed the duration. A replay added zero duplicates. A historical review token issued by the earlier build returned `history_changed` after the upgrade. The original grant opened a new review and read the same panel IDs on subsequent requests.
+
+`pnpm check` passed with 1,009 unit tests. All 386 PostgreSQL integration tests passed. They cover clock skew, a title containing an emoji at the former truncation point, retained routes and local dates, old and new grants, private snapshot contents and restarting a historical review after the identifier change.
+
+Across nine Chromium suites, 84 cases passed on desktop and phone layouts in both themes. Two device-specific cases ran only on their intended viewport. Separate production builds exercised Apple Health enabled and disabled. With Apple Health disabled, the 1440-pixel desktop and 320-pixel phone both opened a previously imported workout in Calendar and Activities, downloaded its GPX and made zero chart requests. All uploads used synthetic fixtures.
+
+## Apple chart ownership and shared import dates
+
+Apple Health supplies the chart through the activity-detail contribution used by Calendar and Activities. Activity Records provides the zone bars, provider-filtered lookups and saved route downloads. Apple Health and Garmin both use Training’s date formatter and retain their own rules for choosing the timezone. Cross-provider tests cover New Year in Los Angeles and the switch to summer time in Paris.
+
+A PostgreSQL 17 rehearsal upgraded the synthetic database from `c7b3d02` and refreshed its restricted runtime grants. All 31 migration names, checksums and application times matched before and after. Both saved Apple workouts, their IDs and their GPX files also matched.
+
+The production web and worker builds passed with Apple Health enabled and disabled. `pnpm check` passed with 1,011 unit tests. All 386 PostgreSQL integration tests passed. The restricted application role downloaded both saved routes and returned the same workouts from the earlier Apple-specific lookup functions and the new provider-filtered functions.
+
+Across six Chromium suites, 66 desktop and phone cases passed in the enabled build. Two viewport-specific cases ran only on their intended device. The runs covered both themes, both chart entry points, retry, returning to profile zones, Garmin's recorded zones, and a swim that made zero Apple chart requests. In the disabled build, a 1440-pixel desktop and 320-pixel phone both opened the retained Apple run in Calendar and Activities and downloaded its GPX. Neither screen requested a chart.
+
+## Automatic workout linking
+
+On 2026-11-30 the owner requested automatic Apple Health linking for a unique same-day workout. The Apple importer now submits newly inserted recordings to Training after the complete upload is saved. Training checks both providers for competing recordings, writes an undoable link, and displays the recording provider in Recent changes. [Matching decision](../decisions/026-apple-health-automatic-linking.md)
+
+`pnpm check` passed with 1,011 unit tests. All 393 PostgreSQL 17 integration tests passed. A synthetic 26-minute strength workout completed a 30-minute prescription on the watch’s local day. Tests also covered ambiguity on both sides, an earlier Garmin recording, competing Apple batches, rejected workouts, corrections, retractions, and resends after Unlink and Undo.
+
+The production web and worker builds passed on retry after Next.js displayed a security advisory for the pinned 16.4.3 release. Against the built app and a restricted database role, 33 Chromium cases passed across Apple Health, Calendar, Activities and Training plans. One desktop-only layout matrix was skipped in the phone project. The browser checks covered both themes and displayed the Apple Health automatic link in Recent changes. A matched rebuild and restart activates this change on the existing PR schema. The preceding PR build can read the stored completion and audit records.

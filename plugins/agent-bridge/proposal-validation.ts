@@ -1,4 +1,5 @@
 import {
+  type Activity,
   type AgentCommand,
   type Command,
   type EntityChange,
@@ -29,6 +30,11 @@ const withoutStepNotes = (steps: WorkoutStep[]): WorkoutStep[] =>
   );
 export const withoutNutrition = ({ nutrition: _nutrition, ...profile }: Profile): Profile =>
   profile;
+export function planningActivity(activity: Activity): Activity {
+  if (activity.provider !== 'apple-health') return activity;
+  const { appleHealth: _ownerMetadata, ...facts } = activity;
+  return { ...facts, externalId: activity.id };
+}
 export type RacePlanWithoutEffortAndWeather = Omit<
   RacePlan,
   'effortPercent' | 'weatherPercent' | 'weatherNote'
@@ -120,7 +126,7 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
     injuries: state.injuries
       .filter((i) => i.startDate <= scope.to && (i.endDate === null || i.endDate >= scope.from))
       .map((i) => (scope.includeNotes ? i : { ...i, notes: '' })),
-    activities: state.activities.filter((a) => within(a.localDate)),
+    activities: state.activities.filter((a) => within(a.localDate)).map(planningActivity),
     health: state.health.filter((h) => within(h.localDate)),
   };
 }

@@ -1,0 +1,1109 @@
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { activitySchema, type CommandInput } from '@athlete-panel/contracts';
+import { POST } from '../../apps/web/app/api/apple-health/workouts/route';
+import { loadWorkspace } from '../../instance/services';
+import { canonical, decrypt, encrypt } from '../../packages/host/src/crypto';
+import {
+  closeDatabase,
+  connection,
+  isIsolatedTestInstance,
+  transaction,
+} from '../../packages/host/src/db';
+import { migrate } from '../../packages/host/src/migrations';
+import { recordsRepository } from '../../plugins/activity-records/repository';
+import {
+  importedActivitiesById,
+  saveActivityRoute,
+} from '../../plugins/activity-records/public/server';
+import records from '../../plugins/activity-records/server';
+import { readHistory } from '../../plugins/agent-bridge/history';
+import {
+  contextForToken,
+  createGrant,
+  reviewProposal,
+  submitProposal,
+} from '../../plugins/agent-bridge/service';
+import apple from '../../plugins/apple-health/server';
+import { normalizeWorkout } from '../../plugins/apple-health/normalize';
+import { disconnect, issueToken, status } from '../../plugins/apple-health/repository';
+import { mutate, undoChange } from '../../plugins/training/service';
+import { weeklySummary } from '../../plugins/training/summary';
+import { historyFields } from '../../plugins/training/history-summary';
+import { recentChanges } from '../../plugins/training/history-read';
+import {
+  appleBatch,
+  appleConnectionTest,
+  appleHeartRate,
+  appleRoutePoints,
+  appleUuid,
+  appleWorkout,
+  appleWorkoutDate,
+} from '../fixtures/apple-health';
+import { isolatedDatabaseUrl } from '../support/test-database';
+
+const databaseUrl = isolatedDatabaseUrl();
+const origin = 'https://athlete.example';
+const owner = { actor: 'owner' } as const;
+const save = (...commands: CommandInput[]) => mutate({ commands, idempotencyKey: randomUUID() });
+
+function strengthPlan(id: number, date = appleWorkoutDate): CommandInput {
+  return {
+    action: 'workout.create',
+    values: {
+      id: appleUuid(id),
+      title: 'Planned strength',
+      sport: 'fitness_equipment',
+      sportSubgroup: 'strength_training',
+      durationSeconds: 1800,
+      schedule: { kind: 'independent', date },
+    },
+  };
+}
+
+function watchStrength(id: number, date = appleWorkoutDate) {
+  return appleWorkout(id, {
+    attivita: 'traditional_strength_training',
+    inizio: `${date}T13:17:00Z`,
+    fine: `${date}T13:43:00Z`,
+    durata_s: 1560,
+    distanza_m: null,
+  });
+}
+
+function request(token: string, body: unknown) {
+  return new Request(`${origin}/api/apple-health/workouts`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+}
+
+async function upload(token: string, body: unknown) {
+  const response = await POST(request(token, appleBatch(body as Record<string, unknown>)));
+  expect(response.status, await response.text()).toBe(204);
+}
+
+const source = (name: string, excluded: boolean) =>
+  apple.operations['set-source']({ name, excluded });
+const heartRateZones = (activityId: string) => apple.operations['heart-rate-zones']({ activityId });
+
+async function setZones(running: number[], cycling: number[] = []) {
+  await save({
+    action: 'profile.set',
+    expectedRevision: (await loadWorkspace()).profile?.revision ?? null,
+    values: { heartRateZones: { running, cycling } },
+  });
+}
+
+describe('Apple Health workout imports', () => {
+  beforeAll(async () => {
+    await closeDatabase();
+    vi.stubEnv('DATABASE_URL', databaseUrl);
+    vi.stubEnv('APP_ORIGIN', origin);
+    vi.stubEnv('ENCRYPTION_KEY', Buffer.alloc(32, 7).toString('base64'));
+    await migrate();
+  });
+  beforeEach(async () => {
+    const sql = connection();
+    await sql`truncate apple_health.connection, apple_health.sources, apple_health.workouts,
+      apple_health.deleted_samples,apple_health.workout_windows,apple_health.heart_rate_samples,
+      activity_records.routes,activity_records.records,training.records,athlete.records,
+      host.idempotency,host.changes,host.proposals,host.grants,agent_bridge.planning_reads`;
+    await sql`insert into apple_health.connection default values`;
+    await sql`delete from host.settings where key='maintenance'`;
+  });
+  afterAll(async () => {
+    await closeDatabase();
+    vi.unstubAllEnvs();
+  });
+
+  it('offers a phone-reachable HTTPS pairing URL and permits loopback only in an isolated browser test', async () => {
+    const originalFlag = process.env.ATHLETE_PANEL_E2E;
+    try {
+      vi.stubEnv('ATHLETE_PANEL_E2E', 'false');
+      for (const appOrigin of [
+        'http://127.0.0.1:3000',
+        'https://localhost',
+        'https://127.0.0.8',
+        'https://[::1]',
+        'https://watch.localhost',
+        'https://[::ffff:127.0.0.1]',
+        'https://0.0.0.0',
+        'https://[::]',
+        'https://phone:password@athlete.example',
+        'http://athlete.example',
+      ]) {
+        vi.stubEnv('APP_ORIGIN', appOrigin);
+        expect((await status()).uploadUrl).toBeNull();
+        await expect(issueToken()).rejects.toMatchObject({ code: 'upload_url_unavailable' });
+      }
+      vi.stubEnv('APP_ORIGIN', origin);
+      expect((await issueToken()).status.uploadUrl).toBe(origin + '/api/apple-health/workouts');
+      vi.stubEnv('APP_ORIGIN', 'http://127.0.0.1:3000');
+      vi.stubEnv('ATHLETE_PANEL_E2E', 'true');
+      expect((await issueToken()).status.uploadUrl).toBe(
+        'http://127.0.0.1:3000/api/apple-health/workouts',
+      );
+      vi.stubEnv('DATABASE_URL', databaseUrl.replace(/_test$/, '_owner'));
+      expect(isIsolatedTestInstance()).toBe(false);
+    } finally {
+      vi.stubEnv('APP_ORIGIN', origin);
+      vi.stubEnv('DATABASE_URL', databaseUrl);
+      vi.stubEnv('ATHLETE_PANEL_E2E', originalFlag);
+    }
+  });
+
+  it('upgrades already imported sports while preserving their identity and unknown workout types', async () => {
+    const types = ['swim_bike_run', 'pilates', 'elliptical', 'activity_444'];
+    const records = types.map((attivita, i) => {
+      const facts = normalizeWorkout(appleWorkout(i + 1, { attivita }), 'UTC')!.facts;
+      return { ...facts, id: appleUuid(i + 50), revision: 1 };
+    });
+    await transaction(async (tx) => {
+      for (const record of records) {
+        const type = record.appleHealth.workoutType;
+        await recordsRepository.save(
+          'activity',
+          {
+            ...record,
+            sport: type,
+            sportSubgroup: null,
+            sportResolution: 'unresolved',
+            title: type === 'swim_bike_run' ? 'Swim bike run' : record.title,
+          },
+          tx,
+        );
+      }
+      await tx.unsafe(
+        await readFile('plugins/activity-records/migrations/005-apple-workout-sports.sql', 'utf8'),
+      );
+    });
+    const after = (await loadWorkspace()).activities;
+    expect(after).toHaveLength(4);
+    for (const record of records)
+      expect(after.find((item) => item.id === record.id)).toMatchObject({
+        ...record,
+        revision: record.sportResolution === 'resolved' ? 2 : 1,
+      });
+  });
+
+  it('backfills tennis, rowing and HIIT in place and keeps history resends idempotent', async () => {
+    const { token } = await issueToken();
+    const types = ['tennis', 'rowing', 'high_intensity_interval_training', 'activity_444'];
+    const workouts = types.map((attivita, index) =>
+      appleWorkout(index + 1, { attivita, percorso: appleRoutePoints }),
+    );
+    await upload(token, { allenamenti: workouts });
+    const original = (await loadWorkspace()).activities;
+    const routes = () =>
+      connection()`select activity_id,gpx from activity_records.routes order by activity_id`;
+    const originalRoutes = await routes();
+    const recordsMigration = await readFile(
+      'plugins/activity-records/migrations/006-apple-sport-aliases.sql',
+      'utf8',
+    );
+    const windowsMigration = await readFile(
+      'plugins/apple-health/migrations/004-workout-window-sports.sql',
+      'utf8',
+    );
+    await transaction(async (tx) => {
+      for (const activity of original) {
+        const type = activity.appleHealth!.workoutType;
+        await recordsRepository.save(
+          'activity',
+          {
+            ...activity,
+            sport: type,
+            sportSubgroup: null,
+            sportResolution: 'unresolved',
+            title:
+              type === 'high_intensity_interval_training'
+                ? 'High intensity interval training'
+                : activity.title,
+          },
+          tx,
+        );
+      }
+      for (const workout of workouts)
+        await tx`update apple_health.workout_windows set sport=${workout.attivita} where workout_uuid=${workout.uuid}`;
+      await tx.unsafe(recordsMigration);
+      await tx.unsafe(windowsMigration);
+    });
+    const migrated = (await loadWorkspace()).activities;
+    expect(migrated).toEqual(
+      original.map((activity) => ({
+        ...activity,
+        revision: activity.sportResolution === 'resolved' ? 2 : 1,
+      })),
+    );
+    expect(
+      await connection()`select sport from apple_health.workout_windows order by workout_uuid`,
+    ).toEqual(
+      ['racket_sports', 'water_sports', 'fitness_equipment', 'activity_444'].map((sport) => ({
+        sport,
+      })),
+    );
+    await upload(token, { allenamenti: workouts });
+    expect((await loadWorkspace()).activities).toEqual(migrated);
+    expect(await routes()).toEqual(originalRoutes);
+  });
+
+  it('remembers early deletions across retries without reporting an unrelated sample as a workout', async () => {
+    const { token } = await issueToken();
+    await upload(token, { eliminati: [appleUuid(1), appleUuid(1)] });
+    await upload(token, { eliminati: [appleUuid(1)] });
+    expect(await status()).toMatchObject({ lastUploadAt: null, lastBatch: null, sources: [] });
+    expect(await connection()`select uuid from apple_health.workouts`).toHaveLength(0);
+    expect(await connection()`select uuid_hash from apple_health.deleted_samples`).toEqual([
+      { uuid_hash: expect.stringMatching(/^[a-f0-9]{64}$/) },
+    ]);
+    for (const inviato of ['2026-11-26T10:00:00Z', '2026-11-28T10:00:00Z'])
+      await upload(token, { inviato, allenamenti: [appleWorkout(1)] });
+    expect((await loadWorkspace()).activities).toHaveLength(0);
+    expect(await status()).toMatchObject({ lastUploadAt: null, sources: [] });
+    await upload(token, { allenamenti: [appleWorkout(2, { fonte: 'Copied watch' })] });
+    await source('Copied watch', true);
+    const excluded = appleWorkout(3, { fonte: 'Copied watch' });
+    await upload(token, { allenamenti: [excluded] });
+    const received = (await status()).lastUploadAt;
+    await upload(token, { eliminati: [appleUuid(3)] });
+    expect((await status()).lastUploadAt).toBe(received);
+    await source('Copied watch', false);
+    await upload(token, { allenamenti: [excluded] });
+    expect((await loadWorkspace()).activities).toHaveLength(0);
+  });
+
+  it('matches staged heart-rate samples after a legacy workout is resent and uses the current thresholds', async () => {
+    const { token } = await issueToken();
+    const run = appleWorkout(1, { fine: `${appleWorkoutDate}T09:14:00Z`, durata_s: 60 });
+    await upload(token, { allenamenti: [run] });
+    const [activity] = (await loadWorkspace()).activities;
+    // Existing activities have no accepted window until the phone sends the workout again.
+    await connection()`delete from apple_health.workout_windows`;
+    const before = await status();
+    const samples = [
+      appleHeartRate(101, 60, 140, { inizio: `${appleWorkoutDate}T10:13:00+01:00` }),
+      appleHeartRate(102, 70, 140.2),
+      appleHeartRate(103, 80, 170),
+      appleHeartRate(104, 95, 184),
+    ];
+    await upload(token, {
+      campioni: [
+        ...samples,
+        appleHeartRate(105, 80, 0),
+        appleHeartRate(106, 88, 153, { unita: 'count/s' }),
+        appleHeartRate(107, 88, 153, { fonte: 'Invalid\u0000name' }),
+        appleHeartRate(108, 88, 153, { uuid: 'invalid' }),
+        appleHeartRate(109, 88, 153, { fine: `${appleWorkoutDate}T09:11:00Z` }),
+        appleHeartRate(110, 88, 153, { tipo: 'HKQuantityTypeIdentifierStepCount' }),
+        appleHeartRate(111, 88, 153, { inizio: 'invalid' }),
+        appleHeartRate(112, 86, 213, { fonte: 'Different source' }),
+        appleHeartRate(113, 119, 213, { fine: `${appleWorkoutDate}T09:14:01Z` }),
+      ],
+    });
+    expect(await status()).toEqual(before);
+    expect(await heartRateZones(activity!.id)).toEqual({ status: 'unavailable' });
+    expect(
+      await connection()`select uuid from apple_health.heart_rate_samples where workout_uuid is null`,
+    ).toHaveLength(6);
+    await upload(token, { allenamenti: [run] });
+    expect((await loadWorkspace()).activities).toEqual([activity]);
+    expect(await heartRateZones(activity!.id)).toEqual({ status: 'needs-zones', sport: 'running' });
+    await setZones([140, 160], [100]);
+    const firstChart = await heartRateZones(activity!.id);
+    expect(firstChart).toEqual({
+      status: 'ready',
+      sport: 'running',
+      upperBoundsBpm: [140, 160],
+      secondsByZone: [10, 10, 15],
+      elapsedSeconds: 120,
+    });
+    await upload(token, { allenamenti: [run], campioni: samples.reverse() });
+    expect(await heartRateZones(activity!.id)).toEqual(firstChart);
+    expect(
+      await connection()`select uuid from apple_health.heart_rate_samples where workout_uuid is not null`,
+    ).toHaveLength(4);
+    await setZones([150, 180], [100]);
+    expect(await heartRateZones(activity!.id)).toMatchObject({ secondsByZone: [20, 15, 0] });
+  });
+
+  it('reconsiders old and new windows when any sport overlaps and keeps cycling zones separate', async () => {
+    const { token } = await issueToken();
+    const ride = appleWorkout(1, { attivita: 'cycling' });
+    const swim = appleWorkout(2, { attivita: 'swimming' });
+    await setZones([190], [140, 150]);
+    await upload(token, { allenamenti: [ride, { ...swim, fonte: 'Pool app' }] });
+    const rideId = (await loadWorkspace()).activities.find(
+      (activity) => activity.sport === 'cycling',
+    )!.id;
+    await upload(token, { campioni: [appleHeartRate(101, 80, 145), appleHeartRate(102, 90, 157)] });
+    const chart = await heartRateZones(rideId);
+    expect(chart).toMatchObject({
+      sport: 'cycling',
+      upperBoundsBpm: [140, 150],
+      secondsByZone: [0, 10, 0],
+    });
+    await upload(token, { allenamenti: [swim] });
+    expect(await heartRateZones(rideId)).toEqual({ status: 'unavailable' });
+    await upload(token, { allenamenti: [{ ...swim, fine: `${appleWorkoutDate}T09:13:00Z` }] });
+    expect(await heartRateZones(rideId)).toEqual(chart);
+    await upload(token, { allenamenti: [{ ...ride, fonte: null }] });
+    expect(await heartRateZones(rideId)).toEqual({ status: 'unavailable' });
+    await upload(token, { allenamenti: [ride] });
+    expect(await heartRateZones(rideId)).toEqual(chart);
+    await upload(token, { allenamenti: [swim] });
+    expect(await heartRateZones(rideId)).toEqual({ status: 'unavailable' });
+    await upload(token, { eliminati: [swim.uuid] });
+    expect(await heartRateZones(rideId)).toEqual(chart);
+  });
+
+  it('deletes readings before matching, blocks their replay and cascades a workout deletion', async () => {
+    const { token } = await issueToken();
+    const run = appleWorkout(1);
+    const samples = [
+      appleHeartRate(101, 0, 155),
+      appleHeartRate(102, 10, 160),
+      appleHeartRate(103, 20, 165),
+    ];
+    await setZones([160]);
+    await upload(token, { allenamenti: [run], campioni: samples, eliminati: [appleUuid(101)] });
+    const [activity] = (await loadWorkspace()).activities;
+    const before = await status();
+    expect(await heartRateZones(activity!.id)).toMatchObject({ secondsByZone: [10, 0] });
+    await upload(token, { eliminati: [appleUuid(102)] });
+    await upload(token, { campioni: samples });
+    expect(await status()).toEqual(before);
+    expect(await heartRateZones(activity!.id)).toEqual({ status: 'unavailable' });
+    expect(await connection()`select uuid from apple_health.heart_rate_samples`).toEqual([
+      { uuid: appleUuid(103) },
+    ]);
+    await upload(token, { allenamenti: [run], eliminati: [run.uuid] });
+    expect(await connection()`select uuid from apple_health.heart_rate_samples`).toHaveLength(0);
+    expect((await loadWorkspace()).activities).toHaveLength(0);
+  });
+
+  it('purges retained and staged samples for an excluded source and keeps readings out of agent reads', async () => {
+    const { token } = await issueToken();
+    const run = appleWorkout(1);
+    const copy = appleWorkout(2, { fonte: 'Strava copy' });
+    const kept = [appleHeartRate(101, 0, 149), appleHeartRate(102, 10, 162)];
+    const excluded = [appleHeartRate(103, 0, 154), appleHeartRate(104, 5000, 144)].map(
+      (sample) => ({ ...sample, fonte: copy.fonte }),
+    );
+    await upload(token, { allenamenti: [run, copy], campioni: [...kept, ...excluded] });
+    const activities = (await loadWorkspace()).activities;
+    const copyId = activities.find(
+      (activity) => activity.appleHealth?.recordingSource === copy.fonte,
+    )!.id;
+    const runId = activities.find((activity) => activity.id !== copyId)!.id;
+    await source(copy.fonte, true);
+    await upload(token, { allenamenti: [copy], campioni: excluded });
+    expect(
+      await connection()`select uuid from apple_health.heart_rate_samples order by uuid`,
+    ).toEqual(kept.map(({ uuid }) => ({ uuid })));
+    expect(await heartRateZones(copyId)).toEqual({ status: 'unavailable' });
+    const range = { from: appleWorkoutDate, to: appleWorkoutDate };
+    const { token: agentToken } = await createGrant({
+      label: 'Synthetic Apple activity reader',
+      version: 2,
+      planning: { ...range, includeNotes: false },
+      history: { ...range, categories: ['activities'], weekStartsOn: 1 },
+    });
+    const { context } = await contextForToken(agentToken);
+    expect(context.activities.map(({ id }) => id)).toEqual([runId]);
+    const history = await readHistory(agentToken, 'records', { category: 'activities' });
+    expect(history.records?.map(({ id }) => id)).toEqual([runId]);
+    for (const result of [context, history]) {
+      const output = JSON.stringify(result);
+      expect(output).not.toMatch(/secondsByZone|timestampMs|campioni|Strava copy/);
+      for (const sample of [...kept, ...excluded]) expect(output).not.toContain(sample.uuid);
+    }
+    await source(copy.fonte, false);
+    await upload(token, { allenamenti: [copy], campioni: excluded });
+    expect((await loadWorkspace()).activities.map(({ id }) => id)).toContain(copyId);
+    expect(await connection()`select uuid from apple_health.heart_rate_samples`).toHaveLength(4);
+  });
+
+  it('shares the panel activity ID with existing and new planning grants and keeps phone identifiers private', async () => {
+    const range = { from: appleWorkoutDate, to: appleWorkoutDate };
+    const existing = await createGrant({ label: 'Existing coach', ...range });
+    const phone = await issueToken();
+    const run = appleWorkout(1, { fonte: 'Camille’s personal watch' });
+    await upload(phone.token, { allenamenti: [run] });
+    const [activity] = (await loadWorkspace()).activities;
+    expect(activity).toMatchObject({
+      externalId: `apple-health:${run.uuid}`,
+      appleHealth: { recordingSource: run.fonte },
+    });
+    const modern = await createGrant({
+      label: 'New coach',
+      version: 2,
+      planning: range,
+      history: { ...range, categories: ['activities'], weekStartsOn: 1 },
+    });
+    const history = await readHistory(modern.token, 'records', { category: 'activities' });
+    expect(history.records).toMatchObject([
+      { id: activity!.id, data: { externalId: activity!.id } },
+    ]);
+    const oldReview = JSON.parse(decrypt(history.reviewToken));
+    delete oldReview.versions.activityIdentifiers;
+    await expect(
+      readHistory(modern.token, 'records', {
+        category: 'activities',
+        reviewToken: encrypt(canonical(oldReview)),
+      }),
+    ).rejects.toMatchObject({ code: 'history_changed', status: 409 });
+    for (const { token, grant } of [existing, modern]) {
+      const read = await contextForToken(token);
+      expect(read.context.activities).toMatchObject([
+        { id: activity!.id, externalId: activity!.id, sport: 'running' },
+      ]);
+      const [savedRead] =
+        await connection()`select snapshot from agent_bridge.planning_reads where grant_id=${grant.id} and digest=${read.contextDigest}`;
+      const proposal = await submitProposal(token, {
+        commands: [
+          {
+            action: 'plan.create',
+            values: { title: 'Recovery week', startDate: appleWorkoutDate },
+          },
+        ],
+        summary: 'Plan after this run',
+        contextDigest: read.contextDigest,
+        idempotencyKey: randomUUID(),
+      });
+      const [savedProposal] =
+        await connection()`select context from host.proposals where id=${proposal.id}`;
+      expect(
+        (await reviewProposal({ id: proposal.id, digest: proposal.digest })).applicability,
+      ).toBe('ready');
+      for (const data of [read, history, savedRead!.snapshot, savedProposal!.context]) {
+        expect(JSON.stringify(data)).not.toContain(run.uuid);
+        expect(JSON.stringify(data)).not.toContain(run.fonte);
+      }
+    }
+    await upload(phone.token, { allenamenti: [run] });
+    expect((await loadWorkspace()).activities).toEqual([activity]);
+  });
+
+  it('rejects a future batch atomically and accepts a valid historical resend after an old bad clock', async () => {
+    const { token } = await issueToken();
+    const run = appleWorkout(1, { inizio: '2019-04-02T09:00:00Z', fine: '2019-04-02T09:45:00Z' });
+    const future = new Date(Date.now() + 72 * 3600000).toISOString();
+    const first = new Date(Date.now() - 7200000).toISOString();
+    const current = new Date(Date.now() - 3600000).toISOString();
+    const before = await status();
+    const rejected = await POST(
+      request(
+        token,
+        appleBatch({ inviato: future, allenamenti: [run], eliminati: [appleUuid(2)] }),
+      ),
+    );
+    expect(rejected.status).toBe(400);
+    expect(await status()).toEqual({
+      ...before,
+      error: expect.stringContaining('iPhone date and time'),
+    });
+    expect(await connection()`select uuid_hash from apple_health.deleted_samples`).toHaveLength(0);
+    await upload(token, { inviato: first, allenamenti: [run] });
+    const [activity] = (await loadWorkspace()).activities;
+    expect(activity?.localDate).toBe('2019-04-02');
+    // Simulate the ordering timestamp retained by a pre-upgrade receiver.
+    await connection()`update apple_health.workouts set sent_at=${future} where uuid=${run.uuid}`;
+    await upload(token, { inviato: current, allenamenti: [{ ...run, durata_s: 2400 }] });
+    expect((await status()).lastBatch?.imported).toBe(1);
+    await upload(token, { inviato: first, allenamenti: [run] });
+    expect((await loadWorkspace()).activities).toMatchObject([
+      { id: activity!.id, durationSeconds: 2400, revision: 2 },
+    ]);
+  });
+
+  it('preserves the inferred day and GPX on a summary resend until the watch supplies its timezone', async () => {
+    const { token } = await issueToken();
+    const run = appleWorkout(1, {
+      inizio: '2026-11-17T00:12:00Z',
+      fine: '2026-11-17T00:57:00Z',
+      metadati: {},
+    });
+    await save({ action: 'profile.set', expectedRevision: null, values: { timezone: 'UTC' } });
+    await upload(token, {
+      allenamenti: [
+        {
+          ...run,
+          percorso: appleRoutePoints.map((p) => ({ ...p, t: p.t.replace('T09:', 'T00:') })),
+        },
+      ],
+    });
+    const state = await loadWorkspace();
+    const activity = state.activities[0]!;
+    const route = () => records.operations['download-gpx']!({ id: activity.id }, owner);
+    const initialRoute = await route();
+    expect(activity).toMatchObject({
+      localDate: appleWorkoutDate,
+      dateSource: 'inferred',
+      appleHealth: { routeAvailable: true },
+    });
+    await save({
+      action: 'profile.set',
+      expectedRevision: state.profile!.revision,
+      values: { timezone: 'America/Los_Angeles' },
+    });
+    await upload(token, { allenamenti: [run] });
+    expect((await loadWorkspace()).activities).toEqual([activity]);
+    expect(await route()).toEqual(initialRoute);
+    await upload(token, {
+      allenamenti: [{ ...run, metadati: { HKTimeZone: 'America/Los_Angeles' } }],
+    });
+    expect((await loadWorkspace()).activities).toMatchObject([
+      {
+        id: activity.id,
+        localDate: '2026-11-16',
+        dateSource: 'provider',
+        appleHealth: { routeAvailable: true },
+      },
+    ]);
+    expect((await route()).gpx).toBe(initialRoute.gpx);
+  });
+
+  it('reports reversed workout times and still imports the valid workout in the batch', async () => {
+    const { token } = await issueToken();
+    await upload(token, {
+      allenamenti: [appleWorkout(1, { fine: `${appleWorkoutDate}T09:00:00Z` }), appleWorkout(2)],
+    });
+    expect(await status()).toMatchObject({
+      lastBatch: { imported: 1, issueCount: 1 },
+      unresolvedIssues: { count: 1 },
+    });
+    expect((await loadWorkspace()).activities.map((a) => a.externalId)).toEqual([
+      `apple-health:${appleUuid(2)}`,
+    ]);
+  });
+
+  it.each(['undo', 'unlink'])(
+    'automatically links a unique strength session and respects %s on resend',
+    async (action) => {
+      const { token } = await issueToken();
+      await save(strengthPlan(90));
+      // The local workout day in Paris is already the 17th.
+      const recording = {
+        ...watchStrength(1),
+        inizio: '2026-11-16T23:17:00Z',
+        fine: '2026-11-16T23:43:00Z',
+      };
+      await upload(token, { allenamenti: [recording] });
+      const state = await loadWorkspace();
+      const activityId = state.activities[0]!.id;
+      expect(state.workouts[0]).toMatchObject({
+        durationSeconds: 1800,
+        revision: 2,
+        completion: {
+          activityId,
+          source: 'apple-health',
+          linkMethod: 'automatic',
+          status: 'completed',
+          performedDate: appleWorkoutDate,
+          durationSeconds: 1560,
+          distanceMeters: null,
+        },
+      });
+      expect(weeklySummary(state, appleWorkoutDate).actual.sessions).toBe(1);
+      const links = (await recentChanges()).filter((row) => row.summary === 'workout.autoLink');
+      expect(links).toMatchObject([
+        {
+          title: 'Automatically linked Apple Health activity to Planned strength',
+          affectedCount: 1,
+        },
+      ]);
+      // A later recording cannot take a link that has already been made.
+      await upload(token, { allenamenti: [watchStrength(2)] });
+      expect((await loadWorkspace()).workouts[0]?.completion?.activityId).toBe(activityId);
+      await upload(token, { eliminati: [appleUuid(2)] });
+      if (action === 'undo') await undoChange({ id: links[0]!.id, idempotencyKey: randomUUID() });
+      else await save({ action: 'workout.unlink', id: appleUuid(90), expectedRevision: 2 });
+      await upload(token, { allenamenti: [recording] });
+      await upload(token, { allenamenti: [{ ...recording, durata_s: 1500 }] });
+      const after = await loadWorkspace();
+      expect(after.workouts[0]?.completion).toBeNull();
+      expect(after.activities).toMatchObject([{ id: activityId, durationSeconds: 1500 }]);
+      expect(
+        (await recentChanges()).filter((row) => row.summary === 'workout.autoLink'),
+      ).toHaveLength(1);
+    },
+  );
+
+  it('checks both sides for ambiguity across the whole upload and links independent days', async () => {
+    const { token } = await issueToken();
+    const twoPlans = '2026-11-18';
+    const unique = '2026-10-10';
+    await save(
+      strengthPlan(90),
+      strengthPlan(91, twoPlans),
+      strengthPlan(92, twoPlans),
+      strengthPlan(93, unique),
+    );
+    await upload(token, {
+      allenamenti: [
+        watchStrength(1),
+        watchStrength(2, twoPlans),
+        watchStrength(3, unique),
+        watchStrength(4),
+      ],
+    });
+    const state = await loadWorkspace();
+    expect(
+      state.workouts.filter((workout) => workout.completion).map((workout) => workout.id),
+    ).toEqual([appleUuid(93)]);
+    expect(
+      state.workouts.find((workout) => workout.id === appleUuid(93))?.completion?.activityId,
+    ).toBe(
+      state.activities.find((activity) => activity.externalId === `apple-health:${appleUuid(3)}`)
+        ?.id,
+    );
+  });
+
+  it.each(['garmin', 'apple-health'] as const)(
+    'includes an older %s recording when checking a new Apple match',
+    async (provider) => {
+      const { token } = await issueToken();
+      const original = watchStrength(1);
+      if (provider === 'garmin') {
+        const { facts } = normalizeWorkout(original, 'UTC')!;
+        await transaction((tx) =>
+          recordsRepository.save(
+            'activity',
+            {
+              ...facts,
+              appleHealth: undefined,
+              provider,
+              externalId: 'synthetic-garmin:1',
+              id: appleUuid(50),
+              revision: 1,
+            },
+            tx,
+          ),
+        );
+      } else await upload(token, { allenamenti: [original] });
+      await save(strengthPlan(90));
+      if (provider === 'apple-health') await upload(token, { allenamenti: [original] });
+      await upload(token, { allenamenti: [watchStrength(2)] });
+      const state = await loadWorkspace();
+      expect(state.activities).toHaveLength(2);
+      expect(state.workouts[0]?.completion).toBeNull();
+    },
+  );
+
+  it('leaves valid recordings for manual review when a workout in the batch was rejected', async () => {
+    const { token } = await issueToken();
+    await save(strengthPlan(90));
+    await upload(token, { allenamenti: [watchStrength(1), { bad: true }] });
+    const state = await loadWorkspace();
+    expect(state.activities).toHaveLength(1);
+    expect(state.workouts[0]?.completion).toBeNull();
+  });
+
+  it('uses the scheduled day when the same upload retracts a previously linked recording', async () => {
+    const { token } = await issueToken();
+    await upload(token, { allenamenti: [watchStrength(1, '2026-11-18')] });
+    const [original] = (await loadWorkspace()).activities;
+    await save(strengthPlan(90));
+    await save({
+      action: 'workout.link',
+      id: appleUuid(90),
+      expectedRevision: 1,
+      activityId: original!.id,
+    });
+    await upload(token, { eliminati: [appleUuid(1)], allenamenti: [watchStrength(2)] });
+    const state = await loadWorkspace();
+    expect(state.activities).toHaveLength(1);
+    expect(state.workouts[0]?.completion).toMatchObject({
+      activityId: state.activities[0]!.id,
+      performedDate: appleWorkoutDate,
+      linkMethod: 'automatic',
+    });
+  });
+
+  it('keeps the whole title in a sport conflict and acknowledges the rest of the upload', async () => {
+    const { token } = await issueToken();
+    const id = randomUUID();
+    const title = 'x'.repeat(119) + '🏃' + 'y'.repeat(134);
+    await save({
+      action: 'workout.create',
+      values: {
+        id,
+        title,
+        sport: 'running',
+        schedule: { kind: 'independent', date: appleWorkoutDate },
+      },
+    });
+    await upload(token, { allenamenti: [appleWorkout(1)] });
+    const [activity] = (await loadWorkspace()).activities;
+    await upload(token, {
+      allenamenti: [appleWorkout(1, { attivita: 'cycling' }), appleWorkout(2)],
+    });
+    expect(await status()).toMatchObject({
+      lastBatch: { imported: 1, issueCount: 1 },
+      unresolvedIssues: { count: 1, messages: [expect.stringContaining(title)] },
+    });
+    const state = await loadWorkspace();
+    expect(state.workouts[0]?.completion?.activityId).toBe(activity!.id);
+    expect(state.activities).toHaveLength(2);
+  });
+
+  it('matches expired pending readings on the first resend before or with a workout', async () => {
+    const { token } = await issueToken();
+    const samples = [
+      appleHeartRate(11, 0, 135),
+      appleHeartRate(12, 10, 150),
+      appleHeartRate(13, 20, 145),
+    ];
+    await upload(token, { campioni: samples });
+    const sql = connection();
+    await sql`update apple_health.heart_rate_samples set received_at=now()-interval '49 hours'`;
+    await upload(token, { campioni: [samples[0]] });
+    const run = appleWorkout(1);
+    await upload(token, { allenamenti: [run], campioni: [samples[1]] });
+    await setZones([140]);
+    const [activity] = (await loadWorkspace()).activities;
+    expect(await heartRateZones(activity!.id)).toMatchObject({ secondsByZone: [10, 0] });
+    const matched =
+      () => sql`select uuid,workout_uuid,bpm,received_at from apple_health.heart_rate_samples
+      where workout_uuid is not null order by uuid`;
+    const first = await matched();
+    expect(first.map(({ uuid, workout_uuid }) => [uuid, workout_uuid])).toEqual([
+      [appleUuid(11), run.uuid],
+      [appleUuid(12), run.uuid],
+    ]);
+    await upload(token, { allenamenti: [run], campioni: samples.slice(0, 2) });
+    await apple.schedule();
+    expect(await matched()).toEqual(first);
+    expect(
+      await sql`select uuid from apple_health.heart_rate_samples where workout_uuid is null`,
+    ).toHaveLength(0);
+  });
+
+  it('clears a failed heart-only upload after a successful retry and preserves the workout receipt', async () => {
+    const { token } = await issueToken();
+    await upload(token, { allenamenti: [appleWorkout(1)] });
+    const before = await status();
+    const samples = [appleHeartRate(11, 0, 135), appleHeartRate(12, 10, 150)];
+    expect(
+      (await POST(request(token, appleBatch({ inviato: 'invalid', campioni: samples })))).status,
+    ).toBe(400);
+    expect((await status()).error).toContain('invalid date');
+    await upload(token, { diagnostica: {} });
+    expect((await status()).error).toContain('invalid date');
+    await upload(token, { campioni: samples });
+    expect(await status()).toEqual(before);
+    await setZones([140]);
+    const [activity] = (await loadWorkspace()).activities;
+    expect(await heartRateZones(activity!.id)).toMatchObject({ secondsByZone: [10, 0] });
+  });
+
+  it('matches a large backfill and sweeps only expired unmatched readings', async () => {
+    const { token } = await issueToken();
+    await setZones([140, 160]);
+    const run = appleWorkout(1, { fine: `${appleWorkoutDate}T11:12:00Z` });
+    const samples = Array.from({ length: 5098 }, (_, index) =>
+      appleHeartRate(100 + index, index, 150),
+    );
+    await upload(token, { allenamenti: [run], campioni: samples, eliminati: [appleUuid(2)] });
+    const [activity] = (await loadWorkspace()).activities;
+    expect(await heartRateZones(activity!.id)).toMatchObject({
+      elapsedSeconds: 7200,
+      secondsByZone: [0, 5097, 0],
+    });
+    await upload(token, {
+      campioni: [
+        appleHeartRate(7000, 0, 149, { fonte: 'Late watch' }),
+        appleHeartRate(7001, 10, 157, { fonte: 'Late watch' }),
+      ],
+    });
+    const sql = connection();
+    await sql`update apple_health.heart_rate_samples set received_at=now()-interval '49 hours'`;
+    await upload(token, { allenamenti: [appleWorkout(3, { fonte: 'Late watch' })] });
+    const late = (await loadWorkspace()).activities.find(
+      (record) => record.appleHealth?.recordingSource === 'Late watch',
+    )!;
+    expect(await heartRateZones(late.id)).toEqual({ status: 'unavailable' });
+    await upload(token, { campioni: [appleHeartRate(7002, 30, 155, { fonte: 'Another watch' })] });
+    await apple.schedule();
+    expect(
+      await sql`select uuid from apple_health.heart_rate_samples where workout_uuid is null`,
+    ).toEqual([{ uuid: appleUuid(7002) }]);
+    expect(await heartRateZones(activity!.id)).toMatchObject({ secondsByZone: [0, 5097, 0] });
+  });
+
+  it('keeps identified route and validation issues until a correction, deletion or exclusion', async () => {
+    const { token } = await issueToken();
+    await upload(token, { allenamenti: [appleWorkout(1, { fine: 'invalid' }), { bad: true }] });
+    expect(await status()).toMatchObject({
+      lastUploadAt: null,
+      lastBatch: { issueCount: 2 },
+      unresolvedIssues: { count: 1 },
+    });
+    await upload(token, { allenamenti: [appleWorkout(1, { percorso: [{ lat: 1000 }] })] });
+    await upload(token, { allenamenti: [appleWorkout(1), appleWorkout(2)] });
+    const before = await status();
+    expect(before).toMatchObject({
+      lastBatch: { issueCount: 0 },
+      unresolvedIssues: { count: 1, messages: [expect.stringContaining('GPS route')] },
+    });
+    await upload(token, { eliminati: [appleUuid(99)] });
+    expect(await status()).toEqual(before);
+    await upload(token, { allenamenti: [appleWorkout(3), appleWorkout(3, { fine: 'invalid' })] });
+    expect((await loadWorkspace()).activities).toHaveLength(3);
+    expect((await status()).lastBatch).toMatchObject({ imported: 1, issueCount: 1 });
+    await upload(token, { allenamenti: [appleWorkout(1, { percorso: appleRoutePoints })] });
+    expect((await status()).unresolvedIssues.count).toBe(0);
+    await upload(token, {
+      allenamenti: [appleWorkout(1, { percorso: [] }), appleWorkout(2, { percorso: [] })],
+    });
+    await upload(token, { eliminati: [appleUuid(2)] });
+    expect((await status()).unresolvedIssues.count).toBe(1);
+    await source('Synthetic Apple Watch', true);
+    expect((await status()).unresolvedIssues.count).toBe(0);
+  });
+
+  it('tests the connection separately, resumes a failed backfill and revokes old credentials', async () => {
+    const { token } = await issueToken();
+    expect((await POST(request(token, appleConnectionTest))).status).toBe(204);
+    expect(await status()).toMatchObject({
+      connected: true,
+      testedAt: expect.any(String),
+      lastUploadAt: null,
+    });
+    expect(
+      (await POST(request(token, appleBatch({ diagnostica: { righe: ['PRIVATE'] } })))).status,
+    ).toBe(204);
+    expect((await status()).lastUploadAt).toBeNull();
+    await upload(token, { allenamenti: [appleWorkout(1)] });
+
+    await connection()`insert into host.settings(key,value) values('maintenance','true')`;
+    const next = appleBatch({ allenamenti: [appleWorkout(2)] });
+    expect((await POST(request(token, next))).status).toBe(503);
+    await connection()`delete from host.settings where key='maintenance'`;
+    expect((await POST(request(token, next))).status).toBe(204);
+    await upload(token, { allenamenti: [appleWorkout(1)] });
+    expect((await loadWorkspace()).activities).toHaveLength(2);
+
+    const rotated = await issueToken();
+    const rejected = request(token, next);
+    expect((await POST(rejected)).status).toBe(401);
+    expect(rejected.bodyUsed).toBe(false);
+    expect((await status()).testedAt).toBeNull();
+    expect((await POST(request(rotated.token, { invalid: true }))).status).toBe(400);
+    expect((await status()).error).toContain('version 1');
+    await disconnect();
+    expect((await POST(request(rotated.token, next))).status).toBe(401);
+    expect(await status()).toMatchObject({ connected: false, importedFrom: appleWorkoutDate });
+    expect((await loadWorkspace()).activities).toHaveLength(2);
+  });
+
+  it('shows Apple and Garmin workouts, excludes a copied source and restores stable IDs by replay', async () => {
+    const { token } = await issueToken();
+    await transaction((tx) =>
+      recordsRepository.save(
+        'activity',
+        activitySchema.parse({
+          id: appleUuid(99),
+          revision: 1,
+          title: 'Garmin ride',
+          provider: 'garmin',
+          sport: 'cycling',
+          externalId: 'synthetic-garmin:99',
+          startedAt: `${appleWorkoutDate}T10:30:00Z`,
+          localDate: appleWorkoutDate,
+          dateSource: 'provider',
+          durationSeconds: 3600,
+          distanceMeters: 30000,
+          averageHeartRateBpm: null,
+          elevationMeters: 300,
+        }),
+        tx,
+      ),
+    );
+    const copy = appleWorkout(3, { attivita: 'cycling', fonte: 'Garmin Connect' });
+    await upload(token, {
+      allenamenti: [
+        appleWorkout(1),
+        appleWorkout(2, { metadati: { HKIndoorWorkout: '1' }, distanza_m: null }),
+        copy,
+        { bad: true },
+      ],
+    });
+    const workspace = await loadWorkspace();
+    const copyId = workspace.activities.find(
+      (record) => record.externalId === `apple-health:${appleUuid(3)}`,
+    )!.id;
+    const garminId = appleUuid(99);
+    await transaction(async (tx) => {
+      const ids = [copyId, garminId];
+      expect([...(await importedActivitiesById(tx, 'garmin', ids)).keys()]).toEqual([garminId]);
+      expect([...(await importedActivitiesById(tx, 'apple-health', ids)).keys()]).toEqual([copyId]);
+      await saveActivityRoute(tx, garminId, '<gpx/>');
+    });
+    expect(await records.operations['download-gpx']!({ id: garminId }, owner)).toEqual({
+      filename: `garmin-${appleWorkoutDate}.gpx`,
+      gpx: '<gpx/>',
+    });
+    expect(
+      workspace.activities.find((record) => record.sportSubgroup === 'indoor_running')
+        ?.distanceMeters,
+    ).toBeNull();
+    expect(await status()).toMatchObject({ lastBatch: { imported: 3, issueCount: 1 } });
+    await source('Garmin Connect', true);
+    await upload(token, { allenamenti: [copy] });
+    const after = await loadWorkspace();
+    expect(after.activities).toHaveLength(3);
+    expect(weeklySummary(after, appleWorkoutDate).actual).toMatchObject({
+      sessions: 3,
+      elevationMeters: { cycling: { value: 300 }, running: { value: 140 } },
+    });
+    expect(
+      weeklySummary(after, appleWorkoutDate)
+        .recordedSessions.map((session) => session.source)
+        .sort(),
+    ).toEqual(['apple-health', 'apple-health', 'garmin']);
+    expect(await status()).toMatchObject({ lastBatch: { excluded: 1, imported: 0 } });
+    await source('Garmin Connect', false);
+    await upload(token, { allenamenti: [copy] });
+    expect((await loadWorkspace()).activities).toContainEqual(
+      expect.objectContaining({ id: copyId }),
+    );
+  });
+
+  it.each(['deleted', 'excluded'])(
+    'retains linked annotations in Recent changes when a workout is %s',
+    async (reason) => {
+      const { token } = await issueToken();
+      const planId = appleUuid(90);
+      await save({
+        action: 'workout.create',
+        values: {
+          id: planId,
+          title: 'Planned run',
+          sport: 'running',
+          schedule: { kind: 'independent', date: appleWorkoutDate },
+          durationSeconds: 2400,
+        },
+      });
+      await upload(token, { allenamenti: [appleWorkout(1), appleWorkout(2)] });
+      const firstActivity = (await loadWorkspace()).activities.find(
+        (activity) => activity.externalId === `apple-health:${appleUuid(1)}`,
+      )!;
+      expect((await loadWorkspace()).workouts[0]?.completion).toBeNull();
+      await save({
+        action: 'workout.link',
+        id: planId,
+        expectedRevision: 1,
+        activityId: firstActivity.id,
+      });
+      expect(weeklySummary(await loadWorkspace(), appleWorkoutDate).actual.sessions).toBe(2);
+      await save({
+        action: 'workout.complete',
+        id: planId,
+        expectedRevision: 2,
+        values: {
+          status: 'partial',
+          reason: 'Stopped early',
+          performedDate: appleWorkoutDate,
+          notes: 'Synthetic effort notes',
+          rpe: 6,
+        },
+      });
+      await upload(token, {
+        inviato: '2026-11-27T10:05:00Z',
+        allenamenti: [appleWorkout(1, { durata_s: 2800, percorso: appleRoutePoints })],
+      });
+      expect((await loadWorkspace()).workouts[0]?.completion).toMatchObject({
+        source: 'apple-health',
+        durationSeconds: 2800,
+        activityId: firstActivity.id,
+        rpe: 6,
+        notes: 'Synthetic effort notes',
+      });
+      const route = await records.operations['download-gpx']!({ id: firstActivity.id }, owner);
+      expect(route.gpx).toContain('<ele>122.000</ele>');
+      // A queued copy of an earlier upload cannot overwrite the correction.
+      await upload(token, { allenamenti: [appleWorkout(1)] });
+      expect((await loadWorkspace()).workouts[0]?.completion?.durationSeconds).toBe(2800);
+      const conflict = {
+        inviato: '2026-11-28T10:00:00Z',
+        allenamenti: [appleWorkout(1, { attivita: 'cycling' })],
+      };
+      await upload(token, conflict);
+      await upload(token, { allenamenti: [appleWorkout(1), appleWorkout(2)] });
+      expect(await status()).toMatchObject({
+        lastBatch: { issueCount: 0 },
+        unresolvedIssues: { count: 1, messages: [expect.stringContaining('Planned run')] },
+      });
+      expect(
+        (await loadWorkspace()).activities.find((activity) => activity.id === firstActivity.id)
+          ?.sport,
+      ).toBe('running');
+      if (reason === 'deleted') await upload(token, { eliminati: [appleUuid(1)] });
+      else await source('Synthetic Apple Watch', true);
+      await upload(token, { allenamenti: [appleWorkout(1)] });
+      const after = await loadWorkspace();
+      expect(after.workouts[0]?.completion).toBeNull();
+      expect(weeklySummary(after, appleWorkoutDate).actual.sessions).toBe(
+        reason === 'deleted' ? 1 : 0,
+      );
+      expect((await status()).unresolvedIssues.count).toBe(0);
+      await expect(
+        records.operations['download-gpx']!({ id: firstActivity.id }, owner),
+      ).rejects.toMatchObject({ status: 404 });
+      const history = await connection()`select changes from host.changes where actor='system'`;
+      expect(history[0]?.changes[0].before.completion).toMatchObject({
+        rpe: 6,
+        notes: 'Synthetic effort notes',
+      });
+      expect(historyFields(history[0]!.changes[0], 'metric', [])).toEqual(
+        expect.arrayContaining([
+          { label: 'Completion', before: 'Partial', after: 'Planned' },
+          { label: 'Completion notes', before: 'Synthetic effort notes', after: 'Not set' },
+          { label: 'Completion reason', before: 'Stopped early', after: 'Not set' },
+          { label: 'Perceived effort', before: '6 / 10', after: 'Not set' },
+        ]),
+      );
+      if (reason === 'excluded') {
+        await source('Synthetic Apple Watch', false);
+        await upload(token, { inviato: '2026-11-28T10:01:00Z', allenamenti: [appleWorkout(1)] });
+        const restored = await loadWorkspace();
+        expect(restored.activities).toMatchObject([{ id: firstActivity.id }]);
+        expect(restored.workouts[0]?.completion).toBeNull();
+      }
+    },
+  );
+
+  it('accepts a previously rejected correction after unlinking and resending the same batch', async () => {
+    const { token } = await issueToken();
+    const id = appleUuid(80);
+    await save({
+      action: 'workout.create',
+      values: {
+        id,
+        title: 'Planned run',
+        sport: 'running',
+        schedule: { kind: 'independent', date: appleWorkoutDate },
+      },
+    });
+    await upload(token, { allenamenti: [appleWorkout(1)] });
+    const activityId = (await loadWorkspace()).activities[0]!.id;
+    const correction = {
+      inviato: '2026-11-28T10:00:00Z',
+      allenamenti: [appleWorkout(1, { attivita: 'elliptical' })],
+    };
+    await upload(token, correction);
+    expect((await status()).unresolvedIssues.count).toBe(1);
+    await save({ action: 'workout.unlink', id, expectedRevision: 2 });
+    await upload(token, correction);
+    expect((await status()).unresolvedIssues.count).toBe(0);
+    expect((await loadWorkspace()).activities[0]).toMatchObject({
+      id: activityId,
+      sport: 'fitness_equipment',
+      sportSubgroup: 'elliptical',
+    });
+  });
+});

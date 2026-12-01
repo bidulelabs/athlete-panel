@@ -89,7 +89,9 @@ export function calendarFixture() {
       durationSeconds: 3720,
       distanceMeters: 30000,
       elevationMeters: 250,
+      elevationLossMeters: 100,
       averageHeartRateBpm: 128,
+      heartRateZoneSeconds: [240, null, 720, 0, null],
     }),
     activitySchema.parse({
       id: calendarId(4),
@@ -104,7 +106,11 @@ export function calendarFixture() {
       durationSeconds: 2700,
       distanceMeters: 8000,
       elevationMeters: 0,
+      elevationLossMeters: 87,
       averageHeartRateBpm: null,
+      maxHeartRateBpm: 156,
+      heartRateZoneSeconds: [240, 960, 720, 480, 0],
+      normalizedPowerWatts: 266,
     }),
     activitySchema.parse({
       id: calendarId(5),

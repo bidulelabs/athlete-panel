@@ -19,6 +19,7 @@ import { loadWorkspace } from '../../instance/services';
 import { applyCommands, DomainError } from '../training/public/server';
 import {
   boundedContext,
+  planningActivity,
   assertReadableSources,
   assertBounded,
   withoutEffortAndWeather,
@@ -161,7 +162,11 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       409,
     );
     review.contextChanges = contextChanges(
-      { ...context.snapshot, racePlans: context.snapshot.racePlans.map(withoutEffortAndWeather) },
+      {
+        ...context.snapshot,
+        activities: context.snapshot.activities.map(planningActivity),
+        racePlans: context.snapshot.racePlans.map(withoutEffortAndWeather),
+      },
       current,
     );
     const changedLessonRaces = racesWithChangedLessons(

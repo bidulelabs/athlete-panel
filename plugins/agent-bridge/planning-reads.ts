@@ -2,7 +2,7 @@ import type { WorkspaceState } from '../../packages/contracts/src';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import { transaction, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
-import type { BoundedContext } from './proposal-validation';
+import { planningActivity, type BoundedContext } from './proposal-validation';
 
 export async function rememberPlanningRead(
   tx: Transaction,
@@ -33,19 +33,19 @@ export async function proposalBaseline(
     { snapshot: WorkspaceState }[]
   >`select snapshot from agent_bridge.planning_reads
     where grant_id=${grantId} and digest=${readDigest}`;
-  // Replace only the two permitted collections. Every other field must still match the read.
+  const snapshot = read && {
+    ...read.snapshot,
+    activities: read.snapshot.activities.map(planningActivity),
+  };
+  // Validate the same privacy projection that will be saved with the proposal.
   assert(
-    read &&
+    snapshot &&
       digest(
-        canonical({
-          ...current,
-          activities: read.snapshot.activities,
-          health: read.snapshot.health,
-        }),
+        canonical({ ...current, activities: snapshot.activities, health: snapshot.health }),
       ) === readDigest,
     'stale_context',
     'Training context changed. Read it again and review your proposal.',
     409,
   );
-  return read.snapshot;
+  return snapshot;
 }

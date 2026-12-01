@@ -56,7 +56,9 @@ The Garmin choice describes activity and daily health import. Recent data import
 
 Provide **Get a Garmin Personal API key**, opening [Garmin's official instructions](https://developer.garmin.com/gc-developer-program/personal/personal-api/) in a new tab with that behavior announced. Suggested compact instructions: “Sign in to Garmin Connect, open Personal API Key, create a key, accept Garmin's terms and choose its expiry. Copy the key when Garmin displays it; you cannot view it again later.” These steps are documented by Garmin and were checked on 2026-10-25. This is Garmin's documented Personal API; do not describe it as an unofficial login integration or imply Garmin endorses Athlete Panel.
 
-Field: **Garmin Personal API key**. Use a masked password input, permit paste, disable spelling/autocapitalization, and never autofill the owner's login password. An accessible **Show key / Hide key** toggle may reveal only the current unsaved entry. Helper: “Your key is sent to your instance, stored encrypted, and used by the server to connect to Garmin. Athlete Panel never asks for your Garmin password.”
+**Garmin Personal API key** uses a masked password input. Permit paste, disable spelling/autocapitalization, and never autofill the owner's login password. An accessible **Show key / Hide key** toggle may reveal only the current unsaved entry. Helper text reads “Your key is sent to your instance, stored encrypted, and used by the server to connect to Garmin. Athlete Panel never asks for your Garmin password.”
+
+**Key expiry date (optional)** starts blank for each new or replacement key. The owner can copy the date from Garmin Connect when saving the key or enter it later in Garmin import. Calendar and Garmin import show a reminder starting seven days before the saved date. [Garmin key expiry reminders](garmin-import.md#personal-api-key-expiry-reminders)
 
 **Connect Garmin** requires a key and uses existing server validation. Its busy label is **Saving key…**. Saving a key queues verification.
 

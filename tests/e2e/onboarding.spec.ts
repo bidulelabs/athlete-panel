@@ -156,6 +156,9 @@ test('close defers, Settings resumes, and stored key does not require waiting fo
   await page.getByRole('button', { name: 'Finish setup', exact: true }).click();
   await expect(welcome.getByLabel('Garmin Personal API key')).toHaveValue('');
   await welcome.getByLabel('Garmin Personal API key').fill('synthetic-onboarding-browser-key');
+  const expiry = welcome.getByLabel('Key expiry date (optional)');
+  await expect(expiry).toHaveValue('');
+  await expiry.fill('2027-05-15');
   await welcome.getByRole('button', { name: 'Connect Garmin', exact: true }).click();
   await expect(welcome.getByLabel('Garmin Personal API key')).toHaveCount(0);
   await expect(welcome.getByText(/Your key is saved/)).toBeVisible();
@@ -173,6 +176,12 @@ test('close defers, Settings resumes, and stored key does not require waiting fo
       JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }),
     ),
   ).not.toContain('synthetic-onboarding-browser-key');
+
+  await page.goto('/garmin');
+  await page.getByRole('button', { name: 'Edit key expiry date' }).click();
+  await expect(page.getByRole('dialog').getByLabel('Key expiry date (optional)')).toHaveValue(
+    '2027-05-15',
+  );
 });
 
 test('existing owners are not interrupted; failed saves retain drafts; 320px fits', async ({

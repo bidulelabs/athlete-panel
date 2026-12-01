@@ -112,7 +112,7 @@ export type WorkspaceSlot = {
 } & (
   | { kind: 'activity-detail'; component: ComponentType<ActivityDetailProps> }
   | {
-      kind: 'calendar' | 'inspector' | 'dashboard' | 'workspace' | 'onboarding';
+      kind: 'calendar' | 'calendar-header' | 'inspector' | 'dashboard' | 'workspace' | 'onboarding';
       component: ComponentType<
         PluginPageProps & { selection?: ExtensionSelection; onboarding?: OnboardingConnectionProps }
       >;
@@ -835,7 +835,7 @@ export function ExtensionSlot({
           (slot): slot is Exclude<WorkspaceSlot, { kind: 'activity-detail' }> => slot.kind === kind,
         )
         .map((slot) =>
-          kind === 'workspace' ? (
+          kind === 'workspace' || kind === 'calendar-header' ? (
             <slot.component
               key={`${slot.pluginId}:${slot.id}`}
               data={data}

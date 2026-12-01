@@ -274,6 +274,7 @@ export default function CalendarPage({ data }: PluginPageProps) {
         <h1>Training calendar</h1>
         <AddButton onClick={() => setAddingDate(today)}>Add workout</AddButton>
       </header>
+      <ExtensionSlot kind="calendar-header" />
       <div ref={navigationRef} className="calendar-sticky">
         <nav className="calendar-navigation" aria-label="Calendar date navigation">
           <DateNavigation onNavigate={navigate} />

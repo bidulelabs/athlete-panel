@@ -24,7 +24,8 @@ test('Garmin connects with a key alone and queues automatic history', async ({ p
     await page.goto('/garmin');
     await page.getByRole('button', { name: 'Connect Garmin', exact: true }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.locator('input[type="date"]')).toHaveCount(0);
+    await expect(dialog.getByLabel('Key expiry date (optional)')).toHaveValue('');
+    await expect(dialog.getByLabel('Key expiry date (optional)')).not.toHaveAttribute('required');
     await expect(
       dialog.getByText('All available history is imported automatically. No start date is needed.'),
     ).toBeVisible();

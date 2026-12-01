@@ -40,6 +40,8 @@ Weekly values retain Recorded / planned ordering; the legend is visible in the e
 
 ### Persistent calendar navigation and day creation
 
+When the connected Garmin key reaches its seven-day reminder window, Calendar shows one notice beneath the heading on desktop and phone. **Manage Garmin key** opens Garmin import and preserves the selected week when the owner returns to Calendar. The link can also open in a new tab. The notice follows the athlete's current date across all displayed weeks. [Garmin expiry behavior and acceptance scenarios](garmin-import.md#personal-api-key-expiry-reminders)
+
 Specification status: approved. The owner requested implementation of [issue 125](https://github.com/bidulelabs/athlete-panel/issues/125) on 2026-11-12, including sticky weekday labels and deferring the other suggested ideas.
 
 Previous week, Today, Next week and the existing range/date picker stay visible in a compact sticky band while the title scrolls away. On phones the band sits below the app navigation. Desktop weekday labels remain directly beneath it and align with the seven day columns when the inspector opens or the viewport changes. Weekly summaries scroll with their own weeks. Overlays remain above these sticky elements; focus and date navigation account for the full persistent height, including wrapped phone controls.

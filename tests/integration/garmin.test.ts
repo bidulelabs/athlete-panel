@@ -17,6 +17,7 @@ import {
   configure,
   disconnect,
   getConfiguration,
+  setKeyExpiry,
   runGarminJob,
   status,
   sync,
@@ -129,6 +130,67 @@ describe('durable Garmin worker with synthetic Personal API', () => {
     await closeDatabase();
     if (originalEncryption === undefined) delete process.env.ENCRYPTION_KEY;
     else process.env.ENCRYPTION_KEY = originalEncryption;
+  });
+
+  it('edits the date on a legacy connection without rotating the key or rescheduling imports', async () => {
+    await configure({ key });
+    const sql = connection();
+    await sql`update host.settings set value = value - 'keyExpiryDate' where key = 'garmin'`;
+    const original = (await getConfiguration())!;
+    const jobs = await sql`select * from host.jobs order by id`;
+    const { keyGeneration, keyExpiryDate } = await status(false);
+    expect(keyExpiryDate).toBeNull();
+    await setKeyExpiry({ keyGeneration, keyExpiryDate: '2001-05-15' });
+    expect(await getConfiguration()).toEqual({ ...original, keyExpiryDate: '2001-05-15' });
+    expect(await sql`select * from host.jobs order by id`).toEqual(jobs);
+    expect(fetcher).not.toHaveBeenCalled();
+    await expect(setKeyExpiry({ keyGeneration, keyExpiryDate: '2026-02-30' })).rejects.toThrow();
+    // A past reminder date still permits a worker step, which must retain the saved date.
+    await takeStep();
+    expect(await status(false)).toMatchObject({ verified: true, keyExpiryDate: '2001-05-15' });
+    await setKeyExpiry({ keyGeneration, keyExpiryDate: null });
+    expect((await status(false)).keyExpiryDate).toBeNull();
+  });
+
+  it('rejects an impossible expiry date when connecting or replacing a key', async () => {
+    const invalid = { key: 'synthetic-replacement', keyExpiryDate: '2026-02-30' };
+    const dateError = { issues: [{ path: ['keyExpiryDate'] }] };
+    await expect(configure(invalid)).rejects.toMatchObject(dateError);
+    expect(await getConfiguration()).toBeNull();
+
+    await configure({ key, keyExpiryDate: '2027-05-15' });
+    const original = await getConfiguration();
+    await expect(configure(invalid)).rejects.toMatchObject(dateError);
+    expect(await getConfiguration()).toEqual(original);
+  });
+
+  it('saves expiry with its key, binds retries to the date and rejects edits for replaced keys', async () => {
+    const input = { key, keyExpiryDate: '2027-05-15', idempotencyKey: randomUUID() };
+    await configure(input);
+    const original = (await getConfiguration())!;
+    await configure(input);
+    await expect(configure({ ...input, keyExpiryDate: null })).rejects.toMatchObject({
+      code: 'idempotency_conflict',
+    });
+    await expect(configure({ key: 'short', keyExpiryDate: '2027-04-01' })).rejects.toThrow();
+    expect(await getConfiguration()).toEqual(original);
+    expect((await status(false)).keyExpiryDate).toBe(input.keyExpiryDate);
+    await configure({ key: 'synthetic-replacement' });
+    await expect(
+      setKeyExpiry({ keyGeneration: original.generation, keyExpiryDate: input.keyExpiryDate }),
+    ).rejects.toMatchObject({ code: 'STALE_REVISION' });
+    const replaced = await status(false);
+    expect(replaced.keyExpiryDate).toBeNull();
+    await setKeyExpiry({
+      keyGeneration: replaced.keyGeneration,
+      keyExpiryDate: input.keyExpiryDate,
+    });
+    await disconnect();
+    expect(await getConfiguration()).toMatchObject({ keyExpiryDate: null });
+    expect(await status(false)).toMatchObject({ connected: false, keyExpiryDate: null });
+    await expect(
+      setKeyExpiry({ keyGeneration: replaced.keyGeneration, keyExpiryDate: input.keyExpiryDate }),
+    ).rejects.toMatchObject({ code: 'disconnected' });
   });
 
   async function takeStep(): Promise<{ job: Job; saved: Record<string, any> }> {

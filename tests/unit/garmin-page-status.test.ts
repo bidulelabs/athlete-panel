@@ -4,6 +4,7 @@ import {
   activitySummary,
   connectionDetail,
   coverageSummary,
+  keyExpiryMessage,
   recoverySummary,
   refreshRange,
   refreshState,
@@ -39,6 +40,15 @@ const healthy: WorkspaceEnvelope['garmin'] = {
 };
 
 describe('Garmin page summaries', () => {
+  it('counts calendar days through the reminder window, due date and overdue dates', () => {
+    const expiry = '2026-03-31'; // The week includes the European spring DST change.
+    expect(keyExpiryMessage(expiry, '2026-03-23')).toBeNull();
+    expect(keyExpiryMessage(expiry, '2026-03-24')).toBe('Expires in 7 days');
+    expect(keyExpiryMessage(expiry, '2026-03-30')).toBe('Expires in 1 day');
+    expect(keyExpiryMessage(expiry, expiry)).toBe('Expires today');
+    expect(keyExpiryMessage(expiry, '2026-04-01')).toBe('Recorded expiry date has passed');
+  });
+
   it('keeps a healthy completed import quiet without hiding verification or coverage problems', () => {
     expect(connectionDetail(healthy, true)).toBeNull();
     expect(connectionDetail(healthy, false)).toBeNull();

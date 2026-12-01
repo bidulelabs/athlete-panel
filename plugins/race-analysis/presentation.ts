@@ -1,4 +1,6 @@
-import type { RacePoint } from '@athlete-panel/contracts';
+import type { RacePlan, RacePoint } from '@athlete-panel/contracts';
+import { duration, elevation } from '@athlete-panel/ui';
+import type { StopArrival } from './race-day';
 
 export const terrainNames = ['Smooth', 'Stony', 'Mountain', 'Rocky', 'Scrambling'];
 export const slopeBands = [
@@ -29,9 +31,7 @@ export function finishTime(seconds: number | null | undefined) {
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
 }
 export const elevationLabel = (meters: number | null, units: string) =>
-  meters === null
-    ? 'Unknown'
-    : `${Math.round(meters * (units === 'imperial' ? 3.28084 : 1)).toLocaleString('en-GB')} ${units === 'imperial' ? 'ft' : 'm'}`;
+  meters === null ? 'Unknown' : elevation(meters, units);
 export function routeCoordinates(points: RacePoint[]) {
   const meanLatitude = points.reduce((n, p) => n + p.latitude, 0) / points.length;
   let longitude = points[0]?.longitude ?? 0;
@@ -49,3 +49,32 @@ export function routeCoordinates(points: RacePoint[]) {
     y: 160 + (p.y - (minY + maxY) / 2) * scale,
   }));
 }
+export function clockTime(secondsAfterRaceDayMidnight: number) {
+  const minutes = Math.round(secondsAfterRaceDayMidnight / 60);
+  const days = Math.floor(minutes / 1440);
+  const time = `${String(Math.floor((minutes % 1440) / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  return days ? `${time} +${days} day${days === 1 ? '' : 's'}` : time;
+}
+export function arrivalRangeLabel(arrival: StopArrival) {
+  if (arrival.timeOfDay)
+    return {
+      range: `${clockTime(arrival.timeOfDay.lowSeconds)}–${clockTime(arrival.timeOfDay.highSeconds)}`,
+      aim: `aim ${clockTime(arrival.timeOfDay.seconds)}`,
+    };
+  if (arrival.fromStart)
+    return {
+      range: `${finishTime(arrival.fromStart.lowSeconds)}–${finishTime(arrival.fromStart.highSeconds)}`,
+      aim: 'after the start',
+    };
+  return null;
+}
+export function cutoffMarginText(arrival: Pick<StopArrival, 'cutoffMarginSeconds'>) {
+  const margin = arrival.cutoffMarginSeconds;
+  if (margin === null) return null;
+  return margin >= 0 ? `${duration(margin)} margin` : `${duration(-margin)} after the cutoff`;
+}
+export const signedPercent = (percent: number) => `${percent > 0 ? '+' : ''}${percent} %`;
+export const effortAndWeatherText = (plan?: Pick<RacePlan, 'effortPercent' | 'weatherPercent'>) =>
+  !plan || (plan.effortPercent === 0 && plan.weatherPercent === 0)
+    ? null
+    : `Effort ${signedPercent(plan.effortPercent)} · weather ${signedPercent(plan.weatherPercent)} (your assumption)`;

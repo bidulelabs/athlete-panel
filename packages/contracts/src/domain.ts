@@ -3,6 +3,11 @@ import { validSportSelection, isRest } from './sports';
 
 export const sportSchema = z.string().min(1).max(100);
 export type Sport = z.infer<typeof sportSchema>;
+export const activityProviderSchema = z.enum(['garmin', 'apple-health']);
+export type ActivityProvider = z.infer<typeof activityProviderSchema>;
+export function activityProviderLabel(provider: ActivityProvider): string {
+  return provider === 'garmin' ? 'Garmin' : 'Apple Health';
+}
 export const idSchema = z.uuid();
 export const revisionSchema = z.number().int().positive();
 export const nonnegativeSchema = z.number().finite().nonnegative();
@@ -52,7 +57,7 @@ export const scheduleSchema = z
   .describe('Either an independent date or a day within a plan, never both.');
 export type Schedule = z.infer<typeof scheduleSchema>;
 
-const zoneBounds = z
+export const heartRateZoneBoundsSchema = z
   .array(z.number().int().min(1).max(300))
   .max(6)
   .refine(
@@ -78,10 +83,48 @@ const weeklyAvailability = z
     sunday: availableSeconds,
   })
   .strict();
-const heartRateZones = z.object({ cycling: zoneBounds, running: zoneBounds }).strict();
+const heartRateZones = z
+  .object({ cycling: heartRateZoneBoundsSchema, running: heartRateZoneBoundsSchema })
+  .strict();
 const ftpWatts = z.number().int().min(1).max(3000).nullable();
 const restingHeartRateBpm = z.number().int().min(25).max(120).nullable();
 const maxHeartRateBpm = z.number().int().min(100).max(240).nullable();
+export const nutritionAmountMaximums = {
+  carbohydrateGrams: 500,
+  fluidMillilitres: 5000,
+  sodiumMilligrams: 10000,
+  caffeineMilligrams: 1000,
+} as const;
+const amountPerServing = (max: number) => z.number().finite().min(0).max(max).nullable();
+const toleranceLevels = ['comfortable', 'mild', 'poor'] as const;
+export const nutritionProductSchema = z
+  .object({
+    id: idSchema,
+    name: text,
+    kind: z.enum(['gel', 'drink', 'food', 'other']),
+    carbohydrateGrams: amountPerServing(nutritionAmountMaximums.carbohydrateGrams),
+    fluidMillilitres: amountPerServing(nutritionAmountMaximums.fluidMillilitres),
+    sodiumMilligrams: amountPerServing(nutritionAmountMaximums.sodiumMilligrams),
+    caffeineMilligrams: amountPerServing(nutritionAmountMaximums.caffeineMilligrams),
+    source: z.enum(['label', 'estimate']),
+    tolerance: z.enum([...toleranceLevels, 'untested']),
+  })
+  .strict();
+export type NutritionProduct = z.infer<typeof nutritionProductSchema>;
+export const nutritionProfileSchema = z
+  .object({
+    products: z
+      .array(nutritionProductSchema)
+      .max(50)
+      .refine(
+        (products) => new Set(products.map((product) => product.id)).size === products.length,
+        'Each product needs its own id.',
+      ),
+    carryCapacityMillilitres: z.number().int().min(0).max(20000).nullable(),
+    preferences: z.string().max(2000),
+  })
+  .strict();
+export type NutritionProfile = z.infer<typeof nutritionProfileSchema>;
 export const profileValuesSchema = z
   .object({
     displayName: text.default('Athlete'),
@@ -104,6 +147,7 @@ export const profileValuesSchema = z
     ftpWatts: ftpWatts.default(null),
     restingHeartRateBpm: restingHeartRateBpm.optional(),
     maxHeartRateBpm: maxHeartRateBpm.optional(),
+    nutrition: nutritionProfileSchema.optional(),
   })
   .strict();
 export const profileSchema = profileValuesSchema.extend({
@@ -220,27 +264,28 @@ export const completionInputSchema = z
 
 export const completionSchema = completionValuesSchema
   .safeExtend({
-    source: z.enum(['manual', 'garmin']),
+    source: z.enum(['manual', ...activityProviderSchema.options]),
     activityId: idSchema.nullable(),
     /** Set by the training service, never accepted in owner completion input. */
     linkMethod: z.enum(['manual', 'automatic']).optional(),
   })
   .superRefine((completion, ctx) => {
-    if (completion.linkMethod && completion.source !== 'garmin')
+    const imported = completion.source !== 'manual';
+    if (completion.linkMethod && !imported)
       ctx.addIssue({
         code: 'custom',
         path: ['linkMethod'],
-        message: 'Only Garmin links have a linking method.',
+        message: 'Only imported activities have a linking method.',
       });
-    if ((completion.source === 'garmin') !== (completion.activityId !== null))
+    if (imported !== (completion.activityId !== null))
       ctx.addIssue({
         code: 'custom',
         path: ['activityId'],
-        message: 'Only Garmin completion must reference an activity.',
+        message: 'An imported completion must reference an activity.',
       });
     if (
       completion.status === 'skipped' &&
-      (completion.source === 'garmin' ||
+      (imported ||
         completion.durationSeconds !== null ||
         completion.distanceMeters !== null ||
         completion.rpe !== null)
@@ -384,6 +429,327 @@ export const eventValuesSchema = z
   .strict();
 export const eventSchema = eventValuesSchema.extend(base);
 export type TrainingEvent = z.infer<typeof eventSchema>;
+const racePlanLine = z.string().trim().min(1).max(300);
+const racePlanTarget = z
+  .string()
+  .trim()
+  .max(120)
+  .describe('What the athlete wants from this race. Only the owner sets it.');
+const racePlanAgentFields = {
+  briefing: notes.describe('Race briefing in plain text.'),
+  pacing: z
+    .array(
+      z
+        .object({
+          fromMeters: nonnegativeSchema.describe('Section start, in meters from the start line.'),
+          toMeters: nonnegativeSchema.describe('Section end, in meters from the start line.'),
+          effort: z
+            .string()
+            .trim()
+            .min(1)
+            .max(120)
+            .describe('Effort or run and walk guidance for this section.'),
+        })
+        .strict(),
+    )
+    .max(200)
+    .refine(
+      (sections) =>
+        sections.every(
+          (section, index) =>
+            section.toMeters > section.fromMeters &&
+            (index === 0 || section.fromMeters >= sections[index - 1]!.toMeters),
+        ),
+      'Pacing sections run from start to finish without overlap.',
+    )
+    .describe('Pacing by course section, in course order.'),
+  assumptions: z.array(racePlanLine).max(20).describe('What the strategy takes for granted.'),
+  openQuestions: z
+    .array(racePlanLine)
+    .max(20)
+    .describe('What the athlete still has to answer for the strategy to hold.'),
+};
+const racePlanCourseId = idSchema
+  .nullable()
+  .describe('Id of the course the strategy was written for. Null when the race has no course.');
+const raceClockTime = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time in HH:MM format.')
+  .describe('Wall-clock time in the profile timezone, HH:MM.');
+const raceCutoff = z
+  .object({
+    dayOffset: z.number().int().min(0).max(6).describe('Days after the race date.'),
+    time: raceClockTime,
+  })
+  .strict()
+  .nullable();
+export const raceNutritionMaximums = {
+  carbohydrateGramsPerHour: 500,
+  fluidMillilitresPerHour: 5000,
+  sodiumMilligramsPerHour: 10000,
+  servings: 100,
+  everyMinutes: 1440,
+  cueWhen: 80,
+  cueText: 300,
+  scheduleRows: 30,
+  cues: 20,
+} as const;
+const hourlyTarget = (max: number, unit: string) =>
+  z.number().finite().min(0).max(max).nullable().describe(`Target in ${unit}. Null when unknown.`);
+const racePlanStationFields = {
+  id: idSchema,
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Name each aid station.')
+    .max(80, 'Keep an aid station name to 80 characters.'),
+  distanceMeters: nonnegativeSchema.describe('Distance from the start line, in meters.'),
+  cutoff: raceCutoff,
+  stopSeconds: z
+    .number()
+    .int()
+    .min(0)
+    .max(86400)
+    .describe('Planned stop at this station, in seconds.'),
+  water: z.boolean(),
+  food: z.string().trim().max(200),
+  dropBag: z
+    .array(
+      z
+        .object({
+          productId: idSchema,
+          servings: z
+            .number()
+            .int()
+            .min(1)
+            .max(100)
+            .describe('Whole servings of the product left in the drop bag.'),
+        })
+        .strict(),
+    )
+    .max(20)
+    .refine(
+      (items) => new Set(items.map((item) => item.productId)).size === items.length,
+      'List each product once in a drop bag.',
+    ),
+  action: z.string().trim().max(300),
+  source: z.string().trim().max(120),
+  verified: z.boolean(),
+};
+const racePlanStationSchema = z.object(racePlanStationFields).strict();
+const racePlanStationCommandSchema = racePlanStationSchema.partial({
+  source: true,
+  verified: true,
+});
+const racePlanStationAgentSchema = racePlanStationSchema
+  .omit({ source: true, verified: true })
+  .extend({
+    id: idSchema
+      .optional()
+      .describe('Id of an existing aid station, as read. Leave out for a new one.'),
+  });
+const stationsInCourseOrder = <Station extends z.ZodType<{ id?: string; distanceMeters: number }>>(
+  station: Station,
+) =>
+  z
+    .array(station)
+    .max(60)
+    .refine(
+      (stations) =>
+        stations.every(
+          (item, index) => index === 0 || item.distanceMeters > stations[index - 1]!.distanceMeters,
+        ),
+      'Aid stations run in course order, each farther than the one before.',
+    )
+    .refine((stations) => {
+      const ids = stations.flatMap((item) => (item.id ? [item.id] : []));
+      return new Set(ids).size === ids.length;
+    }, 'Each aid station needs its own id.')
+    .describe('Aid stations in course order.');
+const racePlanDayFields = {
+  startTime: raceClockTime.nullable(),
+  finishCutoff: raceCutoff,
+  stations: stationsInCourseOrder(racePlanStationSchema),
+  nutrition: z
+    .object({
+      targets: z
+        .object({
+          carbohydrateGramsPerHour: hourlyTarget(
+            raceNutritionMaximums.carbohydrateGramsPerHour,
+            'grams of carbohydrate per hour',
+          ),
+          fluidMillilitresPerHour: hourlyTarget(
+            raceNutritionMaximums.fluidMillilitresPerHour,
+            'millilitres of fluid per hour',
+          ),
+          sodiumMilligramsPerHour: hourlyTarget(
+            raceNutritionMaximums.sodiumMilligramsPerHour,
+            'milligrams of sodium per hour',
+          ),
+        })
+        .strict(),
+      schedule: z
+        .array(
+          z
+            .object({
+              productId: idSchema,
+              servings: z
+                .number()
+                .finite()
+                .positive()
+                .max(raceNutritionMaximums.servings)
+                .describe('Servings of the product at each intake.'),
+              everyMinutes: z
+                .number()
+                .int()
+                .min(1)
+                .max(raceNutritionMaximums.everyMinutes)
+                .describe('Minutes between two intakes of the product.'),
+            })
+            .strict(),
+        )
+        .max(raceNutritionMaximums.scheduleRows),
+      cues: z
+        .array(
+          z
+            .object({
+              when: z.string().trim().min(1).max(raceNutritionMaximums.cueWhen),
+              text: z.string().trim().min(1).max(raceNutritionMaximums.cueText),
+            })
+            .strict(),
+        )
+        .max(raceNutritionMaximums.cues),
+      daysBefore: notes,
+      breakfast: notes,
+      recovery: notes,
+    })
+    .strict()
+    .describe('What to eat and drink before, during and after the race.'),
+};
+const withoutHalfCharacters = (value: string) => !/\p{Cs}/u.test(value);
+const racePlanAssumptionFields = {
+  effortPercent: z.number().min(-30).max(50).multipleOf(0.5),
+  weatherPercent: z.number().min(-20).max(50).multipleOf(0.5),
+  weatherNote: z.string().trim().max(300).refine(withoutHalfCharacters),
+};
+const racePlanAgentDayFields = {
+  startTime: racePlanDayFields.startTime.optional(),
+  finishCutoff: racePlanDayFields.finishCutoff.optional(),
+  stations: stationsInCourseOrder(racePlanStationAgentSchema).optional(),
+  nutrition: racePlanDayFields.nutrition.optional(),
+};
+export const emptyRaceNutrition: z.infer<typeof racePlanDayFields.nutrition> = {
+  targets: {
+    carbohydrateGramsPerHour: null,
+    fluidMillilitresPerHour: null,
+    sodiumMilligramsPerHour: null,
+  },
+  schedule: [],
+  cues: [],
+  daysBefore: '',
+  breakfast: '',
+  recovery: '',
+};
+export const racePlanSchema = z
+  .object({
+    eventId: idSchema.describe('Id of the race this plan prepares.'),
+    target: racePlanTarget,
+    ...racePlanAgentFields,
+    startTime: racePlanDayFields.startTime.default(null),
+    finishCutoff: racePlanDayFields.finishCutoff.default(null),
+    stations: racePlanDayFields.stations.default([]),
+    nutrition: racePlanDayFields.nutrition.default(() => structuredClone(emptyRaceNutrition)),
+    effortPercent: racePlanAssumptionFields.effortPercent.default(0),
+    weatherPercent: racePlanAssumptionFields.weatherPercent.default(0),
+    weatherNote: racePlanAssumptionFields.weatherNote.default(''),
+    writtenFor: z.object({ courseId: racePlanCourseId, target: racePlanTarget }).strict(),
+  })
+  .strict()
+  .extend(base);
+export type RacePlan = z.infer<typeof racePlanSchema>;
+const rehearsalFields = {
+  items: z
+    .array(
+      z
+        .object({
+          productName: text,
+          carbohydrateGrams: amountPerServing(500),
+          fluidMillilitres: amountPerServing(5000),
+          plannedServings: z.number().finite().min(0).max(144000).nullable(),
+          takenServings: z.number().finite().min(0).max(100).multipleOf(0.5),
+        })
+        .strict(),
+    )
+    .max(50),
+  extraFluidMillilitres: z.number().int().min(0).max(20000),
+  stomach: z.enum(toleranceLevels),
+  conditions: z.string().trim().max(120),
+  lesson: notes,
+};
+export const rehearsalSchema = z
+  .object({
+    eventId: idSchema.describe('Id of the race this rehearsal prepares.'),
+    workoutId: idSchema.describe('Id of the completed session the rehearsal was run on.'),
+    ...rehearsalFields,
+  })
+  .strict()
+  .extend(base);
+export type Rehearsal = z.infer<typeof rehearsalSchema>;
+export const RACE_SCENARIO_LIMIT = 4;
+const raceScenarioStationLimit = 60;
+const raceScenarioFields = {
+  name: z.string().trim().min(1).max(80).refine(withoutHalfCharacters),
+  ...racePlanAssumptionFields,
+  stops: z
+    .array(
+      z
+        .object({
+          stationId: idSchema,
+          stopSeconds: racePlanStationFields.stopSeconds,
+        })
+        .strict(),
+    )
+    .max(raceScenarioStationLimit)
+    .refine((stops) => new Set(stops.map((stop) => stop.stationId)).size === stops.length, {
+      message: 'Each aid station appears once.',
+    }),
+  basedOn: z
+    .object({
+      courseId: racePlanCourseId,
+      stations: z
+        .array(
+          z
+            .object({
+              id: idSchema,
+              distanceMeters: nonnegativeSchema,
+              stopSeconds: racePlanStationFields.stopSeconds.optional(),
+              cutoff: racePlanStationFields.cutoff.optional(),
+            })
+            .strict(),
+        )
+        .max(raceScenarioStationLimit),
+      courseEstimate: z
+        .object({
+          seconds: z.number().finite().positive(),
+          lowSeconds: z.number().finite().positive(),
+          highSeconds: z.number().finite().positive(),
+        })
+        .strict()
+        .nullable()
+        .optional(),
+      effortPercent: racePlanAssumptionFields.effortPercent.optional(),
+      weatherPercent: racePlanAssumptionFields.weatherPercent.optional(),
+    })
+    .strict(),
+};
+export const raceScenarioSchema = z
+  .object({
+    eventId: idSchema.describe('Id of the race whose plan this scenario compares.'),
+    ...raceScenarioFields,
+  })
+  .strict()
+  .extend(base);
+export type RaceScenario = z.infer<typeof raceScenarioSchema>;
 const weeklyRange = z
   .object({
     min: nonnegativeSchema.describe('Lowest weekly value, in the unit named by the target field.'),
@@ -503,7 +869,7 @@ export const importProvenanceSchema = z
 export const activitySchema = z
   .object({
     ...base,
-    provider: z.literal('garmin'),
+    provider: activityProviderSchema,
     externalId: z.string().min(1).max(512),
     title: z.string().max(512),
     sport: sportSchema,
@@ -514,6 +880,15 @@ export const activitySchema = z
         typeKey: z.string().min(1).max(100),
         typeId: z.string().regex(/^\d+$/).nullable(),
         parentTypeId: z.string().regex(/^\d+$/).nullable(),
+      })
+      .strict()
+      .optional(),
+    appleHealth: z
+      .object({
+        recordingSource: text,
+        workoutType: sportSchema,
+        routeAvailable: z.boolean(),
+        estimatedElevationMeters: nullableNumber,
       })
       .strict()
       .optional(),
@@ -568,6 +943,9 @@ export const workspaceStateSchema = z
     notes: z.array(noteSchema),
     events: z.array(eventSchema),
     periods: z.array(periodSchema).default([]),
+    racePlans: z.array(racePlanSchema).default([]),
+    rehearsals: z.array(rehearsalSchema).default([]),
+    raceScenarios: z.array(raceScenarioSchema).default([]),
     injuries: z.array(injurySchema),
     activities: z.array(activitySchema),
     health: z.array(healthRecordSchema),
@@ -581,6 +959,9 @@ export const emptyWorkspace = (): WorkspaceState => ({
   notes: [],
   events: [],
   periods: [],
+  racePlans: [],
+  rehearsals: [],
+  raceScenarios: [],
   injuries: [],
   activities: [],
   health: [],
@@ -620,6 +1001,7 @@ const profilePatchSchema = z
     ftpWatts,
     restingHeartRateBpm,
     maxHeartRateBpm,
+    nutrition: nutritionProfileSchema,
   })
   .strict()
   .partial();
@@ -707,6 +1089,31 @@ const periodUpdateCommand = z
   .object({ action: z.literal('period.update'), ...existing, values: periodPatchSchema })
   .strict();
 const periodDeleteCommand = z.object({ action: z.literal('period.delete'), ...existing }).strict();
+const agentRacePlanCreateCommand = z
+  .object({
+    action: z.literal('racePlan.create'),
+    values: z
+      .object({
+        ...createId,
+        eventId: racePlanSchema.shape.eventId,
+        ...racePlanAgentFields,
+        ...racePlanAgentDayFields,
+        courseId: racePlanCourseId,
+      })
+      .strict(),
+  })
+  .strict();
+const agentRacePlanUpdateCommand = z
+  .object({
+    action: z.literal('racePlan.update'),
+    ...existing,
+    values: z
+      .object(racePlanAgentFields)
+      .strict()
+      .partial()
+      .extend({ ...racePlanAgentDayFields, courseId: racePlanCourseId }),
+  })
+  .strict();
 export const agentCommandSchema = z.discriminatedUnion('action', [
   planCreateCommand,
   planUpdateCommand,
@@ -724,6 +1131,8 @@ export const agentCommandSchema = z.discriminatedUnion('action', [
   periodCreateCommand,
   periodUpdateCommand,
   periodDeleteCommand,
+  agentRacePlanCreateCommand,
+  agentRacePlanUpdateCommand,
 ]);
 export const AGENT_COMMAND_LIMIT = 1500;
 export const AGENT_PROPOSAL_BYTES = 4 * 1024 * 1024;
@@ -769,18 +1178,124 @@ export const commandSchema = z.discriminatedUnion('action', [
   periodUpdateCommand,
   periodDeleteCommand,
   z
+    .object({
+      action: z.literal('racePlan.create'),
+      values: z
+        .object({
+          ...createId,
+          eventId: racePlanSchema.shape.eventId,
+          target: racePlanTarget.optional(),
+          briefing: racePlanAgentFields.briefing.default(''),
+          pacing: racePlanAgentFields.pacing.default([]),
+          assumptions: racePlanAgentFields.assumptions.default([]),
+          openQuestions: racePlanAgentFields.openQuestions.default([]),
+          startTime: racePlanDayFields.startTime.optional(),
+          finishCutoff: racePlanDayFields.finishCutoff.optional(),
+          stations: stationsInCourseOrder(racePlanStationCommandSchema).optional(),
+          nutrition: racePlanDayFields.nutrition.optional(),
+          effortPercent: racePlanAssumptionFields.effortPercent.optional(),
+          weatherPercent: racePlanAssumptionFields.weatherPercent.optional(),
+          weatherNote: racePlanAssumptionFields.weatherNote.optional(),
+          courseId: racePlanCourseId.default(null),
+        })
+        .strict(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('racePlan.update'),
+      ...existing,
+      values: nonemptyPatch(
+        z
+          .object({
+            target: racePlanTarget,
+            ...racePlanAgentFields,
+            ...racePlanDayFields,
+            ...racePlanAssumptionFields,
+            stations: stationsInCourseOrder(racePlanStationCommandSchema),
+            courseId: racePlanCourseId,
+          })
+          .strict(),
+      ),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('rehearsal.create'),
+      values: z
+        .object({
+          ...createId,
+          eventId: rehearsalSchema.shape.eventId,
+          workoutId: rehearsalSchema.shape.workoutId,
+          ...rehearsalFields,
+        })
+        .strict(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('rehearsal.update'),
+      ...existing,
+      values: nonemptyPatch(z.object(rehearsalFields).strict()),
+    })
+    .strict(),
+  z.object({ action: z.literal('rehearsal.delete'), ...existing }).strict(),
+  z
+    .object({
+      action: z.literal('raceScenario.create'),
+      values: z
+        .object({
+          ...createId,
+          eventId: raceScenarioSchema.shape.eventId,
+          ...raceScenarioFields,
+        })
+        .strict(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('raceScenario.update'),
+      ...existing,
+      values: nonemptyPatch(z.object(raceScenarioFields).strict()),
+    })
+    .strict(),
+  z.object({ action: z.literal('raceScenario.delete'), ...existing }).strict(),
+  z
     .object({ action: z.literal('injury.create'), values: injuryValuesSchema.extend(createId) })
     .strict(),
   z.object({ action: z.literal('injury.update'), ...existing, values: injuryPatchSchema }).strict(),
   z.object({ action: z.literal('injury.delete'), ...existing }).strict(),
 ]);
+export type AgentCommand = z.infer<typeof agentCommandSchema>;
 export type Command = z.infer<typeof commandSchema>;
 export type CommandInput = z.input<typeof commandSchema>;
 export const commandsSchema = z.array(commandSchema).min(1).max(200);
 export type EntityKind =
-  'profile' | 'plan' | 'workout' | 'note' | 'event' | 'period' | 'injury' | 'activity' | 'health';
+  | 'profile'
+  | 'plan'
+  | 'workout'
+  | 'note'
+  | 'event'
+  | 'period'
+  | 'racePlan'
+  | 'rehearsal'
+  | 'raceScenario'
+  | 'injury'
+  | 'activity'
+  | 'health';
 export type Entity =
-  Profile | Plan | Workout | Note | TrainingEvent | Period | Injury | Activity | HealthRecord;
+  | Profile
+  | Plan
+  | Workout
+  | Note
+  | TrainingEvent
+  | Period
+  | RacePlan
+  | Rehearsal
+  | RaceScenario
+  | Injury
+  | Activity
+  | HealthRecord;
 export type EntityChange = {
   entity: EntityKind;
   id: string;
@@ -828,6 +1343,8 @@ export const planningScopeSchema = z
     // Absence must remain absent in saved scopes; old grants never gain permission.
     allowEventCreation: z.boolean().optional(),
     allowPhaseChanges: z.boolean().optional(),
+    raceId: idSchema.optional(),
+    includeRehearsals: z.boolean().optional(),
   })
   .strict()
   .superRefine((scope, ctx) => calendarRange(scope, 1, ctx));
@@ -937,6 +1454,7 @@ export function describeAgentAccess(scope: GrantScope): string[] {
           `Training proposals: ${planning.from} through ${planning.to}; profile, training, events, injuries, activities and health; ${planning.includeNotes ? 'private notes included' : 'private notes excluded'}.`,
           `Create races and goals: ${planning.allowEventCreation === true ? 'permitted within the proposal dates' : 'not permitted'}.`,
           `Change plan phases: ${planning.allowPhaseChanges === true ? 'permitted for phases within the proposal dates' : 'not permitted'}.`,
+          `Race preparation: ${planning.raceId ? `course summary and race plan of the selected race, ${planning.includeRehearsals === true ? 'its fueling rehearsals, ' : ''}your nutrition profile (products, carry capacity, preferences) shared, race plan proposals permitted` : 'not permitted'}.`,
         ]
       : ['Proposal submission is not permitted.']),
     'Applying training changes requires your review and explicit approval in Athlete Panel.',

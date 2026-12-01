@@ -814,3 +814,22 @@ The complete browser suite passed 141 tests with three existing platform-specifi
 
 
 The 2026-10-31 historical review and annual proposal implementation has a dedicated [execution record](historical-agent-review.md).
+
+### Garmin key expiry reminders
+
+On 2026-11-29, local verification covered the optional key expiry date and seven-day reminder on Calendar and Garmin import. The owner can also edit the date for an existing key. These checks ran on the feature branch after rebasing onto `0a09ac1` and updating to contracts 2.13. [Issue #163](https://github.com/bidulelabs/athlete-panel/issues/163) · [Feature specification](../features/garmin-import.md#personal-api-key-expiry-reminders)
+
+- The repository checks passed, including both TypeScript checks, contract and registry freshness, plugin boundaries, 982 unit tests and documentation validation.
+- All 364 integration tests passed on an isolated PostgreSQL 17 cluster. Docker was offline, so verification used the locally installed PostgreSQL binaries. A synthetic worker verified its connection with a recorded expiry in the past. An edit for a replaced key was rejected.
+- The production web and worker builds passed on retry. The pinned Next.js 16.4.3 build emitted a security advisory.
+- Six browser suites ran against a separate synthetic database. Desktop and phone Chromium passed 72 cases, with two existing viewport-specific skips. The new cases verified the seven-day boundary at Paris midnight from a browser in Los Angeles, an unrelated displayed week, date editing and clearing across two open tabs, and both themes. The Calendar navigation and workout creation, logging and reload paths also passed. Screenshot evidence is under `.runtime/garmin-key-expiry/`.
+
+On 2026-11-30, the new browser test reproduced the Calendar navigation issue on the original PR commit `ffd7da0`. After following **Manage Garmin key** and returning through the main navigation, the selected January week was gone. The link now uses workspace navigation for an ordinary click and supports opening Garmin import in another tab. [PR #169](https://github.com/bidulelabs/athlete-panel/pull/169)
+
+The same round trip passed on desktop and phone in both themes. Browser tests also confirmed that a key replacement updates an open Calendar, a confirmed disconnect removes its reminder, and the empty Calendar header has no Garmin heading or region. An expiry entered during onboarding was visible in the Garmin import editor. Six browser suites passed 72 cases with two viewport-specific skips. On a fresh synthetic PostgreSQL 17 database, all 365 integration tests passed, including rejection of an impossible expiry on connect and replace, preservation of the saved key and date after rejection, and clearing the stored date on disconnect. `pnpm check` passed with 982 unit tests. The production web and worker builds passed on retry after the pinned Next.js advisory.
+
+On 2026-11-30, two browser regressions reproduced the lost expiry draft on PR commit `7325c2c`. With two tabs in the same session, the key replacement notification closed the editor. With a separate session, saving the old draft returned HTTP 409 and **Reload saved data** closed the editor. Both scenarios used real key replacements against a synthetic PostgreSQL database. [Review discussion](https://github.com/bidulelabs/athlete-panel/pull/169#discussion_r4736890974)
+
+With the fix, both scenarios passed on desktop and phone in light and dark themes. The tests checked the visible draft, disabled saving, the replacement's persisted expiry and the value shown when the editor reopened. Seven Playwright suites passed 98 cases with two viewport-specific skips. All 365 integration tests and 982 unit tests passed. The repository checks passed, and the production web and worker builds passed on retry after the pinned Next.js advisory.
+
+On 2026-12-01, PR #169 was rebased onto `965f3da`, which added Apple Health and activity-source selection. `pnpm check` passed with 1,012 unit tests, and all 396 integration tests passed against synthetic PostgreSQL data. Eight browser suites passed 110 cases with two viewport-specific skips. They covered the seven-day reminder on Calendar and Garmin import, draft preservation after replacing a key in another tab, source selection during onboarding and Apple Health activity details on desktop and phone. The web and worker builds passed on retry after the first build reported a security advisory for the pinned Next.js 16.4.3.

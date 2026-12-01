@@ -32,6 +32,7 @@ export const trackAnalysisSchema = z.object({
   rawAscentMeters: meters.nullable(),
   elevationCoverage: z.number().min(0).max(1),
   elapsedSeconds: seconds.nullable(),
+  movingSeconds: seconds.nullable().optional(),
   pointCount: z.number().int().min(2).max(racePointLimit),
   hasGaps: z.boolean(),
   warnings: z.array(z.string()),
@@ -58,7 +59,6 @@ export const referenceEffortSchema = z.object({
   terrain: terrainLevelSchema,
   hasGaps: z.boolean(),
   predictedSeconds: seconds.nullable(),
-  comparison: z.enum(['held-out', 'unavailable']),
 });
 export const courseEstimateSchema = z.object({
   seconds,

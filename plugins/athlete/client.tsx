@@ -38,10 +38,12 @@ import {
   UserRound,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { mutate } from '../training/public/client';
+import { eventDeleteQuestion, mutate } from '../training/public/client';
 import { effectiveDate } from '../training/public/shared';
 import { OnboardingDialog, OnboardingResume } from './onboarding-client';
 import { PreferenceFields, suggestedPreferences } from './preferences';
+import { NutritionSettings } from './nutrition-settings';
+import { ActivitySourceOptions } from './activity-sources-client';
 export const contributions = { welcome: OnboardingDialog };
 
 import { ContextEditor, type ContextKind } from './context-editor';
@@ -248,11 +250,20 @@ function ProfileForm({ data, request }: PluginPageProps) {
   );
 }
 
+const settingsTabs = {
+  profile: 'Profile & zones',
+  'activity-sources': 'Activity sources',
+  nutrition: 'Nutrition',
+  notes: 'Notes',
+  events: 'Events',
+  injuries: 'Injury constraints',
+} as const;
+
 export default function AthletePage(props: PluginPageProps) {
   const confirm = useConfirm();
   const { envelope } = useWorkspace();
   const { data, request } = props;
-  const [tab, setTab] = useState<'profile' | 'notes' | 'events' | 'injuries'>('profile');
+  const [tab, setTab] = useState<keyof typeof settingsTabs>('profile');
   const [editing, setEditing] = useState<{ kind: ContextKind; record?: any } | null>(null);
   const action = useAction();
   const kind: ContextKind = tab === 'notes' ? 'note' : tab === 'events' ? 'event' : 'injury';
@@ -264,20 +275,18 @@ export default function AthletePage(props: PluginPageProps) {
         title="Athlete & context"
         description="Your preferences, goals, and the details that shape your plan."
         actions={
-          tab !== 'profile' && (
+          tab !== 'profile' &&
+          tab !== 'activity-sources' &&
+          tab !== 'nutrition' && (
             <AddButton onClick={() => setEditing({ kind })}>Add {kind}</AddButton>
           )
         }
       />
       <Tabs value={tab} onValueChange={(value) => setTab(value as typeof tab)}>
         <TabsList className="workspace-tabs" aria-label="Athlete settings">
-          {(['profile', 'notes', 'events', 'injuries'] as const).map((value) => (
+          {Object.entries(settingsTabs).map(([value, label]) => (
             <TabsTrigger key={value} value={value}>
-              {value === 'profile'
-                ? 'Profile & zones'
-                : value === 'injuries'
-                  ? 'Injury constraints'
-                  : value.replace(/^./, (s) => s.toUpperCase())}
+              {label}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -291,6 +300,10 @@ export default function AthletePage(props: PluginPageProps) {
               </details>
               <ProfileForm key={`setup-${envelope.onboarding?.revision ?? 0}`} {...props} />
             </>
+          ) : tab === 'activity-sources' ? (
+            <ActivitySourceOptions />
+          ) : tab === 'nutrition' ? (
+            <NutritionSettings {...props} />
           ) : (
             <>
               <ErrorMessage error={action.error} />
@@ -385,7 +398,11 @@ export default function AthletePage(props: PluginPageProps) {
                           aria-label={`Delete ${kind}`}
                           disabled={action.busy}
                           onClick={async () => {
-                            if (await confirm(`Delete this ${kind}?`))
+                            if (
+                              await confirm(
+                                eventDeleteQuestion(data, record.id) ?? `Delete this ${kind}?`,
+                              )
+                            )
                               void action.run(() =>
                                 mutate(request, [
                                   {

@@ -1,3 +1,4 @@
+import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 
 const password = process.env.E2E_PASSWORD;
@@ -92,7 +93,7 @@ test('lower week 3 of a four-week build, then reset it to calculated', async ({ 
   await phaseEditor.getByRole('button', { name: 'Cancel' }).click();
 
   await page.goto('/');
-  await page.getByLabel('Go to date').fill(addDays(start, 7));
+  await goToCalendarDate(page, addDays(start, 7));
   await expect(
     page.locator('.calendar-week').getByRole('button', { name: /^Duration:/ }),
   ).toContainText(['Target 9–11 h', 'Target 6–8 h', 'Target 11–13 h']);

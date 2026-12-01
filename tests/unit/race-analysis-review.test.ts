@@ -27,8 +27,8 @@ it('bounds malicious XML and long scalar work in a killable process', () => {
       assert.throws(() => parseTrack(file(text), 'course'), e => e.code === 'invalid_gpx');
     }
     const wrap = value => '<gpx><trk><trkseg><trkpt lat="45" lon="6">' + value + '</trkpt><trkpt lat="45.01" lon="6"/></trkseg></trk></gpx>';
-    assert.throws(() => parseTrack(file(wrap('<ele>' + '9'.repeat(40000) + 'x</ele>')), 'course'), e => e.code === 'invalid_elevation');
-    const time = parseTrack(file(wrap('<time>' + 'T'.repeat(40000) + '</time>')), 'course');
+    assert.throws(() => parseTrack(file(wrap('<ele>' + '9'.repeat(200000) + 'x</ele>')), 'course'), e => e.code === 'invalid_elevation');
+    const time = parseTrack(file(wrap('<time>' + 'T'.repeat(200000) + '</time>')), 'course');
     assert.equal(time.points[0].time, null);
     console.log('bounded');
   `,
@@ -159,7 +159,7 @@ it('widens sparse and limited-climbing evidence and explains the climbing fallba
 it.each([
   [track(40, 800), 1, 'distance'],
   [track(20, 1400), 1, 'climbing per kilometre'],
-  [track(28.5, 1140), 5, 'elapsed time'],
+  [track(28.5, 1140), 5, 'moving time'],
 ] as const)(
   'widens and names extrapolation beyond reference evidence (%s)',
   (course, terrain, reason) => {

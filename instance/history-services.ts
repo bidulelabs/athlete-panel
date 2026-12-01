@@ -52,6 +52,8 @@ export async function historyVersions(tx: Transaction, scope: HistoryScope) {
     versions.records = await recordsHistoryVersion(tx);
     versions.coverage = pluginEnabled('garmin') ? await garminHistoryVersion(tx) : 'disabled';
   }
+  // Pages in the same historical review must use the same Apple activity identifiers.
+  if (scope.categories.includes('activities')) versions.activityIdentifiers = 'panel-v1';
   if (scope.categories.some((c) => c === 'training' || c === 'context'))
     versions.training = await trainingHistoryVersion(tx);
   if (scope.categories.includes('context')) versions.athlete = await athleteHistoryVersion(tx);

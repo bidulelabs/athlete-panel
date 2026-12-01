@@ -40,3 +40,11 @@ export const localSecondsAfterMidnight = (
 ) =>
   (wallClockAsUtcMilliseconds(instantMilliseconds, timeZone) - midnightAsUtcMilliseconds(date)) /
   1000;
+
+export function isRepeatedLocalTime(date: string, secondsAfterMidnight: number, timeZone: string) {
+  const wall = midnightAsUtcMilliseconds(date) + secondsAfterMidnight * 1000;
+  const instant = instantAtLocalTime(date, secondsAfterMidnight, timeZone);
+  return [-3600000, 3600000].some(
+    (hour) => wallClockAsUtcMilliseconds(instant + hour, timeZone) === wall,
+  );
+}

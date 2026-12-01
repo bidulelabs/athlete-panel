@@ -1,4 +1,4 @@
-FROM node:22-alpine3.23@sha256:6abbcf5dd6b231da109bcde1181db1d92bf78015ae1a9514d9807c1f857869db AS base
+FROM node:25-alpine3.23@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4 AS base
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm install --global pnpm@11.28.8
 

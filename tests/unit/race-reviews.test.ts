@@ -592,6 +592,64 @@ describe('the references of a race review', () => {
       accepted(times(stop, entered(lastStationId, at('00:20', 1))));
     });
 
+    describe('across a clock change in the profile timezone', () => {
+      const inParis = (date: string) =>
+        run(training(date), [
+          { action: 'profile.set', expectedRevision: null, values: { timezone: 'Europe/Paris' } },
+        ]).state;
+      const parisRefused = (date: string, values: Record<string, unknown>, message: string) =>
+        expect(() => withReview({ raceDate: date, ...values }, inParis(date))).toThrow(message);
+      const parisAccepted = (date: string, values: Record<string, unknown>) =>
+        expect(withReview({ raceDate: date, ...values }, inParis(date)).raceReviews).toHaveLength(
+          1,
+        );
+      const finishAfterStop = (stopSeconds: number, finishedAt: ReturnType<typeof at>) => ({
+        outcome: 'finished',
+        ...times(entered(firstStationId, at('01:45'), stopSeconds)),
+        finishedAt,
+      });
+
+      it('counts the hour that does not exist when the clocks go forward', () => {
+        const message = 'The finish is earlier than the departure from La Combe.';
+        parisRefused('2026-03-29', finishAfterStop(3600, at('03:05')), message);
+        parisAccepted('2026-03-29', finishAfterStop(3600, at('03:45')));
+        parisRefused(
+          '2026-03-29',
+          times(entered(firstStationId, at('01:45'), 3600), entered(lastStationId, at('03:05'))),
+          'Station Col du Midi is earlier than the time before it.',
+        );
+        parisAccepted(
+          '2026-03-29',
+          times(entered(firstStationId, at('01:45'), 3600), entered(lastStationId, at('03:45'))),
+        );
+      });
+
+      it('counts the hour that happens twice when the clocks go back', () => {
+        parisAccepted('2026-10-25', finishAfterStop(7200, at('03:00')));
+        parisRefused(
+          '2026-10-25',
+          finishAfterStop(7200, at('01:50')),
+          'The finish is earlier than the departure from La Combe.',
+        );
+        parisAccepted(
+          '2026-10-25',
+          times(entered(firstStationId, at('01:45'), 7200), entered(lastStationId, at('03:00'))),
+        );
+      });
+
+      it('counts a start before the clock change', () => {
+        parisRefused(
+          '2026-03-29',
+          { startedAt: '01:30', ...times(entered(firstStationId, at('01:29'))) },
+          'Station La Combe is earlier than the time before it.',
+        );
+        parisAccepted('2026-03-29', {
+          startedAt: '01:30',
+          ...times(entered(firstStationId, at('03:00'))),
+        });
+      });
+    });
+
     it('leaves the arrival as the departure when the stop is unknown, and ignores a stop without an arrival', () => {
       accepted(times(entered(firstStationId, at('10:00')), entered(lastStationId, at('10:00'))));
       accepted(times(entered(firstStationId, null, 1800), entered(lastStationId, at('06:30'))));

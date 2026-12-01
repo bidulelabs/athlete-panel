@@ -32,6 +32,8 @@ export function reviewComparison(
       : (outcome === 'stoppedAtStation' || outcome === 'missedCutoff') && outcomeIndex >= 0
         ? outcomeIndex
         : plannedStations.length;
+  const isRepeated = (clockSeconds: number | null) =>
+    clockSeconds !== null && isRepeatedLocalTime(review.raceDate, clockSeconds, timezone);
   const stations = plannedStations.map((station, index) => {
     const line = review.stations.find((candidate) => candidate.stationId === station.id);
     const arrivedSeconds = cutoffToSeconds(line?.arrivedAt ?? null);
@@ -51,23 +53,28 @@ export function reviewComparison(
           ? secondsBetween(arrivedSeconds, station.arrival.seconds)
           : null,
       plannedCutoffMarginSeconds:
-        cutoffSeconds !== null && station.arrival
+        cutoffSeconds !== null && station.arrival && !isRepeated(cutoffSeconds)
           ? secondsBetween(cutoffSeconds, station.arrival.highSeconds)
           : null,
       actualCutoffMarginSeconds:
-        cutoffSeconds !== null && arrivedSeconds !== null
+        cutoffSeconds !== null &&
+        arrivedSeconds !== null &&
+        !isRepeated(cutoffSeconds) &&
+        !isRepeated(arrivedSeconds)
           ? secondsBetween(cutoffSeconds, arrivedSeconds)
           : null,
+      cutoffMarginUnknown:
+        cutoffSeconds !== null &&
+        arrivedSeconds !== null &&
+        (isRepeated(cutoffSeconds) || isRepeated(arrivedSeconds)),
     };
   });
   const startSeconds = review.startedAt === null ? null : secondsAfterMidnight(review.startedAt);
   const plannedStartSeconds = planned?.startTime ? secondsAfterMidnight(planned.startTime) : null;
   const finishedSeconds = cutoffToSeconds(review.finishedAt);
   const repeatedHour = {
-    startedAt:
-      startSeconds !== null && isRepeatedLocalTime(review.raceDate, startSeconds, timezone),
-    finishedAt:
-      finishedSeconds !== null && isRepeatedLocalTime(review.raceDate, finishedSeconds, timezone),
+    startedAt: isRepeated(startSeconds),
+    finishedAt: isRepeated(finishedSeconds),
   };
   const finishCutoffSeconds = cutoffToSeconds(planned?.finishCutoff ?? null);
   const finishPlanned = planned?.finish ?? null;
@@ -175,13 +182,20 @@ export function reviewComparison(
           : null,
       cutoff: planned?.finishCutoff ?? null,
       plannedCutoffMarginSeconds:
-        finishCutoffSeconds !== null && finishPlanned
+        finishCutoffSeconds !== null && finishPlanned && !isRepeated(finishCutoffSeconds)
           ? secondsBetween(finishCutoffSeconds, finishPlanned.highSeconds)
           : null,
       actualCutoffMarginSeconds:
-        finishCutoffSeconds !== null && finishedSeconds !== null
+        finishCutoffSeconds !== null &&
+        finishedSeconds !== null &&
+        !isRepeated(finishCutoffSeconds) &&
+        !repeatedHour.finishedAt
           ? secondsBetween(finishCutoffSeconds, finishedSeconds)
           : null,
+      cutoffMarginUnknown:
+        finishCutoffSeconds !== null &&
+        finishedSeconds !== null &&
+        (isRepeated(finishCutoffSeconds) || repeatedHour.finishedAt),
     },
     startedSeconds: startSeconds,
     repeatedHour,

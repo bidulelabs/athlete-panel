@@ -68,6 +68,8 @@ const revisedValueText = (
   return `${value} bpm`;
 };
 
+const unknownMarginNote = 'margin to the cutoff unknown: the clocks show this time twice';
+
 function Fact({ label, children, note }: { label: string; children: ReactNode; note?: ReactNode }) {
   return (
     <div>
@@ -124,7 +126,10 @@ function StationRow({ station, units }: { station: Station; units: string }) {
         </Fact>
         <Fact
           label="Difference"
-          note={marginText(station.actualCutoffMarginSeconds, station.cutoff)}
+          note={
+            marginText(station.actualCutoffMarginSeconds, station.cutoff) ??
+            (station.cutoffMarginUnknown ? unknownMarginNote : null)
+          }
         >
           {notReached ? 'Not reached' : againstPlan(station.differenceSeconds)}
         </Fact>
@@ -173,7 +178,10 @@ function FinishRow({ comparison }: { comparison: ReviewComparison }) {
         </Fact>
         <Fact
           label="Cutoff"
-          note={marginText(finish.actualCutoffMarginSeconds, finish.cutoff) ?? undefined}
+          note={
+            marginText(finish.actualCutoffMarginSeconds, finish.cutoff) ??
+            (finish.cutoffMarginUnknown ? unknownMarginNote : undefined)
+          }
         >
           {cutoffText(finish.cutoff) ?? 'None'}
         </Fact>

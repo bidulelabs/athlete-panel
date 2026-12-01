@@ -27,3 +27,9 @@ On `c88ad47`, Chromium reproduced the missing stale-edit reason, the success ann
 - Releasing in the gap saved the indicated placement after a full reload. Escape over the same valid destination sent zero writes. The insertion line and destination outline were visible in light and dark themes.
 - A Training-engine regression covers both a same-day reorder and a cross-day insertion beside a completed session. Both preserve its recorded completion and exact place in the requested order.
 - Nine Chromium suites passed 110 desktop and phone scenarios, with 12 device-specific skips. All ten desktop Calendar drag scenarios passed in WebKit. The repository checks passed with 986 unit tests, and all 362 PostgreSQL 17 integration tests passed. The production web and worker builds completed on retry after the pinned Next.js version displayed its upgrade notice.
+
+## Verification with the month picker — 2026-12-01
+
+The rebase combines workout dragging with the month picker and the calendar injury confirmation. The keyboard regression test now focuses the **Go to date** button while a move is saving.
+
+The production web and worker builds passed. `pnpm check` passed, including 1,021 unit tests, and all 396 integration tests passed on isolated PostgreSQL 17. Five Chromium suites passed 88 desktop and phone scenarios with 10 device-specific skips. They covered workout placement, keyboard focus, month navigation, injury cards and workout logging. In both themes the desktop screenshots show the destination outline and insertion line between workouts.

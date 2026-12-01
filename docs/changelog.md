@@ -6,6 +6,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 - The release image now excludes pnpm’s native build tools and their vulnerable `tar` library. Self-hosters receive this security fix through the usual application upgrade. [Upgrade guide](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation)
 - The calendar shows **Course analysis** only when you open a race event.
+- The web app now uses Next.js 16.4.6, which includes fixes for seven moderate advisories affecting the 16.4.3 version shipped in Athlete Panel v0.6.0. Self-hosters receive the patch by installing the release containing this entry through the normal coordinated upgrade. [Upstream advisories](https://github.com/vercel/next.js/security/advisories) · [Upgrade guide](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation)
 
 ## v0.6.0 (2026-12-01)
 

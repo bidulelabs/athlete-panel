@@ -32,6 +32,8 @@ CI additionally scans reachable Git history with Gitleaks, locked dependencies a
 
 The [Gitleaks configuration](../.gitleaks.toml) retains every built-in detection rule. Its generic API-key rule excludes only seven verified public Garmin sport identifiers, requiring both the exact catalog path and a complete matching `typeKey` line. Other fields, values, files and provider-specific rules remain scanned. Changes to this exception require review and negative-control scans with the pinned scanner, including credential-like values in the catalog and matching text outside the allowed context. This exception addresses public taxonomy false positives, not accepted credential exposure.
 
+The **Verify application** run summary lists moderate advisories in direct production dependencies across the pnpm workspace, with the installed version, advisory and available fix. Review these findings during release preparation. [Verification workflow](../.github/workflows/verify.yml) · [Verification record](plans/nextjs-security-update.md)
+
 ## Operator acceptance on the intended server
 
 The local rehearsal cannot verify these external conditions. Complete and record them before treating a real deployment as production-ready:

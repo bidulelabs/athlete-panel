@@ -344,8 +344,12 @@ test('the calendar confirms a future ongoing injury on the day where Add was tap
       await expect(page.getByRole('button', { name: 'Today', exact: true })).toBeInViewport();
       await tappedDay.scrollIntoViewIfNeeded();
       await expect(notice).toBeInViewport();
+      await tappedDay.getByRole('button', { name: 'Dismiss injury confirmation' }).tap();
+    } else {
+      // Both days stay on screen. Choosing another day clears the notice on its original day.
+      await goToCalendarDate(page, startDate);
+      await expect(tappedDay).toBeAttached();
     }
-    await tappedDay.getByRole('button', { name: 'Dismiss injury confirmation' }).click();
     await expect(notice).toHaveCount(0);
 
     await page.goto('/settings');

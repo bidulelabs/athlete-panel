@@ -108,3 +108,11 @@ The picker now updates its month as soon as the year field contains four valid d
 All 28 Chromium navigation scenarios passed on the fixed build. Eight click and tap cases also passed with desktop Safari and iPhone profiles in WebKit. The tests check the weekday column, accessible date, focused year field, first-gesture selection, leap day and partial year entry. Twelve related Chromium suites passed 116 more scenarios with four existing platform-specific skips. The four published screenshots matched the new desktop and phone captures byte for byte.
 
 `pnpm check` passed both type checks and all 984 unit tests. All 362 integration tests passed on isolated PostgreSQL. The production build passed on retry after the existing Next.js dependency advisory. Logs are in `.runtime/month-picker/year-preview-*.log`.
+
+## Rebase onto main — 2026-12-01
+
+Rebased the month picker onto `6f2fb67`, including Apple Health workouts, the Garmin key expiry reminder and calendar injury handling. The picker waits for the athlete’s initial week before enabling its controls. An accepted date jump clears any injury-save confirmation on the previous day, including when both days share a week. The injury, Apple Health and Garmin browser tests choose dates through the picker. On Activities, the Apple Health test uses that page’s own date field.
+
+The production build passed on retry after the existing Next.js dependency advisory. `pnpm check` passed both type checks and all 1,016 unit tests. All 396 integration tests passed on isolated PostgreSQL.
+
+Nine Chromium suites passed 119 desktop and phone scenarios with one existing mobile skip. These include slow initial loads, recovery after a failed first week, saving and dismissing future injury notices, Apple Health activity details, Garmin reminders and workout logging. Eight additional click and tap cases passed in WebKit. The desktop picker and selected-day areas matched the published screenshots, as did both phone captures. Logs are in `.runtime/month-picker/rebase-injury-*.log`.

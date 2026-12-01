@@ -20,6 +20,8 @@ export type RaceDayRead = {
   failed: boolean;
   loading: boolean;
   importFailed: boolean;
+  importCheckFailed: boolean;
+  activitiesOnRaceDay: number;
   pendingProposals: number;
 };
 
@@ -305,13 +307,18 @@ function Notices({
           <p>
             {outcomeStation.arrivedSeconds === null
               ? 'The arrival time was not entered.'
-              : `Arrived ${clockTime(outcomeStation.arrivedSeconds)}, cutoff ${cutoffText(outcomeStation.cutoff)}.`}
+              : `Arrived ${clockTime(outcomeStation.arrivedSeconds)}${
+                  outcomeStation.cutoff === null
+                    ? ', and the cutoff of this station is unknown.'
+                    : `, cutoff ${cutoffText(outcomeStation.cutoff)}.`
+                }`}
             {outcomeStation.planned &&
               ` The plan's latest arrival was ${clockTime(outcomeStation.planned.highSeconds)}.`}
           </p>
         </Notice>
       )}
       {finish.finishedSeconds !== null &&
+        comparison.stations.length > 0 &&
         comparison.stations.every((station) => station.arrivedSeconds === null) && (
           <Notice title="Only the finish entered">
             <p>
@@ -323,24 +330,52 @@ function Notices({
             </Button>
           </Notice>
         )}
-      {checkable && activity === 'none' && (
-        <Notice
-          title={
-            read.importFailed
-              ? `The Garmin import failed for ${date}`
-              : `No watch activity on ${date}`
-          }
-        >
+      {read.importCheckFailed && (
+        <Notice title="The Garmin import could not be checked" danger>
           <p>
-            {read.importFailed
-              ? 'The watch is unknown, which is not the same as no activity. Distance and climb stay unknown.'
-              : 'The review uses only the times you enter. Distance and climb stay unknown.'}
+            Whether an import failed for {date} is unknown. The activities of the day are shown as
+            loaded.
+          </p>
+          <Button type="button" variant="outline" onClick={onReload}>
+            Try again
+          </Button>
+        </Notice>
+      )}
+      {checkable && activity === 'none' && read.activitiesOnRaceDay > 0 && (
+        <Notice title="No activity linked">
+          <p>
+            {read.activitiesOnRaceDay === 1
+              ? 'An activity was recorded'
+              : `${read.activitiesOnRaceDay} activities were recorded`}{' '}
+            on {date}, and none is linked. The review uses only the times you enter. Distance and
+            climb stay unknown.
           </p>
           <Button type="button" variant="outline" onClick={onEdit}>
             Link an activity
           </Button>
         </Notice>
       )}
+      {checkable &&
+        activity === 'none' &&
+        read.activitiesOnRaceDay === 0 &&
+        !read.importCheckFailed && (
+          <Notice
+            title={
+              read.importFailed
+                ? `The Garmin import failed for ${date}`
+                : `No watch activity on ${date}`
+            }
+          >
+            <p>
+              {read.importFailed
+                ? 'The watch is unknown, which is not the same as no activity. Distance and climb stay unknown.'
+                : 'The review uses only the times you enter. Distance and climb stay unknown.'}
+            </p>
+            <Button type="button" variant="outline" onClick={onEdit}>
+              Link an activity
+            </Button>
+          </Notice>
+        )}
       {checkable && activity === 'removed' && (
         <Notice title="The linked activity no longer exists" danger>
           <p>Your entered times stay. Link another activity or keep the review without one.</p>

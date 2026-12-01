@@ -459,6 +459,23 @@ describe('comparing the watch activity', () => {
     ]);
   });
 
+  it('keeps comparing with the saved activity until the owner adopts the re-import', () => {
+    const reimported = liveActivity({ durationSeconds: 5 * 3600 + 1200 });
+    const kept = compare(finishedReview('12:00'), [reimported]);
+    expect(kept.activity).toBe('revised');
+    expect(kept.watch).toMatchObject({
+      endSeconds: hours(12),
+      differenceSeconds: 0,
+      disagrees: false,
+    });
+    const adopted = compare(
+      finishedReview('12:00', activity({ durationSeconds: 5 * 3600 + 1200 })),
+      [reimported],
+    );
+    expect(adopted.activity).toBe('linked');
+    expect(adopted.watch).toMatchObject({ differenceSeconds: 1200, disagrees: true });
+  });
+
   it('flags an activity that is gone from the race day', () => {
     expect(compare(finishedReview('12:00'), []).activity).toBe('removed');
     expect(

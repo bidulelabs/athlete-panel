@@ -44,6 +44,7 @@ function useRaceDayRead(raceDate: string, enabled: boolean) {
     activities: Activity[];
     pendingProposals: number;
     importFailed: boolean;
+    importCheckFailed: boolean;
     error: string | null;
   } | null>(null);
   const load = useCallback(async () => {
@@ -55,11 +56,15 @@ function useRaceDayRead(raceDate: string, enabled: boolean) {
       });
       if (!response.ok) throw new Error('The activities could not be loaded.');
       const envelope = workspaceEnvelopeSchema.parse(await response.json());
+      const importCheck = await garminImportFailedOn(raceDate).then(
+        (importFailed) => ({ importFailed, importCheckFailed: false }),
+        () => ({ importFailed: false, importCheckFailed: true }),
+      );
       setState({
         activities: envelope.state.activities.filter((activity) => activity.localDate === raceDate),
         pendingProposals: envelope.proposals.filter((proposal) => proposal.status === 'pending')
           .length,
-        importFailed: await garminImportFailedOn(raceDate),
+        ...importCheck,
         error: null,
       });
     } catch {
@@ -67,6 +72,7 @@ function useRaceDayRead(raceDate: string, enabled: boolean) {
         activities: [],
         pendingProposals: 0,
         importFailed: false,
+        importCheckFailed: false,
         error: 'The activities of race day could not be loaded.',
       });
     }
@@ -308,6 +314,8 @@ export function RaceReviewTab({
           failed: !!activities.state?.error,
           loading: activities.state === null,
           importFailed: activities.state?.importFailed ?? false,
+          importCheckFailed: activities.state?.importCheckFailed ?? false,
+          activitiesOnRaceDay: activities.state?.activities.length ?? 0,
           pendingProposals: activities.state?.pendingProposals ?? 0,
         }}
         units={data.profile?.units ?? 'metric'}

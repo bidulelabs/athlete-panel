@@ -146,7 +146,7 @@ export function reviewComparison(
   )
     .filter((field) => savedActivity && current && savedActivity[field] !== current[field])
     .map((field) => ({ field, before: savedActivity![field], after: current![field] }));
-  const watch = current ?? savedActivity;
+  const watch = savedActivity;
   const watchEndMilliseconds =
     watch?.durationSeconds != null
       ? Date.parse(watch.startedAt) + watch.durationSeconds * 1000

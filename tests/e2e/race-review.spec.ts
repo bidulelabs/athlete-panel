@@ -531,9 +531,97 @@ test('a missing Garmin plugin is no failed import, a failing coverage read is a 
     route.fulfill({ status: 500, json: { code: 'internal_error' } }),
   );
   await openReview(page, raceId);
-  await expect(page.getByText('The activities of race day could not be loaded')).toBeVisible();
+  await expect(page.getByText('The Garmin import could not be checked')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
   await expect(page.getByText(/No watch activity on/)).toHaveCount(0);
+  await expect(page.getByText('The activities of race day could not be loaded')).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('keeps the activities of race day when only the Garmin coverage read fails', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  await serveRaceDay(page);
+  const raceId = await pastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Record result only' }).click();
+  await expect(page.getByText('No activity linked')).toBeVisible();
+
+  await page.route('**/api/plugins/garmin/coverage', (route) =>
+    route.fulfill({ status: 500, json: { code: 'internal_error' } }),
+  );
+  await openReview(page, raceId);
+  await expect(page.getByText('The Garmin import could not be checked')).toBeVisible();
+  await expect(page.getByText('No activity linked')).toBeVisible();
+  await expect(page.getByText('The activities of race day could not be loaded')).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('tells no activity linked from no activity on the day', async ({ page, baseURL }) => {
+  await signIn(page, 'light');
+  const server = await serveRaceDay(page);
+  const raceId = await pastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Record result only' }).click();
+  await expect(page.getByText('No activity linked')).toBeVisible();
+  await expect(
+    page.getByText('An activity was recorded on 10 Jan, and none is linked.'),
+  ).toBeVisible();
+  await expect(page.getByText(/No watch activity on/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Link an activity' })).toBeVisible();
+
+  server.activity = false;
+  await openReview(page, raceId);
+  await expect(page.getByText('No watch activity on 10 Jan')).toBeVisible();
+  await expect(page.getByText('No activity linked')).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('says a missed cutoff is unknown when the station has none, and offers station times only with stations', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  await serveRaceDay(page);
+  const planlessRaceId = await pastRace(page, baseURL!);
+  await openReview(page, planlessRaceId);
+  await page.getByRole('button', { name: 'Record result only' }).click();
+  await expect(page.getByText('This review has no plan to compare with.')).toBeVisible();
+  const [planless] = await savedReviews(page, planlessRaceId);
+  await ownerCommand(page, baseURL!, {
+    action: 'raceReview.update',
+    id: planless.id,
+    expectedRevision: planless.revision,
+    values: { outcome: 'finished', finishedAt: { dayOffset: 0, time: '13:00' } },
+  });
+  await openReview(page, planlessRaceId);
+  await expect(page.getByText('Only the finish entered')).toHaveCount(0);
+
+  const raceId = await plannedPastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
+  const [started] = await savedReviews(page, raceId);
+  const [lesPins] = started.planned.stations.map((line: { id: string }) => line.id);
+  await ownerCommand(page, baseURL!, {
+    action: 'raceReview.update',
+    id: started.id,
+    expectedRevision: started.revision,
+    values: {
+      outcome: 'missedCutoff',
+      outcomeStationId: lesPins,
+      stations: [
+        { stationId: lesPins, arrivedAt: { dayOffset: 0, time: '08:20' }, stopSeconds: null },
+      ],
+    },
+  });
+  await openReview(page, raceId);
+  await expect(
+    page.getByText('Arrived 08:20, and the cutoff of this station is unknown.'),
+  ).toBeVisible();
+  await expect(page.getByText(/cutoff null/)).toHaveCount(0);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 

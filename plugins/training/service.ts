@@ -99,6 +99,7 @@ export async function undoChange(body: unknown) {
       );
       const original = entry.changes as EntityChange[];
       const activityIds = original.flatMap((change) => {
+        if (change.entity === 'activity') return [change.id];
         const activityId =
           change.entity === 'workout' && (change.before as Workout | null)?.completion?.activityId;
         return activityId ? [activityId] : [];

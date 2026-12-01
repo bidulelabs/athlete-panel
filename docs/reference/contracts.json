@@ -2338,6 +2338,39 @@
                       "unresolved"
                     ]
                   },
+                  "importedSport": {
+                    "type": "object",
+                    "properties": {
+                      "sport": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "sportSubgroup": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "sportResolution": {
+                        "type": "string",
+                        "enum": [
+                          "resolved",
+                          "unresolved"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "sport"
+                    ],
+                    "additionalProperties": false
+                  },
                   "garminActivityType": {
                     "type": "object",
                     "properties": {
@@ -14334,6 +14367,39 @@
                                   "unresolved"
                                 ]
                               },
+                              "importedSport": {
+                                "type": "object",
+                                "properties": {
+                                  "sport": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "sportSubgroup": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sportResolution": {
+                                    "type": "string",
+                                    "enum": [
+                                      "resolved",
+                                      "unresolved"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "sport"
+                                ],
+                                "additionalProperties": false
+                              },
                               "garminActivityType": {
                                 "type": "object",
                                 "properties": {
@@ -14646,6 +14712,39 @@
                                   "resolved",
                                   "unresolved"
                                 ]
+                              },
+                              "importedSport": {
+                                "type": "object",
+                                "properties": {
+                                  "sport": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "sportSubgroup": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sportResolution": {
+                                    "type": "string",
+                                    "enum": [
+                                      "resolved",
+                                      "unresolved"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "sport"
+                                ],
+                                "additionalProperties": false
                               },
                               "garminActivityType": {
                                 "type": "object",
@@ -20328,6 +20427,39 @@
                                   "unresolved"
                                 ]
                               },
+                              "importedSport": {
+                                "type": "object",
+                                "properties": {
+                                  "sport": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "sportSubgroup": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sportResolution": {
+                                    "type": "string",
+                                    "enum": [
+                                      "resolved",
+                                      "unresolved"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "sport"
+                                ],
+                                "additionalProperties": false
+                              },
                               "garminActivityType": {
                                 "type": "object",
                                 "properties": {
@@ -20640,6 +20772,39 @@
                                   "resolved",
                                   "unresolved"
                                 ]
+                              },
+                              "importedSport": {
+                                "type": "object",
+                                "properties": {
+                                  "sport": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "sportSubgroup": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sportResolution": {
+                                    "type": "string",
+                                    "enum": [
+                                      "resolved",
+                                      "unresolved"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "sport"
+                                ],
+                                "additionalProperties": false
                               },
                               "garminActivityType": {
                                 "type": "object",
@@ -26339,6 +26504,39 @@
                                   "unresolved"
                                 ]
                               },
+                              "importedSport": {
+                                "type": "object",
+                                "properties": {
+                                  "sport": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "sportSubgroup": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sportResolution": {
+                                    "type": "string",
+                                    "enum": [
+                                      "resolved",
+                                      "unresolved"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "sport"
+                                ],
+                                "additionalProperties": false
+                              },
                               "garminActivityType": {
                                 "type": "object",
                                 "properties": {
@@ -26651,6 +26849,39 @@
                                   "resolved",
                                   "unresolved"
                                 ]
+                              },
+                              "importedSport": {
+                                "type": "object",
+                                "properties": {
+                                  "sport": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "sportSubgroup": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sportResolution": {
+                                    "type": "string",
+                                    "enum": [
+                                      "resolved",
+                                      "unresolved"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "sport"
+                                ],
+                                "additionalProperties": false
                               },
                               "garminActivityType": {
                                 "type": "object",
@@ -28577,6 +28808,105 @@
       }
     },
     "activity-records": {
+      "set-sport": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "expectedRevision": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "selection": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "sport": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "sportSubgroup": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "sport",
+                    "sportSubgroup"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "confirmUnlink": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "expectedRevision": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "expectedRevision"
+              ],
+              "additionalProperties": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "required": [
+            "id",
+            "expectedRevision",
+            "selection",
+            "idempotencyKey"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "revision": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "revision"
+          ],
+          "additionalProperties": false
+        }
+      },
       "download-gpx": {
         "input": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -33776,6 +34106,39 @@
                                   "unresolved"
                                 ]
                               },
+                              "importedSport": {
+                                "type": "object",
+                                "properties": {
+                                  "sport": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "sportSubgroup": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sportResolution": {
+                                    "type": "string",
+                                    "enum": [
+                                      "resolved",
+                                      "unresolved"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "sport"
+                                ],
+                                "additionalProperties": false
+                              },
                               "garminActivityType": {
                                 "type": "object",
                                 "properties": {
@@ -34088,6 +34451,39 @@
                                   "resolved",
                                   "unresolved"
                                 ]
+                              },
+                              "importedSport": {
+                                "type": "object",
+                                "properties": {
+                                  "sport": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "sportSubgroup": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sportResolution": {
+                                    "type": "string",
+                                    "enum": [
+                                      "resolved",
+                                      "unresolved"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "sport"
+                                ],
+                                "additionalProperties": false
                               },
                               "garminActivityType": {
                                 "type": "object",
@@ -40206,6 +40602,39 @@
                                   "unresolved"
                                 ]
                               },
+                              "importedSport": {
+                                "type": "object",
+                                "properties": {
+                                  "sport": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "sportSubgroup": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sportResolution": {
+                                    "type": "string",
+                                    "enum": [
+                                      "resolved",
+                                      "unresolved"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "sport"
+                                ],
+                                "additionalProperties": false
+                              },
                               "garminActivityType": {
                                 "type": "object",
                                 "properties": {
@@ -40518,6 +40947,39 @@
                                   "resolved",
                                   "unresolved"
                                 ]
+                              },
+                              "importedSport": {
+                                "type": "object",
+                                "properties": {
+                                  "sport": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "sportSubgroup": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sportResolution": {
+                                    "type": "string",
+                                    "enum": [
+                                      "resolved",
+                                      "unresolved"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "sport"
+                                ],
+                                "additionalProperties": false
                               },
                               "garminActivityType": {
                                 "type": "object",
@@ -46229,6 +46691,39 @@
                                   "unresolved"
                                 ]
                               },
+                              "importedSport": {
+                                "type": "object",
+                                "properties": {
+                                  "sport": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "sportSubgroup": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sportResolution": {
+                                    "type": "string",
+                                    "enum": [
+                                      "resolved",
+                                      "unresolved"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "sport"
+                                ],
+                                "additionalProperties": false
+                              },
                               "garminActivityType": {
                                 "type": "object",
                                 "properties": {
@@ -46541,6 +47036,39 @@
                                   "resolved",
                                   "unresolved"
                                 ]
+                              },
+                              "importedSport": {
+                                "type": "object",
+                                "properties": {
+                                  "sport": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "sportSubgroup": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sportResolution": {
+                                    "type": "string",
+                                    "enum": [
+                                      "resolved",
+                                      "unresolved"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "sport"
+                                ],
+                                "additionalProperties": false
                               },
                               "garminActivityType": {
                                 "type": "object",
@@ -52263,6 +52791,39 @@
                                   "unresolved"
                                 ]
                               },
+                              "importedSport": {
+                                "type": "object",
+                                "properties": {
+                                  "sport": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "sportSubgroup": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sportResolution": {
+                                    "type": "string",
+                                    "enum": [
+                                      "resolved",
+                                      "unresolved"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "sport"
+                                ],
+                                "additionalProperties": false
+                              },
                               "garminActivityType": {
                                 "type": "object",
                                 "properties": {
@@ -52575,6 +53136,39 @@
                                   "resolved",
                                   "unresolved"
                                 ]
+                              },
+                              "importedSport": {
+                                "type": "object",
+                                "properties": {
+                                  "sport": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "sportSubgroup": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sportResolution": {
+                                    "type": "string",
+                                    "enum": [
+                                      "resolved",
+                                      "unresolved"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "sport"
+                                ],
+                                "additionalProperties": false
                               },
                               "garminActivityType": {
                                 "type": "object",
@@ -65516,6 +66110,39 @@
                 "resolved",
                 "unresolved"
               ]
+            },
+            "importedSport": {
+              "type": "object",
+              "properties": {
+                "sport": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "sportSubgroup": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "sportResolution": {
+                  "type": "string",
+                  "enum": [
+                    "resolved",
+                    "unresolved"
+                  ]
+                }
+              },
+              "required": [
+                "sport"
+              ],
+              "additionalProperties": false
             },
             "garminActivityType": {
               "type": "object",

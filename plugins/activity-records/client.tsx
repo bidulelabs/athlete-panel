@@ -34,7 +34,7 @@ import {
 import { mutate } from '../training/public/client';
 import { effectiveDate } from '../training/public/shared';
 import { activityMetricSummary } from './summary';
-import { ActivityMetrics, DownloadActivityRoute } from './public/client';
+import { ActivityMetrics, ActivitySportControl, DownloadActivityRoute } from './public/client';
 import './client.css';
 
 function metricCoverage(
@@ -305,6 +305,7 @@ function ActivityDetail({ activity, onClose }: { activity: ActivityRecord; onClo
       description={`${sportSelectionLabel(activity)} · ${dateLabel(activity.localDate, { day: 'numeric', month: 'long', year: 'numeric' })}`}
     >
       <div className="dialog-body">
+        <ActivitySportControl activity={activity} linkedWorkout={linked} />
         <ActivityMetrics
           activity={activity}
           units={data.profile?.units}

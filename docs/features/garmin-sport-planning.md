@@ -12,6 +12,8 @@ Specification status: approved. Requirement source: the owner's request to imple
 
 ### Classification and linking
 
+For owner-corrected activities, the selected sport is the classification used to match planned workouts. The latest imported classification and raw provider identifiers are retained. The owner can restore the imported sport, including its original resolution status. [Correct an activity’s sport](activity-summary.md#correct-an-activitys-sport)
+
 `sport` stores the Garmin root group key; optional `sportSubgroup` stores the specific descendant key. The pinned catalog holds type IDs, type keys and parent IDs. Root groups have parent ID 17; the “all” filter sentinel is not a sport. Labels never determine identity. Imported activities retain the exact original `garminActivityType` metadata and a resolved/unresolved marker. A missing or conflicting catalog identity remains unresolved with its raw key and IDs. Titles do not classify sports.
 
 Hiking is Garmin group `hiking` (3). Mountaineering is `mountaineering` (37), under group `other` (4). They remain distinct in storage, controls, detail, filtering and summaries. Swimming, gym/strength, climbing, winter sports, rowing and paddling use the same catalog. Opening an editor makes no provider call.

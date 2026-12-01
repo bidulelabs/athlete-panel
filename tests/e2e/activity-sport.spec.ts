@@ -1,0 +1,128 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test } from '@playwright/test';
+import type { WorkspaceState } from '@athlete-panel/contracts';
+import { appleBatch, appleWorkout } from '../fixtures/apple-health';
+import { goToCalendarDate } from './calendar-picker';
+import { ownerCommand, signIn } from './race-helpers';
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`corrects a linked hike in Activities and restores its sport from Calendar in ${theme}`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    page.setDefaultTimeout(8_000);
+    if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 650 });
+    const month = (info.project.name === 'mobile' ? 3 : 1) + Number(theme === 'dark');
+    const date = `2024-0${month}-18`;
+    const hikeId = randomUUID(),
+      tourId = randomUUID();
+    const watch = appleWorkout(1, {
+      uuid: randomUUID(),
+      attivita: 'hiking',
+      inizio: `${date}T08:00:00Z`,
+      fine: `${date}T10:00:00Z`,
+      durata_s: 7200,
+    });
+    await signIn(page, theme);
+    const pair = await page.request.post('/api/plugins/apple-health/issue-token', {
+      headers: { Origin: baseURL! },
+      data: {},
+    });
+    expect(pair.ok()).toBe(true);
+    const token = (await pair.json()).token;
+    const upload = async (data: Record<string, unknown>) => {
+      const response = await page.request.post('/api/apple-health/workouts', {
+        headers: { Authorization: `Bearer ${token}` },
+        data: appleBatch(data),
+      });
+      expect(response.status(), await response.text()).toBe(204);
+    };
+    try {
+      for (const values of [
+        { id: hikeId, title: 'Approach hike', sport: 'hiking' },
+        {
+          id: tourId,
+          title: 'Planned ski tour',
+          sport: 'winter_sports',
+          sportSubgroup: 'backcountry_skiing',
+        },
+      ])
+        await ownerCommand(page, baseURL!, {
+          action: 'workout.create',
+          values: { ...values, schedule: { kind: 'independent', date } },
+        });
+      await upload({ allenamenti: [watch] });
+      await page.goto('/activities');
+      await page.getByLabel('Go to date').fill(date);
+      const row = page.getByRole('row').filter({ has: page.locator(`time[datetime="${date}"]`) });
+      await row.getByRole('button', { name: 'View Hiking', exact: true }).click();
+      const hike = page.getByRole('dialog', { name: 'Hiking', exact: true });
+      await expect(hike.getByText('Linked to Approach hike')).toBeVisible();
+      await hike.getByRole('button', { name: 'Edit sport' }).click();
+      const editor = page.getByRole('dialog', { name: 'Edit sport' });
+      const group = editor.getByRole('combobox', { name: 'Sport group', exact: true });
+      await group.selectOption('winter_sports');
+      const subgroup = editor.getByRole('combobox', { name: 'Sport subgroup', exact: true });
+      await subgroup.selectOption('backcountry_skiing');
+      await expect(editor).toBeVisible();
+      expect(await editor.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      if (info.project.name === 'mobile') {
+        const groupBox = (await group.boundingBox())!;
+        expect((await subgroup.boundingBox())!.y).toBeGreaterThanOrEqual(
+          groupBox.y + groupBox.height,
+        );
+      }
+      await editor.screenshot({ path: info.outputPath('sport-editor.png') });
+      const confirmation = page.getByRole('alertdialog');
+      await editor.getByRole('button', { name: 'Save sport' }).click();
+      await expect(confirmation).toContainText('“Approach hike” will return to Planned');
+      await confirmation.getByRole('button', { name: 'Cancel' }).click();
+      await expect(subgroup).toHaveValue('backcountry_skiing');
+      if (theme === 'light') {
+        await upload({ allenamenti: [{ ...watch, distanza_m: 8000 }] });
+        await editor.getByRole('button', { name: 'Save sport' }).click();
+        await confirmation.getByRole('button', { name: 'Unlink and save' }).click();
+        await editor.getByRole('button', { name: 'Reload saved data' }).click();
+        await editor.getByRole('button', { name: 'Keep editing with this version' }).click();
+        await expect(subgroup).toHaveValue('backcountry_skiing');
+      }
+      await editor.getByRole('button', { name: 'Save sport' }).click();
+      await confirmation.getByRole('button', { name: 'Unlink and save' }).click();
+      const tour = page.getByRole('dialog', { name: 'Ski touring', exact: true });
+      await expect(tour.getByText('Recorded as Hiking by Apple Health')).toBeVisible();
+      await expect(tour.getByRole('combobox', { name: 'Link to a planned workout' })).toHaveValue(
+        '',
+      );
+      await tour.screenshot({ path: info.outputPath('corrected-activity.png') });
+      await page.goto('/calendar');
+      await goToCalendarDate(page, date);
+      await page.getByRole('button', { name: 'Open activity Ski touring', exact: true }).click();
+      await tour.getByRole('button', { name: 'Link workout', exact: true }).click();
+      const link = page.getByRole('dialog', { name: 'Link workout', exact: true });
+      await link.getByRole('combobox', { name: 'Workout', exact: true }).selectOption(tourId);
+      await link.getByRole('button', { name: 'Link workout' }).click();
+      await expect(tour.getByRole('button', { name: 'Planned ski tour' })).toBeVisible();
+      await tour.getByRole('button', { name: 'Edit sport' }).click();
+      expect(await editor.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      await editor.getByRole('button', { name: 'Use imported sport' }).click();
+      await expect(confirmation).toContainText('“Planned ski tour” will return to Planned');
+      await confirmation.getByRole('button', { name: 'Unlink and save' }).click();
+      await expect(hike.getByRole('button', { name: 'Edit sport' })).toBeVisible();
+      await expect(hike.getByText('No workout linked.')).toBeVisible();
+    } finally {
+      await upload({ eliminati: [watch.uuid] });
+      const response = await page.request.get(`/api/workspace?from=${date}&to=${date}`);
+      const { state } = (await response.json()) as { state: WorkspaceState };
+      const commands = state.workouts
+        .filter((row) => row.id === hikeId || row.id === tourId)
+        .map(({ id, revision }) => ({ action: 'workout.delete', id, expectedRevision: revision }));
+      if (commands.length) {
+        const cleanup = await page.request.post('/api/plugins/training/mutate', {
+          headers: { Origin: baseURL! },
+          data: { commands, idempotencyKey: randomUUID() },
+        });
+        expect(cleanup.ok(), await cleanup.text()).toBe(true);
+      }
+    }
+  });
+}

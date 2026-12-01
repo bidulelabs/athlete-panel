@@ -20,6 +20,8 @@ Each Copy button lines up with its field. Creating or rotating a token moves key
 
 ### Review and link workouts
 
+To correct a workout recorded in a different sport, open it in **Activities** or **Calendar** and choose **Edit sport**. History resends refresh the watch’s facts and preserve the owner’s choice. A source excluded and later restored retains the correction on that recording. Running and cycling zone charts use the displayed sport’s thresholds when retained readings are available. [Correct an activity’s sport](activity-summary.md#correct-an-activitys-sport)
+
 Activities record their source, sport, date, duration, distance, recorded ascent and available average and peak heart rate. Workout timezone metadata supplies the local date when present. The profile timezone supplies an inferred date otherwise. Missing facts stay unavailable and measured zero stays visible.
 
 For the same workout start time, a summary-only resend keeps the saved calendar day and GPX route. Changing the profile timezone therefore preserves earlier inferred days. If the watch later supplies timezone metadata, its local date takes precedence.

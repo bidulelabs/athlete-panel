@@ -14,6 +14,10 @@ import { applyCommands, validateWorkspace } from '../../plugins/training/engine'
 import { weeklySummary } from '../../plugins/training/summary';
 import { normalizeActivities } from '../../plugins/garmin/normalize';
 import {
+  correctActivitySport,
+  preserveSportCorrection,
+} from '../../plugins/activity-records/sport-correction';
+import {
   boundedContext,
   assertReadableSources,
 } from '../../plugins/agent-bridge/proposal-validation';
@@ -50,6 +54,21 @@ const recorded = (values = {}) =>
   });
 
 describe('Garmin classification and migration-ready planning', () => {
+  it('round-trips an older unresolved recording without inventing a source subtype or touching other activities', () => {
+    const legacy = recorded({
+      sport: 'other',
+      sportSubgroup: undefined,
+      sportResolution: undefined,
+    });
+    const selection = { sport: 'winter_sports', sportSubgroup: 'backcountry_skiing' };
+    const corrected = correctActivitySport(legacy, selection);
+    expect(sportSelectionLabel(corrected)).toBe('Winter sports · Ski touring');
+    expect(correctActivitySport(corrected, null)).toEqual(legacy);
+    expect(sportSelectionLabel(legacy)).toBe('Other (unresolved)');
+    const native = recorded({ ...selection, sportResolution: 'resolved' });
+    expect(correctActivitySport(native, selection)).toBe(native);
+    expect(preserveSportCorrection(native)).toBe(native);
+  });
   it('resolves every pinned identity without collapsing hiking and mountaineering', () => {
     for (const type of garminSportTypes.filter((type) => type.typeId !== '17')) {
       const result = classifyGarminSport(type);

@@ -12,6 +12,7 @@ import {
 } from '../../packages/host/src/jobs';
 import { loadWorkspace } from '../../instance/services';
 import { recordsRepository } from '../../plugins/activity-records/repository';
+import { setActivitySport } from '../../plugins/activity-records/set-sport';
 import { mutate, undoChange } from '../../plugins/training/service';
 import {
   configure,
@@ -1381,6 +1382,88 @@ describe('durable Garmin worker with synthetic Personal API', () => {
     expect((await loadWorkspace()).workouts[0]?.completion).toBeNull();
     expect(await connection()`select * from garmin.activity_matches`).toHaveLength(0);
   });
+  it('honors a ski tour correction during a pending Garmin match and merges later provider facts', async () => {
+    const selection = { sport: 'winter_sports', sportSubgroup: 'backcountry_skiing' };
+    const hike = activityRow({
+      activityType: { typeKey: 'hiking', typeId: 3, parentTypeId: 17 },
+      activityName: 'North ridge',
+      duration: 7200,
+    });
+    activities = [hike];
+    await bootstrap();
+    const workoutId = randomUUID();
+    await mutate({
+      idempotencyKey: randomUUID(),
+      commands: [
+        {
+          action: 'workout.create',
+          values: {
+            id: workoutId,
+            sport: 'winter_sports',
+            title: 'Winter outing',
+            schedule: { kind: 'independent', date: day },
+          },
+        },
+      ],
+    });
+    await takeStep();
+    const { id } = (await loadWorkspace()).activities[0]!;
+    await setActivitySport({ id, expectedRevision: 1, selection, idempotencyKey: randomUUID() });
+    await takeStep();
+    await matchStep();
+    const state = await loadWorkspace();
+    expect(state.workouts[0]?.completion).toBeNull();
+    expect(state.activities[0]).toMatchObject({
+      id,
+      revision: 2,
+      title: 'North ridge',
+      ...selection,
+      garminActivityType: { typeKey: 'hiking', typeId: '3', parentTypeId: '17' },
+      importedSport: { sport: 'hiking' },
+    });
+    await mutate({
+      idempotencyKey: randomUUID(),
+      commands: [{ action: 'workout.link', id: workoutId, expectedRevision: 1, activityId: id }],
+    });
+    await scheduleCursor({ phase: 'recent-activities' });
+    await takeStep();
+    expect((await loadWorkspace()).activities[0]?.revision).toBe(2);
+    activities = [
+      {
+        ...hike,
+        activityName: 'North ridge traverse',
+        activityType: { typeKey: 'backcountry_skiing', typeId: 203, parentTypeId: 165 },
+        duration: 7300,
+      },
+    ];
+    await scheduleCursor({ phase: 'recent-activities' });
+    await takeStep();
+    const updated = await loadWorkspace();
+    expect(updated.activities).toHaveLength(1);
+    expect(updated.activities[0]).toMatchObject({
+      id,
+      title: 'North ridge traverse',
+      revision: 3,
+      ...selection,
+      importedSport: selection,
+      garminActivityType: { typeKey: 'backcountry_skiing', typeId: '203', parentTypeId: '165' },
+    });
+    expect(updated.workouts[0]?.completion).toMatchObject({
+      activityId: id,
+      durationSeconds: 7300,
+    });
+    await setActivitySport({
+      id,
+      expectedRevision: 3,
+      selection: null,
+      idempotencyKey: randomUUID(),
+    });
+    const reset = await loadWorkspace();
+    expect(reset.activities[0]).toMatchObject({ id, ...selection, revision: 4 });
+    expect(reset.activities[0]).not.toHaveProperty('importedSport');
+    expect(reset.workouts[0]).toEqual(updated.workouts[0]);
+  });
+
   it('discards rejected scans and cancelled imports without speculative links', async () => {
     await bootstrap();
     await plannedRide();

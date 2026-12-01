@@ -15,6 +15,7 @@ import { migrate } from '../../packages/host/src/migrations';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import {
   importedActivitiesById,
+  readRecordsHistory,
   saveActivityRoute,
 } from '../../plugins/activity-records/public/server';
 import records from '../../plugins/activity-records/server';
@@ -32,6 +33,8 @@ import { mutate, undoChange } from '../../plugins/training/service';
 import { weeklySummary } from '../../plugins/training/summary';
 import { historyFields } from '../../plugins/training/history-summary';
 import { recentChanges } from '../../plugins/training/history-read';
+import { planningActivity } from '../../plugins/agent-bridge/proposal-validation';
+import charts from '../../plugins/charts/server';
 import {
   appleBatch,
   appleConnectionTest,
@@ -46,6 +49,7 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 const databaseUrl = isolatedDatabaseUrl();
 const origin = 'https://athlete.example';
 const owner = { actor: 'owner' } as const;
+const skiTour = { sport: 'winter_sports', sportSubgroup: 'backcountry_skiing' };
 const save = (...commands: CommandInput[]) => mutate({ commands, idempotencyKey: randomUUID() });
 
 function strengthPlan(id: number, date = appleWorkoutDate): CommandInput {
@@ -117,6 +121,227 @@ describe('Apple Health workout imports', () => {
   afterAll(async () => {
     await closeDatabase();
     vi.unstubAllEnvs();
+  });
+
+  it('corrects one two-hour Apple hike, preserves its route on replay and restores the latest imported sport', async () => {
+    const { token } = await issueToken();
+    const hike = appleWorkout(1, {
+      attivita: 'hiking',
+      durata_s: 7200,
+      fine: `${appleWorkoutDate}T11:12:00Z`,
+    });
+    await save({
+      action: 'workout.create',
+      values: {
+        ...skiTour,
+        title: 'Summit tour',
+        schedule: { kind: 'independent', date: appleWorkoutDate },
+      },
+    });
+    await upload(token, { allenamenti: [{ ...hike, percorso: appleRoutePoints }] });
+    const initial = await loadWorkspace();
+    const [activity] = initial.activities;
+    const { id } = activity!;
+    const route = () => records.operations['download-gpx']({ id }, owner);
+    const originalRoute = await route();
+    const volume = (state: typeof initial) => weeklySummary(state, appleWorkoutDate);
+    expect(
+      volume(initial).sportBreakdown.find((row) => row.sport === 'hiking')?.actual.durationSeconds
+        .value,
+    ).toBe(7200);
+    const edit = { id, expectedRevision: 1, selection: skiTour, idempotencyKey: randomUUID() };
+    const write = records.operations['set-sport'];
+    await expect(write(edit, { actor: 'agent' })).rejects.toMatchObject({ status: 403 });
+    await expect(
+      write({ ...edit, selection: { ...skiTour, sport: 'hiking' } }, owner),
+    ).rejects.toThrow();
+    expect(await write(edit, owner)).toEqual({ revision: 2 });
+    expect(await write(edit, owner)).toEqual({ revision: 2 });
+    await expect(write({ ...edit, idempotencyKey: randomUUID() }, owner)).rejects.toMatchObject({
+      code: 'STALE_REVISION',
+    });
+    await upload(token, { allenamenti: [hike] });
+    const state = await loadWorkspace();
+    expect(state.activities).toHaveLength(1);
+    expect(state.activities[0]).toMatchObject({
+      ...activity,
+      ...skiTour,
+      id,
+      revision: 2,
+      title: 'Ski touring',
+      importedSport: { sport: 'hiking', sportResolution: 'resolved' },
+    });
+    expect(state.workouts[0]?.completion).toBeNull();
+    expect(await route()).toEqual(originalRoute);
+    expect(volume(state).actual).toEqual(volume(initial).actual);
+    expect(volume(state).sportBreakdown.some((row) => row.sport === 'hiking')).toBe(false);
+    expect(
+      volume(state).sportBreakdown.find((row) => row.sportSubgroup === skiTour.sportSubgroup)
+        ?.actual,
+    ).toMatchObject({ sessions: 1, durationSeconds: { value: 7200 } });
+    const chart = await charts.operations.summary({
+      template: 'training-by-sport',
+      weekStart: appleWorkoutDate,
+      weeks: 1,
+    });
+    expect(chart.volume!.buckets[0]!.recordedSecondsBySport).toMatchObject({
+      hiking: { value: 0, knownCount: 0 },
+      winter_sports: { value: 7200, knownCount: 1 },
+    });
+    expect(planningActivity(state.activities[0]!)).toMatchObject({ ...skiTour, externalId: id });
+    expect(planningActivity(state.activities[0]!)).not.toHaveProperty('importedSport');
+    const history = await transaction((tx) =>
+      readRecordsHistory(tx, {
+        category: 'activities',
+        from: appleWorkoutDate,
+        to: appleWorkoutDate,
+        sport: skiTour.sport,
+        subgroup: skiTour.sportSubgroup,
+        section: 'core',
+        facts: true,
+        take: 10,
+      }),
+    );
+    expect(history).toHaveLength(1);
+    const plan = state.workouts[0]!;
+    await save({
+      action: 'workout.link',
+      id: plan.id,
+      expectedRevision: plan.revision,
+      activityId: id,
+    });
+    await upload(token, { allenamenti: [{ ...hike, attivita: 'snow_sports', durata_s: 7100 }] });
+    const updated = await loadWorkspace();
+    expect(updated.activities[0]).toMatchObject({
+      id,
+      ...skiTour,
+      importedSport: { sport: 'snow_sports', sportResolution: 'unresolved' },
+      appleHealth: { workoutType: 'snow_sports' },
+      durationSeconds: 7100,
+      revision: 3,
+    });
+    expect(updated.workouts[0]?.completion).toMatchObject({
+      activityId: id,
+      durationSeconds: 7100,
+    });
+    const reset = { id, expectedRevision: 3, selection: null, idempotencyKey: randomUUID() };
+    await expect(write(reset, owner)).rejects.toMatchObject({ status: 409 });
+    await write(
+      { ...reset, confirmUnlink: { id: plan.id, expectedRevision: updated.workouts[0]!.revision } },
+      owner,
+    );
+    const restored = await loadWorkspace();
+    expect(restored.activities[0]).toMatchObject({
+      id,
+      sport: 'snow_sports',
+      title: 'Snow sports',
+      sportResolution: 'unresolved',
+    });
+    expect(restored.activities[0]).not.toHaveProperty('importedSport');
+    expect(restored.workouts[0]?.completion).toBeNull();
+  });
+
+  it('undoes an unlinked correction and preserves an active one across source exclusion and restoration', async () => {
+    const { token } = await issueToken();
+    const hike = appleWorkout(1, { attivita: 'hiking' });
+    await upload(token, { allenamenti: [hike] });
+    const original = (await loadWorkspace()).activities[0]!;
+    const write = (expectedRevision: number) =>
+      records.operations['set-sport'](
+        {
+          id: original.id,
+          expectedRevision,
+          selection: skiTour,
+          idempotencyKey: randomUUID(),
+        },
+        owner,
+      );
+    await write(original.revision);
+    const [first] = await recentChanges();
+    await undoChange({ id: first!.id, idempotencyKey: randomUUID() });
+    expect((await loadWorkspace()).activities[0]).toEqual({ ...original, revision: 3 });
+    await write(3);
+    const [second] = await recentChanges();
+    await source(hike.fonte, true);
+    await expect(write(4)).rejects.toMatchObject({ status: 404 });
+    await source(hike.fonte, false);
+    await upload(token, { allenamenti: [{ ...hike, distanza_m: 8100 }] });
+    const restored = await loadWorkspace();
+    expect(restored.activities).toHaveLength(1);
+    expect(restored.activities[0]).toMatchObject({
+      id: original.id,
+      ...skiTour,
+      distanceMeters: 8100,
+      importedSport: { sport: 'hiking' },
+    });
+    await expect(
+      undoChange({ id: second!.id, idempotencyKey: randomUUID() }),
+    ).rejects.toMatchObject({ code: 'undo_conflict' });
+    expect((await loadWorkspace()).activities).toEqual(restored.activities);
+    await upload(token, { eliminati: [hike.uuid] });
+    await upload(token, { allenamenti: [hike] });
+    expect((await loadWorkspace()).activities).toHaveLength(0);
+  });
+
+  it('checks both reviewed revisions and undoes a sport correction and unlink together', async () => {
+    const { token } = await issueToken();
+    const workoutId = appleUuid(900);
+    await save({
+      action: 'workout.create',
+      values: {
+        id: workoutId,
+        sport: 'hiking',
+        title: 'Ridge hike',
+        schedule: { kind: 'independent', date: appleWorkoutDate },
+      },
+    });
+    await save({
+      action: 'workout.complete',
+      id: workoutId,
+      expectedRevision: 1,
+      values: {
+        status: 'partial',
+        performedDate: appleWorkoutDate,
+        rpe: 6,
+        reason: 'Cold',
+        notes: 'Turned back early',
+      },
+    });
+    await upload(token, { allenamenti: [appleWorkout(1, { attivita: 'hiking' })] });
+    const state = await loadWorkspace();
+    const workout = state.workouts[0]!;
+    const activity = state.activities[0]!;
+    expect(workout.completion?.activityId).toBe(activity.id);
+    const edit = {
+      id: activity.id,
+      expectedRevision: activity.revision,
+      selection: skiTour,
+      idempotencyKey: randomUUID(),
+    };
+    const write = records.operations['set-sport'];
+    for (const confirmUnlink of [
+      undefined,
+      { id: workout.id, expectedRevision: workout.revision - 1 },
+      { id: randomUUID(), expectedRevision: workout.revision },
+    ])
+      await expect(write({ ...edit, confirmUnlink }, owner)).rejects.toMatchObject({
+        code: 'STALE_REVISION',
+      });
+    expect(await loadWorkspace()).toEqual(state);
+    const confirmed = {
+      ...edit,
+      confirmUnlink: { id: workout.id, expectedRevision: workout.revision },
+    };
+    await write(confirmed, owner);
+    await write(confirmed, owner);
+    expect((await loadWorkspace()).workouts[0]?.completion).toBeNull();
+    const edits = (await recentChanges()).filter((item) => item.summary === 'activity.setSport');
+    expect(edits).toHaveLength(1);
+    expect(edits[0]).toMatchObject({ affectedCount: 2 });
+    await undoChange({ id: edits[0]!.id, idempotencyKey: randomUUID() });
+    const undone = await loadWorkspace();
+    expect(undone.activities[0]).toEqual({ ...activity, revision: activity.revision + 2 });
+    expect(undone.workouts[0]?.completion).toEqual(workout.completion);
   });
 
   it('offers a phone-reachable HTTPS pairing URL and permits loopback only in an isolated browser test', async () => {
@@ -327,6 +552,20 @@ describe('Apple Health workout imports', () => {
     ).toHaveLength(4);
     await setZones([150, 180], [100]);
     expect(await heartRateZones(activity!.id)).toMatchObject({ secondsByZone: [20, 15, 0] });
+    await records.operations['set-sport'](
+      {
+        id: activity!.id,
+        expectedRevision: activity!.revision,
+        selection: { sport: 'cycling', sportSubgroup: null },
+        idempotencyKey: randomUUID(),
+      },
+      owner,
+    );
+    expect(await heartRateZones(activity!.id)).toMatchObject({
+      sport: 'cycling',
+      upperBoundsBpm: [100],
+      secondsByZone: [0, 35],
+    });
   });
 
   it('reconsiders old and new windows when any sport overlaps and keeps cycling zones separate', async () => {

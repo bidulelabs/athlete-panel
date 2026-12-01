@@ -1,5 +1,8 @@
 import {
   activityProviderLabel,
+  activitySchema,
+  sportSelectionLabel,
+  sportTypeLabel,
   type AuditEntry,
   type Completion,
   type EntityChange,
@@ -20,6 +23,7 @@ const labels: Record<string, string> = {
   order: 'Position in day',
   sport: 'Sport group',
   sportSubgroup: 'Sport subgroup',
+  importedSport: 'Sport source',
   completion: 'Completion',
 };
 export const entityNames: Partial<Record<EntityChange['entity'], string>> = {
@@ -63,7 +67,15 @@ function valueText(
   units: 'metric' | 'imperial',
   plans: Plan[],
 ): string | null {
+  if (key === 'importedSport') {
+    const recorded = activitySchema.shape.importedSport.parse(value);
+    return recorded
+      ? `Athlete correction · Recorded as ${sportSelectionLabel(recorded)}`
+      : 'Imported sport';
+  }
   if (value == null || value === '') return key === 'startDate' ? 'Unscheduled' : 'Not set';
+  if ((key === 'sport' || key === 'sportSubgroup') && typeof value === 'string')
+    return sportTypeLabel(value);
   if (key === 'schedule' && typeof value === 'object' && 'kind' in value) {
     if (value.kind === 'independent' && 'date' in value) return dateLabel(String(value.date));
     if ('day' in value && 'planId' in value)

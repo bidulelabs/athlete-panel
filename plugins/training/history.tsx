@@ -21,7 +21,7 @@ import {
 } from '@athlete-panel/ui';
 import { ChevronDown, History, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { historyFields, historyRecords, recordName } from './history-summary';
+import { entityNames, historyFields, historyRecords, recordName } from './history-summary';
 import './history.css';
 
 function HistoryEntry({
@@ -123,8 +123,10 @@ function HistoryEntry({
             <section key={`${record.entity}-${record.id}`} className="training-history-record">
               <h4>{recordName(record)}</h4>
               <p className="training-history-record-kind">
-                {record.entity === 'health' ? 'Health record' : record.entity} ·{' '}
-                {!record.before ? 'Added' : !record.after ? 'Deleted' : 'Updated'}
+                {record.entity === 'health'
+                  ? 'Health record'
+                  : (entityNames[record.entity] ?? record.entity)}{' '}
+                · {!record.before ? 'Added' : !record.after ? 'Deleted' : 'Updated'}
               </p>
               <dl>
                 {historyFields(record, units, plans).map((field) => (

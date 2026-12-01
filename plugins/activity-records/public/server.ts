@@ -1,1 +1,26 @@
+import type { Transaction } from '../../../packages/host/src/db';
+import { activeImportedActivitiesByField, importedActivitiesById } from '../imported-activities';
+
 export * from '../history';
+export { activeImportedActivitiesByField, importedActivitiesById };
+export {
+  saveActivityRoute,
+  removeActivityRoutes,
+  type StoredImportedActivity,
+  type StoredImportedActivity as StoredAppleActivity,
+} from '../imported-activities';
+
+/** @deprecated Use importedActivitiesById with the provider that owns the IDs. */
+export function appleActivitiesById(tx: Transaction, ids: string[]) {
+  return importedActivitiesById(tx, 'apple-health', ids);
+}
+
+/** @deprecated Use activeImportedActivitiesByField with the provider's recording-source field. */
+export function appleActivitiesForSource(tx: Transaction, source: string) {
+  return activeImportedActivitiesByField(
+    tx,
+    'apple-health',
+    ['appleHealth', 'recordingSource'],
+    source,
+  );
+}

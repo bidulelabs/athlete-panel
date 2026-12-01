@@ -32,15 +32,18 @@ import {
 import type { GarminConnection } from '../../contracts/src/garmin-connection';
 import {
   dateSchema,
-  workspaceEnvelopeSchema,
+  parseWorkspaceEnvelope,
   createPluginRequester,
+  operationContract,
   responseError,
   operationalValuesSchema,
+  type Activity as RecordedActivity,
+  type AppleHealthConnection,
   type PluginRequest,
-  type WorkspaceEnvelope,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
 export type { PluginInfo, WorkspaceEnvelope } from '@athlete-panel/contracts';
+type ClientWorkspaceEnvelope = ReturnType<typeof parseWorkspaceEnvelope>;
 import {
   Activity,
   CalendarDays,
@@ -76,7 +79,13 @@ import {
 } from './primitives';
 import { operationalHealth } from './operational-status';
 import { ReloadableRequestError } from './request-error';
-import { resolveWeekStartsOn, startOfWeek, type WeekStartsOn } from './calendar-dates';
+import {
+  earliestAnchorDate,
+  latestAnchorDate,
+  resolveWeekStartsOn,
+  startOfWeek,
+  type WeekStartsOn,
+} from './calendar-dates';
 
 export interface PluginPageProps {
   data: WorkspaceState;
@@ -90,6 +99,7 @@ export interface ExtensionSelection {
 export interface OnboardingConnectionProps {
   variant: 'setup' | 'summary';
   connection: GarminConnection;
+  appleHealth?: AppleHealthConnection | null;
   workerAvailable: boolean;
   busy: boolean;
   editingKey: boolean;
@@ -98,34 +108,46 @@ export interface OnboardingConnectionProps {
   onRefresh: () => Promise<void>;
   onError: (message: string) => void;
 }
-export interface WorkspaceSlot {
+export interface ActivityDetailProps extends PluginPageProps {
+  activity: RecordedActivity;
+}
+export type WorkspaceSlot = {
   id: string;
   pluginId: string;
-  kind: 'calendar' | 'inspector' | 'dashboard' | 'workspace' | 'onboarding';
   title: string;
-  component: ComponentType<
-    PluginPageProps & { selection?: ExtensionSelection; onboarding?: OnboardingConnectionProps }
-  >;
-}
+} & (
+  | { kind: 'activity-detail'; component: ComponentType<ActivityDetailProps> }
+  | {
+      kind: 'calendar' | 'calendar-header' | 'inspector' | 'dashboard' | 'workspace' | 'onboarding';
+      component: ComponentType<
+        PluginPageProps & { selection?: ExtensionSelection; onboarding?: OnboardingConnectionProps }
+      >;
+    }
+);
 export interface WorkspacePage {
   path: string;
   pluginId: string;
   title: string;
   icon?: string;
   component: ComponentType<PluginPageProps>;
+  showInSidebar?: (envelope: ClientWorkspaceEnvelope | null) => boolean;
 }
 interface WorkspaceContextValue extends PluginPageProps {
+  refresh: (reportFailure?: boolean) => Promise<void>;
+  /** A pending save and its recovery can outlive the page that started it. */
+  backgroundSave: ReturnType<typeof useAction> & { reload: () => Promise<void> };
   slots: WorkspaceSlot[];
-  envelope: WorkspaceEnvelope;
+  envelope: ClientWorkspaceEnvelope;
+  anchorDate: string | undefined;
+  isMobile: boolean;
   from: string;
   to: string;
   path: string;
   weekStartsOn: WeekStartsOn;
+  dateNavigationReady: boolean;
   setFrom: (from: string) => boolean;
   navigate: (path: string) => void;
 }
-const earliestAnchorDate = '0001-01-07';
-const latestAnchorDate = '9999-12-11';
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 export function useWorkspace() {
   const context = useContext(WorkspaceContext);
@@ -170,7 +192,7 @@ export function WorkspaceApp({
   const [path, setPath] = useState(initialPath === '/' ? '/calendar' : initialPath);
   // Keep the selected day, so changing week starts never moves the viewed week
   // repeatedly backwards as the owner switches preferences.
-  const [anchorDate, setAnchorDate] = useState(() => localDate());
+  const [anchorDate, setAnchorDate] = useState<string>();
   const setFrom = useCallback((date: string) => {
     if (
       dateSchema.safeParse(date).success &&
@@ -183,13 +205,14 @@ export function WorkspaceApp({
     return false;
   }, []);
   const [locale, setLocale] = useState<string>();
-  const [envelope, setEnvelope] = useState<WorkspaceEnvelope | null>(null);
+  const [envelope, setEnvelope] = useState<ClientWorkspaceEnvelope | null>(null);
   const weekStartsOn = resolveWeekStartsOn(envelope?.state.profile?.weekStartsOnPreference, locale);
-  const from = startOfWeek(anchorDate, weekStartsOn);
+  const selectedDate = anchorDate ?? localDate(new Date(), envelope?.state.profile?.timezone);
+  const from = startOfWeek(selectedDate, weekStartsOn);
   const to = addDays(from, 20);
   const [loadedRange, setLoadedRange] = useState<{ from: string; to: string } | null>(null);
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
-  const initialDateResolved = useRef(false);
+  const backgroundSave = useAction();
   useEffect(() => {
     const update = () => setLocale(navigator.language);
     update();
@@ -197,11 +220,15 @@ export function WorkspaceApp({
     return () => window.removeEventListener('languagechange', update);
   }, []);
   useEffect(() => {
-    if (!envelope || initialDateResolved.current) return;
-    initialDateResolved.current = true;
-    setFrom(localDate(new Date(), envelope.state.profile?.timezone));
-  }, [envelope]);
+    // The first response supplies the athlete's timezone and week start. Wait for
+    // that range before enabling the date controls, so the first selection sticks.
+    if (!anchorDate && locale !== undefined && loadedRange?.from === from) {
+      setAnchorDate(selectedDate);
+    }
+  }, [anchorDate, locale, loadedRange, from, selectedDate]);
   const [error, setError] = useState<string | null>(null);
+  const openingCalendar =
+    path === '/calendar' && !anchorDate && loadedRange?.from !== from && !error;
   const [refreshing, setRefreshing] = useState(false);
   const refreshSequence = useRef(0);
   const navigationTrigger = useRef<HTMLButtonElement>(null);
@@ -243,7 +270,7 @@ export function WorkspaceApp({
         const result: unknown = await response.json().catch(() => null);
         if (!response.ok) throw new Error(responseError(result, 'Unable to load your workspace.'));
         if (sequence === refreshSequence.current) {
-          setEnvelope(workspaceEnvelopeSchema.parse(result));
+          setEnvelope(parseWorkspaceEnvelope(result));
           setLoadedRange({ from, to });
           setError(null);
           setRefreshNotice(null);
@@ -260,6 +287,7 @@ export function WorkspaceApp({
   );
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
+  const reloadSavedData = useCallback(() => latestRefresh.current(true), []);
   useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -272,10 +300,10 @@ export function WorkspaceApp({
   }, [path, refresh]);
   const request = useCallback(
     createPluginRequester(async (pluginId: string, operation: string, body: unknown) => {
+      const readOnly = operationContract(pluginId, operation)?.readOnly;
       const serverDidNotAnswerMessage =
         'The server did not answer, so the change may have been saved. Use Reload saved data to check before trying again.';
-      const reloadError = (message: string) =>
-        new ReloadableRequestError(message, () => latestRefresh.current(true));
+      const reloadError = (message: string) => new ReloadableRequestError(message, reloadSavedData);
       const response = await fetch(
         `/api/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(operation)}`,
         {
@@ -285,6 +313,7 @@ export function WorkspaceApp({
           signal: AbortSignal.timeout(15000),
         },
       ).catch(() => {
+        if (readOnly) throw new Error('The server did not answer. Try loading the data again.');
         throw reloadError(serverDidNotAnswerMessage);
       });
       const result: unknown = await response.json().catch(() => null);
@@ -298,19 +327,29 @@ export function WorkspaceApp({
           'code' in result.error
             ? result.error.code
             : null;
-        if (code === 'STALE_REVISION')
-          throw reloadError(
-            `${responseError(result, 'This item changed.')} Use Reload saved data to review the saved version. Your draft will stay open.`,
+        if (code === 'STALE_REVISION' || code === 'RACE_PLAN_EXISTS') {
+          const reason = responseError(result, 'This item changed.');
+          throw new ReloadableRequestError(
+            `${reason} Use Reload saved data to review the saved version. Your draft will stay open.`,
+            reloadSavedData,
+            reason,
           );
-        throw new Error(responseError(result, 'The change could not be saved.'));
+        }
+        throw new Error(
+          responseError(
+            result,
+            readOnly ? 'The data could not be loaded.' : 'The change could not be saved.',
+          ),
+        );
       }
       if (result === null) throw reloadError(serverDidNotAnswerMessage);
+      if (readOnly) return result;
       // The mutation is committed even if reloading the workspace fails.
       setRefreshNotice('Your change was saved. Reloading the workspace…');
       await latestRefresh.current();
       return result;
     }),
-    [],
+    [reloadSavedData],
   );
   const navigate = useCallback((nextPath: string) => {
     setPath(nextPath);
@@ -329,9 +368,20 @@ export function WorkspaceApp({
     (path === '/' ? pages.find((p) => p.path === '/calendar') : undefined);
   const profile = envelope?.state.profile;
   const navPages = pages.filter(
-    (page, i, all) => all.findIndex((p) => p.path === page.path) === i && page.path !== '/plugins',
+    (page, i, all) =>
+      all.findIndex((p) => p.path === page.path) === i &&
+      page.path !== '/plugins' &&
+      (page.showInSidebar?.(envelope) ?? true),
   );
-  const systemPaths = ['/profile', '/athlete', '/settings', '/agent', '/agent-bridge', '/garmin'];
+  const systemPaths = [
+    '/profile',
+    '/athlete',
+    '/settings',
+    '/agent',
+    '/agent-bridge',
+    '/garmin',
+    '/apple-health',
+  ];
   const renderNav = (page: { path: string; title: string; icon?: string }) => (
     <SidebarMenuItem key={page.path}>
       <a
@@ -493,7 +543,7 @@ export function WorkspaceApp({
             </Button>
           </div>
         )}
-        {!envelope ? (
+        {!envelope || openingCalendar ? (
           <div className="workspace-loading" role="status">
             <Skeleton className="h-7 w-48" />
             <Skeleton className="h-24 w-full" />
@@ -505,11 +555,15 @@ export function WorkspaceApp({
               data: envelope.state,
               envelope,
               refresh,
+              backgroundSave: { ...backgroundSave, reload: reloadSavedData },
               request,
+              anchorDate,
+              isMobile,
               from: loadedRange?.from ?? from,
               to: loadedRange?.to ?? to,
               path,
               weekStartsOn,
+              dateNavigationReady: anchorDate !== undefined,
               setFrom,
               navigate,
               slots,
@@ -545,17 +599,8 @@ export function WorkspaceApp({
   );
 }
 
-export function DateNavigation({
-  weeks = 3,
-  onNavigate,
-}: {
-  weeks?: number;
-  onNavigate?: (date: string) => void;
-}) {
-  const { data, from, setFrom } = useWorkspace();
-  const navigate = (date: string) => {
-    if (setFrom(date)) onNavigate?.(date);
-  };
+export function DateNavigation({ weeks = 3 }: { weeks?: number }) {
+  const { data, from, setFrom, dateNavigationReady } = useWorkspace();
   return (
     <div className="date-navigation">
       <Button
@@ -563,14 +608,16 @@ export function DateNavigation({
         size="icon"
         className="icon-button"
         aria-label="Previous week"
-        onClick={() => navigate(addDays(from, -7))}
+        disabled={!dateNavigationReady}
+        onClick={() => setFrom(addDays(from, -7))}
       >
         <ChevronLeft size={17} />
       </Button>
       <Button
         variant="ghost"
         className="button subtle"
-        onClick={() => navigate(localDate(new Date(), data.profile?.timezone))}
+        disabled={!dateNavigationReady}
+        onClick={() => setFrom(localDate(new Date(), data.profile?.timezone))}
       >
         Today
       </Button>
@@ -579,7 +626,8 @@ export function DateNavigation({
         size="icon"
         className="icon-button"
         aria-label="Next week"
-        onClick={() => navigate(addDays(from, 7))}
+        disabled={!dateNavigationReady}
+        onClick={() => setFrom(addDays(from, 7))}
       >
         <ChevronRight size={17} />
       </Button>
@@ -592,7 +640,8 @@ export function DateNavigation({
           type="date"
           value={from}
           aria-label="Go to date"
-          onChange={(event) => event.target.value && navigate(event.target.value)}
+          disabled={!dateNavigationReady}
+          onChange={(event) => event.target.value && setFrom(event.target.value)}
         />
       </label>
     </div>
@@ -749,13 +798,15 @@ export function Section({
   );
 }
 
-export function OnboardingConnectionSlot(props: OnboardingConnectionProps) {
+export function OnboardingConnectionSlot({
+  pluginId,
+  ...props
+}: OnboardingConnectionProps & { pluginId?: string }) {
   const { slots, data, refresh, request } = useWorkspace();
   return (
     <>
-      {slots
-        .filter((slot) => slot.kind === 'onboarding')
-        .map((slot) => (
+      {slots.map((slot) =>
+        slot.kind === 'onboarding' && (!pluginId || slot.pluginId === pluginId) ? (
           <slot.component
             key={`${slot.pluginId}:${slot.id}`}
             data={data}
@@ -763,8 +814,27 @@ export function OnboardingConnectionSlot(props: OnboardingConnectionProps) {
             request={request}
             onboarding={props}
           />
-        ))}
+        ) : null,
+      )}
     </>
+  );
+}
+
+export function ActivityDetailSlot({ activity }: Pick<ActivityDetailProps, 'activity'>) {
+  const workspace = useContext(WorkspaceContext);
+  if (!workspace) return null;
+  const { slots, data, refresh, request, envelope } = workspace;
+  return slots.map((slot) =>
+    slot.kind === 'activity-detail' &&
+    envelope.plugins.some((p) => p.id === slot.pluginId && p.enabled) ? (
+      <slot.component
+        key={`${slot.pluginId}:${slot.id}`}
+        activity={activity}
+        data={data}
+        refresh={refresh}
+        request={request}
+      />
+    ) : null,
   );
 }
 
@@ -772,16 +842,18 @@ export function ExtensionSlot({
   kind,
   selection,
 }: {
-  kind: WorkspaceSlot['kind'];
+  kind: Exclude<WorkspaceSlot['kind'], 'activity-detail'>;
   selection?: ExtensionSelection;
 }) {
   const { slots, data, refresh, request } = useWorkspace();
   return (
     <>
       {slots
-        .filter((slot) => slot.kind === kind)
+        .filter(
+          (slot): slot is Exclude<WorkspaceSlot, { kind: 'activity-detail' }> => slot.kind === kind,
+        )
         .map((slot) =>
-          kind === 'workspace' ? (
+          kind === 'workspace' || kind === 'calendar-header' ? (
             <slot.component
               key={`${slot.pluginId}:${slot.id}`}
               data={data}

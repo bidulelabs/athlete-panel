@@ -1,4 +1,5 @@
 import { classifyGarminSport, type Activity, type HealthRecord } from '@athlete-panel/contracts';
+import { formatDateInTimeZone } from '../training/public/shared';
 import { GarminError } from './transport';
 
 export type ImportedActivity = Omit<Activity, 'id' | 'revision'>;
@@ -59,14 +60,7 @@ export function utcTimestamp(value: unknown): string | null {
 }
 export function dateInTimezone(iso: string, timeZone: string): string {
   try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(new Date(iso));
-    const value = (type: string) => parts.find((part) => part.type === type)?.value;
-    return `${value('year')}-${value('month')}-${value('day')}`;
+    return formatDateInTimeZone(new Date(iso), timeZone);
   } catch {
     throw new GarminError('invalid_configuration', 'The athlete timezone is invalid.');
   }

@@ -7,6 +7,9 @@ import {
   noteSchema,
   eventSchema,
   periodSchema,
+  racePlanSchema,
+  rehearsalSchema,
+  raceScenarioSchema,
   injurySchema,
   activitySchema,
   healthRecordSchema,
@@ -14,6 +17,7 @@ import {
   agentConnectionStatusSchema,
 } from './domain';
 import { onboardingSchema } from './onboarding';
+import { activitySourcesSchema, type ActivitySources } from './activity-sources';
 import { garminConnectionSchema } from './garmin-connection';
 import { rejectionDiagnosticSchema, scanStateSchema } from './import-recovery';
 
@@ -33,6 +37,9 @@ export const entityChangeSchema = z.discriminatedUnion('entity', [
   change('note', noteSchema),
   change('event', eventSchema),
   change('period', periodSchema),
+  change('racePlan', racePlanSchema),
+  change('rehearsal', rehearsalSchema),
+  change('raceScenario', raceScenarioSchema),
   change('injury', injurySchema),
   change('activity', activitySchema),
   change('health', healthRecordSchema),
@@ -76,6 +83,8 @@ export const coveragePageSchema = z.object({
   limit: z.number().int().positive(),
 });
 export const garminStatusSchema = garminConnectionSchema.extend({
+  keyExpiryDate: dateSchema.nullish(),
+  keyGeneration: z.uuid().optional(),
   earliestDate: dateSchema.nullable(),
   accountId: z.string().optional(),
   lastSync: z.iso.datetime().nullable(),
@@ -183,9 +192,22 @@ export const operationalEntrySchema = z
           message: issue.message,
         });
   });
+function withActivitySources<
+  T extends { garmin: { connected: boolean }; activitySources?: ActivitySources },
+>(response: T): T & { activitySources: ActivitySources } {
+  return {
+    ...response,
+    activitySources: response.activitySources ?? {
+      selected: response.garmin.connected ? ['garmin'] : [],
+      appleHealth: null,
+    },
+  };
+}
+
 export const workspaceEnvelopeSchema = z.object({
   state: workspaceStateSchema,
   onboarding: onboardingSchema.optional(),
+  activitySources: activitySourcesSchema.optional(),
   plugins: z.array(pluginInfoSchema),
   garmin: garminStatusSchema,
   proposals: z.array(proposalSummarySchema),
@@ -195,11 +217,18 @@ export const workspaceEnvelopeSchema = z.object({
   operational: z.array(operationalEntrySchema).optional(),
 });
 export type WorkspaceEnvelope = z.infer<typeof workspaceEnvelopeSchema>;
+export function parseWorkspaceEnvelope(value: unknown) {
+  return withActivitySources(workspaceEnvelopeSchema.parse(value));
+}
 export const onboardingStatusSchema = z.object({
   onboarding: onboardingSchema,
   worker: workerStatusSchema.nullable(),
   garmin: garminConnectionSchema.passthrough(),
+  activitySources: activitySourcesSchema.optional(),
 });
+export function parseOnboardingStatus(value: unknown) {
+  return withActivitySources(onboardingStatusSchema.parse(value));
+}
 const errorSchema = z.object({
   error: z
     .union([z.string(), z.object({ message: z.string(), details: z.unknown().optional() })])

@@ -10,20 +10,29 @@ import {
   NativeSelect,
   PageHeader,
   Skeleton,
-  type ReloadableRequestError,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
   dateLabel,
   distance,
   localDate,
   type PluginPageProps,
   type ExtensionSelection,
 } from '@athlete-panel/ui';
-import type { RaceAnalysis } from '@athlete-panel/contracts';
+import type { RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
 import { CourseRoute, ElevationProfile } from './course-figures';
 import { UploadDialog } from './upload-dialog';
 import { ReferenceEfforts } from './reference-efforts';
-import { raceRequestError, useRaceAnalysis } from './use-analysis';
+import { Preparation } from './preparation';
+import { Nutrition } from './nutrition-tab';
+import { RaceCard } from './race-card-tab';
+import { RaceDay } from './race-day-tab';
+import { Scenarios } from './scenario-list';
+import { useRaceAction, useRaceAnalysis } from './use-analysis';
 import { estimateCourse } from './estimate';
-import { finishTime, elevationLabel, terrainNames } from './presentation';
+import { adjustedEstimate } from './race-day';
+import { effortAndWeatherText, finishTime, elevationLabel, terrainNames } from './presentation';
 import './race-analysis.css';
 
 type TerrainDraft = { terrain: number; sectionTerrain: Record<string, number>; revision: number };
@@ -34,6 +43,7 @@ function AnalysisView({
   loading,
   loadError,
   units,
+  racePlan,
 }: {
   value: RaceAnalysis;
   request: PluginPageProps['request'];
@@ -41,13 +51,13 @@ function AnalysisView({
   loading: boolean;
   loadError: string | null;
   units: string;
+  racePlan: RacePlan | undefined;
 }) {
   const [selected, setSelected] = useState(0),
     [upload, setUpload] = useState<'course' | 'reference' | null>(null);
   const [draft, setDraft] = useState<TerrainDraft | null>(null),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState<ReloadableRequestError | null>(null),
     [notice, setNotice] = useState('');
+  const { busy, error, setError, run } = useRaceAction(reload);
   const terrain = draft?.terrain ?? value.terrain,
     sectionTerrain = draft?.sectionTerrain ?? value.sectionTerrain;
   const track = value.course?.analysis ?? null;
@@ -58,19 +68,22 @@ function AnalysisView({
   const estimate = preview.estimate;
   const displayPace = (estimate?.paceSecondsPerKm ?? 0) * (units === 'imperial' ? 1.609344 : 1);
   const chosen = Math.min(selected, (track?.points.length ?? 1) - 1);
-  const onSaved = async () => {
+  const keepDraftAfterReferenceChange = (fromRevision: number, toRevision: number) =>
+    setDraft((current) =>
+      current?.revision === fromRevision ? { ...current, revision: toRevision } : current,
+    );
+  const onSaved = async (fromRevision: number, toRevision: number) => {
     if (upload === 'course') {
       setDraft(null);
       setSelected(0);
     }
     const saved = await reload();
+    if (upload === 'reference') keepDraftAfterReferenceChange(fromRevision, toRevision);
     setNotice(saved ? 'Course analysis saved.' : 'Saved. Reload the analysis to see the result.');
   };
-  async function saveTerrain() {
-    setBusy(true);
-    setError(null);
+  function saveTerrain() {
     setNotice('');
-    try {
+    void run(async () => {
       await request('race-analysis', 'settings', {
         raceId: value.race.id,
         expectedRevision: draft?.revision ?? value.revision,
@@ -81,11 +94,7 @@ function AnalysisView({
       setDraft(null);
       await reload();
       setNotice('Terrain saved. Estimate updated.');
-    } catch (cause) {
-      setError(raceRequestError(cause, reload));
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   return (
     <div className="race-analysis" aria-busy={loading || busy}>
@@ -151,8 +160,11 @@ function AnalysisView({
                     Planning range {finishTime(estimate.lowSeconds)}–
                     {finishTime(estimate.highSeconds)}
                   </p>
+                  {effortAndWeatherText(racePlan) && (
+                    <p className="race-hint">Before effort and weather</p>
+                  )}
                   <p className="race-hint">
-                    From {estimate.referenceCount} of your past efforts · elapsed time
+                    From {estimate.referenceCount} of your past efforts · moving time
                   </p>
                 </>
               ) : (
@@ -316,7 +328,7 @@ function AnalysisView({
               >
                 Use saved terrain
               </Button>
-              <Button onClick={() => void saveTerrain()} disabled={busy}>
+              <Button onClick={saveTerrain} disabled={busy}>
                 {busy ? 'Saving…' : 'Save terrain'}
               </Button>
             </div>
@@ -373,6 +385,7 @@ function AnalysisView({
             units={units}
             reload={reload}
             onAdd={() => setUpload('reference')}
+            onReferenceChanged={keepDraftAfterReferenceChange}
           />
         </div>
       </details>
@@ -390,6 +403,9 @@ function AnalysisView({
 }
 function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }) {
   const { value, error, loading, reload } = useRaceAnalysis(raceId);
+  const [tab, setTab] = useState<
+    'course' | 'preparation' | 'race-day' | 'scenarios' | 'nutrition' | 'race-card'
+  >('course');
   if (!value)
     return (
       <div className="race-analysis">
@@ -409,15 +425,80 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
         )}
       </div>
     );
+  const racePlan = props.data.racePlans.find((candidate) => candidate.eventId === value.race.id);
+  const estimateWithEffortAndWeather = adjustedEstimate(value.estimate, {
+    effortPercent: racePlan?.effortPercent ?? 0,
+    weatherPercent: racePlan?.weatherPercent ?? 0,
+  });
   return (
-    <AnalysisView
-      value={value}
-      request={props.request}
-      reload={reload}
-      loading={loading}
-      loadError={error}
-      units={props.data.profile?.units ?? 'metric'}
-    />
+    <Tabs value={tab} onValueChange={(next) => setTab(next as typeof tab)}>
+      <TabsList className="workspace-tabs race-tabs" aria-label="Race views">
+        <TabsTrigger value="course">Course</TabsTrigger>
+        <TabsTrigger value="preparation">Preparation</TabsTrigger>
+        <TabsTrigger value="race-day">Race day</TabsTrigger>
+        <TabsTrigger value="scenarios">Scenarios</TabsTrigger>
+        <TabsTrigger value="nutrition">Nutrition</TabsTrigger>
+        <TabsTrigger value="race-card">Race card</TabsTrigger>
+      </TabsList>
+      <TabsContent value={tab}>
+        {tab === 'course' ? (
+          <AnalysisView
+            value={value}
+            request={props.request}
+            reload={reload}
+            loading={loading}
+            loadError={error}
+            units={props.data.profile?.units ?? 'metric'}
+            racePlan={racePlan}
+          />
+        ) : tab === 'race-day' ? (
+          <RaceDay
+            race={value.race}
+            course={value.course}
+            estimate={estimateWithEffortAndWeather}
+            estimateReasons={value.estimateReasons}
+            data={props.data}
+            request={props.request}
+            onOpenCourse={() => setTab('course')}
+          />
+        ) : tab === 'scenarios' ? (
+          <Scenarios
+            race={value.race}
+            course={value.course}
+            revision={value.revision}
+            estimate={value.estimate}
+            estimateReasons={value.estimateReasons}
+            data={props.data}
+            request={props.request}
+            reload={reload}
+            onOpenCourse={() => setTab('course')}
+          />
+        ) : tab === 'nutrition' ? (
+          <Nutrition
+            race={value.race}
+            course={value.course}
+            estimate={estimateWithEffortAndWeather}
+            data={props.data}
+            request={props.request}
+          />
+        ) : tab === 'race-card' ? (
+          <RaceCard
+            race={value.race}
+            course={value.course}
+            estimate={estimateWithEffortAndWeather}
+            data={props.data}
+            request={props.request}
+          />
+        ) : (
+          <Preparation
+            race={value.race}
+            course={value.course}
+            data={props.data}
+            request={props.request}
+          />
+        )}
+      </TabsContent>
+    </Tabs>
   );
 }
 export default function RacePage(props: PluginPageProps) {

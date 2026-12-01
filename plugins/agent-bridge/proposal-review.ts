@@ -7,7 +7,6 @@ import {
   proposalReviewInputSchema,
   proposalReviewSchema,
   proposalExpiresAt,
-  type Entity,
   type EntityChange,
   type WorkspaceState,
   type ProposalReview,
@@ -17,7 +16,15 @@ import { canonical, digest } from '../../packages/host/src/crypto';
 import { assert, AppError } from '../../packages/host/src/errors';
 import { loadWorkspace } from '../../instance/services';
 import { applyCommands, DomainError } from '../training/public/server';
-import { boundedContext, assertReadableSources, assertBounded } from './proposal-validation';
+import {
+  boundedContext,
+  planningActivity,
+  assertReadableSources,
+  assertBounded,
+  withoutEffortAndWeather,
+  type BoundedContext,
+  type RacePlanWithoutEffortAndWeather,
+} from './proposal-validation';
 
 type ProposalRow = {
   id: string;
@@ -32,11 +39,15 @@ type ProposalRow = {
   scope: unknown;
 };
 function contextChanges(
-  before: WorkspaceState,
-  after: WorkspaceState,
+  before: Omit<WorkspaceState, 'racePlans'> & { racePlans: RacePlanWithoutEffortAndWeather[] },
+  after: BoundedContext,
 ): ProposalReview['contextChanges'] {
   const changes: ProposalReview['contextChanges'] = [];
-  const compare = (entity: EntityChange['entity'], previous: Entity[], current: Entity[]) => {
+  const compare = (
+    entity: EntityChange['entity'],
+    previous: { id: string }[],
+    current: { id: string }[],
+  ) => {
     const old = new Map(previous.map((record) => [record.id, record]));
     const next = new Map(current.map((record) => [record.id, record]));
     for (const id of new Set([...old.keys(), ...next.keys()])) {
@@ -53,11 +64,13 @@ function contextChanges(
     ['notes', 'note'],
     ['events', 'event'],
     ['periods', 'period'],
+    ['racePlans', 'racePlan'],
+    ['rehearsals', 'rehearsal'],
     ['injuries', 'injury'],
     ['activities', 'activity'],
     ['health', 'health'],
   ] as const)
-    compare(entity, before[key], after[key]);
+    compare(entity, before[key], after[key] ?? []);
   return changes;
 }
 
@@ -135,7 +148,14 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       'The saved context no longer matches its digest.',
       409,
     );
-    review.contextChanges = contextChanges(context.snapshot, current);
+    review.contextChanges = contextChanges(
+      {
+        ...context.snapshot,
+        activities: context.snapshot.activities.map(planningActivity),
+        racePlans: context.snapshot.racePlans.map(withoutEffortAndWeather),
+      },
+      current,
+    );
     changed = review.contextChanges.length > 0;
   }
   try {

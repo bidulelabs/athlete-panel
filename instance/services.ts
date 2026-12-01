@@ -21,6 +21,9 @@ export const repositories = {
   note: trainingRepository,
   event: trainingRepository,
   period: trainingRepository,
+  racePlan: trainingRepository,
+  rehearsal: trainingRepository,
+  raceScenario: trainingRepository,
   activity: recordsRepository,
   health: recordsRepository,
 };
@@ -30,6 +33,9 @@ export const collections = {
   note: 'notes',
   event: 'events',
   period: 'periods',
+  racePlan: 'racePlans',
+  rehearsal: 'rehearsals',
+  raceScenario: 'raceScenarios',
   injury: 'injuries',
   activity: 'activities',
   health: 'health',
@@ -38,6 +44,7 @@ export type WorkspaceLoadOptions = {
   /** Full reads are for explicit exports/tests. Runtime mutations load linked facts plus named records. */
   records?: 'all' | 'linked';
   activityIds?: readonly string[];
+  activityDates?: readonly string[];
   activityExternalIds?: readonly string[];
   healthIds?: readonly string[];
   healthExternalIds?: readonly string[];
@@ -60,6 +67,7 @@ export async function loadWorkspace(
           kind,
           {
             range,
+            dates: kind === 'activity' ? options.activityDates : undefined,
             ids:
               kind === 'activity'
                 ? [

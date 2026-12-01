@@ -32,6 +32,8 @@ Personal plugins live outside upstream-owned feature directories and remain pinn
 
 ## Observed implementation
 
+Host API 1.6 adds the optional `calendar-header` slot below the Calendar heading, above the date navigation. The contribution owns its visible content and may return nothing. The existing `calendar` slot still renders after the weeks. [Calendar entry point](../../plugins/calendar/client.tsx)
+
 Implemented public metadata validation is in [the plugin SDK](../../packages/plugin-sdk/src/index.ts). [Registry generation](../../scripts/registry.ts) composes the pinned [instance manifest](../../instance/composition.json) into separate client, server and metadata outputs. The plugin development [scaffolder](../../scripts/scaffold-plugin.ts) creates a read-only personal page and manifest without activating it. The initial template depends on `activity-records` and displays recorded activity totals across sports for the workspace's current date window; developers should change the dependency and behavior to match the requested feature.
 
 Canonical repository skills cover [application plugin development](../../.agents/skills/athlete-panel-plugin-development/SKILL.md), [bounded training proposals](../../.agents/skills/athlete-panel-training-planning/SKILL.md), and the companion [coaching clarification workflow](../../.agents/skills/athlete-panel-training-coaching/SKILL.md). Training planning loads coaching guidance when creating programs or adapting workouts. [Adapter synchronization](../../scripts/sync-skills.ts) generates `.claude/skills/<name>/SKILL.md` from `.agents/skills/<name>/SKILL.md`, retains valid discovery frontmatter, and refuses to overwrite unrelated user-authored skills. Generated copies are not a second authority. Other harnesses can read the canonical skill directly; discovery compatibility must be checked for the particular installed harness.
@@ -59,6 +61,8 @@ The integration owner coordinates SDK changes, shared DTO exports, migration ord
 ## Development flow and release details
 
 Host API 1.4 additionally supports optional named `uploads` handlers with a declared byte limit. The generic owner-only multipart adapter authenticates and checks origin/enabled registration before reading, bounds the streamed body before parsing, and dispatches one file plus plugin-validated metadata. It does not add agent upload access or change ordinary JSON operation limits. [Race analysis](race-analysis.md) is the first consumer; the coordinated SDK/contract/migration decision is [ADR 022](../decisions/022-race-course-analysis.md).
+
+Host API 1.5 adds the `activity-detail` client contribution for the Calendar and Activities popups. A contribution receives the selected activity, the authenticated requester and the workspace data. It renders its own heading when it has content. The registry omits disabled contributions. Activity Records 2.4 hosts this slot and exports the shared zone bars. Apple Health 1.3 supplies the chart and owns its requests, settings link and retry state. [Activity details](activity-summary.md#activity-details)
 
 The owner describes a feature to their coding agent in a local checkout. The agent reads the skill, scaffolds or edits a plugin, uses public contracts and synthetic data, verifies a responsive preview and reports concrete files/checks. Activation is a separate instance composition/build/restart action under the owner's deployment authorization. A running feature is then independent of the harness.
 

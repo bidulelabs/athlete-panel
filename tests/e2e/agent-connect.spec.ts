@@ -57,11 +57,21 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     const approve = page.getByRole('button', { name: 'Approve connection', exact: true });
     const codeField = page.getByLabel('Approval code', { exact: true });
     await codeField.fill(code.toLowerCase());
-    await page.getByLabel('Access expires after').selectOption('4');
+    const expiry = page.getByLabel('Access expires after');
+    const summary = page.getByRole('region', { name: 'Access summary' });
+    await expect(expiry).toHaveValue('168');
+    await expect(summary).toContainText('1 week after approval');
+    await expect(expiry.getByRole('option')).toHaveText([
+      '1 hour',
+      '4 hours',
+      '24 hours',
+      '1 week',
+      '1 month (30 days)',
+    ]);
+    await expiry.selectOption({ label: '1 month (30 days)' });
+    await expect(summary).toContainText('1 month (30 days) after approval');
     await expect(page.getByLabel('Allow proposals to create races and goals')).toBeChecked();
-    await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-      'Create races and goals: permitted',
-    );
+    await expect(summary).toContainText('Create races and goals: permitted');
     await page.evaluate(() => {
       document.documentElement.dataset.theme = 'light';
     });
@@ -85,10 +95,14 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await approve.click();
     await expect(page.getByText('The connection code does not match.')).toBeVisible();
     await codeField.fill(` ${code.replace('-', ' ').toLowerCase()} `);
+    const approvalStartedAt = Date.now();
     await approve.click();
     await expect(page.getByRole('heading', { name: 'Agent access approved' })).toBeVisible();
     expect(await process.done).toBe(0);
     const saved = JSON.parse(await readFile(config, 'utf8'));
+    const monthMs = 30 * 24 * 60 * 60 * 1000;
+    expect(Date.parse(saved.expiresAt)).toBeGreaterThanOrEqual(approvalStartedAt + monthMs);
+    expect(Date.parse(saved.expiresAt)).toBeLessThanOrEqual(Date.now() + monthMs);
     expect((await stat(config)).mode & 0o777).toBe(0o600);
     expect(process.output()).not.toContain(saved.token);
     expect(await page.content()).not.toContain(saved.token);

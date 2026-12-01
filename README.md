@@ -182,7 +182,7 @@ pnpm agent connect --url http://127.0.0.1:3000
 
 The CLI opens the approval page. Sign in and match the code with your terminal. For a remote instance, supply its HTTPS address. Use `--no-open` to print the approval link.
 
-You choose which history dates and categories the agent may read. You can grant history alone for analysis. If you also allow suggestions, choose a separate planning period: the agent can read training context for those dates and submit proposed changes. Private notes are off by default and have separate controls for history and planning. Choose when access expires, then approve.
+You choose which history dates and categories the agent may read. You can grant history alone for analysis. If you also allow suggestions, choose a separate planning period: the agent can read training context for those dates and submit proposed changes. Private notes are off by default and have separate controls for history and planning. Access defaults to one week. Choose an expiry of up to one month (30 days), then approve.
 
 For example, you can share the past four weeks and allow suggestions for the next two. The agent can review those weeks and suggest moving Tuesday’s run to Thursday. The calendar changes only when you review and apply the proposal in **Agent workspace**.
 

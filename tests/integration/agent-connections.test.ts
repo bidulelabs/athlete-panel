@@ -34,7 +34,6 @@ describe('browser-approved agent connections', () => {
     from: '2026-10-01',
     to: '2026-10-31',
     includeNotes: false,
-    expiresInHours: 1,
   });
 
   it('issues no authority before owner approval and never exposes the secret in browser data/storage', async () => {
@@ -54,12 +53,17 @@ describe('browser-approved agent connections', () => {
 
   it('atomically approves once, polls successfully, and reuses the ordinary scoped grant permissions', async () => {
     const request = await start();
+    const approvalStartedAt = Date.now();
     const results = await Promise.all([
       approveConnection(approval(request)),
       approveConnection(approval(request)),
     ]);
     expect(results[0]).toEqual(results[1]);
     expect(results[0].status).toBe('approved');
+    const expiresAt = Date.parse(results[0].grant!.expiresAt);
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
+    expect(expiresAt).toBeGreaterThanOrEqual(approvalStartedAt + weekMs);
+    expect(expiresAt).toBeLessThanOrEqual(Date.now() + weekMs);
     expect(await connection()`select * from host.grants`).toHaveLength(1);
     expect(await pollConnection(request.token)).toEqual(results[0]);
     expect((await contextForToken(request.token)).scope).toEqual({
@@ -74,7 +78,7 @@ describe('browser-approved agent connections', () => {
     await expect(contextForToken(request.token)).rejects.toMatchObject({ code: 'invalid_grant' });
   });
 
-  it('rejects mismatched codes, invalid scope, and forged connection identifiers without issuing grants', async () => {
+  it('rejects mismatched codes, invalid scope or expiry, and forged connection identifiers without issuing grants', async () => {
     const request = await start();
     await expect(
       approveConnection({
@@ -83,6 +87,9 @@ describe('browser-approved agent connections', () => {
       }),
     ).rejects.toMatchObject({ code: 'code_mismatch' });
     await expect(approveConnection({ ...approval(request), to: '2027-12-31' })).rejects.toThrow();
+    await expect(
+      approveConnection({ ...approval(request), expiresInHours: 721 }),
+    ).rejects.toThrow();
     await expect(
       approveConnection({ ...approval(request), id: randomUUID() }),
     ).rejects.toMatchObject({ code: 'connection_expired' });

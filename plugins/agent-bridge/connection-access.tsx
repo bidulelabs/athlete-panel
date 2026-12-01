@@ -2,7 +2,11 @@
 
 import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { addCalendarYears, type TrainingEvent } from '@athlete-panel/contracts';
+import {
+  addCalendarYears,
+  AGENT_GRANT_EXPIRY_HOURS,
+  type TrainingEvent,
+} from '@athlete-panel/contracts';
 import {
   addDays,
   Checkbox,
@@ -19,6 +23,13 @@ const categories = {
   health: 'Health measurements',
   training: 'Plans, workouts and completion',
   context: 'Current profile, goals, events and injuries',
+};
+const expiryLabels: Record<number, string> = {
+  1: '1 hour',
+  4: '4 hours',
+  24: '24 hours',
+  [AGENT_GRANT_EXPIRY_HOURS.week]: '1 week',
+  [AGENT_GRANT_EXPIRY_HOURS.month]: '1 month (30 days)',
 };
 type Category = keyof typeof categories;
 type Range = { from: string; to: string };
@@ -99,7 +110,7 @@ export function ConnectionAccess({
   });
   const [historyNotes, setHistoryNotes] = useState(false);
   const [planningNotes, setPlanningNotes] = useState(false);
-  const [expiry, setExpiry] = useState('1');
+  const [expiryHours, setExpiryHours] = useState(AGENT_GRANT_EXPIRY_HOURS.week);
   const [selected, setSelected] = useState<Category[]>(Object.keys(categories) as Category[]);
   const history = historyPreset !== 'none';
   const range = (value: Range) =>
@@ -291,12 +302,14 @@ export function ConnectionAccess({
       <Field label="Access expires after">
         <NativeSelect
           name="expiresInHours"
-          value={expiry}
-          onChange={(event) => setExpiry(event.target.value)}
+          value={expiryHours}
+          onChange={(event) => setExpiryHours(Number(event.target.value))}
         >
-          <option value="1">1 hour</option>
-          <option value="4">4 hours</option>
-          <option value="24">24 hours</option>
+          {Object.entries(expiryLabels).map(([hours, label]) => (
+            <option key={hours} value={hours}>
+              {label}
+            </option>
+          ))}
         </NativeSelect>
       </Field>
       <section className="connection-receipt" aria-label="Access summary" aria-live="polite">
@@ -351,9 +364,7 @@ export function ConnectionAccess({
           </div>
           <div>
             <dt>Expires</dt>
-            <dd>
-              {expiry} hour{expiry !== '1' ? 's' : ''} after approval. Disconnect anytime.
-            </dd>
+            <dd>{expiryLabels[expiryHours]} after approval. Disconnect anytime.</dd>
           </div>
         </dl>
         <p>

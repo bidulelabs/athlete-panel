@@ -141,6 +141,8 @@ Desktop days reserve a compact, full-width dashed **+ Add** control after the fi
 
 Keep related labels, values and actions close. Separate weeks and detail sections with space or a single restrained boundary. Preserve compact planning density while making essential text and phone actions usable. The recurring spacing values in the frontmatter are observed conventions, not an exhaustive enforced scale.
 
+The Calendar header can host a compact notice between the heading and sticky date navigation. A notice scrolls with the heading and its action wraps on phones. The Garmin key reminder uses this space only when a saved expiry date needs attention. [Garmin reminder behavior](docs/features/garmin-import.md#personal-api-key-expiry-reminders)
+
 ## Elevation & Depth
 
 Workspace surfaces and calendar cards are flat at rest. Tonal layers and borders establish their relationship. The existing broad shadow is reserved for dialogs and the overlay inspector; the exact paired values are recorded in the Impeccable sidecar. Focus indicators identify interaction, not decorative elevation.

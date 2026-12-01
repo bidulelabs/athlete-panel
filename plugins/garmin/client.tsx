@@ -1,7 +1,16 @@
 'use client';
 import type { ImportStream, ImportScope } from '@athlete-panel/contracts';
 import { OnboardingConnection } from './onboarding-contribution';
-export const contributions = { connection: OnboardingConnection };
+import {
+  CalendarKeyExpiryReminder,
+  KeyExpiryEditor,
+  KeyExpiryReminder,
+  notifyKeyChange,
+} from './key-expiry-client';
+export const contributions = {
+  connection: OnboardingConnection,
+  'key-expiry': CalendarKeyExpiryReminder,
+};
 import { Alert } from '@athlete-panel/ui';
 import { useConfirm } from '@athlete-panel/ui';
 import { Button, Input, NativeSelect } from '@athlete-panel/ui';
@@ -44,6 +53,7 @@ export default function GarminPage() {
     Object.fromEntries((envelope.operational ?? []).map((row) => [row.key, row.value])),
   );
   const [editing, setEditing] = useState(false);
+  const [savingKey, setSavingKey] = useState(false);
   const [details, setDetails] = useState<'recovery' | 'activity' | null>(null);
 
   const [coverageOpen, setCoverageOpen] = useState(false);
@@ -189,6 +199,13 @@ export default function GarminPage() {
               )}
             </div>
             {detail && <p role="status">{detail}</p>}
+            <KeyExpiryReminder />
+            {garmin.connected && garmin.keyGeneration && (
+              <KeyExpiryEditor
+                keyGeneration={garmin.keyGeneration}
+                savedDate={garmin.keyExpiryDate}
+              />
+            )}
           </div>
           {garmin.connected && (
             <div className="garmin-connection-actions">
@@ -214,7 +231,7 @@ export default function GarminPage() {
                       'Remove your Garmin credentials? Imported activities and health records will be kept.',
                     )
                   )
-                    void action.run(() => request('garmin', 'disconnect'));
+                    void action.run(() => request('garmin', 'disconnect'), notifyKeyChange);
                 }}
               >
                 <Unplug size={15} />
@@ -419,7 +436,9 @@ export default function GarminPage() {
       </Modal>
       <Modal
         open={editing}
-        onClose={() => setEditing(false)}
+        onClose={() => {
+          if (!savingKey) setEditing(false);
+        }}
         title={garmin.connected ? 'Replace API key' : 'Connect Garmin'}
         description="Import activities and health data from Garmin. Your training plans aren’t sent to Garmin."
       >
@@ -429,6 +448,7 @@ export default function GarminPage() {
           </p>
           <GarminKeyForm
             request={request}
+            onBusy={setSavingKey}
             onSaved={() => setEditing(false)}
             onCancel={() => setEditing(false)}
             submitLabel="Save connection"

@@ -3,6 +3,11 @@ import { validSportSelection, isRest } from './sports';
 
 export const sportSchema = z.string().min(1).max(100);
 export type Sport = z.infer<typeof sportSchema>;
+export const activityProviderSchema = z.enum(['garmin', 'apple-health']);
+export type ActivityProvider = z.infer<typeof activityProviderSchema>;
+export function activityProviderLabel(provider: ActivityProvider): string {
+  return provider === 'garmin' ? 'Garmin' : 'Apple Health';
+}
 export const idSchema = z.uuid();
 export const revisionSchema = z.number().int().positive();
 export const nonnegativeSchema = z.number().finite().nonnegative();
@@ -52,7 +57,7 @@ export const scheduleSchema = z
   .describe('Either an independent date or a day within a plan, never both.');
 export type Schedule = z.infer<typeof scheduleSchema>;
 
-const zoneBounds = z
+export const heartRateZoneBoundsSchema = z
   .array(z.number().int().min(1).max(300))
   .max(6)
   .refine(
@@ -78,7 +83,9 @@ const weeklyAvailability = z
     sunday: availableSeconds,
   })
   .strict();
-const heartRateZones = z.object({ cycling: zoneBounds, running: zoneBounds }).strict();
+const heartRateZones = z
+  .object({ cycling: heartRateZoneBoundsSchema, running: heartRateZoneBoundsSchema })
+  .strict();
 const ftpWatts = z.number().int().min(1).max(3000).nullable();
 const restingHeartRateBpm = z.number().int().min(25).max(120).nullable();
 const maxHeartRateBpm = z.number().int().min(100).max(240).nullable();
@@ -257,27 +264,28 @@ export const completionInputSchema = z
 
 export const completionSchema = completionValuesSchema
   .safeExtend({
-    source: z.enum(['manual', 'garmin']),
+    source: z.enum(['manual', ...activityProviderSchema.options]),
     activityId: idSchema.nullable(),
     /** Set by the training service, never accepted in owner completion input. */
     linkMethod: z.enum(['manual', 'automatic']).optional(),
   })
   .superRefine((completion, ctx) => {
-    if (completion.linkMethod && completion.source !== 'garmin')
+    const imported = completion.source !== 'manual';
+    if (completion.linkMethod && !imported)
       ctx.addIssue({
         code: 'custom',
         path: ['linkMethod'],
-        message: 'Only Garmin links have a linking method.',
+        message: 'Only imported activities have a linking method.',
       });
-    if ((completion.source === 'garmin') !== (completion.activityId !== null))
+    if (imported !== (completion.activityId !== null))
       ctx.addIssue({
         code: 'custom',
         path: ['activityId'],
-        message: 'Only Garmin completion must reference an activity.',
+        message: 'An imported completion must reference an activity.',
       });
     if (
       completion.status === 'skipped' &&
-      (completion.source === 'garmin' ||
+      (imported ||
         completion.durationSeconds !== null ||
         completion.distanceMeters !== null ||
         completion.rpe !== null)
@@ -861,7 +869,7 @@ export const importProvenanceSchema = z
 export const activitySchema = z
   .object({
     ...base,
-    provider: z.literal('garmin'),
+    provider: activityProviderSchema,
     externalId: z.string().min(1).max(512),
     title: z.string().max(512),
     sport: sportSchema,
@@ -872,6 +880,15 @@ export const activitySchema = z
         typeKey: z.string().min(1).max(100),
         typeId: z.string().regex(/^\d+$/).nullable(),
         parentTypeId: z.string().regex(/^\d+$/).nullable(),
+      })
+      .strict()
+      .optional(),
+    appleHealth: z
+      .object({
+        recordingSource: text,
+        workoutType: sportSchema,
+        routeAvailable: z.boolean(),
+        estimatedElevationMeters: nullableNumber,
       })
       .strict()
       .optional(),

@@ -1,3 +1,4 @@
+import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { markdownFixture, markdownSource } from '../fixtures/markdown';
 
@@ -162,7 +163,7 @@ test('calendar and settings render all context fields in both themes and at narr
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;
     }, theme);
-    await page.getByLabel('Go to date').fill('2030-10-21');
+    await goToCalendarDate(page, '2030-10-21');
     for (const kind of ['note', 'event', 'injury']) {
       const card = page
         .getByRole('button', { name: `Open ${kind} Markdown ${kind}`, exact: true })
@@ -381,7 +382,7 @@ for (const theme of ['dark', 'light']) {
       await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
 
       await page.goto('/calendar');
-      await page.getByLabel('Go to date').fill(date);
+      await goToCalendarDate(page, date);
       await page.reload();
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;

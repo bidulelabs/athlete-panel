@@ -10,6 +10,8 @@ Authority: the owner approved implementation of the private MVP plan in this cha
 
 Evidence: source inspection of this checkout, with actual verification tracked separately in the execution record.
 
+Calendar hosts an optional header contribution through the UI registry. Garmin owns the expiry date, date calculation and reminder on both pages. Disabling Garmin omits its Calendar contribution. The owner edits the date through the existing authenticated plugin operation dispatcher. [Garmin import](features/garmin-import.md#personal-api-key-expiry-reminders)
+
 The local setup/launcher in `scripts/setup.ts` and `scripts/local.ts` owns credential generation, private configuration loading and host-process supervision. It reuses host migrations and owner bootstrap; normal web/worker children receive only runtime credentials. Existing owner databases use explicit local:ops maintenance/backup/migrate commands or the production coordinated upgrade procedure; normal startup never migrates them. A separate hosted generator creates fresh deployment secrets without starting services. See [local setup](features/local-setup.md).
 
 Local operation uses the [persistent PostgreSQL container](../compose.local.yml), bound only to `127.0.0.1:55440`, while web and worker processes run on the host. Docker's named volume retains database contents across container restarts. The disposable test database uses a separate Compose project and port 55439. [Production Compose](../compose.yml) additionally packages web, worker, HTTPS ingress and scheduled backups.

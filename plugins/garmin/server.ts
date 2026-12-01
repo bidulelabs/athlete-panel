@@ -1,5 +1,6 @@
 import {
   configure,
+  setKeyExpiry,
   sync,
   pause,
   disconnect,
@@ -9,7 +10,14 @@ import {
 } from './service';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 export default {
-  operations: { configure, sync, pause, disconnect, coverage: coveragePage },
+  operations: {
+    configure,
+    'set-key-expiry': setKeyExpiry,
+    sync,
+    pause,
+    disconnect,
+    coverage: coveragePage,
+  },
   jobs: {
     'garmin-recent': runGarminJob,
     'garmin-history': runGarminJob,

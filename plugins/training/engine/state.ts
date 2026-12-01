@@ -1,5 +1,6 @@
 import {
   workspaceStateSchema,
+  RACE_SCENARIO_LIMIT,
   canLinkSport,
   type Entity,
   type EntityKind,
@@ -16,6 +17,9 @@ export const collections = {
   note: 'notes',
   event: 'events',
   period: 'periods',
+  racePlan: 'racePlans',
+  rehearsal: 'rehearsals',
+  raceScenario: 'raceScenarios',
   injury: 'injuries',
   activity: 'activities',
   health: 'health',
@@ -29,6 +33,21 @@ export function allEntities(state: WorkspaceState): Array<{ entity: EntityKind; 
       entries.push({ entity: entity as EntityKind, value });
   }
   return entries;
+}
+function assertRehearsalReferences(state: WorkspaceState): void {
+  const seenEventAndWorkoutKeys = new Set<string>();
+  for (const rehearsal of state.rehearsals) {
+    if (!state.events.some((event) => event.id === rehearsal.eventId && event.kind === 'race'))
+      fail('NOT_FOUND', 'A fueling rehearsal needs a race.', { id: rehearsal.id });
+    if (!state.workouts.some((workout) => workout.id === rehearsal.workoutId))
+      fail('NOT_FOUND', 'A fueling rehearsal needs its session.', { id: rehearsal.id });
+    const eventAndWorkoutKey = `${rehearsal.eventId}:${rehearsal.workoutId}`;
+    if (seenEventAndWorkoutKeys.has(eventAndWorkoutKey))
+      fail('REHEARSAL_EXISTS', 'This session already has a fueling rehearsal for this race.', {
+        id: rehearsal.id,
+      });
+    seenEventAndWorkoutKeys.add(eventAndWorkoutKey);
+  }
 }
 export function assertReferences(state: WorkspaceState): void {
   const ids = new Set<string>();
@@ -56,17 +75,39 @@ export function assertReferences(state: WorkspaceState): void {
     if (index > 0 && period.startDate <= periodsByStartDate[index - 1]!.endDate)
       fail('PERIOD_OVERLAP', 'Phases cannot overlap.', { id: period.id });
   });
+  const raceIdsWithPlan = new Set<string>();
+  for (const racePlan of state.racePlans) {
+    if (!state.events.some((event) => event.id === racePlan.eventId && event.kind === 'race'))
+      fail('NOT_FOUND', 'A race plan needs a race.', { id: racePlan.id });
+    if (raceIdsWithPlan.has(racePlan.eventId))
+      fail('RACE_PLAN_EXISTS', 'This race already has a plan.', { id: racePlan.id });
+    raceIdsWithPlan.add(racePlan.eventId);
+  }
+  assertRehearsalReferences(state);
+  const scenarioCountByRace = new Map<string, number>();
+  for (const scenario of state.raceScenarios) {
+    if (!raceIdsWithPlan.has(scenario.eventId))
+      fail('NOT_FOUND', 'A race scenario needs a race with a plan.', { id: scenario.id });
+    const scenarioCount = (scenarioCountByRace.get(scenario.eventId) ?? 0) + 1;
+    if (scenarioCount > RACE_SCENARIO_LIMIT)
+      fail('RACE_SCENARIO_LIMIT', `A race holds at most ${RACE_SCENARIO_LIMIT} scenarios.`, {
+        id: scenario.id,
+      });
+    scenarioCountByRace.set(scenario.eventId, scenarioCount);
+  }
   const linkedActivities = new Set<string>();
   for (const workout of state.workouts) {
-    if (workout.completion?.source !== 'garmin') continue;
-    const activityId = workout.completion.activityId;
+    const activityId = workout.completion?.activityId;
+    if (!activityId) continue;
     const activity = state.activities.find((candidate) => candidate.id === activityId);
     if (!activity) fail('INVALID_STATE', 'Linked activity does not exist.');
-    if (linkedActivities.has(activityId!))
+    if (activity.provider !== workout.completion?.source)
+      fail('INVALID_STATE', 'Linked activity and completion sources differ.');
+    if (linkedActivities.has(activityId))
       fail('ALREADY_LINKED', 'An activity may be linked to only one workout.');
     if (!canLinkSport(workout, activity))
       fail('INVALID_STATE', 'Linked workout and activity sports differ.');
-    linkedActivities.add(activityId!);
+    linkedActivities.add(activityId);
   }
 }
 export function validateWorkspace(state: unknown): WorkspaceState {

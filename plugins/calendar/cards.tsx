@@ -8,8 +8,8 @@ import {
   AlertDialogCancel,
 } from '@athlete-panel/ui';
 import { Button } from '@athlete-panel/ui';
-import { sportSelectionLabel, isRest } from '@athlete-panel/contracts';
-import { useId, useState, type ReactNode } from 'react';
+import { activityProviderLabel, sportSelectionLabel, isRest } from '@athlete-panel/contracts';
+import { useId, useState, type DragEvent, type ReactNode } from 'react';
 import type {
   Activity,
   CommandInput,
@@ -42,8 +42,15 @@ import {
   useWorkspace,
   ExtensionSlot,
 } from '@athlete-panel/ui';
+import { ActivityMetrics, DownloadActivityRoute } from '../activity-records/public/client';
 import { effectiveDate } from '../training/public/shared';
-import { mutate, WorkoutStatus, WorkoutSource, LinkWorkoutDialog } from '../training/public/client';
+import {
+  eventDeleteQuestion,
+  mutate,
+  WorkoutStatus,
+  WorkoutSource,
+  LinkWorkoutDialog,
+} from '../training/public/client';
 import type { SleepNight } from './projection';
 import './cards.css';
 
@@ -54,6 +61,8 @@ export function WorkoutCard({
   selected = false,
   units,
   onClick,
+  onPickup,
+  dropEdge,
 }: {
   workout: Workout;
   plannedDate: string;
@@ -61,6 +70,8 @@ export function WorkoutCard({
   selected?: boolean;
   units?: string;
   onClick: () => void;
+  onPickup?: (event: DragEvent, workout: Workout) => void;
+  dropEdge?: 'before' | 'after';
 }) {
   const description = useId();
   const completion = workout.completion;
@@ -71,6 +82,10 @@ export function WorkoutCard({
       variant="unstyled"
       className={`calendar-session ${selected ? 'selected' : ''}`}
       data-status={isRest(workout) ? 'rest' : (completion?.status ?? 'planned')}
+      data-scheduled-workout={actual ? undefined : workout.id}
+      data-drop-edge={dropEdge}
+      draggable={Boolean(onPickup)}
+      onDragStart={onPickup ? (event) => onPickup(event, workout) : undefined}
       onClick={onClick}
       aria-label={`Open ${actual ? 'actual ' : ''}${workout.title}`}
       aria-describedby={description}
@@ -225,12 +240,14 @@ export function ActivityCard({
   units?: string;
   onClick: () => void;
 }) {
+  const source = activityProviderLabel(activity.provider);
+  const title = activity.title || `${source} activity`;
   return (
     <CalendarCard
       tone="activity"
       icon={<SportIcon sport={activity.sport} size={17} />}
-      title={activity.title || 'Garmin activity'}
-      label={`Open activity ${activity.title || 'Garmin activity'}`}
+      title={title}
+      label={`Open activity ${title}`}
       onClick={onClick}
     >
       <span>
@@ -239,7 +256,7 @@ export function ActivityCard({
           ? 'Distance unavailable'
           : distance(activity.distanceMeters, units)}
       </span>
-      <span className="calendar-fact-tag">Garmin · Not linked</span>
+      <span className="calendar-fact-tag">{source} · Not linked</span>
     </CalendarCard>
   );
 }
@@ -430,7 +447,9 @@ export function ContextDetails({
           <>
             <Metric label="Severity">{sportLabel(item.record.severity)}</Metric>
             <Metric label="Active through">
-              {item.record.endDate ? fullDate(item.record.endDate) : 'Ongoing'}
+              {item.record.endDate
+                ? fullDate(item.record.endDate)
+                : 'Ongoing · shown through today'}
             </Metric>
           </>
         )}
@@ -465,7 +484,7 @@ export function ContextDetails({
           <AlertDialogDescription>
             {item.kind === 'injury'
               ? 'Delete this constraint from every affected day?'
-              : `Delete this ${item.kind}?`}
+              : (eventDeleteQuestion(data, item.record.id) ?? `Delete this ${item.kind}?`)}
           </AlertDialogDescription>
           <ErrorMessage error={action.error} />
           <div className="ui-confirm-actions">
@@ -511,46 +530,20 @@ export function ActivityDetails({
 }) {
   const { data } = useWorkspace();
   const [linking, setLinking] = useState(false);
-  const units = data.profile?.units ?? 'metric';
+  const source = activityProviderLabel(activity.provider);
+  const apple = activity.appleHealth;
   return (
     <Detail
-      title={activity.title || 'Garmin activity'}
+      title={activity.title || `${source} activity`}
       description={`${sportSelectionLabel(activity)} · ${fullDate(activity.localDate)}`}
       onClose={onClose}
     >
-      <dl className="calendar-detail-metrics">
-        <Metric label="Duration">{time(activity.durationSeconds)}</Metric>
-        <Metric label="Distance">
-          {activity.distanceMeters === null
-            ? 'Unavailable'
-            : distance(activity.distanceMeters, units)}
-        </Metric>
-        <Metric label="Elevation gain">
-          {activity.elevationMeters === null
-            ? 'Unavailable'
-            : `${Math.round(activity.elevationMeters * (units === 'imperial' ? 3.28084 : 1))} ${units === 'imperial' ? 'ft' : 'm'}`}
-        </Metric>
-        <Metric label="Average heart rate">
-          {activity.averageHeartRateBpm === null
-            ? 'Unavailable'
-            : `${Math.round(activity.averageHeartRateBpm)} bpm`}
-        </Metric>
-        <Metric label="Start time (UTC)">
-          {new Date(activity.startedAt).toLocaleString('en-GB', {
-            timeZone: 'UTC',
-            dateStyle: 'medium',
-            timeStyle: 'short',
-          })}
-        </Metric>
-        <Metric label="TSS">{activity.trainingStressScore ?? 'Unavailable'}</Metric>
-        <Metric label="Intensity factor">{activity.intensityFactor ?? 'Unavailable'}</Metric>
-        <Metric label="Normalized power">
-          {activity.normalizedPowerWatts == null
-            ? 'Unavailable'
-            : `${activity.normalizedPowerWatts} W`}
-        </Metric>
-        <Metric label="Source">Garmin</Metric>
-      </dl>
+      <ActivityMetrics
+        activity={activity}
+        units={data.profile?.units}
+        timeZone={data.profile?.timezone}
+      />
+      {apple?.routeAvailable && <DownloadActivityRoute id={activity.id} />}
       {activity.dateSource === 'inferred' && (
         <p className="form-footnote">The activity’s calendar date was inferred during import.</p>
       )}

@@ -1,70 +1,57 @@
 import type { CourseSection, RacePoint, TrackAnalysis } from '@athlete-panel/contracts';
 import { assert } from '../../packages/host/src/errors';
+import { groundDistance, smoothTrackElevation } from '../activity-records/public/shared';
 import type { ParsedTrack, SourcePoint } from './parse';
 
-export function groundDistance(
-  a: Pick<SourcePoint, 'latitude' | 'longitude'>,
-  b: Pick<SourcePoint, 'latitude' | 'longitude'>,
-) {
-  const rad = Math.PI / 180;
-  const q =
-    Math.sin(((b.latitude - a.latitude) * rad) / 2) ** 2 +
-    Math.cos(a.latitude * rad) *
-      Math.cos(b.latitude * rad) *
-      Math.sin(((b.longitude - a.longitude) * rad) / 2) ** 2;
-  return 6371008.8 * 2 * Math.atan2(Math.sqrt(Math.min(1, q)), Math.sqrt(Math.max(0, 1 - q)));
-}
-function interpolate(a: RacePoint, b: RacePoint, distance: number): RacePoint {
-  const fraction = (distance - a.distanceMeters) / (b.distanceMeters - a.distanceMeters);
-  const delta = ((b.longitude - a.longitude + 540) % 360) - 180;
-  return {
-    distanceMeters: distance,
-    latitude: a.latitude + (b.latitude - a.latitude) * fraction,
-    longitude: ((a.longitude + delta * fraction + 540) % 360) - 180,
-    elevationMeters:
-      a.elevationMeters === null || b.elevationMeters === null
-        ? null
-        : a.elevationMeters + (b.elevationMeters - a.elevationMeters) * fraction,
-    slopePercent: null,
-    segment: a.segment,
+export { groundDistance };
+
+const slowestMovingMetersPerSecond = 0.3;
+const slowestClimbingMetersPerSecond = 0.05;
+const shortestWindowSeconds = 60;
+const shortestChordSeconds = 30;
+export function movingSeconds(points: readonly SourcePoint[]): number | null {
+  if (points.some((p, i) => p.time === null || (i > 0 && p.time < points[i - 1]!.time!)))
+    return null;
+  const secondsBetween = (from: number, to: number) =>
+    (points[to]!.time! - points[from]!.time!) / 1000;
+  let seconds = 0;
+  let windowStart = 0;
+  const closeWindowAt = (end: number) => {
+    let pathMeters = 0,
+      chordStart = windowStart;
+    for (let i = windowStart + 1; i <= end; i++) {
+      if (i < end && secondsBetween(chordStart, i) < shortestChordSeconds) continue;
+      const a = points[chordStart]!,
+        b = points[i]!;
+      pathMeters += groundDistance(a, b);
+      chordStart = i;
+    }
+    const first = points[windowStart]!.elevation,
+      last = points[end]!.elevation;
+    const climbMeters = first !== null && last !== null ? Math.abs(last - first) : 0;
+    const duration = secondsBetween(windowStart, end);
+    if (
+      duration > 0 &&
+      (pathMeters / duration >= slowestMovingMetersPerSecond ||
+        climbMeters / duration >= slowestClimbingMetersPerSecond)
+    )
+      seconds += duration;
+    windowStart = end;
   };
-}
-function resample(points: RacePoint[]) {
-  const output: RacePoint[] = [];
-  let target = 0;
-  points.forEach((p, i) => {
-    const previous = points[i - 1];
-    if (!previous || previous.segment !== p.segment) {
-      output.push({ ...p });
-      target = p.distanceMeters + 25;
-      return;
+  for (let i = 1; i < points.length; i++) {
+    if (points[i]!.segment !== points[i - 1]!.segment) {
+      if (i - 1 > windowStart) closeWindowAt(i - 1);
+      windowStart = i;
+      continue;
     }
-    while (target < p.distanceMeters) {
-      output.push(interpolate(previous, p, target));
-      target += 25;
-    }
-    if (i === points.length - 1 || points[i + 1]?.segment !== p.segment) output.push({ ...p });
-  });
-  return output;
+    if (secondsBetween(i - 1, i) >= shortestWindowSeconds && i - 1 > windowStart)
+      closeWindowAt(i - 1);
+    if (secondsBetween(windowStart, i) >= shortestWindowSeconds) closeWindowAt(i);
+  }
+  if (points.length - 1 > windowStart) closeWindowAt(points.length - 1);
+  return seconds > 0 ? seconds : null;
 }
-function smooth(points: RacePoint[]): RacePoint[] {
-  return points.map((p, i) => {
-    if (p.elevationMeters === null) return p;
-    const window = points
-      .slice(Math.max(0, i - 2), i + 3)
-      .filter((q) => q.segment === p.segment && q.elevationMeters !== null);
-    const values = window.map((q) => q.elevationMeters!).sort((a, b) => a - b);
-    // Distance-resampled median removes isolated GPS spikes without accumulating stationary jitter.
-    const elevationMeters =
-      i === 0 ||
-      i === points.length - 1 ||
-      points[i - 1]?.segment !== p.segment ||
-      points[i + 1]?.segment !== p.segment
-        ? p.elevationMeters
-        : values[Math.floor(values.length / 2)]!;
-    return { ...p, elevationMeters };
-  });
-}
+
 function sections(points: RacePoint[], distance: number, complete: boolean): CourseSection[] {
   const count = Math.max(1, Math.ceil(distance / 5000));
   const output = Array.from({ length: count }, (_, index) => ({
@@ -135,7 +122,7 @@ export function analyzeTrack(track: ParsedTrack): TrackAnalysis {
     'Tracks longer than 1,000 km are not supported. Check for GPS jumps.',
   );
   const coverage = track.points.filter((p) => p.elevation !== null).length / track.points.length;
-  const sampled = smooth(resample(points));
+  const sampled = smoothTrackElevation(points);
   sampled.forEach((p, i) => {
     const a = sampled[Math.max(0, i - 1)],
       b = sampled[Math.min(sampled.length - 1, i + 1)];
@@ -180,6 +167,7 @@ export function analyzeTrack(track: ParsedTrack): TrackAnalysis {
     rawAscentMeters: coverage === 1 ? rawAscent : null,
     elevationCoverage: coverage,
     elapsedSeconds: track.elapsedSeconds,
+    movingSeconds: movingSeconds(track.points),
     pointCount: track.points.length,
     hasGaps,
     warnings,

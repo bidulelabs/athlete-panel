@@ -7,6 +7,7 @@ import {
   scopeFromGrant,
   planningScope,
   agentGrantValuesSchema,
+  type AgentCommand,
   type Command,
   proposalApplyInputSchema,
   proposalDetailsSchema,
@@ -21,12 +22,14 @@ import { idempotent, undoChange } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
 import { recentHealthAndWeeklyAverages } from './health-weeks';
 import { proposalBaseline, rememberPlanningRead } from './planning-reads';
+import { readRaceCourseIfEnabled } from '../../instance/race-context';
 
 import {
   boundedContext,
   hasStepNotes,
   hasExerciseInstructions,
   assertReadableSources,
+  assertKnownProducts,
   assertBounded,
 } from './proposal-validation';
 import { evaluateProposal, reviewProposal } from './proposal-review';
@@ -86,24 +89,45 @@ export async function contextForToken(token: string) {
           scope,
           todayInTimeZone(context.profile?.timezone),
         ),
+        ...(scope.raceId ? { raceCourse: await readRaceCourseIfEnabled(scope.raceId, tx) } : {}),
       },
       contextDigest: await rememberPlanningRead(tx, grant.id, context),
       expiresAt: grant.expires_at,
     };
   });
 }
-function assignIds(commands: Command[]): Command[] {
-  return commands.map((c) =>
-    c.action.endsWith('.create') || c.action.endsWith('.duplicate')
+const stationsWithIds = <Station extends { id?: string }>(stations: Station[]) =>
+  stations.map((station) => ({ ...station, id: station.id ?? randomUUID() }));
+function assignIds(agentCommands: AgentCommand[]): Command[] {
+  return agentCommands.map((command) => {
+    if (command.action === 'racePlan.update')
+      return {
+        ...command,
+        values: {
+          ...command.values,
+          stations: command.values.stations && stationsWithIds(command.values.stations),
+        },
+      };
+    if (command.action === 'racePlan.create')
+      return {
+        ...command,
+        values: {
+          ...command.values,
+          stations: command.values.stations && stationsWithIds(command.values.stations),
+          id: command.values.id ?? randomUUID(),
+        },
+      };
+    return command.action.endsWith('.create') || command.action.endsWith('.duplicate')
       ? ({
-          ...c,
+          ...command,
           values: {
-            ...('values' in c ? c.values : {}),
-            id: ('values' in c && 'id' in c.values && c.values.id) || randomUUID(),
+            ...('values' in command ? command.values : {}),
+            id:
+              ('values' in command && 'id' in command.values && command.values.id) || randomUUID(),
           },
         } as Command)
-      : c,
-  );
+      : command;
+  });
 }
 export async function submitProposal(token: string, body: unknown) {
   const candidate = await grantForToken(token, connection());
@@ -141,6 +165,19 @@ export async function submitProposal(token: string, body: unknown) {
         const snapshot = await proposalBaseline(tx, grant.id, input.contextDigest, context);
         const commands = assignIds(input.commands);
         assertReadableSources(commands, before, scope);
+        assertKnownProducts(commands, before);
+        const racePlanCommands = commands.filter(
+          (command) => command.action === 'racePlan.create' || command.action === 'racePlan.update',
+        );
+        if (racePlanCommands.length) {
+          const courseId = (await readRaceCourseIfEnabled(scope.raceId!, tx))?.courseId ?? null;
+          assert(
+            racePlanCommands.every((command) => command.values.courseId === courseId),
+            'stale_context',
+            'The race course changed. Read the training context again and review your race plan.',
+            409,
+          );
+        }
         const result = applyCommands(before, commands, { actor: 'agent' });
         if (!scope.includeNotes)
           for (const command of commands) {

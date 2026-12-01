@@ -84,7 +84,7 @@ pnpm run setup --password-stdin < /secure/owner-password.txt
 
 No password argument or environment variable is supported. Omit the flag for the visible interactive prompt. The stdin option does not echo its input. Existing accounts are never reset by this command.
 
-After first sign-in, the authenticated welcome dialog confirms preferences and offers optional Garmin connection. Closing defers it; Settings provides **Finish setup**. Existing owners after upgrade are not interrupted and can choose **Run welcome setup**. Console recovery preserves setup progress. See [onboarding behavior](features/first-time-onboarding.md).
+After first sign-in, the welcome dialog confirms preferences and offers Garmin, Apple Health or both. Closing defers setup. **Settings → Activity sources** lets existing owners add or manage a provider. Upgrades carry forward saved connections and import checkpoints. [Onboarding behavior](features/first-time-onboarding.md)
 
 ### Advanced manual startup
 
@@ -210,6 +210,38 @@ Old strict scope parsers reject grants containing `allowEventCreation`, includin
 #### Plan phase proposal upgrade
 
 Plan phase proposals add `allowPhaseChanges` to planning scopes and `period.*` commands to agent proposals, released with plan phases in Agent Bridge 2.4 and Training 2.3. Follow the [event proposal upgrade](#event-proposal-upgrade) steps: upgrade the application and CLI together, no SQL migration. Existing grants keep their scopes; reconnect to grant the permission. Older parsers reject these grants and proposals, so roll back only with the matching pre-upgrade backup.
+
+#### Race plan upgrade
+
+Race plans add the `racePlan` record to Training, `raceId` to planning scopes and `racePlan.create` and `racePlan.update` to owner commands and agent proposals, released in Agent Bridge 2.5 and Training 2.5. Follow the [event proposal upgrade](#event-proposal-upgrade) steps: upgrade the application and CLI together, no SQL migration. Existing grants keep their scopes and their planning context is unchanged. Older parsers reject a workspace holding a race plan, and these grants and proposals, so roll back only with the matching pre-upgrade backup.
+
+#### Race day upgrade
+
+Race plans gain `startTime`, `finishCutoff` and `stations`, owner fields only, released in Training 2.6 and Agent Bridge 2.5.1. Upgrade the application and CLI together, no SQL migration. Stored plans are read with no start time, no cutoff and no station. A planning context limited to a race includes these fields in its race plan: a context read by an agent before the upgrade no longer matches, so the agent reads it again; contexts of grants without a race are unchanged. Older parsers reject a race plan holding these fields, so roll back only with the matching pre-upgrade backup.
+
+#### Race nutrition upgrade
+
+Race plans gain `nutrition` (targets per hour, a food schedule, cues and days-before, breakfast and recovery texts), an owner field only, released in Training 2.7 with contracts 2.8. Upgrade the application and CLI together, no SQL migration. Stored plans are read with unknown targets, no schedule, no cue and empty texts. A planning context limited to a race includes `nutrition` in its race plan from the upgrade on: a context read by an agent before the upgrade no longer matches, so the agent reads it again; contexts of grants without a race are unchanged. Older parsers reject a race plan holding `nutrition`, so roll back only with the matching pre-upgrade backup.
+
+#### Race effort upgrade
+
+Race plans gain `effortPercent`, `weatherPercent` and `weatherNote`, owner fields only, released in Training 2.10 and Agent Bridge 2.6.1 with contracts 2.11. Upgrade the application and CLI together, no SQL migration. Stored plans are read with no effort, no weather and an empty note. A planning context never includes these fields, so no context digest changes with the upgrade. Older parsers reject a race plan holding these fields, so roll back from the backup taken before the upgrade.
+
+#### Race scenario upgrade
+
+Training gains the `raceScenario` record and the owner commands `raceScenario.create`, `raceScenario.update` and `raceScenario.delete`, released in Training 2.11 with contracts 2.12. Upgrade the application and CLI together, no SQL migration. Agents cannot write scenarios and no planning context holds them, so no context digest changes. Older releases ignore stored scenarios but cannot read a change history that holds one, so roll back only with the matching pre-upgrade backup.
+
+#### Rehearsal upgrade
+
+Training gains the `rehearsal` record (a fueling rehearsal logged on a completed or partial session for a race) and the owner commands `rehearsal.create`, `rehearsal.update` and `rehearsal.delete`, released in Training 2.8 with contracts 2.9. Upgrade the application and CLI together, no SQL migration. Agents cannot write rehearsals; see Race assistant upgrade for their planning context. Older releases ignore stored rehearsals but cannot read a change history that holds one, so roll back only with the matching pre-upgrade backup.
+
+#### Race assistant upgrade
+
+An assistant connected for a race can write `startTime`, `finishCutoff`, `stations` and `nutrition` of that race's plan, and a planning context gains `rehearsals`, the race's fueling rehearsals, only for a grant approved with `includeRehearsals`, released in Training 2.9, Agent Bridge 2.6 and Race analysis 1.7.1 with contracts 2.10. Upgrade the application and CLI together, no SQL migration. Grants approved before the upgrade, with or without a race, keep their exact context and digest and do not receive rehearsals: approve the connection again to share them. A grant approved after the upgrade with a race reads rehearsals, and logging one asks that connection to read its context again. Stations written by an assistant start not confirmed; the agent schema has no `verified` or `source`. Older CLIs reject the new fields, so roll back only with the matching pre-upgrade backup.
+
+#### Nutrition profile upgrade
+
+The athlete profile gains an optional `nutrition` key (products, carry capacity, preferences), released in Athlete 1.4 and Agent Bridge 2.5.1 with contracts 2.7. Upgrade the application as usual; no SQL migration. Existing profiles, grants and their context digests are unchanged until the owner saves nutrition. The profile is strict: older parsers reject a workspace whose profile holds `nutrition`, so roll back only with the matching pre-upgrade backup.
 
 ### Historical review and annual planning commands
 

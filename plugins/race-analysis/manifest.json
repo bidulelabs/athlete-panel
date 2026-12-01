@@ -2,10 +2,12 @@
   "id": "race-analysis",
   "name": "Race analysis",
   "description": "GPX courses, elevation and estimates from your past efforts",
-  "version": "1.0.0",
+  "version": "1.14.0",
   "hostApi": "^1.4.0",
   "dependencies": {
-    "training": "^2.4.0"
+    "activity-records": "^2.2.0",
+    "athlete": "^1.6.0",
+    "training": "^2.11.0"
   },
   "required": false,
   "routes": [
@@ -28,5 +30,8 @@
   "jobs": [],
   "capabilities": ["owner-file-upload"],
   "client": "client.tsx",
-  "server": "server.ts"
+  "server": "server.ts",
+  "public": {
+    "server": "public/server.ts"
+  }
 }

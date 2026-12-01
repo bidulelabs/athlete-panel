@@ -52,8 +52,19 @@ it('omits disabled optional contributions from generated imports without changin
     false;
   const disabled = generate();
   expect(disabled).not.toContain('../plugins/garmin/client');
-  expect(disabled).not.toContain('"kind":"onboarding"');
+  expect(disabled).toContain('Apple Health connection');
+  expect(disabled).toContain('"kind":"activity-detail"');
+  expect(disabled).toContain('"heart-rate-zones"');
+  expect(disabled).not.toContain('Garmin connection');
   expect(disabled).toContain('../plugins/athlete/client');
+  composition.plugins.find(
+    (entry: { path: string }) => entry.path === 'plugins/apple-health',
+  ).enabled = false;
+  const withoutProviders = generate();
+  expect(withoutProviders).not.toContain('"kind":"onboarding"');
+  expect(withoutProviders).not.toContain('"kind":"activity-detail"');
+  expect(withoutProviders).not.toContain('../plugins/apple-health/client');
+  expect(withoutProviders).toContain('../plugins/activity-records/client');
 });
 
 it('rejects a prior provider version for the new public interfaces while retaining 1.0 extensions', () => {
@@ -64,4 +75,35 @@ it('rejects a prior provider version for the new public interfaces while retaini
     manifest.id === 'training' ? { ...manifest, version: '1.0.0' } : manifest,
   );
   expect(() => validateComposition(older, enabled)).toThrow(/Unsatisfied dependency/);
+});
+
+it.each(['2.1.0', '2.2.1'])(
+  'rejects Activity Records %s for Calendar activity details',
+  (version) => {
+    const enabled = ['training', 'athlete', 'activity-records', 'calendar'];
+    const manifests = registry
+      .filter(({ manifest }) => enabled.includes(manifest.id))
+      .map(({ manifest }) => manifestSchema.parse(manifest));
+    const older = manifests.map((manifest) =>
+      manifest.id === 'activity-records' ? { ...manifest, version } : manifest,
+    );
+    expect(() => validateComposition(manifests, enabled)).not.toThrow();
+    expect(() => validateComposition(older, enabled)).toThrow(/calendar → activity-records/);
+  },
+);
+
+it('loads Activity Records alone and requires its chart and lookup interfaces for Apple Health', () => {
+  const required = ['training', 'activity-records'];
+  const withApple = [...required, 'apple-health'];
+  const manifests = registry
+    .filter(({ manifest }) => withApple.includes(manifest.id))
+    .map(({ manifest }) => manifestSchema.parse(manifest));
+  const older = manifests.map((m) =>
+    m.id === 'activity-records' ? { ...m, version: '2.3.0' } : m,
+  );
+  expect(() => validateComposition(older, required)).not.toThrow();
+  expect(() => validateComposition(manifests, withApple)).not.toThrow();
+  expect(() => validateComposition(older, withApple)).toThrow(
+    /Unsatisfied dependency apple-health → activity-records/,
+  );
 });

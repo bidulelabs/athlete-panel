@@ -1,10 +1,14 @@
 import {
+  type Activity,
+  type AgentCommand,
   type Command,
   type EntityChange,
   type WorkspaceState,
   type WorkoutStep,
   type Period,
+  type RacePlan,
   type PlanningScope,
+  type Profile,
   type TrainingEvent,
 } from '../../packages/contracts/src';
 import { assert } from '../../packages/host/src/errors';
@@ -23,6 +27,23 @@ const withoutStepNotes = (steps: WorkoutStep[]): WorkoutStep[] =>
       ? { ...step, steps: step.steps.map((child) => ({ ...child, notes: '' })) }
       : { ...step, notes: '' },
   );
+export const withoutNutrition = ({ nutrition: _nutrition, ...profile }: Profile): Profile =>
+  profile;
+export function planningActivity(activity: Activity): Activity {
+  if (activity.provider !== 'apple-health') return activity;
+  const { appleHealth: _ownerMetadata, ...facts } = activity;
+  return { ...facts, externalId: activity.id };
+}
+export type RacePlanWithoutEffortAndWeather = Omit<
+  RacePlan,
+  'effortPercent' | 'weatherPercent' | 'weatherNote'
+>;
+export const withoutEffortAndWeather = ({
+  effortPercent: _effortPercent,
+  weatherPercent: _weatherPercent,
+  weatherNote: _weatherNote,
+  ...racePlan
+}: RacePlan): RacePlanWithoutEffortAndWeather => racePlan;
 export function boundedContext(state: WorkspaceState, scope: Scope) {
   const within = (date: string | null) => date !== null && date >= scope.from && date <= scope.to;
   const workouts = state.workouts.filter(
@@ -37,7 +58,7 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
     : [];
   for (const note of notes) if (note.schedule.kind === 'plan') planIds.add(note.schedule.planId);
   return {
-    profile: state.profile,
+    profile: state.profile && !scope.raceId ? withoutNutrition(state.profile) : state.profile,
     plans: state.plans
       .filter((p) => planIds.has(p.id) || within(p.startDate))
       .map((p) => (scope.includeNotes ? p : { ...p, description: '' })),
@@ -70,14 +91,65 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
       .filter((e) => within(e.date))
       .map((e) => (scope.includeNotes ? e : { ...e, notes: '' })),
     periods: state.periods.filter((p) => p.startDate <= scope.to && p.endDate >= scope.from),
+    ...(scope.raceId
+      ? {
+          racePlans: state.racePlans
+            .filter((racePlan) => racePlan.eventId === scope.raceId)
+            .map(withoutEffortAndWeather),
+        }
+      : {}),
+    ...(scope.raceId && scope.includeRehearsals
+      ? { rehearsals: state.rehearsals.filter((rehearsal) => rehearsal.eventId === scope.raceId) }
+      : {}),
     injuries: state.injuries
       .filter((i) => i.startDate <= scope.to && (i.endDate === null || i.endDate >= scope.from))
       .map((i) => (scope.includeNotes ? i : { ...i, notes: '' })),
-    activities: state.activities.filter((a) => within(a.localDate)),
+    activities: state.activities.filter((a) => within(a.localDate)).map(planningActivity),
     health: state.health.filter((h) => within(h.localDate)),
   };
 }
-export function assertReadableSources(commands: Command[], state: WorkspaceState, scope: Scope) {
+export type BoundedContext = ReturnType<typeof boundedContext>;
+export function assertKnownProducts(commands: Command[], state: WorkspaceState) {
+  const profileProductIds = new Set(
+    state.profile?.nutrition?.products.map((product) => product.id),
+  );
+  for (const command of commands) {
+    if (command.action !== 'racePlan.create' && command.action !== 'racePlan.update') continue;
+    const saved =
+      command.action === 'racePlan.update'
+        ? state.racePlans.find((racePlan) => racePlan.id === command.id)
+        : undefined;
+    const keptProductIds = new Set([
+      ...(saved?.stations ?? []).flatMap((station) =>
+        station.dropBag.map((item) => item.productId),
+      ),
+      ...(saved?.nutrition.schedule ?? []).map((row) => row.productId),
+    ]);
+    const known = (productId: string) =>
+      profileProductIds.has(productId) || keptProductIds.has(productId);
+    const { stations, nutrition } = command.values;
+    for (const station of stations ?? [])
+      assert(
+        station.dropBag.every((item) => known(item.productId)),
+        'unknown_product',
+        `The drop bag of aid station "${station.name}" names a product that is not in the nutrition profile. Read the context again and use the product ids it lists.`,
+        400,
+      );
+    (nutrition?.schedule ?? []).forEach((row, index) =>
+      assert(
+        known(row.productId),
+        'unknown_product',
+        `Food schedule row ${index + 1} names a product that is not in the nutrition profile. Read the context again and use the product ids it lists.`,
+        400,
+      ),
+    );
+  }
+}
+export function assertReadableSources(
+  commands: readonly (Command | AgentCommand)[],
+  state: WorkspaceState,
+  scope: Scope,
+) {
   const context = boundedContext(state, scope);
   for (const command of commands) {
     if (command.action === 'workout.reorder') {
@@ -89,6 +161,13 @@ export function assertReadableSources(commands: Command[], state: WorkspaceState
       );
       continue;
     }
+    if (command.action === 'racePlan.create')
+      assert(
+        command.values.eventId === scope.raceId,
+        'forbidden',
+        'This grant does not allow race plan changes for this race. Approve a new connection with this race selected.',
+        403,
+      );
     if (!('id' in command)) continue;
     const kind = command.action.split('.')[0],
       items =
@@ -100,7 +179,9 @@ export function assertReadableSources(commands: Command[], state: WorkspaceState
               ? context.notes
               : kind === 'period'
                 ? context.periods
-                : [];
+                : kind === 'racePlan'
+                  ? (context.racePlans ?? [])
+                  : [];
     assert(
       items.some((i) => i.id === command.id),
       'out_of_scope',
@@ -209,6 +290,17 @@ function assertPeriodChange(change: EntityChange, scope: Scope) {
     );
 }
 
+function assertRacePlanChange(change: EntityChange, after: WorkspaceState, scope: Scope) {
+  const racePlan = change.after as RacePlan;
+  const race = after.events.find((event) => event.id === racePlan.eventId)!;
+  assert(
+    race.date >= scope.from && race.date <= scope.to,
+    'out_of_scope',
+    'The race must be within the proposal dates.',
+    403,
+  );
+}
+
 export function assertBounded(
   changes: EntityChange[],
   before: WorkspaceState,
@@ -224,6 +316,16 @@ export function assertBounded(
       assertPeriodChange(change, scope);
       continue;
     }
+    if (change.entity === 'racePlan') {
+      assertRacePlanChange(change, after, scope);
+      continue;
+    }
+    assert(
+      change.entity !== 'rehearsal',
+      'forbidden',
+      'This change would delete fueling rehearsals. Only the owner can delete them.',
+      403,
+    );
     assert(
       ['plan', 'workout', 'note'].includes(change.entity),
       'forbidden',

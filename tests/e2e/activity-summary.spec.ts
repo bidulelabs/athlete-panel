@@ -1,3 +1,4 @@
+import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { activitySchema, emptyWorkspace, profileSchema } from '@athlete-panel/contracts';
 import { calendarId } from '../fixtures/calendar';
@@ -46,6 +47,8 @@ async function preview(page: Page, units: 'metric' | 'imperial') {
       distanceMeters,
       elevationMeters: null,
       averageHeartRateBpm: null,
+      ...(index === 0 ? { heartRateZoneSeconds: [900, 1800, 1800, 900, 0] } : {}),
+      ...(index === 3 ? { heartRateZoneSeconds: [0, 0, 0, 0, 0] } : {}),
     }),
   );
   await page.clock.setFixedTime(new Date('2030-01-09T12:00:00Z'));
@@ -62,7 +65,7 @@ async function preview(page: Page, units: 'metric' | 'imperial') {
   await page.getByLabel('Password', { exact: true }).fill(password!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
-  await page.getByLabel('Go to date').fill('2030-01-07');
+  await goToCalendarDate(page, '2030-01-07');
   const menu = page.getByRole('button', { name: 'Open navigation' });
   if (await menu.isVisible()) await menu.click();
   const link = page
@@ -163,6 +166,13 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(time).toContainText('1 activity recorded');
       await expect(distance.locator('strong')).toHaveText(units === 'metric' ? '0.0 km' : '0.0 mi');
       await expect(distance).toContainText('1 activity recorded');
+      await page.getByRole('button', { name: 'View Zero run', exact: true }).click();
+      const zero = page.getByRole('dialog', { name: 'Zero run', exact: true });
+      await expect(zero.getByText('Average pace', { exact: true })).toHaveCount(0);
+      const zeroZones = zero.getByRole('region', { name: 'Heart-rate zones' });
+      await expect(zeroZones.getByText('0s', { exact: true })).toHaveCount(5);
+      await expect(zeroZones.getByText(/%$/)).toHaveCount(0);
+      await zero.getByRole('button', { name: 'Close dialog', exact: true }).click();
 
       await search.fill('No such activity');
       await expect(sessions.locator('strong')).toHaveText('0');
@@ -194,6 +204,18 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(time.locator('.stat-hint')).toBeVisible();
       await expect(distance.locator('.stat-hint')).toBeVisible();
       await checkResponsiveRows(page, measuredDistance);
+      await page.getByRole('button', { name: /^View Complete ride/ }).click();
+      const details = page.getByRole('dialog', { name: /^Complete ride/ });
+      await expect(
+        details.getByText(units === 'metric' ? '28.0 km/h' : '17.4 mph', { exact: true }),
+      ).toBeVisible();
+      const chart = details.getByRole('region', { name: 'Heart-rate zones' });
+      await expect(chart.getByText('33.3%', { exact: true })).toHaveCount(2);
+      expect(await chart.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+        true,
+      );
+      await details.screenshot({ path: info.outputPath('activity-popup.png') });
+      await details.getByRole('button', { name: 'Close dialog', exact: true }).click();
       expect(mutations()).toBe(0);
     });
   }

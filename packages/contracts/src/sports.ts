@@ -81,6 +81,7 @@ export function canLinkSport(workout: SportSelection, activity: SportSelection):
 
 const labels: Record<string, string> = {
   fitness_equipment: 'Gym & fitness',
+  hiit: 'HIIT',
   multi_sport: 'Multisport',
   para_sports: 'Para sports',
   lap_swimming: 'Pool swimming',

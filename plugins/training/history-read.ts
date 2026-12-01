@@ -9,7 +9,8 @@ export async function recentChanges() {
     with recent as (select id,created_at,summary,undone_at,changes from host.changes
       order by created_at desc,id desc limit 50)
     select id,created_at as "createdAt",summary,undone_at as "undoneAt",
-      detail.count as "affectedCount",detail.subject
+      detail.count as "affectedCount",detail.subject,
+      case when summary='workout.autoLink' then changes#>>'{0,after,completion,source}' end as provider
     from recent cross join lateral (
       with visible as (
         select c,ordinality,
@@ -23,7 +24,9 @@ export async function recentChanges() {
       )
       select (select count(*)::int from visible) as count,
         (select coalesce(c#>>'{after,title}',c#>>'{before,title}',
-          c#>>'{after,displayName}',c#>>'{before,displayName}',initcap(c->>'entity'))
+          c#>>'{after,displayName}',c#>>'{before,displayName}',
+          case when c->>'entity'='raceScenario' then coalesce(c#>>'{after,name}',c#>>'{before,name}') end,
+          case c->>'entity' when 'racePlan' then 'race plan' when 'rehearsal' then 'fueling rehearsal' else initcap(c->>'entity') end)
         from visible where c->>'entity'=split_part(summary,'.',1)
           and case split_part(summary,'.',2)
             when 'create' then c->'before'='null'::jsonb
@@ -36,7 +39,7 @@ export async function recentChanges() {
       id: row.id,
       createdAt: row.createdAt.toISOString(),
       summary: row.summary,
-      title: auditTitle(row.summary, row.subject ?? undefined),
+      title: auditTitle(row.summary, row.subject ?? undefined, row.provider),
       undoneAt: row.undoneAt?.toISOString() ?? null,
       affectedCount: row.affectedCount,
     }),

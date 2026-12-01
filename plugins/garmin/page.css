@@ -28,6 +28,31 @@
 .garmin-summary {
   min-width: 0;
 }
+.garmin-expiry-notice[data-slot='alert'] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding: 6px 12px;
+  margin-block: 8px;
+  border-inline-start: 3px solid var(--accent-ink);
+}
+.garmin-expiry-edit[data-slot='button'] {
+  padding-inline: 0;
+}
+.garmin-expiry-edit[data-slot='button'],
+.garmin-expiry-notice a[data-slot='button'] {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 760px) {
+  .garmin-expiry-edit[data-slot='button'],
+  .garmin-expiry-notice a[data-slot='button'] {
+    min-height: 44px;
+  }
+}
 .garmin-connection-line {
   display: flex;
   flex-wrap: wrap;

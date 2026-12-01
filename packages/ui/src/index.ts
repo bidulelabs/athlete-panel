@@ -1,6 +1,8 @@
 export * from './primitives';
 export * from './workspace';
 export {
+  earliestAnchorDate,
+  latestAnchorDate,
   orderedWeekdays,
   resolveWeekStartsOn,
   startOfWeek,

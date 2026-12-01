@@ -96,18 +96,21 @@ export function ConnectionAccess({
   errors: Record<string, string>;
   racesToPrepare: readonly TrainingEvent[];
 }) {
-  const [historyPreset, setHistoryPreset] = useState('4weeks');
-  const [planningPreset, setPlanningPreset] = useState('short');
+  const [historyPreset, setHistoryPreset] = useState('1');
+  const [planningPreset, setPlanningPreset] = useState('12weeks');
   const [planning, setPlanning] = useState(true);
   const [allowEventCreation, setAllowEventCreation] = useState(true);
   const [allowPhaseChanges, setAllowPhaseChanges] = useState(true);
   const [raceId, setRaceId] = useState('');
   const raceToPrepare = racesToPrepare.find((race) => race.id === raceId);
-  const [historyRange, setHistoryRange] = useState<Range>({ from: addDays(today, -27), to: today });
-  const [planningRange, setPlanningRange] = useState<Range>({
+  const [historyRange, setHistoryRange] = useState<Range>(() => ({
+    from: historyAnniversaryStart(today, 1),
+    to: today,
+  }));
+  const [planningRange, setPlanningRange] = useState<Range>(() => ({
     from: today,
-    to: addDays(today, 13),
-  });
+    to: addDays(today, 83),
+  }));
   const [historyNotes, setHistoryNotes] = useState(false);
   const [planningNotes, setPlanningNotes] = useState(false);
   const [expiryHours, setExpiryHours] = useState(AGENT_GRANT_EXPIRY_HOURS.week);
@@ -135,7 +138,7 @@ export function ConnectionAccess({
             }}
           >
             <option value="4weeks">Last 4 weeks</option>
-            <option value="1">Last year</option>
+            <option value="1">Last 1 year</option>
             <option value="5">Last 5 years</option>
             <option value="custom">Custom dates</option>
             <option value="none">None</option>

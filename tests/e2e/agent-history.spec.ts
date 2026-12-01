@@ -339,15 +339,18 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     });
     const period = page.getByRole('combobox', { name: 'Proposal period', exact: true });
     const receipt = page.getByRole('region', { name: 'Access summary' });
-    await expect(history).toHaveValue('4weeks');
+    await expect(history.getByRole('option', { selected: true })).toHaveText('Last 1 year');
     await expect(planning).toHaveValue('yes');
-    await expect(period).toHaveValue('short');
+    await expect(period.getByRole('option', { selected: true })).toHaveText('Next 12 weeks');
     // Presets submit exact independent bounds without exposing four unnecessary date inputs.
     await expect(page.locator('input[type="date"]')).toHaveCount(0);
     const today = await page.locator('input[name="historyTo"]').inputValue();
+    await history.selectOption('4weeks');
     await expect(page.locator('input[name="historyFrom"]')).toHaveValue(addDays(today, -27));
     await expect(page.locator('input[name="from"]')).toHaveValue(today);
-    await expect(page.locator('input[name="to"]')).toHaveValue(addDays(today, 13));
+    await expect(page.locator('input[name="to"]')).toHaveValue(addDays(today, 83));
+    await period.selectOption('short');
+    await expect(receipt).toContainText(`${today} through ${addDays(today, 13)}`);
     await history.selectOption('none');
     await expect(receipt).toContainText('Only the proposal period, shown below.');
     await planning.selectOption('no');

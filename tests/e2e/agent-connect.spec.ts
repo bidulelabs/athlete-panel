@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { addDays } from '../../plugins/training/dates';
+import { historyAnniversaryStart } from '../../plugins/agent-bridge/connection-periods';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -59,6 +60,11 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await codeField.fill(code.toLowerCase());
     const expiry = page.getByLabel('Access expires after');
     const summary = page.getByRole('region', { name: 'Access summary' });
+    const today = await page.locator('input[name="historyTo"]').inputValue();
+    const historyFrom = historyAnniversaryStart(today, 1);
+    const planningTo = addDays(today, 83);
+    await expect(summary).toContainText(`${historyFrom} through ${today}`);
+    await expect(summary).toContainText(`${today} through ${planningTo}`);
     await expect(expiry).toHaveValue('168');
     await expect(summary).toContainText('1 week after approval');
     await expect(expiry.getByRole('option')).toHaveText([
@@ -68,29 +74,28 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       '1 week',
       '1 month (30 days)',
     ]);
-    await expiry.selectOption({ label: '1 month (30 days)' });
-    await expect(summary).toContainText('1 month (30 days) after approval');
     await expect(page.getByLabel('Allow proposals to create races and goals')).toBeChecked();
     await expect(summary).toContainText('Create races and goals: permitted');
-    await page.evaluate(() => {
-      document.documentElement.dataset.theme = 'light';
-    });
-    await page.screenshot({
-      path: `.runtime/browser/agent-connect-${info.project.name}-light.png`,
-      fullPage: true,
-      animations: 'disabled',
-    });
-    await page.evaluate(() => {
-      document.documentElement.dataset.theme = 'dark';
-    });
-    await page.screenshot({
-      path: `.runtime/browser/agent-connect-${info.project.name}-dark.png`,
-      fullPage: true,
-      animations: 'disabled',
-    });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const approvalFields = await page.locator('.connection-access').boundingBox();
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => {
+        document.documentElement.dataset.theme = value;
+        document.documentElement.classList.toggle('dark', value === 'dark');
+      }, theme);
+      await page.screenshot({
+        path: `.runtime/browser/agent-connect-${info.project.name}-${theme}.png`,
+        fullPage: true,
+        clip: approvalFields!,
+        scale: 'css',
+        animations: 'disabled',
+      });
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+    await expiry.selectOption({ label: '1 month (30 days)' });
+    await expect(summary).toContainText('1 month (30 days) after approval');
     await codeField.fill(code === '0000-0000' ? '1111-1111' : '0000-0000');
     await approve.click();
     await expect(page.getByText('The connection code does not match.')).toBeVisible();
@@ -126,9 +131,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     const discovery = await page.request.post('/api/agent/history-discover', { headers, data: {} });
     expect(discovery.ok()).toBe(true);
     const readScope = (await discovery.json()).scope;
-    expect(readScope.to).toBe(exported.scope.from);
-    expect(readScope.from).toBe(addDays(exported.scope.from, -27));
-    expect(exported.scope.to).toBe(addDays(exported.scope.from, 13));
+    expect(readScope).toMatchObject({ from: historyFrom, to: today });
+    expect(exported.scope).toMatchObject({ from: today, to: planningTo });
     // Reading yesterday must not authorize a proposal for yesterday.
     const outOfScope = await page.request.post('/api/agent/propose', {
       headers,

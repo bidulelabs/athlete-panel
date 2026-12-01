@@ -85,14 +85,3 @@ export async function uploadRaceFile(file: File, input: RaceUploadInput) {
     throw new Error(responseError(body, 'The upload failed. Your file selection has been kept.'));
   return raceMutationResultSchema.parse(body);
 }
-export async function readAnalysisRevision(raceId: string) {
-  const response = await fetch('/api/plugins/race-analysis/analysis', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ raceId }),
-    signal: AbortSignal.timeout(15000),
-  });
-  const json: unknown = await response.json();
-  if (!response.ok) throw new Error(responseError(json, 'Unable to check the course.'));
-  return raceAnalysisSchema.parse(json).revision;
-}

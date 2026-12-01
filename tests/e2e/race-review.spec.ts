@@ -362,7 +362,7 @@ test('a tab opened before the course was replaced starts nothing', async ({
   await uploadCourse(secondTab, syntheticGpx({ km: 30, salt: 'new-route' }), true);
 
   await page.getByRole('button', { name: 'Start the review' }).click();
-  await expect(page.getByText('Nothing was started.')).toBeVisible();
+  await expect(page.getByText(/The course or references changed/)).toBeVisible();
   expect(await savedReviews(page, raceId)).toHaveLength(0);
 
   await page.getByRole('button', { name: 'Reload saved data' }).click();
@@ -417,6 +417,56 @@ test('a stop saved in seconds does not block an unrelated edit', async ({ page, 
   expect(review).toMatchObject({ revision: 3, explanation: 'Hot.' });
   expect(review!.stations[0]).toMatchObject({ stopSeconds: 90 });
 });
+
+const showsItsValue = (page: Page, label: string) =>
+  page.getByLabel(label).evaluate((control) => {
+    const style = getComputedStyle(control);
+    const shown =
+      control instanceof HTMLSelectElement
+        ? control.selectedOptions[0]!.text
+        : (control as HTMLInputElement).value;
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    const indicator = 28;
+    return control.clientWidth >= context.measureText(shown).width + padding + indicator;
+  });
+
+for (const screen of [
+  { name: 'phone', width: 412, height: 900 },
+  { name: 'desktop', width: 1280, height: 800 },
+]) {
+  test(`a saved Next day arrival stays readable on reopening (${screen.name})`, async ({
+    page,
+    baseURL,
+  }) => {
+    await signIn(page, 'light');
+    await page.setViewportSize({ width: screen.width, height: screen.height });
+    const raceId = await plannedPastRace(page, baseURL!);
+    await openReview(page, raceId);
+    await page.getByRole('button', { name: 'Start the review' }).click();
+    await page.getByRole('button', { name: 'Edit result' }).click();
+    await page.getByLabel('Les Pins arrival day').selectOption('1');
+    await page.getByLabel('Les Pins arrival time').fill('14:35');
+    await page.getByRole('button', { name: 'Save result' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Edit result' }).click();
+    const day = page.getByLabel('Les Pins arrival day');
+    const time = page.getByLabel('Les Pins arrival time');
+    await expect(day).toHaveValue('1');
+    await expect(time).toHaveValue('14:35');
+    expect(await showsItsValue(page, 'Les Pins arrival day')).toBe(true);
+    expect(await showsItsValue(page, 'Les Pins arrival time')).toBe(true);
+    const dialog = (await page.getByRole('dialog').boundingBox())!;
+    for (const control of [day, time]) {
+      const box = (await control.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(dialog.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(dialog.x + dialog.width);
+    }
+    expect(await fitsWidth(page)).toBe(true);
+  });
+}
 
 test('the review works by keyboard on a 320 px screen without overflow', async ({
   page,

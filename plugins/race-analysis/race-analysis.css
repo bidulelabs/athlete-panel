@@ -719,6 +719,20 @@
 .race-rehearsal-amount input {
   max-width: 7rem;
 }
+.race-clock-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.race-clock-fields select {
+  flex: 1 1 8rem;
+  min-width: 8rem;
+}
+.race-clock-fields input {
+  flex: 1 1 7rem;
+  min-width: 7rem;
+}
 .race-rehearsal-lesson {
   max-width: 36ch;
   overflow: hidden;
@@ -919,6 +933,9 @@
   .race-nutrition-row,
   .race-nutrition-cue-row,
   .race-nutrition-row.race-drop-bag-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .race-review-stations tr:not(.race-leg) {
     grid-template-columns: minmax(0, 1fr);
   }
   .race-stations td[data-label='What you do']:empty {

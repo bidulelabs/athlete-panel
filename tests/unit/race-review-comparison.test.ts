@@ -3,6 +3,7 @@ import { raceReviewSchema, type Activity, type RaceReview } from '@athlete-panel
 import { reviewComparison } from '../../plugins/race-analysis/race-review-comparison';
 import {
   instantAtLocalTime,
+  isRepeatedLocalTime,
   localSecondsAfterMidnight,
 } from '../../plugins/race-analysis/local-time';
 
@@ -109,6 +110,34 @@ describe('local time to an instant', () => {
     const instant = instantAtLocalTime('2026-08-30', hours(24, 30), 'Europe/Paris');
     expect(new Date(instant).toISOString()).toBe('2026-08-30T22:30:00.000Z');
     expect(localSecondsAfterMidnight(instant, '2026-08-30', 'Europe/Paris')).toBe(hours(24, 30));
+  });
+});
+
+describe('a local time that the clocks show twice', () => {
+  const repeated = (date: string, time: number, zone: string) =>
+    isRepeatedLocalTime(date, time, zone);
+
+  it('is the hour that happens twice in Paris, and nothing around it', () => {
+    expect([
+      repeated('2026-10-25', hours(1, 59), 'Europe/Paris'),
+      repeated('2026-10-25', hours(2), 'Europe/Paris'),
+      repeated('2026-10-25', hours(2, 59), 'Europe/Paris'),
+      repeated('2026-10-25', hours(3), 'Europe/Paris'),
+      repeated('2026-10-24', hours(2, 30), 'Europe/Paris'),
+    ]).toEqual([false, true, true, false, false]);
+  });
+
+  it('is the half hour that happens twice in Lord Howe, whose clocks change by 30 minutes', () => {
+    expect([
+      repeated('2026-04-05', hours(1, 15), 'Australia/Lord_Howe'),
+      repeated('2026-04-05', hours(1, 30), 'Australia/Lord_Howe'),
+      repeated('2026-04-05', hours(1, 45), 'Australia/Lord_Howe'),
+      repeated('2026-04-05', hours(2), 'Australia/Lord_Howe'),
+    ]).toEqual([false, true, true, false]);
+  });
+
+  it('is nothing in a zone without a clock change', () => {
+    expect(repeated('2026-10-25', hours(2, 30), 'Asia/Tokyo')).toBe(false);
   });
 });
 
@@ -395,6 +424,100 @@ describe('the hour that happens twice when the clocks go back', () => {
     expect(result.repeatedHour).toEqual({ startedAt: false, finishedAt: false });
     expect(result.elapsedSeconds).toBe(hours(3));
     expect(result.watch).toMatchObject({ differenceSeconds: -7200, disagrees: true });
+  });
+
+  it('leaves the margin to the finish cutoff unknown for a repeated finish, and exact otherwise', () => {
+    const withCutoff = (finishTime: string) =>
+      compareNight(
+        review({
+          raceDate: '2026-10-25',
+          planned: planned({ finishCutoff: { dayOffset: 0, time: '04:00' } }),
+          outcome: 'finished',
+          startedAt: '01:30',
+          finishedAt: { dayOffset: 0, time: finishTime },
+        }),
+      ).finish;
+    expect(withCutoff('02:30')).toMatchObject({
+      actualCutoffMarginSeconds: null,
+      cutoffMarginUnknown: true,
+    });
+    expect(withCutoff('03:30')).toMatchObject({
+      actualCutoffMarginSeconds: hours(1) / 2,
+      cutoffMarginUnknown: false,
+    });
+    const cutoffInside = compareNight(
+      review({
+        raceDate: '2026-10-25',
+        planned: planned({ finishCutoff: { dayOffset: 0, time: '02:45' } }),
+        outcome: 'finished',
+        finishedAt: { dayOffset: 0, time: '03:30' },
+      }),
+    ).finish;
+    expect(cutoffInside).toMatchObject({
+      actualCutoffMarginSeconds: null,
+      plannedCutoffMarginSeconds: null,
+      cutoffMarginUnknown: true,
+    });
+  });
+
+  it('leaves the margin to a station cutoff unknown for a repeated arrival, and exact otherwise', () => {
+    const nightStations = (arrival: string) =>
+      compareNight(
+        review({
+          raceDate: '2026-10-25',
+          planned: planned({
+            stations: [
+              plannedStation(1, 9000, hours(2, 20), { cutoff: { dayOffset: 0, time: '03:30' } }),
+            ],
+          }),
+          stations: [entered(1, arrival)],
+        }),
+      ).stations[0];
+    expect(nightStations('02:30')).toMatchObject({
+      actualCutoffMarginSeconds: null,
+      cutoffMarginUnknown: true,
+    });
+    expect(nightStations('03:15')).toMatchObject({
+      actualCutoffMarginSeconds: hours(0, 15),
+      cutoffMarginUnknown: false,
+    });
+  });
+
+  it('leaves the margins unknown for a station cutoff inside the repeated hour', () => {
+    const station = compareNight(
+      review({
+        raceDate: '2026-10-25',
+        planned: planned({
+          stations: [
+            plannedStation(1, 9000, hours(2, 20), { cutoff: { dayOffset: 0, time: '02:45' } }),
+          ],
+        }),
+        stations: [entered(1, '03:15')],
+      }),
+    ).stations[0];
+    expect(station).toMatchObject({
+      plannedCutoffMarginSeconds: null,
+      actualCutoffMarginSeconds: null,
+      cutoffMarginUnknown: true,
+    });
+  });
+
+  it('keeps the uncertainty when the clocks change by 30 minutes, with a watch that fits one reading', () => {
+    const lordHowe = review({
+      raceDate: '2026-04-05',
+      outcome: 'finished',
+      startedAt: '01:00',
+      finishedAt: { dayOffset: 0, time: '01:45' },
+      activity: activity({ startedAt: '2026-04-04T14:00:00.000Z', durationSeconds: 2700 }),
+    });
+    const result = compare(
+      lordHowe,
+      [liveActivity({ startedAt: '2026-04-04T14:00:00.000Z', durationSeconds: 2700 })],
+      'Australia/Lord_Howe',
+    );
+    expect(result.repeatedHour).toEqual({ startedAt: false, finishedAt: true });
+    expect(result.elapsedSeconds).toBeNull();
+    expect(result.watch).toMatchObject({ differenceSeconds: null, disagrees: null });
   });
 
   it('has no repeated hour on an ordinary day', () => {

@@ -41,10 +41,18 @@ export const localSecondsAfterMidnight = (
   (wallClockAsUtcMilliseconds(instantMilliseconds, timeZone) - midnightAsUtcMilliseconds(date)) /
   1000;
 
+const dayMilliseconds = 86400000;
+
 export function isRepeatedLocalTime(date: string, secondsAfterMidnight: number, timeZone: string) {
   const wall = midnightAsUtcMilliseconds(date) + secondsAfterMidnight * 1000;
-  const instant = instantAtLocalTime(date, secondsAfterMidnight, timeZone);
-  return [-3600000, 3600000].some(
-    (hour) => wallClockAsUtcMilliseconds(instant + hour, timeZone) === wall,
+  const nearbyOffsets = [-dayMilliseconds, 0, dayMilliseconds].map((shift) => {
+    const instant = wall + shift;
+    return wallClockAsUtcMilliseconds(instant, timeZone) - instant;
+  });
+  const instantsShowingTheTime = new Set(
+    nearbyOffsets
+      .map((offset) => wall - offset)
+      .filter((instant) => wallClockAsUtcMilliseconds(instant, timeZone) === wall),
   );
+  return instantsShowingTheTime.size > 1;
 }

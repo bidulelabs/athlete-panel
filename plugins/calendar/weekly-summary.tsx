@@ -43,6 +43,13 @@ import type { WeeklySleep, WeeklyHrv } from './weekly-sleep';
 import { hoursLabel, targetAndPlannedParts, weekHoursLabel } from './week-hours';
 import './weekly-summary.css';
 
+const weekRange = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
 type Format = (value: number) => string;
 const compact = (metric: MetricTotal, format: Format) =>
   metric.knownCount === 0 || metric.value === null ? '—' : format(metric.value);
@@ -298,8 +305,10 @@ export function WeeklySummary({
   const [details, setDetails] = useState(false);
   const regionId = useId(),
     buttonId = useId();
-  const dates = `${dateLabel(summary.startDate)} — ${dateLabel(summary.endDate, { day: 'numeric', month: 'long', year: 'numeric' })}`;
-  const shortDates = `${dateLabel(summary.startDate, { day: 'numeric', month: 'short', ...(summary.startDate.slice(0, 4) !== summary.endDate.slice(0, 4) ? { year: 'numeric' } : {}) })} – ${dateLabel(summary.endDate, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  const dates = weekRange.formatRange(
+    new Date(summary.startDate + 'T12:00:00Z'),
+    new Date(summary.endDate + 'T12:00:00Z'),
+  );
   const current = summary.startDate <= today && summary.endDate >= today;
   const distanceFormat: Format = (value) => distance(value, units);
   const elevationFormat: Format = (value) => elevation(value, units);
@@ -314,9 +323,24 @@ export function WeeklySummary({
       className={`weekly-summary${current ? ' is-current-week' : ''}`}
     >
       <div className="week-summary-header">
-        <div className="week-summary-date">
-          <span>{shortDates}</span>
-          {current && <span className="week-current-label">This week</span>}
+        <div className="week-summary-heading">
+          <div className="week-summary-date">
+            <h2>{dates}</h2>
+            {current && <span className="week-current-label">This week</span>}
+          </div>
+          <CollapsibleTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              id={buttonId}
+              className="week-summary-toggle"
+              aria-controls={regionId}
+              aria-label={`${expanded ? 'Collapse' : 'Expand'} summary for ${dates}`}
+            >
+              <ChevronDown size={16} className="week-summary-chevron" aria-hidden="true" />
+            </Button>
+          </CollapsibleTrigger>
         </div>
         <div className="week-header-metrics">
           <HeaderHours
@@ -370,19 +394,6 @@ export function WeeklySummary({
             </strong>
           </HeaderMetric>
         </div>
-        <CollapsibleTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            id={buttonId}
-            className="week-summary-toggle"
-            aria-controls={regionId}
-            aria-label={`${expanded ? 'Collapse' : 'Expand'} summary for ${dates}`}
-          >
-            <ChevronDown size={16} className="week-summary-chevron" aria-hidden="true" />
-          </Button>
-        </CollapsibleTrigger>
       </div>
       <CollapsibleContent
         id={regionId}

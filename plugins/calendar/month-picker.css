@@ -1,0 +1,191 @@
+.calendar-nav-controls,
+.calendar-week-controls,
+.calendar-picker-trigger,
+.calendar-picker-heading,
+.calendar-picker-caption {
+  display: flex;
+  align-items: center;
+}
+.calendar-nav-controls {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.calendar-week-controls {
+  padding: 1px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+}
+.calendar-week-controls button {
+  min-width: 34px;
+  height: 34px;
+  border-radius: 5px;
+}
+.calendar-nav-arrow[aria-disabled='true'] {
+  pointer-events: none;
+  opacity: 0.5;
+}
+.calendar-nav-controls .calendar-picker-trigger {
+  height: 38px;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid var(--accent-line);
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.calendar-picker-trigger:hover,
+.calendar-picker-trigger[aria-expanded='true'] {
+  background: var(--hover);
+  border-color: var(--accent-ink);
+}
+.calendar-picker-trigger svg:last-child {
+  width: 13px;
+}
+.calendar-month-picker {
+  display: flex;
+  flex-direction: column;
+  width: 322px;
+  gap: 6px;
+  padding: 10px 14px 0;
+  max-height: min(100dvh, var(--radix-popover-content-available-height, 100dvh));
+  overflow-y: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.calendar-picker-heading {
+  justify-content: space-between;
+}
+.calendar-picker-heading h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+.calendar-month-controls {
+  display: grid;
+  grid-template-columns: max-content 4em 1fr auto;
+  align-items: center;
+  gap: 4px;
+}
+.calendar-month-controls button {
+  justify-self: end;
+}
+.calendar-month-controls input {
+  text-align: center;
+  padding-inline: 3px;
+}
+.calendar-month-grid {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.calendar-month-grid th {
+  padding: 7px 0 5px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+  text-align: center;
+  text-transform: uppercase;
+}
+.calendar-month-grid td {
+  padding: 0;
+  text-align: center;
+}
+.calendar-month-grid button {
+  position: relative;
+  width: 100%;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text);
+  background: transparent;
+  cursor: pointer;
+}
+.calendar-month-grid button[data-outside] {
+  color: var(--muted);
+}
+.calendar-month-grid button:hover:enabled {
+  background: var(--hover);
+}
+.calendar-month-grid button[data-cursor] {
+  border-color: var(--accent-ink);
+}
+.calendar-month-grid td[aria-selected='true'] button {
+  border-color: var(--accent-ink);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.calendar-month-grid button:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -3px;
+}
+.calendar-month-grid button[aria-current='date']::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.calendar-month-grid button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.calendar-picker-caption {
+  gap: 7px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.calendar-picker-caption svg {
+  color: var(--accent-ink);
+}
+.calendar-year-error {
+  color: var(--danger);
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .calendar-nav-controls {
+    gap: 6px;
+  }
+  .calendar-week-controls button[data-size='default'] {
+    padding-inline: 6px;
+  }
+  .calendar-nav-controls .calendar-picker-trigger {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .calendar-week-controls button,
+  .calendar-picker-trigger,
+  .calendar-month-picker button,
+  .calendar-month-controls select,
+  .calendar-month-controls input {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .calendar-month-picker {
+    width: 100%;
+    max-width: 440px;
+    margin-inline: auto;
+    padding: 8px clamp(5px, calc((100vw - 310px) / 2), 20px) max(4px, env(safe-area-inset-bottom));
+    border-radius: 14px 14px 0 0;
+  }
+  .calendar-month-controls {
+    grid-template-columns: max-content 4.2em 1fr auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .calendar-month-picker,
+  [data-slot='sheet-overlay']:has(+ .calendar-month-picker) {
+    animation: none;
+    transition: none;
+  }
+}

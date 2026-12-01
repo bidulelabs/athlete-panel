@@ -1,3 +1,4 @@
+import { goToCalendarDate } from './calendar-picker';
 import { test, expect } from '@playwright/test';
 import { emptyWorkspace, workoutSchema, activitySchema } from '@athlete-panel/contracts';
 import { applyCommands } from '../../plugins/training/engine';
@@ -102,7 +103,7 @@ for (const theme of ['dark', 'light'] as const) {
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;
     }, theme);
-    await page.getByLabel('Go to date').fill('2030-01-07');
+    await goToCalendarDate(page, '2030-01-07');
     await page.getByRole('button', { name: 'Alpine ascent' }).click();
     const inspector = page.getByRole('complementary', { name: 'Workout details' });
     await expect(inspector).toContainText('Other · Mountaineering');

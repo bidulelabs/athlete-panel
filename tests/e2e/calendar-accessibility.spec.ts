@@ -1,3 +1,4 @@
+import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { emptyWorkspace, profileSchema, workoutSchema } from '@athlete-panel/contracts';
 
@@ -42,7 +43,7 @@ async function openCalendarWithState(page: Page, state: ReturnType<typeof worksp
   await page.getByLabel('Password', { exact: true }).fill(password!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
-  await page.getByLabel('Go to date').fill('2030-01-08');
+  await goToCalendarDate(page, '2030-01-08');
 }
 
 test.afterEach(async ({ page }) => {
@@ -124,6 +125,9 @@ test('workout buttons are named by title and described by status', async ({ page
     name: 'Open actual Long ride',
   });
   await expect(recordedLongRide).toHaveAccessibleDescription(/Completed/);
+  for (const recorded of [hillRepeats, tempoRun, plannedLongRide, recordedLongRide]) {
+    await expect(recorded).toHaveAttribute('draggable', 'false');
+  }
 });
 
 test('each day is a group named by its full date', async ({ page }) => {

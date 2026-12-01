@@ -32,15 +32,18 @@ import {
 import type { GarminConnection } from '../../contracts/src/garmin-connection';
 import {
   dateSchema,
-  workspaceEnvelopeSchema,
+  parseWorkspaceEnvelope,
   createPluginRequester,
+  operationContract,
   responseError,
   operationalValuesSchema,
+  type Activity as RecordedActivity,
+  type AppleHealthConnection,
   type PluginRequest,
-  type WorkspaceEnvelope,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
 export type { PluginInfo, WorkspaceEnvelope } from '@athlete-panel/contracts';
+type ClientWorkspaceEnvelope = ReturnType<typeof parseWorkspaceEnvelope>;
 import {
   Activity,
   CalendarDays,
@@ -90,6 +93,7 @@ export interface ExtensionSelection {
 export interface OnboardingConnectionProps {
   variant: 'setup' | 'summary';
   connection: GarminConnection;
+  appleHealth?: AppleHealthConnection | null;
   workerAvailable: boolean;
   busy: boolean;
   editingKey: boolean;
@@ -98,25 +102,33 @@ export interface OnboardingConnectionProps {
   onRefresh: () => Promise<void>;
   onError: (message: string) => void;
 }
-export interface WorkspaceSlot {
+export interface ActivityDetailProps extends PluginPageProps {
+  activity: RecordedActivity;
+}
+export type WorkspaceSlot = {
   id: string;
   pluginId: string;
-  kind: 'calendar' | 'inspector' | 'dashboard' | 'workspace' | 'onboarding';
   title: string;
-  component: ComponentType<
-    PluginPageProps & { selection?: ExtensionSelection; onboarding?: OnboardingConnectionProps }
-  >;
-}
+} & (
+  | { kind: 'activity-detail'; component: ComponentType<ActivityDetailProps> }
+  | {
+      kind: 'calendar' | 'inspector' | 'dashboard' | 'workspace' | 'onboarding';
+      component: ComponentType<
+        PluginPageProps & { selection?: ExtensionSelection; onboarding?: OnboardingConnectionProps }
+      >;
+    }
+);
 export interface WorkspacePage {
   path: string;
   pluginId: string;
   title: string;
   icon?: string;
   component: ComponentType<PluginPageProps>;
+  showInSidebar?: (envelope: ClientWorkspaceEnvelope | null) => boolean;
 }
 interface WorkspaceContextValue extends PluginPageProps {
   slots: WorkspaceSlot[];
-  envelope: WorkspaceEnvelope;
+  envelope: ClientWorkspaceEnvelope;
   from: string;
   to: string;
   path: string;
@@ -183,7 +195,7 @@ export function WorkspaceApp({
     return false;
   }, []);
   const [locale, setLocale] = useState<string>();
-  const [envelope, setEnvelope] = useState<WorkspaceEnvelope | null>(null);
+  const [envelope, setEnvelope] = useState<ClientWorkspaceEnvelope | null>(null);
   const weekStartsOn = resolveWeekStartsOn(envelope?.state.profile?.weekStartsOnPreference, locale);
   const from = startOfWeek(anchorDate, weekStartsOn);
   const to = addDays(from, 20);
@@ -243,7 +255,7 @@ export function WorkspaceApp({
         const result: unknown = await response.json().catch(() => null);
         if (!response.ok) throw new Error(responseError(result, 'Unable to load your workspace.'));
         if (sequence === refreshSequence.current) {
-          setEnvelope(workspaceEnvelopeSchema.parse(result));
+          setEnvelope(parseWorkspaceEnvelope(result));
           setLoadedRange({ from, to });
           setError(null);
           setRefreshNotice(null);
@@ -272,6 +284,7 @@ export function WorkspaceApp({
   }, [path, refresh]);
   const request = useCallback(
     createPluginRequester(async (pluginId: string, operation: string, body: unknown) => {
+      const readOnly = operationContract(pluginId, operation)?.readOnly;
       const serverDidNotAnswerMessage =
         'The server did not answer, so the change may have been saved. Use Reload saved data to check before trying again.';
       const reloadError = (message: string) =>
@@ -285,6 +298,7 @@ export function WorkspaceApp({
           signal: AbortSignal.timeout(15000),
         },
       ).catch(() => {
+        if (readOnly) throw new Error('The server did not answer. Try loading the data again.');
         throw reloadError(serverDidNotAnswerMessage);
       });
       const result: unknown = await response.json().catch(() => null);
@@ -302,9 +316,15 @@ export function WorkspaceApp({
           throw reloadError(
             `${responseError(result, 'This item changed.')} Use Reload saved data to review the saved version. Your draft will stay open.`,
           );
-        throw new Error(responseError(result, 'The change could not be saved.'));
+        throw new Error(
+          responseError(
+            result,
+            readOnly ? 'The data could not be loaded.' : 'The change could not be saved.',
+          ),
+        );
       }
       if (result === null) throw reloadError(serverDidNotAnswerMessage);
+      if (readOnly) return result;
       // The mutation is committed even if reloading the workspace fails.
       setRefreshNotice('Your change was saved. Reloading the workspace…');
       await latestRefresh.current();
@@ -329,9 +349,20 @@ export function WorkspaceApp({
     (path === '/' ? pages.find((p) => p.path === '/calendar') : undefined);
   const profile = envelope?.state.profile;
   const navPages = pages.filter(
-    (page, i, all) => all.findIndex((p) => p.path === page.path) === i && page.path !== '/plugins',
+    (page, i, all) =>
+      all.findIndex((p) => p.path === page.path) === i &&
+      page.path !== '/plugins' &&
+      (page.showInSidebar?.(envelope) ?? true),
   );
-  const systemPaths = ['/profile', '/athlete', '/settings', '/agent', '/agent-bridge', '/garmin'];
+  const systemPaths = [
+    '/profile',
+    '/athlete',
+    '/settings',
+    '/agent',
+    '/agent-bridge',
+    '/garmin',
+    '/apple-health',
+  ];
   const renderNav = (page: { path: string; title: string; icon?: string }) => (
     <SidebarMenuItem key={page.path}>
       <a
@@ -749,13 +780,15 @@ export function Section({
   );
 }
 
-export function OnboardingConnectionSlot(props: OnboardingConnectionProps) {
+export function OnboardingConnectionSlot({
+  pluginId,
+  ...props
+}: OnboardingConnectionProps & { pluginId?: string }) {
   const { slots, data, refresh, request } = useWorkspace();
   return (
     <>
-      {slots
-        .filter((slot) => slot.kind === 'onboarding')
-        .map((slot) => (
+      {slots.map((slot) =>
+        slot.kind === 'onboarding' && (!pluginId || slot.pluginId === pluginId) ? (
           <slot.component
             key={`${slot.pluginId}:${slot.id}`}
             data={data}
@@ -763,8 +796,27 @@ export function OnboardingConnectionSlot(props: OnboardingConnectionProps) {
             request={request}
             onboarding={props}
           />
-        ))}
+        ) : null,
+      )}
     </>
+  );
+}
+
+export function ActivityDetailSlot({ activity }: Pick<ActivityDetailProps, 'activity'>) {
+  const workspace = useContext(WorkspaceContext);
+  if (!workspace) return null;
+  const { slots, data, refresh, request, envelope } = workspace;
+  return slots.map((slot) =>
+    slot.kind === 'activity-detail' &&
+    envelope.plugins.some((p) => p.id === slot.pluginId && p.enabled) ? (
+      <slot.component
+        key={`${slot.pluginId}:${slot.id}`}
+        activity={activity}
+        data={data}
+        refresh={refresh}
+        request={request}
+      />
+    ) : null,
   );
 }
 
@@ -772,14 +824,16 @@ export function ExtensionSlot({
   kind,
   selection,
 }: {
-  kind: WorkspaceSlot['kind'];
+  kind: Exclude<WorkspaceSlot['kind'], 'activity-detail'>;
   selection?: ExtensionSelection;
 }) {
   const { slots, data, refresh, request } = useWorkspace();
   return (
     <>
       {slots
-        .filter((slot) => slot.kind === kind)
+        .filter(
+          (slot): slot is Exclude<WorkspaceSlot, { kind: 'activity-detail' }> => slot.kind === kind,
+        )
         .map((slot) =>
           kind === 'workspace' ? (
             <slot.component

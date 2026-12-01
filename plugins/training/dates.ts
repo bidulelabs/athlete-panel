@@ -9,13 +9,19 @@ export function addDays(date: string, days: number): string {
   return dateSchema.parse(result.toISOString().slice(0, 10));
 }
 
-export function todayInTimeZone(timeZone = 'UTC') {
-  return new Intl.DateTimeFormat('en-CA', {
+export function formatDateInTimeZone(instant: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en', {
     timeZone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).format(new Date());
+  }).formatToParts(instant);
+  const part = (type: 'year' | 'month' | 'day') => parts.find((item) => item.type === type)!.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+export function todayInTimeZone(timeZone = 'UTC') {
+  return formatDateInTimeZone(new Date(), timeZone);
 }
 
 export function scheduleDate(schedule: Schedule, plans: readonly Plan[]): string | null {

@@ -1,0 +1,134 @@
+.activity-detail-facts {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.activity-detail-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+
+.activity-detail-metrics dt {
+  margin-bottom: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.activity-detail-metrics dd {
+  margin: 0;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.activity-detail-context {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.activity-zone-chart,
+.activity-detail-more {
+  border-top: 1px solid var(--line);
+}
+
+.activity-zone-chart {
+  padding-top: 14px;
+}
+
+.activity-zone-chart h3 {
+  margin: 0 0 3px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.activity-zone-chart p {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.activity-zone-chart a {
+  text-decoration: underline;
+}
+
+.activity-zone-rows {
+  display: grid;
+  gap: 7px;
+  margin: 10px 0 0;
+}
+
+.activity-zone-row,
+.activity-zone-row dd {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+}
+
+.activity-zone-row {
+  grid-template-columns: 3.4rem minmax(0, 1fr);
+  font-size: 12px;
+}
+
+.activity-zone-rows[data-bounds='true'] .activity-zone-row {
+  grid-template-columns: 6rem minmax(0, 1fr);
+}
+
+.activity-zone-row small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.activity-zone-row dd {
+  grid-template-columns: minmax(0, 1fr) 4.6rem;
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-zone-rows[data-shares='true'] .activity-zone-row dd {
+  grid-template-columns: minmax(0, 1fr) 4.6rem 2.8rem;
+}
+
+.activity-zone-track,
+.activity-zone-track > span {
+  display: block;
+  height: 7px;
+  border-radius: 4px;
+}
+
+.activity-zone-track {
+  background: var(--surface-raised);
+}
+
+.activity-zone-track > span {
+  background: var(--muted);
+}
+
+.activity-detail-more summary {
+  padding-block: 12px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .activity-detail-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .activity-zone-rows[data-bounds='true'] .activity-zone-row dd {
+    grid-template-columns: minmax(0, 1fr) 2.8rem;
+    gap: 4px 8px;
+  }
+
+  .activity-zone-rows[data-bounds='true'] .activity-zone-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .activity-detail-more summary {
+    min-height: 44px;
+  }
+}

@@ -9,7 +9,8 @@ export async function recentChanges() {
     with recent as (select id,created_at,summary,undone_at,changes from host.changes
       order by created_at desc,id desc limit 50)
     select id,created_at as "createdAt",summary,undone_at as "undoneAt",
-      detail.count as "affectedCount",detail.subject
+      detail.count as "affectedCount",detail.subject,
+      case when summary='workout.autoLink' then changes#>>'{0,after,completion,source}' end as provider
     from recent cross join lateral (
       with visible as (
         select c,ordinality,
@@ -38,7 +39,7 @@ export async function recentChanges() {
       id: row.id,
       createdAt: row.createdAt.toISOString(),
       summary: row.summary,
-      title: auditTitle(row.summary, row.subject ?? undefined),
+      title: auditTitle(row.summary, row.subject ?? undefined, row.provider),
       undoneAt: row.undoneAt?.toISOString() ?? null,
       affectedCount: row.affectedCount,
     }),

@@ -40,3 +40,9 @@ These are plugin-local presentation and filtering affordances. No shared design 
 ## Release status
 
 Implementation is on branch `codex/activity-total-coverage` and has been verified locally. No production data, Garmin credentials or real provider requests were used. Activation requires build/restart; rollback uses the previous code. No deployment was performed.
+
+## Activity popup measurements
+
+Calendar and Activities use one [activity details display](../features/activity-summary.md#activity-details) for recorded metrics, pace or speed, local start time and Garmin time in heart-rate zones. UTC and advanced metrics are available in **More details**.
+
+The production build and `pnpm check` passed, including all 994 unit tests. All 14 focused Playwright cases passed with isolated synthetic PostgreSQL storage. They cover both themes, metric and imperial units, a start time crossing midnight, complete and partial Garmin zone durations, measured zeroes, Apple Health workouts, GPX download and the existing workout-link navigation. Rendered inspection covered the desktop dialog and a 320px phone.

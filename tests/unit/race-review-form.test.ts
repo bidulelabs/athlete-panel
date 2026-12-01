@@ -191,6 +191,18 @@ describe('changes to save', () => {
     expect(changedResult(saved, edited, saved)).toEqual({ values: { explanation: 'Hot.' } });
   });
 
+  it('keeps a stop of 90 seconds when only the explanation changes', () => {
+    const saved = review({ stations: [stationLine(pins, '08:04', 90)] });
+    const form = blankForm([
+      ['stationArrivalTime', '08:04'],
+      ['stopMinutes', String(90 / 60)],
+      ['explanation', 'Hot.'],
+    ]);
+    const edited = typed(saved, form);
+    expect(edited.stations[0]!.stopSeconds).toBe(90);
+    expect(changedResult(saved, edited, saved)).toEqual({ values: { explanation: 'Hot.' } });
+  });
+
   it('sends only the touched fields', () => {
     const saved = review();
     const edited = { ...typed(saved, blankForm()), startedAt: '07:03', explanation: 'Hot.' };

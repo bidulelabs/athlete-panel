@@ -1,6 +1,11 @@
 import type { Activity, RaceReview } from '@athlete-panel/contracts';
 import { cutoffToSeconds, secondsAfterMidnight } from './race-day';
-import { browserTimeZone, instantAtLocalTime, localSecondsAfterMidnight } from './local-time';
+import {
+  browserTimeZone,
+  instantAtLocalTime,
+  isRepeatedLocalTime,
+  localSecondsAfterMidnight,
+} from './local-time';
 import { reachableStations, reviewActivity } from './race-review';
 
 export const watchDisagreementSeconds = 300;
@@ -58,6 +63,12 @@ export function reviewComparison(
   const startSeconds = review.startedAt === null ? null : secondsAfterMidnight(review.startedAt);
   const plannedStartSeconds = planned?.startTime ? secondsAfterMidnight(planned.startTime) : null;
   const finishedSeconds = cutoffToSeconds(review.finishedAt);
+  const repeatedHour = {
+    startedAt:
+      startSeconds !== null && isRepeatedLocalTime(review.raceDate, startSeconds, timezone),
+    finishedAt:
+      finishedSeconds !== null && isRepeatedLocalTime(review.raceDate, finishedSeconds, timezone),
+  };
   const finishCutoffSeconds = cutoffToSeconds(planned?.finishCutoff ?? null);
   const finishPlanned = planned?.finish ?? null;
   const reachedStations = stations.filter((station) => station.reached);
@@ -113,7 +124,7 @@ export function reviewComparison(
       toDistanceMeters: to.distanceMeters,
       lostSeconds: to.behindSeconds - from.behindSeconds,
       actualStopSeconds: sum(knownLegStops.map((station) => station.stopSeconds!)),
-      plannedStopSeconds: sum(knownLegStops.map((station) => station.plannedStopSeconds)),
+      plannedStopSeconds: sum(legStations.map((station) => station.plannedStopSeconds)),
       stopsAreAtLeast: knownLegStops.length < legStations.length,
       unplacedStations: legStations
         .filter((station) => station.arrivedSeconds === null)
@@ -135,13 +146,13 @@ export function reviewComparison(
   )
     .filter((field) => savedActivity && current && savedActivity[field] !== current[field])
     .map((field) => ({ field, before: savedActivity![field], after: current![field] }));
-  const watch = current ?? savedActivity;
+  const watch = savedActivity;
   const watchEndMilliseconds =
     watch?.durationSeconds != null
       ? Date.parse(watch.startedAt) + watch.durationSeconds * 1000
       : null;
   const watchDifferenceSeconds =
-    finishedSeconds !== null && watchEndMilliseconds !== null
+    finishedSeconds !== null && !repeatedHour.finishedAt && watchEndMilliseconds !== null
       ? (watchEndMilliseconds - instant(finishedSeconds)) / 1000
       : null;
 
@@ -173,8 +184,12 @@ export function reviewComparison(
           : null,
     },
     startedSeconds: startSeconds,
+    repeatedHour,
     elapsedSeconds:
-      startSeconds !== null && finishedSeconds !== null
+      startSeconds !== null &&
+      finishedSeconds !== null &&
+      !repeatedHour.startedAt &&
+      !repeatedHour.finishedAt
         ? secondsBetween(finishedSeconds, startSeconds)
         : null,
     stops: {

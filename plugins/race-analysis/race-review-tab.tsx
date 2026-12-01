@@ -9,6 +9,7 @@ import {
   Field,
   NativeSelect,
   PageHeader,
+  ReloadableRequestError,
   addDays,
   dateLabel,
   duration,
@@ -38,6 +39,7 @@ import {
   type PlannedRace,
 } from './race-review';
 import { clockTime } from './presentation';
+import { readAnalysisRevision } from './use-analysis';
 
 const longDate = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } as const;
 function useRaceDayRead(raceDate: string, enabled: boolean) {
@@ -45,6 +47,7 @@ function useRaceDayRead(raceDate: string, enabled: boolean) {
     activities: Activity[];
     pendingProposals: number;
     importFailed: boolean;
+    importCheckFailed: boolean;
     error: string | null;
   } | null>(null);
   const load = useCallback(async () => {
@@ -56,11 +59,15 @@ function useRaceDayRead(raceDate: string, enabled: boolean) {
       });
       if (!response.ok) throw new Error('The activities could not be loaded.');
       const envelope = workspaceEnvelopeSchema.parse(await response.json());
+      const importCheck = await garminImportFailedOn(raceDate).then(
+        (importFailed) => ({ importFailed, importCheckFailed: false }),
+        () => ({ importFailed: false, importCheckFailed: true }),
+      );
       setState({
         activities: envelope.state.activities.filter((activity) => activity.localDate === raceDate),
         pendingProposals: envelope.proposals.filter((proposal) => proposal.status === 'pending')
           .length,
-        importFailed: await garminImportFailedOn(raceDate),
+        ...importCheck,
         error: null,
       });
     } catch {
@@ -68,6 +75,7 @@ function useRaceDayRead(raceDate: string, enabled: boolean) {
         activities: [],
         pendingProposals: 0,
         importFailed: false,
+        importCheckFailed: false,
         error: 'The activities of race day could not be loaded.',
       });
     }
@@ -219,23 +227,28 @@ export function RaceReviewTab({
   race,
   course,
   estimate,
+  revision,
   data,
   request,
+  reloadAnalysis,
   refresh,
 }: Pick<PluginPageProps, 'data' | 'request' | 'refresh'> &
-  Pick<RaceAnalysis, 'race' | 'course' | 'estimate'>) {
+  Pick<RaceAnalysis, 'race' | 'course' | 'estimate' | 'revision'> & {
+    reloadAnalysis: () => Promise<unknown>;
+  }) {
   const timezone = data.profile?.timezone;
   const raceHasRun = race.date <= localDate(new Date(), timezone);
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const review = data.raceReviews.find((candidate) => candidate.eventId === race.id);
-  const activities = useRaceDayRead(race.date, raceHasRun);
+  const raceDate = review?.raceDate ?? race.date;
+  const activities = useRaceDayRead(raceDate, review !== undefined || raceHasRun);
   const [editing, setEditing] = useState(false);
   const currentCourseId = course?.id ?? null;
   const header = (
     <PageHeader
       eyebrow="Race / Review"
       title={race.title}
-      description={dateLabel(race.date, longDate)}
+      description={dateLabel(raceDate, longDate)}
       actions={
         review && (
           <Button variant="outline" onClick={() => setEditing(true)}>
@@ -265,8 +278,15 @@ export function RaceReviewTab({
         )
       : null;
   const send = (command: CommandInput) => mutate(request, [command]);
-  const start = (planned: PlannedRace | null, activity: RaceReview['activity']) =>
-    send({
+  const start = async (planned: PlannedRace | null, activity: RaceReview['activity']) => {
+    if ((await readAnalysisRevision(race.id)) !== revision)
+      throw new ReloadableRequestError(
+        'The course or its analysis changed since this page loaded. Nothing was started.',
+        async () => {
+          if (!(await reloadAnalysis())) throw new Error('Unable to reload course analysis.');
+        },
+      );
+    return send({
       action: 'raceReview.create',
       values: {
         id: crypto.randomUUID(),
@@ -276,6 +296,7 @@ export function RaceReviewTab({
         activity,
       },
     });
+  };
   if (!review && !raceHasRun)
     return message(
       'Review after race day',
@@ -309,6 +330,8 @@ export function RaceReviewTab({
           failed: !!activities.state?.error,
           loading: activities.state === null,
           importFailed: activities.state?.importFailed ?? false,
+          importCheckFailed: activities.state?.importCheckFailed ?? false,
+          activitiesOnRaceDay: activities.state?.activities.length ?? 0,
           pendingProposals: activities.state?.pendingProposals ?? 0,
         }}
         units={data.profile?.units ?? 'metric'}

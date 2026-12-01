@@ -196,7 +196,24 @@ describe('comparing a review with its plan', () => {
       }),
     );
     expect(result.legs.map((leg) => leg.stopsAreAtLeast)).toEqual([false, true]);
-    expect(result.legs[1]).toMatchObject({ actualStopSeconds: 0, plannedStopSeconds: 0 });
+    expect(result.legs[1]).toMatchObject({ actualStopSeconds: 0, plannedStopSeconds: 300 });
+  });
+
+  it('keeps the planned stop of a stretch when the actual stop was not entered, and shows it unknown', () => {
+    const result = compare(review({ stations: [entered(1, '08:00'), entered(3, '10:00')] }));
+    expect(result.legs[0]).toMatchObject({
+      actualStopSeconds: 0,
+      plannedStopSeconds: 600,
+      stopsAreAtLeast: true,
+    });
+    const withStop = compare(
+      review({ stations: [entered(1, '08:00', 200), entered(2, '09:00'), entered(3, '10:00')] }),
+    );
+    expect(withStop.legs[0]).toMatchObject({
+      actualStopSeconds: 200,
+      plannedStopSeconds: 300,
+      stopsAreAtLeast: false,
+    });
   });
 
   it('ties the first stretch to the start when the start was entered', () => {
@@ -346,6 +363,52 @@ describe('comparing a review with its plan', () => {
   });
 });
 
+describe('the hour that happens twice when the clocks go back', () => {
+  const night = (finishTime: string, startTime = '01:30') =>
+    review({
+      raceDate: '2026-10-25',
+      outcome: 'finished',
+      startedAt: startTime,
+      finishedAt: { dayOffset: 0, time: finishTime },
+      activity: activity({ startedAt: '2026-10-24T23:30:00.000Z', durationSeconds: 3600 }),
+    });
+  const compareNight = (value: RaceReview) =>
+    compare(value, [
+      liveActivity({ startedAt: '2026-10-24T23:30:00.000Z', durationSeconds: 3600 }),
+    ]);
+
+  it('gives no total and no watch comparison for a finish inside the repeated hour', () => {
+    const result = compareNight(night('02:30'));
+    expect(result.repeatedHour).toEqual({ startedAt: false, finishedAt: true });
+    expect(result.elapsedSeconds).toBeNull();
+    expect(result.watch).toMatchObject({ differenceSeconds: null, disagrees: null });
+  });
+
+  it('gives no total for a start inside the repeated hour', () => {
+    const result = compareNight(night('05:30', '02:15'));
+    expect(result.repeatedHour).toEqual({ startedAt: true, finishedAt: false });
+    expect(result.elapsedSeconds).toBeNull();
+  });
+
+  it('compares as usual on that night outside the repeated hour', () => {
+    const result = compareNight(night('03:30'));
+    expect(result.repeatedHour).toEqual({ startedAt: false, finishedAt: false });
+    expect(result.elapsedSeconds).toBe(hours(3));
+    expect(result.watch).toMatchObject({ differenceSeconds: -7200, disagrees: true });
+  });
+
+  it('has no repeated hour on an ordinary day', () => {
+    const result = compare(
+      review({
+        outcome: 'finished',
+        startedAt: '02:30',
+        finishedAt: { dayOffset: 0, time: '02:45' },
+      }),
+    );
+    expect(result.repeatedHour).toEqual({ startedAt: false, finishedAt: false });
+  });
+});
+
 describe('comparing the watch activity', () => {
   const finishedReview = (time: string, saved = activity()) =>
     review({ outcome: 'finished', finishedAt: { dayOffset: 0, time }, activity: saved });
@@ -394,6 +457,23 @@ describe('comparing the watch activity', () => {
     expect(result.revisedFields).toEqual([
       { field: 'durationSeconds', before: 18000, after: 17880 },
     ]);
+  });
+
+  it('keeps comparing with the saved activity until the owner adopts the re-import', () => {
+    const reimported = liveActivity({ durationSeconds: 5 * 3600 + 1200 });
+    const kept = compare(finishedReview('12:00'), [reimported]);
+    expect(kept.activity).toBe('revised');
+    expect(kept.watch).toMatchObject({
+      endSeconds: hours(12),
+      differenceSeconds: 0,
+      disagrees: false,
+    });
+    const adopted = compare(
+      finishedReview('12:00', activity({ durationSeconds: 5 * 3600 + 1200 })),
+      [reimported],
+    );
+    expect(adopted.activity).toBe('linked');
+    expect(adopted.watch).toMatchObject({ differenceSeconds: 1200, disagrees: true });
   });
 
   it('flags an activity that is gone from the race day', () => {

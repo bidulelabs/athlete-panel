@@ -1,3 +1,4 @@
+import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { activitySchema, workoutSchema } from '@athlete-panel/contracts';
 import { applyCommands } from '../../plugins/training/engine';
@@ -116,7 +117,7 @@ async function preview(page: Page) {
   await page.goto('/login');
   await page.getByLabel('Password', { exact: true }).fill(password!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page.getByLabel('Go to date').fill('2030-01-06');
+  await goToCalendarDate(page, '2030-01-06');
   await expect(
     page.getByRole('button', { name: 'Open Steady endurance ride', exact: true }),
   ).toBeVisible();

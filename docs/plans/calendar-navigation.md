@@ -1,4 +1,4 @@
-# Calendar navigation — issue 125
+# Calendar navigation
 
 ## Authority and scope
 
@@ -68,3 +68,51 @@ Local verification passed on synthetic data. The calendar cards, navigation and 
 The [review on PR #162](https://github.com/bidulelabs/athlete-panel/pull/162#discussion_r4751122693) identified a failure after the first workspace response. On both desktop and phone, returning HTTP 500 for the athlete's Monday week left the previous build on “Opening your workspace…”. With the fix, the calendar shows the already loaded Sunday and its note. Settings opens, an unsaved profile edit survives **Try again**, and Sunday can be selected once the correct week loads.
 
 All 50 local browser scenarios across calendar navigation, cards, week starts and the workspace passed on synthetic desktop and phone instances, including both themes. The production build, repository checks (1,012 unit tests) and 393 integration tests passed with the changes from main.
+
+## Month picker on desktop and phone — 2026-11-29
+
+The owner selected the month-picker variant and requested one date range per week. [Issue 164](https://github.com/bidulelabs/athlete-panel/issues/164) records the acceptance criteria. The [training workspace specification](../features/training-workspace.md#persistent-calendar-navigation-and-day-creation) and [design record](../../DESIGN.md#layout) describe the interaction.
+
+The Calendar plugin owns the month grid, the visible day selection and navigation from the pinned week. It uses the workspace’s accepted date bounds and exact anchor, plus the shared popover and sheet. On a narrow calendar only the date heading and summary disclosure stay pinned below navigation. The metrics and expanded details scroll with their week. Opening the picker and browsing months are local operations. Date selection reuses the existing range request and retry path.
+
+Activation uses the existing Calendar plugin registration and the normal application build and restart. Rollback uses the previous application build with the same database.
+
+Screenshots from the synthetic browser tests show the picker and the selected day on both layouts. [Desktop picker](../images/calendar-month-picker/desktop-light-picker.png) · [Desktop selection](../images/calendar-month-picker/desktop-dark-selected.png) · [Phone picker](../images/calendar-month-picker/phone-dark-picker.png) · [Phone selection](../images/calendar-month-picker/phone-light-selected.png)
+
+Verification used isolated PostgreSQL 17 databases on loopback. The production build passed. The repository checks passed, including both type checks, 983 unit tests and documentation validation. All 362 integration tests passed. Thirteen Playwright suites on the finished build passed 132 scenarios with four existing project-specific skips. They covered exact-day selection, keyboard and touch, visible-week arrows, delayed and failed loads, summary expansion, workout inspection and logging in light and dark themes. The desktop picker and the 320px phone sheet were also inspected in the built app. Build and test logs and the light and dark screenshots are in the ignored `.runtime/month-picker/` directory. The local synthetic preview runs on port 3164.
+
+## PR review — 2026-11-30
+
+The original build marked the opening cursor as selected and updated the live date caption when only the first digits of a year had been entered. The picker now reports the explicitly chosen day and commits a typed year on blur or Enter. Browser shortcuts with Alt, Control or Command pass through. Week arrows and Today retain keyboard focus while revealing the requested day. Scrolling clearance applies to calendar content so focusing the sticky toolbar preserves the visible week. [Review of selection](https://github.com/bidulelabs/athlete-panel/pull/168#discussion_r4736890490) · [Review of keyboard navigation](https://github.com/bidulelabs/athlete-panel/pull/168#discussion_r4736890506)
+
+The picker reuses one full-date formatter across the month grid. Its opening cursor remains bounded because the first and last loaded weeks can contain days outside the selectable range. For a Monday start, Previous can reveal 1 January of year 1 while the workspace uses 7 January as the valid request anchor. Activities retains its range control and uses the workspace setter directly.
+
+All 20 navigation scenarios passed on the production build in desktop Chromium and phone emulation. They cover focus and scroll position across repeated week navigation, date selection after retry, partial year entry, tab order in the phone sheet, browser shortcuts and both ends of the supported calendar. The opening-picker screenshots above show the keyboard cursor before the athlete chooses a day.
+
+Twelve related browser suites passed another 116 scenarios, with four existing project-specific skips. They covered Activities, week-start preferences, weekly summaries, workout inspection and logging in both themes. `pnpm check` passed both type checks, all 983 unit tests and documentation validation. All 362 integration tests passed against isolated PostgreSQL. The production build passed on retry after Next.js displayed its dependency advisory. Logs are in `.runtime/month-picker/review-*.log`.
+
+### Choosing a day directly after typing a year
+
+On `f65b7d1`, pressing day 15 after typing 2027 rebuilt the grid before the click completed. All four new browser cases reproduced the lost selection with a desktop mouse and an emulated phone tap in both themes. The picker now keeps the grid under the pointer until the native click and uses the entered year for the chosen day. [Review thread](https://github.com/bidulelabs/athlete-panel/pull/168#discussion_r4739708480)
+
+All 24 Chromium calendar navigation scenarios passed on the fixed production build. The four new cases also passed in WebKit with desktop Safari and iPhone profiles. Additional browser checks covered a canceled mouse drag, selecting December from a January grid and disabling 29 February for a non-leap year. The existing desktop and phone screenshots matched the final build.
+
+The 12 related browser suites passed 116 more scenarios with four existing project-specific skips. `pnpm check` passed with 984 unit tests. All 362 integration tests passed on isolated PostgreSQL. The production build passed on retry after the existing Next.js dependency advisory. Verification logs are in `.runtime/month-picker/year-gesture-*.log`.
+
+## Updating the grid when a year is complete — 2026-12-01
+
+On `8c7fc9f`, typing 2027 changed which day a click would select while the grid and live caption still showed the previous year. In February 2027, entering 2028 also left February 29 out of the grid. Eight browser cases reproduced these failures on the previous build. The two cases for clicking or tapping a day after entering a short year passed on that build. [Year-entry review](https://github.com/bidulelabs/athlete-panel/pull/168#discussion_r4751123027)
+
+The picker now updates its month as soon as the year field contains four valid digits. Focus stays in the field and the workspace stays on its current week until a day is chosen. Shorter entries keep the previous grid and caption while the athlete types. Choosing a day can still complete that entry with one gesture, so clicking 15 January after entering `42` selects 15 January in year 42.
+
+All 28 Chromium navigation scenarios passed on the fixed build. Eight click and tap cases also passed with desktop Safari and iPhone profiles in WebKit. The tests check the weekday column, accessible date, focused year field, first-gesture selection, leap day and partial year entry. Twelve related Chromium suites passed 116 more scenarios with four existing platform-specific skips. The four published screenshots matched the new desktop and phone captures byte for byte.
+
+`pnpm check` passed both type checks and all 984 unit tests. All 362 integration tests passed on isolated PostgreSQL. The production build passed on retry after the existing Next.js dependency advisory. Logs are in `.runtime/month-picker/year-preview-*.log`.
+
+## Rebase onto main — 2026-12-01
+
+Rebased the month picker onto `6f2fb67`, including Apple Health workouts, the Garmin key expiry reminder and calendar injury handling. The picker waits for the athlete’s initial week before enabling its controls. An accepted date jump clears any injury-save confirmation on the previous day, including when both days share a week. The injury, Apple Health and Garmin browser tests choose dates through the picker. On Activities, the Apple Health test uses that page’s own date field.
+
+The production build passed on retry after the existing Next.js dependency advisory. `pnpm check` passed both type checks and all 1,016 unit tests. All 396 integration tests passed on isolated PostgreSQL.
+
+Nine Chromium suites passed 119 desktop and phone scenarios with one existing mobile skip. These include slow initial loads, recovery after a failed first week, saving and dismissing future injury notices, Apple Health activity details, Garmin reminders and workout logging. Eight additional click and tap cases passed in WebKit. The desktop picker and selected-day areas matched the published screenshots, as did both phone captures. Logs are in `.runtime/month-picker/rebase-injury-*.log`.

@@ -1,3 +1,4 @@
+import { monthWeeks, moveDays, moveMonth } from '../../plugins/calendar/month-dates';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { profileSchema, profileValuesSchema } from '@athlete-panel/contracts';
 import {
@@ -95,5 +96,47 @@ describe('calendar week preferences', () => {
     expect(localDate(instant, 'Europe/Paris')).toBe('2026-10-25');
     expect(startOfWeek(localDate(instant, 'America/Los_Angeles'), 0)).toBe('2026-10-18');
     expect(startOfWeek(localDate(instant, 'Europe/Paris'), 0)).toBe('2026-10-25');
+  });
+});
+
+describe('the calendar month picker', () => {
+  it('selects the closest available day across leap years and the supported limits', () => {
+    expect(moveMonth('2028-02-29', 2029, 1)).toBe('2029-02-28');
+    expect(moveMonth('2030-01-31', 2030, 1)).toBe('2030-02-28');
+    expect(moveMonth('0099-12-31', 99, 12)).toBe('0100-01-31');
+    expect(moveDays('0001-01-07', -7)).toBe('0001-01-07');
+    expect(moveMonth('9999-12-11', 9999, 12)).toBe('9999-12-11');
+    expect(moveDays(startOfWeek('0001-01-07', 1), 0)).toBe('0001-01-07');
+    const lastVisibleWeek = addDays(startOfWeek('9999-12-11', 1), 14);
+    expect(moveDays(lastVisibleWeek, 0)).toBe('9999-12-11');
+  });
+
+  it('aligns complete weeks to the preference and disables unsupported endpoints', () => {
+    expect(monthWeeks('2026-11-30', 1)[0]![0]!.date).toBe('2026-10-26');
+    expect(monthWeeks('2026-11-30', 0)[0]![0]!.date).toBe('2026-11-01');
+    expect(
+      monthWeeks('2028-02-29', 1)
+        .flat()
+        .find((day) => day.date === '2028-02-29'),
+    ).toMatchObject({ outside: false, selectableDate: '2028-02-29' });
+    const earliest = monthWeeks('0001-01-07', 0).flat();
+    expect(earliest[0]).toMatchObject({ date: null, selectableDate: null });
+    expect(earliest.find((day) => day.date === '0001-01-06')?.selectableDate).toBeNull();
+    expect(earliest.find((day) => day.date === '0001-01-07')?.selectableDate).toBe('0001-01-07');
+    const latest = monthWeeks('9999-12-11', 1).flat();
+    expect(latest.find((day) => day.date === '9999-12-12')?.selectableDate).toBeNull();
+    expect(latest.at(-1)).toMatchObject({ date: null, selectableDate: null });
+  });
+
+  it('can confirm a short year by choosing a day, including adjacent months and leap days', () => {
+    const january = monthWeeks('2030-01-09', 1, 42 - 2030).flat();
+    expect(january[0]).toMatchObject({ date: '2029-12-31', selectableDate: '0041-12-31' });
+    expect(january.find((day) => day.date === '2030-01-15')?.selectableDate).toBe('0042-01-15');
+    const february = monthWeeks('2028-02-01', 1, 42 - 2028).flat();
+    expect(february.find((day) => day.date === '2028-02-29')?.selectableDate).toBeNull();
+    const firstYear = monthWeeks('2030-01-09', 1, 1 - 2030).flat();
+    expect(firstYear.find((day) => day.date === '2030-01-06')?.selectableDate).toBeNull();
+    const secondYear = monthWeeks('0001-01-07', 1, 1).flat();
+    expect(secondYear.find((day) => day.date === '0001-01-01')?.selectableDate).toBe('0002-01-01');
   });
 });

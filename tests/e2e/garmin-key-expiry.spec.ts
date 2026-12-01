@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { goToCalendarDate } from './calendar-picker';
 
 // The synthetic athlete uses Europe/Paris. Make the browser's calendar day different.
 test.use({ timezoneId: 'America/Los_Angeles' });
@@ -39,7 +40,7 @@ for (const theme of ['light', 'dark']) {
       await expect(reminder).toHaveCount(0);
 
       await page.goto('/calendar');
-      await page.getByLabel('Go to date').fill('2027-01-04');
+      await goToCalendarDate(page, '2027-01-04');
       const selectedDay = page.getByRole('group', { name: 'Monday 4 January', exact: true });
       await expect(selectedDay).toBeAttached();
       await expect(reminder).toHaveCount(0);

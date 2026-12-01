@@ -38,7 +38,7 @@ function ClockFields({
   readOnly: boolean;
 }) {
   return (
-    <span className="race-rehearsal-amount">
+    <span className="race-clock-fields">
       <NativeSelect
         name={`${name}Day`}
         aria-label={`${label} day`}
@@ -193,7 +193,7 @@ export function ResultDialog({
           </Field>
         )}
         {stations.length > 0 && (
-          <table className="race-stations">
+          <table className="race-stations race-review-stations">
             <thead>
               <tr>
                 <th scope="col">Station</th>

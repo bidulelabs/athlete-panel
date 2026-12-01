@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dateSchema } from './domain';
+import { dateSchema, raceReviewCreateCommandSchema } from './domain';
 
 export const raceFileLimit = 10 * 1024 * 1024;
 export const racePointLimit = 100000;
@@ -117,6 +117,13 @@ export const raceUploadInputSchema = z.discriminatedUnion('purpose', [
     })
     .strict(),
 ]);
+export const raceReviewStartSchema = z
+  .object({
+    expectedRevision: mutation.expectedRevision,
+    idempotencyKey: mutation.idempotencyKey,
+    command: raceReviewCreateCommandSchema,
+  })
+  .strict();
 export const raceMutationResultSchema = z.object({
   revision: z.number().int().positive(),
   assetId: z.uuid().optional(),

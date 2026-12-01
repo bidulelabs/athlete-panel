@@ -147,7 +147,7 @@ Before an upgrade, enter maintenance, create and verify a matched backup, stop t
 Athlete Panel uses **Garmin's official Garmin Connect Personal API**, which Garmin provides for individuals accessing their own data. This is distinct from Garmin's commercial, multi-user developer integrations. The application uses a personal API key; it does not scrape Garmin Connect or ask for your Garmin password. See [Garmin's Personal API documentation](https://developer.garmin.com/gc-developer-program/personal/personal-api/) and [Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/).
 
 1. Create a Personal API key in Garmin Connect using Garmin's instructions and terms.
-2. Choose **Add Garmin** during welcome setup or in **Settings → Activity sources**, then enter the key.
+2. Choose **Add Garmin** during welcome setup or in **Settings → Activity sources**, then enter the key. You can enter the expiry date shown in Garmin Connect here or add it later in **Garmin import**. Calendar and Garmin import remind you starting seven days before that date.
 3. Keep the worker running. Recent data imports first, followed by historical traversal; watch progress and coverage in the application.
 
 The server exchanges the key for a short-lived bearer token and obtains a new token when needed. Garmin documents a maximum token lifetime of 24 hours, bounded by key expiry, with no refresh token. [Authentication details](https://developer.garmin.com/gc-developer-program/personal/personal-faq/).

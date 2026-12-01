@@ -69,8 +69,6 @@ export function sleepNights(records: readonly HealthRecord[]): SleepNight[] {
   return nights.sort((a, b) => a.id.localeCompare(b.id));
 }
 
-export function injuriesOnDate(injuries: readonly Injury[], date: string): Injury[] {
-  return injuries.filter(
-    (injury) => injury.startDate <= date && (injury.endDate === null || injury.endDate >= date),
-  );
+export function injuriesOnDate(injuries: readonly Injury[], date: string, today: string): Injury[] {
+  return injuries.filter((injury) => injury.startDate <= date && date <= (injury.endDate ?? today));
 }

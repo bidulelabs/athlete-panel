@@ -252,6 +252,55 @@ test('an edit made on a result saved elsewhere is refused and the draft stays op
   expect((await savedReviews(page, raceId))[0]!.explanation).toBe('Written first.');
 });
 
+test('a tab opened before the course was replaced starts nothing', async ({
+  page,
+  baseURL,
+  context,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await plannedPastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toBeVisible();
+
+  const secondTab = await context.newPage();
+  await secondTab.goto(`/races?race=${raceId}`);
+  await uploadCourse(secondTab, syntheticGpx({ km: 30, salt: 'new-route' }), true);
+
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByText('Nothing was started.')).toBeVisible();
+  expect(await savedReviews(page, raceId)).toHaveLength(0);
+
+  await page.getByRole('button', { name: 'Reload saved data' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Plan written for an earlier course' }),
+  ).toBeVisible();
+  expect(await savedReviews(page, raceId)).toHaveLength(0);
+});
+
+test('a review keeps reading the activities of the day it was started for', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await plannedPastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
+
+  await ownerCommand(page, baseURL!, {
+    action: 'event.update',
+    id: raceId,
+    expectedRevision: 1,
+    values: { date: '2026-01-13' },
+  });
+  const reading = page.waitForRequest((request) =>
+    request.url().includes(`/api/workspace?from=${raceDate}&`),
+  );
+  await openReview(page, raceId);
+  await reading;
+  await expect(page.getByText('Saturday, 10 January 2026')).toBeVisible();
+});
+
 test('the review works by keyboard on a 320 px screen without overflow', async ({
   page,
   baseURL,

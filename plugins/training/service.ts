@@ -2,11 +2,12 @@ import { z } from 'zod';
 import {
   commandsSchema,
   racePlanSchema,
+  type Command,
   type EntityChange,
   type Workout,
   type WorkspaceState,
 } from '../../packages/contracts/src';
-import { transaction } from '../../packages/host/src/db';
+import { transaction, type Transaction } from '../../packages/host/src/db';
 import { canonical } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import {
@@ -25,32 +26,26 @@ import { idempotent } from '../../packages/host/src/idempotency';
 export { audit } from '../../packages/host/src/audit';
 import { audit } from '../../packages/host/src/audit';
 import { persistAndAudit } from '../../instance/commit';
+export async function applyOwnerCommands(tx: Transaction, commands: Command[]) {
+  const activityIds = commands.flatMap((command) =>
+    command.action === 'workout.link' ? [command.activityId] : [],
+  );
+  const result = applyCommands(
+    await loadWorkspace(tx, undefined, { records: 'linked', activityIds }),
+    commands,
+    { actor: 'owner' },
+  );
+  const id = await persistAndAudit(tx, result.changes, commands.map((c) => c.action).join(', '));
+  return { id, changes: result.changes };
+}
 export async function mutate(body: unknown) {
   const input = z
     .object({ commands: commandsSchema, idempotencyKey: z.uuid() })
     .strict()
     .parse(body);
   return transaction((tx) =>
-    idempotent(
-      tx,
-      input.idempotencyKey,
-      { operation: 'mutate', commands: input.commands },
-      async () => {
-        const activityIds = input.commands.flatMap((command) =>
-          command.action === 'workout.link' ? [command.activityId] : [],
-        );
-        const result = applyCommands(
-          await loadWorkspace(tx, undefined, { records: 'linked', activityIds }),
-          input.commands,
-          { actor: 'owner' },
-        );
-        const id = await persistAndAudit(
-          tx,
-          result.changes,
-          input.commands.map((c) => c.action).join(', '),
-        );
-        return { id, changes: result.changes };
-      },
+    idempotent(tx, input.idempotencyKey, { operation: 'mutate', commands: input.commands }, () =>
+      applyOwnerCommands(tx, input.commands),
     ),
   );
 }

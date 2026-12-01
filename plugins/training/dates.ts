@@ -20,6 +20,42 @@ export function formatDateInTimeZone(instant: Date, timeZone: string): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
+function offsetMilliseconds(instant: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(instant);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((item) => item.type === type)!.value);
+  const wallClockAsUtc = Date.UTC(
+    part('year'),
+    part('month') - 1,
+    part('day'),
+    part('hour'),
+    part('minute'),
+    part('second'),
+  );
+  return wallClockAsUtc - instant;
+}
+
+export function instantOfWallClock(
+  date: string,
+  secondsAfterMidnight: number,
+  timeZone = 'UTC',
+): number {
+  const wallClockAsUtc = Date.parse(`${date}T00:00:00.000Z`) + secondsAfterMidnight * 1000;
+  let instant = wallClockAsUtc;
+  for (let pass = 0; pass < 2; pass++)
+    instant = wallClockAsUtc - offsetMilliseconds(instant, timeZone);
+  return instant;
+}
+
 export function todayInTimeZone(timeZone = 'UTC') {
   return formatDateInTimeZone(new Date(), timeZone);
 }

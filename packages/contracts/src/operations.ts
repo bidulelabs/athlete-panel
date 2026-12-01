@@ -29,6 +29,7 @@ import {
   raceReferenceUpdateSchema,
   raceReferenceRemoveSchema,
   raceMutationResultSchema,
+  raceReviewStartSchema,
 } from './race-analysis';
 import {
   mutationResponseSchema,
@@ -152,6 +153,7 @@ export const operationContracts = {
     settings: operation(raceSettingsInputSchema, raceMutationResultSchema),
     'reference-update': operation(raceReferenceUpdateSchema, raceMutationResultSchema),
     'reference-remove': operation(raceReferenceRemoveSchema, raceMutationResultSchema),
+    'review-start': operation(raceReviewStartSchema, mutationResponseSchema),
   },
 } as const;
 type Contracts = typeof operationContracts;

@@ -1,3 +1,4 @@
+import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { periodSchema } from '@athlete-panel/contracts';
 import { weeklyFixture } from '../fixtures/weekly';
@@ -21,7 +22,7 @@ async function preview(page: Page) {
   await page.getByLabel('Password', { exact: true }).fill(password!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
-  await page.getByLabel('Go to date').fill('2030-01-07');
+  await goToCalendarDate(page, '2030-01-07');
   await expect(page.locator('.calendar-day').first()).toHaveAttribute('data-date', '2030-01-07');
   return { data, mutations: () => mutations };
 }
@@ -445,7 +446,7 @@ test('week summaries fit the full width/theme matrix, long imperial values and y
       await page.getByRole('button', { name: 'Close workout details', exact: true }).click();
     }
   }
-  await page.getByLabel('Go to date').fill('2030-12-30');
+  await goToCalendarDate(page, '2030-12-30');
   await expect(week.locator('.week-summary-date')).toContainText('30 Dec 2030 – 5 Jan 2031');
   expect(mutations()).toBe(0);
 });

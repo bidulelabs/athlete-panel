@@ -1,4 +1,12 @@
 /* Compact desktop planner with a responsive phone day list. */
+.calendar-workspace {
+  --calendar-focus-offset: calc(
+    var(--workspace-sticky-top, 0px) + var(--calendar-sticky-height, 0px) + 8px
+  );
+}
+.calendar-workspace :where(button, a[href], input, select, textarea, [tabindex]) {
+  scroll-margin-top: var(--calendar-focus-offset);
+}
 .calendar-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -15,6 +23,7 @@
   min-height: 40px;
 }
 .calendar-sticky {
+  --calendar-focus-offset: 0px;
   position: sticky;
   top: var(--workspace-sticky-top, 0px);
   z-index: 20;
@@ -23,18 +32,6 @@
 .calendar-sticky .calendar-navigation {
   padding: 8px 0;
   justify-content: flex-start;
-}
-.calendar-sticky .date-navigation {
-  width: 100%;
-}
-.calendar-sticky .date-jump {
-  margin-left: auto;
-  font-size: 12px;
-}
-.calendar-sticky .date-jump:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 6px;
 }
 .calendar-workspace .calendar-layout {
   gap: 16px;
@@ -57,6 +54,64 @@
   flex-wrap: wrap;
   gap: 0 6px;
   margin: 4px 0;
+}
+.calendar-workspace .calendar-day[data-selected] {
+  background: var(--accent-soft);
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+  border-radius: 5px;
+}
+.calendar-selected-label {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--accent-ink);
+}
+.calendar-session[draggable='true'] {
+  cursor: grab;
+}
+.calendar-workspace .calendar-day[data-drop-target] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.calendar-day[data-drop-unavailable] .day-number {
+  text-decoration: line-through;
+}
+.calendar-workspace .calendar-day[data-drop-unavailable][data-drop-target] {
+  outline: 2px dashed var(--muted);
+  outline-offset: -2px;
+}
+.calendar-drop-reason {
+  position: absolute;
+  z-index: 2;
+  inset: 8px 6px auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--text);
+  background: var(--surface-raised);
+  font-size: 12px;
+  pointer-events: none;
+}
+.calendar-session[data-drop-edge],
+.calendar-drop-end {
+  position: relative;
+}
+.calendar-session[data-drop-edge]::after,
+.calendar-drop-end::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.calendar-session[data-drop-edge='before']::after,
+.calendar-drop-end::after {
+  top: -5px;
+}
+.calendar-session[data-drop-edge='after']::after {
+  bottom: -5px;
 }
 .calendar-workspace .calendar-day-rail-add {
   display: none;
@@ -145,14 +200,6 @@
   .calendar-toolbar > .button {
     min-height: 44px;
   }
-  .calendar-sticky .date-navigation {
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  .calendar-sticky .date-jump {
-    margin-left: auto;
-    padding-left: 4px;
-  }
   .calendar-sticky {
     border-bottom: 1px solid var(--line);
   }
@@ -166,6 +213,9 @@
     grid-row: auto;
     gap: 4px;
     margin: 0;
+  }
+  .calendar-day[data-selected] .calendar-day-head {
+    padding-left: 4px;
   }
   .calendar-workspace .calendar-day-head .icon-button {
     position: static;

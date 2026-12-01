@@ -133,6 +133,7 @@ interface WorkspaceContextValue extends PluginPageProps {
   to: string;
   path: string;
   weekStartsOn: WeekStartsOn;
+  dateNavigationReady: boolean;
   setFrom: (from: string) => boolean;
   navigate: (path: string) => void;
 }
@@ -209,13 +210,15 @@ export function WorkspaceApp({
     return () => window.removeEventListener('languagechange', update);
   }, []);
   useEffect(() => {
-    // The first response supplies the athlete's timezone and week start. Open the
-    // workspace once the loaded dates match them, so the first date jump sticks.
+    // The first response supplies the athlete's timezone and week start. Wait for
+    // that range before enabling the date controls, so the first selection sticks.
     if (!anchorDate && locale !== undefined && loadedRange?.from === from) {
       setAnchorDate(selectedDate);
     }
   }, [anchorDate, locale, loadedRange, from, selectedDate]);
   const [error, setError] = useState<string | null>(null);
+  const openingCalendar =
+    path === '/calendar' && !anchorDate && loadedRange?.from !== from && !error;
   const [refreshing, setRefreshing] = useState(false);
   const refreshSequence = useRef(0);
   const navigationTrigger = useRef<HTMLButtonElement>(null);
@@ -510,7 +513,7 @@ export function WorkspaceApp({
               </p>
             )}
             <ErrorMessage error={error} />
-            {anchorDate && loadedRange && (
+            {loadedRange && (
               <p className="muted-text">
                 Showing the last loaded dates: {dateLabel(loadedRange.from)} —{' '}
                 {dateLabel(loadedRange.to)}.
@@ -526,7 +529,7 @@ export function WorkspaceApp({
             </Button>
           </div>
         )}
-        {!envelope || !anchorDate ? (
+        {!envelope || openingCalendar ? (
           <div className="workspace-loading" role="status">
             <Skeleton className="h-7 w-48" />
             <Skeleton className="h-24 w-full" />
@@ -543,6 +546,7 @@ export function WorkspaceApp({
               to: loadedRange?.to ?? to,
               path,
               weekStartsOn,
+              dateNavigationReady: anchorDate !== undefined,
               setFrom,
               navigate,
               slots,
@@ -585,7 +589,7 @@ export function DateNavigation({
   weeks?: number;
   onNavigate?: (date: string) => void;
 }) {
-  const { data, from, setFrom } = useWorkspace();
+  const { data, from, setFrom, dateNavigationReady } = useWorkspace();
   const navigate = (date: string) => {
     if (setFrom(date)) onNavigate?.(date);
   };
@@ -596,6 +600,7 @@ export function DateNavigation({
         size="icon"
         className="icon-button"
         aria-label="Previous week"
+        disabled={!dateNavigationReady}
         onClick={() => navigate(addDays(from, -7))}
       >
         <ChevronLeft size={17} />
@@ -603,6 +608,7 @@ export function DateNavigation({
       <Button
         variant="ghost"
         className="button subtle"
+        disabled={!dateNavigationReady}
         onClick={() => navigate(localDate(new Date(), data.profile?.timezone))}
       >
         Today
@@ -612,6 +618,7 @@ export function DateNavigation({
         size="icon"
         className="icon-button"
         aria-label="Next week"
+        disabled={!dateNavigationReady}
         onClick={() => navigate(addDays(from, 7))}
       >
         <ChevronRight size={17} />
@@ -625,6 +632,7 @@ export function DateNavigation({
           type="date"
           value={from}
           aria-label="Go to date"
+          disabled={!dateNavigationReady}
           onChange={(event) => event.target.value && navigate(event.target.value)}
         />
       </label>

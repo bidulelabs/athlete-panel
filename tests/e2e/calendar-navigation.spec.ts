@@ -198,21 +198,25 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
-test('the first date jump keeps Sunday when the saved calendar week loads slowly', async ({
-  page,
-}) => {
+async function mockMondayInTokyo(page: Page) {
   // It is still Sunday in the browser, but already Monday for the athlete.
   await page.clock.setFixedTime(new Date('2030-01-06T15:30:00Z'));
   const data = calendarFixture();
   data.profile!.timezone = 'Asia/Tokyo';
-  const athleteWeek = '**/api/workspace?from=2030-01-07&**';
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
   await page.route('**/api/workspace?**', async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), state: data } });
+  });
+  return '**/api/workspace?from=2030-01-07&**';
+}
+
+test('the first date jump keeps Sunday when the saved calendar week loads slowly', async ({
+  page,
+}) => {
+  const athleteWeek = await mockMondayInTokyo(page);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
   });
   await page.route(athleteWeek, async (route) => {
     await gate;
@@ -231,6 +235,44 @@ test('the first date jump keeps Sunday when the saved calendar week loads slowly
   }
   await expect(picker).toHaveValue('2029-12-31');
   await expectUncovered(page, page.locator('[data-date="2030-01-06"]'));
+});
+
+test('a failed initial week keeps the loaded dates and Settings usable through retry', async ({
+  page,
+}) => {
+  const athleteWeek = await mockMondayInTokyo(page);
+  await page.route(
+    athleteWeek,
+    (route) => route.fulfill({ status: 500, json: { error: 'Could not load the athlete week' } }),
+    { times: 1 },
+  );
+  await signIn(page);
+  const error = page.locator('.page-error');
+  await expect(error.getByRole('alert')).toHaveText('Could not load the athlete week');
+  await expect(error).toContainText('Showing the last loaded dates: 6 Jan — 26 Jan.');
+  const sunday = page.locator('[data-date="2030-01-06"]');
+  await expect(sunday.getByRole('button', { name: 'Open note Travel day' })).toBeVisible();
+  const picker = page.getByLabel('Go to date');
+  await expect(picker).toBeDisabled();
+  for (const name of ['Previous week', 'Today', 'Next week']) {
+    await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
+  }
+
+  const menu = page.getByRole('button', { name: 'Open navigation' });
+  if (await menu.isVisible()) await menu.click();
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  const displayName = page.getByLabel('Display name');
+  await expect(displayName).toHaveValue('Alex Morgan');
+  await displayName.fill('Unsaved name');
+  await error.getByRole('button', { name: 'Try again' }).click();
+  await expect(error).toBeHidden();
+  await expect(displayName).toHaveValue('Unsaved name');
+
+  await page.goBack();
+  await expect(picker).toHaveValue('2030-01-07');
+  await picker.fill('2030-01-06');
+  await expect(picker).toHaveValue('2029-12-31');
+  await expectUncovered(page, sunday);
 });
 
 test('date navigation waits for loaded ranges, retries failures and reveals Today again', async ({

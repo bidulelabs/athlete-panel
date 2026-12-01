@@ -62,3 +62,9 @@ Browser verification used a separate synthetic database and fixed production bui
 On [PR #162](https://github.com/bidulelabs/athlete-panel/pull/162), delaying the first Monday range reproduced the lost Sunday selection on desktop and phone. Both showed January 6 in the picker and then switched to January 7 when the saved settings took effect. The workspace now opens date navigation when the loaded week matches the athlete's timezone and week-start preference. The regression test selects Sunday at the first opportunity and checks that it is visible below the calendar controls.
 
 Local verification passed on synthetic data. The calendar cards, navigation and week-start suites passed all 36 desktop and phone scenarios, including both themes and the injury confirmation. The production build, repository checks (982 unit tests) and 362 integration tests also passed.
+
+## Recovery when the first athlete week fails, 2026-12-01
+
+The [review on PR #162](https://github.com/bidulelabs/athlete-panel/pull/162#discussion_r4751122693) identified a failure after the first workspace response. On both desktop and phone, returning HTTP 500 for the athlete's Monday week left the previous build on “Opening your workspace…”. With the fix, the calendar shows the already loaded Sunday and its note. Settings opens, an unsaved profile edit survives **Try again**, and Sunday can be selected once the correct week loads.
+
+All 50 local browser scenarios across calendar navigation, cards, week starts and the workspace passed on synthetic desktop and phone instances, including both themes. The production build, repository checks (1,012 unit tests) and 393 integration tests passed with the changes from main.

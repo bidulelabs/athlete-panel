@@ -222,8 +222,8 @@ export function ResultDialog({
                         name="stopMinutes"
                         min={0}
                         max={1440}
-                        step={1}
-                        inputMode="numeric"
+                        step="any"
+                        inputMode="decimal"
                         aria-label={`${station.name} stop (minutes)`}
                         defaultValue={
                           entered(station.id)?.stopSeconds == null

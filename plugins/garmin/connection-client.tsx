@@ -4,6 +4,7 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { ErrorMessage, requestId, type PluginPageProps } from '@athlete-panel/ui';
 import type { GarminConnection } from '../../packages/contracts/src/garmin-connection';
 import { canRetryConnection, connectionMessage } from './connection-status';
+import { KeyExpiryField, notifyKeyChange } from './key-expiry-client';
 import { ArrowUpRight, Eye, EyeOff } from 'lucide-react';
 
 /** Public, shared connection controls. The key exists only in this mounted form. */
@@ -21,6 +22,7 @@ export function GarminKeyForm({
   submitLabel?: string;
 }) {
   const [key, setKey] = useState('');
+  const [expiryDate, setExpiryDate] = useState('');
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,9 +39,15 @@ export function GarminKeyForm({
         onBusy?.(true);
         setError(null);
         try {
-          await request('garmin', 'configure', { key, idempotencyKey: attempt.current });
+          await request('garmin', 'configure', {
+            key,
+            ...(expiryDate ? { keyExpiryDate: expiryDate } : {}),
+            idempotencyKey: attempt.current,
+          });
           setKey('');
+          setExpiryDate('');
           setVisible(false);
+          notifyKeyChange();
           onSaved();
         } catch (err) {
           setError(err instanceof Error ? err.message : 'Your key could not be saved. Try again.');
@@ -104,10 +112,24 @@ export function GarminKeyForm({
           </a>
         </Button>
       </div>
+      <KeyExpiryField
+        value={expiryDate}
+        disabled={busy}
+        onChange={(date) => {
+          setExpiryDate(date);
+          attempt.current = requestId();
+        }}
+      />
       <ErrorMessage error={error} />
       <div className="dialog-actions">
         {onCancel && (
-          <Button variant="outline" className="button" type="button" onClick={onCancel}>
+          <Button
+            variant="outline"
+            className="button"
+            type="button"
+            disabled={busy}
+            onClick={onCancel}
+          >
             Cancel
           </Button>
         )}

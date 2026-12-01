@@ -139,13 +139,13 @@ export const registry = [
   {
     "path": "plugins/calendar",
     "enabled": true,
-    "version": "2.3.0",
+    "version": "2.4.0",
     "manifest": {
       "id": "calendar",
       "name": "Training calendar",
       "description": "Plan and review your week",
-      "version": "2.3.0",
-      "hostApi": "^1.1.0",
+      "version": "2.4.0",
+      "hostApi": "^1.6.0",
       "dependencies": {
         "athlete": "^1.2.0",
         "training": "^2.8.0",
@@ -173,13 +173,13 @@ export const registry = [
   {
     "path": "plugins/garmin",
     "enabled": true,
-    "version": "2.3.3",
+    "version": "2.4.0",
     "manifest": {
       "id": "garmin",
       "name": "Garmin import",
       "description": "Personal API activities and health imports",
-      "version": "2.3.3",
-      "hostApi": "^1.2.0",
+      "version": "2.4.0",
+      "hostApi": "^1.6.0",
       "dependencies": {
         "activity-records": "^2.0.0",
         "training": "^2.13.0"
@@ -199,6 +199,11 @@ export const registry = [
         }
       ],
       "slots": [
+        {
+          "id": "key-expiry",
+          "kind": "calendar-header",
+          "title": "Garmin key expiry"
+        },
         {
           "id": "connection",
           "kind": "onboarding",

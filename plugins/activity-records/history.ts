@@ -11,7 +11,9 @@ export async function readRecordsHistory(tx: Transaction, q: HistorySelection) {
     select id,data->>'localDate' as date,
     jsonb_build_object('revision',revision,
       'source',coalesce(data#>>'{provenance,sourceAccountId}','unknown'),
-      'sourceStream',data#>'{provenance,source}','externalId',data->'externalId') ||
+      'sourceStream',data#>'{provenance,source}',
+      'externalId',case when kind='activity' and data->>'provider'='apple-health'
+        then id::text else data->>'externalId' end) ||
     ${
       kind === 'activity'
         ? tx`jsonb_build_object('title',data->'title','sport',data->'sport',

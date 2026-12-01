@@ -1,5 +1,7 @@
+import { activityProviderLabel, type ActivityProvider } from '@athlete-panel/contracts';
+
 /** Human-readable audit heading; subject selection belongs to the training read service. */
-export function auditTitle(summary: string, subject?: string) {
+export function auditTitle(summary: string, subject?: string, provider?: ActivityProvider) {
   if (summary.startsWith('Undo:')) return 'Reverted training changes';
   if (summary === 'workout.reorder') return 'Reordered workouts';
   const verbs: Record<string, string> = {
@@ -10,7 +12,7 @@ export function auditTitle(summary: string, subject?: string) {
     complete: 'Logged',
     clearCompletion: 'Cleared completion for',
     link: 'Linked an activity to',
-    autoLink: 'Automatically linked Garmin activity to',
+    autoLink: `Automatically linked ${provider ? activityProviderLabel(provider) : 'an'} activity to`,
     unlink: 'Unlinked an activity from',
   };
   const verb = verbs[summary.split('.')[1] ?? ''];

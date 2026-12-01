@@ -50,6 +50,7 @@ import {
 } from './recovery';
 import { RECOVERY_STREAMS } from './recovery-policy';
 import { stageActivityMatches, scheduleActivityMatching, runActivityMatchingJob } from './matching';
+import { reconcileImportedCompletion } from '../training/public/server';
 
 const configurationSchema = z.object({
   lastErrorCode: z.string().nullable().optional(),
@@ -560,29 +561,15 @@ export async function runGarminJob(job: Job) {
           if (old && canonical(old) === canonical(next)) continue;
           if (old) next.revision++;
           changes.push({ entity: kind, id: next.id, before: old ?? null, after: next });
-          if (kind === 'activity')
-            for (const workout of state.workouts.filter(
-              (w) => w.completion?.activityId === next.id,
-            )) {
-              const a = activitySchema.parse(next);
-              if (
-                workout.completion!.performedDate === a.localDate &&
-                workout.completion!.durationSeconds === a.durationSeconds &&
-                workout.completion!.distanceMeters === a.distanceMeters
-              )
-                continue;
-              const after = {
-                ...workout,
-                revision: workout.revision + 1,
-                completion: {
-                  ...workout.completion!,
-                  performedDate: a.localDate,
-                  durationSeconds: a.durationSeconds,
-                  distanceMeters: a.distanceMeters,
-                },
-              };
-              changes.push({ entity: 'workout', id: workout.id, before: workout, after });
+          if (kind === 'activity') {
+            const linked = state.workouts.find(
+              (workout) => workout.completion?.activityId === next.id,
+            );
+            if (linked) {
+              const correction = reconcileImportedCompletion(linked, activitySchema.parse(next));
+              if (correction) changes.push(correction);
             }
+          }
         }
       }
       await persistChanges(changes, tx);

@@ -828,6 +828,7 @@ export function WorkoutInspector({
     revision: number;
     provider: ActivityProvider;
     automatic: boolean;
+    hasRecordedWeights: boolean;
   } | null>(null);
   const unlinkButton = useRef<HTMLButtonElement>(null);
   const logButton = useRef<HTMLButtonElement>(null);
@@ -930,6 +931,7 @@ export function WorkoutInspector({
                 revision: workout.revision,
                 provider: linkedProvider,
                 automatic,
+                hasRecordedWeights: Object.keys(completion?.strengthLoads ?? {}).length > 0,
               })
             }
             unlinkDisabled={action.busy}
@@ -1128,6 +1130,7 @@ export function WorkoutInspector({
         <UnlinkActivityDialog
           provider={unlinkReview.provider}
           automatic={unlinkReview.automatic}
+          hasRecordedWeights={unlinkReview.hasRecordedWeights}
           unlink={() =>
             mutate(request, [
               {

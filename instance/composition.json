@@ -9,12 +9,12 @@
     {
       "path": "plugins/training",
       "enabled": true,
-      "version": "2.15.0"
+      "version": "2.16.0"
     },
     {
       "path": "plugins/activity-records",
       "enabled": true,
-      "version": "2.6.0"
+      "version": "2.6.1"
     },
     {
       "path": "plugins/calendar",

@@ -33,7 +33,7 @@ The agent resolves a relative day in the athlete’s timezone and matches the re
 | Situation | Expected result |
 | --- | --- |
 | Partial or completed session, manual or linked | One review shows a before and after value for each reported exercise. Owner application saves all entries and supports conflict-aware undo. |
-| Old grant, opted out, or only the scheduled day is in range | Submission is refused. |
+| Old grant, opted out, or only the scheduled day is in range | Planning context omits recorded weights and all exercise row IDs on completed or partial workouts. Log submission is refused. Pending prescriptions retain any stored exercise IDs for planning edits. |
 | The athlete changes a load or reorders the prescription during review | A revision conflict requires a new proposal. |
 | Partial completion with private notes excluded | Review accepts the redacted snapshot and keeps the reason private. |
 

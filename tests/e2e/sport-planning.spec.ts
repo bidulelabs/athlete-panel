@@ -123,6 +123,12 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(inspector).toContainText('Turned around safely.');
     await expect(inspector).toContainText('230');
     await expect(inspector).toContainText('Unlogged');
+    const unlink = inspector.getByRole('button', { name: 'Unlink activity', exact: true });
+    const confirmation = page.getByRole('alertdialog', { name: 'Unlink Garmin activity?' });
+    await unlink.click();
+    await expect(confirmation).toBeVisible();
+    await expect(confirmation).not.toContainText('recorded weights');
+    await confirmation.getByRole('button', { name: 'Keep linked' }).click();
     await inspector.getByRole('button', { name: 'Edit completion', exact: true }).click();
     const log = page.getByRole('dialog', { name: 'Log completion' });
     const step = log.getByRole('group', { name: 'Step-up' });
@@ -170,6 +176,15 @@ for (const theme of ['dark', 'light'] as const) {
       theme === 'light' ? 9.97903214 : 10,
       5,
     );
+    await unlink.click();
+    await expect(confirmation).toHaveAccessibleDescription(/recorded weights.*will be cleared/);
+    await confirmation.screenshot({
+      path: `.runtime/sport-review/${info.project.name}-${theme}-unlink-weights.png`,
+      scale: 'css',
+    });
+    await confirmation.getByRole('button', { name: 'Unlink activity', exact: true }).click();
+    await expect(inspector.getByRole('button', { name: 'Log workout', exact: true })).toBeVisible();
+    expect(data.workouts[0]!.completion).toBeNull();
     await inspector.getByRole('button', { name: 'Close workout details' }).click();
     await page.getByRole('button', { name: 'Recovery day' }).click();
     await expect(inspector).toContainText('Rest day');

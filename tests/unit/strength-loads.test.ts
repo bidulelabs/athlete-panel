@@ -126,6 +126,40 @@ describe('recorded strength loads', () => {
       0,
     ]);
   });
+  it('keeps logged weights on the original rows when a legacy prescription edit has ambiguous names', () => {
+    const original = recorded();
+    const changed = applyCommands(
+      original,
+      [
+        {
+          action: 'workout.update',
+          id,
+          expectedRevision: 2,
+          values: {
+            exercises: [
+              { name: 'Step-up', sets: 2 },
+              { name: 'Carry', sets: 2 },
+              { name: 'Carry', sets: 3 },
+            ],
+          },
+        },
+      ],
+      { actor: 'owner' },
+    ).state.workouts[0]!;
+    const rows = strengthLogRows(changed);
+    const prescribed = rows.filter((row) => row.exercise);
+    expect(prescribed.map((row) => row.name)).toEqual(['Step-up', 'Carry', 'Carry']);
+    for (const row of prescribed) {
+      expect(['slot-1', 'slot-2', 'slot-3']).not.toContain(row.id);
+      expect(row.load).toBeUndefined();
+    }
+    expect(
+      rows.filter((row) => !row.exercise).map((row) => [row.id, row.name, row.load?.weightKg]),
+    ).toEqual([
+      ['slot-1', 'Carry', 16],
+      ['slot-3', 'Step-up', 0],
+    ]);
+  });
   it('preserves stored precision when the athlete edits equipment in imperial units', () => {
     const fields = new FormData();
     fields.set('weight-slot-1', '35.274');

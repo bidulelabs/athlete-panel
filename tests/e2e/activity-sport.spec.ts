@@ -39,7 +39,7 @@ for (const theme of ['light', 'dark'] as const) {
     };
     try {
       for (const values of [
-        { id: hikeId, title: 'Approach hike', sport: 'hiking' },
+        { id: hikeId, title: 'Approach hike', sport: 'hiking', exercises: [{ name: 'Step-up' }] },
         {
           id: tourId,
           title: 'Planned ski tour',
@@ -52,6 +52,12 @@ for (const theme of ['light', 'dark'] as const) {
           values: { ...values, schedule: { kind: 'independent', date } },
         });
       await upload({ allenamenti: [watch] });
+      await ownerCommand(page, baseURL!, {
+        action: 'workout.logStrengthLoads',
+        id: hikeId,
+        expectedRevision: 2,
+        loads: [{ exerciseId: 'slot-1', exerciseName: 'Step-up', load: { weightKg: 0 } }],
+      });
       await page.goto('/activities');
       await page.getByLabel('Go to date').fill(date);
       const row = page.getByRole('row').filter({ has: page.locator(`time[datetime="${date}"]`) });
@@ -76,6 +82,7 @@ for (const theme of ['light', 'dark'] as const) {
       const confirmation = page.getByRole('alertdialog');
       await editor.getByRole('button', { name: 'Save sport' }).click();
       await expect(confirmation).toContainText('“Approach hike” will return to Planned');
+      await expect(confirmation).toContainText('recorded weights');
       await confirmation.getByRole('button', { name: 'Cancel' }).click();
       await expect(subgroup).toHaveValue('backcountry_skiing');
       if (theme === 'light') {
@@ -111,6 +118,7 @@ for (const theme of ['light', 'dark'] as const) {
         await editor.getByRole('button', { name: 'Use imported sport' }).click();
       }
       await expect(confirmation).toContainText('“Planned ski tour” will return to Planned');
+      await expect(confirmation).not.toContainText('recorded weights');
       await confirmation.getByRole('button', { name: 'Unlink and save' }).click();
       await expect(hike.getByRole('button', { name: 'Edit sport' })).toBeVisible();
       await expect(hike.getByText('Recorded as Hiking by Apple Health')).toHaveCount(0);

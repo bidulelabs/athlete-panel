@@ -89,13 +89,13 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
         ...(!scope.includeNotes ? { notes: '', steps: withoutStepNotes(w.steps) } : {}),
         ...(w.exercises
           ? {
-              exercises: w.exercises.map((exercise, index) => ({
-                ...exercise,
-                ...(canLog ? { id: strengthExerciseId(exercise, index) } : {}),
-                ...(!scope.includeNotes && exercise.instructions !== undefined
-                  ? { instructions: '' }
-                  : {}),
-              })),
+              exercises: w.exercises.map((exercise, index) => {
+                const row = { ...exercise };
+                if (canLog) row.id = strengthExerciseId(exercise, index);
+                else if (w.completion) delete row.id;
+                if (!scope.includeNotes && row.instructions !== undefined) row.instructions = '';
+                return row;
+              }),
             }
           : {}),
       };

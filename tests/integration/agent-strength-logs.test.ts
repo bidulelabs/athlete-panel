@@ -24,6 +24,7 @@ const performed = '2025-03-17',
   scheduled = '2025-03-16';
 const owner = (commands: CommandInput[]) => mutate({ commands, idempotencyKey: randomUUID() });
 const workoutId = randomUUID();
+const squatId = randomUUID();
 const carry = {
   exerciseId: 'slot-1',
   exerciseName: 'Farmer carry',
@@ -74,8 +75,8 @@ beforeEach(async () => {
         schedule: { kind: 'independent', date: scheduled },
         exercises: [
           { name: 'Farmer carry', weightKg: 12, instructions: 'Private cue' },
-          { name: 'Step-up' },
-          { name: 'Squat' },
+          { id: 'slot-2', name: 'Step-up' },
+          { id: squatId, name: 'Squat' },
         ],
       },
     },
@@ -123,17 +124,52 @@ it('reviews the performed day, applies every named load together and undoes the 
     },
   });
   const shared = (await contextForToken(token)).context.workouts[0]!;
-  expect(shared.exercises?.map((row) => row.id)).toEqual(['slot-1', 'slot-2', 'slot-3']);
+  expect(shared.exercises?.map((row) => row.id)).toEqual(['slot-1', 'slot-2', squatId]);
   expect(shared.completion?.strengthLoads).toEqual(saved!.completion!.strengthLoads);
   expect(JSON.stringify(shared)).not.toContain('Private');
-  for (const access of [await grant(false), await grant(true, scheduled)])
-    expect(
-      (await contextForToken(access.token)).context.workouts[0]!.completion?.strengthLoads,
-    ).toBeUndefined();
+  for (const access of [await grant(), await grant(false), await grant(true, scheduled)]) {
+    const visible = (await contextForToken(access.token)).context.workouts[0]!;
+    expect(visible.completion?.strengthLoads).toBeUndefined();
+    expect(visible.exercises?.map((row) => row.id)).toEqual([undefined, undefined, undefined]);
+  }
   const undone = await undoChange({ id: result.id, idempotencyKey: randomUUID() });
   expect(undone.changes[0]).toMatchObject({
     beforeEffectiveDate: performed,
     afterEffectiveDate: performed,
+  });
+  expect((await loadWorkspace()).workouts[0]!.completion).toEqual(before!.completion);
+});
+
+it('preserves stored exercise IDs for editing a pending prescription without a strength log grant', async () => {
+  await owner([{ action: 'workout.clearCompletion', id: workoutId, expectedRevision: 1 }]);
+  const { token } = await grant(false, scheduled);
+  const [workout] = (await contextForToken(token)).context.workouts;
+  expect(workout!.exercises?.map((row) => row.id)).toEqual([undefined, 'slot-2', squatId]);
+});
+
+it('uses the scheduled day for an owner edit that changes both weights and effort, including undo', async () => {
+  const [before] = (await loadWorkspace()).workouts;
+  const saved = await owner([
+    {
+      action: 'workout.complete',
+      id: workoutId,
+      expectedRevision: before!.revision,
+      values: { status: 'partial', reason: 'Private reason', performedDate: performed, rpe: 8 },
+    },
+    log(before!.revision, [carry]),
+  ]);
+  expect(saved.changes).toHaveLength(1);
+  expect(saved.changes[0]).toMatchObject({
+    beforeEffectiveDate: scheduled,
+    afterEffectiveDate: scheduled,
+    after: {
+      completion: { performedDate: performed, rpe: 8, strengthLoads: { 'slot-1': carry.load } },
+    },
+  });
+  const undone = await undoChange({ id: saved.id, idempotencyKey: randomUUID() });
+  expect(undone.changes[0]).toMatchObject({
+    beforeEffectiveDate: scheduled,
+    afterEffectiveDate: scheduled,
   });
   expect((await loadWorkspace()).workouts[0]!.completion).toEqual(before!.completion);
 });

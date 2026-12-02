@@ -40,6 +40,10 @@ The owner requested per-exercise logging and reviewed agent proposals in [issue 
 
 Training stores athlete-reported loads under the completion, keyed by exercise ID. Earlier prescriptions use one-based slot IDs until an edit gives a row an explicit ID. Reordering exercises in the editor carries their IDs. Removing a prescribed exercise keeps its recorded name and weight in the log. Linking and provider corrections preserve the log. Clearing completion, unlinking or marking a manual session skipped clears its recorded loads under the usual undo rules. A duplicated session starts with the prescription.
 
+When an older client edits exercises by name alone, a row keeps its previous ID only if the match is unique in both prescriptions. Ambiguous replacements get fresh IDs, and the original logged weights stay in the completion history.
+
+A weight-only edit and its undo appear under the performed date in change history. When the athlete edits both weight and perceived effort in one save, the change and its undo use the scheduled date.
+
 [Strength log proposals](agent-training.md#strength-log-proposals) use the same Training command as manual logging. [Domain scenarios](../../tests/unit/strength-loads.test.ts) cover legacy rows, duplicate names, clear, zero and unit conversion. [Integration scenarios](../../tests/integration/agent-strength-logs.test.ts) exercise scoped review, concurrent edits, linked imports and undo. [Browser scenarios](../../tests/e2e/strength-log-proposal.spec.ts) exercise the review and the resulting workout detail.
 
 ### Recorded measurements and summaries

@@ -203,7 +203,7 @@ Advanced compatibility: an owner-created manual grant can still be configured us
 
 #### Recorded strength loads upgrade
 
-Upgrade Training 2.14, Agent Bridge 2.7 and Contracts 2.16 with the matching application and CLI checkout using the [coordinated upgrade procedure](#coordinated-upgrades-and-plugin-activation). The existing JSON records and proposal storage accept the new optional fields without a SQL migration. Reconnect and explicitly enable strength logs for the desired proposal dates. Rollback after writing new exercise IDs, loads, grants or proposals requires the pre-upgrade backup with its matching application. [Strength log proposals](features/agent-training.md#strength-log-proposals)
+Upgrade Training 2.16, Activity Records 2.6.1, Agent Bridge 2.8 and Contracts 2.19 with the matching application and CLI checkout using the [coordinated upgrade procedure](#coordinated-upgrades-and-plugin-activation). The existing JSON records and proposal storage accept the new optional fields without a SQL migration. Reconnect and explicitly enable strength logs for the desired proposal dates. Rollback after writing new exercise IDs, loads, grants or proposals requires the pre-upgrade backup with its matching application. [Strength log proposals](features/agent-training.md#strength-log-proposals)
 
 #### Event proposal upgrade
 

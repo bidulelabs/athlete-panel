@@ -1,11 +1,11 @@
 FROM node:22-alpine3.23@sha256:6abbcf5dd6b231da109bcde1181db1d92bf78015ae1a9514d9807c1f857869db AS base
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm install --global pnpm@11.28.8
 
 FROM base AS build
 ARG ATHLETE_PANEL_COMMIT
 WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1
+ENV PATH="/opt/pnpm/bin:${PATH}"
+RUN npm install --global --prefix /opt/pnpm pnpm@11.28.8
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/package.json
 COPY packages/ui/package.json packages/ui/package.json
@@ -31,6 +31,9 @@ RUN pnpm build && ATHLETE_PANEL_COMMIT="$ATHLETE_PANEL_COMMIT" node --import tsx
 
 # Operational commands use tsx at runtime; compilers/test runners stay in the build stage.
 RUN CI=true pnpm install --prod --frozen-lockfile --offline
+# Keep the native-addon builder and its tar library out of the runtime pnpm installation.
+RUN cd /opt/pnpm/lib/node_modules/pnpm/dist && \
+    rm -rf node-gyp-bin node_modules/.bin/node-gyp node_modules/node-gyp node_modules/tar
 
 FROM base AS runtime
 ARG ATHLETE_PANEL_COMMIT
@@ -38,6 +41,7 @@ LABEL org.opencontainers.image.revision="$ATHLETE_PANEL_COMMIT" org.opencontaine
 LABEL io.athlete-panel.hosted.protocol="1" org.opencontainers.image.title="Athlete Panel" org.opencontainers.image.licenses="MIT"
 # Client tools only: no PostgreSQL server or gosu in application processes.
 RUN apk upgrade --no-cache && apk add --no-cache postgresql17-client && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
+COPY --from=build /opt/pnpm/ /usr/local/
 WORKDIR /app
 COPY --from=build --chown=node:node /app /app
 RUN mkdir -p apps/web/.next/standalone/apps/web/.next && cp -a apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static && if [ -d apps/web/public ]; then cp -a apps/web/public apps/web/.next/standalone/apps/web/public; fi

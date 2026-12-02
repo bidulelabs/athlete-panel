@@ -637,6 +637,26 @@ describe('the references of a race review', () => {
         );
       });
 
+      it('refuses a time inside the hour the clocks skip', () => {
+        const skipped = 'falls in the hour the clocks skip in Europe/Paris';
+        parisRefused(
+          '2026-03-29',
+          { outcome: 'finished', startedAt: '01:30', finishedAt: at('02:30') },
+          `The finish ${skipped}`,
+        );
+        parisRefused('2026-03-29', { startedAt: '02:30' }, `The start ${skipped}`);
+        parisRefused(
+          '2026-03-29',
+          times(entered(firstStationId, at('02:15'))),
+          `Station La Combe ${skipped}`,
+        );
+        parisAccepted('2026-03-29', {
+          outcome: 'finished',
+          startedAt: '01:30',
+          finishedAt: at('03:30'),
+        });
+      });
+
       it('counts the hour that happens twice when the clocks go back', () => {
         parisAccepted('2026-10-25', finishAfterStop(7200, at('03:00')));
         parisRefused(

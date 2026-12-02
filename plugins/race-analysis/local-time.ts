@@ -41,6 +41,13 @@ export const localSecondsAfterMidnight = (
 
 const dayMilliseconds = 86400000;
 
+export const isSkippedLocalTime = (date: string, secondsAfterMidnight: number, timeZone: string) =>
+  localSecondsAfterMidnight(
+    instantAtLocalTime(date, secondsAfterMidnight, timeZone),
+    date,
+    timeZone,
+  ) !== secondsAfterMidnight;
+
 export function isRepeatedLocalTime(date: string, secondsAfterMidnight: number, timeZone: string) {
   const wall = midnightAsUtcMilliseconds(date) + secondsAfterMidnight * 1000;
   const nearbyOffsets = [-dayMilliseconds, 0, dayMilliseconds].map((shift) => {

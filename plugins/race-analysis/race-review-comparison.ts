@@ -1,6 +1,11 @@
 import type { Activity, RaceReview } from '@athlete-panel/contracts';
 import { cutoffToSeconds, secondsAfterMidnight } from './race-day';
-import { instantAtLocalTime, isRepeatedLocalTime, localSecondsAfterMidnight } from './local-time';
+import {
+  instantAtLocalTime,
+  isRepeatedLocalTime,
+  isSkippedLocalTime,
+  localSecondsAfterMidnight,
+} from './local-time';
 import { reachableStations, reviewActivity } from './race-review';
 
 export const watchDisagreementSeconds = 300;
@@ -10,10 +15,14 @@ const sum = (values: readonly number[]) => values.reduce((total, value) => total
 export function reviewComparison(review: RaceReview, raceDayActivities: readonly Activity[]) {
   const timezone = review.timezone;
   const { planned, outcome } = review;
-  const isRepeated = (clockSeconds: number | null) =>
-    clockSeconds !== null && isRepeatedLocalTime(review.raceDate, clockSeconds, timezone);
+  const isClockChange = (clockSeconds: number | null) =>
+    clockSeconds !== null &&
+    (isRepeatedLocalTime(review.raceDate, clockSeconds, timezone) ||
+      isSkippedLocalTime(review.raceDate, clockSeconds, timezone));
   const instant = (clockSeconds: number) =>
-    isRepeated(clockSeconds) ? null : instantAtLocalTime(review.raceDate, clockSeconds, timezone);
+    isClockChange(clockSeconds)
+      ? null
+      : instantAtLocalTime(review.raceDate, clockSeconds, timezone);
   const secondsBetween = (laterClock: number, earlierClock: number) => {
     const later = instant(laterClock);
     const earlier = instant(earlierClock);
@@ -64,9 +73,9 @@ export function reviewComparison(review: RaceReview, raceDayActivities: readonly
   const startSeconds = review.startedAt === null ? null : secondsAfterMidnight(review.startedAt);
   const plannedStartSeconds = planned?.startTime ? secondsAfterMidnight(planned.startTime) : null;
   const finishedSeconds = cutoffToSeconds(review.finishedAt);
-  const repeatedHour = {
-    startedAt: isRepeated(startSeconds),
-    finishedAt: isRepeated(finishedSeconds),
+  const clockChange = {
+    startedAt: isClockChange(startSeconds),
+    finishedAt: isClockChange(finishedSeconds),
   };
   const finishCutoffSeconds = cutoffToSeconds(planned?.finishCutoff ?? null);
   const finishPlanned = planned?.finish ?? null;
@@ -187,7 +196,7 @@ export function reviewComparison(review: RaceReview, raceDayActivities: readonly
       cutoffMarginUnknown: finishActualMargin.unknown,
     },
     startedSeconds: startSeconds,
-    repeatedHour,
+    clockChange,
     elapsedSeconds:
       startSeconds !== null && finishedSeconds !== null
         ? secondsBetween(finishedSeconds, startSeconds)

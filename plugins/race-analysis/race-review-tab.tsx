@@ -347,7 +347,7 @@ export function RaceReviewTab({
         activityProvider={provider}
         courseChanged={!!review.planned && review.planned.courseId !== currentCourseId}
         frozenOn={
-          review.planned && dateLabel(localDate(new Date(review.planned.frozenAt), timezone))
+          review.planned && dateLabel(localDate(new Date(review.planned.frozenAt), review.timezone))
         }
         onEdit={() => setEditing(true)}
         onReload={() => void activities.reload()}

@@ -15,8 +15,16 @@ function assertUnique(ids: string[], what: string, reviewId: string): void {
 }
 
 function assertReviewReferences(review: RaceReview): void {
-  const instantsOf = (cutoff: NonNullable<Cutoff>) =>
-    instantsOfWallClock(review.raceDate, secondsOfCutoff(cutoff), review.timezone);
+  const instantsOf = (cutoff: NonNullable<Cutoff>, what: string) => {
+    const instants = instantsOfWallClock(review.raceDate, secondsOfCutoff(cutoff), review.timezone);
+    if (instants === null)
+      fail(
+        'INVALID_STATE',
+        `${what} falls in the hour the clocks skip in ${review.timezone}, so that time never happened.`,
+        { id: review.id },
+      );
+    return instants;
+  };
   const { planned } = review;
   const plannedStations = planned?.stations ?? [];
   const plannedFueling = planned?.fueling ?? [];
@@ -99,7 +107,7 @@ function assertReviewReferences(review: RaceReview): void {
   let previous =
     review.startedAt === null
       ? null
-      : instantsOf({ dayOffset: 0, time: review.startedAt }).earliest;
+      : instantsOf({ dayOffset: 0, time: review.startedAt }, 'The start').earliest;
   let lastStationName: string | null = null;
   plannedStations.forEach((station, index) => {
     const entered = review.stations.find((item) => item.stationId === station.id);
@@ -110,7 +118,7 @@ function assertReviewReferences(review: RaceReview): void {
         id: review.id,
       });
     if (entered.arrivedAt === null) return;
-    const arrivedAt = instantsOf(entered.arrivedAt);
+    const arrivedAt = instantsOf(entered.arrivedAt, `Station ${station.name}`);
     if (previous !== null && arrivedAt.latest < previous)
       fail('INVALID_STATE', `Station ${station.name} is earlier than the time before it.`, {
         id: review.id,
@@ -120,11 +128,9 @@ function assertReviewReferences(review: RaceReview): void {
     previous = reachableArrival + (entered.stopSeconds ?? 0) * 1000;
     lastStationName = station.name;
   });
-  if (
-    review.finishedAt !== null &&
-    previous !== null &&
-    instantsOf(review.finishedAt).latest < previous
-  )
+  const finishedAt =
+    review.finishedAt === null ? null : instantsOf(review.finishedAt, 'The finish');
+  if (finishedAt !== null && previous !== null && finishedAt.latest < previous)
     fail(
       'INVALID_STATE',
       lastStationName === null

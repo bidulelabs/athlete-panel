@@ -68,9 +68,9 @@ const revisedValueText = (
   return `${value} bpm`;
 };
 
-const clocksShowTwice = 'the clocks show this time twice';
-const unknownMarginNote = `margin to the cutoff unknown: ${clocksShowTwice}`;
-const unknownDifferenceNote = `difference unknown: ${clocksShowTwice}`;
+const clocksChange = 'the clocks change at this time';
+const unknownMarginNote = `margin to the cutoff unknown: ${clocksChange}`;
+const unknownDifferenceNote = `difference unknown: ${clocksChange}`;
 const joinNotes = (...notes: Array<string | false | null | undefined>) =>
   notes.filter(Boolean).join(' · ') || null;
 
@@ -107,7 +107,7 @@ function StationRow({ station, units }: { station: Station; units: string }) {
               `range ${clockTime(planned.lowSeconds)}–${clockTime(planned.highSeconds)}`,
               station.plannedCutoffMarginSeconds !== null &&
                 `${duration(station.plannedCutoffMarginSeconds)} margin`,
-              station.plannedCutoffMarginUnknown && `planned margin unknown: ${clocksShowTwice}`,
+              station.plannedCutoffMarginUnknown && `planned margin unknown: ${clocksChange}`,
             )
           }
         >
@@ -178,7 +178,7 @@ function FinishRow({ comparison }: { comparison: ReviewComparison }) {
             finish.differenceUnknown && unknownDifferenceNote,
             finish.insidePlannedRangeUnknown &&
               !finish.differenceUnknown &&
-              `planned range check unknown: ${clocksShowTwice}`,
+              `planned range check unknown: ${clocksChange}`,
             finish.insidePlannedRange !== null &&
               `${finish.insidePlannedRange ? 'inside' : 'outside'} the planned range`,
           )}
@@ -206,7 +206,7 @@ function Observations({ comparison }: { comparison: ReviewComparison }) {
   const [first] = comparison.points;
   const behind = (seconds: number | null) =>
     seconds === null
-      ? `unknown, ${clocksShowTwice}`
+      ? `unknown, ${clocksChange}`
       : Math.round(seconds / 60) === 0
         ? 'on the plan'
         : `${minutes(seconds)} ${seconds > 0 ? 'behind' : 'ahead of'} the plan`;
@@ -229,7 +229,7 @@ function Observations({ comparison }: { comparison: ReviewComparison }) {
           <li key={`${leg.from}-${leg.to}`}>
             {leg.from} to {leg.to}:{' '}
             {leg.lostSeconds === null
-              ? `unknown, ${clocksShowTwice}`
+              ? `unknown, ${clocksChange}`
               : `${minutes(leg.lostSeconds)} ${leg.lostSeconds >= 0 ? 'lost' : 'gained'}`}
             , with {leg.stopsAreAtLeast && 'at least '}
             {duration(leg.actualStopSeconds)} of stops against {duration(leg.plannedStopSeconds)}{' '}
@@ -534,8 +534,8 @@ export function ReviewComparisonView({
           note={
             elapsedSeconds !== null
               ? 'finish minus start'
-              : comparison.repeatedHour.startedAt || comparison.repeatedHour.finishedAt
-                ? 'a time you entered happens twice when the clocks go back'
+              : comparison.clockChange.startedAt || comparison.clockChange.finishedAt
+                ? 'a time you entered falls when the clocks change'
                 : 'needs your start and finish'
           }
         >

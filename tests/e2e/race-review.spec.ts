@@ -280,11 +280,11 @@ for (const theme of ['light', 'dark']) {
       '08:04',
     );
     await expect(page.locator('.race-review-stations')).not.toContainText(
-      'the clocks show this time twice',
+      'the clocks change at this time',
     );
     await expect(
       page.locator('section[aria-labelledby="race-review-observations"]'),
-    ).not.toContainText('the clocks show this time twice');
+    ).not.toContainText('the clocks change at this time');
     await expect(
       page.getByText('Your words: a possible reason, not a measured one.'),
     ).toBeVisible();
@@ -361,7 +361,7 @@ test('shows a cutoff margin as unknown when the clocks show a time twice, and ex
     },
   });
   await openReview(page, raceId);
-  const unknownMargin = 'margin to the cutoff unknown: the clocks show this time twice';
+  const unknownMargin = 'margin to the cutoff unknown: the clocks change at this time';
   await expect(page.locator('.race-review-station', { hasText: 'Finish' })).toContainText(
     unknownMargin,
   );
@@ -371,7 +371,7 @@ test('shows a cutoff margin as unknown when the clocks show a time twice, and ex
   await expect(page.locator('.race-review-station', { hasText: 'Finish' })).not.toContainText(
     'before the 03:00 cutoff',
   );
-  const differenceUnknown = 'difference unknown: the clocks show this time twice';
+  const differenceUnknown = 'difference unknown: the clocks change at this time';
   await expect(page.locator('.race-review-station', { hasText: 'Finish' })).toContainText(
     differenceUnknown,
   );
@@ -379,7 +379,7 @@ test('shows a cutoff margin as unknown when the clocks show a time twice, and ex
     differenceUnknown,
   );
   await expect(page.locator('section[aria-labelledby="race-review-observations"]')).toContainText(
-    'Start to Les Pins: unknown, the clocks show this time twice',
+    'Start to Les Pins: unknown, the clocks change at this time',
   );
 });
 

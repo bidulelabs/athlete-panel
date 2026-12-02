@@ -48,7 +48,7 @@ export function instantsOfWallClock(
   date: string,
   secondsAfterMidnight: number,
   timeZone: string,
-): { earliest: number; latest: number } {
+): { earliest: number; latest: number } | null {
   const wallClockAsUtc = Date.parse(`${date}T00:00:00.000Z`) + secondsAfterMidnight * 1000;
   const dayMilliseconds = 86400000;
   const offsetsAroundTheDay = new Set([
@@ -58,12 +58,7 @@ export function instantsOfWallClock(
   const instants = [...offsetsAroundTheDay]
     .map((offset) => wallClockAsUtc - offset)
     .filter((instant) => wallClockAsUtc - instant === offsetMilliseconds(instant, timeZone));
-  if (instants.length === 0) {
-    let instant = wallClockAsUtc;
-    for (let pass = 0; pass < 2; pass++)
-      instant = wallClockAsUtc - offsetMilliseconds(instant, timeZone);
-    return { earliest: instant, latest: instant };
-  }
+  if (instants.length === 0) return null;
   return { earliest: Math.min(...instants), latest: Math.max(...instants) };
 }
 

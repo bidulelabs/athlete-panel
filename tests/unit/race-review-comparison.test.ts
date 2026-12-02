@@ -412,6 +412,28 @@ describe('comparing a review with its plan', () => {
   });
 });
 
+describe('the hour the clocks skip when they go forward', () => {
+  const springNight = (finishTime: string) =>
+    review({
+      raceDate: '2026-03-29',
+      outcome: 'finished',
+      startedAt: '01:30',
+      finishedAt: { dayOffset: 0, time: finishTime },
+    });
+
+  it('gives no total for a finish inside the skipped hour', () => {
+    const result = compare(springNight('02:30'));
+    expect(result.clockChange).toEqual({ startedAt: false, finishedAt: true });
+    expect(result.elapsedSeconds).toBeNull();
+  });
+
+  it('counts real time across the skipped hour', () => {
+    const result = compare(springNight('03:30'));
+    expect(result.clockChange).toEqual({ startedAt: false, finishedAt: false });
+    expect(result.elapsedSeconds).toBe(hours(1));
+  });
+});
+
 describe('the hour that happens twice when the clocks go back', () => {
   const night = (finishTime: string, startTime = '01:30') =>
     review({
@@ -428,20 +450,20 @@ describe('the hour that happens twice when the clocks go back', () => {
 
   it('gives no total and no watch comparison for a finish inside the repeated hour', () => {
     const result = compareNight(night('02:30'));
-    expect(result.repeatedHour).toEqual({ startedAt: false, finishedAt: true });
+    expect(result.clockChange).toEqual({ startedAt: false, finishedAt: true });
     expect(result.elapsedSeconds).toBeNull();
     expect(result.watch).toMatchObject({ differenceSeconds: null, disagrees: null });
   });
 
   it('gives no total for a start inside the repeated hour', () => {
     const result = compareNight(night('05:30', '02:15'));
-    expect(result.repeatedHour).toEqual({ startedAt: true, finishedAt: false });
+    expect(result.clockChange).toEqual({ startedAt: true, finishedAt: false });
     expect(result.elapsedSeconds).toBeNull();
   });
 
   it('compares as usual on that night outside the repeated hour', () => {
     const result = compareNight(night('03:30'));
-    expect(result.repeatedHour).toEqual({ startedAt: false, finishedAt: false });
+    expect(result.clockChange).toEqual({ startedAt: false, finishedAt: false });
     expect(result.elapsedSeconds).toBe(hours(3));
     expect(result.watch).toMatchObject({ differenceSeconds: -7200, disagrees: true });
   });
@@ -535,7 +557,7 @@ describe('the hour that happens twice when the clocks go back', () => {
       [liveActivity({ startedAt: '2026-04-04T14:00:00.000Z', durationSeconds: 2700 })],
       'Australia/Lord_Howe',
     );
-    expect(result.repeatedHour).toEqual({ startedAt: false, finishedAt: true });
+    expect(result.clockChange).toEqual({ startedAt: false, finishedAt: true });
     expect(result.elapsedSeconds).toBeNull();
     expect(result.watch).toMatchObject({ differenceSeconds: null, disagrees: null });
   });
@@ -628,7 +650,7 @@ describe('the hour that happens twice when the clocks go back', () => {
         finishedAt: { dayOffset: 0, time: '02:45' },
       }),
     );
-    expect(result.repeatedHour).toEqual({ startedAt: false, finishedAt: false });
+    expect(result.clockChange).toEqual({ startedAt: false, finishedAt: false });
   });
 });
 

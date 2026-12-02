@@ -16,6 +16,7 @@ import { contractJson } from '../../packages/host/src/http';
 const id = '00000000-0000-4000-8000-000000000001';
 const envelope = () => ({
   state: emptyWorkspace(),
+  hasWorkouts: false,
   plugins: [],
   proposals: [],
   grants: [],
@@ -55,6 +56,7 @@ describe('public response boundaries', () => {
     },
   );
   it('rejects malformed collections, dates, stored entity payloads and operational fields', () => {
+    expect(() => parseWorkspaceEnvelope({ ...envelope(), hasWorkouts: undefined })).toThrow();
     expect(() => workspaceEnvelopeSchema.parse({ ...envelope(), proposals: [{}] })).toThrow();
     expect(() =>
       workspaceEnvelopeSchema.parse({

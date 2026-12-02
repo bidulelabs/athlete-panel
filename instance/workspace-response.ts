@@ -1,4 +1,5 @@
 import {
+  defaultWorkspaceWorkoutScope,
   proposalExpiresAt,
   grantScopeSchema,
   workspaceEnvelopeSchema,
@@ -53,23 +54,23 @@ function progressLabel(value: unknown): string {
 type DateRange = { from: string; to: string };
 export function readWorkspaceResponse(
   range: DateRange,
-  workouts: WorkspaceWorkoutScope = 'calendar',
+  workoutScope: WorkspaceWorkoutScope = defaultWorkspaceWorkoutScope,
 ): Promise<WorkspaceEnvelope> {
-  return readSnapshot((tx) => workspaceSnapshot(tx, range, workouts));
+  return readSnapshot((tx) => workspaceSnapshot(tx, range, workoutScope));
 }
 async function workspaceSnapshot(
   sql: Transaction,
   range: DateRange,
-  workouts: WorkspaceWorkoutScope,
+  workoutScope: WorkspaceWorkoutScope,
 ): Promise<WorkspaceEnvelope> {
   const trainingSelection =
-    workouts === 'all'
+    workoutScope === 'all'
       ? undefined
       : await calendarTrainingSelection(
           sql,
           range,
           await activityIdsInRange(sql, range),
-          workouts === 'plans',
+          workoutScope === 'plans',
         );
   const [state, plugins, garmin, proposals, grants, changes, jobs, operational] = await Promise.all(
     [

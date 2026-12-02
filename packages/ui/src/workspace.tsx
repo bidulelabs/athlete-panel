@@ -33,6 +33,7 @@ import {
 import type { GarminConnection } from '../../contracts/src/garmin-connection';
 import {
   dateSchema,
+  defaultWorkspaceWorkoutScope,
   parseWorkspaceEnvelope,
   createPluginRequester,
   operationContract,
@@ -162,10 +163,10 @@ export function useWorkspace() {
 export async function fetchWorkspace(
   from: string,
   to: string,
-  workouts: WorkspaceWorkoutScope = 'calendar',
+  workoutScope: WorkspaceWorkoutScope = defaultWorkspaceWorkoutScope,
 ) {
   const query = new URLSearchParams({ from, to });
-  if (workouts !== 'calendar') query.set('workouts', workouts);
+  if (workoutScope !== defaultWorkspaceWorkoutScope) query.set('workouts', workoutScope);
   const response = await fetch(`/api/workspace?${query}`, {
     cache: 'no-store',
     signal: AbortSignal.timeout(15000),
@@ -237,7 +238,9 @@ export function WorkspaceApp({
   const from = startOfWeek(selectedDate, weekStartsOn);
   const to = addDays(from, 20);
   const currentPage = pages.find((p) => p.path === (path === '/' ? '/calendar' : path));
-  const workoutScope = currentPage ? (currentPage.workoutScope ?? 'all') : 'calendar';
+  const workoutScope = currentPage
+    ? (currentPage.workoutScope ?? 'all')
+    : defaultWorkspaceWorkoutScope;
   const [loadedRange, setLoadedRange] = useState<WorkspaceRange | null>(null);
   const lastCalendar = useRef<{ range: WorkspaceRange; envelope: ClientWorkspaceEnvelope } | null>(
     null,

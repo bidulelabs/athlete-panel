@@ -15,10 +15,10 @@ export async function GET(request: Request) {
       'invalid_range',
       'Choose a date range of at most 121 days.',
     );
-    const workouts = workspaceWorkoutScopeSchema.parse(
-      url.searchParams.get('workouts') ?? 'calendar',
+    const workoutScope = workspaceWorkoutScopeSchema.parse(
+      url.searchParams.get('workouts') ?? undefined,
     );
-    return json(await readWorkspaceResponse({ from, to }, workouts));
+    return json(await readWorkspaceResponse({ from, to }, workoutScope));
   } catch (e) {
     return failure(e);
   }

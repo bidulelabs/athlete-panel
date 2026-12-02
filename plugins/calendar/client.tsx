@@ -388,7 +388,7 @@ export default function CalendarPage({ data }: PluginPageProps) {
           </div>
         </div>
       </div>
-      {!(envelope.hasWorkouts ?? data.workouts.length > 0) && (
+      {!envelope.hasWorkouts && (
         <div className="first-workout-banner">
           <CalendarDays size={24} />
           <div>

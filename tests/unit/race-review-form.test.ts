@@ -52,6 +52,7 @@ const review = (values: Record<string, unknown> = {}): RaceReview =>
     revision: 1,
     eventId: id(21),
     raceDate: '2026-08-29',
+    timezone: 'Europe/Paris',
     planned,
     activity: null,
     outcome: null,

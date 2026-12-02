@@ -3,6 +3,7 @@ import {
   planningScope,
   agentCommandsSchema,
   entityChangeSchema,
+  contextChangeSchema,
   proposalContextSchema,
   proposalReviewInputSchema,
   proposalReviewSchema,
@@ -54,7 +55,7 @@ function contextChanges(
       const a = old.get(id) ?? null,
         b = next.get(id) ?? null;
       if (canonical(a) !== canonical(b))
-        changes.push(entityChangeSchema.parse({ entity, id, before: a, after: b }));
+        changes.push(contextChangeSchema.parse({ entity, id, before: a, after: b }));
     }
   };
   compare('profile', before.profile ? [before.profile] : [], after.profile ? [after.profile] : []);

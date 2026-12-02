@@ -1,4 +1,5 @@
-import type { EntityChange } from '@athlete-panel/contracts';
+import type { EntityChange, Workout } from '@athlete-panel/contracts';
+import { strengthLoadChanges } from '../training/public/shared';
 
 export interface ReviewRow {
   field: string;
@@ -165,8 +166,22 @@ export function proposalRows(
   ) => {
     if (JSON.stringify(before) === JSON.stringify(after)) return;
     const key = path.at(-1) ?? '';
+    if (
+      change.entity === 'workout' &&
+      path.length === 2 &&
+      path[0] === 'completion' &&
+      key === 'strengthLoads'
+    ) {
+      for (const { label, before, after } of strengthLoadChanges(
+        change.before as Workout | null,
+        change.after as Workout | null,
+        units === 'imperial',
+      ))
+        rows.push({ field: label, before, after });
+      return;
+    }
     if (path.length === 1 && ['id', 'revision'].includes(key)) return;
-    if (path[0] === 'stations' && key === 'id') return;
+    if ((path[0] === 'stations' || path[0] === 'exercises') && key === 'id') return;
     if (
       before === undefined &&
       (after === null || after === '' || (Array.isArray(after) && !after.length))

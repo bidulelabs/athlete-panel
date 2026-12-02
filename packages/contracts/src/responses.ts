@@ -4,6 +4,7 @@ import {
   profileSchema,
   planSchema,
   workoutSchema,
+  sharedWorkoutSchema,
   noteSchema,
   eventSchema,
   periodSchema,
@@ -30,24 +31,27 @@ const change = <K extends string, T extends z.ZodType>(entity: K, schema: T) =>
     beforeEffectiveDate: dateSchema.nullable().optional(),
     afterEffectiveDate: dateSchema.nullable().optional(),
   });
-export const entityChangeSchema = z.discriminatedUnion('entity', [
-  change('profile', profileSchema),
-  change('plan', planSchema),
-  change('workout', workoutSchema),
-  change('note', noteSchema),
-  change('event', eventSchema),
-  change('period', periodSchema),
-  change('racePlan', racePlanSchema),
-  change('rehearsal', rehearsalSchema),
-  change('raceScenario', raceScenarioSchema),
-  change('injury', injurySchema),
-  change('activity', activitySchema),
-  change('health', healthRecordSchema),
-]);
+const changesForWorkout = (workout: typeof workoutSchema) =>
+  z.discriminatedUnion('entity', [
+    change('profile', profileSchema),
+    change('plan', planSchema),
+    change('workout', workout),
+    change('note', noteSchema),
+    change('event', eventSchema),
+    change('period', periodSchema),
+    change('racePlan', racePlanSchema),
+    change('rehearsal', rehearsalSchema),
+    change('raceScenario', raceScenarioSchema),
+    change('injury', injurySchema),
+    change('activity', activitySchema),
+    change('health', healthRecordSchema),
+  ]);
+export const entityChangeSchema = changesForWorkout(workoutSchema);
 export const mutationResponseSchema = z.object({
   id: z.uuid(),
   changes: z.array(entityChangeSchema),
 });
+export const contextChangeSchema = changesForWorkout(sharedWorkoutSchema);
 export type MutationResponse = z.infer<typeof mutationResponseSchema>;
 export const pluginInfoSchema = z.object({
   id: z.string(),

@@ -756,6 +756,20 @@
                     "items": {
                       "type": "object",
                       "properties": {
+                        "id": {
+                          "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                            }
+                          ]
+                        },
                         "name": {
                           "type": "string",
                           "minLength": 1,
@@ -906,6 +920,48 @@
                           "notes": {
                             "type": "string",
                             "maxLength": 20000
+                          },
+                          "strengthLoads": {
+                            "type": "object",
+                            "propertyNames": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                }
+                              ]
+                            },
+                            "additionalProperties": {
+                              "type": "object",
+                              "properties": {
+                                "weightKg": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "description": "Total external weight used, in kg. Zero means no added weight."
+                                },
+                                "equipment": {
+                                  "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 255
+                                },
+                                "exerciseName": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 255
+                                }
+                              },
+                              "required": [
+                                "weightKg",
+                                "exerciseName"
+                              ],
+                              "additionalProperties": false
+                            }
                           },
                           "source": {
                             "type": "string",
@@ -3705,6 +3761,9 @@
                           "allowPhaseChanges": {
                             "type": "boolean"
                           },
+                          "allowStrengthLogs": {
+                            "type": "boolean"
+                          },
                           "raceId": {
                             "type": "string",
                             "format": "uuid",
@@ -5704,6 +5763,20 @@
                             "items": {
                               "type": "object",
                               "properties": {
+                                "id": {
+                                  "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                    }
+                                  ]
+                                },
                                 "name": {
                                   "type": "string",
                                   "minLength": 1,
@@ -5886,6 +5959,20 @@
                             "items": {
                               "type": "object",
                               "properties": {
+                                "id": {
+                                  "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                    }
+                                  ]
+                                },
                                 "name": {
                                   "type": "string",
                                   "minLength": 1,
@@ -6577,6 +6664,99 @@
                       "action",
                       "id",
                       "expectedRevision"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "workout.logStrengthLoads"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "description": "Id of the existing record."
+                      },
+                      "expectedRevision": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991,
+                        "description": "Revision of the record when it was read. The command is refused if the record changed since."
+                      },
+                      "loads": {
+                        "minItems": 1,
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "exerciseId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                }
+                              ],
+                              "description": "Prescribed exercise id, or slot-N for an older row without an id (N is one-based)."
+                            },
+                            "exerciseName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 255,
+                              "description": "Exact prescribed exercise name at the reviewed revision."
+                            },
+                            "load": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "weightKg": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "description": "Total external weight used, in kg. Zero means no added weight."
+                                    },
+                                    "equipment": {
+                                      "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 255
+                                    }
+                                  },
+                                  "required": [
+                                    "weightKg"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The reported load. Null explicitly clears this one entry."
+                            }
+                          },
+                          "required": [
+                            "exerciseId",
+                            "exerciseName",
+                            "load"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "Edits to the named exercises only. Omitted entries keep their recorded loads."
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id",
+                      "expectedRevision",
+                      "loads"
                     ],
                     "additionalProperties": false
                   },
@@ -10620,6 +10800,20 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "id": {
+                                      "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                        }
+                                      ]
+                                    },
                                     "name": {
                                       "type": "string",
                                       "minLength": 1,
@@ -10770,6 +10964,48 @@
                                       "notes": {
                                         "type": "string",
                                         "maxLength": 20000
+                                      },
+                                      "strengthLoads": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                            }
+                                          ]
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "weightKg": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "description": "Total external weight used, in kg. Zero means no added weight."
+                                            },
+                                            "equipment": {
+                                              "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "exerciseName": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            }
+                                          },
+                                          "required": [
+                                            "weightKg",
+                                            "exerciseName"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       },
                                       "source": {
                                         "type": "string",
@@ -11205,6 +11441,20 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "id": {
+                                      "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                        }
+                                      ]
+                                    },
                                     "name": {
                                       "type": "string",
                                       "minLength": 1,
@@ -11355,6 +11605,48 @@
                                       "notes": {
                                         "type": "string",
                                         "maxLength": 20000
+                                      },
+                                      "strengthLoads": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                            }
+                                          ]
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "weightKg": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "description": "Total external weight used, in kg. Zero means no added weight."
+                                            },
+                                            "equipment": {
+                                              "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "exerciseName": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            }
+                                          },
+                                          "required": [
+                                            "weightKg",
+                                            "exerciseName"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       },
                                       "source": {
                                         "type": "string",
@@ -16680,6 +16972,20 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "id": {
+                                      "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                        }
+                                      ]
+                                    },
                                     "name": {
                                       "type": "string",
                                       "minLength": 1,
@@ -16830,6 +17136,48 @@
                                       "notes": {
                                         "type": "string",
                                         "maxLength": 20000
+                                      },
+                                      "strengthLoads": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                            }
+                                          ]
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "weightKg": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "description": "Total external weight used, in kg. Zero means no added weight."
+                                            },
+                                            "equipment": {
+                                              "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "exerciseName": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            }
+                                          },
+                                          "required": [
+                                            "weightKg",
+                                            "exerciseName"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       },
                                       "source": {
                                         "type": "string",
@@ -17265,6 +17613,20 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "id": {
+                                      "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                        }
+                                      ]
+                                    },
                                     "name": {
                                       "type": "string",
                                       "minLength": 1,
@@ -17415,6 +17777,48 @@
                                       "notes": {
                                         "type": "string",
                                         "maxLength": 20000
+                                      },
+                                      "strengthLoads": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                            }
+                                          ]
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "weightKg": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "description": "Total external weight used, in kg. Zero means no added weight."
+                                            },
+                                            "equipment": {
+                                              "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "exerciseName": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            }
+                                          },
+                                          "required": [
+                                            "weightKg",
+                                            "exerciseName"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       },
                                       "source": {
                                         "type": "string",
@@ -22757,6 +23161,20 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "id": {
+                                      "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                        }
+                                      ]
+                                    },
                                     "name": {
                                       "type": "string",
                                       "minLength": 1,
@@ -22907,6 +23325,48 @@
                                       "notes": {
                                         "type": "string",
                                         "maxLength": 20000
+                                      },
+                                      "strengthLoads": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                            }
+                                          ]
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "weightKg": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "description": "Total external weight used, in kg. Zero means no added weight."
+                                            },
+                                            "equipment": {
+                                              "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "exerciseName": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            }
+                                          },
+                                          "required": [
+                                            "weightKg",
+                                            "exerciseName"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       },
                                       "source": {
                                         "type": "string",
@@ -23342,6 +23802,20 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "id": {
+                                      "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                        }
+                                      ]
+                                    },
                                     "name": {
                                       "type": "string",
                                       "minLength": 1,
@@ -23492,6 +23966,48 @@
                                       "notes": {
                                         "type": "string",
                                         "maxLength": 20000
+                                      },
+                                      "strengthLoads": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                            }
+                                          ]
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "weightKg": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "description": "Total external weight used, in kg. Zero means no added weight."
+                                            },
+                                            "equipment": {
+                                              "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "exerciseName": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            }
+                                          },
+                                          "required": [
+                                            "weightKg",
+                                            "exerciseName"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       },
                                       "source": {
                                         "type": "string",
@@ -30534,6 +31050,20 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "id": {
+                                      "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                        }
+                                      ]
+                                    },
                                     "name": {
                                       "type": "string",
                                       "minLength": 1,
@@ -30684,6 +31214,48 @@
                                       "notes": {
                                         "type": "string",
                                         "maxLength": 20000
+                                      },
+                                      "strengthLoads": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                            }
+                                          ]
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "weightKg": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "description": "Total external weight used, in kg. Zero means no added weight."
+                                            },
+                                            "equipment": {
+                                              "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "exerciseName": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            }
+                                          },
+                                          "required": [
+                                            "weightKg",
+                                            "exerciseName"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       },
                                       "source": {
                                         "type": "string",
@@ -31119,6 +31691,20 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "id": {
+                                      "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                        }
+                                      ]
+                                    },
                                     "name": {
                                       "type": "string",
                                       "minLength": 1,
@@ -31269,6 +31855,48 @@
                                       "notes": {
                                         "type": "string",
                                         "maxLength": 20000
+                                      },
+                                      "strengthLoads": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                            }
+                                          ]
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "weightKg": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "description": "Total external weight used, in kg. Zero means no added weight."
+                                            },
+                                            "equipment": {
+                                              "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "exerciseName": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            }
+                                          },
+                                          "required": [
+                                            "weightKg",
+                                            "exerciseName"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       },
                                       "source": {
                                         "type": "string",
@@ -35469,6 +36097,9 @@
                               "allowPhaseChanges": {
                                 "type": "boolean"
                               },
+                              "allowStrengthLogs": {
+                                "type": "boolean"
+                              },
                               "raceId": {
                                 "type": "string",
                                 "format": "uuid",
@@ -35975,6 +36606,9 @@
                         "allowPhaseChanges": {
                           "type": "boolean"
                         },
+                        "allowStrengthLogs": {
+                          "type": "boolean"
+                        },
                         "raceId": {
                           "type": "string",
                           "format": "uuid",
@@ -36139,6 +36773,9 @@
                               "type": "boolean"
                             },
                             "allowPhaseChanges": {
+                              "type": "boolean"
+                            },
+                            "allowStrengthLogs": {
                               "type": "boolean"
                             },
                             "raceId": {
@@ -37566,6 +38203,20 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "id": {
+                                      "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                        }
+                                      ]
+                                    },
                                     "name": {
                                       "type": "string",
                                       "minLength": 1,
@@ -37716,6 +38367,48 @@
                                       "notes": {
                                         "type": "string",
                                         "maxLength": 20000
+                                      },
+                                      "strengthLoads": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                            }
+                                          ]
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "weightKg": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "description": "Total external weight used, in kg. Zero means no added weight."
+                                            },
+                                            "equipment": {
+                                              "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "exerciseName": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            }
+                                          },
+                                          "required": [
+                                            "weightKg",
+                                            "exerciseName"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       },
                                       "source": {
                                         "type": "string",
@@ -38151,6 +38844,20 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "id": {
+                                      "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                        }
+                                      ]
+                                    },
                                     "name": {
                                       "type": "string",
                                       "minLength": 1,
@@ -38301,6 +39008,48 @@
                                       "notes": {
                                         "type": "string",
                                         "maxLength": 20000
+                                      },
+                                      "strengthLoads": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                            }
+                                          ]
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "weightKg": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "description": "Total external weight used, in kg. Zero means no added weight."
+                                            },
+                                            "equipment": {
+                                              "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "exerciseName": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            }
+                                          },
+                                          "required": [
+                                            "weightKg",
+                                            "exerciseName"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       },
                                       "source": {
                                         "type": "string",
@@ -43655,6 +44404,20 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "id": {
+                                      "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                        }
+                                      ]
+                                    },
                                     "name": {
                                       "type": "string",
                                       "minLength": 1,
@@ -43805,6 +44568,48 @@
                                       "notes": {
                                         "type": "string",
                                         "maxLength": 20000
+                                      },
+                                      "strengthLoads": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                            }
+                                          ]
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "weightKg": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "description": "Total external weight used, in kg. Zero means no added weight."
+                                            },
+                                            "equipment": {
+                                              "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "exerciseName": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            }
+                                          },
+                                          "required": [
+                                            "weightKg",
+                                            "exerciseName"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       },
                                       "source": {
                                         "type": "string",
@@ -44240,6 +45045,20 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "id": {
+                                      "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                        }
+                                      ]
+                                    },
                                     "name": {
                                       "type": "string",
                                       "minLength": 1,
@@ -44390,6 +45209,48 @@
                                       "notes": {
                                         "type": "string",
                                         "maxLength": 20000
+                                      },
+                                      "strengthLoads": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                            }
+                                          ]
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "weightKg": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "description": "Total external weight used, in kg. Zero means no added weight."
+                                            },
+                                            "equipment": {
+                                              "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "exerciseName": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            }
+                                          },
+                                          "required": [
+                                            "weightKg",
+                                            "exerciseName"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       },
                                       "source": {
                                         "type": "string",
@@ -49755,6 +50616,20 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "id": {
+                                      "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                        }
+                                      ]
+                                    },
                                     "name": {
                                       "type": "string",
                                       "minLength": 1,
@@ -49905,6 +50780,48 @@
                                       "notes": {
                                         "type": "string",
                                         "maxLength": 20000
+                                      },
+                                      "strengthLoads": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                            }
+                                          ]
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "weightKg": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "description": "Total external weight used, in kg. Zero means no added weight."
+                                            },
+                                            "equipment": {
+                                              "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "exerciseName": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            }
+                                          },
+                                          "required": [
+                                            "weightKg",
+                                            "exerciseName"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       },
                                       "source": {
                                         "type": "string",
@@ -50340,6 +51257,20 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "id": {
+                                      "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                        }
+                                      ]
+                                    },
                                     "name": {
                                       "type": "string",
                                       "minLength": 1,
@@ -50490,6 +51421,48 @@
                                       "notes": {
                                         "type": "string",
                                         "maxLength": 20000
+                                      },
+                                      "strengthLoads": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                                            }
+                                          ]
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "weightKg": {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "description": "Total external weight used, in kg. Zero means no added weight."
+                                            },
+                                            "equipment": {
+                                              "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "exerciseName": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            }
+                                          },
+                                          "required": [
+                                            "weightKg",
+                                            "exerciseName"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       },
                                       "source": {
                                         "type": "string",
@@ -54693,6 +55666,9 @@
                                 "allowPhaseChanges": {
                                   "type": "boolean"
                                 },
+                                "allowStrengthLogs": {
+                                  "type": "boolean"
+                                },
                                 "raceId": {
                                   "type": "string",
                                   "format": "uuid",
@@ -54896,6 +55872,9 @@
                           "type": "boolean"
                         },
                         "allowPhaseChanges": {
+                          "type": "boolean"
+                        },
+                        "allowStrengthLogs": {
                           "type": "boolean"
                         },
                         "raceId": {
@@ -55106,6 +56085,9 @@
                                   "type": "boolean"
                                 },
                                 "allowPhaseChanges": {
+                                  "type": "boolean"
+                                },
+                                "allowStrengthLogs": {
                                   "type": "boolean"
                                 },
                                 "raceId": {
@@ -55343,6 +56325,9 @@
                                   "type": "boolean"
                                 },
                                 "allowPhaseChanges": {
+                                  "type": "boolean"
+                                },
+                                "allowStrengthLogs": {
                                   "type": "boolean"
                                 },
                                 "raceId": {
@@ -57905,6 +58890,20 @@
                   "items": {
                     "type": "object",
                     "properties": {
+                      "id": {
+                        "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                          }
+                        ]
+                      },
                       "name": {
                         "type": "string",
                         "minLength": 1,
@@ -58087,6 +59086,20 @@
                   "items": {
                     "type": "object",
                     "properties": {
+                      "id": {
+                        "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                          }
+                        ]
+                      },
                       "name": {
                         "type": "string",
                         "minLength": 1,
@@ -58778,6 +59791,99 @@
             "action",
             "id",
             "expectedRevision"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "workout.logStrengthLoads"
+            },
+            "id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "Id of the existing record."
+            },
+            "expectedRevision": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "description": "Revision of the record when it was read. The command is refused if the record changed since."
+            },
+            "loads": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "exerciseId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                      }
+                    ],
+                    "description": "Prescribed exercise id, or slot-N for an older row without an id (N is one-based)."
+                  },
+                  "exerciseName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "Exact prescribed exercise name at the reviewed revision."
+                  },
+                  "load": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "weightKg": {
+                            "type": "number",
+                            "minimum": 0,
+                            "description": "Total external weight used, in kg. Zero means no added weight."
+                          },
+                          "equipment": {
+                            "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          }
+                        },
+                        "required": [
+                          "weightKg"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The reported load. Null explicitly clears this one entry."
+                  }
+                },
+                "required": [
+                  "exerciseId",
+                  "exerciseName",
+                  "load"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Edits to the named exercises only. Omitted entries keep their recorded loads."
+            }
+          },
+          "required": [
+            "action",
+            "id",
+            "expectedRevision",
+            "loads"
           ],
           "additionalProperties": false
         },
@@ -62147,6 +63253,20 @@
                   "items": {
                     "type": "object",
                     "properties": {
+                      "id": {
+                        "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                          }
+                        ]
+                      },
                       "name": {
                         "type": "string",
                         "minLength": 1,
@@ -62329,6 +63449,20 @@
                   "items": {
                     "type": "object",
                     "properties": {
+                      "id": {
+                        "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                          }
+                        ]
+                      },
                       "name": {
                         "type": "string",
                         "minLength": 1,
@@ -62889,6 +64023,99 @@
             "action",
             "date",
             "workouts"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "workout.logStrengthLoads"
+            },
+            "id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "Id of the existing record."
+            },
+            "expectedRevision": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "description": "Revision of the record when it was read. The command is refused if the record changed since."
+            },
+            "loads": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "exerciseId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                      }
+                    ],
+                    "description": "Prescribed exercise id, or slot-N for an older row without an id (N is one-based)."
+                  },
+                  "exerciseName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "Exact prescribed exercise name at the reviewed revision."
+                  },
+                  "load": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "weightKg": {
+                            "type": "number",
+                            "minimum": 0,
+                            "description": "Total external weight used, in kg. Zero means no added weight."
+                          },
+                          "equipment": {
+                            "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          }
+                        },
+                        "required": [
+                          "weightKg"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The reported load. Null explicitly clears this one entry."
+                  }
+                },
+                "required": [
+                  "exerciseId",
+                  "exerciseName",
+                  "load"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Edits to the named exercises only. Omitted entries keep their recorded loads."
+            }
+          },
+          "required": [
+            "action",
+            "id",
+            "expectedRevision",
+            "loads"
           ],
           "additionalProperties": false
         },
@@ -65354,6 +66581,20 @@
               "items": {
                 "type": "object",
                 "properties": {
+                  "id": {
+                    "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                      }
+                    ]
+                  },
                   "name": {
                     "type": "string",
                     "minLength": 1,
@@ -65504,6 +66745,48 @@
                     "notes": {
                       "type": "string",
                       "maxLength": 20000
+                    },
+                    "strengthLoads": {
+                      "type": "object",
+                      "propertyNames": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                          }
+                        ]
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "weightKg": {
+                            "type": "number",
+                            "minimum": 0,
+                            "description": "Total external weight used, in kg. Zero means no added weight."
+                          },
+                          "equipment": {
+                            "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          },
+                          "exerciseName": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          }
+                        },
+                        "required": [
+                          "weightKg",
+                          "exerciseName"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "source": {
                       "type": "string",
@@ -67649,6 +68932,9 @@
                   "allowPhaseChanges": {
                     "type": "boolean"
                   },
+                  "allowStrengthLogs": {
+                    "type": "boolean"
+                  },
                   "raceId": {
                     "type": "string",
                     "format": "uuid",
@@ -69659,6 +70945,9 @@
                     "allowPhaseChanges": {
                       "type": "boolean"
                     },
+                    "allowStrengthLogs": {
+                      "type": "boolean"
+                    },
                     "raceId": {
                       "type": "string",
                       "format": "uuid",
@@ -69867,6 +71156,9 @@
                               "type": "boolean"
                             },
                             "allowPhaseChanges": {
+                              "type": "boolean"
+                            },
+                            "allowStrengthLogs": {
                               "type": "boolean"
                             },
                             "raceId": {

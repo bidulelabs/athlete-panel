@@ -1,9 +1,34 @@
-import { workoutSchema, type Command, type Workout } from '@athlete-panel/contracts';
+import { randomUUID } from 'node:crypto';
+import {
+  strengthExerciseId,
+  workoutSchema,
+  type Command,
+  type Workout,
+  type StrengthExercise,
+} from '@athlete-panel/contracts';
 import { effectiveDate } from '../../dates';
 import type { CommandContext } from '../context';
 import { fail } from '../errors';
 import { bucket, equal } from '../state';
 import { deleteRehearsalsWithoutRaceOrSession } from './rehearsal';
+
+// Older API clients may still send exercises without IDs. Keep an unambiguous
+// existing row by name. Never give a new row the former occupant's recorded load.
+function keepLoggedExerciseIds(workout: Workout, next: StrengthExercise[]): StrengthExercise[] {
+  const previous = (workout.exercises ?? []).map((exercise, index) => ({
+    ...exercise,
+    id: strengthExerciseId(exercise, index),
+  }));
+  const namedIds = new Set(next.flatMap((exercise) => (exercise.id ? [exercise.id] : [])));
+  return next.map((exercise) => {
+    if (exercise.id) return exercise;
+    const matches = previous.filter((row) => row.name === exercise.name && !namedIds.has(row.id));
+    const unique =
+      matches.length === 1 &&
+      next.filter((row) => !row.id && row.name === exercise.name).length === 1;
+    return { ...exercise, id: unique ? matches[0]!.id : randomUUID() };
+  });
+}
 
 export function handleWorkout(
   context: CommandContext,
@@ -56,7 +81,12 @@ export function handleWorkout(
           'Clear completion or unlink the activity before changing its sport.',
         );
       const oldBucket = bucket(workout, state);
-      Object.assign(workout, command.values);
+      const exercises = command.values.exercises;
+      const loggedExercises =
+        workout.completion?.strengthLoads && exercises && !equal(workout.exercises, exercises)
+          ? keepLoggedExerciseIds(workout, exercises)
+          : undefined;
+      Object.assign(workout, command.values, loggedExercises ? { exercises: loggedExercises } : {});
       if (oldBucket !== bucket(workout, state) || command.values.order !== undefined)
         ordering.place(workout, command.values.order ?? 10000);
       break;

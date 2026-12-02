@@ -1,8 +1,10 @@
 'use client';
 
-import type { Workout } from '@athlete-panel/contracts';
-import { Button, Field, Input, Textarea } from '@athlete-panel/ui';
+import { strengthExerciseId, type Completion, type Workout } from '@athlete-panel/contracts';
+import { Button, Field, Input, requestId, Textarea } from '@athlete-panel/ui';
 import { ArrowUp, Trash2 } from 'lucide-react';
+import { kilogramsPerPound, strengthLogRows, weightUsedText } from './strength-loads';
+import { unitFieldText } from './unit-field';
 
 type Exercise = NonNullable<Workout['exercises']>[number];
 export function ExerciseEditor({
@@ -25,13 +27,13 @@ export function ExerciseEditor({
           variant="link"
           type="button"
           disabled={exercises.length >= 100}
-          onClick={() => onChange([...exercises, { name: '', repetitions: '' }])}
+          onClick={() => onChange([...exercises, { id: requestId(), name: '', repetitions: '' }])}
         >
           Add exercise
         </Button>
       </div>
       {exercises.map((exercise, index) => (
-        <fieldset key={index} className="exercise-editor">
+        <fieldset key={strengthExerciseId(exercise, index)} className="exercise-editor">
           <legend>Exercise {index + 1}</legend>
           <Field label="Exercise name">
             <Input
@@ -134,35 +136,102 @@ export function ExerciseEditor({
   );
 }
 
+function plannedLoad(exercise: Exercise, imperial: boolean) {
+  const weight =
+    exercise.weightKg == null
+      ? null
+      : `${Number((exercise.weightKg / (imperial ? kilogramsPerPound : 1)).toFixed(2))} ${imperial ? 'lb' : 'kg'}`;
+  return [weight, exercise.loadDescription].filter(Boolean).join(' · ');
+}
+
+export function ExerciseLoadFields({ workout, imperial }: { workout: Workout; imperial: boolean }) {
+  const rows = strengthLogRows(workout);
+  if (!rows.length) return null;
+  return (
+    <section aria-label="Weights used">
+      <h3>Weights used</h3>
+      <p className="form-footnote">
+        Enter the total added weight. Use 0 for bodyweight or leave it blank if unknown.
+      </p>
+      {rows.map(({ id, label, load }) => {
+        return (
+          <fieldset className="exercise-editor" key={id}>
+            <legend>{label}</legend>
+            <div className="form-grid">
+              <Field label={`Weight used · ${imperial ? 'lb' : 'kg'}`}>
+                <Input
+                  type="number"
+                  step="any"
+                  min="0"
+                  name={`weight-${id}`}
+                  placeholder="Unknown"
+                  defaultValue={unitFieldText(load?.weightKg, imperial ? kilogramsPerPound : 1)}
+                />
+              </Field>
+              <Field label="Equipment used">
+                <Input
+                  name={`equipment-${id}`}
+                  maxLength={255}
+                  defaultValue={load?.equipment ?? ''}
+                  placeholder="e.g. 2 × 8 kg kettlebells"
+                />
+              </Field>
+            </div>
+          </fieldset>
+        );
+      })}
+    </section>
+  );
+}
+
 export function ExercisePrescription({
   exercises,
   imperial,
+  completion,
 }: {
   exercises: Exercise[];
   imperial: boolean;
+  completion?: Completion | null;
 }) {
-  if (!exercises.length) return null;
+  const rows = strengthLogRows({ exercises, completion: completion ?? null });
+  if (!rows.length) return null;
+  const recorded = completion && completion.status !== 'skipped';
   return (
     <section className="inspector-section prescription" aria-label="Strength prescription">
       <h3>Exercises</h3>
       <ol className="prescription-list">
-        {exercises.map((exercise, index) => (
-          <li key={index} className="prescription-step">
-            <strong>{exercise.name}</strong>
-            <p>
-              {[
-                exercise.sets == null ? null : `${exercise.sets} sets`,
-                exercise.repetitions,
-                exercise.weightKg == null
-                  ? null
-                  : `${Number((exercise.weightKg * (imperial ? 2.2046226218 : 1)).toFixed(2))} ${imperial ? 'lb' : 'kg'}`,
-                exercise.loadDescription,
-                exercise.restSeconds == null ? null : `${exercise.restSeconds} sec rest`,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-            {exercise.instructions && <p className="prescription-note">{exercise.instructions}</p>}
+        {rows.map(({ id, label, exercise, load }) => (
+          <li key={id} className="prescription-step">
+            <strong>{label}</strong>
+            {exercise && (
+              <p>
+                {[
+                  exercise.sets == null ? null : `${exercise.sets} sets`,
+                  exercise.repetitions,
+                  !recorded && plannedLoad(exercise, imperial),
+                  exercise.restSeconds == null ? null : `${exercise.restSeconds} sec rest`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            )}
+            {recorded && (
+              <dl className="exercise-load-comparison">
+                <div>
+                  <dt>Planned load</dt>
+                  <dd>
+                    {exercise
+                      ? plannedLoad(exercise, imperial) || 'Unspecified'
+                      : 'No longer prescribed'}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Weight used</dt>
+                  <dd>{weightUsedText(load, imperial)}</dd>
+                </div>
+              </dl>
+            )}
+            {exercise?.instructions && <p className="prescription-note">{exercise.instructions}</p>}
           </li>
         ))}
       </ol>

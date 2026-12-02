@@ -1,4 +1,5 @@
 import {
+  strengthExerciseId,
   type Activity,
   type AgentCommand,
   type Command,
@@ -65,30 +66,40 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
     plans: state.plans
       .filter((p) => planIds.has(p.id) || within(p.startDate))
       .map((p) => (scope.includeNotes ? p : { ...p, description: '' })),
-    workouts: workouts.map((w) =>
-      scope.includeNotes
-        ? w
-        : {
-            ...w,
-            notes: '',
-            steps: withoutStepNotes(w.steps),
-            ...(w.exercises
-              ? {
-                  exercises: w.exercises.map((exercise) => ({
-                    ...exercise,
-                    ...(exercise.instructions !== undefined ? { instructions: '' } : {}),
-                  })),
-                }
-              : {}),
-            completion: w.completion
-              ? {
-                  ...w.completion,
-                  reason: '',
-                  ...(w.completion.notes !== undefined ? { notes: '' } : {}),
-                }
-              : null,
-          },
-    ),
+    workouts: workouts.map((w) => {
+      let completion = w.completion;
+      const canLog =
+        scope.allowStrengthLogs === true &&
+        completion !== null &&
+        completion.status !== 'skipped' &&
+        within(completion.performedDate);
+      if (completion?.strengthLoads && !canLog) {
+        const { strengthLoads: _loads, ...visible } = completion;
+        completion = visible;
+      }
+      if (completion && !scope.includeNotes)
+        completion = {
+          ...completion,
+          reason: '',
+          ...(completion.notes !== undefined ? { notes: '' } : {}),
+        };
+      return {
+        ...w,
+        completion,
+        ...(!scope.includeNotes ? { notes: '', steps: withoutStepNotes(w.steps) } : {}),
+        ...(w.exercises
+          ? {
+              exercises: w.exercises.map((exercise, index) => {
+                const row = { ...exercise };
+                if (canLog) row.id = strengthExerciseId(exercise, index);
+                else if (w.completion) delete row.id;
+                if (!scope.includeNotes && row.instructions !== undefined) row.instructions = '';
+                return row;
+              }),
+            }
+          : {}),
+      };
+    }),
     notes,
     events: state.events
       .filter((e) => within(e.date))
@@ -172,6 +183,22 @@ export function assertReadableSources(
         403,
       );
     if (!('id' in command)) continue;
+    if (command.action === 'workout.logStrengthLoads') {
+      assert(
+        scope.allowStrengthLogs === true,
+        'forbidden',
+        'This connection needs permission to propose strength logs. Enable it when approving a new connection.',
+        403,
+      );
+      const workout = context.workouts.find((item) => item.id === command.id);
+      const date = workout?.completion?.performedDate;
+      assert(
+        date && date >= scope.from && date <= scope.to,
+        'out_of_scope',
+        'The workout must have been performed within the proposal dates.',
+        403,
+      );
+    }
     const kind = command.action.split('.')[0],
       items =
         kind === 'plan'
@@ -363,7 +390,10 @@ export function assertBounded(
           );
         }
       } else {
-        const date = effectiveDate(value as WorkspaceState['workouts'][number], state.plans);
+        // The engine dates an exercise-load-only change by its performed day.
+        // Other workout and note changes use their effective scheduled day.
+        const date =
+          value === change.before ? change.beforeEffectiveDate : change.afterEffectiveDate;
         assert(
           date && date >= scope.from && date <= scope.to,
           'out_of_scope',

@@ -29,3 +29,5 @@ Embedded model orchestration, unrestricted agent SQL and autonomous owner-equiva
 ## Amendment
 
 [ADR 009](009-durable-proposal-review.md) supersedes grant-expiry coupling and mandatory replacement for context-only changes. Other permissions, immutable edits and atomicity remain in force.
+
+On 2026-12-02 the owner requested an opt-in for proposals to record exercise loads on completed workouts. The grant limits these changes to the performed dates. Training stores them as athlete-reported facts and the existing owner review, atomic application and undo govern each proposal. [Issue #194](https://github.com/bidulelabs/athlete-panel/issues/194) · [Feature and verification](../features/agent-training.md#strength-log-proposals)

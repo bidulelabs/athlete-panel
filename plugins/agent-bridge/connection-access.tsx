@@ -91,6 +91,7 @@ export function ConnectionAccess({
   const [planning, setPlanning] = useState(true);
   const [allowEventCreation, setAllowEventCreation] = useState(true);
   const [allowPhaseChanges, setAllowPhaseChanges] = useState(true);
+  const [allowStrengthLogs, setAllowStrengthLogs] = useState(false);
   const [raceId, setRaceId] = useState('');
   const raceToPrepare = racesToPrepare.find((race) => race.id === raceId);
   const [historyRange, setHistoryRange] = useState(() =>
@@ -193,6 +194,14 @@ export function ConnectionAccess({
                 onCheckedChange={(value) => setAllowPhaseChanges(value === true)}
               />
               Allow proposals to change plan phases
+            </label>
+            <label className="checkbox-row">
+              <Checkbox
+                name="allowStrengthLogs"
+                checked={allowStrengthLogs}
+                onCheckedChange={(value) => setAllowStrengthLogs(value === true)}
+              />
+              Allow proposals to log weights on workouts performed in this period
             </label>
             {racesToPrepare.length > 0 && (
               <Field
@@ -325,6 +334,8 @@ export function ConnectionAccess({
                   Create races and goals: {allowEventCreation ? 'permitted' : 'not permitted'}
                   <br />
                   Change plan phases: {allowPhaseChanges ? 'permitted' : 'not permitted'}
+                  <br />
+                  Log strength loads: {allowStrengthLogs ? 'permitted' : 'not permitted'}
                   <br />
                   Race preparation:{' '}
                   {raceToPrepare

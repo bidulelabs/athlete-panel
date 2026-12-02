@@ -5,6 +5,7 @@ Use the documentation link for the version you installed. Each release page incl
 ## Unreleased
 
 - Training stores the post-race review of a race: a frozen copy of the race plan (start, cutoffs, aid stations, effort, weather, expected times and fueling), the race date and the profile timezone of the day it was made, and what happened (the outcome, start and finish times, the arrival and stop at each aid station, the servings taken, an explanation and lessons), one per race that is held today or earlier. Deleting a race deletes its review, the confirmation says so, and one undo restores both. No screen shows it yet, and an assistant never reads or writes it. Upgrade the application and CLI together; to roll back, restore the backup taken before the upgrade, because an older version cannot read a change history holding one.
+- The calendar shows **Course analysis** only when you open a race event.
 
 ## v0.6.0 (2026-12-01)
 

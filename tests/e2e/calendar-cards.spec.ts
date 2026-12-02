@@ -122,8 +122,10 @@ test('notes, events and dated constraints open full details under either week st
   // At this instant it is 10 January in Paris and 9 January in Los Angeles.
   await page.clock.setFixedTime(new Date('2030-01-09T23:30:00Z'));
   const { fixture, mutations } = await preview(page);
+  const course = dialog(page).getByRole('region', { name: 'Course analysis' });
   await page.getByRole('button', { name: 'Open note Travel day', exact: true }).click();
   await expect(dialog(page).locator('.ui-markdown')).toHaveText(fixture.notes[0].body);
+  await expect(course).toHaveCount(0);
   await expect(dialog(page).locator('b')).toHaveCount(0);
   await expect(dialog(page).getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
   await close(page);
@@ -132,7 +134,8 @@ test('notes, events and dated constraints open full details under either week st
   await close(page);
   await page.getByRole('button', { name: 'Open event Coastal 10 km', exact: true }).click();
   await expect(metric(page, 'Event type')).toContainText('Race');
-  await expect(dialog(page).getByRole('link', { name: 'View course analysis' })).toHaveAttribute(
+  await expect(course.getByRole('heading', { name: 'Course analysis' })).toBeVisible();
+  await expect(course.getByRole('link', { name: 'View course analysis' })).toHaveAttribute(
     'href',
     `/races?race=${fixture.events[0].id}`,
   );
@@ -145,6 +148,7 @@ test('notes, events and dated constraints open full details under either week st
     .getByRole('button', { name: 'Open injury Left knee', exact: true })
     .click();
   await expect(metric(page, 'Severity')).toContainText('Moderate');
+  await expect(course).toHaveCount(0);
   await expect(metric(page, 'Active through')).toContainText('8 January 2030');
   await expect(dialog(page).getByText('Stop if pain increases.')).toBeVisible();
   await close(page);
@@ -455,6 +459,8 @@ test('context cards use existing edit, confirmed delete and retry flows', async 
       0,
     );
     await page.getByRole('button', { name: `Open event ${title} event`, exact: true }).click();
+    await expect(metric(page, 'Event type')).toContainText('Goal');
+    await expect(dialog(page).getByRole('region', { name: 'Course analysis' })).toHaveCount(0);
     await dialog(page).getByRole('button', { name: 'Edit', exact: true }).click();
     await dialog(page)
       .getByRole('textbox', { name: 'Notes', exact: true })

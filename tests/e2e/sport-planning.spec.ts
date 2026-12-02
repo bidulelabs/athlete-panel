@@ -119,6 +119,7 @@ for (const theme of ['dark', 'light'] as const) {
     await link.getByRole('button', { name: 'Link activity', exact: true }).click();
     await expect(link).not.toBeVisible();
     await expect(inspector.getByText('Partial', { exact: true })).toBeVisible();
+    await expect(inspector.getByRole('heading', { name: 'Course analysis' })).toHaveCount(0);
     await expect(inspector).toContainText('Turned around safely.');
     await expect(inspector).toContainText('230');
     await inspector.evaluate((element) => {

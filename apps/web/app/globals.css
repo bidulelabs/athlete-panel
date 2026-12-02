@@ -2125,6 +2125,12 @@ svg {
   padding-top: 20px;
   margin-top: 25px;
 }
+.extension-slot:has(> .extension-slot-content:empty) {
+  display: none;
+}
+.extension-slot-content {
+  display: contents;
+}
 .extension-slot > h3 {
   font-size: 13px;
   margin-bottom: 12px;

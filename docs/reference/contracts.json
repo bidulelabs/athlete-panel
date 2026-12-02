@@ -34664,10 +34664,10 @@
                   "maxLength": 100
                 },
                 "expiresInHours": {
-                  "default": 1,
+                  "default": 168,
                   "type": "number",
                   "exclusiveMinimum": 0,
-                  "maximum": 24
+                  "maximum": 720
                 },
                 "version": {
                   "type": "number",
@@ -34794,10 +34794,10 @@
                   "maxLength": 100
                 },
                 "expiresInHours": {
-                  "default": 1,
+                  "default": 168,
                   "type": "number",
                   "exclusiveMinimum": 0,
-                  "maximum": 24
+                  "maximum": 720
                 },
                 "from": {
                   "type": "string",
@@ -53389,10 +53389,10 @@
                   "maxLength": 100
                 },
                 "expiresInHours": {
-                  "default": 1,
+                  "default": 168,
                   "type": "number",
                   "exclusiveMinimum": 0,
-                  "maximum": 24
+                  "maximum": 720
                 },
                 "version": {
                   "type": "number",
@@ -53530,10 +53530,10 @@
                   "maxLength": 100
                 },
                 "expiresInHours": {
-                  "default": 1,
+                  "default": 168,
                   "type": "number",
                   "exclusiveMinimum": 0,
-                  "maximum": 24
+                  "maximum": 720
                 },
                 "from": {
                   "type": "string",
@@ -66097,10 +66097,10 @@
             "maxLength": 100
           },
           "expiresInHours": {
-            "default": 1,
+            "default": 168,
             "type": "number",
             "exclusiveMinimum": 0,
-            "maximum": 24
+            "maximum": 720
           },
           "version": {
             "type": "number",
@@ -66227,10 +66227,10 @@
             "maxLength": 100
           },
           "expiresInHours": {
-            "default": 1,
+            "default": 168,
             "type": "number",
             "exclusiveMinimum": 0,
-            "maximum": 24
+            "maximum": 720
           },
           "from": {
             "type": "string",
@@ -68107,10 +68107,10 @@
               "maxLength": 100
             },
             "expiresInHours": {
-              "default": 1,
+              "default": 168,
               "type": "number",
               "exclusiveMinimum": 0,
-              "maximum": 24
+              "maximum": 720
             },
             "version": {
               "type": "number",
@@ -68248,10 +68248,10 @@
               "maxLength": 100
             },
             "expiresInHours": {
-              "default": 1,
+              "default": 168,
               "type": "number",
               "exclusiveMinimum": 0,
-              "maximum": 24
+              "maximum": 720
             },
             "from": {
               "type": "string",

@@ -12,6 +12,7 @@ import {
   undoChange,
 } from '../../plugins/agent-bridge/service';
 import { readHistory } from '../../plugins/agent-bridge/history';
+import { historyAnniversaryStart } from '../../plugins/agent-bridge/connection-periods';
 import { syntheticDay, historyId } from '../fixtures/historical';
 import { addDays, todayInTimeZone } from '../../plugins/training/dates';
 import { workoutSchema } from '@athlete-panel/contracts';
@@ -107,12 +108,12 @@ it('keeps recent health in separately approved history under the default and fut
         await sql`insert into activity_records.records(kind,id,revision,data) values(${kind},${record.id},1,${sql.json(record)})`;
   }
   const history = {
-    from: addDays(today, -27),
+    from: historyAnniversaryStart(today, 1),
     to: today,
     categories: ['activities', 'health'],
     weekStartsOn: 1,
   };
-  const planning = { from: today, to: addDays(today, 13) };
+  const planning = { from: today, to: addDays(today, 83) };
   const combined = await createGrant({ label: 'Default combined', version: 2, history, planning });
   const planningOnly = await createGrant({
     label: 'No history',

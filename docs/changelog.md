@@ -8,6 +8,7 @@ Use the documentation link for the version you installed. Each release page incl
 - The calendar shows **Course analysis** only when you open a race event.
 - The web app now uses Next.js 16.4.6, which includes fixes for seven moderate advisories affecting the 16.4.3 version shipped in Athlete Panel v0.6.0. Self-hosters receive the patch by installing the release containing this entry through the normal coordinated upgrade. [Upstream advisories](https://github.com/vercel/next.js/security/advisories) · [Upgrade guide](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation)
 - In Calendar and Training plans, **View imported activity** and **Unlink activity** now sit directly under **Garmin linked** or **Apple Health linked**. Confirming an unlink clears the workout log, keeps the recording and makes **Link activity** available again.
+- New agent connections start with **Last 1 year** of history, **Next 12 weeks** for proposals and **1 week** of access after approval. The history and proposal dates stay fixed for that connection. The expiry menu also offers **1 month (30 days)** alongside 1, 4 and 24 hours. Upgrade web and worker together with the bundled Agent Bridge 2.7.0 composition. [Agent access](features/agent-training.md) · [Upgrade guide](development.md#coordinated-upgrades-and-plugin-activation)
 
 ## v0.6.0 (2026-12-01)
 

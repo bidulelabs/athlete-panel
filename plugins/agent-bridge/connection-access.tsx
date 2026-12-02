@@ -2,23 +2,24 @@
 
 import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { addCalendarYears, type TrainingEvent } from '@athlete-panel/contracts';
-import {
-  addDays,
-  Checkbox,
-  dateLabel,
-  ErrorMessage,
-  Field,
-  Input,
-  NativeSelect,
-} from '@athlete-panel/ui';
-import { historyAnniversaryStart } from './connection-periods';
+import { AGENT_GRANT_EXPIRY_HOURS, type TrainingEvent } from '@athlete-panel/contracts';
+import { Checkbox, dateLabel, ErrorMessage, Field, Input, NativeSelect } from '@athlete-panel/ui';
+import { historyPresetRange, planningPresetRange } from './connection-periods';
 
+const defaultHistoryPreset = '1';
+const defaultPlanningPreset = '12weeks';
 const categories = {
   activities: 'Recorded activities',
   health: 'Health measurements',
   training: 'Plans, workouts and completion',
   context: 'Current profile, goals, events and injuries',
+};
+const expiryLabels: Record<number, string> = {
+  1: '1 hour',
+  4: '4 hours',
+  24: '24 hours',
+  [AGENT_GRANT_EXPIRY_HOURS.week]: '1 week',
+  [AGENT_GRANT_EXPIRY_HOURS.month]: '1 month (30 days)',
 };
 type Category = keyof typeof categories;
 type Range = { from: string; to: string };
@@ -85,21 +86,22 @@ export function ConnectionAccess({
   errors: Record<string, string>;
   racesToPrepare: readonly TrainingEvent[];
 }) {
-  const [historyPreset, setHistoryPreset] = useState('4weeks');
-  const [planningPreset, setPlanningPreset] = useState('short');
+  const [historyPreset, setHistoryPreset] = useState(defaultHistoryPreset);
+  const [planningPreset, setPlanningPreset] = useState(defaultPlanningPreset);
   const [planning, setPlanning] = useState(true);
   const [allowEventCreation, setAllowEventCreation] = useState(true);
   const [allowPhaseChanges, setAllowPhaseChanges] = useState(true);
   const [raceId, setRaceId] = useState('');
   const raceToPrepare = racesToPrepare.find((race) => race.id === raceId);
-  const [historyRange, setHistoryRange] = useState<Range>({ from: addDays(today, -27), to: today });
-  const [planningRange, setPlanningRange] = useState<Range>({
-    from: today,
-    to: addDays(today, 13),
-  });
+  const [historyRange, setHistoryRange] = useState(() =>
+    historyPresetRange(today, defaultHistoryPreset),
+  );
+  const [planningRange, setPlanningRange] = useState(() =>
+    planningPresetRange(today, defaultPlanningPreset),
+  );
   const [historyNotes, setHistoryNotes] = useState(false);
   const [planningNotes, setPlanningNotes] = useState(false);
-  const [expiry, setExpiry] = useState('1');
+  const [expiryHours, setExpiryHours] = useState(AGENT_GRANT_EXPIRY_HOURS.week);
   const [selected, setSelected] = useState<Category[]>(Object.keys(categories) as Category[]);
   const history = historyPreset !== 'none';
   const range = (value: Range) =>
@@ -113,18 +115,12 @@ export function ConnectionAccess({
             onChange={(event) => {
               const value = event.target.value;
               setHistoryPreset(value);
-              if (value !== 'none' && value !== 'custom')
-                setHistoryRange({
-                  from:
-                    value === '4weeks'
-                      ? addDays(today, -27)
-                      : historyAnniversaryStart(today, value === '1' ? 1 : 5),
-                  to: today,
-                });
+              if (value === '4weeks' || value === '1' || value === '5')
+                setHistoryRange(historyPresetRange(today, value));
             }}
           >
             <option value="4weeks">Last 4 weeks</option>
-            <option value="1">Last year</option>
+            <option value="1">Last 1 year</option>
             <option value="5">Last 5 years</option>
             <option value="custom">Custom dates</option>
             <option value="none">None</option>
@@ -162,14 +158,8 @@ export function ConnectionAccess({
                 onChange={(event) => {
                   const value = event.target.value;
                   setPlanningPreset(value);
-                  if (value !== 'custom')
-                    setPlanningRange({
-                      from: today,
-                      to:
-                        value === 'year'
-                          ? addCalendarYears(today, 1)
-                          : addDays(today, value === 'short' ? 13 : 83),
-                    });
+                  if (value === 'short' || value === '12weeks' || value === 'year')
+                    setPlanningRange(planningPresetRange(today, value));
                 }}
               >
                 <option value="short">Next 2 weeks</option>
@@ -291,12 +281,14 @@ export function ConnectionAccess({
       <Field label="Access expires after">
         <NativeSelect
           name="expiresInHours"
-          value={expiry}
-          onChange={(event) => setExpiry(event.target.value)}
+          value={expiryHours}
+          onChange={(event) => setExpiryHours(Number(event.target.value))}
         >
-          <option value="1">1 hour</option>
-          <option value="4">4 hours</option>
-          <option value="24">24 hours</option>
+          {Object.entries(expiryLabels).map(([hours, label]) => (
+            <option key={hours} value={hours}>
+              {label}
+            </option>
+          ))}
         </NativeSelect>
       </Field>
       <section className="connection-receipt" aria-label="Access summary" aria-live="polite">
@@ -351,9 +343,7 @@ export function ConnectionAccess({
           </div>
           <div>
             <dt>Expires</dt>
-            <dd>
-              {expiry} hour{expiry !== '1' ? 's' : ''} after approval. Disconnect anytime.
-            </dd>
+            <dd>{expiryLabels[expiryHours]} after approval. Disconnect anytime.</dd>
           </div>
         </dl>
         <p>

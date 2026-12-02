@@ -158,6 +158,7 @@ describe('freezing a race plan', () => {
       revision: 1,
       eventId: '00000000-0000-4000-8000-0000000000a2',
       raceDate: '2026-08-29',
+      timezone: 'Europe/Paris',
       planned: freeze(racePlan()),
       activity: null,
       outcome: null,

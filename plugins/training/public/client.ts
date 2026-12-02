@@ -7,7 +7,8 @@ export {
   LinkActivityDialog,
 } from '../editors';
 export { eventDeleteQuestion } from '../delete-questions';
-export { WorkoutStatus, WorkoutSource } from '../completion-state';
+export { WorkoutStatus, WorkoutStatusBadge, WorkoutSource } from '../completion-state';
 export { LinkWorkoutDialog } from '../link-workout-dialog';
 export { SportFields } from '../sport-fields';
 export { WorkoutActivityDialogContext } from '../linked-activity';
+export { WorkoutReviewPanel } from '../workout-review-panel';

@@ -15,7 +15,8 @@ test.beforeEach(async () => {
   await setSetup();
   await clearActivitySources();
 });
-test.afterEach(async () => {
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'wait' });
   if (savedProfile)
     await sql`insert into athlete.records(kind,id,data,revision,deleted) values('profile','owner',${sql.json(savedProfile.data)},${savedProfile.revision},${savedProfile.deleted}) on conflict(kind,id) do update set data=excluded.data,revision=excluded.revision,deleted=excluded.deleted`;
   await setSetup('existing-owner');
@@ -263,11 +264,14 @@ test('closing during an accepted save defers the saved step instead of losing it
     { times: 1 },
   );
   const welcome = dialog(page);
-  await welcome.getByRole('button', { name: 'Save and continue' }).click();
-  await saved;
-  await welcome.getByRole('button', { name: 'Finish setup later' }).click();
-  await expect(welcome).not.toBeVisible();
-  release();
+  try {
+    await welcome.getByRole('button', { name: 'Save and continue' }).click();
+    await saved;
+    await welcome.getByRole('button', { name: 'Finish setup later' }).click();
+    await expect(welcome).not.toBeVisible();
+  } finally {
+    release();
+  }
   await expect
     .poll(async () => (await sql`select value from host.settings where key='onboarding'`)[0].value)
     .toMatchObject({ status: 'deferred', step: 2 });

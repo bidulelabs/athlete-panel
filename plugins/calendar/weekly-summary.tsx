@@ -34,6 +34,8 @@ import {
 } from '@athlete-panel/ui';
 import {
   comparisonPercent,
+  sessionVolume,
+  type WorkoutReview,
   type MetricTotal,
   type TargetRange,
   type TrainingSummary,
@@ -41,14 +43,8 @@ import {
 } from '../training/public/shared';
 import type { WeeklySleep, WeeklyHrv } from './weekly-sleep';
 import { hoursLabel, targetAndPlannedParts, weekHoursLabel } from './week-hours';
+import { formatWeekRange } from './month-dates';
 import './weekly-summary.css';
-
-const weekRange = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
 
 type Format = (value: number) => string;
 const compact = (metric: MetricTotal, format: Format) =>
@@ -284,6 +280,142 @@ function NightCoverage({ coverage }: { coverage: Omit<WeeklySleep, 'averageSecon
   );
 }
 
+function WeekHeader({
+  start,
+  end,
+  today,
+  buttonId,
+  regionId,
+  dates,
+  expanded,
+  children,
+}: {
+  start: string;
+  end: string;
+  today: string;
+  buttonId: string;
+  regionId: string;
+  dates: string;
+  expanded: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="week-summary-header">
+      <div className="week-summary-heading">
+        <div className="week-summary-date">
+          <h2>{dates}</h2>
+          {start <= today && end >= today && <span className="week-current-label">This week</span>}
+        </div>
+        <CollapsibleTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            id={buttonId}
+            className="week-summary-toggle"
+            aria-controls={regionId}
+            aria-label={`${expanded ? 'Collapse' : 'Expand'} summary for ${dates}`}
+          >
+            <ChevronDown size={16} className="week-summary-chevron" aria-hidden="true" />
+          </Button>
+        </CollapsibleTrigger>
+      </div>
+      <div className="week-header-metrics">{children}</div>
+    </div>
+  );
+}
+
+export function SavedWeekSummary({
+  start,
+  end,
+  today,
+  workouts,
+  units,
+}: {
+  start: string;
+  end: string;
+  today: string;
+  workouts: WorkoutReview[];
+  units: 'metric' | 'imperial';
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const buttonId = useId(),
+    regionId = useId();
+  const sessions = workouts.filter((w) => w.status !== 'rest');
+  const planned = sessionVolume(
+    sessions.map((w) => ({
+      sport: w.sportKey,
+      durationSeconds: w.durationSeconds,
+      distanceMeters: w.distanceMeters,
+    })),
+  );
+  const dates = formatWeekRange(start, end);
+  return (
+    <Collapsible
+      open={expanded}
+      onOpenChange={setExpanded}
+      className={`weekly-summary${start <= today && end >= today ? ' is-current-week' : ''}`}
+    >
+      <WeekHeader
+        start={start}
+        end={end}
+        today={today}
+        buttonId={buttonId}
+        regionId={regionId}
+        dates={dates}
+        expanded={expanded}
+      >
+        <HeaderMetric
+          label="Planned duration"
+          icon={<Timer />}
+          info="Total planned duration in the saved workouts."
+          partial={planned.durationSeconds.missingCount > 0}
+        >
+          <strong>{compactPlanned(planned.durationSeconds, duration)}</strong>
+        </HeaderMetric>
+        <HeaderMetric
+          label="Planned running distance"
+          icon={<Footprints />}
+          info="Running distance in the saved workouts."
+          partial={planned.distanceMeters.running.missingCount > 0}
+        >
+          <strong>
+            {compactPlanned(planned.distanceMeters.running, (n) => distance(n, units))}
+          </strong>
+        </HeaderMetric>
+        <HeaderMetric
+          label="Planned cycling distance"
+          icon={<Bike />}
+          info="Cycling distance in the saved workouts."
+          partial={planned.distanceMeters.cycling.missingCount > 0}
+        >
+          <strong>
+            {compactPlanned(planned.distanceMeters.cycling, (n) => distance(n, units))}
+          </strong>
+        </HeaderMetric>
+      </WeekHeader>
+      <CollapsibleContent
+        id={regionId}
+        role="region"
+        aria-labelledby={buttonId}
+        className="week-summary-body"
+      >
+        <div className="week-metric-band">
+          {(['planned', 'completed', 'partial', 'skipped'] as const).map((status) => (
+            <BandMetric
+              key={status}
+              icon={<CalendarCheck />}
+              label={status === 'planned' ? 'Pending' : status[0]!.toUpperCase() + status.slice(1)}
+              value={sessions.filter((w) => w.status === status).length}
+              hint="Scheduled workouts"
+            />
+          ))}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 export function WeeklySummary({
   summary,
   sleep,
@@ -305,10 +437,7 @@ export function WeeklySummary({
   const [details, setDetails] = useState(false);
   const regionId = useId(),
     buttonId = useId();
-  const dates = weekRange.formatRange(
-    new Date(summary.startDate + 'T12:00:00Z'),
-    new Date(summary.endDate + 'T12:00:00Z'),
-  );
+  const dates = formatWeekRange(summary.startDate, summary.endDate);
   const current = summary.startDate <= today && summary.endDate >= today;
   const distanceFormat: Format = (value) => distance(value, units);
   const elevationFormat: Format = (value) => elevation(value, units);
@@ -322,79 +451,66 @@ export function WeeklySummary({
       }}
       className={`weekly-summary${current ? ' is-current-week' : ''}`}
     >
-      <div className="week-summary-header">
-        <div className="week-summary-heading">
-          <div className="week-summary-date">
-            <h2>{dates}</h2>
-            {current && <span className="week-current-label">This week</span>}
-          </div>
-          <CollapsibleTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              id={buttonId}
-              className="week-summary-toggle"
-              aria-controls={regionId}
-              aria-label={`${expanded ? 'Collapse' : 'Expand'} summary for ${dates}`}
-            >
-              <ChevronDown size={16} className="week-summary-chevron" aria-hidden="true" />
-            </Button>
-          </CollapsibleTrigger>
-        </div>
-        <div className="week-header-metrics">
-          <HeaderHours
-            planned={summary.planned.durationSeconds}
-            recorded={summary.actual.durationSeconds}
-            target={durationTarget}
-          />
-          <HeaderComparison
-            label="Running distance"
-            unit={units === 'imperial' ? 'miles' : 'kilometres'}
-            icon={<Footprints aria-hidden="true" />}
-            planned={summary.planned.distanceMeters.running}
-            actual={summary.actual.distanceMeters.running}
-            format={distanceFormat}
-          />
-          <HeaderComparison
-            label="Cycling distance"
-            unit={units === 'imperial' ? 'miles' : 'kilometres'}
-            icon={<Bike aria-hidden="true" />}
-            planned={summary.planned.distanceMeters.cycling}
-            actual={summary.actual.distanceMeters.cycling}
-            format={distanceFormat}
-          />
-          <HeaderMetric
-            label="Recorded elevation"
-            info={`Running then cycling gain, ${units === 'imperial' ? 'feet' : 'metres'}. Recorded only. Running: ${summary.actual.elevationMeters.running.knownCount} of ${summary.actual.elevationMeters.running.knownCount + summary.actual.elevationMeters.running.missingCount} sessions measured; cycling: ${summary.actual.elevationMeters.cycling.knownCount} of ${summary.actual.elevationMeters.cycling.knownCount + summary.actual.elevationMeters.cycling.missingCount}. Manual completions do not record elevation.`}
-            icon={<Mountain aria-hidden="true" />}
-            partial={
-              summary.actual.elevationMeters.running.missingCount +
-                summary.actual.elevationMeters.cycling.missingCount >
-              0
-            }
-          >
-            <span>Run </span>
-            <strong>{compact(summary.actual.elevationMeters.running, elevationFormat)}</strong>
-            <span> · Ride </span>
-            <strong>{compact(summary.actual.elevationMeters.cycling, elevationFormat)}</strong>
-          </HeaderMetric>
-          <HeaderMetric
-            label="Average sleep"
-            info={`Average of recorded nights, hours and minutes. ${sleep.recordedNights} of ${sleep.elapsedNights} elapsed nights recorded; ${sleep.upcomingNights} upcoming.${sleep.ambiguousNights ? ` ${sleep.ambiguousNights} overlapping-source nights excluded.` : ''}`}
-            icon={<Moon aria-hidden="true" />}
-            partial={sleep.missingNights > 0}
-          >
-            <strong>
-              {sleep.elapsedNights === 0
-                ? 'Upcoming'
-                : sleep.averageSeconds === null
-                  ? '—'
-                  : duration(sleep.averageSeconds)}
-            </strong>
-          </HeaderMetric>
-        </div>
-      </div>
+      <WeekHeader
+        start={summary.startDate}
+        end={summary.endDate}
+        today={today}
+        buttonId={buttonId}
+        regionId={regionId}
+        dates={dates}
+        expanded={expanded}
+      >
+        <HeaderHours
+          planned={summary.planned.durationSeconds}
+          recorded={summary.actual.durationSeconds}
+          target={durationTarget}
+        />
+        <HeaderComparison
+          label="Running distance"
+          unit={units === 'imperial' ? 'miles' : 'kilometres'}
+          icon={<Footprints aria-hidden="true" />}
+          planned={summary.planned.distanceMeters.running}
+          actual={summary.actual.distanceMeters.running}
+          format={distanceFormat}
+        />
+        <HeaderComparison
+          label="Cycling distance"
+          unit={units === 'imperial' ? 'miles' : 'kilometres'}
+          icon={<Bike aria-hidden="true" />}
+          planned={summary.planned.distanceMeters.cycling}
+          actual={summary.actual.distanceMeters.cycling}
+          format={distanceFormat}
+        />
+        <HeaderMetric
+          label="Recorded elevation"
+          info={`Running then cycling gain, ${units === 'imperial' ? 'feet' : 'metres'}. Recorded only. Running: ${summary.actual.elevationMeters.running.knownCount} of ${summary.actual.elevationMeters.running.knownCount + summary.actual.elevationMeters.running.missingCount} sessions measured; cycling: ${summary.actual.elevationMeters.cycling.knownCount} of ${summary.actual.elevationMeters.cycling.knownCount + summary.actual.elevationMeters.cycling.missingCount}. Manual completions do not record elevation.`}
+          icon={<Mountain aria-hidden="true" />}
+          partial={
+            summary.actual.elevationMeters.running.missingCount +
+              summary.actual.elevationMeters.cycling.missingCount >
+            0
+          }
+        >
+          <span>Run </span>
+          <strong>{compact(summary.actual.elevationMeters.running, elevationFormat)}</strong>
+          <span> · Ride </span>
+          <strong>{compact(summary.actual.elevationMeters.cycling, elevationFormat)}</strong>
+        </HeaderMetric>
+        <HeaderMetric
+          label="Average sleep"
+          info={`Average of recorded nights, hours and minutes. ${sleep.recordedNights} of ${sleep.elapsedNights} elapsed nights recorded; ${sleep.upcomingNights} upcoming.${sleep.ambiguousNights ? ` ${sleep.ambiguousNights} overlapping-source nights excluded.` : ''}`}
+          icon={<Moon aria-hidden="true" />}
+          partial={sleep.missingNights > 0}
+        >
+          <strong>
+            {sleep.elapsedNights === 0
+              ? 'Upcoming'
+              : sleep.averageSeconds === null
+                ? '—'
+                : duration(sleep.averageSeconds)}
+          </strong>
+        </HeaderMetric>
+      </WeekHeader>
       <CollapsibleContent
         id={regionId}
         role="region"

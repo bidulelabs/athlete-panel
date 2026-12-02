@@ -90,7 +90,7 @@ export function comparisonPercent(planned: MetricTotal, actual: MetricTotal): nu
   return (actual.value / planned.value) * 100;
 }
 
-function volume(sessions: Session[]): VolumeSummary {
+export function sessionVolume(sessions: Session[]): VolumeSummary {
   return {
     sessions: sessions.length,
     durationSeconds: total(sessions.map((item) => item.durationSeconds)),
@@ -269,9 +269,9 @@ export function summarizeRange(
     sportBreakdown: breakdown(planned, actual),
     plannedStatus,
     recordedSessions,
-    planned: volume(planned),
+    planned: sessionVolume(planned),
     actual: {
-      ...volume(actual),
+      ...sessionVolume(actual),
       elevationMeters: {
         cycling: total(
           actual

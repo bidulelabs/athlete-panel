@@ -2,6 +2,7 @@ import { writeFile, readFile, mkdir } from 'node:fs/promises';
 import { z } from 'zod';
 import {
   workspaceEnvelopeSchema,
+  ownerStatusSchema,
   onboardingStatusSchema,
   operationContracts,
   commandsSchema,
@@ -23,6 +24,7 @@ const output =
     {
       version: 1,
       responses: {
+        ownerStatus: z.toJSONSchema(ownerStatusSchema),
         workspace: z.toJSONSchema(workspaceEnvelopeSchema, { unrepresentable: 'any' }),
         onboarding: z.toJSONSchema(onboardingStatusSchema, { unrepresentable: 'any' }),
       },

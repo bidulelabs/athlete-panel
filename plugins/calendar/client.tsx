@@ -2,7 +2,13 @@
 
 import { Button } from '@athlete-panel/ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Injury, Note, TrainingEvent, WorkspaceState } from '@athlete-panel/contracts';
+import {
+  idSchema,
+  type Injury,
+  type Note,
+  type TrainingEvent,
+  type WorkspaceState,
+} from '@athlete-panel/contracts';
 import { Flag, NotebookPen, Plus, CalendarDays, HeartPulse, ArrowUpRight } from 'lucide-react';
 import {
   AddButton,
@@ -13,6 +19,7 @@ import {
   localDate,
   Modal,
   useWorkspace,
+  WorkspaceDraftBoundary,
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import { effectiveDate } from '../training/public/shared';
@@ -34,10 +41,13 @@ import {
 } from './cards';
 import { injuriesOnDate, sleepNights, type SleepNight } from './projection';
 import './layout.css';
-import { useCalendarNavigation } from './navigation';
-import { CalendarNavigation } from './month-picker';
+import { CalendarDayCell, CalendarGrid } from './grid';
+import { SavedCalendar } from './offline/saved-calendar';
 import { useWorkoutDrag } from './workout-drag';
 import { isCurrentSlot, scheduledWorkouts, scheduleOnDate } from './workout-move';
+import { OfflineCalendarFooter, OfflineCalendarSync, OfflineCalendarWarning } from './offline/sync';
+
+export const contributions = { 'offline-calendar': OfflineCalendarSync };
 
 type EditorState = {
   kind: 'note' | 'event' | 'injury';
@@ -143,128 +153,97 @@ function Day({
     !injuries.length &&
     !sleep.length;
   return (
-    <div
-      className={`calendar-day ${date === today ? 'is-today' : ''} ${empty ? 'is-empty' : ''}`}
-      data-date={date}
-      data-selected={date === selectedDate || undefined}
-      tabIndex={-1}
-      aria-current={date === today ? 'date' : undefined}
-      aria-describedby={date === selectedDate ? 'calendar-selected-day' : undefined}
-      data-drop-unavailable={unavailable ? true : undefined}
-      data-drop-target={target ? true : undefined}
-      onDragOver={(event) => drag.over(event, date, Boolean(unavailable))}
-      onDragLeave={(event) => drag.leave(event, date)}
-      onDrop={(event) => drag.drop(event, date)}
-      role="group"
-      aria-label={dateLabel(date, { weekday: 'long', day: 'numeric', month: 'long' })}
+    <CalendarDayCell
+      date={date}
+      today={today}
+      empty={empty}
+      selectedDate={selectedDate}
+      onQuickAdd={onQuickAdd}
+      drop={{
+        targeted: Boolean(target),
+        unavailable,
+        onDragOver: (event) => drag.over(event, date, Boolean(unavailable)),
+        onDragLeave: (event) => drag.leave(event, date),
+        onDrop: (event) => drag.drop(event, date),
+      }}
     >
-      <div className="calendar-day-head">
-        <span className="week-mobile-label">{dateLabel(date, { weekday: 'short' })}</span>
-        <span className="day-number">{Number(date.slice(-2))}</span>
-        {date === selectedDate && (
-          <span id="calendar-selected-day" className="calendar-selected-label">
-            Selected
-          </span>
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="icon-button calendar-day-rail-add"
-          aria-label={`Add to ${dateLabel(date)}`}
-          onClick={() => onQuickAdd(date)}
-        >
-          <Plus size={13} />
-        </Button>
-      </div>
-      {target && unavailable && <span className="calendar-drop-reason">{unavailable}</span>}
-      <div className="calendar-day-content">
-        {workouts.map((workout) => (
+      {workouts.map((workout) => (
+        <WorkoutCard
+          key={workout.id}
+          workout={workout}
+          plannedDate={date}
+          selected={selectedId === workout.id}
+          units={data.profile?.units}
+          onClick={() => onWorkout(workout.id)}
+          onPickup={drag.enabled && !workout.completion ? drag.start : undefined}
+          dropEdge={insertion?.anchorId === workout.id ? insertion.edge : undefined}
+        />
+      ))}
+      {insertion?.anchorId === null && <div className="calendar-drop-end" aria-hidden="true" />}
+      {activities.map((activity) => {
+        const linked = data.workouts.find(
+          (workout) => workout.completion?.activityId === activity.id,
+        );
+        return linked ? (
           <WorkoutCard
-            key={workout.id}
-            workout={workout}
-            plannedDate={date}
-            selected={selectedId === workout.id}
-            units={data.profile?.units}
-            onClick={() => onWorkout(workout.id)}
-            onPickup={drag.enabled && !workout.completion ? drag.start : undefined}
-            dropEdge={insertion?.anchorId === workout.id ? insertion.edge : undefined}
-          />
-        ))}
-        {insertion?.anchorId === null && <div className="calendar-drop-end" aria-hidden="true" />}
-        {activities.map((activity) => {
-          const linked = data.workouts.find(
-            (workout) => workout.completion?.activityId === activity.id,
-          );
-          return linked ? (
-            <WorkoutCard
-              key={activity.id}
-              workout={linked}
-              actual
-              plannedDate={effectiveDate(linked, data.plans)!}
-              selected={selectedId === linked.id}
-              units={data.profile?.units}
-              onClick={() => onWorkout(linked.id)}
-            />
-          ) : (
-            <ActivityCard
-              key={activity.id}
-              activity={activity}
-              units={data.profile?.units}
-              onClick={() => onCard({ kind: 'activity', id: activity.id })}
-            />
-          );
-        })}
-        {manualActuals.map((workout) => (
-          <WorkoutCard
-            key={`actual-${workout.id}`}
-            workout={workout}
+            key={activity.id}
+            workout={linked}
             actual
-            plannedDate={effectiveDate(workout, data.plans)!}
-            selected={selectedId === workout.id}
+            plannedDate={effectiveDate(linked, data.plans)!}
+            selected={selectedId === linked.id}
             units={data.profile?.units}
-            onClick={() => onWorkout(workout.id)}
+            onClick={() => onWorkout(linked.id)}
           />
-        ))}
-        {sleep.map((night) => (
-          <SleepCard
-            key={night.id}
-            night={night}
-            onClick={() => onCard({ kind: 'sleep', id: night.id })}
+        ) : (
+          <ActivityCard
+            key={activity.id}
+            activity={activity}
+            units={data.profile?.units}
+            onClick={() => onCard({ kind: 'activity', id: activity.id })}
           />
-        ))}
-        {events.map((record) => (
-          <ContextCard
-            key={record.id}
-            item={{ kind: 'event', record }}
-            onClick={() => onCard({ kind: 'event', id: record.id })}
-          />
-        ))}
-        {notes.map((record) => (
-          <ContextCard
-            key={record.id}
-            item={{ kind: 'note', record }}
-            onClick={() => onCard({ kind: 'note', id: record.id })}
-          />
-        ))}
-        {injuries.map((record) => (
-          <ContextCard
-            key={record.id}
-            item={{ kind: 'injury', record }}
-            onClick={() => onCard({ kind: 'injury', id: record.id })}
-          />
-        ))}
-        {children}
-        <Button
-          variant="unstyled"
-          className="calendar-day-add"
-          aria-label={`Add to ${dateLabel(date)}`}
-          onClick={() => onQuickAdd(date)}
-        >
-          <Plus size={14} />
-          <span>Add</span>
-        </Button>
-      </div>
-    </div>
+        );
+      })}
+      {manualActuals.map((workout) => (
+        <WorkoutCard
+          key={`actual-${workout.id}`}
+          workout={workout}
+          actual
+          plannedDate={effectiveDate(workout, data.plans)!}
+          selected={selectedId === workout.id}
+          units={data.profile?.units}
+          onClick={() => onWorkout(workout.id)}
+        />
+      ))}
+      {sleep.map((night) => (
+        <SleepCard
+          key={night.id}
+          night={night}
+          onClick={() => onCard({ kind: 'sleep', id: night.id })}
+        />
+      ))}
+      {events.map((record) => (
+        <ContextCard
+          key={record.id}
+          item={{ kind: 'event', record }}
+          onClick={() => onCard({ kind: 'event', id: record.id })}
+        />
+      ))}
+      {notes.map((record) => (
+        <ContextCard
+          key={record.id}
+          item={{ kind: 'note', record }}
+          onClick={() => onCard({ kind: 'note', id: record.id })}
+        />
+      ))}
+      {injuries.map((record) => (
+        <ContextCard
+          key={record.id}
+          item={{ kind: 'injury', record }}
+          onClick={() => onCard({ kind: 'injury', id: record.id })}
+        />
+      ))}
+      {children}
+    </CalendarDayCell>
   );
 }
 
@@ -327,19 +306,46 @@ function CardDetails({
 }
 
 export default function CalendarPage({ data }: PluginPageProps) {
-  const { from, envelope } = useWorkspace();
+  const { from, anchorDate, setFrom } = useWorkspace();
+  const [selectedId, setSelectedId] = useState<string | null>(() => {
+    const id =
+      typeof location !== 'undefined' ? new URLSearchParams(location.search).get('workout') : null;
+    return idSchema.safeParse(id).data ?? null;
+  });
+  return (
+    <WorkspaceDraftBoundary
+      offlineView={
+        <SavedCalendar
+          initialDate={anchorDate ?? from}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          onDateChange={setFrom}
+        />
+      }
+    >
+      <OnlineCalendar data={data} selectedId={selectedId} setSelectedId={setSelectedId} />
+    </WorkspaceDraftBoundary>
+  );
+}
+
+function OnlineCalendar({
+  data,
+  selectedId,
+  setSelectedId,
+}: {
+  data: WorkspaceState;
+  selectedId: string | null;
+  setSelectedId: (id: string | null) => void;
+}) {
+  const { from, anchorDate, weekStartsOn, setFrom, dateNavigationReady, envelope } = useWorkspace();
   const today = localDate(new Date(), data.profile?.timezone);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [addingDate, setAddingDate] = useState<string | null>(null);
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
   const [savedOpenInjury, setSavedOpenInjury] = useState<{
     originDate: string;
     startDate: string;
   } | null>(null);
-  const { calendarRef, navigationRef, selectedDate, ...navigation } = useCalendarNavigation(
-    today,
-    () => setSavedOpenInjury(null),
-  );
+  const calendarRef = useRef<HTMLElement>(null);
   const drag = useWorkoutDrag(calendarRef);
   const [context, setContext] = useState<EditorState | null>(null);
   const [detail, setDetail] = useState<(CardSelection & { originDate?: string }) | null>(null);
@@ -360,121 +366,100 @@ export default function CalendarPage({ data }: PluginPageProps) {
     [data, from, today],
   );
   return (
-    <section
-      ref={calendarRef}
-      className="calendar-workspace"
-      aria-label="Training calendar workspace"
-    >
-      <header className="calendar-toolbar">
-        <h1>Training calendar</h1>
-        <AddButton onClick={() => setAddingDate(today)}>Add workout</AddButton>
-      </header>
-      <ExtensionSlot kind="calendar-header" />
-      <div ref={navigationRef} className="calendar-sticky">
-        <nav className="calendar-navigation" aria-label="Calendar date navigation">
-          <CalendarNavigation today={today} selectedDate={selectedDate} {...navigation} />
-        </nav>
-        <ErrorMessage error={drag.error} />
-        <span role="status" aria-atomic="true" className="sr-only">
-          {drag.announcement}
-        </span>
-        <div className={`calendar-layout ${selected ? '' : 'no-inspector'}`}>
-          <div className="calendar-weekdays">
-            {Array.from({ length: 7 }, (_, index) =>
-              dateLabel(addDays(from, index), { weekday: 'short' }),
-            ).map((day) => (
-              <span key={day}>{day}</span>
-            ))}
-          </div>
-        </div>
-      </div>
-      {!envelope.hasWorkouts && (
-        <div className="first-workout-banner">
-          <CalendarDays size={24} />
-          <div>
-            <h2>A clear week starts here.</h2>
-            <p>Add a workout or create a plan. Your calendar will take shape as you go.</p>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="button small"
-            onClick={() => setAddingDate(today)}
-          >
-            Add your first workout <ArrowUpRight size={14} />
-          </Button>
-        </div>
-      )}
-      <div className={`calendar-layout ${selected ? '' : 'no-inspector'}`}>
-        <div className="calendar-main" onDragEnd={drag.end}>
-          {weeks.map(({ weekStart, total, sleep, hrv, durationTarget }) => {
-            return (
-              <section
-                className="calendar-week"
-                data-week-start={weekStart}
-                key={weekStart}
-                aria-label={`Week of ${dateLabel(weekStart)}`}
-              >
-                <WeeklySummary
-                  summary={total}
-                  sleep={sleep}
-                  hrv={hrv}
-                  units={data.profile?.units ?? 'metric'}
-                  today={today}
-                  durationTarget={durationTarget}
-                  onSession={(session) => {
-                    if (session.kind === 'activity')
-                      setDetail({ kind: 'activity', id: session.id });
-                    else setSelectedId(session.id);
-                  }}
-                />
-                <div className="calendar-days">
-                  {Array.from({ length: 7 }, (_, index) => {
-                    const date = addDays(weekStart, index);
-                    // Mount the live region on this day before a successful save updates its text.
-                    const editingInjury =
-                      context?.kind === 'injury' && context.defaultDate === date;
-                    const noticeStart =
-                      savedOpenInjury?.originDate === date && savedOpenInjury.startDate > today
-                        ? savedOpenInjury.startDate
-                        : undefined;
-                    return (
-                      <Day
-                        key={date}
-                        date={date}
-                        today={today}
-                        selectedDate={selectedDate}
-                        data={data}
-                        nights={nights}
-                        selectedId={selectedId}
-                        drag={drag}
-                        onWorkout={setSelectedId}
-                        onCard={(card) => setDetail({ ...card, originDate: date })}
-                        onQuickAdd={setQuickAddDate}
-                      >
-                        {(editingInjury || noticeStart) && (
-                          <InjurySaveConfirmation
-                            startDate={noticeStart}
-                            onDismiss={() => setSavedOpenInjury(null)}
-                          />
-                        )}
-                      </Day>
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })}
-          <div className="calendar-footer">
-            <span>
-              Calendar timezone · {data.profile?.timezone ?? 'Set your timezone in profile'}
+    <>
+      <CalendarGrid
+        from={from}
+        anchorDate={anchorDate}
+        calendarRef={calendarRef}
+        onNavigate={() => setSavedOpenInjury(null)}
+        dateNavigationReady={dateNavigationReady}
+        onDragEnd={drag.end}
+        headerExtensions={<ExtensionSlot kind="calendar-header" />}
+        navigationStatus={
+          <>
+            <ErrorMessage error={drag.error} />
+            <span role="status" aria-atomic="true" className="sr-only">
+              {drag.announcement}
             </span>
-            <span>Your training stays on this instance</span>
-          </div>
-          <ExtensionSlot kind="calendar" selection={{ kind: 'date', id: from }} />
-        </div>
-        {selected && <WorkoutInspector workout={selected} onClose={() => setSelectedId(null)} />}
-      </div>
+          </>
+        }
+        weekStartsOn={weekStartsOn}
+        timezone={data.profile?.timezone}
+        setDate={setFrom}
+        toolbarAction={<AddButton onClick={() => setAddingDate(today)}>Add workout</AddButton>}
+        banner={<OfflineCalendarWarning />}
+        footerDetails={<OfflineCalendarFooter />}
+        beforeWeeks={
+          !envelope.hasWorkouts && (
+            <div className="first-workout-banner">
+              <CalendarDays size={24} />
+              <div>
+                <h2>A clear week starts here.</h2>
+                <p>Add a workout or create a plan. Your calendar will take shape as you go.</p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="button small"
+                onClick={() => setAddingDate(today)}
+              >
+                Add your first workout <ArrowUpRight size={14} />
+              </Button>
+            </div>
+          )
+        }
+        renderWeek={(_, index) => {
+          const { total, sleep, hrv, durationTarget } = weeks[index]!;
+          return (
+            <WeeklySummary
+              summary={total}
+              sleep={sleep}
+              hrv={hrv}
+              units={data.profile?.units ?? 'metric'}
+              today={today}
+              durationTarget={durationTarget}
+              onSession={(session) => {
+                if (session.kind === 'activity') setDetail({ kind: 'activity', id: session.id });
+                else setSelectedId(session.id);
+              }}
+            />
+          );
+        }}
+        renderDay={(date, today, selectedDate) => {
+          // Mount the live region on this day before a successful save updates its text.
+          const editingInjury = context?.kind === 'injury' && context.defaultDate === date;
+          const noticeStart =
+            savedOpenInjury?.originDate === date && savedOpenInjury.startDate > today
+              ? savedOpenInjury.startDate
+              : undefined;
+          return (
+            <Day
+              key={date}
+              date={date}
+              today={today}
+              selectedDate={selectedDate}
+              data={data}
+              nights={nights}
+              selectedId={selectedId}
+              drag={drag}
+              onWorkout={setSelectedId}
+              onCard={(card) => setDetail({ ...card, originDate: date })}
+              onQuickAdd={setQuickAddDate}
+            >
+              {(editingInjury || noticeStart) && (
+                <InjurySaveConfirmation
+                  startDate={noticeStart}
+                  onDismiss={() => setSavedOpenInjury(null)}
+                />
+              )}
+            </Day>
+          );
+        }}
+        extensions={<ExtensionSlot kind="calendar" selection={{ kind: 'date', id: from }} />}
+        inspector={
+          selected && <WorkoutInspector workout={selected} onClose={() => setSelectedId(null)} />
+        }
+      />
       {detail && (
         <CardDetails
           key={`${detail.kind}:${detail.id}`}
@@ -541,6 +526,6 @@ export default function CalendarPage({ data }: PluginPageProps) {
           ))}
         </div>
       </Modal>
-    </section>
+    </>
   );
 }

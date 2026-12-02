@@ -1,0 +1,827 @@
+import { randomUUID } from 'node:crypto';
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { calendarDateOption, firstCalendarWeek, goToCalendarDate } from './calendar-picker';
+import { addDays, localDate } from '../../packages/ui/src/calendar-dates';
+import { offlineRange } from '../../plugins/calendar/offline/snapshot';
+import type { Profile, WorkspaceState } from '@athlete-panel/contracts';
+
+const origin = process.env.PLAYWRIGHT_BASE_URL!;
+const headers = { Origin: origin };
+async function signIn(api: APIRequestContext) {
+  const response = await api.post('/api/auth/login', {
+    headers,
+    data: { password: process.env.E2E_PASSWORD },
+  });
+  expect(response.ok()).toBe(true);
+}
+async function mutate(api: APIRequestContext, commands: unknown[]) {
+  const response = await api.post('/api/plugins/training/mutate', {
+    headers,
+    data: { idempotencyKey: randomUUID(), commands },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+const savedDates = (page: Page) => page.locator('.calendar-workspace footer').getByText(/^Saved /);
+const onlineDetails = (page: Page) =>
+  page.locator('.calendar-workspace footer').getByText('Offline details', { exact: true });
+
+function interruptOfflineWrites() {
+  const put = IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put = function (...args) {
+    const result = put.apply(this, args);
+    if (this.name === 'calendar') this.transaction.abort();
+    return result;
+  };
+}
+
+function calendarAppearance(page: Page) {
+  return page.evaluate(() => {
+    const style = (selector: string) => getComputedStyle(document.querySelector(selector)!);
+    return {
+      background: style('body').backgroundColor,
+      nav: style('.calendar-nav-controls').display,
+      weekHeading: style('.week-summary-heading').position,
+      calendar: style('.calendar-days').display,
+      dayGap: style('.calendar-days').gap,
+      day: style('.day-number').fontSize,
+      title: style('.calendar-toolbar h1').fontSize,
+      sidebar: style('.workspace-main').paddingLeft,
+      sticky: style('.calendar-sticky').position,
+    };
+  });
+}
+
+test('the regular calendar opens saved workouts when the phone has Wi-Fi but the server is unreachable', async ({
+  page,
+  context,
+}) => {
+  await signIn(context.request);
+  await page.goto('/calendar');
+  await expect(savedDates(page)).toBeAttached();
+  const week = (await firstCalendarWeek(page).getAttribute('data-week-start'))!;
+  const title = await page.locator('.calendar-session strong').first().innerText();
+  // Keep the phone's Wi-Fi signal up while cutting off actual requests to the private server.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true });
+    window.addEventListener('offline', (event) => event.stopImmediatePropagation(), {
+      capture: true,
+      once: true,
+    });
+  });
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Next week', exact: true }).click();
+  await expect(page.getByText('You’re offline', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await goToCalendarDate(page, week);
+  await page
+    .getByRole('button', { name: 'Open ' + title, exact: true })
+    .first()
+    .click();
+  await expect(
+    page.locator('.inspector').getByRole('heading', { name: title, exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Close workout details' }).click();
+  await context.setOffline(false);
+  await expect(page.getByRole('button', { name: 'Add workout', exact: true })).toBeVisible();
+  await expect(page.getByText('You’re offline', { exact: true })).toHaveCount(0);
+});
+
+test('an add workout draft survives a disconnect and can be cancelled offline', async ({
+  page,
+  context,
+}) => {
+  await context.addInitScript(() => localStorage.setItem('athlete-panel-theme', 'dark'));
+  await signIn(context.request);
+  await page.goto('/calendar');
+  await expect(savedDates(page)).toBeAttached();
+  await page.getByRole('button', { name: 'Add workout', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Add workout' });
+  const title = editor.getByRole('textbox', { name: 'Workout title', exact: true });
+  const save = editor.getByRole('button', { name: 'Add workout', exact: true });
+  await title.fill('Easy recovery ride');
+  await context.setOffline(true);
+  await expect(editor.getByRole('status')).toHaveText(
+    'You’re offline. Reconnect to save this draft.',
+  );
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue('Easy recovery ride');
+  await expect(save).toBeDisabled();
+  await context.setOffline(false);
+  await expect(save).toBeEnabled();
+  await expect(title).toHaveValue('Easy recovery ride');
+  await context.setOffline(true);
+  await expect(save).toBeDisabled();
+  await editor.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByText('You’re offline', { exact: true })).toBeVisible();
+  await expect(editor).toHaveCount(0);
+  await context.setOffline(false);
+  await expect(page.getByRole('button', { name: 'Add workout', exact: true })).toBeVisible();
+  await expect(editor).toHaveCount(0);
+});
+
+for (const concurrentEdit of [false, true]) {
+  const name = concurrentEdit
+    ? 'a reconnecting log draft retains its text when another device has already edited the workout'
+    : 'workout completion notes are kept in the open form and saved once after reconnecting';
+  test(name, async ({ page, context }) => {
+    const api = context.request;
+    await context.addInitScript(
+      (theme) => localStorage.setItem('athlete-panel-theme', theme),
+      concurrentEdit ? 'dark' : 'light',
+    );
+    await signIn(api);
+    const date = localDate();
+    const id = randomUUID();
+    const title = 'Workout for a connection change';
+    await mutate(api, [
+      {
+        action: 'workout.create',
+        values: { id, title, sport: 'running', schedule: { kind: 'independent', date } },
+      },
+    ]);
+    const workspace = async (): Promise<WorkspaceState> =>
+      (await (await api.get(`/api/workspace?from=${date}&to=${date}`)).json()).state;
+    try {
+      await page.goto('/calendar');
+      await expect(savedDates(page)).toBeAttached();
+      await page.getByRole('button', { name: 'Open ' + title, exact: true }).click();
+      await page.getByRole('button', { name: 'Log workout', exact: true }).click();
+      const editor = page.getByRole('dialog', { name: 'Log completion' });
+      const notes = editor.getByRole('textbox', { name: /Completion notes/ });
+      const save = editor.getByRole('button', { name: 'Save completion' });
+      const text = 'Finished with an easy jog.';
+      await notes.fill(text);
+      let submissions = 0;
+      page.on('request', (req) => {
+        if (req.url().endsWith('/api/plugins/training/mutate')) submissions++;
+      });
+      await context.setOffline(true);
+      await expect(save).toBeDisabled();
+      await expect(notes).toHaveValue(text);
+      await editor.locator('form').evaluate((form: HTMLFormElement) => form.requestSubmit());
+      if (concurrentEdit) {
+        await mutate(api, [
+          {
+            action: 'workout.update',
+            id,
+            expectedRevision: 1,
+            values: { notes: 'Revised on desktop.' },
+          },
+        ]);
+      }
+      await context.setOffline(false);
+      await expect(save).toBeEnabled();
+      await expect(notes).toHaveValue(text);
+      expect(submissions).toBe(0);
+      await save.click();
+      if (concurrentEdit) {
+        await expect(editor.getByRole('button', { name: 'Reload saved data' })).toBeVisible();
+        await expect(notes).toHaveValue(text);
+        expect((await workspace()).workouts.find((w) => w.id === id)?.completion).toBeNull();
+      } else {
+        await expect(editor).toHaveCount(0);
+        expect((await workspace()).workouts.find((w) => w.id === id)?.completion?.notes).toBe(text);
+      }
+      expect(submissions).toBe(1);
+    } finally {
+      const workout = (await workspace()).workouts.find((w) => w.id === id)!;
+      await mutate(api, [
+        ...(workout.completion
+          ? [{ action: 'workout.clearCompletion', id, expectedRevision: workout.revision }]
+          : []),
+        { action: 'workout.delete', id, expectedRevision: workout.revision },
+      ]);
+    }
+  });
+}
+
+test('a gateway denial preserves the saved weeks and their original deadline', async ({
+  page,
+  context,
+}) => {
+  // WebKit can bypass Playwright network routes once the service worker controls the page.
+  function denyAtGateway({ path, status }: { path: string; status: number }) {
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href);
+      if (url.pathname !== path) return fetch(input, init);
+      return Promise.resolve(
+        new Response('Sign in at the gateway', {
+          status,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      );
+    };
+  }
+  await signIn(context.request);
+  await page.goto('/calendar');
+  await expect(savedDates(page)).toBeAttached();
+  await onlineDetails(page).click();
+  const range = await savedDates(page).innerText();
+  const deadline = await page.getByText(/^Offline access until /).innerText();
+  await page.evaluate(denyAtGateway, { path: '/api/workspace', status: 403 });
+  await page.getByRole('button', { name: 'Next week', exact: true }).click();
+  await expect(page.getByText('You’re offline', { exact: true })).toBeVisible();
+  await page.getByText('Offline details', { exact: true }).click();
+  await expect(page.getByText(range, { exact: true })).toBeVisible();
+  await expect(page.getByText(deadline, { exact: true })).toBeVisible();
+
+  for (const status of [403, 401]) {
+    const reader = await context.newPage();
+    await reader.addInitScript(denyAtGateway, { path: '/api/auth/status', status });
+    await reader.goto('/offline-calendar.html');
+    await reader.getByText('Offline details', { exact: true }).click();
+    await expect(reader.getByText(range, { exact: true })).toBeVisible();
+    await expect(reader.getByText(deadline, { exact: true })).toBeVisible();
+    await reader.close();
+  }
+  await page.goto('/calendar');
+  await expect(page.getByRole('button', { name: 'Add workout', exact: true })).toBeVisible();
+});
+
+test('a linked workout stays open when the connection drops while viewing its recording', async ({
+  page,
+  context,
+}) => {
+  const api = context.request;
+  await signIn(api);
+  const today = localDate();
+  const response = await api.get(`/api/workspace?from=${addDays(today, -10)}&to=${today}`);
+  const { state }: { state: WorkspaceState } = await response.json();
+  const recording = state.activities.find(
+    (a) =>
+      a.externalId.startsWith('synthetic:activity:') &&
+      !state.workouts.some((w) => w.completion?.activityId === a.id),
+  );
+  if (!recording) throw new Error('Expected an unlinked demo recording in the saved weeks.');
+  const id = randomUUID();
+  const title = 'Offline review of a linked workout';
+  await mutate(api, [
+    {
+      action: 'workout.create',
+      values: {
+        id,
+        title,
+        sport: recording.sport,
+        schedule: { kind: 'independent', date: recording.localDate },
+      },
+    },
+    { action: 'workout.link', id, expectedRevision: 1, activityId: recording.id },
+  ]);
+  try {
+    await page.goto('/calendar');
+    await expect(savedDates(page)).toBeAttached();
+    await goToCalendarDate(page, recording.localDate);
+    await page.getByRole('button', { name: 'Open ' + title, exact: true }).click();
+    const inspector = page.getByRole('complementary', { name: 'Workout details' });
+    const view = inspector.getByRole('button', { name: 'View imported activity' });
+    const unlink = inspector.getByRole('button', { name: 'Unlink activity' });
+    const imported = page.getByRole('dialog', { name: recording.title, exact: true });
+    await view.click();
+    await expect(imported).toBeVisible();
+
+    await context.setOffline(true);
+    await expect(page.getByText('You’re offline', { exact: true })).toBeVisible();
+    await expect(imported).toHaveCount(0);
+    await expect(inspector.getByRole('heading', { name: title })).toBeVisible();
+    await expect(inspector.getByText('Completed', { exact: true })).toBeVisible();
+    await expect(view).toHaveCount(0);
+    await expect(unlink).toHaveCount(0);
+
+    await context.setOffline(false);
+    await expect(unlink).toBeVisible();
+    await view.click();
+    await expect(imported).toBeVisible();
+  } finally {
+    await mutate(api, [
+      { action: 'workout.unlink', id, expectedRevision: 1 },
+      { action: 'workout.delete', id, expectedRevision: 1 },
+    ]);
+  }
+});
+
+for (const view of ['live calendar', 'offline reader']) {
+  test(`a server-revoked login clears the device copy from the ${view}`, async ({
+    page,
+    context,
+    playwright,
+  }) => {
+    await signIn(context.request);
+    await page.goto('/calendar');
+    await expect(savedDates(page)).toBeAttached();
+    const other = await playwright.request.newContext({
+      baseURL: origin,
+      storageState: await context.storageState(),
+    });
+    try {
+      if (view === 'offline reader') {
+        await context.setOffline(true);
+        await page.reload();
+        await expect(page.getByRole('button', { name: 'Go to date', exact: true })).toBeVisible();
+      }
+      expect((await other.post('/api/auth/logout', { headers })).ok()).toBe(true);
+      if (view === 'offline reader') await context.setOffline(false);
+      else await page.getByRole('button', { name: 'Next week', exact: true }).click();
+      await expect(page).toHaveURL((url) => url.pathname === '/login');
+      await context.setOffline(true);
+      await page.goto('/calendar');
+      await expect(page.getByText(/No saved calendar available/)).toBeVisible();
+    } finally {
+      await other.dispose();
+    }
+  });
+}
+
+test('an active app advances the saved weeks while browsing another month', async ({
+  page,
+  context,
+}) => {
+  await signIn(context.request);
+  const week = 7 * 86400000;
+  const first = new Date(Date.now() - 2 * week);
+  const following = new Date(first.getTime() + week);
+  await page.clock.install({ time: first });
+  await page.goto('/calendar');
+  await onlineDetails(page).click();
+  await expect(savedDates(page)).toBeVisible();
+  const previous = await savedDates(page).innerText();
+  await goToCalendarDate(page, '2020-02-10');
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', /2020-02-/);
+  await expect(savedDates(page)).toHaveText(previous);
+  await page.clock.setSystemTime(following);
+  await page.clock.fastForward(61000);
+  await expect(savedDates(page)).not.toHaveText(previous);
+});
+
+test('opening a different month saves both ends of the five weeks only after their read succeeds', async ({
+  page,
+  context,
+}) => {
+  const api = context.request;
+  await signIn(api);
+  const today = localDate();
+  const { state }: { state: WorkspaceState } = await (
+    await api.get(`/api/workspace?from=${today}&to=${today}`)
+  ).json();
+  const range = offlineRange(
+    state.profile,
+    new Date(),
+    await page.evaluate(() => navigator.language),
+  );
+  const workouts = [
+    {
+      id: randomUUID(),
+      date: range.from,
+      title: 'First saved day',
+      notes: 'Start with ten easy minutes.',
+    },
+    {
+      id: randomUUID(),
+      date: range.to,
+      title: 'Last saved day',
+      notes: 'Finish with four strides.',
+    },
+  ];
+  await mutate(
+    api,
+    workouts.map(({ date, ...values }) => ({
+      action: 'workout.create',
+      values: { ...values, sport: 'running', schedule: { kind: 'independent', date } },
+    })),
+  );
+  try {
+    await page.addInitScript(({ from, to }) => {
+      const fetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input, location.href);
+        if (
+          url.pathname === '/api/workspace' &&
+          url.searchParams.get('from') === from &&
+          url.searchParams.get('to') === to &&
+          !sessionStorage.getItem('allow-five-week-read')
+        )
+          return Promise.resolve(new Response('Temporarily unavailable', { status: 503 }));
+        return fetch(input, init);
+      };
+    }, range);
+    await page.goto('/calendar?date=2020-02-10');
+    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', /2020-02-/);
+    await expect(
+      page.getByText(
+        'Workouts could not be saved for offline use. Calendar will try again on its next online refresh.',
+      ),
+    ).toBeVisible();
+    await expect(savedDates(page)).toHaveCount(0);
+    await page.evaluate(() => sessionStorage.setItem('allow-five-week-read', 'yes'));
+    const completeRead = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === '/api/workspace' &&
+        url.searchParams.get('from') === range.from &&
+        url.searchParams.get('to') === range.to &&
+        url.searchParams.get('workouts') !== 'all' &&
+        response.ok()
+      );
+    });
+    await page.getByRole('button', { name: 'Next week', exact: true }).click();
+    await completeRead;
+    await expect(savedDates(page)).toBeAttached();
+    await onlineDetails(page).click();
+    const updated = await page.getByText(/^Updated /).innerText();
+    await page.evaluate(() => sessionStorage.removeItem('allow-five-week-read'));
+    await page.getByRole('button', { name: 'Next week', exact: true }).click();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Your previous copy is still available.' }),
+    ).toBeVisible();
+    await expect(page.getByText(updated, { exact: true })).toBeVisible();
+    await context.setOffline(true);
+    await page.reload();
+    for (const { date, title, notes } of workouts) {
+      await goToCalendarDate(page, date);
+      await page.getByRole('button', { name: 'Open ' + title, exact: true }).click();
+      await expect(page.getByText(notes, { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Close workout details' }).click();
+    }
+  } finally {
+    await context.setOffline(false);
+    await mutate(
+      api,
+      workouts.map(({ id }) => ({ action: 'workout.delete', id, expectedRevision: 1 })),
+    );
+  }
+});
+
+test('removal survives browsing and sign-out clears a saved calendar in another tab', async ({
+  page,
+  context,
+}) => {
+  await signIn(context.request);
+  await page.goto('/calendar');
+  await onlineDetails(page).click();
+  await page.getByRole('button', { name: 'Remove offline data' }).click();
+  await expect(page.getByText('Offline data removed')).toBeVisible();
+  await page.getByRole('button', { name: 'Next week', exact: true }).click();
+  const other = await context.newPage();
+  await other.goto('/offline-calendar.html');
+  await expect(other.getByText(/No saved calendar available/)).toBeVisible();
+  await page.reload();
+  await expect(savedDates(page)).toBeAttached();
+  await other.reload();
+  await expect(other.getByRole('button', { name: 'Go to date', exact: true })).toBeVisible();
+  const menu = page.getByRole('button', { name: 'Open navigation' });
+  if (await menu.isVisible()) await menu.click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(other.getByText(/No saved calendar available/)).toBeVisible();
+  await context.setOffline(true);
+  await other.goto('/calendar');
+  await expect(other.getByText(/No saved calendar available/)).toBeVisible();
+});
+
+test('an offline editor closes at the verified session deadline', async ({ page, context }) => {
+  await page.clock.install();
+  await signIn(context.request);
+  await page.goto('/calendar');
+  await expect(savedDates(page)).toBeAttached();
+  await page.getByRole('button', { name: 'Add workout', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Add workout' });
+  await editor.getByRole('textbox', { name: 'Workout title', exact: true }).fill('Offline draft');
+  await context.setOffline(true);
+  await expect(editor.getByRole('button', { name: 'Add workout' })).toBeDisabled();
+  await page.clock.fastForward(8 * 86400000);
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByText(/No saved calendar available/)).toBeVisible();
+});
+
+test('a saved workout cannot outlive the verified login', async ({ page, context }) => {
+  await signIn(context.request);
+  await page.goto('/calendar');
+  await expect(savedDates(page)).toBeAttached();
+  await page.close();
+  await context.setOffline(true);
+  const cold = await context.newPage();
+  const afterExpiry = new Date(Date.now() + 8 * 86400000);
+  await cold.clock.setFixedTime(afterExpiry);
+  await cold.goto('/calendar');
+  await expect(cold.getByText(/No saved calendar available/)).toBeVisible();
+  await context.setOffline(false);
+  const renewal = cold.getByText('Sign in online to renew the offline calendar.', { exact: true });
+  await expect(renewal).toBeVisible();
+  await goToCalendarDate(cold, addDays(localDate(afterExpiry), 7));
+  await onlineDetails(cold).click();
+  await expect(cold.getByText('No saved calendar available.', { exact: true })).toBeVisible();
+  await expect(renewal).toBeVisible();
+});
+
+test('removing the saved calendar clears other open tabs without BroadcastChannel', async ({
+  page,
+  context,
+}) => {
+  await context.addInitScript(() => {
+    Reflect.deleteProperty(globalThis, 'BroadcastChannel');
+  });
+  await signIn(context.request);
+  await page.goto('/calendar');
+  await onlineDetails(page).click();
+  await expect(savedDates(page)).toBeVisible();
+  const saved = await context.newPage();
+  await saved.goto('/offline-calendar.html');
+  await expect(saved.getByRole('button', { name: 'Go to date', exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Remove offline data' }).click();
+  await expect(saved.getByText(/No saved calendar available/)).toBeVisible();
+});
+
+test('overlapping saves time out together and a later week retries reader preparation', async ({
+  page,
+  context,
+}) => {
+  await signIn(context.request);
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const register = navigator.serviceWorker.register.bind(navigator.serviceWorker);
+    navigator.serviceWorker.register = () => {
+      navigator.serviceWorker.register = register;
+      return new Promise<ServiceWorkerRegistration>(() => {});
+    };
+  });
+  await page.goto('/calendar');
+  const next = page.getByRole('button', { name: 'Next week', exact: true });
+  await expect(next).toBeEnabled();
+  const first = (await firstCalendarWeek(page).getAttribute('data-week-start'))!;
+  await next.click();
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', addDays(first, 7));
+  await page.clock.fastForward(16_000);
+  const warning = page.getByText(
+    'Workouts could not be saved for offline use. Calendar will try again on its next online refresh.',
+  );
+  await expect(warning).toBeVisible();
+  await page.getByRole('button', { name: 'Previous week', exact: true }).click();
+  await expect(savedDates(page)).toBeAttached();
+  await expect(warning).toHaveCount(0);
+});
+
+test('the first save is silent until a failure needs attention', async ({ page, context }) => {
+  await signIn(context.request);
+  await page.addInitScript(() => {
+    const start = new Promise<void>((resolve) => {
+      window.addEventListener('start-offline-save', () => resolve(), { once: true });
+    });
+    const register = ServiceWorkerContainer.prototype.register;
+    ServiceWorkerContainer.prototype.register = async function (...args) {
+      await start;
+      return register.apply(this, args);
+    };
+  });
+  await page.addInitScript(interruptOfflineWrites);
+  await page.goto('/calendar');
+  await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
+  await expect(
+    page.getByText(/Saving workouts for offline use|Preparing offline calendar|Ready offline/),
+  ).toBeHidden();
+  await expect(page.locator('.offline-calendar-warning')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('start-offline-save')));
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Workouts could not be saved for offline use.' }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add workout', exact: true })).toBeVisible();
+  await expect(savedDates(page)).toHaveCount(0);
+  await onlineDetails(page).click();
+  await expect(page.getByText('No saved calendar available.', { exact: true })).toBeVisible();
+});
+
+test('an interrupted device write keeps the previous update time and access deadline', async ({
+  page,
+  context,
+}) => {
+  await signIn(context.request);
+  await page.goto('/calendar');
+  await onlineDetails(page).click();
+  const updated = await page.getByText(/^Updated /).innerText();
+  const deadline = await page.getByText(/^Offline access until /).innerText();
+  await page.evaluate(interruptOfflineWrites);
+  await page.getByRole('button', { name: 'Next week', exact: true }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Your previous copy is still available.' }),
+  ).toBeVisible();
+  await expect(page.getByText(updated, { exact: true })).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
+  await page.getByText('Offline details', { exact: true }).click();
+  await expect(page.getByText(updated, { exact: false })).toBeVisible();
+  await expect(page.getByText(deadline, { exact: true })).toBeVisible();
+});
+
+async function seedPastWorkouts(request: APIRequestContext, locale: string) {
+  const today = localDate();
+  const envelope = await (await request.get(`/api/workspace?from=${today}&to=${today}`)).json();
+  const range = offlineRange(envelope.state.profile as Profile, new Date(), locale);
+  const id = randomUUID(),
+    title = 'Aerobic intervals';
+  const strengthId = randomUUID(),
+    strengthTitle = 'Single-leg strength';
+  const schedule = { kind: 'independent', date: range.from };
+  await mutate(request, [
+    {
+      action: 'workout.create',
+      values: {
+        id,
+        title,
+        sport: 'running',
+        schedule,
+        durationSeconds: 2400,
+        distanceMeters: 6000,
+        notes: 'Finish with an easy jog.',
+        steps: [
+          {
+            kind: 'repeat',
+            times: 3,
+            steps: [
+              {
+                kind: 'work',
+                durationSeconds: 120,
+                target: { kind: 'heartRateBpm', min: 140, max: 150 },
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      action: 'workout.create',
+      values: {
+        id: strengthId,
+        title: strengthTitle,
+        sport: 'fitness_equipment',
+        sportSubgroup: 'strength_training',
+        schedule,
+        durationSeconds: 1800,
+        exercises: [
+          {
+            name: 'Split squat',
+            sets: 3,
+            repetitions: '8 per side',
+            restSeconds: 60,
+            instructions: 'Use the low step.',
+          },
+        ],
+      },
+    },
+  ]);
+  return { range, id, title, strengthId, strengthTitle };
+}
+
+for (const theme of ['light', 'dark']) {
+  test(`cold offline workout review and reconnect in ${theme}`, async ({
+    page,
+    context,
+    request,
+  }) => {
+    await signIn(request);
+    await signIn(context.request);
+    const { range, id, title, strengthId, strengthTitle } = await seedPastWorkouts(
+      request,
+      await page.evaluate(() => navigator.language),
+    );
+    try {
+      await mutate(request, [
+        {
+          action: 'workout.complete',
+          id,
+          expectedRevision: 1,
+          values: { status: 'completed', performedDate: range.from },
+        },
+      ]);
+      await context.addInitScript((t) => localStorage.setItem('athlete-panel-theme', t), theme);
+      await page.goto('/calendar');
+      await expect(savedDates(page)).toBeAttached();
+      await expect(savedDates(page)).toBeHidden();
+      await expect(page.getByText(/Ready offline|Preparing offline calendar/)).toHaveCount(0);
+      await expect(page.locator('.offline-calendar-warning')).toHaveCount(0);
+      await expect(page.getByText(title, { exact: true })).toHaveCount(0);
+      await page.screenshot({
+        path: `.runtime/design-review/online-calendar-${test.info().project.name}-${theme}.png`,
+        animations: 'disabled',
+      });
+      const manifest = await (await request.get('/manifest.webmanifest')).json();
+      expect(manifest).toMatchObject({ start_url: '/calendar', display: 'standalone' });
+      for (const icon of manifest.icons)
+        expect((await request.get(icon.src)).headers()['content-type']).toContain('image/png');
+
+      const appearance = await calendarAppearance(page);
+      const onlineWeek = (await firstCalendarWeek(page).getAttribute('data-week-start'))!;
+      await onlineDetails(page).click();
+      await expect(savedDates(page)).toBeVisible();
+      const stamp = await page.getByText(/^Updated /).innerText();
+      await context.setOffline(true);
+      await expect(page.getByText('You’re offline', { exact: true })).toBeVisible();
+      await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', onlineWeek);
+      await expect(page.getByRole('button', { name: 'Add workout', exact: true })).toHaveCount(0);
+      expect(await calendarAppearance(page)).toEqual(appearance);
+      await goToCalendarDate(page, onlineWeek);
+      await page.getByRole('button', { name: 'Next week', exact: true }).click();
+      await expect(firstCalendarWeek(page)).toHaveAttribute(
+        'data-week-start',
+        addDays(onlineWeek, 7),
+      );
+      await page.getByText('Offline details', { exact: true }).click();
+      await expect(page.getByText(stamp, { exact: true })).toBeVisible();
+      await page.close();
+      const cold = await context.newPage();
+      await cold.goto(manifest.start_url);
+      await expect(cold.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
+      await expect(cold.getByText('You’re offline', { exact: true })).toBeVisible();
+      await expect(cold.getByRole('button', { name: 'Go to date', exact: true })).toBeVisible();
+      await expect(cold.locator('html')).toHaveAttribute('data-theme', theme);
+      await goToCalendarDate(cold, range.from);
+      const interval = cold.getByRole('button', { name: 'Open ' + title, exact: true });
+      await expect(interval).toHaveClass(/calendar-session/);
+      await expect(interval).toHaveAttribute('data-status', 'completed');
+      await expect(
+        cold.getByRole('button', { name: 'Open ' + strengthTitle, exact: true }),
+      ).toHaveAttribute('draggable', 'false');
+      expect(await calendarAppearance(cold)).toEqual(appearance);
+      await cold.evaluate(() => window.scrollTo(0, 0));
+      await cold.screenshot({
+        path: `.runtime/design-review/offline-${test.info().project.name}-${theme}.png`,
+        animations: 'disabled',
+      });
+      await interval.click();
+      const run = cold.locator('.inspector').filter({ hasText: title });
+      await expect(run.getByText('Completed', { exact: true })).toBeVisible();
+      await expect(run.getByRole('button', { name: 'Edit completion' })).toHaveCount(0);
+      await expect(run.getByText('Repeat 3 times')).toBeVisible();
+      await expect(run.getByText('140–150 bpm')).toBeVisible();
+      await expect(run.getByText('Finish with an easy jog.')).toBeVisible();
+      await cold.getByRole('button', { name: 'Close workout details' }).click();
+      await cold.getByRole('button', { name: 'Open ' + strengthTitle, exact: true }).click();
+      const strength = cold.locator('.inspector').filter({ hasText: strengthTitle });
+      await expect(strength.getByRole('heading', { name: strengthTitle })).toBeVisible();
+      await expect(strength.getByText('Split squat')).toBeVisible();
+      await expect(strength.getByText('Use the low step.')).toBeVisible();
+      await cold.getByRole('button', { name: 'Close workout details' }).click();
+      expect(await cold.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      await (await calendarDateOption(cold, addDays(range.from, -1))).click();
+      await expect(cold.locator('.calendar-unavailable').first()).toBeFocused();
+      await expect(cold.getByText('Unavailable offline', { exact: true }).first()).toBeVisible();
+
+      await mutate(request, [{ action: 'workout.delete', id: strengthId, expectedRevision: 1 }]);
+      await context.setOffline(false);
+      await expect(savedDates(cold)).toBeAttached();
+      await goToCalendarDate(cold, range.from);
+      await cold.getByRole('button', { name: 'Open ' + title, exact: true }).click();
+      await expect(
+        cold.getByRole('button', { name: 'Edit completion', exact: true }),
+      ).toBeVisible();
+      await context.setOffline(true);
+      await expect(
+        cold.locator('.inspector').getByRole('heading', { name: title, exact: true }),
+      ).toBeVisible();
+      await expect(cold.getByRole('button', { name: 'Edit completion', exact: true })).toHaveCount(
+        0,
+      );
+      await context.setOffline(false);
+      await expect(
+        cold.getByRole('button', { name: 'Edit completion', exact: true }),
+      ).toBeVisible();
+      await expect(
+        cold.locator('.inspector').getByRole('heading', { name: title, exact: true }),
+      ).toBeVisible();
+      await cold.getByRole('button', { name: 'Close workout details' }).click();
+
+      await expect(savedDates(cold)).toBeAttached();
+      await context.setOffline(true);
+      await cold.reload();
+      await goToCalendarDate(cold, range.from);
+      await expect(cold.getByText(title, { exact: true })).toBeVisible();
+      await expect(cold.getByText(strengthTitle, { exact: true })).toHaveCount(0);
+      await cold.getByText('Offline details', { exact: true }).click();
+      await cold.getByRole('button', { name: 'Remove offline data' }).click();
+      await cold.reload();
+      await expect(cold.getByText(/No saved calendar available/)).toBeVisible();
+      await context.setOffline(false);
+      await expect(savedDates(cold)).toBeAttached();
+    } finally {
+      const { state } = await (
+        await request.get(`/api/workspace?from=${range.from}&to=${range.to}`)
+      ).json();
+      const cleanup = state.workouts
+        .filter((w: { id: string }) => w.id === id || w.id === strengthId)
+        .flatMap((w: { id: string; revision: number; completion: unknown }) => [
+          ...(w.completion
+            ? [{ action: 'workout.clearCompletion', id: w.id, expectedRevision: w.revision }]
+            : []),
+          {
+            action: 'workout.delete',
+            id: w.id,
+            expectedRevision: w.revision,
+          },
+        ]);
+      if (cleanup.length) await mutate(request, cleanup);
+    }
+  });
+}

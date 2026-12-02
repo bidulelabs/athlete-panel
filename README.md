@@ -180,9 +180,11 @@ From a local checkout with dependencies installed:
 pnpm agent connect --url http://127.0.0.1:3000
 ```
 
-The CLI opens the approval page. Sign in and match the code with your terminal. For a remote instance, supply its HTTPS address. Use `--no-open` to print the approval link.
+Ask your AI agent to run the command in your conversation, or run it in your terminal. It opens the approval page. Sign in and enter the code from the same conversation or terminal. For a remote instance, supply its HTTPS address. Use `--no-open` to print the approval link.
 
 The approval form starts with the past year of history and the next 12 weeks for proposals. You choose which history dates and categories the agent may read. You can grant history alone for analysis. If you also allow suggestions, choose a separate planning period: the agent can read training context for those dates and submit proposed changes. Private notes are off by default and have separate controls for history and planning. Access defaults to one week. Choose an expiry of up to one month (30 days), then approve.
+
+After approval, the permission receipt shows what you shared and when access expires. When the command saves your credential, it prints **Connected.** in the AI conversation or terminal where you started. If the command timed out, run it again there. While access is active, you can reopen the receipt from the original approval link.
 
 For example, you can share the past four weeks and allow suggestions for the next two. The agent can review those weeks and suggest moving Tuesday’s run to Thursday. The calendar changes only when you review and apply the proposal in **Agent workspace**.
 
@@ -235,6 +237,8 @@ The [printable training week example](personal-plugins/printable-training-week) 
 Skill files can be read by other harnesses; automatic discovery depends on the installed harness and has separate verification gates. This is a documented CLI/HTTP workflow, not a claim of universal agent compatibility. See [agent training](docs/features/agent-training.md) and the [CLI reference](docs/development.md#external-agent-cli).
 
 ## Using your workspace
+
+**Take workouts offline.** Open Athlete Panel online while signed in. It automatically saves the previous two weeks, this week and the next two, including workout details. If you add the app to your phone’s home screen, open it there once online. When the **You’re offline** banner appears, tap any saved workout to read its interval targets or strength sets. **Offline details** in the Calendar footer or offline banner shows the saved dates and lets you remove them from this device. [Offline calendar](docs/features/offline-calendar.md)
 
 - **Plan a week:** set your timezone, units and week preference in Settings; create workouts in Calendar or arrange a block in Training plans.
 - **Record a session:** log completion, actuals and effort manually, or link a matching activity from Garmin or Apple Health.
@@ -297,7 +301,7 @@ The [operator checklist](docs/release-readiness.md#operator-acceptance-on-the-in
 - Record real harness discovery and browser-launch behavior on supported environments.
 - Measure representative history performance and restore times.
 
-Workout libraries, advanced training-load/recovery calculations, automatic Garmin FIT/GPS import, offline editing, native notifications and MCP remain deferred. They are not release commitments. The current application is an online, English-language web workspace for one athlete.
+Workout libraries, advanced training-load/recovery calculations, automatic Garmin FIT/GPS import, offline editing, native notifications and MCP remain deferred. They are not release commitments. The English-language workspace supports one athlete, with online planning and logging and a read-only saved calendar.
 
 ## Documentation
 
@@ -311,6 +315,7 @@ Workout libraries, advanced training-load/recovery calculations, automatic Garmi
 | [Shared interface](docs/features/shared-ui.md) | Component ownership, themes, modal behavior and migration constraints |
 | [Garmin sport planning](docs/features/garmin-sport-planning.md) | Sport hierarchy, rest, elevation, strength, notes and recorded metrics |
 | [Training workspace](docs/features/training-workspace.md)       | Planning, calendar, completion, linking, cards and weekly summaries                                  |
+| [Offline calendar](docs/features/offline-calendar.md) | Phone installation, five weeks of saved workouts and offline access |
 | [Plan phases](docs/features/plan-phases.md) | Phases inside training plans, with a focus and optional weekly hours, distance and climbing targets |
 | [Race preparation](docs/features/race-preparation.md) | One plan per race: target, briefing and pacing by course section, proposed by an agent and reviewed by the owner |
 | [Garmin import and health](docs/features/garmin-import.md)      | Authentication, normalized records, history traversal, coverage and limits                           |

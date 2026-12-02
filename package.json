@@ -76,6 +76,7 @@
     "esbuild": "0.28.2",
     "eslint": "10.14.0",
     "eslint-config-prettier": "10.1.8",
+    "postcss": "8.5.31",
     "prettier": "3.9.10",
     "tsup": "8.5.0",
     "typescript": "5.9.3",

@@ -59,6 +59,7 @@ try {
   await cp(join(root, 'apps/web/.next/static'), join(release, 'apps/web/.next/static'), {
     recursive: true,
   });
+  await cp(join(root, 'apps/web/public'), join(release, 'apps/web/public'), { recursive: true });
   await writeFile(join(directory, 'env.json'), JSON.stringify(env), { mode: 0o600 });
   await writeFile(join(directory, 'pid'), String(process.pid), { mode: 0o600 });
   // Clear ambient credentials/settings before any application database or service call.

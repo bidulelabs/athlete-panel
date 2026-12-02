@@ -3,6 +3,7 @@ node_modules/
 dist/
 coverage/
 .runtime/
+apps/web/public/sw.js
 playwright-report/
 test-results/
 pnpm-lock.yaml

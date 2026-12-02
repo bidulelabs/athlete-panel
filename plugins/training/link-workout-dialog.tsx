@@ -19,6 +19,7 @@ import {
   distance,
   useAction,
   useWorkspace,
+  WorkspaceDraftForm,
 } from '@athlete-panel/ui';
 import { mutate } from './editors';
 
@@ -29,7 +30,7 @@ export function LinkWorkoutDialog({
   activity: Activity;
   onClose: () => void;
 }) {
-  const { data, request } = useWorkspace();
+  const { data, request, disconnected } = useWorkspace();
   const action = useAction();
   // Keep the reviewed revisions for the lifetime of this draft, including failed refreshes.
   const [query] = useState(() => ({
@@ -68,7 +69,7 @@ export function LinkWorkoutDialog({
       title="Link workout"
       description={`Choose the workout for ${activity.title || 'this activity'}.`}
     >
-      <form
+      <WorkspaceDraftForm
         className="dialog-body"
         onSubmit={(event) => {
           event.preventDefault();
@@ -148,11 +149,11 @@ export function LinkWorkoutDialog({
           <Button variant="outline" type="button" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={action.busy || !candidate}>
+          <Button type="submit" disabled={disconnected || action.busy || !candidate}>
             {action.busy ? 'Linking…' : 'Link workout'}
           </Button>
         </div>
-      </form>
+      </WorkspaceDraftForm>
     </Modal>
   );
 }

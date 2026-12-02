@@ -7,6 +7,17 @@ import {
 const first = new Date(earliestAnchorDate + 'T12:00:00Z');
 const last = new Date(latestAnchorDate + 'T12:00:00Z');
 
+const weekRange = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+export function formatWeekRange(start: string, end: string) {
+  return weekRange.formatRange(new Date(start + 'T12:00:00Z'), new Date(end + 'T12:00:00Z'));
+}
+
 function bounded(value: Date) {
   if (value < first) return earliestAnchorDate;
   if (value > last) return latestAnchorDate;

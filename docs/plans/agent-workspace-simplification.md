@@ -93,3 +93,31 @@ Rebased the five reviewed commits onto `c17f942` (calendar cards/Garmin linking 
 Rebased verification: `pnpm check` passed with 406 unit tests across 49 files, normal/strict type checks, formatting/generated/boundary checks and documentation/link checks for 68 files. Lint reported 186 warnings and no errors. All 276 integration tests passed across 19 files, and the web/worker build passed. The eight relevant browser suites passed 63 cases; one mobile shared-history case failed at the raw coordinate outside click. Replaced only that test step with a locator click on the Sheet overlay so Playwright waits for actionability. Both history consumers then passed twice on both browser projects (8/8), verifying all 64 distinct scenarios on the rebased build. Desktop/390px/320px theme coverage, the 1,500-change apply/undo path, and representative visual inspection passed. No application changes were needed for the rebase.
 
 Logs are `.runtime/agent-ui/rebase-{check,integration,build,browser,history-browser}.log`; all data and screenshots are synthetic. The temporary verification preview/database was separate from the owner's preview. The previous PR head `35fae28` also completed GitHub Actions run 316 successfully; the rebased head requires its own CI run. No private-server deployment was performed.
+
+## Permission receipt · 2026-12-01
+
+The owner selected the Permission receipt design for the browser approval flow. The [receipt](../../plugins/agent-bridge/permission-receipt.tsx) shows the saved grant, gives instructions for the originating AI conversation or terminal, and opens the Connected agents tab. The [connection service](../../plugins/agent-bridge/connections.ts) checks the active grant when the owner reopens the receipt. The CLI handoff retains its ten-minute limit.
+
+Verification used two synthetic databases on a disposable local PostgreSQL 17 instance because Docker was unavailable. The integration suite passed all 397 tests, including the distinction between an expired handoff and an active, expired or revoked grant. Desktop and phone checks exercise keyboard approval, focus on return to Connected agents, combined and individual permissions, custom dates and notes, an existing legacy grant, and a browser in a different time zone from the athlete. Calendar checks cover planning and logging a workout in both themes.
+
+`pnpm check` passed, including 1,021 unit tests, both type checks and documentation validation. The web and worker production build passed on retry after Next.js displayed an advisory for the installed version. All 48 Playwright cases across the five relevant suites passed on the final build. A separate Chromium layout check exercised all three permission combinations at 320, 390, 768 and 1440 CSS pixels in both themes. Both controls measured at least 44px high. At 200% zoom the expiry initially extended five pixels beyond the viewport. Placing labels above their values in very narrow containers resolved this, and the browser suite now exercises that case. Local screenshots are under `.runtime/browser/permission-receipt-*`.
+
+The receipt ships in Agent Bridge 2.9.1. The upgrade records the revised composition before the web and worker restart. Rollback requires a previous artifact with its matching recorded composition or recovery of the verified pre-upgrade backup. Verification used a local preview. [Local update procedure](../development.md#updating-a-local-checkout) · [Coordinated upgrades](../development.md#coordinated-upgrades-and-plugin-activation)
+
+The PR screenshots show the same synthetic assistant in the desktop and phone layouts. [Desktop in dark theme](../images/permission-receipt/desktop-dark.png) · [Phone in light theme](../images/permission-receipt/phone-light.png) · [Issue 186](https://github.com/bidulelabs/athlete-panel/issues/186)
+
+### Review follow-up · 2026-12-02
+
+The receipt now changes the instruction when the ten-minute pairing window closes. The original conversation or terminal confirms a saved credential with **Connected.** The owner can reopen the original approval link while access is active. Grant expiry and revocation show the same inactive message when the signed-in owner revisits the link. [Receipt after the pairing window closes](../images/permission-receipt/pairing-closed.png)
+
+The desktop and phone browser cases passed for a deadline crossing while reading the receipt, a later visit, expiry, revocation and an explicit decline. Focus stayed on **Shared data details** when the pairing instruction changed. All 48 cases across the five affected browser suites passed. The layout check also passed across 24 combinations of viewport, theme and permissions, plus 200% zoom.
+
+`pnpm check` passed with 1,021 unit tests, and the production web and worker build passed. All 398 PostgreSQL integration tests passed, including cleanup of an old pairing request whose unrevoked grant expired. On a disposable database, the 2.6.2 and 2.6.3 artifacts each detected the other’s recorded composition. Running each artifact’s migration step and schema check verified an upgrade, rollback and second upgrade to 2.6.3.
+
+### Integration with Agent Bridge 2.9 · 2026-12-02
+
+The rebase onto `76dbe82` moves the receipt to Agent Bridge 2.9.1. The approval flow keeps the new defaults, the 30-day grant option and the strength-log permission. For a month-long grant the receipt schedules expiry in two steps to stay within the browser timer limit.
+
+The production web and worker build passed, along with `pnpm check` (1,034 unit tests) and all 425 PostgreSQL integration tests. A disposable database rehearsal verified the composition upgrade from 2.9.0 to 2.9.1, rollback to 2.9.0, and a second upgrade.
+
+All 54 desktop and phone cases across six browser suites passed. The receipt stayed active beyond the browser’s first timer and closed at the 30-day grant deadline. The permissions shown on the receipt included the strength-log option the owner selected.

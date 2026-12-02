@@ -3,7 +3,6 @@
 import {
   canLinkSport,
   isRest,
-  sportSelectionLabel,
   strengthExerciseId,
   type ActivityProvider,
   type CommandInput,
@@ -20,7 +19,6 @@ import {
   EmptyState,
   ErrorMessage,
   ExtensionSlot,
-  fetchWorkspace,
   Field,
   Input,
   localDate,
@@ -28,7 +26,6 @@ import {
   Modal,
   NativeSelect,
   requestId,
-  SportIcon,
   sportLabel,
   SubmitButton,
   Textarea,
@@ -37,6 +34,7 @@ import {
   useAction,
   useConfirm,
   useWorkspace,
+  WorkspaceDraftForm,
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import { ArrowDown, ArrowUp, Copy, Edit3, Link2, Plus, Repeat2, Trash2, X } from 'lucide-react';
@@ -45,15 +43,15 @@ import { effectiveDate } from './dates';
 import { workoutDeleteQuestion } from './delete-questions';
 import { matchingDate } from './activity-matching';
 import { WorkoutStatus, WorkoutSource } from './completion-state';
-import { InspectorPanel } from './inspector-panel';
+import { WorkoutReviewPanel } from './workout-review-panel';
+import { reviewWorkout } from './workout-review';
 import {
   LinkedActivityBlock,
   LinkedResults,
   UnlinkActivityDialog,
   WorkoutActivityDialogContext,
 } from './linked-activity';
-import { WorkoutPrescription } from './prescription';
-import { ExerciseEditor, ExerciseLoadFields, ExercisePrescription } from './exercises';
+import { ExerciseEditor, ExerciseLoadFields } from './exercises';
 import { strengthLoadEdits } from './strength-loads';
 import { storedFromUnitField, unitFieldText } from './unit-field';
 import { SportFields } from './sport-fields';
@@ -406,7 +404,7 @@ export function WorkoutEditor({
   defaultPlan?: Plan;
   onClose: () => void;
 }) {
-  const { data, request } = useWorkspace();
+  const { data, request, disconnected } = useWorkspace();
   const [workout] = useState(initialWorkout);
   const [schedule, setSchedule] = useState<Schedule>(
     workout?.schedule ??
@@ -490,7 +488,7 @@ export function WorkoutEditor({
       description="Build a session that fits your week."
       wide
     >
-      <form className="dialog-body" onSubmit={submit}>
+      <WorkspaceDraftForm className="dialog-body" onSubmit={submit}>
         <Field label="Workout title">
           <Input
             required
@@ -595,9 +593,11 @@ export function WorkoutEditor({
           <Button variant="outline" type="button" className="button" onClick={onClose}>
             Cancel
           </Button>
-          <SubmitButton busy={action.busy}>{workout ? 'Save workout' : 'Add workout'}</SubmitButton>
+          <SubmitButton busy={action.busy} disabled={disconnected}>
+            {workout ? 'Save workout' : 'Add workout'}
+          </SubmitButton>
         </div>
-      </form>
+      </WorkspaceDraftForm>
     </Modal>
   );
 }
@@ -609,7 +609,7 @@ export function CompletionEditor({
   workout: Workout;
   onClose: () => void;
 }) {
-  const { data, request } = useWorkspace();
+  const { data, request, disconnected } = useWorkspace();
   const [workout] = useState(initialWorkout);
   const [imperial] = useState(data.profile?.units === 'imperial');
   const today = localDate(new Date(), data.profile?.timezone);
@@ -623,7 +623,7 @@ export function CompletionEditor({
   const [factor] = useState(data.profile?.units === 'imperial' ? 1609.344 : 1000);
   return (
     <Modal open onClose={onClose} title="Log completion" description={workout.title}>
-      <form
+      <WorkspaceDraftForm
         className="dialog-body"
         onSubmit={(event) => {
           event.preventDefault();
@@ -787,9 +787,11 @@ export function CompletionEditor({
           <Button variant="outline" type="button" className="button" onClick={onClose}>
             Cancel
           </Button>
-          <SubmitButton busy={action.busy}>Save completion</SubmitButton>
+          <SubmitButton busy={action.busy} disabled={disconnected}>
+            Save completion
+          </SubmitButton>
         </div>
-      </form>
+      </WorkspaceDraftForm>
     </Modal>
   );
 }
@@ -806,7 +808,7 @@ export function WorkoutInspector({
   onActivityDetails?: (id: string) => void;
 }) {
   const confirm = useConfirm();
-  const { data, request, from, to } = useWorkspace();
+  const { data, request, from, to, readRange } = useWorkspace();
   const [editing, setEditing] = useState(false);
   const [completing, setCompleting] = useState(false);
   const [linking, setLinking] = useState(false);
@@ -834,7 +836,7 @@ export function WorkoutInspector({
   const logButton = useRef<HTMLButtonElement>(null);
   async function reorder(direction: -1 | 1) {
     if (!date) return;
-    const day = date < from || date > to ? (await fetchWorkspace(date, date)).state : data;
+    const day = date < from || date > to ? (await readRange(date, date)).envelope.state : data;
     const siblings = day.workouts
       .filter((w) => effectiveDate(w, day.plans) === date)
       .sort((a, b) => a.order - b.order);
@@ -855,176 +857,124 @@ export function WorkoutInspector({
   }
   return (
     <>
-      <InspectorPanel
+      <WorkoutReviewPanel
+        workout={reviewWorkout(workout)}
+        date={date}
+        units={data.profile?.units ?? 'metric'}
+        activityLinked={!!linkedProvider}
         onClose={onClose}
         deferResize={editing || completing || linking || !!viewedActivity || unlinkReview !== null}
         alwaysOverlay={alwaysOverlay}
-      >
-        <div className="inspector-head">
-          <span>
-            {date
-              ? dateLabel(date, { weekday: 'short', day: 'numeric', month: 'short' })
-              : 'Undated plan'}
-          </span>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="icon-button"
-            onClick={onClose}
-            aria-label="Close workout details"
-          >
-            <X size={18} />
-          </Button>
-        </div>
-        {linkedProvider ? (
-          <div className="inspector-linked-identity">
-            <span>
-              <SportIcon sport={workout.sport} size={18} />
-              {sportSelectionLabel(workout)}
-            </span>
-            <WorkoutStatus workout={workout} />
-          </div>
-        ) : (
-          <div className="inspector-sport">
-            <SportIcon sport={workout.sport} size={29} />
-          </div>
-        )}
-        <h2>{workout.title}</h2>
-        <div className="inspector-subtitle">
-          {isRest(workout) ? 'Rest day' : `Planned ${duration(workout.durationSeconds)}`}
-          {!linkedProvider && !isRest(workout) && ` · ${sportSelectionLabel(workout)}`}
-          {workout.distanceMeters != null
-            ? ` · ${distance(workout.distanceMeters, data.profile?.units)}`
-            : ''}
-        </div>
-        {workout.plannedElevationGainMeters != null && (
-          <p>
-            Elevation gain ·{' '}
-            {Math.round(
-              workout.plannedElevationGainMeters *
-                (data.profile?.units === 'imperial' ? 3.28084 : 1),
-            )}{' '}
-            {data.profile?.units === 'imperial' ? 'ft' : 'm'}
-          </p>
-        )}
-        {!isRest(workout) && (
-          <div className="inspector-log-action">
-            <Button
-              variant="default"
-              className="button primary full-width"
-              ref={logButton}
-              onClick={() => setCompleting(true)}
-            >
-              {linkedProvider && <Edit3 size={16} />}
-              {completion ? 'Edit completion' : 'Log workout'}
-            </Button>
-          </div>
-        )}
-        {linkedProvider && activityId && (
-          <LinkedActivityBlock
-            provider={linkedProvider}
-            automatic={automatic}
-            onView={() => openActivity(activityId)}
-            onUnlink={() =>
-              setUnlinkReview({
-                id: workout.id,
-                revision: workout.revision,
-                provider: linkedProvider,
-                automatic,
-                hasRecordedWeights: Object.keys(completion?.strengthLoads ?? {}).length > 0,
-              })
-            }
-            unlinkDisabled={action.busy}
-            unlinkButton={unlinkButton}
-          />
-        )}
-        {!isRest(workout) && (
-          <div className="inspector-section">
-            <h3>{linkedProvider ? 'Recorded results' : 'Completion'}</h3>
-            {completion ? (
-              <>
-                {linkedProvider ? (
-                  <LinkedResults
-                    completion={completion}
-                    activity={linkedActivity}
-                    units={data.profile?.units}
-                  />
+        completion={completion}
+        completionSection={
+          <>
+            {!isRest(workout) && (
+              <div className="inspector-log-action">
+                <Button
+                  variant="default"
+                  className="button primary full-width"
+                  ref={logButton}
+                  onClick={() => setCompleting(true)}
+                >
+                  {linkedProvider && <Edit3 size={16} />}
+                  {completion ? 'Edit completion' : 'Log workout'}
+                </Button>
+              </div>
+            )}
+            {linkedProvider && activityId && (
+              <LinkedActivityBlock
+                provider={linkedProvider}
+                automatic={automatic}
+                onView={() => openActivity(activityId)}
+                onUnlink={() =>
+                  setUnlinkReview({
+                    id: workout.id,
+                    revision: workout.revision,
+                    provider: linkedProvider,
+                    automatic,
+                    hasRecordedWeights: Object.keys(completion?.strengthLoads ?? {}).length > 0,
+                  })
+                }
+                unlinkDisabled={action.busy}
+                unlinkButton={unlinkButton}
+              />
+            )}
+            {!isRest(workout) && (
+              <div className="inspector-section">
+                <h3>{linkedProvider ? 'Recorded results' : 'Completion'}</h3>
+                {completion ? (
+                  <>
+                    {linkedProvider ? (
+                      <LinkedResults
+                        completion={completion}
+                        activity={linkedActivity}
+                        units={data.profile?.units}
+                      />
+                    ) : (
+                      <>
+                        <div className="inspector-completion-summary">
+                          <WorkoutStatus workout={workout} />
+                          <WorkoutSource workout={workout} />
+                        </div>
+                        <dl className="inspector-details">
+                          <div>
+                            <dt>Duration</dt>
+                            <dd>{duration(completion.durationSeconds)}</dd>
+                          </div>
+                          <div>
+                            <dt>Distance</dt>
+                            <dd>{distance(completion.distanceMeters, data.profile?.units)}</dd>
+                          </div>
+                          <div>
+                            <dt>Effort</dt>
+                            <dd>{completion.rpe == null ? '—' : `${completion.rpe} / 10`}</dd>
+                          </div>
+                          <div>
+                            <dt>Date</dt>
+                            <dd>{dateLabel(completion.performedDate)}</dd>
+                          </div>
+                        </dl>
+                      </>
+                    )}
+                    {completion.reason && (
+                      <p style={{ marginTop: 13, whiteSpace: 'pre-wrap' }}>{completion.reason}</p>
+                    )}
+                    {completion.notes && (
+                      <MarkdownContent className="completion-notes" source={completion.notes} />
+                    )}
+                  </>
                 ) : (
                   <>
-                    <div className="inspector-completion-summary">
-                      <WorkoutStatus workout={workout} />
-                      <WorkoutSource workout={workout} />
-                    </div>
-                    <dl className="inspector-details">
-                      <div>
-                        <dt>Duration</dt>
-                        <dd>{duration(completion.durationSeconds)}</dd>
-                      </div>
-                      <div>
-                        <dt>Distance</dt>
-                        <dd>{distance(completion.distanceMeters, data.profile?.units)}</dd>
-                      </div>
-                      <div>
-                        <dt>Effort</dt>
-                        <dd>{completion.rpe == null ? '—' : `${completion.rpe} / 10`}</dd>
-                      </div>
-                      <div>
-                        <dt>Date</dt>
-                        <dd>{dateLabel(completion.performedDate)}</dd>
-                      </div>
-                    </dl>
+                    <WorkoutStatus workout={workout} />
+                    <p>This session has not been logged yet.</p>
                   </>
                 )}
-                {completion.reason && (
-                  <p style={{ marginTop: 13, whiteSpace: 'pre-wrap' }}>{completion.reason}</p>
+                {completion && !linkedProvider && (
+                  <Button
+                    variant="link"
+                    className="text-button"
+                    style={{ marginTop: 8 }}
+                    disabled={action.busy}
+                    onClick={() =>
+                      action.run(() =>
+                        mutate(request, [
+                          {
+                            action: 'workout.clearCompletion',
+                            id: workout.id,
+                            expectedRevision: workout.revision,
+                          },
+                        ]),
+                      )
+                    }
+                  >
+                    Clear completion
+                  </Button>
                 )}
-                {completion.notes && (
-                  <MarkdownContent className="completion-notes" source={completion.notes} />
-                )}
-              </>
-            ) : (
-              <>
-                <WorkoutStatus workout={workout} />
-                <p>This session has not been logged yet.</p>
-              </>
+              </div>
             )}
-            {completion && !linkedProvider && (
-              <Button
-                variant="link"
-                className="text-button"
-                style={{ marginTop: 8 }}
-                disabled={action.busy}
-                onClick={() =>
-                  action.run(() =>
-                    mutate(request, [
-                      {
-                        action: 'workout.clearCompletion',
-                        id: workout.id,
-                        expectedRevision: workout.revision,
-                      },
-                    ]),
-                  )
-                }
-              >
-                Clear completion
-              </Button>
-            )}
-          </div>
-        )}
-        <ExercisePrescription
-          exercises={workout.exercises ?? []}
-          completion={completion}
-          imperial={data.profile?.units === 'imperial'}
-        />
-        {workout.steps.length > 0 && (
-          <WorkoutPrescription steps={workout.steps} units={data.profile?.units ?? 'metric'} />
-        )}
-        {workout.notes && (
-          <div className="inspector-section">
-            <h3>Workout description</h3>
-            <MarkdownContent source={workout.notes} />
-          </div>
-        )}
+          </>
+        }
+      >
         <div className="inspector-actions">
           <Button variant="outline" className="button" onClick={() => setEditing(true)}>
             <Edit3 size={14} />
@@ -1117,7 +1067,7 @@ export function WorkoutInspector({
         </div>
         <ErrorMessage error={action.error} />
         <ExtensionSlot kind="inspector" selection={{ kind: 'workout', id: workout.id }} />
-      </InspectorPanel>
+      </WorkoutReviewPanel>
       {viewedActivity && (
         <ActivityDialog
           activity={viewedActivity}
@@ -1154,13 +1104,14 @@ export function WorkoutInspector({
 }
 
 export function LinkActivityDialog({
-  workout,
+  workout: initialWorkout,
   onClose,
 }: {
   workout: Workout;
   onClose: () => void;
 }) {
-  const { data, request } = useWorkspace();
+  const { data, request, disconnected } = useWorkspace();
+  const [workout] = useState(initialWorkout);
   const action = useAction();
   const linked = new Set(data.workouts.map((w) => w.completion?.activityId).filter(Boolean));
   const available = data.activities
@@ -1179,7 +1130,7 @@ export function LinkActivityDialog({
       title="Link an activity"
       description={`Choose the imported activity for ${workout.title}.`}
     >
-      <form
+      <WorkspaceDraftForm
         className="dialog-body"
         onSubmit={(event) => {
           event.preventDefault();
@@ -1229,11 +1180,11 @@ export function LinkActivityDialog({
           <Button variant="outline" type="button" className="button" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={action.busy || !selected}>
+          <Button type="submit" disabled={disconnected || action.busy || !selected}>
             {action.busy ? 'Linking…' : 'Link activity'}
           </Button>
         </div>
-      </form>
+      </WorkspaceDraftForm>
     </Modal>
   );
 }

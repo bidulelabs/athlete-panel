@@ -1,0 +1,180 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import {
+  ArrowRight,
+  CalendarDays,
+  ChevronRight,
+  Clock,
+  CornerUpLeft,
+  History,
+  ShieldCheck,
+} from 'lucide-react';
+import {
+  describeAgentAccess,
+  historicalScope,
+  planningScope,
+  type AgentConnectionStatus,
+  type HistoryScope,
+} from '@athlete-panel/contracts';
+import { Button } from '@athlete-panel/ui';
+import './permission-receipt.css';
+
+const categoryNames: Record<HistoryScope['categories'][number], string> = {
+  activities: 'Activities',
+  health: 'Health',
+  training: 'Training',
+  context: 'Athlete context',
+};
+
+const calendarDates = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+function periodLabel(period: { from: string; to: string } | null) {
+  if (!period) return 'Off';
+  return calendarDates.formatRange(
+    new Date(`${period.from}T00:00:00Z`),
+    new Date(`${period.to}T00:00:00Z`),
+  );
+}
+
+function AccessExpiry({ value, timeZone }: { value: string; timeZone: string }) {
+  const expiry = new Date(value);
+  const date = expiry.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone,
+  });
+  const time = expiry.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short',
+    timeZone,
+  });
+  const exact = expiry.toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'long', timeZone });
+  return (
+    <time dateTime={value} title={exact}>
+      <span>{date}</span>
+      {' · '}
+      <span>{time}</span>
+    </time>
+  );
+}
+
+export function PermissionReceipt({
+  grant,
+  timeZone,
+  pairingClosed,
+  focusHeading,
+  onDone,
+}: {
+  grant: NonNullable<AgentConnectionStatus['grant']>;
+  timeZone: string;
+  pairingClosed: boolean;
+  focusHeading: boolean;
+  onDone: () => void;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focusHeading) heading.current?.focus();
+  }, [focusHeading]);
+  const history = historicalScope(grant);
+  const planning = planningScope(grant);
+  return (
+    <article className="permission-receipt" aria-labelledby="permission-receipt-title">
+      <header className="permission-receipt-heading">
+        <ShieldCheck size={39} strokeWidth={1.6} aria-hidden="true" />
+        <h1 id="permission-receipt-title" ref={heading} tabIndex={-1}>
+          Access approved for {grant.label || 'your training assistant'}
+        </h1>
+      </header>
+      <div className="permission-receipt-layout">
+        <aside className="permission-receipt-handoff" aria-labelledby="permission-handoff-title">
+          <CornerUpLeft size={24} aria-hidden="true" />
+          <h2 id="permission-handoff-title">
+            {pairingClosed ? 'Check your connection' : 'Continue where you started'}
+          </h2>
+          {pairingClosed ? (
+            <p>
+              The ten-minute pairing window has closed. Check your original AI conversation or
+              terminal for “Connected.” If the command timed out, run{' '}
+              <code>pnpm agent connect</code> there to start again.
+            </p>
+          ) : (
+            <p>
+              Return to your AI conversation or terminal to confirm the connection. The command
+              saves your credential automatically.
+            </p>
+          )}
+        </aside>
+        <section className="permission-receipt-scope" aria-labelledby="approved-permissions-title">
+          <h2 id="approved-permissions-title">Approved permissions</h2>
+          <dl>
+            <div>
+              <dt>
+                <History size={15} aria-hidden="true" />
+                Read history
+              </dt>
+              <dd>
+                {periodLabel(history)}
+                {history && (
+                  <span className="permission-receipt-caption">
+                    {history.categories.map((category) => categoryNames[category]).join(' · ')}
+                  </span>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <CalendarDays size={15} aria-hidden="true" />
+                Propose changes
+              </dt>
+              <dd>
+                {periodLabel(planning)}
+                {planning && (
+                  <span className="permission-receipt-caption">
+                    Read planning context and suggest changes
+                  </span>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <Clock size={15} aria-hidden="true" />
+                Access expires
+              </dt>
+              <dd>
+                <AccessExpiry value={grant.expiresAt} timeZone={timeZone} />
+              </dd>
+            </div>
+          </dl>
+          <details className="permission-receipt-details">
+            <summary>
+              <ChevronRight size={15} aria-hidden="true" />
+              Shared data details
+            </summary>
+            {describeAgentAccess(grant).map((description) => (
+              <p key={description}>{description}</p>
+            ))}
+          </details>
+        </section>
+      </div>
+      <footer className="permission-receipt-footer">
+        <p>
+          <ShieldCheck size={16} aria-hidden="true" />
+          {planning
+            ? 'Review proposals in Agent workspace. Only you can apply them.'
+            : 'This connection allows history analysis only.'}
+        </p>
+        <Button variant="link" onClick={onDone}>
+          View connected agents <ArrowRight size={15} aria-hidden="true" />
+        </Button>
+      </footer>
+    </article>
+  );
+}

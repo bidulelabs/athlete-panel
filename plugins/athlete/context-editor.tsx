@@ -14,6 +14,7 @@ import {
   Textarea,
   useAction,
   useWorkspace,
+  WorkspaceDraftForm,
 } from '@athlete-panel/ui';
 import { useState, type FormEvent } from 'react';
 import { mutate, ScheduleFields } from '../training/public/client';
@@ -32,7 +33,7 @@ export function ContextEditor({
   onInjurySaved?: (startDate: string, endDate: string | null) => void;
   onClose: () => void;
 }) {
-  const { data, request } = useWorkspace();
+  const { data, request, disconnected } = useWorkspace();
   const [schedule, setSchedule] = useState<Schedule>(
     record?.schedule ?? { kind: 'independent', date: defaultDate ?? localDate() },
   );
@@ -84,7 +85,7 @@ export function ContextEditor({
             : 'A little context for your training week.'
       }
     >
-      <form className="dialog-body" onSubmit={submit}>
+      <WorkspaceDraftForm className="dialog-body" onSubmit={submit}>
         {kind !== 'injury' && (
           <Field label="Title">
             <Input
@@ -180,9 +181,11 @@ export function ContextEditor({
           <Button variant="outline" type="button" className="button" onClick={onClose}>
             Cancel
           </Button>
-          <SubmitButton busy={action.busy}>{record ? 'Save changes' : `Add ${kind}`}</SubmitButton>
+          <SubmitButton busy={action.busy} disabled={disconnected}>
+            {record ? 'Save changes' : `Add ${kind}`}
+          </SubmitButton>
         </div>
-      </form>
+      </WorkspaceDraftForm>
     </Modal>
   );
 }

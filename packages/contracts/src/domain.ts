@@ -884,7 +884,7 @@ const raceReviewIdentityFields = {
   planned: raceReviewPlannedSchema,
 };
 export const raceReviewSchema = z
-  .object({ ...raceReviewIdentityFields, ...raceReviewFields })
+  .object({ ...raceReviewIdentityFields, timezone: timezoneSchema, ...raceReviewFields })
   .strict()
   .extend(base);
 export type RaceReview = z.infer<typeof raceReviewSchema>;

@@ -170,6 +170,19 @@ describe('creating a race review', () => {
     expect(state.raceReviews[0]!.planned!.stations).toHaveLength(3);
   });
 
+  it('copies the profile timezone, or UTC without a profile', () => {
+    expect(withReview().raceReviews[0]!.timezone).toBe('UTC');
+    const state = run(training(), [
+      { action: 'profile.set', expectedRevision: null, values: { timezone: 'Europe/Paris' } },
+    ]).state;
+    expect(withReview({}, state).raceReviews[0]!.timezone).toBe('Europe/Paris');
+  });
+
+  it('refuses a timezone sent by the client', () => {
+    const state = training();
+    expect(() => run(state, [createReview(state, { timezone: 'Asia/Tokyo' })])).toThrow();
+  });
+
   it('refuses a race that is still to come and accepts a race held today', () => {
     expect(() => withReview({ raceDate: '2999-01-01' }, training('2999-01-01'))).toThrow(
       'Review a race on its day or after.',
@@ -637,6 +650,89 @@ describe('the references of a race review', () => {
         );
       });
 
+      describe('when the clocks show the same time twice', () => {
+        const inNewYork = () =>
+          run(training('2026-11-01'), [
+            {
+              action: 'profile.set',
+              expectedRevision: null,
+              values: { timezone: 'America/New_York' },
+            },
+          ]).state;
+        const newYorkFinish = (stopSeconds: number) => ({
+          raceDate: '2026-11-01',
+          outcome: 'finished',
+          ...times(entered(firstStationId, at('00:45'), stopSeconds)),
+          finishedAt: at('01:30'),
+        });
+
+        it('accepts a time when one of its two occurrences fits', () => {
+          expect(withReview(newYorkFinish(3600), inNewYork()).raceReviews).toHaveLength(1);
+          expect(
+            withReview(
+              {
+                raceDate: '2026-11-01',
+                ...times(
+                  entered(firstStationId, at('00:45'), 3600),
+                  entered(lastStationId, at('01:30')),
+                ),
+              },
+              inNewYork(),
+            ).raceReviews,
+          ).toHaveLength(1);
+        });
+
+        it('takes the earliest departure of a repeated arrival', () => {
+          expect(
+            withReview(
+              {
+                raceDate: '2026-11-01',
+                outcome: 'finished',
+                ...times(entered(firstStationId, at('01:30'), 3600)),
+                finishedAt: at('01:45'),
+              },
+              inNewYork(),
+            ).raceReviews,
+          ).toHaveLength(1);
+        });
+
+        it('refuses a time when neither occurrence fits', () => {
+          expect(() => withReview(newYorkFinish(9000), inNewYork())).toThrow(
+            'The finish is earlier than the departure from La Combe.',
+          );
+          expect(() =>
+            withReview(
+              {
+                raceDate: '2026-11-01',
+                ...times(
+                  entered(firstStationId, at('00:45'), 9000),
+                  entered(lastStationId, at('01:30')),
+                ),
+              },
+              inNewYork(),
+            ),
+          ).toThrow('Station Col du Midi is earlier than the time before it.');
+        });
+      });
+
+      it('keeps the timezone of the day the review was made when the profile changes', () => {
+        const state = withReview(
+          { raceDate: '2026-10-25', ...finishAfterStop(7200, at('03:00')) },
+          inParis('2026-10-25'),
+        );
+        const profile = state.profile!;
+        const changed = run(state, [
+          {
+            action: 'profile.set',
+            expectedRevision: profile.revision,
+            values: { timezone: 'UTC' },
+          },
+        ]).state;
+        expect(changed.profile!.timezone).toBe('UTC');
+        expect(changed.raceReviews[0]).toEqual(state.raceReviews[0]);
+        expect(changed.raceReviews[0]!.timezone).toBe('Europe/Paris');
+      });
+
       it('counts a start before the clock change', () => {
         parisRefused(
           '2026-03-29',
@@ -666,6 +762,7 @@ describe('the references of a race review', () => {
 describe('updating a race review', () => {
   it.each([
     ['raceDate', pastDate],
+    ['timezone', 'UTC'],
     ['eventId', raceId],
     ['planned', null],
   ])('refuses to change %s', (field, value) => {

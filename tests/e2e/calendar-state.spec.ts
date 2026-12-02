@@ -7,13 +7,13 @@ import { calendarFixture, calendarId as id } from '../fixtures/calendar';
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
 
-async function preview(page: Page) {
+async function preview(page: Page, linkMethod: 'automatic' | 'manual' = 'automatic') {
   let state = calendarFixture();
   state.health = [];
   state.notes = [];
   state.injuries = [];
   state.events = [];
-  state.workouts[0]!.completion!.linkMethod = 'automatic';
+  state.workouts[0]!.completion!.linkMethod = linkMethod;
   const workout = (n: number, title: string, date: string, extra = {}) =>
     workoutSchema.parse({
       id: id(n),
@@ -70,6 +70,7 @@ async function preview(page: Page) {
       },
     }),
     workout(108, 'Partial linked run', '2030-01-11', {
+      order: 2,
       completion: {
         ...manual,
         status: 'partial',
@@ -210,6 +211,142 @@ test('all completion and linking states stay explicit across widths and themes',
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await linked.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0s');
   expect(requests).toHaveLength(0);
+});
+
+for (const entry of ['Calendar', 'Training plans'] as const) {
+  test(`linked activity controls in ${entry} support inspection, cancellation and confirmed unlink`, async ({
+    page,
+  }, info) => {
+    const calendar = entry === 'Calendar';
+    await page.setViewportSize(
+      info.project.name === 'mobile' ? { width: 320, height: 568 } : { width: 1600, height: 900 },
+    );
+    const { requests, fail } = await preview(page, calendar ? 'automatic' : 'manual');
+    if (!calendar) {
+      await page.goto('/plans');
+      await page.getByRole('button', { name: 'Open Winter base' }).click();
+    }
+    await page.getByRole('button', { name: 'Open Steady endurance ride', exact: true }).click();
+    const inspector = page.getByRole('complementary', { name: 'Workout details' });
+    const block = inspector.getByRole('region', { name: 'Garmin linked' });
+    const view = block.getByRole('button', { name: 'View imported activity' });
+    const unlink = block.getByRole('button', { name: 'Unlink activity' });
+    const confirmation = page.getByRole('alertdialog', { name: 'Unlink Garmin activity?' });
+    for (const theme of ['dark', 'light']) {
+      await page.evaluate((value) => {
+        document.documentElement.dataset.theme = value;
+      }, theme);
+      for (const button of [view, unlink]) {
+        await expect(button).toBeInViewport({ ratio: 1 });
+        expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+      await expect(
+        inspector.getByRole('button', { name: 'Link activity', exact: true }),
+      ).toHaveCount(0);
+      await page.screenshot({
+        path: `.runtime/workout-implementation/${info.project.name}-${calendar ? 'calendar' : 'plans'}-${theme}.png`,
+        animations: 'disabled',
+        scale: 'css',
+      });
+      await view.click();
+      const imported = page.getByRole('dialog', { name: 'Morning ride' });
+      await expect(imported.getByText('Imported measurements are read-only.')).toBeVisible();
+      await imported.getByRole('button', { name: 'Back to workout' }).click();
+      await expect(view).toBeFocused();
+      await unlink.click();
+      await expect(confirmation.getByRole('button', { name: 'Keep linked' })).toBeFocused();
+      await expect(confirmation).toContainText('The imported Garmin activity will be kept.');
+      await expect(confirmation.getByText(/Later edits can prevent Undo/)).toHaveCount(
+        calendar ? 1 : 0,
+      );
+      if (calendar) {
+        await page.screenshot({
+          path: `.runtime/workout-implementation/${info.project.name}-confirmation-${theme}.png`,
+          animations: 'disabled',
+          scale: 'css',
+        });
+      }
+      if (theme === 'dark') await page.keyboard.press('Escape');
+      else await confirmation.getByRole('button', { name: 'Keep linked' }).click();
+      await expect(unlink).toBeFocused();
+    }
+    const measurements = inspector.getByText('More measurements', { exact: true });
+    await expect(inspector.getByText('Normalized power', { exact: true })).toBeHidden();
+    await measurements.press('Enter');
+    await expect(inspector.getByText('Normalized power', { exact: true })).toBeVisible();
+    await expect(inspector.locator('details[open]')).toContainText('Unavailable');
+    await measurements.press('Enter');
+    expect(requests).toHaveLength(0);
+    if (calendar) {
+      fail(true);
+      await unlink.click();
+      await confirmation.getByRole('button', { name: 'Unlink activity' }).click();
+      await expect(confirmation).toContainText('This workout changed.');
+      await confirmation.getByRole('button', { name: 'Keep linked' }).click();
+      await expect(unlink).toBeFocused();
+      fail(false);
+    }
+    await unlink.click();
+    await confirmation.getByRole('button', { name: 'Unlink activity' }).click();
+    await expect(confirmation).toHaveCount(0);
+    await expect(inspector.getByRole('button', { name: 'Log workout' })).toBeFocused();
+    await expect(
+      inspector.getByRole('button', { name: 'Link activity', exact: true }),
+    ).toBeVisible();
+    expect(requests).toHaveLength(calendar ? 2 : 1);
+    expect(requests.at(-1)?.commands).toEqual([
+      { action: 'workout.unlink', id: id(2), expectedRevision: 1 },
+    ]);
+    if (calendar) {
+      await inspector.getByRole('button', { name: 'Close workout details' }).click();
+      await expect(page.getByRole('button', { name: 'Open activity Morning ride' })).toBeVisible();
+    }
+  });
+}
+
+test('a pending reorder keeps View available and waits to unlink the saved revision', async ({
+  page,
+}) => {
+  const { requests } = await preview(page);
+  await page.getByRole('button', { name: 'Open Partial linked run', exact: true }).click();
+  const inspector = page.getByRole('complementary', { name: 'Workout details' });
+  const view = inspector.getByRole('button', { name: 'View imported activity' });
+  const unlink = inspector.getByRole('button', { name: 'Unlink activity' });
+  let releaseReorder!: () => void;
+  const heldReorder = new Promise<void>((resolve) => {
+    releaseReorder = resolve;
+  });
+  await page.route(
+    '**/api/plugins/training/mutate',
+    async (route) => {
+      await heldReorder;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  const reorder = page.waitForRequest('**/api/plugins/training/mutate');
+  await inspector.getByRole('button', { name: 'Move earlier in day' }).click();
+  try {
+    expect((await reorder).postDataJSON().commands[0].action).toBe('workout.reorder');
+    await expect(unlink).toBeDisabled();
+    await view.click();
+    const activity = page.getByRole('dialog', { name: 'Shortened Garmin run' });
+    await activity.getByRole('button', { name: 'Back to workout' }).click();
+    await expect(view).toBeFocused();
+    await expect(unlink).toBeDisabled();
+  } finally {
+    releaseReorder();
+  }
+  await expect(unlink).toBeEnabled();
+  await unlink.click();
+  const confirm = page.getByRole('alertdialog', { name: 'Unlink Garmin activity?' });
+  await expect(confirm.getByRole('button', { name: 'Keep linked' })).toBeFocused();
+  await confirm.getByRole('button', { name: 'Unlink activity' }).click();
+  await expect(inspector.getByRole('button', { name: 'Log workout' })).toBeFocused();
+  expect(requests).toHaveLength(2);
+  expect(requests[1]!.commands).toEqual([
+    { action: 'workout.unlink', id: id(108), expectedRevision: 2 },
+  ]);
 });
 
 test('activity-first linking sorts same-day workouts first and refreshes the combined card', async ({

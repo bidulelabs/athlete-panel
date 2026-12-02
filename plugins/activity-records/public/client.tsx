@@ -1,7 +1,23 @@
 'use client';
 
-import { Button, ErrorMessage, useAction, useWorkspace } from '@athlete-panel/ui';
-import { Download } from 'lucide-react';
+import {
+  activityProviderLabel,
+  sportSelectionLabel,
+  type Activity,
+  type Workout,
+} from '@athlete-panel/contracts';
+import {
+  Button,
+  dateLabel,
+  ErrorMessage,
+  Modal,
+  sportLabel,
+  useAction,
+  useWorkspace,
+} from '@athlete-panel/ui';
+import { ActivityMetrics } from '../activity-metrics';
+import '../imported-activity-details.css';
+import { ArrowUpRight, Download } from 'lucide-react';
 
 export { ActivityMetrics, HeartRateZones } from '../activity-metrics';
 
@@ -30,5 +46,83 @@ export function DownloadActivityRoute({ id }: { id: string }) {
       </Button>
       <ErrorMessage error={action.error} />
     </div>
+  );
+}
+
+export function ImportedActivityDetails({
+  activity,
+  linkedWorkout,
+  onClose,
+  onOpenWorkout = onClose,
+  onLinkWorkout,
+  closeText = 'Close',
+}: {
+  activity: Activity;
+  linkedWorkout?: Workout;
+  onOpenWorkout?: (id: string) => void;
+  onClose: () => void;
+  onLinkWorkout?: () => void;
+  closeText?: string;
+}) {
+  const { data } = useWorkspace();
+  const date = dateLabel(activity.localDate, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={activity.title || `${activityProviderLabel(activity.provider)} activity`}
+      description={`${sportSelectionLabel(activity)} · ${date}`}
+      className="imported-activity-dialog"
+    >
+      <div className="dialog-body">
+        <ActivityMetrics
+          activity={activity}
+          units={data.profile?.units}
+          timeZone={data.profile?.timezone}
+        />
+        {activity.appleHealth?.routeAvailable && <DownloadActivityRoute id={activity.id} />}
+        {activity.dateSource === 'inferred' && (
+          <p className="form-footnote">The activity’s calendar date was inferred during import.</p>
+        )}
+        <section className="imported-activity-link">
+          <h3>Linked workout</h3>
+          {linkedWorkout ? (
+            <>
+              <Button
+                variant="link"
+                className="text-button"
+                onClick={() => onOpenWorkout(linkedWorkout.id)}
+              >
+                {linkedWorkout.title}
+                <ArrowUpRight size={15} />
+              </Button>
+              <p className="form-footnote">
+                {sportLabel(linkedWorkout.completion?.status)} · Counted once in actual totals.
+              </p>
+            </>
+          ) : (
+            <>
+              <p>No workout linked.</p>
+              {onLinkWorkout && (
+                <Button variant="outline" onClick={onLinkWorkout}>
+                  Link workout
+                </Button>
+              )}
+            </>
+          )}
+        </section>
+        <p className="form-footnote">Imported measurements are read-only.</p>
+        <div className="dialog-actions">
+          <Button variant="outline" className="button" onClick={onClose}>
+            {closeText}
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }

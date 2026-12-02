@@ -17,6 +17,11 @@ const id = '00000000-0000-4000-8000-000000000001';
 const envelope = () => ({
   state: emptyWorkspace(),
   hasWorkouts: false,
+  pendingProposalsPage: { remaining: 0, nextBefore: null },
+  agentArchives: {
+    inactiveGrants: { remaining: 0, nextBefore: null },
+    pastProposals: { remaining: 0, nextBefore: null },
+  },
   plugins: [],
   proposals: [],
   grants: [],
@@ -57,6 +62,7 @@ describe('public response boundaries', () => {
   );
   it('rejects malformed collections, dates, stored entity payloads and operational fields', () => {
     expect(() => parseWorkspaceEnvelope({ ...envelope(), hasWorkouts: undefined })).toThrow();
+    expect(() => parseWorkspaceEnvelope({ ...envelope(), agentArchives: undefined })).toThrow();
     expect(() => workspaceEnvelopeSchema.parse({ ...envelope(), proposals: [{}] })).toThrow();
     expect(() =>
       workspaceEnvelopeSchema.parse({

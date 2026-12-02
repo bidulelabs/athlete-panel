@@ -13,6 +13,8 @@ Use the documentation link for the version you installed. Each release page incl
 - In Calendar and Training plans, **View imported activity** and **Unlink activity** now sit directly under **Garmin linked** or **Apple Health linked**. Confirming an unlink clears the workout log, keeps the recording and makes **Link activity** available again.
 - New agent connections start with **Last 1 year** of history, **Next 12 weeks** for proposals and **1 week** of access after approval. The history and proposal dates stay fixed for that connection. The expiry menu also offers **1 month (30 days)** alongside 1, 4 and 24 hours. Upgrade web and worker together with the bundled Agent Bridge 2.7.1 composition. [Agent access](features/agent-training.md) · [Upgrade guide](development.md#coordinated-upgrades-and-plugin-activation)
 
+- Agent workspace shows every active connection. The Proposals tab shows how many proposals await review and loads them 50 at a time. **Inactive connections** and **Past proposals** also show their counts and let you load older entries. Upgrade web and worker together with Agent Bridge 2.8.0. [Agent workspace](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/agent-training.md#focused-agent-workspace)
+
 ## v0.6.0 (2026-12-01)
 
 ### Activity imports and calendar

@@ -39,10 +39,17 @@ import {
   mutationResponseSchema,
   coveragePageSchema,
   grantSummarySchema,
+  proposalSummarySchema,
   proposalDetailsSchema,
+  agentArchiveInputSchema,
+  agentArchivePageInfoSchema,
+  agentArchivePageSize,
   auditEntrySchema,
 } from './responses';
 const id = z.object({ id: z.uuid() });
+const proposalListPage = agentArchivePageInfoSchema.extend({
+  items: z.array(proposalSummarySchema).max(agentArchivePageSize),
+});
 const undo = id.extend({ idempotencyKey: z.uuid() }).strict();
 const ok = z.object({ ok: z.boolean() });
 const operation = <I extends z.ZodType, O extends z.ZodType>(input: I, output: O) => ({
@@ -178,7 +185,24 @@ export const operationContracts = {
     },
   },
   'agent-bridge': {
-    details: operation(id, proposalDetailsSchema),
+    details: { ...operation(id, proposalDetailsSchema), readOnly: true },
+    'inactive-grants': {
+      ...operation(
+        agentArchiveInputSchema,
+        agentArchivePageInfoSchema.extend({
+          items: z.array(grantSummarySchema).max(agentArchivePageSize),
+        }),
+      ),
+      readOnly: true,
+    },
+    'pending-proposals': {
+      ...operation(agentArchiveInputSchema, proposalListPage),
+      readOnly: true,
+    },
+    'past-proposals': {
+      ...operation(agentArchiveInputSchema, proposalListPage),
+      readOnly: true,
+    },
     grant: operation(
       agentGrantValuesSchema,
       z.object({ grant: grantSummarySchema, token: z.string() }),

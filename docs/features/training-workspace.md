@@ -26,6 +26,12 @@ Actual totals count every imported activity once and every unlinked manual compl
 
 The responsive calendar uses a bounded multiweek desktop grid, mobile day cards, an editor/inspector, Today and date navigation, and explicit move/up/down actions. Both themes provide focus visibility and reduced-motion styling. Errors retain drafts; stale saves request refresh/review. Notes, race/goal events and dated injury constraints give planning context.
 
+### Calendar date ranges
+
+The calendar reads workouts prescribed or recorded within the requested dates, including both endpoints. A plan session uses its current start date and one-based day. A manual completion uses the day the athlete logged. An imported recording uses its own local date, including corrections made after linking. Opening either side of a link shows its counterpart. Weekly totals count a linked recording once on its recorded day. A race or session in view includes its fueling rehearsals. An empty week offers first-workout setup only if the athlete has no saved workouts. [Issue #190](https://github.com/bidulelabs/athlete-panel/issues/190)
+
+The authenticated workspace read uses the calendar range by default. Its required `hasWorkouts` flag reports whether the athlete has any saved workouts across all dates. Calendar uses that flag to show first-workout setup. Training plans request `workouts=plans` to include every plan session, including unscheduled sessions. Pages that review cross-date history can request `workouts=all`. Choosing **Link workout** fetches compatible choices across dates with their reviewed revisions. Reordering a session prescribed outside the displayed dates loads that day's full workout order.
+
 ### Calendar and workout design refinements
 
 Requirement source: the owner requested the Impeccable workflow on 2026-10-25 and selected desktop week planning with phone review/logging, retaining the compact orange-accented training notebook. [Product context](../../PRODUCT.md) and [design system](../../DESIGN.md) record the direction.
@@ -66,7 +72,7 @@ An independent workout takes the destination date. A plan workout keeps its plan
 
 The Calendar plugin captures the workout and destination revisions at pickup. Same-day drops reorder the complete day. Cross-day drops update the schedule and reorder the destination in one Training mutation. The calendar shows saved positions while the request is pending. Refresh updates both weekly summaries and announces the saved date and position. Focus returns to the moved card if the owner is still viewing the same weeks and has not chosen another control.
 
-Further drags stay disabled while a move saves, including when the owner leaves Calendar and returns. Calendar shows the server's reason for a rejected move. If the reply was lost, it explains that the outcome is uncertain. Both offer **Reload saved data** on Calendar, including after a return visit. Reload reads the currently selected weeks and enables dragging again. Following a rejection, the screen reader announces that the schedule reloaded. Following a lost reply, it reports the workout's saved date and position when available. One **Undo** in **Training plans → Recent changes** restores the affected dates and ordering, subject to the usual conflict checks. Activation uses the normal application rebuild and browser reload with the existing storage schema. [Local verification](../plans/calendar-workout-drag.md)
+Further drags stay disabled while a move saves, including when the owner leaves Calendar and returns. If the move is confirmed while Training plans is refreshing, returning to Calendar loads the selected weeks again. The owner can drag the workout again once its saved date and revision have loaded. Calendar shows the server's reason for a rejected move. If the reply was lost, it explains that the outcome is uncertain. Both offer **Reload saved data** on Calendar, including after a return visit. Reload reads the currently selected weeks and enables dragging again. Following a rejection, the screen reader announces that the schedule reloaded. Following a lost reply, it reports the workout's saved date and position when available. One **Undo** in **Training plans → Recent changes** restores the affected dates and ordering, subject to the usual conflict checks. Activation uses the normal application rebuild and browser reload with the existing storage schema. [Local verification](../plans/calendar-workout-drag.md)
 
 ### Calendar state clarity and automatic Garmin linking
 
@@ -166,6 +172,7 @@ The expanded summary stays inside the calendar and supports native keyboard acti
 
 | Situation | Expected result | Verification |
 | --- | --- | --- |
+| Open a week alongside an edit or with 1,000 older workouts | One consistent view includes both sides of visible activity links, and unrelated workouts add zero response bytes | [Calendar database tests](../../tests/integration/calendar-workspace.test.ts) |
 | Review several plans and grouped workouts | Compact overview, full description, separate actions, ordered plan weeks/days, missing totals and unit-aware summaries | [Plan browser tests](../../tests/e2e/plans.spec.ts), [projection tests](../../tests/unit/plan-workouts.test.ts) |
 | Open plan/workout/editor layers on desktop and phone | Read-only inspection, explicit edits, focus restoration, draft-safe resizing, theme/width coverage and empty/failed states | Plan browser tests and [saved plan workflow](../../tests/e2e/workspace.spec.ts) |
 | Read a prescription and use phone details | Full grouped steps, unit-aware targets, focus containment/return, nested dismissal and draft-safe resizing | [Inspector browser tests](../../tests/e2e/workout-inspector.spec.ts) |

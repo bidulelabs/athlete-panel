@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   activityProviderLabel,
-  canLinkSport,
   sportSelectionLabel,
   type Activity,
+  type OperationOutput,
 } from '@athlete-panel/contracts';
 import {
   Button,
@@ -20,7 +20,6 @@ import {
   useAction,
   useWorkspace,
 } from '@athlete-panel/ui';
-import { isLinkableWorkout, matchingDate } from './activity-matching';
 import { mutate } from './editors';
 
 export function LinkWorkoutDialog({
@@ -33,21 +32,35 @@ export function LinkWorkoutDialog({
   const { data, request } = useWorkspace();
   const action = useAction();
   // Keep the reviewed revisions for the lifetime of this draft, including failed refreshes.
-  const [candidates] = useState(() =>
-    data.workouts
-      .filter(
-        (workout) => isLinkableWorkout(workout, data.plans) && canLinkSport(workout, activity),
-      )
-      .map((workout) => ({ workout, date: matchingDate(workout, data.plans)! }))
-      .sort(
-        (a, b) =>
-          Number(b.date === activity.localDate) - Number(a.date === activity.localDate) ||
-          a.date.localeCompare(b.date) ||
-          a.workout.title.localeCompare(b.workout.title),
-      ),
-  );
+  const [query] = useState(() => ({
+    sport: activity.sport,
+    sportSubgroup: activity.sportSubgroup,
+    sportResolution: activity.sportResolution,
+    localDate: activity.localDate,
+  }));
+  const [candidates, setCandidates] = useState<OperationOutput<
+    'training',
+    'link-candidates'
+  > | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setLoadError(null);
+    request('training', 'link-candidates', query).then(
+      (rows) => {
+        if (active) setCandidates(rows);
+      },
+      (err: unknown) => {
+        if (active) setLoadError(err instanceof Error ? err.message : 'Unable to load workouts.');
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [query, request, attempt]);
   const [selected, setSelected] = useState('');
-  const candidate = candidates.find(({ workout }) => workout.id === selected);
+  const candidate = candidates?.find((workout) => workout.id === selected);
   return (
     <Modal
       open
@@ -65,8 +78,8 @@ export function LinkWorkoutDialog({
                 mutate(request, [
                   {
                     action: 'workout.link',
-                    id: candidate.workout.id,
-                    expectedRevision: candidate.workout.revision,
+                    id: candidate.id,
+                    expectedRevision: candidate.revision,
                     activityId: activity.id,
                   },
                 ]),
@@ -78,7 +91,20 @@ export function LinkWorkoutDialog({
           Recorded {dateLabel(activity.localDate)} · {duration(activity.durationSeconds)} ·{' '}
           {distance(activity.distanceMeters, data.profile?.units)}
         </p>
-        {candidates.length ? (
+        {loadError ? (
+          <div>
+            <ErrorMessage error={loadError} />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setAttempt((value) => value + 1)}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : !candidates ? (
+          <p role="status">Loading compatible workouts…</p>
+        ) : candidates.length ? (
           <>
             <Field label="Workout">
               <NativeSelect
@@ -87,11 +113,11 @@ export function LinkWorkoutDialog({
                 onChange={(event) => setSelected(event.target.value)}
               >
                 <option value="">Choose a workout</option>
-                {candidates.map(({ workout, date }) => (
+                {candidates.map((workout) => (
                   <option key={workout.id} value={workout.id}>
-                    {date === activity.localDate ? 'Same day · ' : ''}
-                    {dateLabel(date)} · {workout.title} · {sportSelectionLabel(workout)} · Planned{' '}
-                    {duration(workout.durationSeconds)}
+                    {workout.date === activity.localDate ? 'Same day · ' : ''}
+                    {dateLabel(workout.date)} · {workout.title} · {sportSelectionLabel(workout)} ·
+                    Planned {duration(workout.durationSeconds)}
                     {workout.distanceMeters !== null
                       ? ` · ${distance(workout.distanceMeters, data.profile?.units)}`
                       : ''}
@@ -99,12 +125,12 @@ export function LinkWorkoutDialog({
                 ))}
               </NativeSelect>
             </Field>
-            {candidate?.workout.completion && (
+            {candidate?.completion && (
               <p className="form-footnote">
                 {activityProviderLabel(activity.provider)} measurements replace the manually logged{' '}
-                {duration(candidate.workout.completion.durationSeconds)} ·{' '}
-                {distance(candidate.workout.completion.distanceMeters, data.profile?.units)}.
-                Status, notes and effort are kept.
+                {duration(candidate.completion.durationSeconds)} ·{' '}
+                {distance(candidate.completion.distanceMeters, data.profile?.units)}. Status, notes
+                and effort are kept.
               </p>
             )}
             <p className="form-footnote">

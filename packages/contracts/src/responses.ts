@@ -58,6 +58,8 @@ export const pluginInfoSchema = z.object({
   version: z.string(),
   enabled: z.boolean(),
   desiredEnabled: z.boolean(),
+  activation: z.enum(['deployment', 'live']).default('deployment'),
+  stagedEnabled: z.boolean().nullable().default(null),
   required: z.boolean(),
   dependencies: z.array(z.string()),
   pending: z.boolean(),
@@ -206,8 +208,14 @@ function withActivitySources<
   };
 }
 
+export const defaultWorkspaceWorkoutScope = 'calendar';
+export const workspaceWorkoutScopeSchema = z
+  .enum(['calendar', 'plans', 'all'])
+  .default(defaultWorkspaceWorkoutScope);
+export type WorkspaceWorkoutScope = z.infer<typeof workspaceWorkoutScopeSchema>;
 export const workspaceEnvelopeSchema = z.object({
   state: workspaceStateSchema,
+  hasWorkouts: z.boolean(),
   onboarding: onboardingSchema.optional(),
   activitySources: activitySourcesSchema.optional(),
   plugins: z.array(pluginInfoSchema),

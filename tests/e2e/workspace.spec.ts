@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { goToCalendarDate } from './calendar-picker';
 
 const password = process.env.E2E_PASSWORD;
 if (!password)
@@ -27,6 +28,15 @@ async function today(page: Page) {
   });
 }
 
+async function recordedSessionCount(page: Page) {
+  const week = page.locator('.calendar-week').first();
+  await week.getByRole('button', { name: /^Expand summary/ }).click();
+  await week.getByRole('button', { name: 'Show details', exact: true }).click();
+  return week
+    .getByRole('region', { name: 'Recorded sessions' })
+    .locator('.week-section-heading span');
+}
+
 test('private pages and workspace data reject unauthenticated access', async ({
   page,
   request,
@@ -46,6 +56,10 @@ for (const theme of ['light', 'dark']) {
     await page.addInitScript((value) => localStorage.setItem('athlete-panel-theme', value), theme);
     const title = `E2E ${info.project.name} ride ${Date.now()}`;
     await login(page);
+    const recordedDate = `${info.project.name === 'mobile' ? '2013' : '2014'}-${theme === 'light' ? '03' : '09'}-12`;
+    await goToCalendarDate(page, recordedDate);
+    const previousCount = Number.parseInt(await (await recordedSessionCount(page)).innerText(), 10);
+    await goToCalendarDate(page, await today(page));
     await page.getByRole('button', { name: 'Add workout', exact: true }).click();
     const create = page.getByRole('dialog');
     await create.getByLabel('Workout title').fill(title);
@@ -69,6 +83,7 @@ for (const theme of ['light', 'dark']) {
     await expect(inspector.getByText('Keep the effort conversational.')).toBeVisible();
     await inspector.getByRole('button', { name: 'Log workout', exact: true }).click();
     const completion = page.getByRole('dialog', { name: 'Log completion', exact: true });
+    await completion.getByLabel('Performed date').fill(recordedDate);
     await completion.getByLabel('Actual duration · minutes').fill('42');
     await completion.getByLabel('Actual distance · km').fill('7.5');
     await completion.getByLabel('Perceived effort · RPE 1–10').fill('4');
@@ -87,10 +102,16 @@ for (const theme of ['light', 'dark']) {
       expect(rect!.y).toBeLessThan(70);
       expect(rect!.height).toBeGreaterThan(600);
     }
+    await page.keyboard.press('Escape');
+    await goToCalendarDate(page, recordedDate);
+    await expect(
+      page.getByRole('button', { name: `Open actual ${title}`, exact: true }),
+    ).toContainText('42m');
+    await expect(await recordedSessionCount(page)).toHaveText(`${previousCount + 1} total`);
   });
 }
 
-test('plan-relative sessions persist with an explicit plan start', async ({ page }, info) => {
+test('a plan opens with sessions beyond the displayed calendar dates', async ({ page }, info) => {
   const planTitle = `E2E ${info.project.name} block ${Date.now()}`;
   await login(page);
   await navigate(page, 'Training plans');
@@ -108,7 +129,7 @@ test('plan-relative sessions persist with an explicit plan start', async ({ page
   const workoutEditor = page.getByRole('dialog', { name: 'Add workout', exact: true });
   await workoutEditor.getByLabel('Workout title').fill(`${planTitle} session`);
   await workoutEditor.getByLabel('Duration · minutes', { exact: true }).fill('60');
-  await workoutEditor.getByLabel('Day in plan').fill('2');
+  await workoutEditor.getByLabel('Day in plan').fill('42');
   await workoutEditor.getByRole('button', { name: 'Add workout', exact: true }).click();
   await expect(workoutEditor).not.toBeVisible();
   await expect(
@@ -119,7 +140,7 @@ test('plan-relative sessions persist with an explicit plan start', async ({ page
   await expect(
     plan.getByRole('button', { name: `Open ${planTitle} session`, exact: true }),
   ).toBeVisible();
-  await expect(plan.getByRole('heading', { name: /Day 2/ })).toBeVisible();
+  await expect(plan.getByRole('heading', { name: /Day 42/ })).toBeVisible();
 });
 
 test('keyboard dialog controls, theme persistence and failed-save recovery', async ({

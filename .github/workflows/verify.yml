@@ -74,7 +74,7 @@ jobs:
       fail-fast: false
       matrix:
         project: [desktop, mobile]
-        composition: [default, printable-week]
+        composition: [default, without-printable-week]
     services:
       postgres: *test-postgres
     env: *test-env
@@ -83,19 +83,19 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
-      - name: Prepare explicitly enabled example composition
-        if: matrix.composition == 'printable-week'
+      - name: Prepare a release without the optional example
+        if: matrix.composition == 'without-printable-week'
         run: |
           mkdir -p .runtime
           node --input-type=module - <<'JS'
           import { readFileSync, writeFileSync } from 'node:fs';
           const composition = JSON.parse(readFileSync('instance/composition.json', 'utf8'));
-          composition.plugins.find(entry => entry.path === 'personal-plugins/printable-training-week').enabled = true;
+          composition.plugins = composition.plugins.filter(entry => entry.path !== 'personal-plugins/printable-training-week');
           writeFileSync('.runtime/printable-week-composition.json', JSON.stringify(composition));
           JS
       - run: pnpm build
         env:
-          ATHLETE_PANEL_INSTANCE_PATH: ${{ matrix.composition == 'printable-week' && '.runtime/printable-week-composition.json' || 'instance/composition.json' }}
+          ATHLETE_PANEL_INSTANCE_PATH: ${{ matrix.composition == 'without-printable-week' && '.runtime/printable-week-composition.json' || 'instance/composition.json' }}
       - run: pnpm exec playwright install --with-deps chromium
       - name: Seed and start isolated production server
         env:
@@ -113,10 +113,10 @@ jobs:
       - name: Verify default application
         if: matrix.composition == 'default'
         run: pnpm test:e2e --project=${{ matrix.project }}
-      - name: Verify explicitly enabled example
-        if: matrix.composition == 'printable-week'
+      - name: Verify omitted example
+        if: matrix.composition == 'without-printable-week'
         env:
-          PRINTABLE_TRAINING_WEEK_E2E: 'true'
+          PRINTABLE_WEEK_OMITTED: 'true'
         run: pnpm test:e2e tests/e2e/printable-week.spec.ts --project=${{ matrix.project }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()

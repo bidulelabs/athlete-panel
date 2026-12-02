@@ -7,7 +7,7 @@ import {
   SESSION_COOKIE,
 } from '../../../../../../../packages/host/src/auth';
 import { failure, json, readJson, contractJson } from '../../../../../../../packages/host/src/http';
-import { stagePlugin, pluginEnabled } from '../../../../../../../packages/host/src/plugins';
+import { setPluginActivation, pluginEnabled } from '../../../../../../../packages/host/src/plugins';
 import { assert } from '../../../../../../../packages/host/src/errors';
 import type { ServerPlugin } from '../../../../../../../packages/plugin-sdk/src';
 import { operationHandler } from '../../../../../../../packages/host/src/operation-dispatch';
@@ -22,7 +22,10 @@ export async function POST(
       body = await readJson(request);
     const contract = operationContract(id, operation);
     if (id === 'host' && operation === 'plugins')
-      return contractJson(operationContract('host', 'plugins')!.output, await stagePlugin(body));
+      return contractJson(
+        operationContract('host', 'plugins')!.output,
+        await setPluginActivation(body),
+      );
     assert(pluginEnabled(id), 'plugin_disabled', 'This plugin is not enabled.', 404);
     const handler = operationHandler(servers as Record<string, ServerPlugin>, id, operation);
     const result = await handler(contract ? contract.input.parse(body) : body, { actor: 'owner' });

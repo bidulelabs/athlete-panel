@@ -11,6 +11,7 @@ import {
   profileSchema,
 } from '../packages/contracts/src';
 import { type Transaction } from '../packages/host/src/db';
+import type { RecordSelection } from '../packages/host/src/records';
 import { validateWorkspace } from '../plugins/training/engine';
 
 export const repositories = {
@@ -50,6 +51,7 @@ export type WorkspaceLoadOptions = {
   activityExternalIds?: readonly string[];
   healthIds?: readonly string[];
   healthExternalIds?: readonly string[];
+  trainingSelection?: { workout: string[]; rehearsal: string[] };
 };
 export async function loadProfile(tx?: Transaction): Promise<WorkspaceState['profile']> {
   const values = await athleteRepository.list('profile', tx);
@@ -62,28 +64,30 @@ export async function loadWorkspace(
 ): Promise<WorkspaceState> {
   const state = emptyWorkspace();
   for (const [kind, repository] of Object.entries(repositories)) {
-    const imported = kind === 'activity' || kind === 'health';
-    const selected = imported && (range !== undefined || options.records === 'linked');
-    const values = selected
-      ? await repository.select(
-          kind,
-          {
-            range,
-            dates: kind === 'activity' ? options.activityDates : undefined,
-            ids:
-              kind === 'activity'
-                ? [
-                    ...state.workouts.flatMap((w) =>
-                      w.completion?.activityId ? [w.completion.activityId] : [],
-                    ),
-                    ...(options.activityIds ?? []),
-                  ]
-                : options.healthIds,
-            externalIds:
-              kind === 'activity' ? options.activityExternalIds : options.healthExternalIds,
-          },
-          tx,
-        )
+    let selection: RecordSelection | undefined;
+    if (options.trainingSelection && (kind === 'workout' || kind === 'rehearsal')) {
+      selection = { ids: options.trainingSelection[kind] };
+    } else if (
+      (kind === 'activity' || kind === 'health') &&
+      (range || options.records === 'linked')
+    ) {
+      selection = {
+        range,
+        dates: kind === 'activity' ? options.activityDates : undefined,
+        ids:
+          kind === 'activity'
+            ? [
+                ...state.workouts.flatMap((w) =>
+                  w.completion?.activityId ? [w.completion.activityId] : [],
+                ),
+                ...(options.activityIds ?? []),
+              ]
+            : options.healthIds,
+        externalIds: kind === 'activity' ? options.activityExternalIds : options.healthExternalIds,
+      };
+    }
+    const values = selection
+      ? await repository.select(kind, selection, tx)
       : await repository.list(kind, tx);
     if (kind === 'profile') state.profile = values[0] ? profileSchema.parse(values[0]) : null;
     else

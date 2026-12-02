@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { imageMetadataSchema } from './lib/release-data';
 import { sourceDigest } from './lib/source-files';
+import { installedPlugin } from '../packages/plugin-sdk/src';
 
 export async function releaseMetadata(root: string, commit = process.env.ATHLETE_PANEL_COMMIT) {
   const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
@@ -15,12 +16,8 @@ export async function releaseMetadata(root: string, commit = process.env.ATHLETE
     const manifest = JSON.parse(await readFile(join(root, plugin.path, 'manifest.json'), 'utf8'));
     if (manifest.version !== plugin.version)
       throw new Error('Release composition is not pinned to its source.');
-    plugins.push({
-      id: manifest.id,
-      version: manifest.version,
-      path: plugin.path,
-      enabled: plugin.enabled,
-    });
+    const { id, version, enabled } = installedPlugin({ manifest, enabled: plugin.enabled });
+    plugins.push({ id, version, enabled, path: plugin.path });
   }
   return imageMetadataSchema.parse({
     application: 'athlete-panel',

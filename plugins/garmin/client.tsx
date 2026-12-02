@@ -8,6 +8,7 @@ import {
   notifyKeyChange,
 } from './key-expiry-client';
 export const contributions = {
+  'import-controls': ImportControlsLink,
   connection: OnboardingConnection,
   'key-expiry': CalendarKeyExpiryReminder,
 };
@@ -43,6 +44,16 @@ import {
   useAction,
   useWorkspace,
 } from '@athlete-panel/ui';
+
+function ImportControlsLink() {
+  const { envelope } = useWorkspace();
+  if (!envelope.garmin.connected) return null;
+  return (
+    <a className="text-button" href="/garmin#garmin-import-control">
+      {envelope.garmin.paused ? 'Resume imports' : 'Pause imports'}
+    </a>
+  );
+}
 
 export default function GarminPage() {
   const confirm = useConfirm();
@@ -210,6 +221,7 @@ export default function GarminPage() {
           {garmin.connected && (
             <div className="garmin-connection-actions">
               <Button
+                id="garmin-import-control"
                 variant="outline"
                 disabled={action.busy}
                 onClick={() =>

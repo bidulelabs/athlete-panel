@@ -75,6 +75,12 @@ it('stores a rehearsal and returns it with the workspace', async () => {
   const { state } = await readWorkspaceResponse({ from: '2026-10-01', to: '2026-10-31' });
   expect(state.rehearsals).toEqual([{ ...rehearsal, revision: 1 }]);
   expect(state.workouts[0]!.completion).toMatchObject({ status: 'completed' });
+  const raceWeek = await readWorkspaceResponse({ from: '2027-08-23', to: '2027-08-29' });
+  expect(raceWeek.state.rehearsals).toEqual(state.rehearsals);
+  expect(raceWeek.state.workouts.map((workout) => workout.id)).toEqual([workoutId]);
+  const unrelated = await readWorkspaceResponse({ from: '2026-11-02', to: '2026-11-08' });
+  expect(unrelated.state.rehearsals).toEqual([]);
+  expect(unrelated.state.workouts).toEqual([]);
 });
 
 it('deletes the rehearsal with its race and restores both on undo', async () => {

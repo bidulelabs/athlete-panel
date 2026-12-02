@@ -2,6 +2,7 @@ import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { activitySchema, workoutSchema } from '@athlete-panel/contracts';
 import { applyCommands } from '../../plugins/training/engine';
+import { workoutLinkCandidates } from '../../plugins/training/activity-matching';
 import { calendarFixture, calendarId as id } from '../fixtures/calendar';
 
 const password = process.env.E2E_PASSWORD;
@@ -101,6 +102,15 @@ async function preview(page: Page, linkMethod: 'automatic' | 'manual' = 'automat
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), state } });
   });
+  await page.route('**/api/plugins/training/link-candidates', (route) =>
+    route.fulfill({
+      json: workoutLinkCandidates(
+        [...state.workouts, workout(110, 'Previous training block', '2029-12-01')],
+        state.plans,
+        route.request().postDataJSON(),
+      ),
+    }),
+  );
   await page.route('**/api/plugins/training/mutate', async (route) => {
     const body = route.request().postDataJSON();
     requests.push(body);
@@ -363,6 +373,7 @@ test('activity-first linking sorts same-day workouts first and refreshes the com
   await activity.getByRole('button', { name: 'Link workout', exact: true }).click();
   const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
   await expect(linking.locator('option').nth(1)).toContainText('Same day');
+  await expect(linking.getByRole('option', { name: /Previous training block/ })).toHaveCount(1);
   await linking.getByRole('combobox', { name: 'Workout', exact: true }).selectOption(id(101));
   await linking.getByRole('button', { name: 'Link workout', exact: true }).click();
   await expect(linking).not.toBeVisible();

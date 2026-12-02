@@ -284,9 +284,8 @@ export async function disconnect() {
   });
   return { connected: false };
 }
-export async function status(includeCoverage = true) {
-  const config = await getConfiguration(),
-    sql = connection();
+export async function status(includeCoverage = true, sql = connection() as unknown as Transaction) {
+  const config = await getConfiguration(sql);
   const coverage = includeCoverage
     ? await sql<
         StoredCoverage[]
@@ -332,8 +331,8 @@ export async function status(includeCoverage = true) {
     : null;
   const connected = !!config?.encryptedKey,
     verified = connected && config?.verifiedGeneration === config?.generation;
-  const profile = await loadProfile(sql as unknown as Transaction);
-  const recovery = await recoveryStatus(sql as unknown as Transaction, {
+  const profile = await loadProfile(sql);
+  const recovery = await recoveryStatus(sql, {
     today: today(profile?.timezone),
     earliestDate: automaticHealthHistoryStart(config?.earliestDate),
   });

@@ -2,6 +2,7 @@ import {
   canLinkSport,
   isRest,
   type CommandInput,
+  type OperationInput,
   type Workout,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
@@ -21,6 +22,36 @@ export function isLinkableWorkout(workout: Workout, plans: WorkspaceState['plans
     !workout.completion?.activityId &&
     matchingDate(workout, plans) !== null
   );
+}
+
+export function workoutLinkCandidates(
+  workouts: Workout[],
+  plans: WorkspaceState['plans'],
+  activity: OperationInput<'training', 'link-candidates'>,
+) {
+  return workouts
+    .filter((w) => isLinkableWorkout(w, plans) && canLinkSport(w, activity))
+    .map((workout) => ({
+      id: workout.id,
+      revision: workout.revision,
+      title: workout.title,
+      sport: workout.sport,
+      sportSubgroup: workout.sportSubgroup,
+      durationSeconds: workout.durationSeconds,
+      distanceMeters: workout.distanceMeters,
+      date: matchingDate(workout, plans)!,
+      completion: workout.completion && {
+        durationSeconds: workout.completion.durationSeconds,
+        distanceMeters: workout.completion.distanceMeters,
+      },
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.date === activity.localDate) - Number(a.date === activity.localDate) ||
+        a.date.localeCompare(b.date) ||
+        a.title.localeCompare(b.title) ||
+        a.id.localeCompare(b.id),
+    );
 }
 
 /** Evaluate the whole bipartite candidate set before taking any links. Order cannot break ties. */

@@ -882,24 +882,11 @@ Keep canonical skills under `.agents/skills`; regenerate and check Claude adapte
 
 ### Printable training week example
 
-[Printable training week](features/printable-training-week.md) replaces Cycling & sleep as the source-plugin example. Its entry in `instance/composition.json` is pinned to `1.0.0` with `enabled: false`. The default app has no printable route or navigation entry. To activate it, review the source, change that entry to `enabled: true` in a candidate checkout, then follow [local updates](#updating-a-local-checkout) or [coordinated upgrades](#coordinated-upgrades-and-plugin-activation), including composition recording, build and restart. The Plugins page can request a pending change; it does not hot-load the page.
+The standard build includes [Printable training week](features/printable-training-week.md). Open **Plugins** and turn it on to add **Printable week** to navigation. Turn it off to close its page and remove the entry. To omit the code from a custom release, remove the entry from its reviewed composition and use the coordinated deployment procedure.
 
-For an isolated synthetic browser preview, create a temporary composition without changing the default file:
+Install this release through [local updates](#updating-a-local-checkout) or [coordinated upgrades](#coordinated-upgrades-and-plugin-activation), including the normal migration step. It records bundled code and initializes the saved switch from the old deployed state. Reload older browser tabs. If a request was outstanding, use **Apply request now** or **Withdraw request** in Plugins. For deployment-based plugins, withdraw requests before staging. After a successful stage, Plugins shows the staged choice. If the owner selects **Request revised build**, stage the candidate again before building. A failed stage must be retried before using its output. Keep the matched pre-upgrade backup and release for rollback.
 
-```sh
-mkdir -p .runtime
-node --input-type=module - <<'JS'
-import { readFileSync, writeFileSync } from 'node:fs';
-const composition = JSON.parse(readFileSync('instance/composition.json', 'utf8'));
-composition.plugins.find(entry => entry.path === 'personal-plugins/printable-training-week').enabled = true;
-writeFileSync('.runtime/printable-week-composition.json', JSON.stringify(composition));
-JS
-ATHLETE_PANEL_INSTANCE_PATH=.runtime/printable-week-composition.json pnpm build
-```
-
-Use the [isolated browser workflow](#verification) with this generated registry, its own `_test` database and synthetic seed. Run `PRINTABLE_TRAINING_WEEK_E2E=true pnpm test:e2e tests/e2e/printable-week.spec.ts` against that preview. The test records desktop/phone screenshots in both themes and desktop A4 PDFs. Inspect the PDFs for pagination and long content. After stopping the preview, run `pnpm generate` and `pnpm build` without the override to restore the default disabled artifacts. CI checks the default and explicitly enabled compositions separately.
-
-The replacement owns no tables or migrations. Removing Cycling & sleep is still a composition change: review the expected removal and use the existing managed `--accept-custom-changes` acknowledgement or the local/manual plugin-removal procedure. Retain unrelated personal plugins. There is no athlete data to migrate for either example; rollback of this change needs the prior source/composition and matched build/restart, subject to any other changes in the release. Backup and hosted-upgrade tests use `tests/fixtures/owner-plugin`, independent of this teaching example.
+Use the [isolated browser workflow](#verification) with the standard build and run `pnpm test:e2e tests/e2e/printable-week.spec.ts`. It switches activation through the owner interface, checks bookmarks, exercises the print views, and records desktop/phone screenshots in both themes and desktop PDFs. CI also builds a composition without the example and sets `PRINTABLE_WEEK_OMITTED=true` to verify that release.
 
 ## Runtime database access and existing installations
 

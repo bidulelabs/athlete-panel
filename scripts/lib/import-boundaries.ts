@@ -5,7 +5,7 @@ import ts from 'typescript';
 import semver from 'semver';
 import {
   manifestSchema,
-  validateComposition,
+  validatePluginBuild,
   type PluginManifest,
 } from '../../packages/plugin-sdk/src';
 
@@ -36,7 +36,7 @@ export function checkBoundaries(root: string): string[] {
     if (manifest.version !== entry.version) throw new Error(`Version pin mismatch: ${manifest.id}`);
     return { directory, manifest, enabled: entry.enabled };
   });
-  validateComposition(
+  validatePluginBuild(
     plugins.map((p) => p.manifest),
     plugins.filter((p) => p.enabled).map((p) => p.manifest.id),
   );

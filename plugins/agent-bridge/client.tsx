@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Eye, FileCheck2, Plus, ShieldCheck } from 'lucide-react';
 import {
   Badge,
@@ -64,6 +64,7 @@ function ProposalRow({ item, onReview }: { item: ProposalSummary; onReview: () =
 export default function AgentBridgePage(_: PluginPageProps) {
   const { envelope, request } = useWorkspace();
   const [tab, setTab] = useState('proposals');
+  const connectedAgentsTab = useRef<HTMLButtonElement>(null);
   const [connectOpen, setConnectOpen] = useState(false);
   const [connectionId, setConnectionId] = useState<string | null>(null);
   const [proposalId, setProposalId] = useState<string | null>(null);
@@ -95,6 +96,7 @@ export default function AgentBridgePage(_: PluginPageProps) {
           window.history.replaceState(null, '', '/agent');
           setConnectionId(null);
           setTab('grants');
+          window.requestAnimationFrame(() => connectedAgentsTab.current?.focus());
         }}
       />
     );
@@ -120,7 +122,9 @@ export default function AgentBridgePage(_: PluginPageProps) {
           <TabsTrigger value="proposals">
             Proposals{pending.total ? ` · ${pending.total}` : ''}
           </TabsTrigger>
-          <TabsTrigger value="grants">Connected agents</TabsTrigger>
+          <TabsTrigger value="grants" ref={connectedAgentsTab}>
+            Connected agents
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="proposals">
           {pending.total ? (

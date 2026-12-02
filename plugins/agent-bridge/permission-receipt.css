@@ -1,0 +1,175 @@
+.permission-receipt {
+  max-width: 916px;
+  padding-top: 32px;
+  container: permission-receipt / inline-size;
+}
+.permission-receipt-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 24px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.permission-receipt-heading > svg {
+  color: var(--success);
+}
+.permission-receipt-heading h1 {
+  min-width: 0;
+  max-width: 34ch;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.permission-receipt-heading h1:focus-visible,
+.permission-receipt-details summary:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+.permission-receipt-layout {
+  display: grid;
+  grid-template: 'scope handoff' auto / minmax(0, 1.8fr) minmax(200px, 1fr);
+  align-items: start;
+  gap: 32px;
+}
+.permission-receipt-handoff {
+  grid-area: handoff;
+  padding: 18px;
+  background: var(--surface-raised);
+  border-radius: 6px;
+}
+.permission-receipt-handoff > svg {
+  margin-bottom: 10px;
+  color: var(--muted);
+}
+.permission-receipt-handoff p {
+  margin-top: 8px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.permission-receipt-scope {
+  grid-area: scope;
+  min-width: 0;
+}
+.permission-receipt-scope dl {
+  margin: 4px 0 0;
+}
+.permission-receipt-scope dl > div {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 16px;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.permission-receipt-scope dt,
+.permission-receipt-details summary,
+.permission-receipt-footer p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.permission-receipt-scope dt,
+.permission-receipt-caption,
+.permission-receipt-details p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.permission-receipt-scope dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.permission-receipt-caption {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+}
+.permission-receipt time span {
+  white-space: nowrap;
+}
+.permission-receipt-details summary {
+  width: fit-content;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 550;
+  list-style: none;
+  cursor: pointer;
+}
+.permission-receipt-details summary::-webkit-details-marker {
+  display: none;
+}
+.permission-receipt-details summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.permission-receipt-details[open] summary svg {
+  transform: rotate(90deg);
+}
+.permission-receipt-details p {
+  margin: 4px 0 12px;
+  overflow-wrap: anywhere;
+}
+.permission-receipt-footer {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.permission-receipt-footer p {
+  align-items: flex-start;
+}
+.permission-receipt-footer p svg {
+  margin-top: 3px;
+  color: var(--muted);
+}
+.permission-receipt-footer [data-variant='link'] {
+  min-height: 44px;
+  margin-top: 4px;
+  color: var(--accent-ink);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@container permission-receipt (max-width: 610px) {
+  .permission-receipt-heading {
+    gap: 10px;
+    padding-bottom: 16px;
+    margin-bottom: 16px;
+  }
+  .permission-receipt-layout {
+    grid-template: 'handoff' auto 'scope' auto / minmax(0, 1fr);
+    gap: 20px;
+  }
+  .permission-receipt-handoff {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    column-gap: 10px;
+    padding: 14px;
+  }
+  .permission-receipt-handoff > svg {
+    width: 20px;
+    margin: 0;
+  }
+  .permission-receipt-handoff p {
+    grid-column: 2;
+    margin-top: 4px;
+  }
+  .permission-receipt-scope dl > div {
+    grid-template-columns: minmax(90px, 32%) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .permission-receipt-footer {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 760px) {
+  .permission-receipt {
+    padding-top: 24px;
+  }
+}
+@container permission-receipt (max-width: 240px) {
+  .permission-receipt-scope dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}

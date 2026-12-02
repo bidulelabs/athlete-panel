@@ -2,17 +2,25 @@
 
 import { Button, Input } from '@athlete-panel/ui';
 import { useEffect, useState } from 'react';
-import { Check, Clipboard, ShieldCheck, Terminal } from 'lucide-react';
+import { Check, Clipboard, ShieldCheck, SquareCode } from 'lucide-react';
 import {
-  planningScope,
   planningScopeSchema,
   historyScopeSchema,
   type AgentConnectionStatus,
 } from '@athlete-panel/contracts';
-import { ErrorMessage, Field, Modal, PageHeader, useAction, useWorkspace } from '@athlete-panel/ui';
+import {
+  ErrorMessage,
+  Field,
+  localDate,
+  Modal,
+  PageHeader,
+  useAction,
+  useWorkspace,
+} from '@athlete-panel/ui';
 
 import { ConnectionAccess } from './connection-access';
 import { racesUpToOneYearAhead } from './connection-periods';
+import { PermissionReceipt } from './permission-receipt';
 import { planningStyles } from './planning-styles';
 
 export function ConnectAgentDialog({ onClose }: { onClose: () => void }) {
@@ -32,10 +40,13 @@ export function ConnectAgentDialog({ onClose }: { onClose: () => void }) {
     >
       <div className="dialog-body">
         <div className="agent-handoff-note">
-          <Terminal size={22} />
+          <SquareCode size={22} aria-hidden="true" />
           <div>
             <strong>From your project folder</strong>
-            <p>Run this command in your terminal. It opens a browser approval page.</p>
+            <p>
+              Ask your AI agent to run this command, or run it in your terminal. It opens the
+              approval page.
+            </p>
           </div>
         </div>
         <div className="token-reveal">{command}</div>
@@ -53,7 +64,7 @@ export function ConnectAgentDialog({ onClose }: { onClose: () => void }) {
           {copied ? 'Command copied' : 'Copy command'}
         </Button>
         <ol>
-          <li>Type the approval code shown in your terminal.</li>
+          <li>Enter the approval code shown in your AI conversation or terminal.</li>
           <li>
             Choose how much history to share and whether your assistant can suggest changes. Review
             the separate dates, shared data and expiry before approving.
@@ -78,12 +89,25 @@ export function ConnectAgentDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+function useDeadlinePassed(expiresAt?: string) {
+  const [now, setNow] = useState(Date.now);
+  const deadline = expiresAt === undefined ? undefined : Date.parse(expiresAt);
+  useEffect(() => {
+    if (deadline === undefined || deadline <= now) return;
+    // A 30-day grant outlasts the browser's signed 32-bit timeout.
+    const delay = Math.min(2_147_483_647, Math.max(0, deadline - Date.now()));
+    const timer = window.setTimeout(() => setNow(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [deadline, now]);
+  return deadline !== undefined && now >= deadline;
+}
+
 export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => void }) {
   const { request, data, weekStartsOn, envelope } = useWorkspace();
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [connection, setConnection] = useState<AgentConnectionStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [now, setNow] = useState(Date.now());
+  const [focusReceipt, setFocusReceipt] = useState(false);
   const action = useAction();
   useEffect(() => {
     let current = true;
@@ -98,31 +122,36 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
       current = false;
     };
   }, [id, request]);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  const todayParts = new Intl.DateTimeFormat('en', {
-    timeZone: data.profile?.timezone ?? 'Europe/Paris',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date());
-  const part = (type: string) => todayParts.find((value) => value.type === type)!.value;
-  const today = `${part('year')}-${part('month')}-${part('day')}`;
-  const racesToPrepare = envelope.plugins.some(
-    (plugin) => plugin.id === 'race-analysis' && plugin.enabled,
-  )
-    ? racesUpToOneYearAhead(data.events, today)
-    : [];
-  const expired = connection && Date.parse(connection.expiresAt) <= now;
-  const pending = connection?.status === 'pending' && !expired;
-  const approved = connection?.status === 'approved' && !expired;
+  const grant = connection?.status === 'approved' ? connection.grant : null;
+  const pairingClosed = useDeadlinePassed(connection?.expiresAt);
+  const grantExpired = useDeadlinePassed(grant?.expiresAt);
+  const timeZone = data.profile?.timezone ?? 'Europe/Paris';
+  if (grant && !grantExpired) {
+    return (
+      <PermissionReceipt
+        grant={grant}
+        timeZone={timeZone}
+        pairingClosed={pairingClosed}
+        focusHeading={focusReceipt}
+        onDone={onDone}
+      />
+    );
+  }
+  const pending = connection?.status === 'pending' && !pairingClosed;
+  const today = pending ? localDate(new Date(), timeZone) : '';
+  const racesToPrepare =
+    pending && envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled)
+      ? racesUpToOneYearAhead(data.events, today)
+      : [];
   return (
     <>
       <PageHeader
         title="Connect your training assistant"
-        description="Only approve a connection you started from your terminal."
+        description={
+          pending
+            ? 'Only approve a connection you requested. Match the code in your AI conversation or terminal.'
+            : undefined
+        }
       />
       <section className="section-block" style={{ maxWidth: 680 }}>
         <ErrorMessage error={loadError} />
@@ -199,11 +228,15 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                       },
                   expiresInHours: Number(form.get('expiresInHours')),
                 });
+                setFocusReceipt(true);
                 setConnection(result);
               });
             }}
           >
-            <Field label="Approval code" hint="Type the code shown by pnpm agent connect.">
+            <Field
+              label="Approval code"
+              hint="Enter the code from your AI conversation or terminal."
+            >
               <Input
                 required
                 name="code"
@@ -258,30 +291,21 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
         {connection && !pending && (
           <div role="status">
             <h2>
-              {approved
-                ? 'Agent access approved'
-                : expired || connection.status === 'expired'
-                  ? 'Connection request expired'
-                  : 'Connection not approved'}
+              {connection.status === 'pending'
+                ? 'Connection request expired'
+                : connection.status === 'denied'
+                  ? 'Connection declined'
+                  : 'This connection is no longer active'}
             </h2>
             <p>
-              {approved
-                ? 'Return to your terminal to finish connecting. It will save the credential automatically. You can then ask your agent to use the approved capabilities.'
-                : 'No active connection can be completed from this request. Run pnpm agent connect to start again.'}
+              To start a new connection, run <code>pnpm agent connect</code> from your AI
+              conversation or terminal.
             </p>
-            {approved && (
-              <p>
-                Access expires {new Date(connection.grant!.expiresAt).toLocaleString()}.{' '}
-                {planningScope(connection.grant!)
-                  ? 'Proposed changes will appear in the Agent workspace for your review and explicit approval.'
-                  : 'This access is read-only; proposal submission is not permitted.'}
-              </p>
-            )}
           </div>
         )}
         {!pending && (
           <Button variant="outline" className="button" onClick={onDone}>
-            Back to Agent workspace
+            View connected agents
           </Button>
         )}
       </section>

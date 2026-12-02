@@ -56,6 +56,8 @@ export const pluginInfoSchema = z.object({
   version: z.string(),
   enabled: z.boolean(),
   desiredEnabled: z.boolean(),
+  activation: z.enum(['deployment', 'live']).default('deployment'),
+  stagedEnabled: z.boolean().nullable().default(null),
   required: z.boolean(),
   dependencies: z.array(z.string()),
   pending: z.boolean(),

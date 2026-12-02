@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   manifestSchema,
   validateComposition,
+  validatePluginBuild,
   type PluginManifest,
 } from '../../packages/plugin-sdk/src';
 import { scaffoldPlugin } from '../../scripts/scaffold-plugin';
@@ -59,6 +60,42 @@ describe('trusted plugin composition contract', () => {
     expect(() =>
       validateComposition([consumer, plugin('records')], ['dashboard', 'records']),
     ).toThrow(/Unsatisfied dependency/);
+  });
+
+  it('limits live activation to optional client pages', () => {
+    const page = {
+      activation: 'live' as const,
+      client: 'client.tsx',
+      routes: [{ path: '/print', title: 'Print' }],
+    };
+    expect(plugin('print', page).activation).toBe('live');
+    for (const extra of [
+      { required: true },
+      { server: 'server.ts' },
+      { jobs: ['import'] },
+      { migrations: ['001.sql'] },
+      { public: { server: 'service.ts' } },
+    ]) {
+      expect(() => plugin('print', { ...page, ...extra })).toThrow(/optional client page/);
+    }
+  });
+
+  it('explains which dependency an installed, switched-off page needs in the build', () => {
+    const records = plugin('records', { name: 'Activity history' });
+    const print = plugin('print', {
+      name: 'Printable week',
+      activation: 'live',
+      client: 'page.tsx',
+      routes: [{ path: '/print', title: 'Print' }],
+      dependencies: { records: '^1.0.0' },
+    });
+    expect(() => validatePluginBuild([records, print], [])).toThrow(
+      'Printable week requires Activity history',
+    );
+    expect(validatePluginBuild([records, print], ['records']).map((m) => m.id)).toEqual([
+      'records',
+      'print',
+    ]);
   });
   it('preserves required foundations and refuses host API incompatibility', () => {
     expect(() => validateComposition([plugin('athlete', { required: true })], [])).toThrow(

@@ -79,6 +79,10 @@ test('Garmin connects with a key alone and queues automatic history', async ({ p
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+    await page.goto('/plugins');
+    await page.getByRole('link', { name: 'Pause imports' }).click();
+    await expect(page).toHaveURL(/\/garmin#garmin-import-control$/);
+    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   } finally {
     await page.request.post('/api/plugins/garmin/disconnect', {
       headers: { Origin: origin },

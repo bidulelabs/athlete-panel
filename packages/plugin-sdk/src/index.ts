@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import semver from 'semver';
 
-export const HOST_API_VERSION = '1.6.0';
+export const HOST_API_VERSION = '1.7.0';
 const localPath = z
   .string()
   .regex(/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+$/)
@@ -19,6 +19,7 @@ export const manifestSchema = z
     dependencies: z.record(z.string(), z.string()).default({}),
     optionalDependencies: z.record(z.string(), z.string()).default({}),
     required: z.boolean().default(false),
+    activation: z.enum(['deployment', 'live']).default('deployment'),
     client: localPath.optional(),
     server: localPath.optional(),
     public: z
@@ -50,6 +51,7 @@ export const manifestSchema = z
             'workspace',
             'onboarding',
             'activity-detail',
+            'plugin-settings',
           ]),
           title: z.string().min(1),
         }),
@@ -65,10 +67,55 @@ export const manifestSchema = z
     capabilities: z.array(z.string()).default([]),
     configuration: z.record(z.string(), z.unknown()).default({}),
   })
-  .strict();
+  .strict()
+  .refine(
+    (m) =>
+      m.activation !== 'live' ||
+      (!!m.client &&
+        m.routes.length > 0 &&
+        !m.required &&
+        !m.server &&
+        !m.schema &&
+        !m.migrations.length &&
+        !m.jobs.length &&
+        !m.services.length &&
+        !m.capabilities.length &&
+        !m.slots.length &&
+        !Object.keys(m.public).length),
+    'Live activation requires an optional client page without services, jobs, contributions or migrations.',
+  );
 export type PluginManifest = z.infer<typeof manifestSchema>;
 export type CompositionEntry = { path: string; enabled: boolean; version: string };
 export type Composition = { apiVersion: 1; plugins: CompositionEntry[] };
+
+/** Release/backup records describe code present in the artifact, independent of owner settings. */
+export function installedPlugin({
+  enabled,
+  manifest,
+}: {
+  enabled: boolean;
+  manifest: { id: string; version: string; activation?: string };
+}) {
+  return {
+    id: manifest.id,
+    version: manifest.version,
+    enabled: enabled || manifest.activation === 'live',
+    ...(manifest.activation === 'live' ? { defaultEnabled: enabled } : {}),
+  };
+}
+
+export function sameInstalledComposition(left: unknown, right: unknown) {
+  const fields = ['id', 'version', 'enabled', 'defaultEnabled'];
+  return JSON.stringify(left, fields) === JSON.stringify(right, fields);
+}
+
+/** Deployment requests must also satisfy the dependencies of bundled, initially off pages. */
+export function validatePluginBuild(manifests: PluginManifest[], enabledIds: string[]) {
+  const active = validateComposition(manifests, enabledIds);
+  const offPages = manifests.filter((m) => m.activation === 'live' && !enabledIds.includes(m.id));
+  if (!offPages.length) return active;
+  return validateComposition(manifests, [...enabledIds, ...offPages.map((m) => m.id)]);
+}
 
 /** Validates the whole trusted composition before evaluating plugin entry points. */
 export function validateComposition(
@@ -97,7 +144,9 @@ export function validateComposition(
     for (const [id, range] of Object.entries(m.dependencies)) {
       const dependency = all.get(id);
       if (!dependency || !enabled.has(id) || !semver.satisfies(dependency.version, range))
-        throw new Error(`Unsatisfied dependency ${m.id} → ${id} ${range}`);
+        throw new Error(
+          `Unsatisfied dependency ${m.id} → ${id} ${range}. ${m.name} requires ${dependency?.name ?? id} (${range}) to be installed and enabled.`,
+        );
       visit(dependency);
     }
     for (const [id, range] of Object.entries(m.optionalDependencies)) {

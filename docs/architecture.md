@@ -60,6 +60,8 @@ flowchart LR
   Records --> DB
 ```
 
+The plugin registry identifies the reviewed code in each release. The host records the running preference for installed live pages in PostgreSQL and includes it in the authenticated workspace response. The workspace uses the same active pages for navigation and direct routes. Server plugins and workers continue to use their deployed registries. [Live plugin pages](decisions/029-live-plugin-pages.md)
+
 ## Significant interfaces and constraints
 
 - Apple Health accepts bearer-authenticated workouts and heart-rate samples at a separate web endpoint. The plugin checks the credential again inside the domain transaction before committing activities, routes, links, private heart-rate matches and the import receipt. Its worker scheduler sweeps expired unmatched samples. Apple Health contributes its zone chart to both activity popups through the typed `activity-detail` slot. Its owner-only operation computes zone totals from the current profile thresholds. Activity Records owns provider-filtered record lookups and owner-only GPX downloads and the history revision that Apple Health uses to refresh the workspace after records change. Agent Bridge projects Apple workouts into planning reads and snapshots with their panel ID, and Activity Records uses that same identity in historical reads. Both importers use Training’s public helpers to format workout dates and reconcile corrections to linked workouts. [Apple Health workout import](features/apple-health-import.md)

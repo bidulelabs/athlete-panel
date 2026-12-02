@@ -42,10 +42,11 @@ it('omits disabled optional contributions from generated imports without changin
     (entry: { path: string }) => entry.path === 'personal-plugins/printable-training-week',
   );
   expect(printable.enabled).toBe(false);
-  expect(enabled).not.toContain('printable-training-week/client');
-  printable.enabled = true;
-  expect(generate()).toContain('../personal-plugins/printable-training-week/client');
-  printable.enabled = false;
+  expect(enabled).toContain('../personal-plugins/printable-training-week/client');
+  composition.plugins = composition.plugins.filter(
+    (entry: { path: string }) => entry.path !== printable.path,
+  );
+  expect(generate()).not.toContain('printable-training-week');
   expect(enabled).toContain('../plugins/garmin/client');
   expect(enabled).toContain('"kind":"onboarding"');
   composition.plugins.find((entry: { path: string }) => entry.path === 'plugins/garmin').enabled =
@@ -56,6 +57,7 @@ it('omits disabled optional contributions from generated imports without changin
   expect(disabled).toContain('"kind":"activity-detail"');
   expect(disabled).toContain('"heart-rate-zones"');
   expect(disabled).not.toContain('Garmin connection');
+  expect(disabled).not.toContain('"kind":"plugin-settings"');
   expect(disabled).toContain('../plugins/athlete/client');
   composition.plugins.find(
     (entry: { path: string }) => entry.path === 'plugins/apple-health',

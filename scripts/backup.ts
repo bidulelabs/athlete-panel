@@ -1,3 +1,4 @@
+import { installedPlugin, sameInstalledComposition } from '../packages/plugin-sdk/src';
 import { createCipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream, rmSync } from 'node:fs';
 import {
@@ -179,13 +180,12 @@ async function writeBackup(
           throw new Error('Invalid plugin path in source composition.');
         const manifest = JSON.parse(
           await readFile(join(stage, 'source', plugin.path, 'manifest.json'), 'utf8'),
-        ) as { id: string; version: string };
+        ) as { id: string; version: string; activation?: string };
         if (manifest.version !== plugin.version)
           throw new Error('Plugin source and composition versions differ.');
-        archived.push({ id: manifest.id, version: manifest.version, enabled: plugin.enabled });
+        archived.push(installedPlugin({ manifest, enabled: plugin.enabled }));
       }
-      const signature = (value: unknown) => JSON.stringify(value, ['id', 'version', 'enabled']);
-      if (!Array.isArray(installed) || signature(installed) !== signature(archived))
+      if (!Array.isArray(installed) || !sameInstalledComposition(installed, archived))
         throw new Error(
           'Source composition differs from the installed database. Back up from the currently installed release.',
         );

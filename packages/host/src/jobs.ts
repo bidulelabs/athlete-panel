@@ -37,7 +37,9 @@ export async function enqueue(
 }
 export async function claimJob(workerId: string): Promise<Job | null> {
   return transaction(async (tx) => {
-    const enabled = registry.filter((e) => e.enabled).map((e) => e.manifest.id);
+    const enabled = registry
+      .filter((e) => e.enabled && e.manifest.activation === 'deployment')
+      .map((e) => e.manifest.id);
     await tx`update host.jobs set status='disabled',lease_owner=null,lease_until=null where plugin_id not in ${tx(enabled)} and status in ('queued','running')`;
     await tx`update host.jobs j set status='queued' where j.status='disabled' and j.plugin_id in ${tx(enabled)}
       and not exists(select 1 from host.jobs live where live.plugin_id=j.plugin_id and live.kind=j.kind and live.status in ('queued','running','paused'))

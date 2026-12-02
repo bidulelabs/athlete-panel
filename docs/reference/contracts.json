@@ -2916,6 +2916,21 @@
               "desiredEnabled": {
                 "type": "boolean"
               },
+              "activation": {
+                "default": "deployment",
+                "type": "string",
+                "enum": [
+                  "deployment",
+                  "live"
+                ]
+              },
+              "stagedEnabled": {
+                "default": null,
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
               "required": {
                 "type": "boolean"
               },
@@ -2936,6 +2951,8 @@
               "version",
               "enabled",
               "desiredEnabled",
+              "activation",
+              "stagedEnabled",
               "required",
               "dependencies",
               "pending"
@@ -66743,6 +66760,14 @@
         "default": false,
         "type": "boolean"
       },
+      "activation": {
+        "default": "deployment",
+        "type": "string",
+        "enum": [
+          "deployment",
+          "live"
+        ]
+      },
       "client": {
         "type": "string",
         "pattern": "^(?:[a-zA-Z0-9_-]+\\/)*[a-zA-Z0-9_.-]+$"
@@ -66813,7 +66838,8 @@
                 "dashboard",
                 "workspace",
                 "onboarding",
-                "activity-detail"
+                "activity-detail",
+                "plugin-settings"
               ]
             },
             "title": {
@@ -66880,6 +66906,7 @@
       "dependencies",
       "optionalDependencies",
       "required",
+      "activation",
       "public",
       "routes",
       "slots",

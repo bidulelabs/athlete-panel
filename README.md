@@ -219,7 +219,7 @@ Ask a coding agent to read the [plugin-development skill](.agents/skills/athlete
 
 > Add a printable training week with planned sessions, intervals and strength exercises. Use public contracts, make notes optional, and preview it with synthetic data.
 
-The [printable training week example](personal-plugins/printable-training-week) demonstrates this architecture. It ships disabled by default; follow the [activation and preview guide](docs/development.md#printable-training-week-example) to enable it. New code requires review, composition validation, a build and restart. Installed features continue working after the agent exits.
+The [printable training week example](personal-plugins/printable-training-week) demonstrates this architecture. It ships off by default. Turn it on in **Plugins** to print immediately. The [activation and preview guide](docs/development.md#printable-training-week-example) covers upgrades and custom builds. New code requires review, composition validation, a build and restart. Installed features continue working after the agent exits.
 
 ### Supported interfaces
 

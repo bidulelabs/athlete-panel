@@ -2,8 +2,8 @@
   "id": "garmin",
   "name": "Garmin import",
   "description": "Personal API activities and health imports",
-  "version": "2.5.0",
-  "hostApi": "^1.6.0",
+  "version": "2.6.0",
+  "hostApi": "^1.7.0",
   "dependencies": {
     "activity-records": "^2.5.0",
     "training": "^2.14.0"
@@ -40,6 +40,11 @@
     "server": "public/server.ts"
   },
   "slots": [
+    {
+      "id": "import-controls",
+      "kind": "plugin-settings",
+      "title": "Import controls"
+    },
     {
       "id": "key-expiry",
       "kind": "calendar-header",

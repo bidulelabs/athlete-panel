@@ -4,6 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- The release image now excludes pnpm’s native build tools and their vulnerable `tar` library. Self-hosters receive this security fix through the usual application upgrade. [Upgrade guide](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation)
 - The calendar shows **Course analysis** only when you open a race event.
 
 ## v0.6.0 (2026-12-01)

@@ -11,7 +11,7 @@ import {
   pollConnection,
   startConnection,
 } from '../../plugins/agent-bridge/connections';
-import { contextForToken, revokeGrant } from '../../plugins/agent-bridge/service';
+import { contextForToken, createGrant, revokeGrant } from '../../plugins/agent-bridge/service';
 
 const suppliedUrl = isolatedDatabaseUrl();
 
@@ -53,17 +53,12 @@ describe('browser-approved agent connections', () => {
 
   it('atomically approves once, polls successfully, and reuses the ordinary scoped grant permissions', async () => {
     const request = await start();
-    const approvalStartedAt = Date.now();
     const results = await Promise.all([
       approveConnection(approval(request)),
       approveConnection(approval(request)),
     ]);
     expect(results[0]).toEqual(results[1]);
     expect(results[0].status).toBe('approved');
-    const expiresAt = Date.parse(results[0].grant!.expiresAt);
-    const weekMs = 7 * 24 * 60 * 60 * 1000;
-    expect(expiresAt).toBeGreaterThanOrEqual(approvalStartedAt + weekMs);
-    expect(expiresAt).toBeLessThanOrEqual(Date.now() + weekMs);
     expect(await connection()`select * from host.grants`).toHaveLength(1);
     expect(await pollConnection(request.token)).toEqual(results[0]);
     expect((await contextForToken(request.token)).scope).toEqual({
@@ -76,6 +71,34 @@ describe('browser-approved agent connections', () => {
     ).rejects.toMatchObject({ code: 'connection_conflict' });
     await revokeGrant({ id: results[0].grant!.id });
     await expect(contextForToken(request.token)).rejects.toMatchObject({ code: 'invalid_grant' });
+  });
+
+  it.each([
+    { duration: 'the seven-day default', expiry: {}, hours: 168 },
+    { duration: 'the exact 30-day maximum', expiry: { expiresInHours: 720 }, hours: 720 },
+  ])('persists $duration for direct grants and browser approvals', async ({ expiry, hours }) => {
+    const { id, code } = await start();
+    const input = {
+      label: 'Synthetic coach',
+      version: 2,
+      history: null,
+      planning: { from: '2026-10-01', to: '2026-10-31' },
+      ...expiry,
+    };
+    const startedAt = Date.now();
+    const direct = await createGrant(input);
+    const approved = await approveConnection({ ...input, id, code });
+    const finishedAt = Date.now();
+    const stored = await connection()<
+      { id: string; expires_at: Date }[]
+    >`select id, expires_at from host.grants`;
+    expect(stored).toHaveLength(2);
+    for (const grant of [direct.grant, approved.grant!]) {
+      const expiresAt = Date.parse(grant.expiresAt);
+      expect(stored.find((row) => row.id === grant.id)?.expires_at.getTime()).toBe(expiresAt);
+      expect(expiresAt).toBeGreaterThanOrEqual(startedAt + hours * 3_600_000);
+      expect(expiresAt).toBeLessThanOrEqual(finishedAt + hours * 3_600_000);
+    }
   });
 
   it('rejects mismatched codes, invalid scope or expiry, and forged connection identifiers without issuing grants', async () => {

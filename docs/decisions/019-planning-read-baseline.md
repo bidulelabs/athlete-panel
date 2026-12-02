@@ -18,7 +18,7 @@ Keep each distinct planning snapshot under its grant and digest. Validate a pend
 
 ## Consequences
 
-Reads now write one temporary snapshot per distinct digest and grant. They contain the same bounded, redacted data used to compute the digest, including the daily health records underlying weekly averages. Grant expiry bounds their retention while the worker is running. Proposal storage and expiry stay independent. Reassess storage cost if repeated planning reads under annual grants become expensive.
+Reads now write one temporary snapshot per distinct digest and grant. They contain the same bounded, redacted data used to compute the digest, including the daily health records underlying weekly averages. Grant expiry bounds their retention while the worker is running. Proposal storage and expiry stay independent. [ADR 027](027-agent-access-lifetime.md#consequences) records the storage implications of grants lasting up to 30 days.
 
 ## Relationships
 

@@ -19,7 +19,7 @@ import { outcomeLabels, reachableStations, reviewActivity } from './race-review'
 
 const outcomeChoices: Array<[string, string]> = [['', 'Not set'], ...Object.entries(outcomeLabels)];
 
-const clockOf = (startedAt: string, timezone: string | undefined) =>
+const clockOf = (startedAt: string, timezone: string) =>
   new Date(startedAt).toLocaleTimeString('en-GB', {
     hour: '2-digit',
     minute: '2-digit',
@@ -66,7 +66,6 @@ function ClockFields({
 export function ResultDialog({
   review,
   activities,
-  timezone,
   units,
   refresh,
   onSave,
@@ -74,7 +73,6 @@ export function ResultDialog({
 }: {
   review: RaceReview;
   activities: readonly Activity[];
-  timezone: string | undefined;
   units: string;
   refresh: () => Promise<unknown>;
   onSave: (command: CommandInput) => Promise<unknown>;
@@ -161,13 +159,13 @@ export function ResultDialog({
             <option value="">No activity</option>
             {linked && !linkedIsListed && (
               <option value={linked.id}>
-                Linked activity · {clockOf(linked.startedAt, timezone)} ·{' '}
+                Linked activity · {clockOf(linked.startedAt, review.timezone)} ·{' '}
                 {duration(linked.durationSeconds)}
               </option>
             )}
             {activities.map((activity) => (
               <option key={activity.id} value={activity.id}>
-                {activity.title} · {clockOf(activity.startedAt, timezone)} ·{' '}
+                {activity.title} · {clockOf(activity.startedAt, review.timezone)} ·{' '}
                 {duration(activity.durationSeconds)} · {distance(activity.distanceMeters, units)}
               </option>
             ))}

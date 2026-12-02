@@ -696,6 +696,22 @@ describe('the references of a race review', () => {
           ).toHaveLength(1);
         });
 
+        it('carries the reachable occurrence of a repeated arrival to the next stop', () => {
+          const twoStops = (finishedAt: ReturnType<typeof at>) => ({
+            raceDate: '2026-11-01',
+            outcome: 'finished',
+            ...times(
+              entered(firstStationId, at('00:45'), 3600),
+              entered(lastStationId, at('01:30'), 3600),
+            ),
+            finishedAt,
+          });
+          expect(withReview(twoStops(at('02:30')), inNewYork()).raceReviews).toHaveLength(1);
+          expect(() => withReview(twoStops(at('02:00')), inNewYork())).toThrow(
+            'The finish is earlier than the departure from Col du Midi.',
+          );
+        });
+
         it('refuses a time when neither occurrence fits', () => {
           expect(() => withReview(newYorkFinish(9000), inNewYork())).toThrow(
             'The finish is earlier than the departure from La Combe.',

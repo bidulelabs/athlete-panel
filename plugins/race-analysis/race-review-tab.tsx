@@ -371,7 +371,6 @@ export function RaceReviewTab({
         <ResultDialog
           review={review}
           activities={activities.state?.activities ?? []}
-          timezone={timezone}
           units={data.profile?.units ?? 'metric'}
           refresh={refresh}
           onSave={send}

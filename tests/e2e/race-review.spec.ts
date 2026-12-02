@@ -97,12 +97,15 @@ async function serveRaceDay(page: Page) {
     distanceMeters: 42600,
     pendingProposals: 0,
     failing: false,
+    profileTimezone: null as string | null,
   };
   await page.route('**/api/workspace?**', async (route) => {
     const raceDayRead = route.request().url().includes(`from=${raceDate}`);
     if (raceDayRead && server.failing) return route.abort();
     const response = await route.fetch();
     const body = await response.json();
+    if (server.profileTimezone && body.state.profile)
+      body.state.profile.timezone = server.profileTimezone;
     if (raceDayRead) {
       const watch = {
         id: watchActivityId,
@@ -377,6 +380,36 @@ test('shows a cutoff margin as unknown when the clocks show a time twice, and ex
   );
   await expect(page.locator('section[aria-labelledby="race-review-observations"]')).toContainText(
     'Start to Les Pins: unknown, the clocks show this time twice',
+  );
+});
+
+test('Edit result shows the linked activity in the timezone of the review, not the current profile', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const server = await serveRaceDay(page);
+  const raceId = await plannedPastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByLabel('Watch activity of the race').selectOption(watchActivityId);
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
+  const [started] = await savedReviews(page, raceId);
+  const clockIn = (timeZone: string) =>
+    new Date(server.startedAt).toLocaleTimeString('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone,
+    });
+  server.profileTimezone = started.timezone === 'Asia/Tokyo' ? 'Europe/Paris' : 'Asia/Tokyo';
+  expect(clockIn(server.profileTimezone)).not.toBe(clockIn(started.timezone));
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Edit result' }).click();
+  await expect(page.getByRole('dialog')).toContainText(
+    `Linked activity · ${clockIn(started.timezone)}`,
+  );
+  await expect(page.getByRole('dialog')).not.toContainText(
+    `Linked activity · ${clockIn(server.profileTimezone)}`,
   );
 });
 

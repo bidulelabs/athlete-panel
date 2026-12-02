@@ -334,7 +334,7 @@ export function RaceReviewTab({
       {header}
       <ReviewComparisonView
         review={review}
-        comparison={reviewComparison(review, activities.state?.activities ?? [], timezone)}
+        comparison={reviewComparison(review, activities.state?.activities ?? [])}
         read={{
           failed: !!activities.state?.error,
           loading: activities.state === null,

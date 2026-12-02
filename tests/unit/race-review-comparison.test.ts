@@ -55,6 +55,7 @@ const review = (values: Record<string, unknown> = {}): RaceReview =>
     revision: 1,
     eventId: '00000000-0000-4000-8000-0000000000a2',
     raceDate: '2026-08-30',
+    timezone: 'Europe/Paris',
     planned: planned(),
     activity: null,
     outcome: null,
@@ -94,7 +95,7 @@ const liveActivity = (values: Record<string, unknown> = {}) => {
   } as Activity;
 };
 const compare = (value: RaceReview, activities: Activity[] = [], zone = 'Europe/Paris') =>
-  reviewComparison(value, activities, zone);
+  reviewComparison({ ...value, timezone: zone }, activities);
 
 describe('local time to an instant', () => {
   it('reads a wall-clock time in the zone, on both sides of the clocks going forward', () => {
@@ -152,6 +153,25 @@ describe('comparing a review with its plan', () => {
     expect(result.stops).toMatchObject({ knownSeconds: 0, knownCount: 0, stationCount: 4 });
     expect(result.points).toEqual([]);
     expect(result.legs).toEqual([]);
+  });
+
+  it('reads the times in the timezone kept in the review, not the current profile', () => {
+    const kept = (timezone: string) =>
+      reviewComparison(
+        review({
+          timezone,
+          raceDate: '2026-11-01',
+          outcome: 'finished',
+          startedAt: '00:30',
+          finishedAt: { dayOffset: 0, time: '01:30' },
+        }),
+        [],
+      );
+    expect(kept('Europe/Paris')).toMatchObject({ timezone: 'Europe/Paris', elapsedSeconds: 3600 });
+    expect(kept('America/New_York')).toMatchObject({
+      timezone: 'America/New_York',
+      elapsedSeconds: null,
+    });
   });
 
   it('compares each station with the plan, in minutes, from the arrival before the stop', () => {

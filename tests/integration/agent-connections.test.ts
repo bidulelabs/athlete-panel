@@ -1,7 +1,7 @@
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { closeDatabase, connection } from '../../packages/host/src/db';
+import { closeDatabase, connection, readSnapshot } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import {
   approveConnection,
@@ -12,6 +12,13 @@ import {
   startConnection,
 } from '../../plugins/agent-bridge/connections';
 import { contextForToken, createGrant, revokeGrant } from '../../plugins/agent-bridge/service';
+import { readWorkspaceResponse } from '../../instance/workspace-response';
+import {
+  inactiveGrantsPage,
+  pastProposalsPage,
+  pendingProposalsPage,
+  readAgentWorkspaceLists,
+} from '../../plugins/agent-bridge/workspace-lists';
 
 const suppliedUrl = isolatedDatabaseUrl();
 
@@ -34,6 +41,89 @@ describe('browser-approved agent connections', () => {
     from: '2026-10-01',
     to: '2026-10-31',
     includeNotes: false,
+  });
+
+  it('keeps active grants visible and pages pending proposals and both archives across tied timestamps', async () => {
+    const sql = connection();
+    const scope = { from: '2026-10-01', to: '2026-10-31', includeNotes: false };
+    // Both lists have 51 current items and 105 newer archived items, all tied within each group.
+    await sql`with grants as (
+      insert into host.grants(id, token_hash, label, scope, expires_at, revoked, created_at)
+      select gen_random_uuid(), gen_random_uuid()::text, n::text, ${sql.json(scope)},
+        case when n > 51 and n % 2 = 0 then now() else now() + interval '1 day' end,
+        n > 51 and n % 2 = 1, case when n <= 51 then now() - interval '1 hour' else now() end
+      from generate_series(1,156) n returning id, label, created_at
+    ) insert into host.proposals(id, grant_id, status, summary, commands, changes, context, digest, created_at)
+      select gen_random_uuid(), id, case when label::int <= 51 then 'pending' else 'rejected' end,
+        label, '[]', '[]', '{}', 'synthetic', created_at from grants`;
+    const workspace = await readWorkspaceResponse(scope);
+    const active = workspace.grants.filter(
+      (g) => !g.revoked && Date.parse(g.expiresAt) > Date.now(),
+    );
+    expect(active).toHaveLength(51);
+    const pending = workspace.proposals.filter((p) => p.status === 'pending');
+    expect(pending).toHaveLength(50);
+    expect(workspace.pendingProposalsPage).toEqual({
+      remaining: 1,
+      nextBefore: pending.at(-1)!.id,
+    });
+    const archives = workspace.agentArchives;
+    const archivedGrants = workspace.grants.filter(
+      (g) => g.revoked || Date.parse(g.expiresAt) <= Date.now(),
+    );
+    const past = workspace.proposals.filter((p) => p.status !== 'pending');
+    const expectedGrants =
+      await sql`select id from host.grants where revoked or expires_at <= now() order by created_at desc, id desc`;
+    const expectedProposals =
+      await sql`select id from host.proposals where status <> 'pending' order by created_at desc, id desc`;
+    for (const [first, page, fetchPage, expected] of [
+      [archivedGrants, archives.inactiveGrants, inactiveGrantsPage, expectedGrants],
+      [past, archives.pastProposals, pastProposalsPage, expectedProposals],
+    ] as const) {
+      expect(first).toHaveLength(50);
+      expect(page.remaining).toBe(55);
+      const second = await fetchPage({ before: page.nextBefore });
+      expect(second.items).toHaveLength(50);
+      expect(second.remaining).toBe(5);
+      const last = await fetchPage({ before: second.nextBefore });
+      expect(last).toMatchObject({ remaining: 0, nextBefore: null });
+      expect([...first, ...second.items, ...last.items].map(({ id }) => id)).toEqual(
+        expected.map(({ id }) => id),
+      );
+    }
+    const expiring = active[0]!;
+    await sql`update host.grants set expires_at = now() where id = ${expiring.id}`;
+    const afterExpiry = await inactiveGrantsPage({ before: expectedGrants.at(-1)!.id });
+    expect(afterExpiry.items.map((g) => g.id)).toEqual([expiring.id]);
+    expect(afterExpiry.remaining).toBe(0);
+    const expectedPending =
+      await sql`select id from host.proposals where status = 'pending' order by created_at desc, id desc`;
+    const before = workspace.pendingProposalsPage.nextBefore;
+    await sql`update host.proposals set status = 'rejected' where id = ${before!}`;
+    const lastPending = await pendingProposalsPage({ before });
+    expect(lastPending).toMatchObject({ remaining: 0, nextBefore: null });
+    expect([...pending, ...lastPending.items].map((row) => row.id)).toEqual(
+      expectedPending.map((row) => row.id),
+    );
+  });
+
+  it('reads grants and proposals from the same snapshot as the rest of the workspace', async () => {
+    const scope = { from: '2026-10-01', to: '2026-10-31', includeNotes: false };
+    await readSnapshot(async (tx) => {
+      const initial = await readAgentWorkspaceLists(tx);
+      expect(initial).toMatchObject({ grants: [], proposals: [] });
+
+      const { grant } = await createGrant({ ...scope, label: 'Concurrent grant' });
+      await connection()`insert into host.proposals(id, grant_id, status, summary, commands, changes, context, digest)
+        values (${randomUUID()}, ${grant.id}, 'pending', 'Concurrent proposal', '[]', '[]', '{}', 'synthetic')`;
+
+      expect(await readAgentWorkspaceLists(tx)).toEqual(initial);
+    });
+    const refreshed = await readWorkspaceResponse(scope);
+    expect(refreshed.grants.map((grant) => grant.label)).toEqual(['Concurrent grant']);
+    expect(refreshed.proposals.map((proposal) => proposal.summary)).toEqual([
+      'Concurrent proposal',
+    ]);
   });
 
   it('issues no authority before owner approval and never exposes the secret in browser data/storage', async () => {

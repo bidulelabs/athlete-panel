@@ -231,7 +231,44 @@ export const workoutStepSchema = z.union([
 ]);
 export type WorkoutStep = z.infer<typeof workoutStepSchema>;
 
-export const completionValuesSchema = z
+// Older prescriptions have no row ID. Their one-based slot stays usable until an
+// editor moves the row, at which point it carries that same ID explicitly.
+const exerciseIdSchema = z.union([idSchema, z.string().regex(/^slot-(?:[1-9]\d?|100)$/)]);
+export function strengthExerciseId(exercise: { id?: string }, index: number): string {
+  return exercise.id ?? `slot-${index + 1}`;
+}
+export const strengthLoadSchema = z
+  .object({
+    weightKg: nonnegativeSchema.describe(
+      'Total external weight used, in kg. Zero means no added weight.',
+    ),
+    equipment: z
+      .string()
+      .trim()
+      .min(1)
+      .max(255)
+      .optional()
+      .describe('Equipment used, for example 2 × 8 kg kettlebells.'),
+  })
+  .strict();
+export type StrengthLoad = z.infer<typeof strengthLoadSchema>;
+const strengthLoadsSchema = z.record(
+  exerciseIdSchema,
+  strengthLoadSchema.extend({ exerciseName: text }),
+);
+const strengthLoadEdit = z
+  .object({
+    exerciseId: exerciseIdSchema.describe(
+      'Prescribed exercise id, or slot-N for an older row without an id (N is one-based).',
+    ),
+    exerciseName: text.describe('Exact prescribed exercise name at the reviewed revision.'),
+    load: strengthLoadSchema
+      .nullable()
+      .describe('The reported load. Null explicitly clears this one entry.'),
+  })
+  .strict();
+export type StrengthLoadEdit = z.infer<typeof strengthLoadEdit>;
+const completionFields = z
   .object({
     status: z.enum(['completed', 'partial', 'skipped']),
     performedDate: dateSchema,
@@ -241,15 +278,16 @@ export const completionValuesSchema = z
     reason: narrativeSchema.default(''),
     notes: narrativeSchema.optional(),
   })
-  .strict()
-  .superRefine((completion, ctx) => {
-    if (completion.status === 'partial' && !completion.reason.trim())
-      ctx.addIssue({
-        code: 'custom',
-        path: ['reason'],
-        message: 'Give a reason for partial completion.',
-      });
-  });
+  .strict();
+function requirePartialReason(completion: z.infer<typeof completionFields>, ctx: z.RefinementCtx) {
+  if (completion.status === 'partial' && !completion.reason.trim())
+    ctx.addIssue({
+      code: 'custom',
+      path: ['reason'],
+      message: 'Give a reason for partial completion.',
+    });
+}
+export const completionValuesSchema = completionFields.superRefine(requirePartialReason);
 export const completionInputSchema = z
   .object({
     status: z.enum(['completed', 'partial', 'skipped']),
@@ -262,8 +300,9 @@ export const completionInputSchema = z
   })
   .strict();
 
-export const completionSchema = completionValuesSchema
-  .safeExtend({
+const sharedCompletionSchema = completionFields
+  .extend({
+    strengthLoads: strengthLoadsSchema.optional(),
     source: z.enum(['manual', ...activityProviderSchema.options]),
     activityId: idSchema.nullable(),
     /** Set by the training service, never accepted in owner completion input. */
@@ -288,13 +327,15 @@ export const completionSchema = completionValuesSchema
       (imported ||
         completion.durationSeconds !== null ||
         completion.distanceMeters !== null ||
-        completion.rpe !== null)
+        completion.rpe !== null ||
+        Object.keys(completion.strengthLoads ?? {}).length > 0)
     )
       ctx.addIssue({
         code: 'custom',
         message: 'Skipped completion cannot contain recorded actuals.',
       });
   });
+export const completionSchema = sharedCompletionSchema.superRefine(requirePartialReason);
 export type Completion = z.infer<typeof completionSchema>;
 
 const planFieldsWithoutDefaults = {
@@ -317,6 +358,11 @@ export const planSchema = planValuesSchema.extend(base);
 export type Plan = z.infer<typeof planSchema>;
 export const strengthExerciseSchema = z
   .object({
+    id: exerciseIdSchema
+      .optional()
+      .describe(
+        'Stable row id within this prescription. Preserve it when editing an existing exercise.',
+      ),
     name: text,
     sets: z.number().int().positive().nullable().optional().describe('Number of sets.'),
     repetitions: z
@@ -376,6 +422,13 @@ const workoutFields = {
 };
 const unrefinedWorkoutValues = z.object(workoutFields).strict();
 function validateWorkout(value: z.infer<typeof unrefinedWorkoutValues>, ctx: z.RefinementCtx) {
+  const exerciseIds = (value.exercises ?? []).map(strengthExerciseId);
+  if (new Set(exerciseIds).size !== exerciseIds.length)
+    ctx.addIssue({
+      code: 'custom',
+      path: ['exercises'],
+      message: 'Each exercise needs a distinct row ID.',
+    });
   if (isRest(value)) {
     if (
       value.sport !== null ||
@@ -414,6 +467,11 @@ export const workoutSchema = workoutValuesSchema
       });
   });
 export type Workout = z.infer<typeof workoutSchema>;
+// Proposal context may redact the required reason for a partial session.
+// Actual records and all mutation inputs still validate that reason.
+export const sharedWorkoutSchema = workoutSchema.safeExtend({
+  completion: sharedCompletionSchema.nullable().default(null),
+});
 export const noteValuesSchema = z
   .object({ title: text, body: privateNotes(narrativeSchema), schedule: scheduleSchema })
   .strict();
@@ -1270,6 +1328,21 @@ const agentRacePlanUpdateCommand = z
       .extend({ ...racePlanAgentDayFields, courseId: racePlanCourseId }),
   })
   .strict();
+const logStrengthLoadsCommand = z
+  .object({
+    action: z.literal('workout.logStrengthLoads'),
+    ...existing,
+    loads: z
+      .array(strengthLoadEdit)
+      .min(1)
+      .max(100)
+      .refine(
+        (loads) => new Set(loads.map((entry) => entry.exerciseId)).size === loads.length,
+        'Include each exercise once.',
+      )
+      .describe('Edits to the named exercises only. Omitted entries keep their recorded loads.'),
+  })
+  .strict();
 export const agentCommandSchema = z.discriminatedUnion('action', [
   planCreateCommand,
   planUpdateCommand,
@@ -1280,6 +1353,7 @@ export const agentCommandSchema = z.discriminatedUnion('action', [
   workoutDeleteCommand,
   workoutDuplicateCommand,
   workoutReorderCommand,
+  logStrengthLoadsCommand,
   noteCreateCommand,
   noteUpdateCommand,
   noteDeleteCommand,
@@ -1331,6 +1405,7 @@ export const commandSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('workout.clearCompletion'), ...existing }).strict(),
   z.object({ action: z.literal('workout.link'), ...existing, activityId: idSchema }).strict(),
   z.object({ action: z.literal('workout.unlink'), ...existing }).strict(),
+  logStrengthLoadsCommand,
   workoutReorderCommand,
   noteCreateCommand,
   noteUpdateCommand,
@@ -1520,6 +1595,7 @@ export const planningScopeSchema = z
     // Absence must remain absent in saved scopes; old grants never gain permission.
     allowEventCreation: z.boolean().optional(),
     allowPhaseChanges: z.boolean().optional(),
+    allowStrengthLogs: z.boolean().optional(),
     raceId: idSchema.optional(),
     includeRehearsals: z.boolean().optional(),
     includeRaceLessons: z.boolean().optional(),
@@ -1645,6 +1721,7 @@ export function describeAgentAccess(scope: GrantScope): string[] {
           `Training proposals: ${planning.from} through ${planning.to}; profile, training, events, injuries, activities and health; ${planning.includeNotes ? 'private notes included' : 'private notes excluded'}.`,
           `Create races and goals: ${planning.allowEventCreation === true ? 'permitted within the proposal dates' : 'not permitted'}.`,
           `Change plan phases: ${planning.allowPhaseChanges === true ? 'permitted for phases within the proposal dates' : 'not permitted'}.`,
+          `Log strength loads: ${planning.allowStrengthLogs === true ? 'permitted for workouts performed within the proposal dates' : 'not permitted'}.`,
           `Race preparation: ${planning.raceId ? `course summary and race plan of the selected race, ${planning.includeRehearsals === true ? 'its fueling rehearsals, ' : ''}${planning.includeRaceLessons === true ? 'your lessons from past race reviews (with the titles and dates of your other races), ' : ''}your nutrition profile (products, carry capacity, preferences) shared, race plan proposals permitted` : 'not permitted'}.`,
         ]
       : ['Proposal submission is not permitted.']),

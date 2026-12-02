@@ -4,6 +4,7 @@ import {
   canLinkSport,
   isRest,
   sportSelectionLabel,
+  strengthExerciseId,
   type ActivityProvider,
   type CommandInput,
   type Plan,
@@ -52,7 +53,8 @@ import {
   WorkoutActivityDialogContext,
 } from './linked-activity';
 import { WorkoutPrescription } from './prescription';
-import { ExerciseEditor, ExercisePrescription } from './exercises';
+import { ExerciseEditor, ExerciseLoadFields, ExercisePrescription } from './exercises';
+import { strengthLoadEdits } from './strength-loads';
 import { storedFromUnitField, unitFieldText } from './unit-field';
 import { SportFields } from './sport-fields';
 
@@ -416,7 +418,14 @@ export function WorkoutEditor({
   const [kind, setKind] = useState<'workout' | 'rest'>(workout?.kind ?? 'workout');
   const [sport, setSport] = useState(workout?.sport ?? 'cycling');
   const [subgroup, setSubgroup] = useState(workout?.sportSubgroup ?? '');
-  const [exercises, setExercises] = useState(workout?.exercises ?? []);
+  const [editedExercises, setExercises] = useState<Workout['exercises']>();
+  const exercises =
+    editedExercises ??
+    (workout?.exercises ?? []).map((exercise, index) =>
+      workout?.completion?.strengthLoads
+        ? { ...exercise, id: strengthExerciseId(exercise, index) }
+        : exercise,
+    );
   const rest = kind === 'rest';
   const imperial = data.profile?.units === 'imperial';
   const [showStructure, setShowStructure] = useState(Boolean(workout?.steps.length));
@@ -444,7 +453,7 @@ export function WorkoutEditor({
           ? null
           : Number(values.get('elevation')) / (imperial ? 3.28084 : 1),
       steps: rest ? [] : steps,
-      exercises: rest ? [] : exercises,
+      exercises: rest ? [] : (editedExercises ?? workout?.exercises ?? []),
       notes: String(values.get('notes') ?? ''),
       order:
         workout?.order ??
@@ -593,8 +602,16 @@ export function WorkoutEditor({
   );
 }
 
-export function CompletionEditor({ workout, onClose }: { workout: Workout; onClose: () => void }) {
+export function CompletionEditor({
+  workout: initialWorkout,
+  onClose,
+}: {
+  workout: Workout;
+  onClose: () => void;
+}) {
   const { data, request } = useWorkspace();
+  const [workout] = useState(initialWorkout);
+  const [imperial] = useState(data.profile?.units === 'imperial');
   const today = localDate(new Date(), data.profile?.timezone);
   const plannedDate = effectiveDate(workout, data.plans);
   const [status, setStatus] = useState<'completed' | 'partial' | 'skipped'>(
@@ -611,51 +628,61 @@ export function CompletionEditor({ workout, onClose }: { workout: Workout; onClo
         onSubmit={(event) => {
           event.preventDefault();
           const fields = new FormData(event.currentTarget);
-          void action.run(
-            () =>
-              mutate(
-                request,
-                [
-                  {
-                    action: 'workout.complete',
-                    id: workout.id,
-                    expectedRevision: workout.revision,
-                    values: {
-                      status,
-                      performedDate: linked
-                        ? workout.completion!.performedDate
-                        : String(fields.get('date')),
-                      durationSeconds: linked
-                        ? workout.completion!.durationSeconds
-                        : status === 'skipped'
-                          ? null
-                          : storedFromUnitField(
-                              fields.get('duration'),
-                              workout.completion?.durationSeconds,
-                              60,
-                            ),
-                      distanceMeters: linked
-                        ? workout.completion!.distanceMeters
-                        : status === 'skipped'
-                          ? null
-                          : storedFromUnitField(
-                              fields.get('distance'),
-                              workout.completion?.distanceMeters,
-                              factor,
-                            ),
-                      rpe:
-                        status === 'skipped' || fields.get('rpe') === ''
-                          ? null
-                          : Number(fields.get('rpe')),
-                      reason: String(fields.get('reason') ?? ''),
-                      notes: String(fields.get('completionNotes') ?? ''),
-                    },
+          void action.run(() => {
+            const loads = status === 'skipped' ? [] : strengthLoadEdits(fields, workout, imperial);
+            const notes = String(fields.get('completionNotes') ?? '');
+            return mutate(
+              request,
+              [
+                {
+                  action: 'workout.complete',
+                  id: workout.id,
+                  expectedRevision: workout.revision,
+                  values: {
+                    status,
+                    performedDate: linked
+                      ? workout.completion!.performedDate
+                      : String(fields.get('date')),
+                    durationSeconds: linked
+                      ? workout.completion!.durationSeconds
+                      : status === 'skipped'
+                        ? null
+                        : storedFromUnitField(
+                            fields.get('duration'),
+                            workout.completion?.durationSeconds,
+                            60,
+                          ),
+                    distanceMeters: linked
+                      ? workout.completion!.distanceMeters
+                      : status === 'skipped'
+                        ? null
+                        : storedFromUnitField(
+                            fields.get('distance'),
+                            workout.completion?.distanceMeters,
+                            factor,
+                          ),
+                    rpe:
+                      status === 'skipped' || fields.get('rpe') === ''
+                        ? null
+                        : Number(fields.get('rpe')),
+                    reason: String(fields.get('reason') ?? ''),
+                    ...(notes || workout.completion?.notes !== undefined ? { notes } : {}),
                   },
-                ],
-                key,
-              ),
-            onClose,
-          );
+                },
+                ...(loads.length
+                  ? [
+                      {
+                        action: 'workout.logStrengthLoads' as const,
+                        id: workout.id,
+                        expectedRevision: workout.revision,
+                        loads,
+                      },
+                    ]
+                  : []),
+              ],
+              key,
+            );
+          }, onClose);
         }}
       >
         <ToggleGroup
@@ -717,8 +744,7 @@ export function CompletionEditor({ workout, onClose }: { workout: Workout; onClo
             </div>
             {linked && (
               <p className="form-footnote">
-                Date, duration, and distance come from the linked activity. You can annotate effort
-                and partial completion here.
+                Date, duration, and distance come from the linked activity.
               </p>
             )}
             <Field label="Perceived effort · RPE 1–10">
@@ -732,6 +758,7 @@ export function CompletionEditor({ workout, onClose }: { workout: Workout; onClo
                 defaultValue={workout.completion?.rpe ?? ''}
               />
             </Field>
+            <ExerciseLoadFields workout={workout} imperial={imperial} />
           </>
         )}
         <Field label={status === 'partial' ? 'Reason for partial completion' : 'Completion reason'}>
@@ -801,6 +828,7 @@ export function WorkoutInspector({
     revision: number;
     provider: ActivityProvider;
     automatic: boolean;
+    hasRecordedWeights: boolean;
   } | null>(null);
   const unlinkButton = useRef<HTMLButtonElement>(null);
   const logButton = useRef<HTMLButtonElement>(null);
@@ -903,6 +931,7 @@ export function WorkoutInspector({
                 revision: workout.revision,
                 provider: linkedProvider,
                 automatic,
+                hasRecordedWeights: Object.keys(completion?.strengthLoads ?? {}).length > 0,
               })
             }
             unlinkDisabled={action.busy}
@@ -984,6 +1013,7 @@ export function WorkoutInspector({
         )}
         <ExercisePrescription
           exercises={workout.exercises ?? []}
+          completion={completion}
           imperial={data.profile?.units === 'imperial'}
         />
         {workout.steps.length > 0 && (
@@ -1100,6 +1130,7 @@ export function WorkoutInspector({
         <UnlinkActivityDialog
           provider={unlinkReview.provider}
           automatic={unlinkReview.automatic}
+          hasRecordedWeights={unlinkReview.hasRecordedWeights}
           unlink={() =>
             mutate(request, [
               {

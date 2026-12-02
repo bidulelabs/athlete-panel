@@ -72,6 +72,7 @@ export function applyCommands(
         handleWorkout(context, command);
         break;
       case 'workout.complete':
+      case 'workout.logStrengthLoads':
       case 'workout.clearCompletion':
       case 'workout.link':
       case 'workout.unlink':

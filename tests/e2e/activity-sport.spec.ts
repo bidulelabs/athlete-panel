@@ -37,9 +37,14 @@ for (const theme of ['light', 'dark'] as const) {
       });
       expect(response.status(), await response.text()).toBe(204);
     };
+    const readWorkouts = async () => {
+      const response = await page.request.get(`/api/workspace?from=${date}&to=${date}`);
+      await expect(response).toBeOK();
+      return ((await response.json()) as { state: WorkspaceState }).state.workouts;
+    };
     try {
       for (const values of [
-        { id: hikeId, title: 'Approach hike', sport: 'hiking' },
+        { id: hikeId, title: 'Approach hike', sport: 'hiking', exercises: [{ name: 'Step-up' }] },
         {
           id: tourId,
           title: 'Planned ski tour',
@@ -52,6 +57,13 @@ for (const theme of ['light', 'dark'] as const) {
           values: { ...values, schedule: { kind: 'independent', date } },
         });
       await upload({ allenamenti: [watch] });
+      const linkedHike = (await readWorkouts()).find((workout) => workout.id === hikeId)!;
+      await ownerCommand(page, baseURL!, {
+        action: 'workout.logStrengthLoads',
+        id: hikeId,
+        expectedRevision: linkedHike.revision,
+        loads: [{ exerciseId: 'slot-1', exerciseName: 'Step-up', load: { weightKg: 0 } }],
+      });
       await page.goto('/activities');
       await page.getByLabel('Go to date').fill(date);
       const row = page.getByRole('row').filter({ has: page.locator(`time[datetime="${date}"]`) });
@@ -76,6 +88,7 @@ for (const theme of ['light', 'dark'] as const) {
       const confirmation = page.getByRole('alertdialog');
       await editor.getByRole('button', { name: 'Save sport' }).click();
       await expect(confirmation).toContainText('“Approach hike” will return to Planned');
+      await expect(confirmation).toContainText('recorded weights');
       await confirmation.getByRole('button', { name: 'Cancel' }).click();
       await expect(subgroup).toHaveValue('backcountry_skiing');
       if (theme === 'light') {
@@ -111,15 +124,14 @@ for (const theme of ['light', 'dark'] as const) {
         await editor.getByRole('button', { name: 'Use imported sport' }).click();
       }
       await expect(confirmation).toContainText('“Planned ski tour” will return to Planned');
+      await expect(confirmation).not.toContainText('recorded weights');
       await confirmation.getByRole('button', { name: 'Unlink and save' }).click();
       await expect(hike.getByRole('button', { name: 'Edit sport' })).toBeVisible();
       await expect(hike.getByText('Recorded as Hiking by Apple Health')).toHaveCount(0);
       await expect(hike.getByText('No workout linked.')).toBeVisible();
     } finally {
       await upload({ eliminati: [watch.uuid] });
-      const response = await page.request.get(`/api/workspace?from=${date}&to=${date}`);
-      const { state } = (await response.json()) as { state: WorkspaceState };
-      const commands = state.workouts
+      const commands = (await readWorkouts())
         .filter((row) => row.id === hikeId || row.id === tourId)
         .map(({ id, revision }) => ({ action: 'workout.delete', id, expectedRevision: revision }));
       if (commands.length) {

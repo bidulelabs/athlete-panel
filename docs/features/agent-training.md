@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-Let an external local harness read selected athlete context and propose pending training edits while the owner retains control. Athlete Panel runs no model or chat orchestration. Completion, links, athlete settings, injuries, secrets, activation, deployment and provider changes are outside agent mutation scope.
+Let an external local harness read selected athlete context and propose pending training edits while the owner retains control. Athlete Panel runs no model or chat orchestration. A separate opt-in allows proposals for recorded exercise loads. Session status, other completion fields, links, athlete settings, injuries, secrets, activation, deployment and provider changes stay owner-controlled.
 
 The [Garmin sport planning specification](garmin-sport-planning.md) extends structured context with sport groups/subgroups, rest, elevation and exercises. Notes-disabled grants redact exercise instructions and completion notes as well as existing narrative, and cannot duplicate or replace hidden instructions.
 
@@ -23,6 +23,21 @@ The server validates and expands the entire batch before storing it. The UI pres
 Retries with the same idempotency key and content return the original result. Reusing a key for different content conflicts; a proposal cannot be applied twice with different keys. Audit snapshots and results commit with domain writes.
 
 Whole-batch undo checks every affected current entity against its recorded after-state. Any later edit rejects the whole undo, as does a restore that would move a workout or note added later, leave one without its plan, or give a later workout's position in its day to a restored one. Edits of other records in the same plan do not block it. Deleted state remains recoverable; restored entities receive higher revisions and deleted UUIDs cannot be recycled. Undo is another audit event. It does not reverse provider synchronization, migrations or external actions.
+
+### Strength log proposals
+
+A planning connection can opt into **Allow proposals to log weights on workouts performed in this period**. The checkbox starts off. Approval grants `allowStrengthLogs: true` over the inclusive proposal dates. Only this permission exposes recorded loads in planning context, and only for workouts performed in those dates. A historical read or an existing grant without the opt-in grants no authority to submit a log. The owner can reconnect to enable it. [Issue #194](https://github.com/bidulelabs/athlete-panel/issues/194)
+
+The agent resolves a relative day in the athlete’s timezone and matches the reported exercises against the workout. Ambiguous sessions or exercise names need clarification. The command `workout.logStrengthLoads` contains the workout ID, expected revision and the reported exercise entries. Each entry supplies the row ID, exact current name and total kilograms with optional equipment, or an explicit null to clear a recorded weight. Omitted rows retain their values. Logging cannot modify the prescription, provider facts or completion status. The performed day determines eligibility and where the proposal appears in review, including when the planned day differs.
+
+| Situation | Expected result |
+| --- | --- |
+| Partial or completed session, manual or linked | One review shows a before and after value for each reported exercise. Owner application saves all entries and supports conflict-aware undo. |
+| Old grant, opted out, or only the scheduled day is in range | Planning context omits recorded weights and all exercise row IDs on completed or partial workouts. Log submission is refused. Pending prescriptions retain any stored exercise IDs for planning edits. |
+| The athlete changes a load or reorders the prescription during review | A revision conflict requires a new proposal. |
+| Partial completion with private notes excluded | Review accepts the redacted snapshot and keeps the reason private. |
+
+[Integration coverage](../../tests/integration/agent-strength-logs.test.ts) · [Browser review](../../tests/e2e/strength-log-proposal.spec.ts) · [Training storage and display](garmin-sport-planning.md#recorded-strength-loads)
 
 ### Race and goal proposals
 
@@ -70,6 +85,8 @@ Authority: the owner requested implementation of the approved `/agent` simplific
 Proposals and Connected agents are the two main tabs, initially Proposals. Change history uses the shared `HistorySheet` panel also used by Training, full-width on phones, with the existing training-wide audit summaries and whole-change undo confirmation. Undo failures remain in the fixed notice below the history header while the records scroll. Each tab has its own associated panel. The header contains one orange primary Connect action, including when connections or proposals already exist; terminal instructions stay in its dialog. About shared data discloses the existing privacy explanation. Connection approval and its permission summary are unchanged.
 
 Proposal rows show a two-line summary preview, affected dates from existing date bounds, change count, submission time, stored status and Review. Past proposals start collapsed and use View details. Opening either retains the full unchanged summary. List rendering does not request per-proposal applicability checks. Loading and failed details requests have distinct messages and retry remains available.
+
+The owner sees every active connection, including those created before the latest 50 archived items. The Proposals tab shows the full pending count and initially displays the newest 50 pending proposals. **Load older pending proposals** appends the next 50 for review. Each archive shows its full count and initially contains its newest 50 rows. **Load older** appends the next 50 in descending creation order, with the record ID breaking ties. A failed page read keeps the loaded rows available for retry. A connection that expires between pages appears once in the inactive list. Owners can open details from any loaded page. Proposal expiry and grant revocation are checked during review. Applied and rejected proposals enter the archive. [Issue #189](https://github.com/bidulelabs/athlete-panel/issues/189) · [Browser regression](../../tests/e2e/agent-archives.spec.ts)
 
 Connected agents shows active grants first and puts expired or revoked grants in an initially collapsed Inactive connections group. Each row shows the name, access status, capability summary, expiry and Access details; Private notes shared appears if either capability includes notes. Inline details preserve exact independent date ranges, categories, note permissions, event-creation permission and the historical week boundary, including legacy scopes. Status describes access, not whether an external harness is currently running.
 

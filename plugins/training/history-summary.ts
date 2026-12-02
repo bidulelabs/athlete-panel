@@ -6,7 +6,9 @@ import {
   type Completion,
   type EntityChange,
   type Plan,
+  type Workout,
 } from '@athlete-panel/contracts';
+import { strengthLoadChanges } from './strength-loads';
 import { dateLabel, distance, duration } from '@athlete-panel/ui';
 
 const labels: Record<string, string> = {
@@ -144,12 +146,19 @@ export function historyFields(change: EntityChange, units: 'metric' | 'imperial'
         },
       ];
     if (key === 'completion' && change.entity === 'workout')
-      return completionFields(
-        change.before && 'completion' in change.before ? change.before.completion : null,
-        change.after && 'completion' in change.after ? change.after.completion : null,
-        units,
-        plans,
-      );
+      return [
+        ...completionFields(
+          change.before && 'completion' in change.before ? change.before.completion : null,
+          change.after && 'completion' in change.after ? change.after.completion : null,
+          units,
+          plans,
+        ),
+        ...strengthLoadChanges(
+          change.before as Workout | null,
+          change.after as Workout | null,
+          units === 'imperial',
+        ),
+      ];
     return [
       {
         label:

@@ -10,11 +10,15 @@ import {
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 import { inspectConnection, approveConnection, denyConnection } from './connections';
 import { forgetExpiredReads } from './planning-reads';
+import { inactiveGrantsPage, pastProposalsPage, pendingProposalsPage } from './workspace-lists';
 export default {
   schedule: forgetExpiredReads,
   operations: {
     grant: createGrant,
     details: proposalDetails,
+    'inactive-grants': inactiveGrantsPage,
+    'pending-proposals': pendingProposalsPage,
+    'past-proposals': pastProposalsPage,
     revoke: revokeGrant,
     apply: applyProposal,
     review: reviewProposal,

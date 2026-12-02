@@ -80,14 +80,16 @@ function SportEditor({
       const next = correctActivitySport(reviewed, value);
       const conflict =
         linkedWorkout && !canLinkSport(linkedWorkout, next) ? linkedWorkout : undefined;
-      if (
-        conflict &&
-        !(await confirm(
-          `“${conflict.title}” will return to Planned. This clears its logged results, completion notes, reason and perceived effort. The activity keeps its recorded measurements.`,
+      if (conflict) {
+        const weights = Object.keys(conflict.completion?.strengthLoads ?? {}).length
+          ? ', recorded weights'
+          : '';
+        const confirmed = await confirm(
+          `“${conflict.title}” will return to Planned. This clears its logged results${weights}, completion notes, reason and perceived effort. The activity keeps its recorded measurements.`,
           'Unlink and save',
-        ))
-      )
-        return;
+        );
+        if (!confirmed) return;
+      }
       const input = {
         id: reviewed.id,
         expectedRevision: reviewed.revision,

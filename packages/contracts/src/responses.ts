@@ -4,6 +4,7 @@ import {
   profileSchema,
   planSchema,
   workoutSchema,
+  sharedWorkoutSchema,
   noteSchema,
   eventSchema,
   periodSchema,
@@ -31,25 +32,28 @@ const change = <K extends string, T extends z.ZodType>(entity: K, schema: T) =>
     beforeEffectiveDate: dateSchema.nullable().optional(),
     afterEffectiveDate: dateSchema.nullable().optional(),
   });
-export const entityChangeSchema = z.discriminatedUnion('entity', [
-  change('profile', profileSchema),
-  change('plan', planSchema),
-  change('workout', workoutSchema),
-  change('note', noteSchema),
-  change('event', eventSchema),
-  change('period', periodSchema),
-  change('racePlan', racePlanSchema),
-  change('rehearsal', rehearsalSchema),
-  change('raceScenario', raceScenarioSchema),
-  change('raceReview', raceReviewSchema),
-  change('injury', injurySchema),
-  change('activity', activitySchema),
-  change('health', healthRecordSchema),
-]);
+const changesForWorkout = (workout: typeof workoutSchema) =>
+  z.discriminatedUnion('entity', [
+    change('profile', profileSchema),
+    change('plan', planSchema),
+    change('workout', workout),
+    change('note', noteSchema),
+    change('event', eventSchema),
+    change('period', periodSchema),
+    change('racePlan', racePlanSchema),
+    change('rehearsal', rehearsalSchema),
+    change('raceScenario', raceScenarioSchema),
+    change('raceReview', raceReviewSchema),
+    change('injury', injurySchema),
+    change('activity', activitySchema),
+    change('health', healthRecordSchema),
+  ]);
+export const entityChangeSchema = changesForWorkout(workoutSchema);
 export const mutationResponseSchema = z.object({
   id: z.uuid(),
   changes: z.array(entityChangeSchema),
 });
+export const contextChangeSchema = changesForWorkout(sharedWorkoutSchema);
 export type MutationResponse = z.infer<typeof mutationResponseSchema>;
 export const pluginInfoSchema = z.object({
   id: z.string(),
@@ -121,6 +125,13 @@ export const grantSummarySchema = agentConnectionStatusSchema.shape.grant
   .unwrap()
   .and(z.object({ revoked: z.boolean() }));
 export type GrantSummary = z.infer<typeof grantSummarySchema>;
+export const agentArchivePageSize = 50;
+export const agentArchiveInputSchema = z.object({ before: z.uuid() }).strict();
+export const agentArchivePageInfoSchema = z.object({
+  remaining: z.number().int().nonnegative(),
+  nextBefore: z.uuid().nullable(),
+});
+export type AgentArchivePageInfo = z.infer<typeof agentArchivePageInfoSchema>;
 export const auditEntrySchema = z.object({
   id: z.uuid(),
   createdAt: z.iso.datetime(),
@@ -222,6 +233,11 @@ export const workspaceEnvelopeSchema = z.object({
   garmin: garminStatusSchema,
   proposals: z.array(proposalSummarySchema),
   grants: z.array(grantSummarySchema),
+  pendingProposalsPage: agentArchivePageInfoSchema,
+  agentArchives: z.object({
+    pastProposals: agentArchivePageInfoSchema,
+    inactiveGrants: agentArchivePageInfoSchema,
+  }),
   changes: z.array(auditSummarySchema),
   jobs: z.array(jobSummarySchema),
   operational: z.array(operationalEntrySchema).optional(),

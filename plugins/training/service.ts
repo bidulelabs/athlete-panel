@@ -19,6 +19,7 @@ import {
 } from '../../instance/services';
 import { applyCommands, effectiveDate, validateWorkspace } from './engine';
 import { normalizeOrders } from './engine/state';
+import { onlyLoggedWeights } from './engine/finalize';
 
 export { idempotent } from '../../packages/host/src/idempotency';
 import { idempotent } from '../../packages/host/src/idempotency';
@@ -67,7 +68,16 @@ function checkUndoAgainstLaterChanges(state: WorkspaceState, changes: EntityChan
       'A later change to its plan prevents restoring the whole change. No records were changed.',
       409,
     );
-    if (change) change.afterEffectiveDate = date;
+    if (change) {
+      const logged =
+        change.entity === 'workout' &&
+        change.before &&
+        change.after &&
+        onlyLoggedWeights(change.before as Workout, change.after as Workout);
+      change.afterEffectiveDate = logged
+        ? (change.after as Workout).completion!.performedDate
+        : date;
+    }
   }
   const normalizedState = structuredClone(restoredState);
   normalizeOrders(normalizedState);

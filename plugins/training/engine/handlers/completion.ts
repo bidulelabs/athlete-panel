@@ -4,6 +4,7 @@ import {
   completionValuesSchema,
   canLinkSport,
   isRest,
+  strengthExerciseId,
 } from '@athlete-panel/contracts';
 import { effectiveDate, todayInTimeZone } from '../../dates';
 import type { CommandContext } from '../context';
@@ -13,11 +14,52 @@ export function handleCompletion(
   context: CommandContext,
   command: Extract<
     Command,
-    { action: 'workout.complete' | 'workout.clearCompletion' | 'workout.link' | 'workout.unlink' }
+    {
+      action:
+        | 'workout.complete'
+        | 'workout.logStrengthLoads'
+        | 'workout.clearCompletion'
+        | 'workout.link'
+        | 'workout.unlink';
+    }
   >,
 ): void {
   const { state, get } = context;
   switch (command.action) {
+    case 'workout.logStrengthLoads': {
+      const workout = get(state.workouts, command.id, command.expectedRevision);
+      const completion = workout.completion;
+      if (!completion || completion.status === 'skipped')
+        return fail(
+          'INVALID_COMPLETION',
+          'Record a completed or partial workout before logging weights.',
+        );
+      const exercises = new Map(
+        (workout.exercises ?? []).map((exercise, index) => [
+          strengthExerciseId(exercise, index),
+          exercise.name,
+        ]),
+      );
+      const loads = { ...completion.strengthLoads };
+      for (const { exerciseId, exerciseName, load } of command.loads) {
+        const name =
+          exercises.get(exerciseId) ?? completion.strengthLoads?.[exerciseId]?.exerciseName;
+        if (name !== exerciseName)
+          fail(
+            'INVALID_EXERCISE',
+            'The exercise does not match the reviewed prescription. Read the workout again.',
+          );
+        if (load === null) delete loads[exerciseId];
+        else
+          loads[exerciseId] = {
+            ...load,
+            exerciseName: loads[exerciseId]?.exerciseName ?? exerciseName,
+          };
+      }
+      if (Object.keys(loads).length) completion.strengthLoads = loads;
+      else delete completion.strengthLoads;
+      break;
+    }
     case 'workout.complete': {
       const workout = get(state.workouts, command.id, command.expectedRevision);
       if (isRest(workout)) fail('INVALID_COMPLETION', 'Rest days cannot have recorded completion.');
@@ -72,6 +114,9 @@ export function handleCompletion(
         );
       workout.completion = {
         ...values,
+        ...(!skipped && workout.completion?.strengthLoads
+          ? { strengthLoads: workout.completion.strengthLoads }
+          : {}),
         source: 'manual',
         activityId: null,
         durationSeconds: skipped ? null : values.durationSeconds,
@@ -113,6 +158,9 @@ export function handleCompletion(
         fail('HISTORY_CONFLICT', 'Clear skipped completion before linking an actual activity.');
       workout.completion = {
         status: workout.completion?.status ?? 'completed',
+        ...(workout.completion?.strengthLoads
+          ? { strengthLoads: workout.completion.strengthLoads }
+          : {}),
         source: activity.provider,
         performedDate: activity.localDate,
         durationSeconds: activity.durationSeconds,

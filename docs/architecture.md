@@ -42,6 +42,8 @@ Training owns the workout inspector. The [instance](../instance/workout-activity
 
 The owner workspace reads its envelope in one read-only PostgreSQL repeatable-read transaction. Edits and imports can commit while the reader continues to see the same snapshot. Activity Records supplies recording IDs for the date range. Training matches prescribed days, manual completions, linked recordings and related rehearsals. The instance loads those records and their linked activity details. Plan views also select sessions outside the displayed dates. [Calendar date ranges](features/training-workspace.md#calendar-date-ranges)
 
+Training owns per-exercise recorded loads alongside the workout completion. Agent Bridge checks explicit recording permission and the performed date before submitting or replaying a proposal through the Training engine. The owner reviews each exercise and applies the batch. Provider sync owns the imported measurements. [Strength log proposals](features/agent-training.md#strength-log-proposals)
+
 The browser calls versioned-domain v1 schemas through HTTP adapters. Manual operations and agent application use the same pure training engine: focused handlers share one batch context and finalizer. The instance-level commit helper persists changes and audit within the caller-owned transaction; undo keeps its distinct validation sequence. A PostgreSQL advisory transaction lock serializes domain writes, imports and context freshness checks for this single-owner workload. Revisions reject stale edits. Audit, idempotency records and domain changes commit together. Records stay in their owning schemas; `instance/services.ts` composes repository services without exposing ORM rows as public contracts. Training owns the audit read projection: its public server service supplies compact latest-50 summaries to the instance workspace response, and its authenticated `history-details` operation loads one immutable diff on demand. SQL projects titles/counts without transferring full audit arrays to the application during ordinary refreshes. Host audit persistence and atomic undo are unchanged.
 
 ```mermaid
@@ -138,6 +140,8 @@ The [Garmin hierarchy decision](decisions/011-garmin-sport-hierarchy.md) keeps p
 
 
 ## Historical agent reads and annual proposals
+
+The owner workspace gets its grant and proposal lists from Agent Bridge. It includes all active grants and the first 50 items in each of pending proposals, past proposals and inactive grants. The database counts matching IDs and selects each page before calculating dates from the selected proposals' changes. Both proposal groups share one statement snapshot. The owner-only `pending-proposals`, `inactive-grants` and `past-proposals` operations read subsequent pages using the last row's creation time and ID. [Workspace lists](../plugins/agent-bridge/workspace-lists.ts) · [Agent workspace](features/agent-training.md#focused-agent-workspace)
 
 [ADR 016](decisions/016-historical-agent-access.md) separates five-calendar-year history from one-calendar-year planning. The bridge owns authorization, opaque authenticated cursors/review tokens and restart behavior. Activity Records, Training, Athlete and Garmin own their range projections and transactional invalidation counters; `instance/history-services.ts` composes their public server APIs. No training rules move into host infrastructure. Historical reads never call the full workspace loader. Current-profile context is labelled as current, and source coverage remains distinct from measured facts.
 

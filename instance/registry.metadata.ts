@@ -18,6 +18,7 @@ export const registry = [
         "apple-health": "^1.0.0"
       },
       "required": true,
+      "activation": "deployment",
       "client": "client.tsx",
       "server": "server.ts",
       "public": {
@@ -64,6 +65,7 @@ export const registry = [
       "dependencies": {},
       "optionalDependencies": {},
       "required": true,
+      "activation": "deployment",
       "client": "client.tsx",
       "server": "server.ts",
       "public": {
@@ -106,6 +108,7 @@ export const registry = [
       },
       "optionalDependencies": {},
       "required": true,
+      "activation": "deployment",
       "client": "client.tsx",
       "server": "server.ts",
       "public": {
@@ -153,6 +156,7 @@ export const registry = [
       },
       "optionalDependencies": {},
       "required": true,
+      "activation": "deployment",
       "client": "client.tsx",
       "public": {},
       "routes": [
@@ -173,19 +177,20 @@ export const registry = [
   {
     "path": "plugins/garmin",
     "enabled": true,
-    "version": "2.5.0",
+    "version": "2.6.0",
     "manifest": {
       "id": "garmin",
       "name": "Garmin import",
       "description": "Personal API activities and health imports",
-      "version": "2.5.0",
-      "hostApi": "^1.6.0",
+      "version": "2.6.0",
+      "hostApi": "^1.7.0",
       "dependencies": {
         "activity-records": "^2.5.0",
         "training": "^2.14.0"
       },
       "optionalDependencies": {},
       "required": false,
+      "activation": "deployment",
       "client": "client.tsx",
       "server": "server.ts",
       "public": {
@@ -199,6 +204,11 @@ export const registry = [
         }
       ],
       "slots": [
+        {
+          "id": "import-controls",
+          "kind": "plugin-settings",
+          "title": "Import controls"
+        },
         {
           "id": "key-expiry",
           "kind": "calendar-header",
@@ -250,6 +260,7 @@ export const registry = [
       },
       "optionalDependencies": {},
       "required": false,
+      "activation": "deployment",
       "client": "client.tsx",
       "server": "server.ts",
       "public": {
@@ -304,6 +315,7 @@ export const registry = [
       },
       "optionalDependencies": {},
       "required": false,
+      "activation": "deployment",
       "client": "client.tsx",
       "public": {},
       "routes": [
@@ -338,6 +350,7 @@ export const registry = [
       },
       "optionalDependencies": {},
       "required": false,
+      "activation": "deployment",
       "client": "client.tsx",
       "server": "server.ts",
       "public": {
@@ -384,6 +397,7 @@ export const registry = [
       },
       "optionalDependencies": {},
       "required": false,
+      "activation": "deployment",
       "client": "client.tsx",
       "server": "server.ts",
       "public": {},
@@ -419,6 +433,7 @@ export const registry = [
       },
       "optionalDependencies": {},
       "required": false,
+      "activation": "deployment",
       "client": "client.tsx",
       "server": "server.ts",
       "public": {},
@@ -444,18 +459,19 @@ export const registry = [
   {
     "path": "personal-plugins/printable-training-week",
     "enabled": false,
-    "version": "1.0.0",
+    "version": "1.1.0",
     "manifest": {
       "id": "printable-training-week",
       "name": "Printable training week",
       "description": "Print a week of planned sessions, intervals and strength exercises",
-      "version": "1.0.0",
-      "hostApi": "^1.1.0",
+      "version": "1.1.0",
+      "hostApi": "^1.7.0",
       "dependencies": {
         "training": "^2.2.0"
       },
       "optionalDependencies": {},
       "required": false,
+      "activation": "live",
       "client": "client.tsx",
       "public": {},
       "routes": [

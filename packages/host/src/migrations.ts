@@ -3,8 +3,9 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { connection } from './db';
 import { registry, schemaSignature } from '../../../instance/registry.metadata';
-import { validateComposition, manifestSchema } from '../../plugin-sdk/src';
+import { installedPlugin, validateComposition, manifestSchema } from '../../plugin-sdk/src';
 import { hostMigrationFiles } from './migration-files';
+import { initializePluginActivation } from './plugins';
 
 export async function validateRetainedMigrations(
   root: string,
@@ -40,6 +41,7 @@ export async function migrate(root = process.cwd()) {
   ];
   await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(736147002)`;
+    await tx`select pg_advisory_xact_lock(736147001)`;
     await tx`create schema if not exists host`;
     await tx`create table if not exists host.migrations (plugin_id text not null,name text not null,checksum text not null,applied_at timestamptz not null default now(),primary key(plugin_id,name))`;
     await validateRetainedMigrations(
@@ -61,7 +63,8 @@ export async function migrate(root = process.cwd()) {
         });
         await tx`insert into host.migrations(plugin_id,name,checksum) values (${source.id},${file},${checksum})`;
       }
-    await tx`insert into host.settings(key,value) values ('composition',${tx.json(registry.map((e) => ({ id: e.manifest.id, version: e.manifest.version, enabled: e.enabled })))}) on conflict(key) do update set value=excluded.value`;
+    await initializePluginActivation(tx);
+    await tx`insert into host.settings(key,value) values ('composition',${tx.json(registry.map(installedPlugin))}) on conflict(key) do update set value=excluded.value`;
     await tx`insert into host.settings(key,value) values('schemaSignature',${tx.json(schemaSignature)}) on conflict(key) do update set value=excluded.value`;
   });
 }

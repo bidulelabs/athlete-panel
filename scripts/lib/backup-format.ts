@@ -12,7 +12,7 @@ export type BackupMetadata = {
   postgresVersion: string;
   migrations: Array<{ plugin_id: string; name: string; checksum: string }>;
   tables: string[];
-  composition: Array<{ id: string; version: string; enabled: boolean }>;
+  composition: Array<{ id: string; version: string; enabled: boolean; defaultEnabled?: boolean }>;
   publicConfiguration: { appOrigin: string | null; cookieSecure: boolean };
   release?: ReleasedImage;
 };

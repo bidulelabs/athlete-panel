@@ -23,3 +23,7 @@ Plugins declare versioned manifests, dependencies, routes, owned schemas, migrat
 ## Alternatives
 
 Cordis/runtime loading and remote plugin execution were considered in the plan and deferred. DeepSeek Harness informed the composition/skill approach but is not a runtime dependency.
+
+## Relationships
+
+[ADR 029](029-live-plugin-pages.md) supersedes the build-time activation rule for installed, optional client pages that explicitly opt in.

@@ -42,6 +42,7 @@ import {
   type Activity as RecordedActivity,
   type AppleHealthConnection,
   type PluginRequest,
+  type PluginInfo,
   type WorkspaceState,
   type WorkspaceWorkoutScope,
 } from '@athlete-panel/contracts';
@@ -122,7 +123,14 @@ export type WorkspaceSlot = {
 } & (
   | { kind: 'activity-detail'; component: ComponentType<ActivityDetailProps> }
   | {
-      kind: 'calendar' | 'calendar-header' | 'inspector' | 'dashboard' | 'workspace' | 'onboarding';
+      kind:
+        | 'calendar'
+        | 'calendar-header'
+        | 'inspector'
+        | 'dashboard'
+        | 'workspace'
+        | 'onboarding'
+        | 'plugin-settings';
       component: ComponentType<
         PluginPageProps & { selection?: ExtensionSelection; onboarding?: OnboardingConnectionProps }
       >;
@@ -237,7 +245,13 @@ export function WorkspaceApp({
   const selectedDate = anchorDate ?? localDate(new Date(), envelope?.state.profile?.timezone);
   const from = startOfWeek(selectedDate, weekStartsOn);
   const to = addDays(from, 20);
-  const currentPage = pages.find((p) => p.path === (path === '/' ? '/calendar' : path));
+  const activeIds = new Set(
+    envelope?.plugins.filter((plugin) => plugin.enabled).map((plugin) => plugin.id),
+  );
+  const activePages = pages.filter((page) => activeIds.has(page.pluginId));
+  const currentPage = (envelope ? activePages : pages).find(
+    (page) => page.path === (path === '/' ? '/calendar' : path),
+  );
   const workoutScope = currentPage
     ? (currentPage.workoutScope ?? 'all')
     : defaultWorkspaceWorkoutScope;
@@ -312,6 +326,17 @@ export function WorkspaceApp({
   );
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
+  const pluginChanges = useRef<BroadcastChannel | null>(null);
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel('athlete-panel-plugin-changes');
+    pluginChanges.current = channel;
+    channel.onmessage = () => void latestRefresh.current();
+    return () => {
+      pluginChanges.current = null;
+      channel.close();
+    };
+  }, []);
   const reloadSavedData = useCallback(() => latestRefresh.current(true), []);
   const openWorkspace = useEffectEvent(() => {
     // On a round trip, keep the arrangement the owner reviewed until a pending
@@ -334,6 +359,11 @@ export function WorkspaceApp({
   });
   useEffect(() => {
     openWorkspace();
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => document.removeEventListener('visibilitychange', refreshWhenVisible);
   }, [refresh]);
   useEffect(() => {
     if (path !== '/plugins') return;
@@ -388,6 +418,7 @@ export function WorkspaceApp({
       }
       if (result === null) throw reloadError(serverDidNotAnswerMessage);
       if (readOnly) return result;
+      if (pluginId === 'host' && operation === 'plugins') pluginChanges.current?.postMessage(null);
       // A confirmed change invalidates the calendar even when another page is refreshing.
       lastCalendar.current = null;
       setAwaitingSavedData(true);
@@ -409,7 +440,7 @@ export function WorkspaceApp({
     document.documentElement.dataset.theme = next;
   }
   const profile = envelope?.state.profile;
-  const navPages = pages.filter(
+  const navPages = activePages.filter(
     (page, i, all) =>
       all.findIndex((p) => p.path === page.path) === i &&
       page.path !== '/plugins' &&
@@ -612,7 +643,7 @@ export function WorkspaceApp({
               dateNavigationReady: anchorDate !== undefined,
               setFrom,
               navigate,
-              slots,
+              slots: slots.filter((slot) => activeIds.has(slot.pluginId)),
             }}
           >
             <div className="page-content" key={path}>
@@ -694,6 +725,69 @@ export function DateNavigation({ weeks = 3 }: { weeks?: number }) {
   );
 }
 
+function pluginStatusLabel(plugin: PluginInfo) {
+  if (plugin.required) return 'Required';
+  const active = plugin.enabled ? 'On now' : 'Off now';
+  if (plugin.stagedEnabled !== null) {
+    const staged = plugin.stagedEnabled ? 'Enable staged' : 'Disable staged';
+    const revision = plugin.stagedEnabled === plugin.desiredEnabled ? '' : ' · Restaging requested';
+    return `${active} · ${staged}${revision}`;
+  }
+  if (plugin.pending)
+    return `${active} · ${plugin.desiredEnabled ? 'Enable requested' : 'Disable requested'}`;
+  return active;
+}
+
+function PluginActivationControl({
+  plugin,
+  busy,
+  change,
+}: {
+  plugin: PluginInfo;
+  busy: boolean;
+  change: (enabled: boolean) => void;
+}) {
+  if (plugin.required) return null;
+  if (plugin.stagedEnabled !== null) {
+    return (
+      <Button variant="outline" disabled={busy} onClick={() => change(!plugin.desiredEnabled)}>
+        {plugin.stagedEnabled === plugin.desiredEnabled
+          ? 'Request revised build'
+          : 'Keep staged request'}
+      </Button>
+    );
+  }
+  if (plugin.pending) {
+    return (
+      <>
+        {plugin.activation === 'live' && (
+          <Button variant="outline" disabled={busy} onClick={() => change(plugin.desiredEnabled)}>
+            Apply request now
+          </Button>
+        )}
+        <Button variant="outline" disabled={busy} onClick={() => change(plugin.enabled)}>
+          Withdraw request
+        </Button>
+      </>
+    );
+  }
+  if (plugin.activation === 'live') {
+    return (
+      <Switch
+        checked={plugin.enabled}
+        aria-label={`${plugin.enabled ? 'Disable' : 'Enable'} ${plugin.name}`}
+        disabled={busy}
+        onCheckedChange={change}
+      />
+    );
+  }
+  return (
+    <Button variant="outline" disabled={busy} onClick={() => change(!plugin.enabled)}>
+      {plugin.enabled ? 'Disable on next deployment' : 'Enable on next deployment'}
+    </Button>
+  );
+}
+
 function PluginsPage() {
   const { envelope, request } = useWorkspace();
   const [search, setSearch] = useState('');
@@ -749,24 +843,30 @@ function PluginsPage() {
                 <strong>{plugin.name}</strong>
                 <p>{plugin.description}</p>
                 {plugin.dependencies.length > 0 && (
-                  <small>Requires {plugin.dependencies.join(', ')}</small>
+                  <small>
+                    Requires{' '}
+                    {plugin.dependencies
+                      .map((id) => envelope.plugins.find((p) => p.id === id)?.name ?? id)
+                      .join(', ')}
+                  </small>
                 )}
+                <ExtensionSlot kind="plugin-settings" pluginId={plugin.id} />
               </div>
             </div>
             <div className={`plugin-status ${plugin.pending ? 'pending' : ''}`}>
               <span className={`status-dot ${plugin.enabled ? '' : 'muted'}`} />
-              {plugin.pending ? 'Deployment pending' : plugin.enabled ? 'Enabled' : 'Disabled'}
+              {pluginStatusLabel(plugin)}
             </div>
             <span className="version-label">{plugin.version}</span>
-            <Switch
-              checked={plugin.desiredEnabled}
-              aria-label={`${plugin.desiredEnabled ? 'Disable' : 'Enable'} ${plugin.name}`}
-              disabled={action.busy || plugin.required}
-              title={plugin.required ? 'Required foundation plugin' : undefined}
-              onCheckedChange={(enabled) =>
-                action.run(() => request('host', 'plugins', { id: plugin.id, enabled }))
-              }
-            />
+            <div className="plugin-actions">
+              <PluginActivationControl
+                plugin={plugin}
+                busy={action.busy}
+                change={(enabled) =>
+                  action.run(() => request('host', 'plugins', { id: plugin.id, enabled }))
+                }
+              />
+            </div>
           </div>
         ))}
       </div>
@@ -776,8 +876,8 @@ function PluginsPage() {
       <div className="info-line">
         <ShieldCheck size={16} />
         <p>
-          Disabling a plugin keeps its data. Changes require a reviewed composition, rebuild and
-          deployment. Restarting alone does not activate them.
+          Disabling a plugin keeps its data. Deployment requests take effect when the operator
+          builds and deploys the requested changes.
         </p>
       </div>
       <OperationalStatus />
@@ -887,19 +987,22 @@ export function ActivityDetailSlot({ activity }: Pick<ActivityDetailProps, 'acti
 export function ExtensionSlot({
   kind,
   selection,
+  pluginId,
 }: {
   kind: Exclude<WorkspaceSlot['kind'], 'activity-detail'>;
   selection?: ExtensionSelection;
+  pluginId?: string;
 }) {
   const { slots, data, refresh, request } = useWorkspace();
   return (
     <>
       {slots
         .filter(
-          (slot): slot is Exclude<WorkspaceSlot, { kind: 'activity-detail' }> => slot.kind === kind,
+          (slot): slot is Exclude<WorkspaceSlot, { kind: 'activity-detail' }> =>
+            slot.kind === kind && (!pluginId || slot.pluginId === pluginId),
         )
         .map((slot) =>
-          kind === 'workspace' || kind === 'calendar-header' ? (
+          kind === 'workspace' || kind === 'calendar-header' || kind === 'plugin-settings' ? (
             <slot.component
               key={`${slot.pluginId}:${slot.id}`}
               data={data}

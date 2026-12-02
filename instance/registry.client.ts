@@ -10,6 +10,7 @@ import Page6 from '../plugins/health/client';
 import Page7, { contributions as Contributions7 } from '../plugins/race-analysis/client';
 import Page8 from '../plugins/charts/client';
 import Page9 from '../plugins/agent-bridge/client';
+import Page10 from '../personal-plugins/printable-training-week/client';
 export const pages = [
 {...{"path":"/plans","title":"Training plans","icon":"Layers"},pluginId:"training",component:Page0},
 {...{"path":"/settings","title":"Settings","icon":"Settings"},pluginId:"athlete",component:Page1},
@@ -20,10 +21,12 @@ export const pages = [
 {...{"path":"/health","title":"Health","icon":"HeartPulse"},pluginId:"health",component:Page6},
 {...{"path":"/races","title":"Races","icon":"Flag"},pluginId:"race-analysis",component:Page7},
 {...{"path":"/charts","title":"Charts","icon":"ChartColumn"},pluginId:"charts",component:Page8},
-{...{"path":"/agent","title":"Agent workspace","icon":"Sparkles"},pluginId:"agent-bridge",component:Page9}
+{...{"path":"/agent","title":"Agent workspace","icon":"Sparkles"},pluginId:"agent-bridge",component:Page9},
+{...{"path":"/printable-training-week","title":"Printable week","icon":"CalendarDays"},pluginId:"printable-training-week",component:Page10}
 ];
 export const slots = [
 {...{"id":"welcome","kind":"workspace","title":"Welcome setup"},kind:"workspace" as const,pluginId:"athlete",component:Contributions1["welcome"]},
+{...{"id":"import-controls","kind":"plugin-settings","title":"Import controls"},kind:"plugin-settings" as const,pluginId:"garmin",component:Contributions4["import-controls"]},
 {...{"id":"key-expiry","kind":"calendar-header","title":"Garmin key expiry"},kind:"calendar-header" as const,pluginId:"garmin",component:Contributions4["key-expiry"]},
 {...{"id":"connection","kind":"onboarding","title":"Garmin connection"},kind:"onboarding" as const,pluginId:"garmin",component:Contributions4["connection"]},
 {...{"id":"connection","kind":"onboarding","title":"Apple Health connection"},kind:"onboarding" as const,pluginId:"apple-health",component:Contributions5["connection"]},

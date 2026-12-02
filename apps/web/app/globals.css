@@ -904,7 +904,7 @@ svg {
 }
 .plugin-table-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px 90px 60px;
+  grid-template-columns: minmax(0, 1fr) 150px 65px 190px;
   gap: 16px;
   padding: 20px 18px 12px;
   font-size: 10px;
@@ -914,7 +914,7 @@ svg {
 }
 .plugin-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px 90px 60px;
+  grid-template-columns: minmax(0, 1fr) 150px 65px 190px;
   gap: 16px;
   align-items: center;
   padding: 22px 18px;
@@ -944,6 +944,7 @@ svg {
   margin-top: 4px;
 }
 .plugin-name small {
+  display: block;
   color: var(--faint);
   font-size: 10px;
 }
@@ -956,6 +957,22 @@ svg {
 }
 .plugin-status.pending {
   color: var(--accent);
+}
+.plugin-actions {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+.plugin-actions button {
+  min-height: 44px;
+}
+.plugin-actions [data-slot='switch'] {
+  min-height: 0;
+}
+.plugin-name a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 .version-label {
   font-size: 11px;
@@ -1635,7 +1652,7 @@ svg {
   }
   .plugin-table-header,
   .plugin-row {
-    grid-template-columns: minmax(0, 1fr) 120px 65px 40px;
+    grid-template-columns: minmax(0, 1fr) 120px 55px 185px;
   }
   .plugin-name {
     gap: 12px;
@@ -1680,7 +1697,7 @@ svg {
   }
   .plugin-table-header,
   .plugin-row {
-    grid-template-columns: minmax(0, 1fr) 105px 40px;
+    grid-template-columns: minmax(0, 1fr) 105px 185px;
   }
   .version-label {
     display: none;
@@ -1912,7 +1929,7 @@ svg {
     box-shadow: var(--shadow);
   }
   .plugin-row {
-    grid-template-columns: minmax(0, 1fr) 36px;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 10px;
     padding: 20px 0;
   }
@@ -1935,9 +1952,16 @@ svg {
     margin-left: 48px;
     font-size: 10px;
   }
-  .plugin-row > [data-slot='switch'] {
-    grid-column: 2;
-    grid-row: 1;
+  .plugin-row .plugin-name {
+    grid-column: 1 / -1;
+  }
+  .plugin-actions {
+    grid-column: 1 / -1;
+    justify-items: start;
+    margin-left: 48px;
+  }
+  .plugin-actions:empty {
+    display: none;
   }
   .search-input {
     width: 160px;

@@ -2,6 +2,7 @@ import postgres, { type Sql } from 'postgres';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { LocalError, type LocalConfig } from './local-config';
+import { installedPlugin, sameInstalledComposition } from '../../packages/plugin-sdk/src';
 
 export function localDatabase(url: string) {
   // Keep the setup advisory lock alive while the owner is choosing a password.
@@ -16,15 +17,8 @@ export async function installedSchema(sql: Sql, root: string) {
     await sql`select key,value from host.settings where key in ('schemaSignature','composition')`;
   const signature = settings.find((row) => row.key === 'schemaSignature')?.value;
   const composition = settings.find((row) => row.key === 'composition')?.value;
-  const expected = registry.map(
-    (entry: { manifest: { id: string; version: string }; enabled: boolean }) => ({
-      id: entry.manifest.id,
-      version: entry.manifest.version,
-      enabled: entry.enabled,
-    }),
-  );
-  const normalize = (value: unknown) => JSON.stringify(value, ['id', 'version', 'enabled']);
-  if (signature !== schemaSignature || normalize(composition) !== normalize(expected))
+  const expected = registry.map(installedPlugin);
+  if (signature !== schemaSignature || !sameInstalledComposition(composition, expected))
     throw new LocalError(
       'This database needs a coordinated upgrade. Setup/local never upgrade an existing installation automatically. Follow docs/development.md#updating-a-local-checkout.',
     );

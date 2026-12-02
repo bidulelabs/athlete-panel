@@ -1,7 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
+import postgres from 'postgres';
 import { printableWeekFixture } from '../fixtures/printable-week';
+import { isolatedDatabaseUrl } from '../support/test-database';
 
-const enabled = process.env.PRINTABLE_TRAINING_WEEK_E2E === 'true';
+const omitted = process.env.PRINTABLE_WEEK_OMITTED === 'true';
+const activationUrl = '/api/plugins/host/plugins';
+const printable = 'printable-training-week';
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
 
@@ -17,6 +21,14 @@ async function preview(
   options: { sunday?: boolean; imperial?: boolean; long?: boolean } = {},
 ) {
   await login(page);
+  expect(
+    (
+      await page.request.post(activationUrl, {
+        headers: { Origin: new URL(page.url()).origin },
+        data: { id: printable, enabled: true },
+      })
+    ).ok(),
+  ).toBe(true);
   const response = await page.request.get('/api/workspace?from=2030-01-07&to=2030-02-03');
   expect(response.ok()).toBe(true);
   const envelope = await response.json();
@@ -67,8 +79,16 @@ async function preview(
   };
 }
 
-test('default composition omits both example routes from navigation', async ({ page }) => {
-  test.skip(enabled, 'Default composition is checked separately from the enabled example.');
+test('disabled and omitted examples have no page or navigation entry', async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const activation = {
+    headers: { Origin: new URL(baseURL!).origin },
+    data: { id: printable, enabled: true },
+  };
+  expect((await request.post(activationUrl, activation)).status()).toBe(401);
   await login(page);
   for (const path of ['/cycling-sleep', '/printable-training-week']) {
     await page.goto(path);
@@ -77,10 +97,160 @@ test('default composition omits both example routes from navigation', async ({ p
     ).toBeVisible();
     expect(await page.locator(`a[href="${path}"]`).count()).toBe(0);
   }
+  if (omitted) {
+    await page.goto('/plugins');
+    await expect(page.getByText('Printable training week', { exact: true })).toHaveCount(0);
+    expect((await page.request.post(activationUrl, activation)).status()).toBe(404);
+  }
 });
 
-test.describe('explicitly enabled printable example', () => {
-  test.skip(!enabled, 'Build the isolated composition with Printable training week enabled.');
+test.describe('installed printable example', () => {
+  test.skip(omitted, 'This build omits the printable plugin.');
+  test.afterEach(async ({ page, baseURL }) => {
+    const response = await page.request.post(activationUrl, {
+      headers: { Origin: new URL(baseURL!).origin },
+      data: { id: printable, enabled: false },
+    });
+    expect(response.ok()).toBe(true);
+  });
+
+  test('picks up changes from another device when the bookmarked page becomes visible', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    await login(page);
+    await page.goto('/printable-training-week');
+    const unavailable = page.getByRole('heading', { name: 'This workspace is not available' });
+    await expect(unavailable).toBeVisible();
+    // Headless Chromium keeps both sessions visible. Deliver the phone's hide and resume events.
+    const setVisibility = (visibility: DocumentVisibilityState) =>
+      page.evaluate((value) => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, visibility);
+    const otherDevice = await browser.newPage({ baseURL });
+    try {
+      await login(otherDevice);
+      await otherDevice.goto('/plugins');
+      const enable = otherDevice.getByRole('switch', { name: 'Enable Printable training week' });
+      const disable = otherDevice.getByRole('switch', { name: 'Disable Printable training week' });
+      await setVisibility('hidden');
+      await enable.click();
+      await expect(disable).toBeChecked();
+      await setVisibility('visible');
+      await expect(page.getByRole('button', { name: 'Print / save PDF' })).toBeVisible();
+      const openMenu = page.getByRole('button', { name: 'Open navigation' });
+      if (await openMenu.isVisible()) await openMenu.click();
+      const link = page.getByRole('link', { name: 'Printable week', exact: true });
+      await expect(link).toBeVisible();
+
+      await setVisibility('hidden');
+      await disable.click();
+      await expect(enable).toBeVisible();
+      await setVisibility('visible');
+      await expect(link).toHaveCount(0);
+      const closeMenu = page.getByRole('button', { name: 'Close navigation' });
+      if (await closeMenu.isVisible()) await closeMenu.click();
+      await expect(unavailable).toBeVisible();
+      await expect(page).toHaveURL(/\/printable-training-week$/);
+    } finally {
+      await otherDevice.close();
+    }
+  });
+
+  test('lets the owner withdraw or apply a request carried over from an older release', async ({
+    page,
+  }) => {
+    const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1 });
+    const legacyRequest = () =>
+      sql`update host.settings set value=value || '{"printable-training-week":true}' where key='desiredPlugins'`;
+    try {
+      await login(page);
+      await legacyRequest();
+      await page.goto('/plugins');
+      const row = page.locator('.plugin-row').filter({ hasText: 'Printable training week' });
+      await expect(row).toContainText('Off now · Enable requested');
+      await row.getByRole('button', { name: 'Withdraw request' }).click();
+      await expect(
+        row.getByRole('switch', { name: 'Enable Printable training week' }),
+      ).not.toBeChecked();
+      await legacyRequest();
+      await page.reload();
+      await row.getByRole('button', { name: 'Apply request now' }).click();
+      await expect(
+        row.getByRole('switch', { name: 'Disable Printable training week' }),
+      ).toBeChecked();
+    } finally {
+      await sql.end();
+    }
+  });
+
+  for (const theme of ['dark', 'light']) {
+    test(`switches the print page live and withdraws a deployment request in ${theme}`, async ({
+      page,
+    }, info) => {
+      await page.addInitScript(
+        (value) => localStorage.setItem('athlete-panel-theme', value),
+        theme,
+      );
+      await login(page);
+      await page.goto('/plugins');
+      const garmin = page.locator('.plugin-row').filter({ hasText: 'Garmin import' });
+      await garmin.getByRole('button', { name: 'Disable on next deployment' }).click();
+      await expect(garmin).toContainText('On now · Disable requested');
+      await garmin.getByRole('button', { name: 'Withdraw request' }).click();
+      await expect(
+        garmin.getByRole('button', { name: 'Disable on next deployment' }),
+      ).toBeVisible();
+      await expect(
+        page.locator('.plugin-row').filter({ hasText: 'Training calendar' }),
+      ).toContainText('Required');
+      const before = await (
+        await page.request.get('/api/workspace?from=2030-01-07&to=2030-02-03')
+      ).json();
+      await page.getByRole('switch', { name: 'Enable Printable training week' }).click();
+      await expect(
+        page.getByRole('switch', { name: 'Disable Printable training week' }),
+      ).toBeChecked();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      await page.screenshot({
+        path: `.runtime/printable-week-review/plugins-${info.project.name}-${theme}.png`,
+        fullPage: true,
+      });
+      const menu = page.getByRole('button', { name: 'Open navigation' });
+      if (await menu.isVisible()) await menu.click();
+      await page.getByRole('link', { name: 'Printable week' }).click();
+      await expect(
+        page.getByRole('heading', { name: 'Printable training week', exact: true }),
+      ).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Print / save PDF' })).toBeVisible();
+      const bookmarkedTab = await page.context().newPage();
+      await bookmarkedTab.goto('/printable-training-week');
+      await expect(bookmarkedTab.getByRole('button', { name: 'Print / save PDF' })).toBeVisible();
+      await page.goto('/plugins');
+      await page.getByRole('switch', { name: 'Disable Printable training week' }).click();
+      await expect(
+        page.getByRole('switch', { name: 'Enable Printable training week' }),
+      ).not.toBeChecked();
+      await expect(
+        bookmarkedTab.getByRole('heading', { name: 'This workspace is not available' }),
+      ).toBeVisible();
+      await bookmarkedTab.close();
+      await page.goto('/printable-training-week');
+      await expect(
+        page.getByRole('heading', { name: 'This workspace is not available' }),
+      ).toBeVisible();
+      await expect(page.locator('a[href="/printable-training-week"]')).toHaveCount(0);
+      const after = await (
+        await page.request.get('/api/workspace?from=2030-01-07&to=2030-02-03')
+      ).json();
+      expect(after.state.workouts).toEqual(before.state.workouts);
+    });
+  }
 
   for (const theme of ['dark', 'light']) {
     test(`previews and prints prescribed sessions with optional notes in ${theme}`, async ({

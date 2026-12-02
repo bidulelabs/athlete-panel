@@ -1,27 +1,59 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import { connection, closeDatabase } from '../packages/host/src/db';
+import { closeDatabase, transaction } from '../packages/host/src/db';
 import { registry } from '../instance/registry.metadata';
-import { manifestSchema, validateComposition } from '../packages/plugin-sdk/src';
-const action = process.argv[2];
-if (action !== 'stage')
+import { manifestSchema, validatePluginBuild, type Composition } from '../packages/plugin-sdk/src';
+
+if (process.argv[2] !== 'stage')
   throw new Error(
-    'Use pnpm plugins stage to write validated desired plugin configuration, then build, migrate and restart in maintenance mode.',
+    'Use pnpm plugins stage to copy deployment requests into the candidate composition.',
   );
+
 try {
-  const [row] = await connection()`select value from host.settings where key='desiredPlugins'`;
-  if (!row) throw new Error('No staged plugin changes.');
-  const composition = JSON.parse(await readFile('instance/composition.json', 'utf8'));
-  for (const entry of composition.plugins) {
-    const plugin = registry.find((e) => e.path === entry.path);
-    if (plugin) entry.enabled = row.value[plugin.manifest.id] ?? entry.enabled;
-  }
-  validateComposition(
-    registry.map((e) => manifestSchema.parse(e.manifest)),
-    composition.plugins
-      .filter((e: any) => e.enabled)
-      .map((e: any) => registry.find((p) => p.path === e.path)!.manifest.id),
+  await transaction(
+    async (tx) => {
+      const rows = await tx<
+        { key: string; value: Record<string, boolean> }[]
+      >`select key,value from host.settings where key in ('desiredPlugins','stagedPlugins')`;
+      const desired = rows.find((row) => row.key === 'desiredPlugins')?.value ?? {};
+      const staged = rows.find((row) => row.key === 'stagedPlugins')?.value ?? {};
+      const file = 'instance/composition.json';
+      const composition: Composition = JSON.parse(await readFile(file, 'utf8'));
+      const enabledIds: string[] = [];
+      let hasRequest = false;
+      for (const entry of composition.plugins) {
+        const current = registry.find((plugin) => plugin.path === entry.path);
+        if (!current)
+          throw new Error(
+            `The installed release cannot stage unknown plugin ${entry.path}. Prepare its reviewed composition manually.`,
+          );
+        const { id, activation } = current.manifest;
+        if (activation === 'deployment' && Object.hasOwn(desired, id)) {
+          entry.enabled = desired[id]!;
+          hasRequest = true;
+          if (entry.enabled === current.enabled) {
+            delete staged[id];
+            delete desired[id];
+          } else staged[id] = entry.enabled;
+        }
+        if (entry.enabled) enabledIds.push(id);
+      }
+      if (!hasRequest) throw new Error('No deployment requests to stage.');
+      validatePluginBuild(
+        registry
+          .filter(
+            (entry) =>
+              entry.manifest.required || composition.plugins.some((p) => p.path === entry.path),
+          )
+          .map((entry) => manifestSchema.parse(entry.manifest)),
+        enabledIds,
+      );
+      // The operator may bind-mount this single file. Record the copy only after the write succeeds.
+      await writeFile(file, JSON.stringify(composition, null, 2) + '\n');
+      await tx`update host.settings set value=${tx.json(desired)} where key='desiredPlugins'`;
+      await tx`insert into host.settings(key,value) values ('stagedPlugins',${tx.json(staged)}) on conflict(key) do update set value=excluded.value`;
+    },
+    { allowMaintenance: true },
   );
-  await writeFile('instance/composition.json', JSON.stringify(composition, null, 2) + '\n');
   console.log('Staged composition written. Build and rehearse the upgrade before activation.');
 } finally {
   await closeDatabase();

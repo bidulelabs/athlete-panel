@@ -1,10 +1,10 @@
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import postgres from 'postgres';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registry, schemaSignature } from '../../instance/registry.metadata';
 import { loadWorkspace } from '../../instance/services';
@@ -16,6 +16,7 @@ import { closeDatabase, connection } from '../../packages/host/src/db';
 import { claimJob } from '../../packages/host/src/jobs';
 import { migrate } from '../../packages/host/src/migrations';
 import { checkSchema } from '../../packages/host/src/schema';
+import { pluginStatus, setPluginActivation } from '../../packages/host/src/plugins';
 import { hostMigrationFiles } from '../../packages/host/src/migration-files';
 import { createGrant, contextForToken, reviewProposal } from '../../plugins/agent-bridge/service';
 import { readHistory } from '../../plugins/agent-bridge/history';
@@ -94,6 +95,193 @@ describe('transactional migration and source lifecycle', () => {
     await expect(checkSchema()).rejects.toThrow('composition/schema differs');
     await connection()`update host.settings set value=${connection().json(installed.value)} where key='composition'`;
     await expect(checkSchema()).resolves.toBeUndefined();
+  });
+
+  it.each([false, true])(
+    'carries forward the deployed Printable week state %s and its outstanding request',
+    async (deployed) => {
+      const id = 'printable-training-week';
+      await migrate(root);
+      const sql = connection();
+      const legacy = registry.map((e) => ({
+        id: e.manifest.id,
+        version: e.manifest.id === id ? '1.0.0' : e.manifest.version,
+        enabled: e.manifest.id === id ? deployed : e.enabled,
+      }));
+      await sql`update host.settings set value=${sql.json(legacy)} where key='composition'`;
+      await sql`delete from host.settings where key='livePlugins'`;
+      await sql`update host.settings set value=${sql.json({ [id]: !deployed, garmin: false })} where key='desiredPlugins'`;
+      await migrate(root);
+      const status = async () => (await pluginStatus()).find((p) => p.id === id);
+      expect(await status()).toMatchObject({
+        enabled: deployed,
+        desiredEnabled: !deployed,
+        pending: true,
+      });
+      const [artifact] = await sql`select value from host.settings where key='composition'`;
+      expect(artifact.value).toContainEqual({
+        id,
+        enabled: true,
+        defaultEnabled: false,
+        version: '1.1.0',
+      });
+      // Applying or withdrawing the legacy request is an explicit choice.
+      await setPluginActivation({ id, enabled: false });
+      expect(await status()).toMatchObject({
+        enabled: false,
+        desiredEnabled: false,
+        pending: false,
+      });
+      await setPluginActivation({ id, enabled: true });
+      await closeDatabase();
+      await checkSchema();
+      await migrate(root);
+      expect(await status()).toMatchObject({ enabled: true, pending: false });
+      expect((await pluginStatus()).find((p) => p.id === 'garmin')).toMatchObject({
+        enabled: true,
+        desiredEnabled: false,
+        pending: true,
+      });
+      await expect(setPluginActivation({ id: 'garmin', enabled: true })).resolves.toMatchObject({
+        pending: false,
+      });
+      await expect(setPluginActivation({ id: 'training', enabled: false })).rejects.toMatchObject({
+        code: 'invalid_plugin_change',
+      });
+      await expect(
+        setPluginActivation({ id: 'missing-page', enabled: true }),
+      ).rejects.toMatchObject({ status: 404 });
+    },
+  );
+
+  it('removes unchanged choices from a legacy full snapshot when the new release changes a default', async () => {
+    await migrate(root);
+    const sql = connection();
+    const previous = registry.map(({ manifest, enabled }) => ({
+      id: manifest.id,
+      version: manifest.version,
+      enabled: manifest.id === 'garmin' ? false : enabled,
+    }));
+    const snapshot = Object.fromEntries(previous.map(({ id, enabled }) => [id, enabled]));
+    snapshot['apple-health'] = false; // The owner's only request.
+    await sql`update host.settings set value=${sql.json(previous)} where key='composition'`;
+    await sql`update host.settings set value=${sql.json(snapshot)} where key='desiredPlugins'`;
+    await sql`delete from host.settings where key in ('livePlugins','stagedPlugins')`;
+
+    await migrate(root);
+
+    const [desired] = await sql`select value from host.settings where key='desiredPlugins'`;
+    expect(desired.value).toEqual({ 'apple-health': false });
+    expect((await pluginStatus()).find((p) => p.id === 'garmin')).toMatchObject({
+      enabled: true,
+      pending: false,
+    });
+  });
+
+  it('stages deployment requests separately from live settings and records withdrawals and revisions', async () => {
+    await migrate(root);
+    const print = { id: 'printable-training-week', enabled: true };
+    const garmin = (enabled: boolean) => setPluginActivation({ id: 'garmin', enabled });
+    const garminStatus = async () => (await pluginStatus()).find((p) => p.id === 'garmin');
+    await Promise.all([setPluginActivation(print), garmin(false)]);
+    await garmin(true);
+    expect(await garminStatus()).toMatchObject({
+      enabled: true,
+      pending: false,
+      stagedEnabled: null,
+    });
+    const file = join(root, 'instance/composition.json');
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, await readFile('instance/composition.json'));
+    const stage = () =>
+      spawnSync(
+        process.execPath,
+        ['--import', import.meta.resolve('tsx'), resolve('scripts/plugins.ts'), 'stage'],
+        { cwd: root, encoding: 'utf8' },
+      );
+    expect(stage().stderr).toContain('No deployment requests to stage');
+    await garmin(false);
+    // Drop a legacy live request into the saved selection. Staging must ignore it.
+    await connection()`update host.settings set value=value || '{"printable-training-week":true}' where key='desiredPlugins'`;
+    expect(stage().status).toBe(0);
+    const selection = async () => JSON.parse(await readFile(file, 'utf8')).plugins;
+    expect(await selection()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: 'plugins/garmin', enabled: false }),
+        expect.objectContaining({
+          path: 'personal-plugins/printable-training-week',
+          enabled: false,
+        }),
+      ]),
+    );
+    expect(await garminStatus()).toMatchObject({
+      enabled: true,
+      desiredEnabled: false,
+      stagedEnabled: false,
+    });
+    await garmin(true);
+    expect(await garminStatus()).toMatchObject({
+      pending: true,
+      desiredEnabled: true,
+      stagedEnabled: false,
+    });
+    expect(stage().status).toBe(0);
+    expect(await selection()).toContainEqual(
+      expect.objectContaining({ path: 'plugins/garmin', enabled: true }),
+    );
+    expect(await garminStatus()).toMatchObject({ pending: false, stagedEnabled: null });
+    expect((await pluginStatus()).find((p) => p.id === print.id)?.enabled).toBe(true);
+    await checkSchema();
+  });
+
+  it('clears deployed staging records and keeps a newer request when the candidate migrates', async () => {
+    await migrate(root);
+    const candidate = await mkdtemp(join(root, 'candidate-'));
+    for (const dir of ['instance', 'scripts', 'packages']) {
+      await cp(dir, join(candidate, dir), {
+        recursive: true,
+        filter: (source) => basename(source) !== 'node_modules',
+      });
+    }
+    for (const path of [
+      'plugins',
+      'personal-plugins',
+      'node_modules',
+      'package.json',
+      'tsconfig.json',
+    ])
+      await symlink(resolve(path), join(candidate, path));
+    const run = (script: string, ...args: string[]) =>
+      execFileSync(
+        process.execPath,
+        ['--import', import.meta.resolve('tsx'), join(candidate, 'scripts', script), ...args],
+        {
+          cwd: candidate,
+          env: { ...process.env, ADMIN_DATABASE_URL: process.env.DATABASE_URL },
+        },
+      );
+
+    await setPluginActivation({ id: 'garmin', enabled: false });
+    await setPluginActivation({ id: 'apple-health', enabled: false });
+    run('plugins.ts', 'stage');
+    await setPluginActivation({ id: 'apple-health', enabled: true });
+    run('registry.ts');
+    run('migrate.ts');
+
+    const sql = connection();
+    const [installed] = await sql`select value from host.settings where key='composition'`;
+    expect(installed.value).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'garmin', enabled: false }),
+        expect.objectContaining({ id: 'apple-health', enabled: false }),
+      ]),
+    );
+    expect(
+      await sql`select key,value from host.settings where key in ('desiredPlugins','stagedPlugins') order by key`,
+    ).toEqual([
+      { key: 'desiredPlugins', value: { 'apple-health': true } },
+      { key: 'stagedPlugins', value: {} },
+    ]);
   });
 
   it('upgrades the main schema without rewriting its records, grants or proposal snapshots', async () => {

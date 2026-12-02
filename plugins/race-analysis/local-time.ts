@@ -26,9 +26,11 @@ const wallClockAsUtcMilliseconds = (instantMilliseconds: number, timeZone: strin
 const midnightAsUtcMilliseconds = (date: string) => Date.parse(`${date}T00:00:00Z`);
 
 export function instantAtLocalTime(date: string, secondsAfterMidnight: number, timeZone: string) {
-  const wall = midnightAsUtcMilliseconds(date) + secondsAfterMidnight * 1000;
+  const wholeSeconds = Math.floor(secondsAfterMidnight);
+  const wall = midnightAsUtcMilliseconds(date) + wholeSeconds * 1000;
   const firstGuess = wall - (wallClockAsUtcMilliseconds(wall, timeZone) - wall);
-  return wall - (wallClockAsUtcMilliseconds(firstGuess, timeZone) - firstGuess);
+  const instant = wall - (wallClockAsUtcMilliseconds(firstGuess, timeZone) - firstGuess);
+  return instant + (secondsAfterMidnight - wholeSeconds) * 1000;
 }
 
 export const localSecondsAfterMidnight = (

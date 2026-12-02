@@ -657,6 +657,42 @@ describe('the references of a race review', () => {
         });
       });
 
+      describe('a review saved with a skipped time by an earlier build', () => {
+        const savedEarlier = () => {
+          const state = withReview(
+            { raceDate: '2026-03-29', outcome: 'finished', startedAt: '01:30' },
+            inParis('2026-03-29'),
+          );
+          state.raceReviews[0]!.finishedAt = at('02:30');
+          return state;
+        };
+
+        it('still loads and accepts unrelated changes', () => {
+          const state = savedEarlier();
+          expect(() => validateWorkspace(state)).not.toThrow();
+          expect(
+            run(state, [
+              {
+                action: 'event.create',
+                values: { id: id(90), title: 'Club run', kind: 'race', date: '2026-04-12' },
+              },
+            ]).state.events,
+          ).toHaveLength(state.events.length + 1);
+          expect(
+            update(state, { explanation: 'Clocks went forward.' }).state.raceReviews[0],
+          ).toMatchObject({ explanation: 'Clocks went forward.', finishedAt: at('02:30') });
+        });
+
+        it('lets the owner correct the skipped time, never to another skipped one', () => {
+          expect(
+            update(savedEarlier(), { finishedAt: at('03:30') }).state.raceReviews[0],
+          ).toMatchObject({ finishedAt: at('03:30') });
+          expect(() => update(savedEarlier(), { finishedAt: at('02:45') })).toThrow(
+            'The finish falls in the hour the clocks skip in Europe/Paris',
+          );
+        });
+      });
+
       it('counts the hour that happens twice when the clocks go back', () => {
         parisAccepted('2026-10-25', finishAfterStop(7200, at('03:00')));
         parisRefused(

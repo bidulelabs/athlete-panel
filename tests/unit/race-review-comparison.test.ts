@@ -423,6 +423,14 @@ describe('a planned time with a fraction of a second', () => {
   });
 });
 
+describe('a planned arrival with a fraction of a second', () => {
+  it('counts the exact gap to an entered minute', () => {
+    const planned = instantAtLocalTime('2026-01-10', hours(8, 8) + 29.75, 'Europe/Paris');
+    const entered = instantAtLocalTime('2026-01-10', hours(8, 9), 'Europe/Paris');
+    expect((entered - planned) / 1000).toBe(30.25);
+  });
+});
+
 describe('the hour the clocks skip when they go forward', () => {
   const springNight = (finishTime: string) =>
     review({

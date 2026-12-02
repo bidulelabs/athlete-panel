@@ -10,6 +10,7 @@ import { todayInTimeZone } from '../../dates';
 import type { CommandContext } from '../context';
 import { fail } from '../errors';
 import { equal } from '../state';
+import { instantsOfReviewTime, type Cutoff } from '../race-review-references';
 
 const FROZEN_AT_FUTURE_TOLERANCE_MS = 60_000;
 const reviewAgain = 'review the plan again';
@@ -65,6 +66,32 @@ function assertPlannedMatchesSavedPlan(
   });
 }
 
+function assertNoNewSkippedTime(
+  review: RaceReview,
+  values: Partial<Pick<RaceReview, 'startedAt' | 'finishedAt' | 'stations'>>,
+): void {
+  const refuseSkipped = (time: Cutoff, what: string) => {
+    if (time !== null && instantsOfReviewTime(review, time) === null)
+      fail(
+        'INVALID_STATE',
+        `${what} falls in the hour the clocks skip in ${review.timezone}, so that time never happened.`,
+        { id: review.id },
+      );
+  };
+  if (values.startedAt != null && values.startedAt !== review.startedAt)
+    refuseSkipped({ dayOffset: 0, time: values.startedAt }, 'The start');
+  if (values.finishedAt !== undefined && !equal(values.finishedAt, review.finishedAt))
+    refuseSkipped(values.finishedAt, 'The finish');
+  for (const line of values.stations ?? []) {
+    const saved = review.stations.find((item) => item.stationId === line.stationId);
+    if (equal(line.arrivedAt, saved?.arrivedAt ?? null)) continue;
+    const name =
+      review.planned?.stations.find((station) => station.id === line.stationId)?.name ??
+      line.stationId;
+    refuseSkipped(line.arrivedAt, `Station ${name}`);
+  }
+}
+
 export function handleRaceReview(
   context: CommandContext,
   command: Extract<
@@ -87,19 +114,21 @@ export function handleRaceReview(
         values.planned,
         state.racePlans.find((racePlan) => racePlan.eventId === race.id),
       );
-      state.raceReviews.push(
-        raceReviewSchema.parse({
-          ...emptyRaceReviewFields,
-          ...values,
-          timezone: state.profile?.timezone ?? 'UTC',
-          id: createId(values.id),
-          revision: 1,
-        }),
-      );
+      const created = raceReviewSchema.parse({
+        ...emptyRaceReviewFields,
+        ...values,
+        timezone: state.profile?.timezone ?? 'UTC',
+        id: createId(values.id),
+        revision: 1,
+      });
+      assertNoNewSkippedTime({ ...created, ...emptyRaceReviewFields }, created);
+      state.raceReviews.push(created);
       break;
     }
     case 'raceReview.update': {
-      Object.assign(get(state.raceReviews, command.id, command.expectedRevision), command.values);
+      const review = get(state.raceReviews, command.id, command.expectedRevision);
+      assertNoNewSkippedTime(review, command.values);
+      Object.assign(review, command.values);
       break;
     }
     case 'raceReview.delete': {

@@ -37,6 +37,11 @@ for (const theme of ['light', 'dark'] as const) {
       });
       expect(response.status(), await response.text()).toBe(204);
     };
+    const readWorkouts = async () => {
+      const response = await page.request.get(`/api/workspace?from=${date}&to=${date}`);
+      await expect(response).toBeOK();
+      return ((await response.json()) as { state: WorkspaceState }).state.workouts;
+    };
     try {
       for (const values of [
         { id: hikeId, title: 'Approach hike', sport: 'hiking', exercises: [{ name: 'Step-up' }] },
@@ -52,10 +57,11 @@ for (const theme of ['light', 'dark'] as const) {
           values: { ...values, schedule: { kind: 'independent', date } },
         });
       await upload({ allenamenti: [watch] });
+      const linkedHike = (await readWorkouts()).find((workout) => workout.id === hikeId)!;
       await ownerCommand(page, baseURL!, {
         action: 'workout.logStrengthLoads',
         id: hikeId,
-        expectedRevision: 2,
+        expectedRevision: linkedHike.revision,
         loads: [{ exerciseId: 'slot-1', exerciseName: 'Step-up', load: { weightKg: 0 } }],
       });
       await page.goto('/activities');
@@ -125,9 +131,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(hike.getByText('No workout linked.')).toBeVisible();
     } finally {
       await upload({ eliminati: [watch.uuid] });
-      const response = await page.request.get(`/api/workspace?from=${date}&to=${date}`);
-      const { state } = (await response.json()) as { state: WorkspaceState };
-      const commands = state.workouts
+      const commands = (await readWorkouts())
         .filter((row) => row.id === hikeId || row.id === tourId)
         .map(({ id, revision }) => ({ action: 'workout.delete', id, expectedRevision: revision }));
       if (commands.length) {

@@ -263,6 +263,29 @@ describe('browser-approved agent connections', () => {
     });
   });
 
+  it('removes an old pairing request after its unrevoked grant expires', async () => {
+    const request = await start();
+    const approved = await approveConnection(approval(request));
+    const sql = connection();
+    await sql`
+      update agent_bridge.connections
+      set created_at = now() - interval '2 days', expires_at = now() - interval '47 hours 50 minutes'
+      where id = ${request.id}`;
+    const [grant] = await sql`
+      update host.grants set expires_at = now() - interval '47 hours'
+      where id = ${approved.grant!.id} returning revoked`;
+    expect(grant.revoked).toBe(false);
+    expect(await inspectConnection({ id: request.id })).toMatchObject({
+      status: 'expired',
+      grant: null,
+    });
+
+    await start();
+    await expect(inspectConnection({ id: request.id })).rejects.toMatchObject({
+      code: 'connection_missing',
+    });
+  });
+
   it('cancellation cannot leave an unsaved approved grant active', async () => {
     const request = await start();
     await approveConnection(approval(request));

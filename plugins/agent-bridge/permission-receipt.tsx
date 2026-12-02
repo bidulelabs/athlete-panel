@@ -69,11 +69,13 @@ function AccessExpiry({ value, timeZone }: { value: string; timeZone: string }) 
 export function PermissionReceipt({
   grant,
   timeZone,
+  pairingClosed,
   focusHeading,
   onDone,
 }: {
   grant: NonNullable<AgentConnectionStatus['grant']>;
   timeZone: string;
+  pairingClosed: boolean;
   focusHeading: boolean;
   onDone: () => void;
 }) {
@@ -94,11 +96,21 @@ export function PermissionReceipt({
       <div className="permission-receipt-layout">
         <aside className="permission-receipt-handoff" aria-labelledby="permission-handoff-title">
           <CornerUpLeft size={24} aria-hidden="true" />
-          <h2 id="permission-handoff-title">Continue where you started</h2>
-          <p>
-            Return to your AI conversation or terminal to confirm the connection. The command saves
-            your credential automatically.
-          </p>
+          <h2 id="permission-handoff-title">
+            {pairingClosed ? 'Check your connection' : 'Continue where you started'}
+          </h2>
+          {pairingClosed ? (
+            <p>
+              The ten-minute pairing window has closed. Check your original AI conversation or
+              terminal for “Connected.” If the command timed out, run{' '}
+              <code>pnpm agent connect</code> there to start again.
+            </p>
+          ) : (
+            <p>
+              Return to your AI conversation or terminal to confirm the connection. The command
+              saves your credential automatically.
+            </p>
+          )}
         </aside>
         <section className="permission-receipt-scope" aria-labelledby="approved-permissions-title">
           <h2 id="approved-permissions-title">Approved permissions</h2>

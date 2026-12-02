@@ -123,7 +123,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(sharedDetails).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('details[open]')).toContainText('Create races and goals: permitted');
+    await expect(page.locator('details[open]')).toContainText('Log strength loads: permitted');
     expect(await process.done).toBe(0);
+    expect(process.output()).toContain('Connected. Your credential was saved privately.');
     const saved = JSON.parse(await readFile(config, 'utf8'));
     const monthMs = 30 * 24 * 60 * 60 * 1000;
     expect(Date.parse(saved.expiresAt)).toBeGreaterThanOrEqual(approvalStartedAt + monthMs);
@@ -190,6 +192,11 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       .click();
     await page.locator('.agent-archive > summary').click();
     await expect(row).toContainText('Disconnected');
+    await page.goto(link);
+    await expect(
+      page.getByRole('heading', { name: 'This connection is no longer active' }),
+    ).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Approved permissions' })).toHaveCount(0);
     const disconnected = await cli(baseURL!, config, [
       'context',
       '--out',
@@ -373,18 +380,19 @@ test.describe('reopening a permission receipt', () => {
           label,
           from: '2026-02-02',
           to: '2026-02-02',
-          expiresInHours: 1,
+          expiresInHours: 720,
         },
       });
       expect(response.ok()).toBe(true);
       const { grant } = await response.json();
-      await sql`update agent_bridge.connections set expires_at=now()-interval '1 second' where id=${pending.id}`;
       await page.clock.install();
       await page.setViewportSize({ width: 320, height: 800 });
       await page.reload();
       const heading = page.getByRole('heading', { level: 1, name: `Access approved for ${label}` });
       await expect(heading).toBeVisible();
       await expect(heading).not.toBeFocused();
+      const earlyHandoff = page.getByRole('complementary', { name: 'Continue where you started' });
+      await expect(earlyHandoff).toBeVisible();
       const scope = page.getByRole('region', { name: 'Approved permissions' });
       await expect(scope.locator('dd').nth(0)).toHaveText('Off');
       await expect(scope.locator('dd').nth(1)).toContainText('2 Feb 2026');
@@ -397,10 +405,37 @@ test.describe('reopening a permission receipt', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
+      const details = page.getByText('Shared data details', { exact: true });
+      await details.focus();
       await page.clock.fastForward(11 * 60_000);
+      const lateHandoff = page.getByRole('complementary', { name: 'Check your connection' });
+      await expect(earlyHandoff).toHaveCount(0);
+      await expect(lateHandoff).toContainText(
+        'Check your original AI conversation or terminal for “Connected.”',
+      );
+      await expect(lateHandoff).toContainText('If the command timed out, run pnpm agent connect');
+      await expect(details).toBeFocused();
+      await expect(scope).toBeVisible();
+
+      await sql`update agent_bridge.connections set expires_at=now()-interval '1 second' where id=${pending.id}`;
+      await page.reload();
+      await expect(lateHandoff).toBeVisible();
       await expect(heading).toBeVisible();
-      await page.clock.fastForward(50 * 60_000);
-      await expect(page.getByRole('heading', { name: 'Agent access expired' })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+
+      const dayMs = 24 * 60 * 60_000;
+      await page.clock.fastForward(25 * dayMs);
+      await expect(heading).toBeVisible();
+      await page.clock.fastForward(5 * dayMs);
+      const inactive = page.getByRole('heading', { name: 'This connection is no longer active' });
+      await expect(inactive).toBeVisible();
+      await expect(scope).toHaveCount(0);
+      await sql`update host.grants set expires_at=now()-interval '1 second' where id=${grant.id}`;
+      await page.reload();
+      await expect(inactive).toBeVisible();
+      await expect(scope).toHaveCount(0);
     } finally {
       await request.post('/api/agent/connect-cancel', {
         headers: { Authorization: `Bearer ${pending.token}` },
@@ -425,7 +460,7 @@ test('declining preserves an existing local credential and never issues agent ac
     await page.getByLabel('Password', { exact: true }).fill(password!);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.getByRole('button', { name: 'Decline', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Connection not approved' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Connection declined' })).toBeVisible();
     expect(await process.done).toBe(1);
     expect(process.output()).toContain('declined');
     expect(await readFile(config, 'utf8')).toBe(existing);

@@ -219,9 +219,13 @@ The [coaching skill](../../.agents/skills/athlete-panel-training-coaching/SKILL.
 
 ### Permission receipt
 
-After approval, the [permission receipt](../../plugins/agent-bridge/permission-receipt.tsx) names the assistant and shows the saved history period and categories, the separate proposal period, and access expiry in the athlete’s profile time zone. A missing capability reads **Off**. **Shared data details** shows the approved note permissions, week start and planning options. The owner returns to the AI conversation or terminal that ran the command to confirm the connection. The command saves the credential automatically. **View connected agents** opens the management tab.
+After approval, the [permission receipt](../../plugins/agent-bridge/permission-receipt.tsx) names the assistant and shows the saved history period and categories, the separate proposal period, and access expiry in the athlete’s profile time zone. A missing capability reads **Off**. **Shared data details** shows the approved note permissions, week start and planning options. **View connected agents** opens the management tab.
 
-The pairing request and CLI handoff expire after ten minutes. The signed-in owner can reopen the receipt at the same address for the lifetime of the approved grant. Enrollment cleanup retains active receipts, and each visit checks for revocation and grant expiry. Permission coverage includes [browser approval](../../tests/e2e/agent-connect.spec.ts) and [request and grant lifetimes](../../tests/integration/agent-connections.test.ts).
+The command has ten minutes from the start of pairing to pick up approval. Return to the original AI conversation or terminal to confirm the command saved the credential. It prints **Connected.** after the save. While the grant is active, the signed-in owner can reopen the original approval link from that conversation or terminal. Once pairing closes, the receipt directs the owner to check for **Connected.** and to run the command again if it timed out. The instructions update on an open receipt and on a later visit.
+
+An open receipt closes when the grant expires. Revisiting the original link after expiry or disconnection also shows **This connection is no longer active** while the request record is retained. A fresh enrollment removes pairing records older than one day once their grants expire or are revoked. Permission coverage includes [browser approval](../../tests/e2e/agent-connect.spec.ts) and [request and grant lifetimes](../../tests/integration/agent-connections.test.ts).
+
+Agent Bridge 2.9.1 uses the existing tables and stored grants. The upgrade records the new plugin composition before web and worker startup. A compatible rollback must record the previous composition with the previous artifact, or recover the matched pre-upgrade backup. [Local updates](../development.md#updating-a-local-checkout) · [Coordinated upgrades](../development.md#coordinated-upgrades-and-plugin-activation)
 
 ## Contracts and constraints
 

@@ -89,12 +89,24 @@ export function ConnectAgentDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+function useDeadlinePassed(expiresAt?: string) {
+  const [now, setNow] = useState(Date.now);
+  const deadline = expiresAt === undefined ? undefined : Date.parse(expiresAt);
+  useEffect(() => {
+    if (deadline === undefined || deadline <= now) return;
+    // A 30-day grant outlasts the browser's signed 32-bit timeout.
+    const delay = Math.min(2_147_483_647, Math.max(0, deadline - Date.now()));
+    const timer = window.setTimeout(() => setNow(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [deadline, now]);
+  return deadline !== undefined && now >= deadline;
+}
+
 export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => void }) {
   const { request, data, weekStartsOn, envelope } = useWorkspace();
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [connection, setConnection] = useState<AgentConnectionStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [elapsedDeadline, setElapsedDeadline] = useState<string>();
   const [focusReceipt, setFocusReceipt] = useState(false);
   const action = useAction();
   useEffect(() => {
@@ -111,28 +123,21 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
     };
   }, [id, request]);
   const grant = connection?.status === 'approved' ? connection.grant : null;
-  const deadline = connection?.status === 'pending' ? connection.expiresAt : grant?.expiresAt;
-  useEffect(() => {
-    if (!deadline) return;
-    const timer = window.setTimeout(
-      () => setElapsedDeadline(deadline),
-      Math.max(0, Date.parse(deadline) - Date.now()),
-    );
-    return () => window.clearTimeout(timer);
-  }, [deadline]);
-  const expired = Boolean(deadline && elapsedDeadline === deadline);
+  const pairingClosed = useDeadlinePassed(connection?.expiresAt);
+  const grantExpired = useDeadlinePassed(grant?.expiresAt);
   const timeZone = data.profile?.timezone ?? 'Europe/Paris';
-  if (grant && !expired) {
+  if (grant && !grantExpired) {
     return (
       <PermissionReceipt
         grant={grant}
         timeZone={timeZone}
+        pairingClosed={pairingClosed}
         focusHeading={focusReceipt}
         onDone={onDone}
       />
     );
   }
-  const pending = connection?.status === 'pending' && !expired;
+  const pending = connection?.status === 'pending' && !pairingClosed;
   const today = pending ? localDate(new Date(), timeZone) : '';
   const racesToPrepare =
     pending && envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled)
@@ -286,14 +291,13 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
         {connection && !pending && (
           <div role="status">
             <h2>
-              {grant
-                ? 'Agent access expired'
-                : expired || connection.status === 'expired'
-                  ? 'Connection request expired'
-                  : 'Connection not approved'}
+              {connection.status === 'pending'
+                ? 'Connection request expired'
+                : connection.status === 'denied'
+                  ? 'Connection declined'
+                  : 'This connection is no longer active'}
             </h2>
             <p>
-              {connection.status === 'expired' && 'Check Connected agents for existing access. '}
               To start a new connection, run <code>pnpm agent connect</code> from your AI
               conversation or terminal.
             </p>
@@ -301,7 +305,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
         )}
         {!pending && (
           <Button variant="outline" className="button" onClick={onDone}>
-            Back to Agent workspace
+            View connected agents
           </Button>
         )}
       </section>

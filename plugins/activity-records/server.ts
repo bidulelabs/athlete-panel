@@ -2,9 +2,19 @@ import { operationContracts, type Activity } from '@athlete-panel/contracts';
 import { readTransaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
+import { setActivitySport } from './set-sport';
 
 export default {
   operations: {
+    'set-sport': async (body, context) => {
+      assert(
+        context.actor === 'owner',
+        'forbidden',
+        'Only the owner can correct an activity sport.',
+        403,
+      );
+      return setActivitySport(body);
+    },
     'download-gpx': async (body, context) => {
       assert(context.actor === 'owner', 'forbidden', 'Only the owner can download a route.', 403);
       const { id } = operationContracts['activity-records']['download-gpx'].input.parse(body);

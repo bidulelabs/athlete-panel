@@ -8,11 +8,14 @@ import { importScopeSchema, importStreamSchema } from './import-recovery';
 import {
   commandsSchema,
   dateSchema,
+  revisionSchema,
+  sportSchema,
   agentGrantValuesSchema,
   agentConnectionIdSchema,
   agentConnectionApprovalSchema,
   agentConnectionStatusSchema,
 } from './domain';
+import { validSportSelection } from './sports';
 import { onboardingActionSchema, onboardingSchema } from './onboarding';
 import { activitySourceChoiceSchema } from './activity-sources';
 import { chartsSummaryInputSchema, chartsSummarySchema } from './charts';
@@ -120,6 +123,21 @@ export const operationContracts = {
     ),
   },
   'activity-records': {
+    'set-sport': operation(
+      id
+        .extend({
+          expectedRevision: revisionSchema,
+          selection: z
+            .object({ sport: sportSchema, sportSubgroup: sportSchema.nullable() })
+            .strict()
+            .refine(validSportSelection, 'Choose a sport and a subgroup that belongs to it.')
+            .nullable(),
+          confirmUnlink: id.extend({ expectedRevision: revisionSchema }).strict().optional(),
+          idempotencyKey: z.uuid(),
+        })
+        .strict(),
+      z.object({ revision: revisionSchema }),
+    ),
     'download-gpx': {
       ...operation(
         id.strict(),

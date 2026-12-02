@@ -4,9 +4,7 @@ For availability in your installed version, see the [changelog](../changelog.md)
 
 ## Purpose and scope
 
-Show recorded activity duration and distance without presenting incomplete measurements as complete totals. Coverage describes the measurements in the current selection, not Garmin import progress.
-
-Outside scope: changing import semantics, estimating missing measurements, modifying stored activities or adding new filters.
+Show recorded activity duration and distance with their measurement coverage. Let the owner correct the sport used to group an imported activity. Providers supply recorded measurements.
 
 ## Intended behavior
 
@@ -29,10 +27,23 @@ The Calendar and Activities popups share the same measurements. Positive recorde
 
 Apple Health runs and rides with usable readings show **Athlete Panel running zones** or **Athlete Panel cycling zones**. Each bar displays its BPM range, duration and share of covered time. The popup shows the covered portion of the workout’s elapsed time. Charts use current profile thresholds, and readings with no qualifying intervals leave the chart hidden. When thresholds are missing, the popup links to **Settings → Profile & zones**. [Apple Health heart-rate import](apple-health-import.md#heart-rate-zones)
 
+### Correct an activity’s sport
+
+The owner approved this feature on 2026-12-01 for an Apple Watch hike that was actually a ski tour. The same control applies to Garmin recordings. [Decision and task record](../decisions/028-imported-activity-sport.md)
+
+In **Activities** or **Calendar**, open the recording, choose **Edit sport**, select a sport group and optional subgroup, then **Save sport**. From a linked workout in Calendar or Training plans, choose **View imported activity → Edit sport**. For a ski tour, choose **Winter sports → Ski touring**. The sport, filters, charts and recorded totals update for that activity. The details identify the type the provider recorded. Apple’s generated title follows the selected sport. Garmin’s activity name comes from Garmin.
+
+A resend can update the source classification, measurements and route. The owner’s correction stays active even if a sync later reports the same sport. **Edit sport → Use imported sport** restores the latest imported classification, including an unresolved type. Saving the provider’s exact resolved sport group and subgroup in the picker also restores it. Both actions appear as a reset in Recent changes, and future syncs follow the provider’s classification. Choosing **Other** for an unresolved recording explicitly resolves it as Other. Edits are local to Athlete Panel.
+
+A compatible workout keeps its link. An incompatible link requires **Unlink and save**, which returns the named workout to Planned and clears its logged results, notes, reason and perceived effort. **Cancel** keeps the link and the sport. After saving, the owner can choose a compatible session through **Link workout**. **Training plans → Recent changes → Undo** restores the entire edit, including the previous link and annotations, when later changes permit it.
+
 ## Acceptance scenarios
 
 | Situation | Expected observable result | Verification |
 | --- | --- | --- |
+| Correct a two-hour Apple hike to ski touring | Two recorded hours move to ski touring. The activity keeps its ID, measurements and GPX. Scoped history uses the selected sport | [Apple import tests](../../tests/integration/apple-health.test.ts) |
+| Garmin refresh or Apple resend after a correction | Updated provider facts and the local sport coexist. Reset follows the latest provider classification | [Garmin import tests](../../tests/integration/garmin.test.ts) and Apple import tests |
+| Existing link, stale edit or pending match | Confirmation checks both reviewed revisions. Unlink and edit commit and undo together. A delayed Garmin matcher respects the edit | Import tests and [desktop and phone scenarios](../../tests/e2e/activity-sport.spec.ts) |
 | Two valid Garmin activities: one has 5,400 seconds and 42,000 metres; the other omits both | 1h 30m and 42.0 km (26.1 mi), each partial with one missing activity | [Normalization and calculation tests](../../tests/unit/activity-summary.test.ts); [browser tests](../../tests/e2e/activity-summary.spec.ts) |
 | Duration and distance have different gaps | Each value has its own recorded/missing count | Calculation and browser tests |
 | Known zero with a missing neighbour | Zero remains a measured contribution; the missing neighbour keeps the metric partial | Calculation and browser tests |
@@ -47,6 +58,8 @@ Apple Health runs and rides with usable readings show **Athlete Panel running zo
 
 ## Observed implementation
 
+Both popups share the [sport editor](../../plugins/activity-records/sport-editor.tsx). Activity Records owns the [owner operation](../../plugins/activity-records/set-sport.ts) and [import merge](../../plugins/activity-records/sport-correction.ts). See the [sport correction execution record](../plans/activity-sport-correction.md) for verification and release details.
+
 [ActivitiesPage](../../plugins/activity-records/client.tsx) passes its existing filtered list to the plugin-local [metric summary](../../plugins/activity-records/summary.ts). The helper returns the known sum (or null), known count and missing count independently for each metric. Existing shared formatters and `Stat` hints render the result. [Plugin-local styles](../../plugins/activity-records/client.css) let the explanation wrap, give the two measurements a shared row on phones and reflow the activity table at narrow widths.
 
 Both popups render [ActivityMetrics](../../plugins/activity-records/activity-metrics.tsx) from the authenticated workspace's existing records. The `activity-detail` slot passes the current activity to enabled contributions. Apple Health supplies its run and ride zone chart through this slot. Garmin’s recorded zone values use the same bar display. Viewing and filtering use the recorded values and read-only calculations. Explicit workout linking continues through the existing training flow.
@@ -55,4 +68,4 @@ Both popups render [ActivityMetrics](../../plugins/activity-records/activity-met
 
 Use the [development verification workflow](../development.md#verification) with synthetic records. Actual results and deployment limits are recorded in the [task record](../plans/activity-summary.md). Tests establish presentation and synthetic normalization behavior, not the frequency of missing data in real Garmin accounts.
 
-Rebuild/restart activates the client change; no migration is required. Rollback uses the previous code. No instance composition change is needed.
+Summary presentation can roll back with the previous code. Once a sport correction has been saved, older binaries require their matching pre-upgrade backup because they also validate stored activity and audit fields.

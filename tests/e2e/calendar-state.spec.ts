@@ -251,6 +251,11 @@ for (const entry of ['Calendar', 'Training plans'] as const) {
       await view.click();
       const imported = page.getByRole('dialog', { name: 'Morning ride' });
       await expect(imported.getByText('Imported measurements are read-only.')).toBeVisible();
+      await imported.getByRole('button', { name: 'Edit sport' }).click();
+      await page
+        .getByRole('dialog', { name: 'Edit sport' })
+        .getByRole('button', { name: 'Cancel' })
+        .click();
       await imported.getByRole('button', { name: 'Back to workout' }).click();
       await expect(view).toBeFocused();
       await unlink.click();

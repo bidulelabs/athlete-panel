@@ -20,6 +20,8 @@ Each Copy button lines up with its field. Creating or rotating a token moves key
 
 ### Review and link workouts
 
+To correct a workout recorded in a different sport, open it in **Activities** or **Calendar** and choose **Edit sport**. History resends refresh the watch’s facts and preserve the owner’s choice. A source excluded and later restored retains the correction on that recording. Running and cycling zone charts use the displayed sport’s thresholds when retained readings are available. [Correct an activity’s sport](activity-summary.md#correct-an-activitys-sport)
+
 Activities record their source, sport, date, duration, distance, recorded ascent and available average and peak heart rate. Workout timezone metadata supplies the local date when present. The profile timezone supplies an inferred date otherwise. Missing facts stay unavailable and measured zero stays visible.
 
 For the same workout start time, a summary-only resend keeps the saved calendar day and GPX route. Changing the profile timezone therefore preserves earlier inferred days. If the watch later supplies timezone metadata, its local date takes precedence.
@@ -45,6 +47,8 @@ A deletion takes effect even if the workout arrives later in a history resend. T
 Enable **Heart** and **Workouts** in Sync for Health. A paired iPhone already sending Heart data starts importing readings after the upgrade. To add charts to older workouts, set your running and cycling thresholds under **Settings → Profile & zones**, grant the iPhone app full history access, then run **Resend the whole history** once. Turn off **GPS workout routes** and retry if a backfill exceeds the upload limit.
 
 The importer matches a reading when exactly one included workout with the same recording-source label fully contains it. Other sports also count when checking for ambiguity. Samples and workout summaries can arrive in either order. The worker expires unmatched readings 48 hours after their most recent receipt. A history resend gives a pending reading a fresh opportunity to match, including when the workout arrives in that same batch. The plugin retains matches for runs and rides. Workout deletion removes retained readings, and excluding a source also clears its unmatched readings. The phone’s HealthKit deletions block retries of deleted samples. A successful heart-only retry clears the upload error and preserves the last workout receipt and its date range.
+
+Correcting an Apple run to Hiking hides its zone chart. Restoring Running shows the chart again when usable readings were retained. A workout Apple recorded as Hiking has no matched readings for a zone chart when the athlete changes it to Running in Athlete Panel.
 
 Open a run or ride in Calendar or Activities to see time in your current zones. The chart assigns the interval to the earlier reading, up to a 30-second gap. Upper bounds are inclusive. Identical readings at the same timestamp count once, and conflicting readings interrupt coverage on both sides. Only intervals between qualifying readings contribute. The chart shows the share of covered time and how much of the workout’s elapsed time was covered. Usable readings with empty thresholds link to the profile. [Activity details](activity-summary.md#activity-details)
 

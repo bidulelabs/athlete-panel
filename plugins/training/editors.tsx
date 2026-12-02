@@ -3,9 +3,6 @@
 import {
   canLinkSport,
   isRest,
-  sportGroups,
-  sportSubgroups,
-  sportTypeLabel,
   sportSelectionLabel,
   type ActivityProvider,
   type CommandInput,
@@ -56,6 +53,7 @@ import {
 import { WorkoutPrescription } from './prescription';
 import { ExerciseEditor, ExercisePrescription } from './exercises';
 import { storedFromUnitField, unitFieldText } from './unit-field';
+import { SportFields } from './sport-fields';
 
 export async function mutate(
   request: PluginPageProps['request'],
@@ -505,38 +503,15 @@ export function WorkoutEditor({
         </Field>
         {!rest && (
           <>
-            <div className="form-grid">
-              <Field label="Sport group">
-                <NativeSelect
-                  value={sport}
-                  disabled={Boolean(workout?.completion)}
-                  onChange={(event) => {
-                    setSport(event.target.value);
-                    setSubgroup('');
-                  }}
-                >
-                  {sportGroups.map((group) => (
-                    <option key={group.typeKey} value={group.typeKey}>
-                      {sportTypeLabel(group.typeKey)}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-              <Field label="Sport subgroup">
-                <NativeSelect
-                  value={subgroup}
-                  disabled={Boolean(workout?.completion)}
-                  onChange={(event) => setSubgroup(event.target.value)}
-                >
-                  <option value="">Group only</option>
-                  {sportSubgroups(sport).map((type) => (
-                    <option key={type.typeKey} value={type.typeKey}>
-                      {sportTypeLabel(type.typeKey)}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-            </div>
+            <SportFields
+              sport={sport}
+              subgroup={subgroup}
+              disabled={Boolean(workout?.completion)}
+              onChange={(group, type) => {
+                setSport(group);
+                setSubgroup(type);
+              }}
+            />
             <div className="form-grid three">
               <Field label="Duration · minutes">
                 <Input

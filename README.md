@@ -313,7 +313,7 @@ Workout libraries, advanced training-load/recovery calculations, automatic Garmi
 | [Race preparation](docs/features/race-preparation.md) | One plan per race: target, briefing and pacing by course section, proposed by an agent and reviewed by the owner |
 | [Garmin import and health](docs/features/garmin-import.md)      | Authentication, normalized records, history traversal, coverage and limits                           |
 | [Apple Health workout import](docs/features/apple-health-import.md) | iPhone pairing, workout sync, source selection and GPX download |
-| [Activity summary coverage](docs/features/activity-summary.md) | Recorded duration/distance, missing measurements and filtered totals |
+| [Activity summary and details](docs/features/activity-summary.md) | Correct a recording’s sport, review recorded duration/distance and see filtered totals |
 | [Health history](docs/features/health-history.md) | Recent health review, date presets and independent Calendar navigation |
 | [Charts](docs/features/charts.md) | Chart templates, weekly planned and recorded hours, races and exact values |
 | [Race course analysis](docs/features/race-analysis.md) | GPX route/profile, terrain and personal finish estimates from uploaded efforts |

@@ -11,6 +11,7 @@ import { persistAndAudit } from '../../instance/commit';
 import { canonical } from '../../packages/host/src/crypto';
 import type { Transaction } from '../../packages/host/src/db';
 import {
+  preserveSportCorrection,
   importedActivitiesById,
   removeActivityRoutes,
   saveActivityRoute,
@@ -92,11 +93,14 @@ function updateActivity(workout: NormalizedWorkout, id: string, previous?: Store
       routeAvailable: true,
       estimatedElevationMeters: active.appleHealth.estimatedElevationMeters,
     };
-  return activitySchema.parse({
-    ...facts,
-    id,
-    revision: active?.revision ?? (previous ? previous.revision + 1 : 1),
-  });
+  return preserveSportCorrection(
+    activitySchema.parse({
+      ...facts,
+      id,
+      revision: active?.revision ?? (previous ? previous.revision + 1 : 1),
+    }),
+    previous?.activity,
+  );
 }
 
 function batchIssues(result: BatchResult, issue: string) {

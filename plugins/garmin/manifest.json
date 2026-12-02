@@ -2,11 +2,11 @@
   "id": "garmin",
   "name": "Garmin import",
   "description": "Personal API activities and health imports",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "hostApi": "^1.6.0",
   "dependencies": {
-    "activity-records": "^2.0.0",
-    "training": "^2.13.0"
+    "activity-records": "^2.5.0",
+    "training": "^2.14.0"
   },
   "required": false,
   "routes": [

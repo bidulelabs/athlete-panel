@@ -1,6 +1,7 @@
 import type { AppleHeartRateZones } from '@athlete-panel/contracts';
 import { loadProfile } from '../../instance/services';
 import { readTransaction } from '../../packages/host/src/db';
+import { importedActivitiesById } from '../activity-records/public/server';
 
 type Reading = { timestampMs: number; bpm: number };
 
@@ -30,10 +31,12 @@ export function secondsInHeartRateZones(
 
 export function readHeartRateZones(activityId: string): Promise<AppleHeartRateZones> {
   return readTransaction<AppleHeartRateZones>(async (tx) => {
-    const readings = await tx<
-      { sport: 'running' | 'cycling'; elapsed_seconds: number; started_at: Date; bpm: number }[]
-    >`
-      select w.sport, extract(epoch from w.ended_at-w.started_at)::double precision as elapsed_seconds,
+    const stored = (await importedActivitiesById(tx, 'apple-health', [activityId])).get(activityId);
+    const sport = stored?.activity.sport;
+    if (stored?.deleted || (sport !== 'running' && sport !== 'cycling'))
+      return { status: 'unavailable' };
+    const readings = await tx<{ elapsed_seconds: number; started_at: Date; bpm: number }[]>`
+      select extract(epoch from w.ended_at-w.started_at)::double precision as elapsed_seconds,
         s.started_at, s.bpm
       from apple_health.workouts i
       join apple_health.workout_windows w on i.uuid=w.workout_uuid
@@ -44,16 +47,16 @@ export function readHeartRateZones(activityId: string): Promise<AppleHeartRateZo
     const workout = readings[0];
     if (!workout) return { status: 'unavailable' };
     const profile = await loadProfile(tx);
-    const upperBoundsBpm = profile?.heartRateZones[workout.sport] ?? [];
+    const upperBoundsBpm = profile?.heartRateZones[sport] ?? [];
     const secondsByZone = secondsInHeartRateZones(
       readings.map(({ started_at, bpm }) => ({ timestampMs: started_at.getTime(), bpm })),
       upperBoundsBpm,
     );
     if (!secondsByZone.some((seconds) => seconds > 0)) return { status: 'unavailable' };
-    if (!upperBoundsBpm.length) return { status: 'needs-zones', sport: workout.sport };
+    if (!upperBoundsBpm.length) return { status: 'needs-zones', sport };
     return {
       status: 'ready',
-      sport: workout.sport,
+      sport,
       upperBoundsBpm,
       secondsByZone,
       elapsedSeconds: workout.elapsed_seconds,

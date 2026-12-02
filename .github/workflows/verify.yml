@@ -68,7 +68,8 @@ jobs:
 
   e2e:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The full suite runs serially after Playwright installs browser system packages.
+    timeout-minutes: ${{ matrix.composition == 'default' && 30 || 20 }}
     strategy:
       fail-fast: false
       matrix:

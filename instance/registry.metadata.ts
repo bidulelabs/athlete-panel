@@ -54,12 +54,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.13.0",
+    "version": "2.14.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.13.0",
+      "version": "2.14.0",
       "hostApi": "^1.3.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -94,15 +94,15 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.4.0",
+    "version": "2.5.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.4.0",
+      "version": "2.5.0",
       "hostApi": "^1.5.0",
       "dependencies": {
-        "training": "^2.0.0"
+        "training": "^2.14.0"
       },
       "optionalDependencies": {},
       "required": true,
@@ -139,17 +139,17 @@ export const registry = [
   {
     "path": "plugins/calendar",
     "enabled": true,
-    "version": "2.4.0",
+    "version": "2.5.0",
     "manifest": {
       "id": "calendar",
       "name": "Training calendar",
       "description": "Plan and review your week",
-      "version": "2.4.0",
+      "version": "2.5.0",
       "hostApi": "^1.6.0",
       "dependencies": {
         "athlete": "^1.2.0",
         "training": "^2.8.0",
-        "activity-records": "^2.3.0"
+        "activity-records": "^2.5.0"
       },
       "optionalDependencies": {},
       "required": true,
@@ -173,16 +173,16 @@ export const registry = [
   {
     "path": "plugins/garmin",
     "enabled": true,
-    "version": "2.4.0",
+    "version": "2.5.0",
     "manifest": {
       "id": "garmin",
       "name": "Garmin import",
       "description": "Personal API activities and health imports",
-      "version": "2.4.0",
+      "version": "2.5.0",
       "hostApi": "^1.6.0",
       "dependencies": {
-        "activity-records": "^2.0.0",
-        "training": "^2.13.0"
+        "activity-records": "^2.5.0",
+        "training": "^2.14.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -237,15 +237,15 @@ export const registry = [
   {
     "path": "plugins/apple-health",
     "enabled": true,
-    "version": "1.3.0",
+    "version": "1.4.0",
     "manifest": {
       "id": "apple-health",
       "name": "Apple Health import",
       "description": "Apple Watch workouts and workout heart rate sent from Sync for Health",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "hostApi": "^1.5.0",
       "dependencies": {
-        "activity-records": "^2.4.0",
+        "activity-records": "^2.5.0",
         "training": "^2.13.0"
       },
       "optionalDependencies": {},
@@ -405,12 +405,12 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.7.0",
+    "version": "2.7.1",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.7.0",
+      "version": "2.7.1",
       "hostApi": "^1.3.0",
       "dependencies": {
         "training": "^2.9.0",

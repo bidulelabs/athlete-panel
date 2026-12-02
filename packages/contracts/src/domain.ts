@@ -866,15 +866,20 @@ export const importProvenanceSchema = z
     restingHeartRateMayBeMinimum: z.boolean().optional(),
   })
   .strict();
+const activitySportFields = {
+  sport: sportSchema,
+  sportSubgroup: sportSchema.nullable().optional(),
+  sportResolution: z.enum(['resolved', 'unresolved']).optional(),
+};
 export const activitySchema = z
   .object({
     ...base,
     provider: activityProviderSchema,
     externalId: z.string().min(1).max(512),
     title: z.string().max(512),
-    sport: sportSchema,
-    sportSubgroup: sportSchema.nullable().optional(),
-    sportResolution: z.enum(['resolved', 'unresolved']).optional(),
+    ...activitySportFields,
+    /** Latest normalized provider classification, present while an owner correction is active. */
+    importedSport: z.object(activitySportFields).strict().optional(),
     garminActivityType: z
       .object({
         typeKey: z.string().min(1).max(100),

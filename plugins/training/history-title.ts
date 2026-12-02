@@ -14,6 +14,8 @@ export function auditTitle(summary: string, subject?: string, provider?: Activit
     link: 'Linked an activity to',
     autoLink: `Automatically linked ${provider ? activityProviderLabel(provider) : 'an'} activity to`,
     unlink: 'Unlinked an activity from',
+    setSport: 'Corrected the sport for',
+    resetSport: 'Restored the imported sport for',
   };
   const verb = verbs[summary.split('.')[1] ?? ''];
   if (verb && subject) return `${verb} ${subject}`;

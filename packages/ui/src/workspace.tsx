@@ -867,12 +867,14 @@ export function ExtensionSlot({
               key={`${slot.pluginId}:${slot.id}`}
             >
               <h3>{slot.title}</h3>
-              <slot.component
-                data={data}
-                refresh={refresh}
-                request={request}
-                selection={selection}
-              />
+              <div className="extension-slot-content">
+                <slot.component
+                  data={data}
+                  refresh={refresh}
+                  request={request}
+                  selection={selection}
+                />
+              </div>
             </section>
           ),
         )}

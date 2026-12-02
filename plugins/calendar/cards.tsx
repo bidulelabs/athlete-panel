@@ -18,16 +18,7 @@ import type {
   TrainingEvent,
   Workout,
 } from '@athlete-panel/contracts';
-import {
-  ArrowUpRight,
-  Flag,
-  Target,
-  HeartPulse,
-  Moon,
-  NotebookPen,
-  Pencil,
-  Trash2,
-} from 'lucide-react';
+import { Flag, Target, HeartPulse, Moon, NotebookPen, Pencil, Trash2 } from 'lucide-react';
 import {
   dateLabel,
   distance,
@@ -42,7 +33,7 @@ import {
   useWorkspace,
   ExtensionSlot,
 } from '@athlete-panel/ui';
-import { ActivityMetrics, DownloadActivityRoute } from '../activity-records/public/client';
+import { ImportedActivityDetails } from '../activity-records/public/client';
 import { effectiveDate } from '../training/public/shared';
 import {
   eventDeleteQuestion,
@@ -528,53 +519,17 @@ export function ActivityDetails({
   onClose: () => void;
   onOpenWorkout: (id: string) => void;
 }) {
-  const { data } = useWorkspace();
   const [linking, setLinking] = useState(false);
-  const source = activityProviderLabel(activity.provider);
-  const apple = activity.appleHealth;
   return (
-    <Detail
-      title={activity.title || `${source} activity`}
-      description={`${sportSelectionLabel(activity)} · ${fullDate(activity.localDate)}`}
-      onClose={onClose}
-    >
-      <ActivityMetrics
+    <>
+      <ImportedActivityDetails
         activity={activity}
-        units={data.profile?.units}
-        timeZone={data.profile?.timezone}
+        linkedWorkout={linkedWorkout}
+        onClose={onClose}
+        onOpenWorkout={onOpenWorkout}
+        onLinkWorkout={() => setLinking(true)}
       />
-      {apple?.routeAvailable && <DownloadActivityRoute id={activity.id} />}
-      {activity.dateSource === 'inferred' && (
-        <p className="form-footnote">The activity’s calendar date was inferred during import.</p>
-      )}
-      <section className="calendar-activity-link">
-        <h3>Linked workout</h3>
-        {linkedWorkout ? (
-          <>
-            <Button
-              variant="link"
-              className="text-button"
-              onClick={() => onOpenWorkout(linkedWorkout.id)}
-            >
-              {linkedWorkout.title}
-              <ArrowUpRight size={15} />
-            </Button>
-            <p className="form-footnote">
-              {sportLabel(linkedWorkout.completion?.status)} · Counted once in actual totals.
-            </p>
-          </>
-        ) : (
-          <>
-            <p>No workout linked.</p>
-            <Button variant="outline" onClick={() => setLinking(true)}>
-              Link workout
-            </Button>
-          </>
-        )}
-      </section>
-      <p className="calendar-detail-source">Imported measurements are read-only.</p>
-      <CloseButton onClose={onClose} />
       {linking && <LinkWorkoutDialog activity={activity} onClose={() => setLinking(false)} />}
-    </Detail>
+    </>
   );
 }

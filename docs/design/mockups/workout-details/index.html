@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-size="sheet" data-choice="source">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Workout details · Athlete Panel design review</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #fbfbfa; --surface: #fff; --raised: #f3f4f2; --hover: #eaece9;
+        --text: #172028; --muted: #59636e; --line: #e2e5e3; --edge: #66717b;
+        --accent: #e85a0c; --accent-ink: #b74200;
+        --success: #356c40; --danger: #bc443a; --on-danger: #fff;
+        --frame-width: 380px;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-size: 14px; line-height: 1.5;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --bg: #111315; --surface: #1a1d20; --raised: #202428; --hover: #24292d;
+        --text: #f4f3ef; --muted: #939ba5; --line: #2b3035; --edge: #8b949e;
+        --accent: #ff751f; --accent-ink: #ff751f;
+        --success: #8eaa8e; --danger: #f29187; --on-danger: #211111;
+      }
+      :root[data-size="side"] { --frame-width: 296px; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--text); }
+      h1, h2, h3, h4, p, dl, dd, ol { margin: 0; }
+      button, select, input, textarea { font: inherit; color: inherit; }
+      button, summary, select { cursor: pointer; }
+      button { appearance: none; background: none; border: 0; }
+      :where(button, select, summary, input, textarea):focus-visible {
+        outline: 2px solid var(--accent-ink); outline-offset: 2px;
+      }
+      button, summary { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+      svg.icon { width: 18px; height: 18px; flex: none; }
+      [hidden], .symbols { display: none !important; }
+      .sr-only {
+        position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+        overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+      }
+      .shell { max-width: 1360px; margin-inline: auto; padding-inline: clamp(20px, 4vw, 56px); }
+      .site-head { background: var(--surface); border-bottom: 1px solid var(--line); }
+      .mast { min-height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+      .brand { white-space: nowrap; font-size: 19px; font-weight: 720; letter-spacing: -.035em; }
+      .brand span { color: var(--accent-ink); }
+      .tools, .size-switch, .theme-toggle { display: flex; align-items: center; gap: 8px; }
+      .tools { gap: 16px; }
+      .size-switch { gap: 2px; padding: 2px; background: var(--raised); border-radius: 7px; }
+      .size-switch button, .theme-toggle, .reset {
+        display: inline-flex; min-height: 44px; align-items: center; justify-content: center;
+        gap: 7px; padding: 4px 11px; color: var(--muted); font-size: 13px; font-weight: 550;
+      }
+      .size-switch button { border-radius: 5px; }
+      .size-switch button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--edge); }
+      .theme-toggle, .reset { border-radius: 7px; }
+      .theme-toggle:hover, .reset:hover { background: var(--raised); color: var(--text); }
+      .intro { padding-block: 27px 24px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+      h1 { font-size: 34px; font-weight: 640; letter-spacing: -.035em; line-height: 1.15; }
+      .intro p, .caption p, .support, .review-foot { color: var(--muted); }
+      .intro p { margin-top: 5px; font-size: 14px; }
+      .choice-select { display: none; }
+      .tools .mobile-reset { display: none; }
+      .gallery {
+        display: grid; grid-template-columns: repeat(3, minmax(0, var(--frame-width)));
+        justify-content: space-between; gap: clamp(16px, 2.5vw, 36px);
+      }
+      .concept { min-width: 0; }
+      .caption { margin-bottom: 11px; }
+      .caption h2 { font-size: 19px; line-height: 1.3; letter-spacing: -.025em; font-weight: 640; }
+      .caption p { font-size: 13px; line-height: 1.5; margin-top: 3px; }
+      .frame {
+        display: flex; flex-direction: column; min-width: 0; container: workout / inline-size;
+        height: clamp(505px, calc(100dvh - 265px), 760px); background: var(--surface);
+        border: 1px solid var(--line); border-radius: 7px; overflow: hidden;
+      }
+      .review-foot { display: flex; gap: 16px; align-items: center; justify-content: space-between; font-size: 12px; padding-block: 9px 16px; }
+      .reset { font-size: 12px; }
+      .frame-top {
+        flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 2px 9px 2px 18px; min-height: 48px; border-bottom: 1px solid var(--line);
+      }
+      .date { display: flex; gap: 9px; align-items: center; font-size: 13px; color: var(--muted); font-weight: 550; }
+      .date .icon { width: 16px; height: 16px; }
+      .icon-button { display: grid; place-items: center; border-radius: 6px; width: 44px; height: 44px; color: var(--muted); }
+      .icon-button:hover { background: var(--raised); color: var(--text); }
+      #tabs .frame-top { gap: 3px; }
+      .frame-top .quick-edit { margin-inline-start: auto; padding: 5px 7px; border: 0; font-size: 12px; }
+      .scroller { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding: 7px; }
+      .sheet-body { padding: 16px 18px 22px; }
+      .identity { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+      .sport, .status, .source-title, .small-source { display: inline-flex; align-items: center; gap: 7px; }
+      .sport, .status { font-size: 12px; font-weight: 600; }
+      .sport .icon { color: var(--accent-ink); width: 18px; height: 18px; }
+      .status { color: var(--success); }
+      .status .icon, .small-source .icon { width: 15px; height: 15px; }
+      .status.planned { color: var(--muted); }
+      .status.partial { color: var(--accent-ink); }
+      .workout-title { font-size: 26px; letter-spacing: -.035em; line-height: 1.15; font-weight: 615; margin: 10px 0 6px; text-wrap: pretty; overflow-wrap: anywhere; }
+      .plan-meta, .support, .step-target { color: var(--muted); font-size: 13px; line-height: 1.5; }
+      .control, .action-row {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        min-height: 44px; padding: 9px 12px; font-size: 13px; font-weight: 600;
+        border: 1px solid var(--edge); border-radius: 7px; background: var(--surface);
+        line-height: 1.3; text-align: center;
+      }
+      .control svg, .action-row svg { width: 16px; height: 16px; }
+      .control:hover, .action-row:hover { background: var(--hover); }
+      .control.primary { color: #141515; background: var(--accent); border-color: var(--accent); }
+      .control.primary:hover { background: color-mix(in srgb, var(--accent) 87%, var(--surface)); }
+      .control.danger, .action-row.danger { color: var(--danger); }
+      .control.destructive { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
+      .control.full { width: 100%; }
+      .edit-line { margin-top: 14px; }
+      .section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+      .section-title, .source-title { font-size: 15px; line-height: 1.4; font-weight: 650; letter-spacing: -.012em; }
+      .source-box { margin: 16px -18px 0; padding: 12px 18px; background: var(--raised); border-block: 1px solid var(--line); }
+      .source-box .support, .record-source .support { margin-top: 2px; }
+      .source-buttons { margin-top: 11px; display: grid; gap: 7px; }
+      .source-buttons .control { justify-content: flex-start; }
+      .source-buttons .view { border-color: var(--edge); color: var(--text); }
+      .source-buttons .danger { background: transparent; border-color: var(--danger); }
+      .source-buttons .danger:hover { background: var(--surface); }
+      .source-buttons .end { margin-left: auto; }
+      .inline-hint { color: var(--muted); font-size: 12px; line-height: 1.5; margin-top: 7px; }
+      .metric-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin-top: 9px; }
+      .metric-pair dt, .facts dt { font-size: 12px; color: var(--muted); }
+      .metric-pair dd { margin-top: 2px; font-size: 20px; font-weight: 620; line-height: 1.2; letter-spacing: -.035em; }
+      .num, td, dd, .step-time { font-variant-numeric: tabular-nums; }
+      .facts { margin-top: 8px; }
+      .facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 5px 0; }
+      .facts dd { text-align: end; font-size: 13px; }
+      .extra { border-bottom: 1px solid var(--line); margin-top: 10px; }
+      .extra summary {
+        list-style: none; display: flex; justify-content: space-between; align-items: center;
+        gap: 12px; min-height: 44px; font-size: 13px; color: var(--muted); font-weight: 550;
+      }
+      .extra summary::-webkit-details-marker { display: none; }
+      .extra summary .icon { width: 16px; height: 16px; }
+      .extra[open] summary .icon { transform: rotate(180deg); }
+      .extra .facts { margin-top: 0; padding-bottom: 8px; }
+      .extra + .section { border: 0; padding-top: 0; }
+      .steps { list-style: none; padding: 0; margin-top: 8px; }
+      .steps li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+      .steps li:last-child { border-bottom: 0; }
+      .step-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 580; }
+      .step-target { font-size: 12px; margin-top: 1px; }
+      .step-time { color: var(--text); font-weight: 600; }
+      .annotations { margin-top: 10px; font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; }
+      .comparison { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 13px; }
+      .comparison th { font-weight: 500; color: var(--muted); }
+      .comparison th, .comparison td { text-align: end; padding: 7px 0; border-bottom: 1px solid var(--line); }
+      .comparison thead th { font-size: 12px; padding-top: 0; }
+      .comparison tbody th { text-align: start; }
+      .comparison td:last-child { font-weight: 650; }
+      .dock { flex: none; background: var(--raised); padding: 11px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+      .dock-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+      .small-source { font-size: 13px; font-weight: 630; }
+      .dock .support { font-size: 12px; margin-bottom: 8px; }
+      .dock-buttons { display: grid; grid-template-columns: 1.45fr 1fr; gap: 7px; }
+      .dock-buttons .control { padding: 7px; }
+      .record-tabs { display: flex; gap: 16px; margin-top: 12px; border-bottom: 1px solid var(--line); }
+      .record-tabs button { min-height: 44px; padding: 4px 2px; font-size: 14px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; }
+      .record-tabs button[aria-selected="true"] { color: var(--accent-ink); border-color: var(--accent); }
+      .record-content { padding-top: 15px; }
+      .record-source .source-title { font-size: 14px; }
+      .record-content .metric-pair { margin: 12px 0 14px; }
+      .record-content .metric-pair dd { font-size: 26px; }
+      .action-list { border-block: 1px solid var(--line); }
+      .action-row { width: 100%; justify-content: flex-start; padding-inline: 3px; border: 0; border-radius: 0; color: var(--text); }
+      .action-row + .action-row { border-top: 1px solid var(--line); }
+      .action-row.view { color: var(--accent-ink); }
+      .action-row .end { margin-inline-start: auto; width: 15px; }
+      .record-content > .steps { margin-top: 0; }
+      .empty { margin-top: 18px; padding: 14px 0; border-block: 1px solid var(--line); }
+      .empty .support { margin-top: 3px; }
+      .calendar-card { width: 100%; display: grid; gap: 6px; padding: 12px; margin-top: 13px; border: 1px solid var(--edge); border-radius: 5px; background: var(--raised); text-align: left; }
+      .calendar-card strong { font-size: 15px; }
+      .calendar-card .small-source { color: var(--muted); font-weight: 500; }
+      dialog {
+        width: min(390px, calc(100% - 28px)); max-height: calc(100dvh - 32px); margin: auto;
+        padding: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--text);
+      }
+      dialog::backdrop { background: #0008; }
+      .dialog-body { padding: 20px; }
+      .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .dialog-head h2 { font-size: 20px; line-height: 1.2; letter-spacing: -.025em; }
+      .dialog-body > p, .dialog-body form > p { margin-top: 9px; }
+      .dialog-actions { margin-top: 18px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+      .recovery { background: var(--raised); padding: 11px 13px; margin-top: 16px; border-radius: 6px; font-size: 13px; }
+      .recovery strong { display: block; margin-bottom: 3px; }
+      .field { display: grid; gap: 4px; margin-top: 10px; font-size: 13px; font-weight: 550; }
+      .field :is(input, select, textarea), .choice-select select {
+        min-height: 44px; width: 100%; padding: 8px 10px; border: 1px solid var(--edge);
+        border-radius: 6px; background: var(--surface); color: var(--text);
+      }
+      textarea { resize: vertical; }
+      .field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .note { margin-top: 16px; }
+      @container workout (max-width: 345px) {
+        .frame-top:has(.quick-edit) .date .icon, .quick-edit .icon { display: none; }
+        .frame-top .date, .quick-edit span { white-space: nowrap; }
+      }
+      @media (max-width: 1000px) {
+        .gallery { grid-template-columns: minmax(0, var(--frame-width)); justify-content: center; }
+        .concept { display: none; }
+        :root[data-choice="source"] #source, :root[data-choice="dock"] #dock, :root[data-choice="tabs"] #tabs { display: block; }
+        .choice-select { display: block; font-size: 13px; }
+        .choice-select select { width: auto; font-weight: 560; }
+        .caption { display: none; }
+      }
+      @media (max-width: 600px) {
+        body { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+        .shell { padding-inline: 0; }
+        .mast { min-height: 48px; padding-inline: 14px; }
+        .brand { font-size: 16px; }
+        .tools .size-switch { display: none; }
+        .tools .mobile-reset { display: grid; }
+        .tools, .theme-toggle { gap: 4px; }
+        .theme-toggle { padding-inline: 7px; }
+        .review { width: 100%; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+        .intro { justify-content: space-between; padding: 4px 12px; min-height: 52px; }
+        .intro h1 { font-size: 16px; }
+        .intro p, .review-foot { display: none; }
+        .choice-select select { max-width: 46vw; padding-inline: 5px; }
+        .gallery { min-height: 0; grid-template-columns: minmax(0, 380px); grid-template-rows: minmax(0, 1fr); }
+        .concept, .frame { height: 100%; min-height: 0; }
+        .frame { border-radius: 0; border-inline: 0; border-bottom: 0; }
+        .sheet-body { padding-top: 13px; }
+        .dialog-actions .control { flex: 1; }
+        dialog { max-height: calc(100dvh - 12px); max-width: 100%; border-radius: 12px 12px 0 0; width: 100%; margin: auto auto 0; }
+        .dialog-body { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+      }
+      @media (max-width: 355px) {
+        .frame-top { padding-inline-start: 14px; }
+        .sheet-body { padding-inline: 14px; }
+        .source-box { margin-inline: -14px; padding-inline: 14px; }
+        .workout-title { font-size: 20px; }
+        .caption p { font-size: 12px; }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .control, .action-row, .icon-button { transition: background-color 140ms ease; }
+        .extra summary .icon { transition: transform 140ms ease; }
+        dialog[open] { animation: appear 150ms ease-out; }
+        @keyframes appear { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+      }
+    </style>
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+      <defs>
+        <symbol id="i-run" viewBox="0 0 24 24"><path d="M4 16v-2.4C4 11.5 3 10.5 3 8c0-2.7 1.5-6 4.5-6C9.4 2 10 3.8 10 5.5c0 3.1-2 5.7-2 8.7V16a2 2 0 0 1-4 0ZM20 20v-2.4c0-2.1 1-3.1 1-5.6 0-2.7-1.5-6-4.5-6C14.6 6 14 7.8 14 9.5c0 3.1 2 5.7 2 8.7V20a2 2 0 0 0 4 0ZM4 13h4m8 4h4"/></symbol>
+        <symbol id="i-link" viewBox="0 0 24 24"><path d="M9 17H7a5 5 0 0 1 0-10h2m6 0h2a5 5 0 0 1 0 10h-2M8 12h8"/></symbol>
+        <symbol id="i-unlink" viewBox="0 0 24 24"><path d="m18.8 13.2 1.7-1.7a5 5 0 0 0-7.1-7.1l-1.7 1.7M5.2 10.8l-1.7 1.7a5 5 0 0 0 7.1 7.1l1.7-1.7M3 3l18 18"/></symbol>
+        <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.6 2.7L16 9"/></symbol>
+        <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></symbol>
+        <symbol id="i-partial" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke-dasharray="4 3"/><path d="M8 12h8"/></symbol>
+        <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+        <symbol id="i-edit" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4.8-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20ZM13 20h8"/></symbol>
+        <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+        <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+        <symbol id="i-back" viewBox="0 0 24 24"><path d="m10 5-7 7 7 7M3 12h18"/></symbol>
+        <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
+        <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8m-4-3v3"/></symbol>
+        <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></symbol>
+        <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1.5 7M3 4v6h6"/></symbol>
+      </defs>
+    </svg>
+    <header class="site-head"><div class="shell mast">
+      <div class="brand">Athlete Panel<span>.</span></div>
+      <div class="tools">
+        <div class="size-switch" role="group" aria-label="Inspector size">
+          <button type="button" data-size-choice="side" aria-pressed="false">Desktop panel</button>
+          <button type="button" data-size-choice="sheet" aria-pressed="true">Phone sheet</button>
+        </div>
+        <button type="button" class="mobile-reset icon-button" data-reset aria-label="Reset examples" title="Reset examples" hidden></button>
+        <button type="button" class="theme-toggle" id="theme">Dark theme</button>
+      </div>
+    </div></header>
+    <main class="shell review">
+      <div class="intro">
+        <div><h1>Workout details</h1><p>Three ways to review a linked Garmin activity.</p></div>
+        <label class="choice-select"><span class="sr-only">Choose a mockup</span>
+          <select id="choice"><option value="source">Linked activity block</option><option value="dock">Pinned action bar</option><option value="tabs">Recording tab</option></select>
+        </label>
+      </div>
+      <div class="gallery">
+        <article class="concept" id="source" aria-labelledby="name-source">
+          <header class="caption"><h2 id="name-source">Linked activity block</h2><p>Both actions beside the source.</p></header>
+          <div class="frame"></div>
+        </article>
+        <article class="concept" id="dock" aria-labelledby="name-dock">
+          <header class="caption"><h2 id="name-dock">Pinned action bar</h2><p>The controls stay in reach while you scroll.</p></header>
+          <div class="frame"></div>
+        </article>
+        <article class="concept" id="tabs" aria-labelledby="name-tabs">
+          <header class="caption"><h2 id="name-tabs">Recording tab</h2><p>Open linked workouts on their recorded results.</p></header>
+          <div class="frame"></div>
+        </article>
+      </div>
+      <div class="review-foot"><span>Interactive mockups · Synthetic workout</span><button type="button" class="reset" id="reset">Reset examples</button></div>
+    </main>
+    <dialog aria-labelledby="dialog-title" id="dialog"><div class="dialog-body"></div></dialog>
+    <div class="sr-only" role="status" id="announcement"></div>
+    <!-- Each mockup owns its example state. All interactions run locally. -->
+    <script>
+      (function workoutDetailsPrototype() {
+        const root = document.documentElement;
+        const dialog = document.getElementById('dialog');
+        const dialogBody = dialog.querySelector('.dialog-body');
+        const workout = { title: 'Easy run on flat, predictable terrain', date: '2026-11-12', minutes: 50 };
+        const activity = { title: 'Riverside run', date: workout.date, minutes: 64, km: 8.6, watts: 287 };
+        const initialLog = () => ({ status: 'Completed', date: activity.date, minutes: activity.minutes, km: activity.km, rpe: '', reason: '', notes: '' });
+        const newExample = () => ({ linked: true, log: initialLog(), tab: 'recording', inspecting: true });
+        const examples = { source: newExample(), dock: newExample(), tabs: newExample() };
+        const verbs = { recording: 'Recording', plan: 'Session plan' };
+        let modalContext;
+
+        function icon(name, extra = '') {
+          return `<svg class="icon ${extra}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+        }
+        function escapeText(value) {
+          const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+          return String(value).replace(/[&<>"']/g, ch => entities[ch]);
+        }
+        function onDate(value) {
+          return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(value + 'T12:00:00Z'));
+        }
+        function duration(minutes) {
+          if (minutes === null) return 'Unavailable';
+          if (minutes < 60) return `${minutes} min`;
+          const remainder = +(minutes % 60).toFixed(2);
+          return `${Math.floor(minutes / 60)}h${remainder ? ` ${remainder}m` : ''}`;
+        }
+        function distance(km) { return km === null ? 'Unavailable' : `${km} km`; }
+        function metric(label, value) { return `<div><dt>${label}</dt><dd>${value}</dd></div>`; }
+        function action(name, text, glyph, style = '', trailing = '', attributes = '') {
+          return `<button type="button" data-act="${name}" class="${style}" ${attributes}>${glyph ? icon(glyph) : ''}<span>${text}</span>${trailing ? icon(trailing, 'end') : ''}</button>`;
+        }
+        function status(log) {
+          const name = log?.status ?? 'Planned';
+          const glyph = { Completed: 'check', Partial: 'partial', Planned: 'circle', Skipped: 'circle' }[name];
+          return `<span class="status ${name.toLowerCase()}">${icon(glyph)}${name}</span>`;
+        }
+        function steps() {
+          return `<ol class="steps">${[
+            ['Warm up', '5 min', '1–2'], ['Work', '40 min', '2–3'], ['Cool down', '5 min', '1–2'],
+          ].map(([label, time, target]) => `<li><div class="step-line"><span>${label}</span><span class="step-time">${time}</span></div><p class="step-target">RPE ${target} / 10</p></li>`).join('')}</ol>`;
+        }
+        function sessionSteps() {
+          return `<section class="section"><h3 class="section-title">Session steps</h3>${steps()}</section>`;
+        }
+        function pair(log) {
+          return `<dl class="metric-pair">${metric('Duration', duration(log.minutes))}${metric('Distance', distance(log.km))}</dl>`;
+        }
+        function moreMeasurements(example) {
+          const { log, linked } = example;
+          const provider = linked ? metric('Normalized power', `${activity.watts} W`) + metric('Training stress score (TSS)', 'Unavailable') + metric('Intensity factor', 'Unavailable') : '';
+          return `<details class="extra"><summary>More measurements${icon('down')}</summary><dl class="facts">${metric('Performed date', onDate(log.date))}${metric('Perceived effort', log.rpe ? `${escapeText(log.rpe)} / 10` : 'Unavailable')}${provider}</dl></details>`;
+        }
+        function recordedNotes(log) {
+          return [log.reason, log.notes].filter(Boolean).map(value => `<p class="annotations">${escapeText(value)}</p>`).join('');
+        }
+        function comparison(log) {
+          return `<section class="section"><h3 class="section-title">Plan and recording</h3>
+            <table class="comparison" aria-label="Planned and recorded measurements">
+              <thead><tr><td></td><th scope="col">Planned</th><th scope="col">Recorded</th></tr></thead>
+              <tbody><tr><th scope="row">Duration</th><td>${workout.minutes} min</td><td>${duration(log.minutes)}</td></tr>
+              <tr><th scope="row">Distance</th><td aria-label="Unspecified">—</td><td>${distance(log.km)}</td></tr></tbody>
+            </table></section>`;
+        }
+        function garminHeading() {
+          return `<div class="source-title">${icon('link')}Garmin linked</div><p class="support">Automatic match by day and sport.</p>`;
+        }
+        function unlinkButton(key, style, trailing = '') {
+          return action('unlink', 'Unlink activity', 'unlink', style, trailing, `aria-describedby="unlink-hint-${key}"`);
+        }
+        function unlinkHint(key, visible = false) {
+          return `<p id="unlink-hint-${key}" class="${visible ? 'inline-hint' : 'sr-only'}">Unlinking returns the workout to Planned.<span class="sr-only"> Review what will be cleared before confirming.</span></p>`;
+        }
+        function sourceBlock() {
+          return `<section class="source-box" aria-label="Linked Garmin activity">${garminHeading()}
+            <div class="source-buttons">${action('view', 'View imported activity', 'eye', 'control view', 'right')}${unlinkButton('source', 'control danger')}</div>
+            ${unlinkHint('source', true)}</section>`;
+        }
+        function footerBar() {
+          return `<section class="dock" aria-label="Linked Garmin activity actions">
+            <div class="dock-head"><span class="small-source">${icon('link')}Garmin linked</span></div>
+            <p class="support">Automatic match by day and sport.</p>
+            <div class="dock-buttons">${action('view', 'View imported activity', 'eye', 'control primary')}${unlinkButton('dock', 'control danger')}</div>${unlinkHint('dock')}</section>`;
+        }
+        function recordTabs(example) {
+          const { tab, log } = example;
+          const tabs = Object.entries(verbs).map(([id, name]) =>
+            `<button type="button" role="tab" data-tab="${id}" id="tab-${id}" aria-controls="panel-${id}" aria-selected="${id === tab}" tabindex="${id === tab ? 0 : -1}">${name}</button>`).join('');
+          return `<div role="tablist" aria-label="Workout detail sections" class="record-tabs">${tabs}</div>
+            <section id="panel-recording" role="tabpanel" aria-labelledby="tab-recording" class="record-content" ${tab === 'recording' ? '' : 'hidden'}>
+              <div class="record-source">${garminHeading()}</div>${pair(log)}
+              <div class="action-list">${action('view', 'View imported activity', 'eye', 'action-row view', 'right')}${unlinkButton('tabs', 'action-row danger', 'right')}</div>
+              ${unlinkHint('tabs', true)}${moreMeasurements(example)}${recordedNotes(log)}
+            </section>
+            <section id="panel-plan" role="tabpanel" tabindex="0" aria-labelledby="tab-plan" class="record-content" ${tab === 'plan' ? '' : 'hidden'}>${steps()}</section>`;
+        }
+        function sessionBody(key, example) {
+          const { log, linked } = example;
+          if (!log) {
+            return `<section class="empty"><h3 class="section-title">No completion logged</h3><p class="support">The Garmin recording is still available in Activities.</p></section>${sessionSteps()}`;
+          }
+          if (key === 'tabs' && linked) return recordTabs(example);
+          const measurements = key === 'dock' ? comparison(log) :
+            `<section class="section"><h3 class="section-title">Recorded results</h3>${pair(log)}</section>`;
+          return (linked && key === 'source' ? sourceBlock() : '') + measurements + moreMeasurements(example) + recordedNotes(log) + sessionSteps();
+        }
+        function render(key) {
+          const frame = document.querySelector(`#${key} .frame`);
+          const example = examples[key];
+          const { log, inspecting, linked } = example;
+          if (!inspecting) {
+            frame.innerHTML = `<div class="frame-top"><span class="date">${icon('calendar')}Calendar</span></div>
+              <div class="scroller"><div class="sheet-body"><h2 class="section-title">Thursday, 12 November</h2>
+              <button type="button" data-act="open" class="calendar-card"><span class="sport">${icon('run')}Running</span>
+              <strong>${workout.title}</strong>${status(log)}<span class="support">Planned ${workout.minutes} min</span>
+              ${linked ? `<span class="small-source">${icon('link')}Garmin linked</span>` : ''}</button>
+              ${!linked ? `<button type="button" class="calendar-card" data-act="activity"><strong>${activity.title}</strong><span class="support">Imported Garmin activity · ${distance(activity.km)}</span></button>` : ''}</div></div>`;
+            return;
+          }
+          const editInHeader = key === 'tabs' && linked;
+          frame.innerHTML = `<div class="frame-top"><span class="date">${icon('calendar')}Thu 12 Nov</span>
+            ${editInHeader ? action('edit', 'Edit completion', 'edit', 'control quick-edit') : ''}
+            <button type="button" data-act="close" class="icon-button" aria-label="Close workout details">${icon('close')}</button></div>
+            <div class="scroller" role="region" aria-label="Workout details"><div class="sheet-body">
+              <div class="identity"><span class="sport">${icon('run')}Running</span>${status(log)}</div>
+              <h2 class="workout-title">${workout.title}</h2><p class="plan-meta">Planned ${workout.minutes} min</p>
+              ${editInHeader ? '' : `<div class="edit-line">${action('edit', log ? 'Edit completion' : 'Log workout', 'edit', `control full ${key === 'source' || !log ? 'primary' : ''}`)}</div>`}
+              ${sessionBody(key, example)}</div></div>
+            ${key === 'dock' && linked ? footerBar() : ''}`;
+        }
+        function setTab(key, name, focus) {
+          examples[key].tab = name;
+          for (const tab of document.querySelectorAll(`#${key} [role="tab"]`)) {
+            const current = tab.dataset.tab === name;
+            tab.setAttribute('aria-selected', String(current));
+            tab.tabIndex = current ? 0 : -1;
+            document.getElementById(tab.getAttribute('aria-controls')).hidden = !current;
+            if (current && focus) tab.focus();
+          }
+        }
+        function dialogHeader(title) {
+          return `<div class="dialog-head"><h2 id="dialog-title" tabindex="-1">${title}</h2><button class="icon-button" type="button" aria-label="Close dialog" data-dismiss>${icon('close')}</button></div>`;
+        }
+        function imported(example) {
+          return `${dialogHeader('Imported activity')}<p><strong>${activity.title}</strong></p><p class="support">Garmin · Running · Thu 12 Nov 2026</p>
+            ${pair(activity)}<dl class="facts">
+            ${metric('Normalized power', `${activity.watts} W`)}${metric('Start time (UTC)', '12 Nov 2026, 07:10')}
+            ${metric('Elevation gain', 'Unavailable')}${metric('Average heart rate', 'Unavailable')}${metric('TSS', 'Unavailable')}${metric('Intensity factor', 'Unavailable')}</dl>
+            <p class="support note">Imported measurements are read-only.</p>
+            <section class="section"><h3 class="section-title">Linked workout</h3><p class="support">${example.linked ? workout.title : 'No workout linked.'}</p></section>
+            <div class="dialog-actions"><button type="button" class="control full" data-dismiss>${icon('back')}${example.inspecting ? 'Back to workout' : 'Back to calendar'}</button></div>`;
+        }
+        function unlinkConfirmation() {
+          return `${dialogHeader('Unlink Garmin activity?')}
+            <p id="consequence">This workout will return to <strong>Planned</strong>. Its logged results, effort, reason and notes will be cleared. The imported Garmin activity will be kept.</p>
+            <div class="recovery" id="recovery"><strong>To restore a previous manual log</strong>Open Training plans → Recent changes and choose Undo on the automatic link first. Later edits can prevent Undo.</div>
+            <div class="dialog-actions"><button type="button" class="control" data-dismiss id="keep">Keep linked</button>
+            <button type="button" class="control destructive" id="confirm-unlink">${icon('unlink')}Unlink activity</button></div>`;
+        }
+        function completionForm(example) {
+          const { log, linked } = example;
+          const values = log ?? { status: 'Completed', date: workout.date, minutes: '', km: '', rpe: '', reason: '', notes: '' };
+          const options = (linked ? ['Completed', 'Partial'] : ['Completed', 'Partial', 'Skipped']).map(name => `<option ${values.status === name ? 'selected' : ''}>${name}</option>`).join('');
+          const readOnly = linked ? 'readonly' : '';
+          return `${dialogHeader(log ? 'Edit completion' : 'Log workout')}<p class="support">${workout.title}</p>
+            <form id="completion-form"><label class="field">Status<select name="status">${options}</select></label>
+            <label class="field">Performed date<input type="date" name="date" value="${values.date}" max="2026-11-30" required ${readOnly}></label>
+            <div class="field-pair" data-measured><label class="field">Duration (min)<input type="number" step="any" min="0" name="minutes" value="${values.minutes ?? ''}" ${readOnly}></label>
+            <label class="field">Distance (km)<input type="number" step="any" min="0" name="km" value="${values.km ?? ''}" ${readOnly}></label></div>
+            ${linked ? '<p class="support">Garmin supplies the date, duration and distance.</p>' : ''}
+            <label class="field" data-measured>Perceived effort (1–10)<input type="number" name="rpe" min="1" max="10" value="${escapeText(values.rpe)}"></label>
+            <label class="field"><span data-reason-label>Completion reason</span><textarea rows="2" name="reason" maxlength="20000">${escapeText(values.reason)}</textarea></label>
+            <label class="field">Completion notes<textarea rows="2" name="notes" maxlength="20000">${escapeText(values.notes)}</textarea></label>
+            <div class="dialog-actions"><button type="button" class="control" data-dismiss>Cancel</button><button type="submit" class="control primary">Save completion</button></div></form>`;
+        }
+        function updateFormFields(form) {
+          const value = form.elements.status.value;
+          form.querySelector('[data-reason-label]').textContent = value === 'Partial' ? 'Reason for partial completion' : 'Completion reason';
+          form.elements.reason.required = value === 'Partial';
+          form.querySelectorAll('[data-measured]').forEach(field => { field.hidden = value === 'Skipped'; });
+          if (value === 'Skipped') form.elements.date.removeAttribute('max');
+          else form.elements.date.max = '2026-11-30';
+        }
+        function showDialog(key, kind, trigger) {
+          modalContext = { key, trigger };
+          dialogBody.innerHTML = kind === 'unlink' ? unlinkConfirmation() : kind === 'edit' ? completionForm(examples[key]) : imported(examples[key]);
+          if (kind === 'unlink') dialog.setAttribute('aria-describedby', 'consequence recovery');
+          else dialog.removeAttribute('aria-describedby');
+          if (kind === 'edit') updateFormFields(dialogBody.querySelector('form'));
+          dialog.showModal();
+          const first = kind === 'unlink' ? document.getElementById('keep') : document.getElementById('dialog-title');
+          first.focus({ preventScroll: true });
+        }
+        function announce(message) { document.getElementById('announcement').textContent = message; }
+        function reset() {
+          for (const key of Object.keys(examples)) { examples[key] = newExample(); render(key); }
+          announce('All three examples reset.');
+        }
+        function dismiss() {
+          const { key, trigger } = modalContext;
+          dialog.close();
+          const target = trigger.isConnected ? trigger : document.querySelector(`#${key} [data-act="edit"]`);
+          target?.focus({ preventScroll: true });
+          modalContext = null;
+        }
+        dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
+        dialog.addEventListener('click', event => {
+          if (event.target.closest('[data-dismiss]')) { dismiss(); return; }
+          if (event.target.closest('#confirm-unlink')) {
+            const { key } = modalContext;
+            Object.assign(examples[key], { linked: false, log: null });
+            render(key);
+            dismiss();
+            announce('Activity unlinked. Workout returned to Planned. Garmin activity kept.');
+          }
+        });
+        dialog.addEventListener('change', event => {
+          if (event.target.name === 'status') updateFormFields(event.target.form);
+        });
+        dialog.addEventListener('submit', event => {
+          event.preventDefault();
+          const { key } = modalContext;
+          const data = new FormData(event.target);
+          const numeric = name => data.get(name) === '' ? null : Number(data.get(name));
+          const skipped = data.get('status') === 'Skipped';
+          examples[key].log = {
+            status: data.get('status'), date: data.get('date'), minutes: skipped ? null : numeric('minutes'),
+            km: skipped ? null : numeric('km'), reason: data.get('reason'), rpe: skipped ? '' : data.get('rpe'), notes: data.get('notes'),
+          };
+          render(key);
+          dismiss();
+          announce('Completion saved in this example.');
+        });
+        document.querySelector('.gallery').addEventListener('click', event => {
+          const button = event.target.closest('button');
+          if (!button) return;
+          const key = button.closest('.concept').id;
+          const verb = button.dataset.act;
+          if (button.dataset.tab) { setTab(key, button.dataset.tab, true); return; }
+          if (verb === 'open' || verb === 'close') {
+            examples[key].inspecting = verb === 'open';
+            if (verb === 'open') examples[key].tab = 'recording';
+            render(key);
+            document.querySelector(`#${key} [data-act="${verb === 'open' ? 'close' : 'open'}"]`).focus({ preventScroll: true });
+            return;
+          }
+          if (['edit', 'view', 'unlink', 'activity'].includes(verb)) showDialog(key, verb, button);
+        });
+        document.querySelector('.gallery').addEventListener('keydown', event => {
+          const tab = event.target.closest('[role="tab"]');
+          if (tab && ['Home', 'End', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+            event.preventDefault();
+            const next = event.key === 'Home' ? 'recording' : event.key === 'End' ? 'plan' : tab.dataset.tab === 'plan' ? 'recording' : 'plan';
+            setTab('tabs', next, true);
+          } else if (event.key === 'Escape') {
+            const article = event.target.closest('.concept');
+            article?.querySelector('[data-act="close"]')?.click();
+          }
+        });
+        const params = new URLSearchParams(location.search);
+        function setTheme(theme) {
+          root.dataset.theme = theme;
+          const dark = theme === 'dark';
+          document.getElementById('theme').innerHTML = `${icon(dark ? 'sun' : 'moon')}<span>${dark ? 'Light' : 'Dark'} theme</span>`;
+        }
+        function setSize(size) {
+          root.dataset.size = size;
+          for (const button of document.querySelectorAll('[data-size-choice]')) {
+            const side = button.dataset.sizeChoice === 'side';
+            button.setAttribute('aria-pressed', String(button.dataset.sizeChoice === size));
+            button.innerHTML = `${icon(side ? 'monitor' : 'phone')}<span>${side ? 'Desktop panel' : 'Phone sheet'}</span>`;
+          }
+        }
+        function choose(key) {
+          if (!Object.hasOwn(examples, key)) key = 'source';
+          root.dataset.choice = key;
+          document.getElementById('choice').value = key;
+        }
+        document.getElementById('theme').addEventListener('click', () => setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark'));
+        document.querySelector('.size-switch').addEventListener('click', event => {
+          const button = event.target.closest('[data-size-choice]');
+          if (button) setSize(button.dataset.sizeChoice);
+        });
+        document.getElementById('choice').addEventListener('change', event => choose(event.target.value));
+        const mobileReset = document.querySelector('[data-reset]');
+        mobileReset.hidden = false;
+        mobileReset.innerHTML = icon('reset');
+        mobileReset.addEventListener('click', reset);
+        document.getElementById('reset').addEventListener('click', reset);
+        document.getElementById('reset').insertAdjacentHTML('afterbegin', icon('reset'));
+        window.addEventListener('hashchange', () => choose(location.hash.slice(1)));
+        choose(location.hash.slice(1));
+        setSize(params.get('size') === 'side' ? 'side' : 'sheet');
+        setTheme(['light', 'dark'].includes(params.get('theme')) ? params.get('theme') : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        for (const key of Object.keys(examples)) render(key);
+      })();
+    </script>
+  </body>
+</html>

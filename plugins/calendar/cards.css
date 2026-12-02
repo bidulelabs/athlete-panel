@@ -266,8 +266,7 @@
   margin-top: 24px;
   padding-top: 20px;
 }
-.calendar-detail-notes > h3,
-.calendar-activity-link h3 {
+.calendar-detail-notes > h3 {
   font-size: 13px;
   margin-bottom: 10px;
 }
@@ -290,19 +289,6 @@
 .calendar-delete-confirm .dialog-actions {
   border: 0;
   margin-top: 0;
-}
-.calendar-activity-link {
-  padding-top: 20px;
-  border-top: 1px solid var(--line);
-}
-.calendar-activity-link > p {
-  color: var(--muted);
-  font-size: 12px;
-}
-.calendar-activity-link .text-button {
-  white-space: normal;
-  text-align: left;
-  overflow-wrap: anywhere;
 }
 
 .sleep-detail-hero {

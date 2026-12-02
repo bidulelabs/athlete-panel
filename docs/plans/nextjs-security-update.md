@@ -1,0 +1,7 @@
+# Next.js security update — 2026-12-01
+
+[Issue #188](https://github.com/bidulelabs/athlete-panel/issues/188) updates Next.js and its platform compilers to 16.4.6. The frozen pnpm install passed after removing the two release-age exceptions for 16.4.3. On this date npm reported seven moderate advisories for 16.4.3 and zero for 16.4.6. [Upstream release](https://github.com/vercel/next.js/releases/tag/v16.4.6)
+
+The native Trivy 0.76.1 scanner and the workflow’s Markdown formatter produced seven linked findings for the previous lockfile and an empty report for the patched one. Synthetic pnpm lockfiles confirmed that a direct production dependency in a workspace package is included and that development-only and transitive-only dependencies are excluded. The high and critical scan of the candidate source tree reported zero findings with the repository’s existing exceptions.
+
+The production web and worker builds and `pnpm check` passed, including 1,021 unit tests. All 396 integration tests passed on disposable PostgreSQL 17 databases. The patched standalone web build, running with the restricted database role, passed all 52 synthetic desktop and phone Chromium cases across sign-in, calendar navigation, accessibility and workout logging, including both themes. The Python security suite passed 119 tests with two Linux-only skips. Verification used native PostgreSQL and Trivy on macOS because the Docker daemon was unavailable.

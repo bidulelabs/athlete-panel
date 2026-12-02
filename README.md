@@ -26,7 +26,7 @@ You might be preparing for your first trail race, enjoying long rides, balancing
 
 Here is what the current preview supports:
 
-Planning now follows Garmin sport groups and subgroups, with separate hiking and mountaineering, swimming, winter sports, rowing/paddling and gym/strength selections. Rest days sit outside the sport taxonomy. Workouts can include planned elevation, intervals and ordered strength prescriptions; completion remains session-level. Unknown Garmin types remain explicitly unresolved. See [sport planning](docs/features/garmin-sport-planning.md) for the catalog source and compatibility limits.
+Planning now follows Garmin sport groups and subgroups, with separate hiking and mountaineering, swimming, winter sports, rowing/paddling and gym/strength selections. Rest days sit outside the sport taxonomy. Workouts can include planned elevation, intervals and ordered strength prescriptions. Completed sessions can also record the weight used for each exercise. Unknown Garmin types remain explicitly unresolved. See [sport planning](docs/features/garmin-sport-planning.md) for the catalog source and compatibility limits.
 
 ## Key features
 
@@ -211,6 +211,8 @@ New planning connections also allow proposals to create races and dated goals by
 
 They also allow proposals to change [plan phases](docs/features/plan-phases.md) by default: phases with a focus and optional weekly hours, distance and climbing targets, within the proposal dates. Uncheck **Allow proposals to change plan phases** during approval to disable this; existing connections need to reconnect.
 
+To log weights after a workout, check **Allow proposals to log weights on workouts performed in this period** and include the performed day in the proposal dates. Then tell the agent which weights and equipment you used. Review all the exercise entries in one proposal, including on Garmin-linked sessions. [Recorded strength loads](docs/features/garmin-sport-planning.md#recorded-strength-loads)
+
 The CLI saves its credential in `~/.config/athlete-panel/agent.json` with owner-only file permissions. It is **not encrypted on disk**. Grants expire, and you can revoke them in the app. The agent may read or propose only within the access you approved. Context and proposal files can contain personal data; keep them private and out of version control.
 
 ### Build a personal extension
@@ -285,7 +287,7 @@ pnpm build
 
 ## Roadmap and current limits
 
-You can already plan swims, rides, runs and strength workouts, including exercises with sets, reps and loads. Strength completion is recorded per session. Combined-session planning and richer trail-running workflows remain areas for development. See [sport planning](docs/features/garmin-sport-planning.md).
+You can already plan swims, rides, runs and strength workouts, including exercises with sets, reps and loads. Log the total weight and equipment used for each prescribed exercise under **Edit completion**. Combined-session planning and richer trail-running workflows remain areas for development. See [sport planning](docs/features/garmin-sport-planning.md).
 
 The [operator checklist](docs/release-readiness.md#operator-acceptance-on-the-intended-server) covers deployment checks. Remaining verification work includes:
 

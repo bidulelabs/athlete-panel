@@ -2,6 +2,8 @@
 
 ## Purpose and scope
 
+The completion editor accepts a total weight and equipment for each strength exercise on a completed or partial workout. The inspector compares those entries with the prescription. [Recorded strength loads](garmin-sport-planning.md#recorded-strength-loads)
+
 Give one athlete a complete manual planning and recording loop, with Garmin group/subgroup workouts, simple plans, calendar context, imported activity linking and factual summaries. Outside scope: arbitrary interval nesting, workout library, drag-dependent editing, imported numeric overrides, advanced training-load scores, FIT/GPS samples, offline editing and legacy migration.
 
 The [Garmin sport planning specification](garmin-sport-planning.md) extends this feature with sport hierarchy, rest, elevation, strength and long narrative. It supersedes earlier two-sport and completion-reset behavior.

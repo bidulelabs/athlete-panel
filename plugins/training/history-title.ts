@@ -10,6 +10,7 @@ export function auditTitle(summary: string, subject?: string, provider?: Activit
     delete: 'Deleted',
     duplicate: 'Duplicated',
     complete: 'Logged',
+    logStrengthLoads: 'Logged weights for',
     clearCompletion: 'Cleared completion for',
     link: 'Linked an activity to',
     autoLink: `Automatically linked ${provider ? activityProviderLabel(provider) : 'an'} activity to`,

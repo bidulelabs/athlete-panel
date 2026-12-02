@@ -201,6 +201,10 @@ Configuration defaults to `~/.config/athlete-panel/agent.json`; `ATHLETE_PANEL_A
 
 Advanced compatibility: an owner-created manual grant can still be configured using `pnpm agent configure --url https://your-instance.example --token-stdin < /secure/agent-grant.txt`. This command refuses interactive terminal input and recommends browser connection instead. Remote connections require HTTPS, credentials are never put in browser URLs, and CLI HTTP requests do not follow redirects.
 
+#### Recorded strength loads upgrade
+
+Upgrade Training 2.14, Agent Bridge 2.7 and Contracts 2.16 with the matching application and CLI checkout using the [coordinated upgrade procedure](#coordinated-upgrades-and-plugin-activation). The existing JSON records and proposal storage accept the new optional fields without a SQL migration. Reconnect and explicitly enable strength logs for the desired proposal dates. Rollback after writing new exercise IDs, loads, grants or proposals requires the pre-upgrade backup with its matching application. [Strength log proposals](features/agent-training.md#strength-log-proposals)
+
 #### Event proposal upgrade
 
 Agent Bridge 2.3 and Training 2.2 add reviewed race/goal creation. Upgrade the application and CLI checkout together, regenerate/build the matched composition, and reload browser tabs. Follow the complete [local update](#updating-a-local-checkout) or [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) procedure, including composition activation; there is no new SQL migration. Existing grants and pending proposals keep their original scopes. New browser planning approvals enable event creation by default with an option to turn it off. Reconnect to grant it to an existing agent; historical-only access cannot create events.

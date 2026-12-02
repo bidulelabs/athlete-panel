@@ -427,7 +427,7 @@ export const registry = [
       "version": "2.8.0",
       "hostApi": "^1.3.0",
       "dependencies": {
-        "training": "^2.9.0",
+        "training": "^2.14.0",
         "athlete": "^1.3.0",
         "activity-records": "^2.1.0"
       },

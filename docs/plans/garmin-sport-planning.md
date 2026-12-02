@@ -38,3 +38,13 @@ The Impeccable finish reviewer inspected all 20 synthetic captures in `.runtime/
 The documenter checked the training editor, exercise editor and inspector styles, activity page and styles, weekly summary and styles against the [feature specification](../features/garmin-sport-planning.md), product context, [DESIGN.md](../../DESIGN.md) and [design sidecar](../../.impeccable/design.json), and sampled the mobile light activity and desktop dark summary captures. This ordinary extension preserves the graphite/near-white palette, orange actions, shared controls, compact desktop planning and phone review/logging conventions. No new shared visual rule is warranted; DESIGN.md and its sidecar remain unchanged.
 
 The existing detector report at `/tmp/athlete-panel-design-detection.json` contains six advisory findings for pre-existing typography and radius values in `plugins/calendar/weekly-summary.css`. They remain outside this extension's fix scope, unmodified and not adopted as new system rules. The documenter did not rerun the detector.
+
+## Recorded exercise loads, 2026-12-02
+
+Implemented and verified locally for [issue #194](https://github.com/bidulelabs/athlete-panel/issues/194). The [feature specification](../features/garmin-sport-planning.md#recorded-strength-loads) and [agent permissions](../features/agent-training.md#strength-log-proposals) cover manual logging, grant approval, matching a workout by its performed date, and per-exercise review.
+
+- Repository checks passed, including type checks, generated contracts and skill adapters, plugin boundaries, 1,026 unit tests and documentation validation.
+- All 400 integration tests passed on an isolated local PostgreSQL 17 cluster. Scenarios included an automatically linked synthetic Garmin activity, a later provider correction, redacted partial-workout reasons, stale revisions, independent scheduled/performed dates, retries and undo.
+- Both production builds passed. Next.js emitted a dependency advisory for the pinned framework version during the build.
+- All 48 Chromium checks in the strength-log proposal, sport planning, agent connection, edit conflict and proposal review suites passed on desktop and emulated phone. The new scenarios exercised manual and linked sessions, equipment details and known zero, and inspected the applied workout in both themes. Synthetic captures are in `.runtime/sport-review/`.
+- Deployment to the private instance is pending. Activation and matched-backup rollback are covered by the [upgrade guide](../development.md#recorded-strength-loads-upgrade).

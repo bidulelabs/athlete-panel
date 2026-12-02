@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   type EntityChange,
   type MutationResult,
@@ -6,6 +7,21 @@ import {
 } from '@athlete-panel/contracts';
 import { effectiveDate } from '../dates';
 import { allEntities, equal, normalizeOrders, validateWorkspace } from './state';
+
+export function onlyLoggedWeights(before: Workout, after: Workout): boolean {
+  if (
+    !before.completion ||
+    !after.completion ||
+    isDeepStrictEqual(before.completion.strengthLoads, after.completion.strengthLoads)
+  )
+    return false;
+  const withoutLoads = (w: Workout) => ({
+    ...w,
+    revision: 0,
+    completion: { ...w.completion, strengthLoads: undefined },
+  });
+  return isDeepStrictEqual(withoutLoads(before), withoutLoads(after));
+}
 export function finalize(initial: WorkspaceState, state: WorkspaceState): MutationResult {
   normalizeOrders(state);
   const beforeById = new Map(allEntities(initial).map((entry) => [entry.value.id, entry]));
@@ -30,6 +46,15 @@ export function finalize(initial: WorkspaceState, state: WorkspaceState): Mutati
   }
   for (const change of changes) {
     if (change.entity === 'workout' || change.entity === 'note') {
+      if (change.entity === 'workout' && change.before && change.after) {
+        const before = change.before as Workout,
+          after = change.after as Workout;
+        if (onlyLoggedWeights(before, after)) {
+          change.beforeEffectiveDate = before.completion!.performedDate;
+          change.afterEffectiveDate = after.completion!.performedDate;
+          continue;
+        }
+      }
       change.beforeEffectiveDate = change.before
         ? effectiveDate(change.before as Workout, initial.plans)
         : null;

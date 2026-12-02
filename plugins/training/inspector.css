@@ -157,6 +157,22 @@
   }
 }
 
+.exercise-load-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.exercise-load-comparison dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.exercise-load-comparison dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .exercise-editor {
   min-width: 0;
   border: 0;

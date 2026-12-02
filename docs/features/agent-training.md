@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-Let an external local harness read selected athlete context and propose pending training edits while the owner retains control. Athlete Panel runs no model or chat orchestration. Completion, links, athlete settings, injuries, secrets, activation, deployment and provider changes are outside agent mutation scope.
+Let an external local harness read selected athlete context and propose pending training edits while the owner retains control. Athlete Panel runs no model or chat orchestration. A separate opt-in allows proposals for recorded exercise loads. Session status, other completion fields, links, athlete settings, injuries, secrets, activation, deployment and provider changes stay owner-controlled.
 
 The [Garmin sport planning specification](garmin-sport-planning.md) extends structured context with sport groups/subgroups, rest, elevation and exercises. Notes-disabled grants redact exercise instructions and completion notes as well as existing narrative, and cannot duplicate or replace hidden instructions.
 
@@ -23,6 +23,21 @@ The server validates and expands the entire batch before storing it. The UI pres
 Retries with the same idempotency key and content return the original result. Reusing a key for different content conflicts; a proposal cannot be applied twice with different keys. Audit snapshots and results commit with domain writes.
 
 Whole-batch undo checks every affected current entity against its recorded after-state. Any later edit rejects the whole undo, as does a restore that would move a workout or note added later, leave one without its plan, or give a later workout's position in its day to a restored one. Edits of other records in the same plan do not block it. Deleted state remains recoverable; restored entities receive higher revisions and deleted UUIDs cannot be recycled. Undo is another audit event. It does not reverse provider synchronization, migrations or external actions.
+
+### Strength log proposals
+
+A planning connection can opt into **Allow proposals to log weights on workouts performed in this period**. The checkbox starts off. Approval grants `allowStrengthLogs: true` over the inclusive proposal dates. Only this permission exposes recorded loads in planning context, and only for workouts performed in those dates. A historical read or an existing grant without the opt-in grants no authority to submit a log. The owner can reconnect to enable it. [Issue #194](https://github.com/bidulelabs/athlete-panel/issues/194)
+
+The agent resolves a relative day in the athlete’s timezone and matches the reported exercises against the workout. Ambiguous sessions or exercise names need clarification. The command `workout.logStrengthLoads` contains the workout ID, expected revision and the reported exercise entries. Each entry supplies the row ID, exact current name and total kilograms with optional equipment, or an explicit null to clear a recorded weight. Omitted rows retain their values. Logging cannot modify the prescription, provider facts or completion status. The performed day determines eligibility and where the proposal appears in review, including when the planned day differs.
+
+| Situation | Expected result |
+| --- | --- |
+| Partial or completed session, manual or linked | One review shows a before and after value for each reported exercise. Owner application saves all entries and supports conflict-aware undo. |
+| Old grant, opted out, or only the scheduled day is in range | Submission is refused. |
+| The athlete changes a load or reorders the prescription during review | A revision conflict requires a new proposal. |
+| Partial completion with private notes excluded | Review accepts the redacted snapshot and keeps the reason private. |
+
+[Integration coverage](../../tests/integration/agent-strength-logs.test.ts) · [Browser review](../../tests/e2e/strength-log-proposal.spec.ts) · [Training storage and display](garmin-sport-planning.md#recorded-strength-loads)
 
 ### Race and goal proposals
 

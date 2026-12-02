@@ -75,6 +75,12 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       '1 month (30 days)',
     ]);
     await expect(page.getByLabel('Allow proposals to create races and goals')).toBeChecked();
+    const strengthLogs = page.getByLabel(
+      'Allow proposals to log weights on workouts performed in this period',
+    );
+    await expect(strengthLogs).not.toBeChecked();
+    await strengthLogs.check();
+    await expect(summary).toContainText('Log strength loads: permitted');
     await expect(summary).toContainText('Create races and goals: permitted');
     await page.evaluate(() => window.scrollTo(0, 0));
     const approvalFields = await page.locator('.connection-access').boundingBox();
@@ -121,6 +127,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(exported.scope.includeNotes).toBe(false);
     expect(exported.scope.allowEventCreation).toBe(true);
     expect(exported.scope.allowPhaseChanges).toBe(true);
+    expect(exported.scope.allowStrengthLogs).toBe(true);
+    expect(process.output()).toContain('Log strength loads: permitted');
     expect(process.output()).toContain(
       'Create races and goals: permitted within the proposal dates',
     );

@@ -122,6 +122,23 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(inspector.getByRole('heading', { name: 'Course analysis' })).toHaveCount(0);
     await expect(inspector).toContainText('Turned around safely.');
     await expect(inspector).toContainText('230');
+    await expect(inspector).toContainText('Unlogged');
+    await inspector.getByRole('button', { name: 'Edit completion', exact: true }).click();
+    const log = page.getByRole('dialog', { name: 'Log completion' });
+    const step = log.getByRole('group', { name: 'Step-up' });
+    await step.getByLabel(theme === 'light' ? 'Weight used · lb' : 'Weight used · kg').fill('16');
+    await step.getByLabel('Equipment used').fill('Two kettlebells');
+    await step.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: `.runtime/sport-review/${info.project.name}-${theme}-logged-weights.png`,
+    });
+    await log.getByRole('button', { name: 'Save completion' }).click();
+    await expect(log).not.toBeVisible();
+    await expect(inspector).toContainText('Two kettlebells');
+    expect(data.workouts[0]!.completion!.strengthLoads!['slot-1']!.weightKg).toBeCloseTo(
+      theme === 'light' ? 16 * 0.45359237 : 16,
+    );
+    expect(data.workouts[0]!.exercises![0]!.weightKg).toBe(10);
     await inspector.evaluate((element) => {
       element.scrollTop = 0;
     });

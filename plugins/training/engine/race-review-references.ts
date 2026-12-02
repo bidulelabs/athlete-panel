@@ -1,5 +1,5 @@
 import type { RaceReview, WorkspaceState } from '@athlete-panel/contracts';
-import { instantOfWallClock } from '../dates';
+import { instantsOfWallClock } from '../dates';
 import { fail } from './errors';
 
 type Cutoff = { dayOffset: number; time: string } | null;
@@ -14,9 +14,9 @@ function assertUnique(ids: string[], what: string, reviewId: string): void {
     fail('INVALID_STATE', `A race review lists each ${what} once.`, { id: reviewId });
 }
 
-function assertReviewReferences(review: RaceReview, timeZone: string | undefined): void {
-  const instantOf = (cutoff: NonNullable<Cutoff>) =>
-    instantOfWallClock(review.raceDate, secondsOfCutoff(cutoff), timeZone);
+function assertReviewReferences(review: RaceReview): void {
+  const instantsOf = (cutoff: NonNullable<Cutoff>) =>
+    instantsOfWallClock(review.raceDate, secondsOfCutoff(cutoff), review.timezone);
   const { planned } = review;
   const plannedStations = planned?.stations ?? [];
   const plannedFueling = planned?.fueling ?? [];
@@ -97,7 +97,9 @@ function assertReviewReferences(review: RaceReview, timeZone: string | undefined
       });
   }
   let previous =
-    review.startedAt === null ? null : instantOf({ dayOffset: 0, time: review.startedAt });
+    review.startedAt === null
+      ? null
+      : instantsOf({ dayOffset: 0, time: review.startedAt }).earliest;
   let lastStationName: string | null = null;
   plannedStations.forEach((station, index) => {
     const entered = review.stations.find((item) => item.stationId === station.id);
@@ -108,15 +110,19 @@ function assertReviewReferences(review: RaceReview, timeZone: string | undefined
         id: review.id,
       });
     if (entered.arrivedAt === null) return;
-    const arrivedAt = instantOf(entered.arrivedAt);
-    if (previous !== null && arrivedAt < previous)
+    const arrivedAt = instantsOf(entered.arrivedAt);
+    if (previous !== null && arrivedAt.latest < previous)
       fail('INVALID_STATE', `Station ${station.name} is earlier than the time before it.`, {
         id: review.id,
       });
-    previous = arrivedAt + (entered.stopSeconds ?? 0) * 1000;
+    previous = arrivedAt.earliest + (entered.stopSeconds ?? 0) * 1000;
     lastStationName = station.name;
   });
-  if (review.finishedAt !== null && previous !== null && instantOf(review.finishedAt) < previous)
+  if (
+    review.finishedAt !== null &&
+    previous !== null &&
+    instantsOf(review.finishedAt).latest < previous
+  )
     fail(
       'INVALID_STATE',
       lastStationName === null
@@ -134,6 +140,6 @@ export function assertRaceReviewReferences(state: WorkspaceState): void {
     if (raceIdsWithReview.has(review.eventId))
       fail('RACE_REVIEW_EXISTS', 'This race already has a review.', { id: review.id });
     raceIdsWithReview.add(review.eventId);
-    assertReviewReferences(review, state.profile?.timezone);
+    assertReviewReferences(review);
   }
 }

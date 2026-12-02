@@ -175,6 +175,8 @@ The compact header stays attached to its week. Keep dates/This week, five icon/v
 
 ### Workout inspector and dialogs
 
+Show an extension’s heading and divider only when it has content for the selected item.
+
 The inspector retains the selected session context and makes the next action easy to locate. Date, sport and prescribed totals lead to a prominent logging action. Read-only session steps retain repeat groups, time/distance lengths, targets and notes. On phones, detail content scrolls while close and logging controls remain reachable. Modal dialogs use a title, close action, Escape dismissal and focus restoration; overlay behavior must preserve coherent keyboard navigation.
 
 Activity popups lead with a compact measurement grid, then local start time and source. The heart-rate zone chart uses aligned horizontal bars with explicit durations and percentages. Apple Health charts put BPM ranges below zone labels and show coverage of elapsed time above the bars. **More details** opens UTC and advanced metrics within the same dialog.

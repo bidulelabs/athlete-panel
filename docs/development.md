@@ -229,7 +229,7 @@ Race plans gain `effortPercent`, `weatherPercent` and `weatherNote`, owner field
 
 #### Race review upgrade
 
-Training gains the `raceReview` record (the post-race review of a race, with a frozen copy of its plan) and the owner commands `raceReview.create`, `raceReview.update` and `raceReview.delete`, released in Training 2.12 with contracts 2.13. Upgrade the application and CLI together, no SQL migration. Agents cannot write reviews and no planning context holds them, so no context digest changes and a proposal waiting before the upgrade stays valid. Older releases ignore stored reviews but cannot read a change history that holds one, so roll back only with the matching pre-upgrade backup.
+Training gains the `raceReview` record (the post-race review of a race, with a frozen copy of its plan) and the owner commands `raceReview.create`, `raceReview.update` and `raceReview.delete`, released in Training 2.14 with contracts 2.16. Upgrade the application and CLI together, no SQL migration. Agents cannot write reviews and no planning context holds them, so no context digest changes and a proposal waiting before the upgrade stays valid. Older releases ignore stored reviews but cannot read a change history that holds one, so roll back only with the matching pre-upgrade backup.
 
 #### Race lessons upgrade
 

@@ -295,7 +295,7 @@ export function RaceReviewTab({
       {header}
       <ReviewComparisonView
         review={review}
-        comparison={reviewComparison(review, activities.state?.activities ?? [], timezone)}
+        comparison={reviewComparison(review, activities.state?.activities ?? [])}
         units={data.profile?.units ?? 'metric'}
         frozenOn={
           review.planned && dateLabel(localDate(new Date(review.planned.frozenAt), timezone))

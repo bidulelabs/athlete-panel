@@ -4,6 +4,7 @@ import { reviewComparison } from '../../plugins/race-analysis/race-review-compar
 import {
   instantAtLocalTime,
   isRepeatedLocalTime,
+  isSkippedLocalTime,
   localSecondsAfterMidnight,
 } from '../../plugins/race-analysis/local-time';
 
@@ -409,6 +410,15 @@ describe('comparing a review with its plan', () => {
       }),
     );
     expect(result.elapsedSeconds).toBe(hours(5));
+  });
+});
+
+describe('a planned time with a fraction of a second', () => {
+  it('is skipped or repeated only inside the hour the clocks change', () => {
+    expect(isSkippedLocalTime('2026-01-10', hours(8, 18) + 0.5, 'Europe/Paris')).toBe(false);
+    expect(isSkippedLocalTime('2026-03-29', hours(2, 30) + 0.5, 'Europe/Paris')).toBe(true);
+    expect(isRepeatedLocalTime('2026-01-10', hours(8, 18) + 0.5, 'Europe/Paris')).toBe(false);
+    expect(isRepeatedLocalTime('2026-10-25', hours(2, 30) + 0.5, 'Europe/Paris')).toBe(true);
   });
 });
 

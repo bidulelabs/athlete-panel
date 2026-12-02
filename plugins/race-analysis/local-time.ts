@@ -46,10 +46,10 @@ export const isSkippedLocalTime = (date: string, secondsAfterMidnight: number, t
     instantAtLocalTime(date, secondsAfterMidnight, timeZone),
     date,
     timeZone,
-  ) !== secondsAfterMidnight;
+  ) !== Math.floor(secondsAfterMidnight);
 
 export function isRepeatedLocalTime(date: string, secondsAfterMidnight: number, timeZone: string) {
-  const wall = midnightAsUtcMilliseconds(date) + secondsAfterMidnight * 1000;
+  const wall = midnightAsUtcMilliseconds(date) + Math.floor(secondsAfterMidnight) * 1000;
   const nearbyOffsets = [-dayMilliseconds, 0, dayMilliseconds].map((shift) => {
     const instant = wall + shift;
     return wallClockAsUtcMilliseconds(instant, timeZone) - instant;

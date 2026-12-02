@@ -50,12 +50,15 @@ type Session = {
 /** Provider corrections remain authoritative; snapshots in mutation audit stay unchanged. */
 export function resolveCompletion(
   workout: Workout,
-  activities: readonly Activity[],
+  activities: readonly Activity[] | ReadonlyMap<string, Activity>,
 ): Completion | null {
   const completion = workout.completion;
   if (!completion) return null;
   if (completion.source === 'manual') return { ...completion };
-  const activity = activities.find((item) => item.id === completion.activityId);
+  const activity =
+    'get' in activities
+      ? activities.get(completion.activityId!)
+      : activities.find((item) => item.id === completion.activityId);
   if (!activity) return { ...completion };
   return {
     ...completion,

@@ -26,6 +26,12 @@ Actual totals count every imported activity once and every unlinked manual compl
 
 The responsive calendar uses a bounded multiweek desktop grid, mobile day cards, an editor/inspector, Today and date navigation, and explicit move/up/down actions. Both themes provide focus visibility and reduced-motion styling. Errors retain drafts; stale saves request refresh/review. Notes, race/goal events and dated injury constraints give planning context.
 
+### Calendar date ranges
+
+The calendar reads workouts prescribed or recorded within the requested dates, including both endpoints. A plan session uses its current start date and one-based day. A manual completion uses the day the athlete logged. An imported recording uses its own local date, including corrections made after linking. Opening either side of a link shows its counterpart. Weekly totals count a linked recording once on its recorded day. A race or session in view includes its fueling rehearsals. An empty week offers first-workout setup only if the athlete has no saved workouts. [Issue #190](https://github.com/bidulelabs/athlete-panel/issues/190)
+
+The authenticated workspace read uses the calendar range by default. Training plans request `workouts=plans` to include every plan session, including unscheduled sessions. Pages that review cross-date history can request `workouts=all`. Choosing **Link workout** fetches compatible choices across dates with their reviewed revisions. Reordering a session prescribed outside the displayed dates loads that day's full workout order.
+
 ### Calendar and workout design refinements
 
 Requirement source: the owner requested the Impeccable workflow on 2026-10-25 and selected desktop week planning with phone review/logging, retaining the compact orange-accented training notebook. [Product context](../../PRODUCT.md) and [design system](../../DESIGN.md) record the direction.
@@ -166,6 +172,7 @@ The expanded summary stays inside the calendar and supports native keyboard acti
 
 | Situation | Expected result | Verification |
 | --- | --- | --- |
+| Open a week alongside an edit or with 1,000 older workouts | One consistent view includes both sides of visible activity links, and unrelated workouts add zero response bytes | [Calendar database tests](../../tests/integration/calendar-workspace.test.ts) |
 | Review several plans and grouped workouts | Compact overview, full description, separate actions, ordered plan weeks/days, missing totals and unit-aware summaries | [Plan browser tests](../../tests/e2e/plans.spec.ts), [projection tests](../../tests/unit/plan-workouts.test.ts) |
 | Open plan/workout/editor layers on desktop and phone | Read-only inspection, explicit edits, focus restoration, draft-safe resizing, theme/width coverage and empty/failed states | Plan browser tests and [saved plan workflow](../../tests/e2e/workspace.spec.ts) |
 | Read a prescription and use phone details | Full grouped steps, unit-aware targets, focus containment/return, nested dismissal and draft-safe resizing | [Inspector browser tests](../../tests/e2e/workout-inspector.spec.ts) |

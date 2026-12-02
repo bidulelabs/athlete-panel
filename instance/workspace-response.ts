@@ -3,14 +3,21 @@ import {
   grantScopeSchema,
   workspaceEnvelopeSchema,
   type WorkspaceEnvelope,
+  type WorkspaceWorkoutScope,
 } from '../packages/contracts/src';
-import { connection, transaction } from '../packages/host/src/db';
+import { readSnapshot, type Transaction } from '../packages/host/src/db';
 import { contractValue } from '../packages/host/src/http';
 import { pluginStatus, pluginEnabled } from '../packages/host/src/plugins';
 import { readOnboarding } from '../packages/host/src/onboarding';
 import { status } from '../plugins/garmin/public/server';
 import { loadWorkspace } from './services';
-import { recentChanges } from '../plugins/training/public/server';
+import {
+  calendarTrainingSelection,
+  hasSavedWorkouts,
+  withRecordedCompletions,
+  recentChanges,
+} from '../plugins/training/public/server';
+import { activityIdsInRange } from '../plugins/activity-records/public/server';
 import { readActivitySources } from './activity-sources';
 
 type ProposalRow = {
@@ -43,17 +50,33 @@ function progressLabel(value: unknown): string {
   if ('label' in value && typeof value.label === 'string') return value.label;
   return 'phase' in value && typeof value.phase === 'string' ? value.phase : '';
 }
-export async function readWorkspaceResponse(range: {
-  from: string;
-  to: string;
-}): Promise<WorkspaceEnvelope> {
-  const sql = connection();
+type DateRange = { from: string; to: string };
+export function readWorkspaceResponse(
+  range: DateRange,
+  workouts: WorkspaceWorkoutScope = 'calendar',
+): Promise<WorkspaceEnvelope> {
+  return readSnapshot((tx) => workspaceSnapshot(tx, range, workouts));
+}
+async function workspaceSnapshot(
+  sql: Transaction,
+  range: DateRange,
+  workouts: WorkspaceWorkoutScope,
+): Promise<WorkspaceEnvelope> {
+  const trainingSelection =
+    workouts === 'all'
+      ? undefined
+      : await calendarTrainingSelection(
+          sql,
+          range,
+          await activityIdsInRange(sql, range),
+          workouts === 'plans',
+        );
   const [state, plugins, garmin, proposals, grants, changes, jobs, operational] = await Promise.all(
     [
-      transaction((tx) => loadWorkspace(tx, range), { allowMaintenance: true }),
-      pluginStatus(),
+      loadWorkspace(sql, range, { trainingSelection }),
+      pluginStatus(sql),
       pluginEnabled('garmin')
-        ? status()
+        ? status(true, sql)
         : Promise.resolve({
             connected: false,
             paused: false,
@@ -82,7 +105,7 @@ export async function readWorkspaceResponse(range: {
       sql<
         GrantRow[]
       >`select id,label,expires_at as "expiresAt",revoked,scope from host.grants order by created_at desc limit 50`,
-      recentChanges(),
+      recentChanges(sql),
       sql<
         JobRow[]
       >`select id,status,kind,progress,error,next_run_at as "nextRunAt",attempts from host.jobs order by created_at desc limit 50`,
@@ -95,11 +118,12 @@ export async function readWorkspaceResponse(range: {
     sql<
       { pluginId: string; name: string; appliedAt: Date }[]
     >`select plugin_id as "pluginId",name,applied_at as "appliedAt" from host.migrations order by applied_at,name`,
-    readOnboarding(),
-    readActivitySources(garmin.connected),
+    readOnboarding(sql),
+    readActivitySources(garmin.connected, sql),
   ]);
   return contractValue(workspaceEnvelopeSchema, {
-    state,
+    state: withRecordedCompletions(state),
+    hasWorkouts: state.workouts.length > 0 || (await hasSavedWorkouts(sql)),
     plugins,
     garmin,
     onboarding,

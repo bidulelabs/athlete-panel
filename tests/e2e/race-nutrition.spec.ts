@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
-import { syntheticGpx } from '../fixtures/race-analysis';
+import { courseRace, syntheticGpx } from '../fixtures/race-analysis';
 import {
   addReferences,
   createRace,
@@ -305,6 +305,10 @@ async function createCompletedSession(page: Page, baseURL: string, title: string
   });
   return id;
 }
+function readRaceCalendar(page: Page) {
+  const { date } = courseRace();
+  return page.request.get(`/api/workspace?from=${date}&to=${date}`);
+}
 const rehearsalRows = (page: Page) => page.locator('.race-rehearsals tbody tr');
 
 for (const theme of ['light', 'dark']) {
@@ -416,7 +420,7 @@ for (const theme of ['light', 'dark']) {
     await edit.click();
     await expect(dialog.getByRole('combobox', { name: 'Completed session' })).toBeDisabled();
     await expect(dialog.getByLabel('Citrus gel servings taken', { exact: true })).toHaveValue('3');
-    const workspace = await page.request.get('/api/workspace?from=2030-01-01&to=2030-01-07');
+    const workspace = await readRaceCalendar(page);
     const loggedRehearsal = (await workspace.json()).state.rehearsals.find(
       (rehearsal: { workoutId: string }) => rehearsal.workoutId === workoutId,
     );
@@ -448,7 +452,7 @@ for (const theme of ['light', 'dark']) {
     await expect(rehearsalRows(page)).toContainText('Same gels next time.');
     await expect(rehearsalRows(page)).toContainText('9 °C, wet');
     await expect(rehearsalRows(page)).not.toContainText('14 °C, dry');
-    const saved = await page.request.get('/api/workspace?from=2030-01-01&to=2030-01-07');
+    const saved = await readRaceCalendar(page);
     const takenServings = (await saved.json()).state.rehearsals
       .find((rehearsal: { workoutId: string }) => rehearsal.workoutId === workoutId)
       .items.map((item: { takenServings: number }) => item.takenServings);
@@ -533,9 +537,7 @@ async function logRehearsalOfProducts(
   return { id, workoutId };
 }
 const savedTakenServings = async (page: Page, workoutId: string) =>
-  (
-    await (await page.request.get('/api/workspace?from=2030-01-01&to=2030-01-07')).json()
-  ).state.rehearsals
+  (await (await readRaceCalendar(page)).json()).state.rehearsals
     .find((rehearsal: { workoutId: string }) => rehearsal.workoutId === workoutId)
     .items.map((item: { takenServings: number }) => item.takenServings);
 
@@ -567,9 +569,9 @@ test('keeps a row removed elsewhere removed when only the lesson changes', async
     { name: `Drink mix ${suffix}`, carbohydrateGrams: 15, takenServings: 4 },
   ]);
   const dialog = page.getByRole('dialog');
-  const stored = (
-    await (await page.request.get('/api/workspace?from=2030-01-01&to=2030-01-07')).json()
-  ).state.rehearsals.find((rehearsal: { id: string }) => rehearsal.id === id);
+  const stored = (await (await readRaceCalendar(page)).json()).state.rehearsals.find(
+    (rehearsal: { id: string }) => rehearsal.id === id,
+  );
   await ownerCommand(page, baseURL!, {
     action: 'rehearsal.update',
     id,
@@ -598,9 +600,9 @@ test('refuses to save an edited row when the products changed elsewhere', async 
     { name: `Drink mix ${suffix}`, carbohydrateGrams: 15, takenServings: 4 },
   ]);
   const dialog = page.getByRole('dialog');
-  const stored = (
-    await (await page.request.get('/api/workspace?from=2030-01-01&to=2030-01-07')).json()
-  ).state.rehearsals.find((rehearsal: { id: string }) => rehearsal.id === id);
+  const stored = (await (await readRaceCalendar(page)).json()).state.rehearsals.find(
+    (rehearsal: { id: string }) => rehearsal.id === id,
+  );
   await ownerCommand(page, baseURL!, {
     action: 'rehearsal.update',
     id,

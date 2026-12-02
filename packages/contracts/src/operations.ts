@@ -7,6 +7,8 @@ import { z } from 'zod';
 import { importScopeSchema, importStreamSchema } from './import-recovery';
 import {
   commandsSchema,
+  activitySchema,
+  workoutSchema,
   dateSchema,
   revisionSchema,
   sportSchema,
@@ -65,6 +67,35 @@ export const operationContracts = {
     ),
     undo: operation(undo, mutationResponseSchema),
     'history-details': operation(id.strict(), auditEntrySchema),
+    'link-candidates': {
+      ...operation(
+        activitySchema.pick({
+          sport: true,
+          sportSubgroup: true,
+          sportResolution: true,
+          localDate: true,
+        }),
+        z.array(
+          z.object({
+            id: workoutSchema.shape.id,
+            revision: workoutSchema.shape.revision,
+            title: workoutSchema.shape.title,
+            sport: workoutSchema.shape.sport,
+            sportSubgroup: workoutSchema.shape.sportSubgroup,
+            date: dateSchema,
+            durationSeconds: workoutSchema.shape.durationSeconds,
+            distanceMeters: workoutSchema.shape.distanceMeters,
+            completion: z
+              .object({
+                durationSeconds: workoutSchema.shape.durationSeconds,
+                distanceMeters: workoutSchema.shape.distanceMeters,
+              })
+              .nullable(),
+          }),
+        ),
+      ),
+      readOnly: true,
+    },
   },
   garmin: {
     configure: operation(

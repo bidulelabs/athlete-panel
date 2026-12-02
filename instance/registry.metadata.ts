@@ -54,12 +54,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.14.0",
+    "version": "2.15.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.14.0",
+      "version": "2.15.0",
       "hostApi": "^1.3.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -94,12 +94,12 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.5.0",
+    "version": "2.6.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.5.0",
+      "version": "2.6.0",
       "hostApi": "^1.5.0",
       "dependencies": {
         "training": "^2.14.0"
@@ -139,17 +139,17 @@ export const registry = [
   {
     "path": "plugins/calendar",
     "enabled": true,
-    "version": "2.5.0",
+    "version": "2.6.0",
     "manifest": {
       "id": "calendar",
       "name": "Training calendar",
       "description": "Plan and review your week",
-      "version": "2.5.0",
+      "version": "2.6.0",
       "hostApi": "^1.6.0",
       "dependencies": {
         "athlete": "^1.2.0",
-        "training": "^2.8.0",
-        "activity-records": "^2.5.0"
+        "training": "^2.15.0",
+        "activity-records": "^2.6.0"
       },
       "optionalDependencies": {},
       "required": true,

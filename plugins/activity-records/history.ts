@@ -1,5 +1,11 @@
 import { type HistorySelection, historicalRecord } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
+export async function activityIdsInRange(tx: Transaction, range: { from: string; to: string }) {
+  const rows = await tx<{ id: string }[]>`
+    select id from activity_records.records where kind='activity' and not deleted
+    and data->>'localDate' between ${range.from} and ${range.to}`;
+  return rows.map(({ id }) => id);
+}
 export async function recordsHistoryVersion(tx: Transaction): Promise<string> {
   const rows =
     await tx`select revision::text from activity_records.history_version where singleton=true`;

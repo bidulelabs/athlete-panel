@@ -2,6 +2,11 @@ export { applyCommands, validateWorkspace, DomainError } from '../engine';
 export { effectiveDate } from '../dates';
 export { mutate, undoChange, audit, idempotent } from '../service';
 export * from '../historical-read';
+export {
+  calendarTrainingSelection,
+  hasSavedWorkouts,
+  withRecordedCompletions,
+} from '../calendar-read';
 export { recentChanges } from '../history-read';
 export { autoLinkImportedActivities } from '../automatic-linking';
 export { reconcileImportedCompletion } from '../imported-completion';

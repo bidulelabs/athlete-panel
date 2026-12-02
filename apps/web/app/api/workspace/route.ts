@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { readWorkspaceResponse } from '../../../../../instance/workspace-response';
-import { dateSchema } from '../../../../../packages/contracts/src';
+import { dateSchema, workspaceWorkoutScopeSchema } from '../../../../../packages/contracts/src';
 import { requireSession, SESSION_COOKIE } from '../../../../../packages/host/src/auth';
 import { assert } from '../../../../../packages/host/src/errors';
 import { failure, json } from '../../../../../packages/host/src/http';
@@ -15,7 +15,10 @@ export async function GET(request: Request) {
       'invalid_range',
       'Choose a date range of at most 121 days.',
     );
-    return json(await readWorkspaceResponse({ from, to }));
+    const workouts = workspaceWorkoutScopeSchema.parse(
+      url.searchParams.get('workouts') ?? 'calendar',
+    );
+    return json(await readWorkspaceResponse({ from, to }, workouts));
   } catch (e) {
     return failure(e);
   }

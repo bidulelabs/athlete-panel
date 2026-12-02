@@ -22,6 +22,10 @@ export function connection(): Sql {
   }));
 }
 export type Transaction = TransactionSql;
+/** A consistent snapshot for owner reads, including while imports or edits hold the write lock. */
+export async function readSnapshot<T>(fn: (tx: Transaction) => Promise<T>): Promise<T> {
+  return (await connection().begin('isolation level repeatable read read only', fn)) as T;
+}
 /** READ COMMITTED, read-only work without the domain write lock. Callers validate their own consistency. */
 export async function readTransaction<T>(fn: (tx: Transaction) => Promise<T>): Promise<T> {
   return (await connection().begin('isolation level read committed read only', async (tx) => {

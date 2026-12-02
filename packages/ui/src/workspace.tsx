@@ -24,6 +24,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type ComponentType,
@@ -41,9 +42,11 @@ import {
   type AppleHealthConnection,
   type PluginRequest,
   type WorkspaceState,
+  type WorkspaceWorkoutScope,
 } from '@athlete-panel/contracts';
 export type { PluginInfo, WorkspaceEnvelope } from '@athlete-panel/contracts';
 type ClientWorkspaceEnvelope = ReturnType<typeof parseWorkspaceEnvelope>;
+type WorkspaceRange = { from: string; to: string; workoutScope: WorkspaceWorkoutScope };
 import {
   Activity,
   CalendarDays,
@@ -130,6 +133,7 @@ export interface WorkspacePage {
   title: string;
   icon?: string;
   component: ComponentType<PluginPageProps>;
+  workoutScope?: WorkspaceWorkoutScope;
   showInSidebar?: (envelope: ClientWorkspaceEnvelope | null) => boolean;
 }
 interface WorkspaceContextValue extends PluginPageProps {
@@ -153,6 +157,28 @@ export function useWorkspace() {
   const context = useContext(WorkspaceContext);
   if (!context) throw new Error('This page needs the Athlete Panel workspace.');
   return context;
+}
+
+export async function fetchWorkspace(
+  from: string,
+  to: string,
+  workouts: WorkspaceWorkoutScope = 'calendar',
+) {
+  const query = new URLSearchParams({ from, to });
+  if (workouts !== 'calendar') query.set('workouts', workouts);
+  const response = await fetch(`/api/workspace?${query}`, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15000),
+  });
+  if (response.status === 401) {
+    window.location.assign(
+      `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`,
+    );
+    throw new Error('Sign in to open your workspace.');
+  }
+  const result: unknown = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(responseError(result, 'Unable to load your workspace.'));
+  return parseWorkspaceEnvelope(result);
 }
 
 function NavigationIcon({ name }: { name: string }) {
@@ -210,7 +236,12 @@ export function WorkspaceApp({
   const selectedDate = anchorDate ?? localDate(new Date(), envelope?.state.profile?.timezone);
   const from = startOfWeek(selectedDate, weekStartsOn);
   const to = addDays(from, 20);
-  const [loadedRange, setLoadedRange] = useState<{ from: string; to: string } | null>(null);
+  const currentPage = pages.find((p) => p.path === (path === '/' ? '/calendar' : path));
+  const workoutScope = currentPage ? (currentPage.workoutScope ?? 'all') : 'calendar';
+  const [loadedRange, setLoadedRange] = useState<WorkspaceRange | null>(null);
+  const lastCalendar = useRef<{ range: WorkspaceRange; envelope: ClientWorkspaceEnvelope } | null>(
+    null,
+  );
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
   const backgroundSave = useAction();
   useEffect(() => {
@@ -257,21 +288,12 @@ export function WorkspaceApp({
       const sequence = ++refreshSequence.current;
       setRefreshing(true);
       try {
-        const response = await fetch(`/api/workspace?from=${from}&to=${to}`, {
-          cache: 'no-store',
-          signal: AbortSignal.timeout(15000),
-        });
-        if (response.status === 401) {
-          window.location.assign(
-            `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`,
-          );
-          return;
-        }
-        const result: unknown = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(responseError(result, 'Unable to load your workspace.'));
+        const result = await fetchWorkspace(from, to, workoutScope);
         if (sequence === refreshSequence.current) {
-          setEnvelope(parseWorkspaceEnvelope(result));
-          setLoadedRange({ from, to });
+          const range = { from, to, workoutScope } as const;
+          if (workoutScope === 'calendar') lastCalendar.current = { range, envelope: result };
+          setEnvelope(result);
+          setLoadedRange(range);
           setError(null);
           setRefreshNotice(null);
         }
@@ -283,13 +305,32 @@ export function WorkspaceApp({
         if (sequence === refreshSequence.current) setRefreshing(false);
       }
     },
-    [from, to],
+    [from, to, workoutScope],
   );
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
   const reloadSavedData = useCallback(() => latestRefresh.current(true), []);
-  useEffect(() => {
+  const openWorkspace = useEffectEvent(() => {
+    // On a round trip, keep the arrangement the owner reviewed until a pending
+    // move is acknowledged or they explicitly reload its saved result.
+    const saved = lastCalendar.current;
+    if (
+      workoutScope === 'calendar' &&
+      (backgroundSave.busy || backgroundSave.error) &&
+      saved?.range.from === from &&
+      saved.range.to === to
+    ) {
+      ++refreshSequence.current;
+      setEnvelope(saved.envelope);
+      setLoadedRange(saved.range);
+      setRefreshing(false);
+      setError(null);
+      return;
+    }
     void refresh();
+  });
+  useEffect(() => {
+    openWorkspace();
   }, [refresh]);
   useEffect(() => {
     if (path !== '/plugins') return;
@@ -363,9 +404,6 @@ export function WorkspaceApp({
     localStorage.setItem('athlete-panel-theme', next);
     document.documentElement.dataset.theme = next;
   }
-  const currentPage =
-    pages.find((p) => p.path === path) ??
-    (path === '/' ? pages.find((p) => p.path === '/calendar') : undefined);
   const profile = envelope?.state.profile;
   const navPages = pages.filter(
     (page, i, all) =>
@@ -527,7 +565,7 @@ export function WorkspaceApp({
               </p>
             )}
             <ErrorMessage error={error} />
-            {loadedRange && (
+            {loadedRange?.workoutScope === workoutScope && (
               <p className="muted-text">
                 Showing the last loaded dates: {dateLabel(loadedRange.from)} —{' '}
                 {dateLabel(loadedRange.to)}.
@@ -543,7 +581,7 @@ export function WorkspaceApp({
             </Button>
           </div>
         )}
-        {!envelope || openingCalendar ? (
+        {!envelope || openingCalendar || loadedRange?.workoutScope !== workoutScope ? (
           <div className="workspace-loading" role="status">
             <Skeleton className="h-7 w-48" />
             <Skeleton className="h-24 w-full" />

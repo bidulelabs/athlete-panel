@@ -19,6 +19,7 @@ import {
   EmptyState,
   ErrorMessage,
   ExtensionSlot,
+  fetchWorkspace,
   Field,
   Input,
   localDate,
@@ -778,7 +779,7 @@ export function WorkoutInspector({
   onActivityDetails?: (id: string) => void;
 }) {
   const confirm = useConfirm();
-  const { data, request } = useWorkspace();
+  const { data, request, from, to } = useWorkspace();
   const [editing, setEditing] = useState(false);
   const [completing, setCompleting] = useState(false);
   const [linking, setLinking] = useState(false);
@@ -805,10 +806,14 @@ export function WorkoutInspector({
   const logButton = useRef<HTMLButtonElement>(null);
   async function reorder(direction: -1 | 1) {
     if (!date) return;
-    const siblings = data.workouts
-      .filter((w) => effectiveDate(w, data.plans) === date)
+    const day = date < from || date > to ? (await fetchWorkspace(date, date)).state : data;
+    const siblings = day.workouts
+      .filter((w) => effectiveDate(w, day.plans) === date)
       .sort((a, b) => a.order - b.order);
     const index = siblings.findIndex((w) => w.id === workout.id);
+    if (siblings[index]?.revision !== workout.revision) {
+      throw new Error('This workout changed. Reload the workspace to review its saved order.');
+    }
     const swap = index + direction;
     if (swap < 0 || swap >= siblings.length) return;
     [siblings[index], siblings[swap]] = [siblings[swap]!, siblings[index]!];

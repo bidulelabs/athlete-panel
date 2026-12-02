@@ -204,8 +204,11 @@ function withActivitySources<
   };
 }
 
+export const workspaceWorkoutScopeSchema = z.enum(['calendar', 'plans', 'all']);
+export type WorkspaceWorkoutScope = z.infer<typeof workspaceWorkoutScopeSchema>;
 export const workspaceEnvelopeSchema = z.object({
   state: workspaceStateSchema,
+  hasWorkouts: z.boolean().optional(),
   onboarding: onboardingSchema.optional(),
   activitySources: activitySourcesSchema.optional(),
   plugins: z.array(pluginInfoSchema),

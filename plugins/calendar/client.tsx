@@ -327,7 +327,7 @@ function CardDetails({
 }
 
 export default function CalendarPage({ data }: PluginPageProps) {
-  const { from } = useWorkspace();
+  const { from, envelope } = useWorkspace();
   const today = localDate(new Date(), data.profile?.timezone);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [addingDate, setAddingDate] = useState<string | null>(null);
@@ -388,7 +388,7 @@ export default function CalendarPage({ data }: PluginPageProps) {
           </div>
         </div>
       </div>
-      {data.workouts.length === 0 && (
+      {!(envelope.hasWorkouts ?? data.workouts.length > 0) && (
         <div className="first-workout-banner">
           <CalendarDays size={24} />
           <div>

@@ -1,13 +1,13 @@
 'use client';
 
 import {
-  activityProviderLabel,
   canLinkSport,
   isRest,
   sportGroups,
   sportSubgroups,
   sportTypeLabel,
   sportSelectionLabel,
+  type ActivityProvider,
   type CommandInput,
   type Plan,
   type Schedule,
@@ -41,12 +41,18 @@ import {
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import { ArrowDown, ArrowUp, Copy, Edit3, Link2, Plus, Repeat2, Trash2, X } from 'lucide-react';
-import { useId, useState, type FormEvent } from 'react';
+import { useContext, useRef, useState, type FormEvent } from 'react';
 import { effectiveDate } from './dates';
 import { workoutDeleteQuestion } from './delete-questions';
 import { matchingDate } from './activity-matching';
 import { WorkoutStatus, WorkoutSource } from './completion-state';
 import { InspectorPanel } from './inspector-panel';
+import {
+  LinkedActivityBlock,
+  LinkedResults,
+  UnlinkActivityDialog,
+  WorkoutActivityDialogContext,
+} from './linked-activity';
 import { WorkoutPrescription } from './prescription';
 import { ExerciseEditor, ExercisePrescription } from './exercises';
 import { storedFromUnitField, unitFieldText } from './unit-field';
@@ -804,7 +810,24 @@ export function WorkoutInspector({
   const action = useAction();
   const date = effectiveDate(workout, data.plans);
   const completion = workout.completion;
-  const unlinkDescriptionId = useId();
+  const linkedProvider = completion && completion.source !== 'manual' ? completion.source : null;
+  const activityId = completion?.activityId;
+  const automatic = completion?.linkMethod === 'automatic';
+  const ActivityDialog = useContext(WorkoutActivityDialogContext);
+  const linkedActivity = activityId
+    ? data.activities.find((item) => item.id === activityId)
+    : undefined;
+  const [viewedId, setViewedId] = useState<string | null>(null);
+  const viewedActivity = linkedActivity?.id === viewedId ? linkedActivity : undefined;
+  const openActivity = onActivityDetails ?? setViewedId;
+  const [unlinkReview, setUnlinkReview] = useState<{
+    id: string;
+    revision: number;
+    provider: ActivityProvider;
+    automatic: boolean;
+  } | null>(null);
+  const unlinkButton = useRef<HTMLButtonElement>(null);
+  const logButton = useRef<HTMLButtonElement>(null);
   async function reorder(direction: -1 | 1) {
     if (!date) return;
     const siblings = data.workouts
@@ -826,7 +849,7 @@ export function WorkoutInspector({
     <>
       <InspectorPanel
         onClose={onClose}
-        deferResize={editing || completing || linking}
+        deferResize={editing || completing || linking || !!viewedActivity || unlinkReview !== null}
         alwaysOverlay={alwaysOverlay}
       >
         <div className="inspector-head">
@@ -845,14 +868,23 @@ export function WorkoutInspector({
             <X size={18} />
           </Button>
         </div>
-        <div className="inspector-sport">
-          <SportIcon sport={workout.sport} size={29} />
-        </div>
+        {linkedProvider ? (
+          <div className="inspector-linked-identity">
+            <span>
+              <SportIcon sport={workout.sport} size={18} />
+              {sportSelectionLabel(workout)}
+            </span>
+            <WorkoutStatus workout={workout} />
+          </div>
+        ) : (
+          <div className="inspector-sport">
+            <SportIcon sport={workout.sport} size={29} />
+          </div>
+        )}
         <h2>{workout.title}</h2>
         <div className="inspector-subtitle">
-          {isRest(workout)
-            ? 'Rest day'
-            : `Planned ${duration(workout.durationSeconds)} · ${sportSelectionLabel(workout)}`}
+          {isRest(workout) ? 'Rest day' : `Planned ${duration(workout.durationSeconds)}`}
+          {!linkedProvider && !isRest(workout) && ` · ${sportSelectionLabel(workout)}`}
           {workout.distanceMeters != null
             ? ` · ${distance(workout.distanceMeters, data.profile?.units)}`
             : ''}
@@ -872,83 +904,73 @@ export function WorkoutInspector({
             <Button
               variant="default"
               className="button primary full-width"
+              ref={logButton}
               onClick={() => setCompleting(true)}
             >
+              {linkedProvider && <Edit3 size={16} />}
               {completion ? 'Edit completion' : 'Log workout'}
             </Button>
           </div>
         )}
+        {linkedProvider && activityId && (
+          <LinkedActivityBlock
+            provider={linkedProvider}
+            automatic={automatic}
+            onView={() => openActivity(activityId)}
+            onUnlink={() =>
+              setUnlinkReview({
+                id: workout.id,
+                revision: workout.revision,
+                provider: linkedProvider,
+                automatic,
+              })
+            }
+            unlinkDisabled={action.busy}
+            unlinkButton={unlinkButton}
+          />
+        )}
         {!isRest(workout) && (
           <div className="inspector-section">
-            <h3>Completion</h3>
+            <h3>{linkedProvider ? 'Recorded results' : 'Completion'}</h3>
             {completion ? (
               <>
-                <div className="inspector-completion-summary">
-                  <WorkoutStatus workout={workout} />
-                  <WorkoutSource workout={workout} />
-                  {completion.linkMethod === 'automatic' && (
-                    <p className="form-footnote">Linked automatically by day and sport.</p>
-                  )}
-                </div>
-                <dl className="inspector-details">
-                  <div>
-                    <dt>Duration</dt>
-                    <dd>{duration(completion.durationSeconds)}</dd>
-                  </div>
-                  <div>
-                    <dt>Distance</dt>
-                    <dd>{distance(completion.distanceMeters, data.profile?.units)}</dd>
-                  </div>
-                  <div>
-                    <dt>Effort</dt>
-                    <dd>{completion.rpe == null ? '—' : `${completion.rpe} / 10`}</dd>
-                  </div>
-                  <div>
-                    <dt>Date</dt>
-                    <dd>{dateLabel(completion.performedDate)}</dd>
-                  </div>
-                </dl>
+                {linkedProvider ? (
+                  <LinkedResults
+                    completion={completion}
+                    activity={linkedActivity}
+                    units={data.profile?.units}
+                  />
+                ) : (
+                  <>
+                    <div className="inspector-completion-summary">
+                      <WorkoutStatus workout={workout} />
+                      <WorkoutSource workout={workout} />
+                    </div>
+                    <dl className="inspector-details">
+                      <div>
+                        <dt>Duration</dt>
+                        <dd>{duration(completion.durationSeconds)}</dd>
+                      </div>
+                      <div>
+                        <dt>Distance</dt>
+                        <dd>{distance(completion.distanceMeters, data.profile?.units)}</dd>
+                      </div>
+                      <div>
+                        <dt>Effort</dt>
+                        <dd>{completion.rpe == null ? '—' : `${completion.rpe} / 10`}</dd>
+                      </div>
+                      <div>
+                        <dt>Date</dt>
+                        <dd>{dateLabel(completion.performedDate)}</dd>
+                      </div>
+                    </dl>
+                  </>
+                )}
                 {completion.reason && (
                   <p style={{ marginTop: 13, whiteSpace: 'pre-wrap' }}>{completion.reason}</p>
                 )}
                 {completion.notes && (
                   <MarkdownContent className="completion-notes" source={completion.notes} />
-                )}
-                {completion.source === 'garmin' && completion.activityId && (
-                  <dl className="inspector-details">
-                    {[
-                      [
-                        'TSS',
-                        data.activities.find((item) => item.id === completion.activityId)
-                          ?.trainingStressScore,
-                      ],
-                      [
-                        'Intensity factor',
-                        data.activities.find((item) => item.id === completion.activityId)
-                          ?.intensityFactor,
-                      ],
-                      [
-                        'Normalized power · W',
-                        data.activities.find((item) => item.id === completion.activityId)
-                          ?.normalizedPowerWatts,
-                      ],
-                    ].map(([label, value]) => (
-                      <div key={label}>
-                        <dt>{label}</dt>
-                        <dd>{value ?? '—'}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
-                {completion.activityId && onActivityDetails && (
-                  <Button
-                    variant="link"
-                    className="text-button"
-                    style={{ marginTop: 12 }}
-                    onClick={() => onActivityDetails(completion.activityId!)}
-                  >
-                    View imported activity
-                  </Button>
                 )}
               </>
             ) : (
@@ -957,34 +979,17 @@ export function WorkoutInspector({
                 <p>This session has not been logged yet.</p>
               </>
             )}
-            {completion && completion.source !== 'manual' && (
-              <p className="form-footnote" id={unlinkDescriptionId}>
-                Unlink returns this workout to Planned and clears its logged results, effort, reason
-                and notes. The {activityProviderLabel(completion.source)} activity is kept.
-                {completion.linkMethod === 'automatic' && (
-                  <>
-                    {' '}
-                    To restore a previous manual log, open Training plans → Recent changes and
-                    choose Undo on the automatic link before unlinking. Later edits can prevent
-                    Undo.
-                  </>
-                )}
-              </p>
-            )}
-            {completion && (
+            {completion && !linkedProvider && (
               <Button
                 variant="link"
                 className="text-button"
                 style={{ marginTop: 8 }}
                 disabled={action.busy}
-                aria-describedby={completion.activityId ? unlinkDescriptionId : undefined}
                 onClick={() =>
                   action.run(() =>
                     mutate(request, [
                       {
-                        action: completion.activityId
-                          ? 'workout.unlink'
-                          : 'workout.clearCompletion',
+                        action: 'workout.clearCompletion',
                         id: workout.id,
                         expectedRevision: workout.revision,
                       },
@@ -992,9 +997,7 @@ export function WorkoutInspector({
                   )
                 }
               >
-                {completion.source === 'manual'
-                  ? 'Clear completion'
-                  : `Unlink ${activityProviderLabel(completion.source)} activity`}
+                Clear completion
               </Button>
             )}
           </div>
@@ -1045,22 +1048,17 @@ export function WorkoutInspector({
           </Button>
         </div>
         <div className="inspector-actions">
-          <Button
-            variant="outline"
-            size="sm"
-            className="button small"
-            onClick={() => setLinking(true)}
-            hidden={isRest(workout)}
-            disabled={
-              isRest(workout) ||
-              completion?.status === 'skipped' ||
-              Boolean(completion?.activityId) ||
-              !date
-            }
-          >
-            <Link2 size={13} />
-            Link activity
-          </Button>
+          {!isRest(workout) && !linkedProvider && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="button small"
+              onClick={() => setLinking(true)}
+              disabled={completion?.status === 'skipped' || !date}
+            >
+              <Link2 size={13} /> Link activity
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -1110,6 +1108,33 @@ export function WorkoutInspector({
         <ErrorMessage error={action.error} />
         <ExtensionSlot kind="inspector" selection={{ kind: 'workout', id: workout.id }} />
       </InspectorPanel>
+      {viewedActivity && (
+        <ActivityDialog
+          activity={viewedActivity}
+          linkedWorkout={workout}
+          onClose={() => setViewedId(null)}
+          closeText="Back to workout"
+        />
+      )}
+      {unlinkReview && (
+        <UnlinkActivityDialog
+          provider={unlinkReview.provider}
+          automatic={unlinkReview.automatic}
+          unlink={() =>
+            mutate(request, [
+              {
+                action: 'workout.unlink',
+                id: unlinkReview.id,
+                expectedRevision: unlinkReview.revision,
+              },
+            ])
+          }
+          onClose={() => setUnlinkReview(null)}
+          restoreFocus={() =>
+            (unlinkButton.current ?? logButton.current)?.focus({ preventScroll: true })
+          }
+        />
+      )}
       {editing && <WorkoutEditor workout={workout} onClose={() => setEditing(false)} />}
       {completing && <CompletionEditor workout={workout} onClose={() => setCompleting(false)} />}
       {linking && <LinkActivityDialog workout={workout} onClose={() => setLinking(false)} />}

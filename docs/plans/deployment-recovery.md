@@ -159,3 +159,11 @@ The documentation checker passed for 58 active files. An isolated fixture confir
 [Review feedback](https://github.com/bidulelabs/athlete-panel/pull/92#discussion_r4478123266) identified two missing v0.3.0 highlights. The changelog now covers public HTTPS checks before upgrade maintenance, proxy request identification and HTTP 403 guidance, and weekly health summaries in agent planning context. Both changes were verified against the v0.2.0–v0.3.0 Git range and the tagged controller and agent specification.
 
 Verification passed for all 58 files in the documentation checker and whitespace review. The worktree publication scan reported zero findings.
+
+### Production pnpm packaging (2026-12-02)
+
+The release image scan reported 17 high-severity findings in the copy of `tar` 7.5.22 bundled with pnpm 11.28.8. The only bundled package declaring that dependency was `node-gyp`. Native add-ons build before the production install finishes. The final image now receives a copy of pnpm with the native builder, its launchers and its tar library removed. [Release image scan](https://github.com/bidulelabs/athlete-panel/actions/runs/46852631379/job/143361778694)
+
+With those files removed from the official pnpm package, `pnpm --version`, `pnpm exec tsx --version`, `pnpm db:migrate` and `pnpm ops verify-schema` passed against a disposable PostgreSQL 17 database. The release rehearsal covers worker health, backup and recovery in the packaged image. [Release rehearsal](../../scripts/rehearse-release.py)
+
+The source-copy rehearsal now reads complete Dockerfile `COPY` instructions, including line continuations, to check its source allowlist. All 119 applicable Python security tests passed on macOS, with two Linux-only skips.

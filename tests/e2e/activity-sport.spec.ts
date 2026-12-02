@@ -8,6 +8,7 @@ import { ownerCommand, signIn } from './race-helpers';
 for (const theme of ['light', 'dark'] as const) {
   test(`corrects a linked hike in Activities and restores its sport from Calendar in ${theme}`, async ({
     page,
+    context,
     baseURL,
   }, info) => {
     page.setDefaultTimeout(8_000);
@@ -117,12 +118,16 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(tour.getByRole('button', { name: 'Planned ski tour' })).toBeVisible();
       await tour.getByRole('button', { name: 'Edit sport' }).click();
       expect(await editor.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-      if (theme === 'light') {
-        await group.selectOption('hiking');
-        await editor.getByRole('button', { name: 'Save sport' }).click();
-      } else {
-        await editor.getByRole('button', { name: 'Use imported sport' }).click();
-      }
+      if (theme === 'light') await group.selectOption('hiking');
+      const save = editor.getByRole('button', { name: 'Save sport' });
+      const reset = editor.getByRole('button', { name: 'Use imported sport' });
+      await context.setOffline(true);
+      await expect(editor.getByRole('status')).toContainText('Reconnect to save this draft.');
+      await expect(group).toHaveValue(theme === 'light' ? 'hiking' : 'winter_sports');
+      await expect(save).toBeDisabled();
+      await expect(reset).toBeDisabled();
+      await context.setOffline(false);
+      await (theme === 'light' ? save : reset).click();
       await expect(confirmation).toContainText('“Planned ski tour” will return to Planned');
       await expect(confirmation).not.toContainText('recorded weights');
       await confirmation.getByRole('button', { name: 'Unlink and save' }).click();

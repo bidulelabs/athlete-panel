@@ -370,7 +370,10 @@ test('keeps move recovery when returning to Calendar after a lost response', asy
   page.on('request', (request) => {
     if (request.url().endsWith('/training/mutate')) writes++;
   });
-  await card(page, run).dragTo(card(page, ride), { targetPosition: { x: 12, y: 8 } });
+  const target = card(day(page, destination), ride);
+  await holdOver(page, card(day(page, start), run), target);
+  await expect(target).toHaveAttribute('data-drop-edge', 'before');
+  await page.mouse.up();
   await move.ready;
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
   await nav.getByRole('link', { name: 'Training plans', exact: true }).click();

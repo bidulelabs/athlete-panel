@@ -75,6 +75,9 @@ jobs:
       matrix:
         project: [desktop, mobile]
         composition: [default, without-printable-week]
+        include:
+          - project: offline-iphone
+            composition: default
     services:
       postgres: *test-postgres
     env: *test-env
@@ -96,7 +99,7 @@ jobs:
       - run: pnpm build
         env:
           ATHLETE_PANEL_INSTANCE_PATH: ${{ matrix.composition == 'without-printable-week' && '.runtime/printable-week-composition.json' || 'instance/composition.json' }}
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps ${{ matrix.project == 'offline-iphone' && 'webkit' || 'chromium' }}
       - name: Seed and start isolated production server
         env:
           DATABASE_URL: postgres://athlete_panel_test:synthetic-test-only@127.0.0.1:55439/athlete_panel_ui_test
@@ -106,6 +109,7 @@ jobs:
           ATHLETE_PANEL_DEMO=true pnpm demo:seed
           mkdir -p apps/web/.next/standalone/apps/web/.next
           cp -R apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
+          cp -R apps/web/public apps/web/.next/standalone/apps/web/public
           HOSTNAME=127.0.0.1 PORT=3000 node apps/web/.next/standalone/apps/web/server.js > /tmp/athlete-panel-web.log 2>&1 &
           for attempt in $(seq 1 30); do if curl --fail --silent http://127.0.0.1:3000/api/health; then exit 0; fi; sleep 1; done
           cat /tmp/athlete-panel-web.log

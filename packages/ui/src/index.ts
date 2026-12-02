@@ -1,5 +1,7 @@
 export * from './primitives';
 export * from './workspace';
+export * from './workspace-draft';
+export * from './workspace-frame';
 export {
   earliestAnchorDate,
   latestAnchorDate,

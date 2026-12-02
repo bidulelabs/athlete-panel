@@ -149,11 +149,21 @@ async function createVerifiedSession(password: string, attemptKey: string): Prom
 }
 
 export async function requireSession(token?: string | null) {
+  await requireSessionExpiry(token);
+}
+export async function requireSessionExpiry(token?: string | null) {
   assert(token, 'unauthorized', 'Sign in to continue.', 401);
+  const expiry = await sessionExpiry(token);
+  assert(expiry, 'unauthorized', 'Your session has expired. Sign in again.', 401);
+  return expiry;
+}
+export async function sessionExpiry(token?: string | null) {
+  if (!token) return null;
   await checkSchema();
-  const rows =
-    await connection()`select token_hash from host.sessions where token_hash=${digest(token)} and expires_at>now()`;
-  assert(rows.length, 'unauthorized', 'Your session has expired. Sign in again.', 401);
+  const rows = await connection()<
+    { expires_at: Date }[]
+  >`select expires_at from host.sessions where token_hash=${digest(token)} and expires_at>now()`;
+  return rows[0]?.expires_at ?? null;
 }
 export async function logout(token?: string | null) {
   if (token) await connection()`delete from host.sessions where token_hash=${digest(token)}`;

@@ -236,6 +236,8 @@ Skill files can be read by other harnesses; automatic discovery depends on the i
 
 ## Using your workspace
 
+**Take workouts offline.** Open Athlete Panel online while signed in. It automatically saves the previous two weeks, this week and the next two, including workout details. If you add the app to your phone’s home screen, open it there once online. When the **You’re offline** banner appears, tap any saved workout to read its interval targets or strength sets. **Offline details** in the Calendar footer or offline banner shows the saved dates and lets you remove them from this device. [Offline calendar](docs/features/offline-calendar.md)
+
 - **Plan a week:** set your timezone, units and week preference in Settings; create workouts in Calendar or arrange a block in Training plans.
 - **Record a session:** log completion, actuals and effort manually, or link a matching activity from Garmin or Apple Health.
 - **Review and adjust:** expand a week header to compare planned and recorded training, inspect sleep details, then revise pending sessions yourself or review an agent's proposal.
@@ -297,7 +299,7 @@ The [operator checklist](docs/release-readiness.md#operator-acceptance-on-the-in
 - Record real harness discovery and browser-launch behavior on supported environments.
 - Measure representative history performance and restore times.
 
-Workout libraries, advanced training-load/recovery calculations, automatic Garmin FIT/GPS import, offline editing, native notifications and MCP remain deferred. They are not release commitments. The current application is an online, English-language web workspace for one athlete.
+Workout libraries, advanced training-load/recovery calculations, automatic Garmin FIT/GPS import, offline editing, native notifications and MCP remain deferred. They are not release commitments. The English-language workspace supports one athlete, with online planning and logging and a read-only saved calendar.
 
 ## Documentation
 
@@ -311,6 +313,7 @@ Workout libraries, advanced training-load/recovery calculations, automatic Garmi
 | [Shared interface](docs/features/shared-ui.md) | Component ownership, themes, modal behavior and migration constraints |
 | [Garmin sport planning](docs/features/garmin-sport-planning.md) | Sport hierarchy, rest, elevation, strength, notes and recorded metrics |
 | [Training workspace](docs/features/training-workspace.md)       | Planning, calendar, completion, linking, cards and weekly summaries                                  |
+| [Offline calendar](docs/features/offline-calendar.md) | Phone installation, five weeks of saved workouts and offline access |
 | [Plan phases](docs/features/plan-phases.md) | Phases inside training plans, with a focus and optional weekly hours, distance and climbing targets |
 | [Race preparation](docs/features/race-preparation.md) | One plan per race: target, briefing and pacing by course section, proposed by an agent and reviewed by the owner |
 | [Garmin import and health](docs/features/garmin-import.md)      | Authentication, normalized records, history traversal, coverage and limits                           |

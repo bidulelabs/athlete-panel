@@ -22,6 +22,8 @@ import { activitySourcesSchema, type ActivitySources } from './activity-sources'
 import { garminConnectionSchema } from './garmin-connection';
 import { rejectionDiagnosticSchema, scanStateSchema } from './import-recovery';
 
+export const ownerStatusSchema = z.object({ configured: z.boolean(), authenticated: z.boolean() });
+
 const change = <K extends string, T extends z.ZodType>(entity: K, schema: T) =>
   z.object({
     entity: z.literal(entity),

@@ -11,6 +11,7 @@ export default tseslint.config(
       '.runtime/**',
       'instance/registry.*.ts',
       'apps/web/next-env.d.ts',
+      'apps/web/public/sw.js',
     ],
   },
   {

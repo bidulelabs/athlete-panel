@@ -67,3 +67,10 @@ export function localDate(date = new Date(), timezone?: string): string {
   const part = (type: string) => parts.find((value) => value.type === type)!.value;
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
+
+/** Leave room on either side for the calendar's adjacent weeks. */
+export function isCalendarAnchor(date: string) {
+  return (
+    dateSchema.safeParse(date).success && date >= earliestAnchorDate && date <= latestAnchorDate
+  );
+}

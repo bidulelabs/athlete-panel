@@ -8,7 +8,7 @@ import {
   AlertDialogCancel,
 } from '@athlete-panel/ui';
 import { Button } from '@athlete-panel/ui';
-import { activityProviderLabel, sportSelectionLabel, isRest } from '@athlete-panel/contracts';
+import { activityProviderLabel } from '@athlete-panel/contracts';
 import { useId, useState, type DragEvent, type ReactNode } from 'react';
 import type {
   Activity,
@@ -34,11 +34,11 @@ import {
   ExtensionSlot,
 } from '@athlete-panel/ui';
 import { ImportedActivityDetails } from '../activity-records/public/client';
-import { effectiveDate } from '../training/public/shared';
+import { effectiveDate, reviewWorkout, type WorkoutReview } from '../training/public/shared';
 import {
   eventDeleteQuestion,
   mutate,
-  WorkoutStatus,
+  WorkoutStatusBadge,
   WorkoutSource,
   LinkWorkoutDialog,
 } from '../training/public/client';
@@ -64,31 +64,67 @@ export function WorkoutCard({
   onPickup?: (event: DragEvent, workout: Workout) => void;
   dropEdge?: 'before' | 'after';
 }) {
+  return (
+    <ReviewCard
+      workout={reviewWorkout(workout)}
+      completion={workout.completion}
+      onDragStart={onPickup ? (event) => onPickup(event, workout) : undefined}
+      dropEdge={dropEdge}
+      plannedDate={plannedDate}
+      actual={actual}
+      selected={selected}
+      units={units}
+      onClick={onClick}
+    />
+  );
+}
+
+export function ReviewCard({
+  workout,
+  completion,
+  plannedDate,
+  actual = false,
+  selected = false,
+  units,
+  onClick,
+  onDragStart,
+  dropEdge,
+}: {
+  workout: WorkoutReview;
+  completion?: Workout['completion'];
+  plannedDate: string;
+  actual?: boolean;
+  selected?: boolean;
+  units?: string;
+  onClick: () => void;
+  onDragStart?: (event: DragEvent) => void;
+  dropEdge?: 'before' | 'after';
+}) {
   const description = useId();
-  const completion = workout.completion;
+
   const recorded = completion && completion.status !== 'skipped';
   const crossDate = recorded && completion.performedDate !== plannedDate;
   return (
     <Button
       variant="unstyled"
       className={`calendar-session ${selected ? 'selected' : ''}`}
-      data-status={isRest(workout) ? 'rest' : (completion?.status ?? 'planned')}
+      data-status={workout.status}
       data-scheduled-workout={actual ? undefined : workout.id}
       data-drop-edge={dropEdge}
-      draggable={Boolean(onPickup)}
-      onDragStart={onPickup ? (event) => onPickup(event, workout) : undefined}
+      draggable={Boolean(onDragStart)}
+      onDragStart={onDragStart}
       onClick={onClick}
       aria-label={`Open ${actual ? 'actual ' : ''}${workout.title}`}
       aria-describedby={description}
       aria-pressed={selected}
     >
       <span className="calendar-session-sport">
-        <SportIcon sport={workout.sport} size={16} />
-        {isRest(workout) ? 'Rest day' : sportSelectionLabel(workout)}
+        <SportIcon sport={workout.sportKey} size={16} />
+        {workout.status === 'rest' ? 'Rest day' : workout.sport}
       </span>
       <strong>{workout.title}</strong>
       <span id={description} className="calendar-session-details">
-        <WorkoutStatus workout={workout} />
+        <WorkoutStatusBadge status={workout.status} />
         {recorded && (
           <span className="calendar-session-recorded">
             <span className="calendar-session-measure-label">Recorded</span>{' '}
@@ -98,7 +134,7 @@ export function WorkoutCard({
               : distance(completion.distanceMeters, units)}
           </span>
         )}
-        {!isRest(workout) && (
+        {workout.status !== 'rest' && (
           <span className="calendar-session-planned">
             Planned {time(workout.durationSeconds)}
             {workout.distanceMeters !== null ? ` · ${distance(workout.distanceMeters, units)}` : ''}
@@ -111,7 +147,7 @@ export function WorkoutCard({
               : `Performed ${dateLabel(completion.performedDate)}`}
           </span>
         )}
-        <WorkoutSource workout={workout} />
+        {completion && <WorkoutSource workout={{ completion }} />}
       </span>
     </Button>
   );

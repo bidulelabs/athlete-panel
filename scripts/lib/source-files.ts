@@ -44,6 +44,10 @@ const sourceRoots = [
   'CONTRIBUTING.md',
 ];
 const excluded = new Set(privateFiles.names);
+const generatedWebAssets = new Set([
+  'apps/web/public/offline-calendar.html',
+  'apps/web/public/sw.js',
+]);
 export async function sha256(file: string): Promise<string> {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(file)) hash.update(chunk);
@@ -53,6 +57,7 @@ export async function sourceFiles(root: string): Promise<Array<{ path: string; f
   const files: Array<{ path: string; file: string }> = [];
   const walk = async (relative: string) => {
     if (
+      generatedWebAssets.has(relative) ||
       excluded.has(basename(relative)) ||
       privateFiles.suffixes.some((suffix) => relative.endsWith(suffix)) ||
       (basename(relative).startsWith('.env') && basename(relative) !== '.env.example')

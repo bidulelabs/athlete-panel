@@ -2,10 +2,15 @@
 
 import { activityProviderLabel, isRest, type Workout } from '@athlete-panel/contracts';
 import { Circle, CircleCheck, CircleDashed, CircleMinus, Link2, Pause } from 'lucide-react';
+import type { ReviewStatus } from './workout-review';
 import './completion-state.css';
 
 export function WorkoutStatus({ workout }: { workout: Workout }) {
   const status = isRest(workout) ? 'rest' : (workout.completion?.status ?? 'planned');
+  return <WorkoutStatusBadge status={status} />;
+}
+
+export function WorkoutStatusBadge({ status }: { status: ReviewStatus }) {
   const Icon = {
     rest: Pause,
     planned: Circle,
@@ -21,7 +26,7 @@ export function WorkoutStatus({ workout }: { workout: Workout }) {
   );
 }
 
-export function WorkoutSource({ workout }: { workout: Workout }) {
+export function WorkoutSource({ workout }: { workout: Pick<Workout, 'completion'> }) {
   if (!workout.completion || workout.completion.status === 'skipped') return null;
   return (
     <span className="workout-source">

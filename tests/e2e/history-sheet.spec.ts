@@ -5,6 +5,10 @@ import type { AuditSummary } from '@athlete-panel/contracts';
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
 
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'wait' });
+});
+
 for (const view of [
   {
     path: '/agent',

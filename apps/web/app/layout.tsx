@@ -5,6 +5,8 @@ import { UiProvider } from '@athlete-panel/ui';
 export const metadata: Metadata = {
   title: { default: 'Athlete Panel · Your training workspace', template: '%s · Athlete Panel' },
   description: 'Your private training calendar, activities and health history.',
+  icons: { apple: '/icons/athlete-panel-180.png' },
+  appleWebApp: { capable: true, title: 'Athlete Panel' },
 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

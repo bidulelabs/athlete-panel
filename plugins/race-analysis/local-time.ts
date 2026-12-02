@@ -41,12 +41,11 @@ export const localSecondsAfterMidnight = (
 
 const dayMilliseconds = 86400000;
 
-export const isSkippedLocalTime = (date: string, secondsAfterMidnight: number, timeZone: string) =>
-  localSecondsAfterMidnight(
-    instantAtLocalTime(date, secondsAfterMidnight, timeZone),
-    date,
-    timeZone,
-  ) !== Math.floor(secondsAfterMidnight);
+export function isSkippedLocalTime(date: string, secondsAfterMidnight: number, timeZone: string) {
+  const wholeSeconds = Math.floor(secondsAfterMidnight);
+  const instant = instantAtLocalTime(date, wholeSeconds, timeZone);
+  return localSecondsAfterMidnight(instant, date, timeZone) !== wholeSeconds;
+}
 
 export function isRepeatedLocalTime(date: string, secondsAfterMidnight: number, timeZone: string) {
   const wall = midnightAsUtcMilliseconds(date) + Math.floor(secondsAfterMidnight) * 1000;

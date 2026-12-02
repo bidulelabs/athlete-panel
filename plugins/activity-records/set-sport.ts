@@ -49,7 +49,7 @@ export function setActivitySport(body: unknown) {
       await persistAndAudit(
         tx,
         changes,
-        input.selection ? 'activity.setSport' : 'activity.resetSport',
+        after.importedSport ? 'activity.setSport' : 'activity.resetSport',
       );
       return { revision: after.revision };
     }),

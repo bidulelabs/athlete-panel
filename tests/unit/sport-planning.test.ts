@@ -12,6 +12,8 @@ import {
 } from '@athlete-panel/contracts';
 import { applyCommands, validateWorkspace } from '../../plugins/training/engine';
 import { weeklySummary } from '../../plugins/training/summary';
+import { historyFields } from '../../plugins/training/history-summary';
+import { auditTitle } from '../../plugins/training/history-title';
 import { normalizeActivities } from '../../plugins/garmin/normalize';
 import {
   correctActivitySport,
@@ -65,9 +67,64 @@ describe('Garmin classification and migration-ready planning', () => {
     expect(sportSelectionLabel(corrected)).toBe('Winter sports · Ski touring');
     expect(correctActivitySport(corrected, null)).toEqual(legacy);
     expect(sportSelectionLabel(legacy)).toBe('Other (unresolved)');
+    const confirmedOther = correctActivitySport(corrected, { sport: 'other', sportSubgroup: null });
+    expect(sportSelectionLabel(confirmedOther)).toBe('Other');
+    expect(confirmedOther.importedSport).toEqual(corrected.importedSport);
     const native = recorded({ ...selection, sportResolution: 'resolved' });
     expect(correctActivitySport(native, selection)).toBe(native);
     expect(preserveSportCorrection(native)).toBe(native);
+  });
+
+  it('describes the sport, source and title of a correction and its reset in training history', () => {
+    const original = recorded({
+      sport: 'other',
+      sportSubgroup: undefined,
+      sportResolution: undefined,
+    });
+    const corrected = correctActivitySport(original, {
+      sport: 'winter_sports',
+      sportSubgroup: 'backcountry_skiing',
+    });
+    const restored = correctActivitySport(corrected, null);
+    const correction = {
+      entity: 'activity' as const,
+      id: original.id,
+      before: original,
+      after: corrected,
+    };
+    const reset = { ...correction, before: corrected, after: restored };
+    const source = 'Athlete correction · Recorded as Other (unresolved)';
+    expect(historyFields(correction, 'metric', [])).toEqual(
+      expect.arrayContaining([
+        { label: 'Sport group', before: 'Other', after: 'Winter sports' },
+        { label: 'Sport subgroup', before: 'Not set', after: 'Ski touring' },
+        { label: 'Sport source', before: 'Imported sport', after: source },
+      ]),
+    );
+    expect(historyFields(reset, 'metric', [])).toEqual(
+      expect.arrayContaining([
+        { label: 'Sport group', before: 'Winter sports', after: 'Other' },
+        { label: 'Sport subgroup', before: 'Ski touring', after: 'Not set' },
+        { label: 'Sport source', before: source, after: 'Imported sport' },
+      ]),
+    );
+    expect(auditTitle('activity.setSport', corrected.title)).toBe(
+      `Corrected the sport for ${corrected.title}`,
+    );
+    expect(auditTitle('activity.resetSport', restored.title)).toBe(
+      `Restored the imported sport for ${restored.title}`,
+    );
+  });
+
+  it('shows readable sport groups and subgroups for planned workout edits in history', () => {
+    const before = create().workouts[0]!;
+    const after = { ...before, sport: 'winter_sports', sportSubgroup: 'backcountry_skiing' };
+    expect(
+      historyFields({ entity: 'workout', id: before.id, before, after }, 'metric', []),
+    ).toEqual([
+      { label: 'Sport group', before: 'Other', after: 'Winter sports' },
+      { label: 'Sport subgroup', before: 'Mountaineering', after: 'Ski touring' },
+    ]);
   });
   it('resolves every pinned identity without collapsing hiking and mountaineering', () => {
     for (const type of garminSportTypes.filter((type) => type.typeId !== '17')) {

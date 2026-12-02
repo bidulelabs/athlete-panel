@@ -1382,6 +1382,47 @@ describe('durable Garmin worker with synthetic Personal API', () => {
     expect((await loadWorkspace()).workouts[0]?.completion).toBeNull();
     expect(await connection()`select * from garmin.activity_matches`).toHaveLength(0);
   });
+  it('resolves an unresolved Garmin Other when the athlete explicitly chooses Other', async () => {
+    activities = [
+      activityRow({ activityType: { typeKey: 'other', typeId: 999, parentTypeId: 17 } }),
+    ];
+    await bootstrap();
+    await takeStep();
+    const original = (await loadWorkspace()).activities[0]!;
+    const other = { sport: 'other', sportSubgroup: null };
+    expect(original).toMatchObject({ ...other, sportResolution: 'unresolved' });
+    const edit = await setActivitySport({
+      id: original.id,
+      expectedRevision: original.revision,
+      selection: other,
+      idempotencyKey: randomUUID(),
+    });
+    expect(edit.revision).toBe(original.revision + 1);
+    expect((await loadWorkspace()).activities[0]).toMatchObject({
+      ...other,
+      sportResolution: 'resolved',
+      importedSport: { ...other, sportResolution: 'unresolved' },
+    });
+    expect(
+      await setActivitySport({
+        id: original.id,
+        expectedRevision: edit.revision,
+        selection: other,
+        idempotencyKey: randomUUID(),
+      }),
+    ).toEqual(edit);
+    await setActivitySport({
+      id: original.id,
+      expectedRevision: edit.revision,
+      selection: null,
+      idempotencyKey: randomUUID(),
+    });
+    expect((await loadWorkspace()).activities[0]).toEqual({
+      ...original,
+      revision: edit.revision + 1,
+    });
+  });
+
   it('honors a ski tour correction during a pending Garmin match and merges later provider facts', async () => {
     const selection = { sport: 'winter_sports', sportSubgroup: 'backcountry_skiing' };
     const hike = activityRow({
@@ -1455,7 +1496,7 @@ describe('durable Garmin worker with synthetic Personal API', () => {
     await setActivitySport({
       id,
       expectedRevision: 3,
-      selection: null,
+      selection,
       idempotencyKey: randomUUID(),
     });
     const reset = await loadWorkspace();

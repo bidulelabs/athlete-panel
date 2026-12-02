@@ -30,18 +30,23 @@ function withClassification(
   };
 }
 
+function matchesSelection(activity: Activity, selection: NonNullable<SportCorrectionSelection>) {
+  return (
+    activity.sport === selection.sport &&
+    (activity.sportSubgroup ?? null) === selection.sportSubgroup &&
+    !isUnresolvedActivitySport(activity)
+  );
+}
+
 export function correctActivitySport(
   activity: Activity,
   selection: SportCorrectionSelection,
 ): Activity {
-  if (!selection)
-    return activity.importedSport ? withClassification(activity, activity.importedSport) : activity;
-  if (
-    activity.sport === selection.sport &&
-    (activity.sportSubgroup ?? null) === selection.sportSubgroup &&
-    !isUnresolvedActivitySport(activity)
-  )
-    return activity;
+  if (activity.importedSport) {
+    const restored = withClassification(activity, activity.importedSport);
+    if (!selection || matchesSelection(restored, selection)) return restored;
+  }
+  if (!selection || matchesSelection(activity, selection)) return activity;
   return withClassification(
     activity,
     { ...selection, sportResolution: 'resolved' },

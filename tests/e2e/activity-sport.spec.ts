@@ -104,10 +104,16 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(tour.getByRole('button', { name: 'Planned ski tour' })).toBeVisible();
       await tour.getByRole('button', { name: 'Edit sport' }).click();
       expect(await editor.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-      await editor.getByRole('button', { name: 'Use imported sport' }).click();
+      if (theme === 'light') {
+        await group.selectOption('hiking');
+        await editor.getByRole('button', { name: 'Save sport' }).click();
+      } else {
+        await editor.getByRole('button', { name: 'Use imported sport' }).click();
+      }
       await expect(confirmation).toContainText('“Planned ski tour” will return to Planned');
       await confirmation.getByRole('button', { name: 'Unlink and save' }).click();
       await expect(hike.getByRole('button', { name: 'Edit sport' })).toBeVisible();
+      await expect(hike.getByText('Recorded as Hiking by Apple Health')).toHaveCount(0);
       await expect(hike.getByText('No workout linked.')).toBeVisible();
     } finally {
       await upload({ eliminati: [watch.uuid] });

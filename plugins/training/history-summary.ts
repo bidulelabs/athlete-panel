@@ -1,6 +1,5 @@
 import {
   activityProviderLabel,
-  activitySchema,
   sportSelectionLabel,
   sportTypeLabel,
   type AuditEntry,
@@ -61,18 +60,18 @@ export function historyRecords(entry: AuditEntry) {
   );
 }
 
+function sportSource(record: EntityChange['before']) {
+  if (!record || !('importedSport' in record) || !record.importedSport) return 'Imported sport';
+  const recorded = { provider: record.provider, ...record.importedSport };
+  return `Athlete correction · Recorded as ${sportSelectionLabel(recorded)}`;
+}
+
 function valueText(
   value: unknown,
   key: string,
   units: 'metric' | 'imperial',
   plans: Plan[],
 ): string | null {
-  if (key === 'importedSport') {
-    const recorded = activitySchema.shape.importedSport.parse(value);
-    return recorded
-      ? `Athlete correction · Recorded as ${sportSelectionLabel(recorded)}`
-      : 'Imported sport';
-  }
   if (value == null || value === '') return key === 'startDate' ? 'Unscheduled' : 'Not set';
   if ((key === 'sport' || key === 'sportSubgroup') && typeof value === 'string')
     return sportTypeLabel(value);
@@ -135,6 +134,14 @@ export function historyFields(change: EntityChange, units: 'metric' | 'imperial'
       : ['startDate', 'schedule', 'sport', 'durationSeconds'].includes(key),
   );
   const rows = keys.flatMap((key) => {
+    if (key === 'importedSport')
+      return [
+        {
+          label: readable(key),
+          before: sportSource(change.before),
+          after: sportSource(change.after),
+        },
+      ];
     if (key === 'completion' && change.entity === 'workout')
       return completionFields(
         change.before && 'completion' in change.before ? change.before.completion : null,

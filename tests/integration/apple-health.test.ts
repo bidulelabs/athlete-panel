@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { activitySchema, type CommandInput } from '@athlete-panel/contracts';
+import { activitySchema, type CommandInput, type OperationInput } from '@athlete-panel/contracts';
 import { POST } from '../../apps/web/app/api/apple-health/workouts/route';
 import { loadWorkspace } from '../../instance/services';
 import { canonical, decrypt, encrypt } from '../../packages/host/src/crypto';
@@ -92,6 +92,15 @@ async function upload(token: string, body: unknown) {
 const source = (name: string, excluded: boolean) =>
   apple.operations['set-source']({ name, excluded });
 const heartRateZones = (activityId: string) => apple.operations['heart-rate-zones']({ activityId });
+const setSport = (
+  id: string,
+  expectedRevision: number,
+  selection: OperationInput<'activity-records', 'set-sport'>['selection'],
+) =>
+  records.operations['set-sport'](
+    { id, expectedRevision, selection, idempotencyKey: randomUUID() },
+    owner,
+  );
 
 async function setZones(running: number[], cycling: number[] = []) {
   await save({
@@ -239,6 +248,60 @@ describe('Apple Health workout imports', () => {
     });
     expect(restored.activities[0]).not.toHaveProperty('importedSport');
     expect(restored.workouts[0]?.completion).toBeNull();
+  });
+
+  it('resumes following Apple after the athlete picks the latest imported group and subgroup', async () => {
+    const { token } = await issueToken();
+    const hike = appleWorkout(1, { attivita: 'hiking' });
+    await upload(token, { allenamenti: [hike] });
+    const original = (await loadWorkspace()).activities[0]!;
+    const { id } = original;
+    await setSport(id, original.revision, skiTour);
+    await upload(token, {
+      allenamenti: [
+        { ...hike, attivita: 'cycling', metadati: { ...hike.metadati, HKIndoorWorkout: '1' } },
+      ],
+    });
+    const indoor = { sport: 'cycling', sportSubgroup: 'indoor_cycling' };
+    const synced = (await loadWorkspace()).activities[0]!;
+    expect(synced).toMatchObject({ ...skiTour, importedSport: indoor });
+    const groupOnly = { sport: 'cycling', sportSubgroup: null };
+    const groupEdit = await setSport(id, synced.revision, groupOnly);
+    expect((await loadWorkspace()).activities[0]).toMatchObject({
+      ...groupOnly,
+      importedSport: indoor,
+    });
+    await setSport(id, groupEdit.revision, indoor);
+    const restored = (await loadWorkspace()).activities[0]!;
+    expect(restored).toMatchObject({ id, ...indoor, sportResolution: 'resolved' });
+    expect(restored).not.toHaveProperty('importedSport');
+    expect((await recentChanges())[0]).toMatchObject({
+      summary: 'activity.resetSport',
+      title: 'Restored the imported sport for Indoor cycling',
+    });
+    await upload(token, { allenamenti: [hike] });
+    expect((await loadWorkspace()).activities[0]).toMatchObject({
+      id,
+      sport: 'hiking',
+      title: 'Hiking',
+    });
+  });
+
+  it('keeps the activity revision and audit untouched for fresh no-op saves, resets and invalid groups', async () => {
+    const { token } = await issueToken();
+    await upload(token, { allenamenti: [appleWorkout(1, { attivita: 'hiking' })] });
+    const original = (await loadWorkspace()).activities[0]!;
+    const { id, revision } = original;
+    const priorHistory = await recentChanges();
+    expect(await setSport(id, revision, { sport: 'hiking', sportSubgroup: null })).toEqual({
+      revision,
+    });
+    expect(await setSport(id, revision, null)).toEqual({ revision });
+    await expect(
+      setSport(id, revision, { sport: 'unknown_sport', sportSubgroup: null }),
+    ).rejects.toThrow('Choose a sport and a subgroup that belongs to it.');
+    expect((await loadWorkspace()).activities[0]).toEqual(original);
+    expect(await recentChanges()).toEqual(priorHistory);
   });
 
   it('undoes an unlinked correction and preserves an active one across source exclusion and restoration', async () => {
@@ -567,6 +630,31 @@ describe('Apple Health workout imports', () => {
       secondsByZone: [0, 35],
     });
   });
+
+  it.each([
+    ['running', 'hiking', { status: 'ready', sport: 'running', secondsByZone: [10, 0] }],
+    ['hiking', 'running', { status: 'unavailable' }],
+  ] as const)(
+    'checks retained Apple zones when correcting %s to %s and resetting',
+    async (recorded, corrected, importedZones) => {
+      const { token } = await issueToken();
+      await setZones([150]);
+      await upload(token, {
+        allenamenti: [appleWorkout(1, { attivita: recorded })],
+        campioni: [appleHeartRate(101, 10, 140), appleHeartRate(102, 20, 160)],
+      });
+      const activity = (await loadWorkspace()).activities[0]!;
+      expect(await heartRateZones(activity.id)).toMatchObject(importedZones);
+      const edit = await setSport(activity.id, activity.revision, {
+        sport: corrected,
+        sportSubgroup: null,
+      });
+      expect((await loadWorkspace()).activities[0]?.sport).toBe(corrected);
+      expect(await heartRateZones(activity.id)).toEqual({ status: 'unavailable' });
+      await setSport(activity.id, edit.revision, null);
+      expect(await heartRateZones(activity.id)).toMatchObject(importedZones);
+    },
+  );
 
   it('reconsiders old and new windows when any sport overlaps and keeps cycling zones separate', async () => {
     const { token } = await issueToken();

@@ -19,6 +19,7 @@ import {
   planningScope,
   type GrantSummary,
 } from '@athlete-panel/contracts';
+import { AgentList, useAgentList } from './agent-list';
 
 function ConnectionRow({
   grant,
@@ -110,14 +111,14 @@ function ConnectionRow({
 }
 
 export function ConnectedAgents() {
-  const { envelope } = useWorkspace();
+  const { envelope, request } = useWorkspace();
   const [now, setNow] = useState(Date.now);
   const [revokedId, setRevokedId] = useState<string | null>(null);
   const inactiveSummary = useRef<HTMLElement>(null);
   useEffect(() => {
     if (
       revokedId &&
-      envelope.grants.some((grant) => grant.id === revokedId && grant.revoked) &&
+      !envelope.grants.some((grant) => grant.id === revokedId && !grant.revoked) &&
       inactiveSummary.current
     ) {
       inactiveSummary.current.focus();
@@ -131,8 +132,10 @@ export function ConnectedAgents() {
   const active = envelope.grants.filter(
     (grant) => !grant.revoked && Date.parse(grant.expiresAt) > now,
   );
-  const inactive = envelope.grants.filter(
-    (grant) => grant.revoked || Date.parse(grant.expiresAt) <= now,
+  const inactive = useAgentList(
+    envelope.grants.filter((grant) => grant.revoked || Date.parse(grant.expiresAt) <= now),
+    envelope.agentArchives.inactiveGrants,
+    (before) => request('agent-bridge', 'inactive-grants', { before }),
   );
   const row = (grant: GrantSummary) => (
     <ConnectionRow key={grant.id} grant={grant} now={now} onRevoked={setRevokedId} />
@@ -146,12 +149,12 @@ export function ConnectedAgents() {
           Use Connect an agent to approve temporary access.
         </EmptyState>
       )}
-      {inactive.length > 0 && (
-        <details className="agent-archive">
-          <summary ref={inactiveSummary}>Inactive connections · {inactive.length}</summary>
-          {inactive.map(row)}
-        </details>
-      )}
+      <AgentList
+        archiveTitle="Inactive connections"
+        summaryRef={inactiveSummary}
+        list={inactive}
+        renderRow={row}
+      />
     </>
   );
 }

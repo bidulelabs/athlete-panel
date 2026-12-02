@@ -7,6 +7,7 @@ import {
   type GrantSummary,
   type ProposalSummary,
   type AuditSummary,
+  type AgentArchivePageInfo,
 } from '../../packages/contracts/src';
 
 const password = process.env.E2E_PASSWORD;
@@ -35,6 +36,7 @@ async function theme(page: Page, value: string) {
 async function workspace(
   page: Page,
   state: { grants: GrantSummary[]; proposals?: ProposalSummary[]; changes?: AuditSummary[] },
+  inactiveGrants: AgentArchivePageInfo = { remaining: 0, nextBefore: null },
 ) {
   await page.route('**/api/workspace?*', async (route) => {
     const response = await route.fetch();
@@ -43,6 +45,11 @@ async function workspace(
       json: {
         ...(await response.json()),
         ...state,
+        pendingProposalsPage: { remaining: 0, nextBefore: null },
+        agentArchives: {
+          inactiveGrants,
+          pastProposals: { remaining: 0, nextBefore: null },
+        },
         proposals: state.proposals ?? [],
         changes: state.changes ?? [],
       },
@@ -51,6 +58,39 @@ async function workspace(
   await page.goto('/agent');
   await expect(page.getByRole('heading', { name: 'Agent workspace', exact: true })).toBeVisible();
 }
+test('a connection expiring between archive pages appears once with the updated total', async ({
+  page,
+}) => {
+  const now = new Date();
+  await page.clock.install({ time: now });
+  const expiring = grant('Expiring between pages', {
+    expiresAt: new Date(now.getTime() + 30_000).toISOString(),
+  });
+  const first = Array.from({ length: 50 }, (_, i) => grant(`Archived ${i + 1}`, { revoked: true }));
+  const oldest = grant('Oldest', { revoked: true });
+  await workspace(
+    page,
+    { grants: [expiring, ...first] },
+    { remaining: 1, nextBefore: first.at(-1)!.id },
+  );
+  await page.getByRole('tab', { name: 'Connected agents' }).click();
+  const archive = page.locator('.agent-archive:visible');
+  await expect(archive.locator('summary')).toHaveText('Inactive connections · 51');
+  await archive.locator('summary').click();
+  await page.clock.fastForward(35_000);
+  // The server now includes this expired grant. The browser reclassifies its first page on the next minute tick.
+  await page.route('**/api/plugins/agent-bridge/inactive-grants', (route) =>
+    route.fulfill({ json: { items: [expiring, oldest], remaining: 0, nextBefore: null } }),
+  );
+  await archive.getByRole('button', { name: 'Load older' }).click();
+  await expect(archive.getByRole('status')).toHaveText('Showing 52 of 52');
+  await page.clock.fastForward(60_000);
+  await expect(page.getByRole('heading', { name: 'No active connections' })).toBeVisible();
+  await expect(archive.getByText(expiring.label, { exact: true })).toHaveCount(1);
+  await expect(archive.locator('.agent-connection-row')).toHaveCount(52);
+  await expect(archive.locator('summary')).toHaveText('Inactive connections · 52');
+});
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('Password', { exact: true }).fill(password!);

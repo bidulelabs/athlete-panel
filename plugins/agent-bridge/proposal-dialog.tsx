@@ -16,7 +16,6 @@ import {
 import {
   proposalReviewSchema,
   type ProposalReview,
-  type ProposalSummary,
   type ProposalDetails,
 } from '@athlete-panel/contracts';
 import { summarizeProposal, namesById as namesByIdOf } from './proposal-weeks';
@@ -25,11 +24,11 @@ import { ProposalBrowser } from './proposal-browser';
 import { changeAction, describeTypes } from './proposal-presentation';
 export type ProposalReceipt = { id: string; summary: string; from?: string; count: number };
 export function ProposalLoader({
-  proposal,
+  id,
   onClose,
   onApplied,
 }: {
-  proposal: ProposalSummary;
+  id: string;
   onClose: () => void;
   onApplied: (receipt: ProposalReceipt) => void;
 }) {
@@ -40,7 +39,7 @@ export function ProposalLoader({
   useEffect(() => {
     let active = true;
     setError(null);
-    void request('agent-bridge', 'details', { id: proposal.id })
+    void request('agent-bridge', 'details', { id })
       .then((value) => {
         if (active) setDetails(value);
       })
@@ -50,7 +49,7 @@ export function ProposalLoader({
     return () => {
       active = false;
     };
-  }, [proposal.id, request, retry]);
+  }, [id, request, retry]);
   return (
     <Modal
       open

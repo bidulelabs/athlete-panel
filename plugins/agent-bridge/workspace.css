@@ -71,6 +71,12 @@
 .agent-archive {
   margin-top: 16px;
 }
+.agent-archive > [role='status'],
+.agent-pending-proposals > [role='status'] {
+  margin-block: 12px 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
 .agent-archive > summary,
 .agent-sharing > summary {
   min-height: 44px;

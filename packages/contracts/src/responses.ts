@@ -119,6 +119,13 @@ export const grantSummarySchema = agentConnectionStatusSchema.shape.grant
   .unwrap()
   .and(z.object({ revoked: z.boolean() }));
 export type GrantSummary = z.infer<typeof grantSummarySchema>;
+export const agentArchivePageSize = 50;
+export const agentArchiveInputSchema = z.object({ before: z.uuid() }).strict();
+export const agentArchivePageInfoSchema = z.object({
+  remaining: z.number().int().nonnegative(),
+  nextBefore: z.uuid().nullable(),
+});
+export type AgentArchivePageInfo = z.infer<typeof agentArchivePageInfoSchema>;
 export const auditEntrySchema = z.object({
   id: z.uuid(),
   createdAt: z.iso.datetime(),
@@ -220,6 +227,11 @@ export const workspaceEnvelopeSchema = z.object({
   garmin: garminStatusSchema,
   proposals: z.array(proposalSummarySchema),
   grants: z.array(grantSummarySchema),
+  pendingProposalsPage: agentArchivePageInfoSchema,
+  agentArchives: z.object({
+    pastProposals: agentArchivePageInfoSchema,
+    inactiveGrants: agentArchivePageInfoSchema,
+  }),
   changes: z.array(auditSummarySchema),
   jobs: z.array(jobSummarySchema),
   operational: z.array(operationalEntrySchema).optional(),

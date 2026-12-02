@@ -419,12 +419,12 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.7.1",
+    "version": "2.8.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.7.1",
+      "version": "2.8.0",
       "hostApi": "^1.3.0",
       "dependencies": {
         "training": "^2.9.0",
@@ -436,7 +436,9 @@ export const registry = [
       "activation": "deployment",
       "client": "client.tsx",
       "server": "server.ts",
-      "public": {},
+      "public": {
+        "server": "public/server.ts"
+      },
       "routes": [
         {
           "path": "/agent",

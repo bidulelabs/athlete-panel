@@ -44,16 +44,27 @@ function offsetMilliseconds(instant: number, timeZone: string): number {
   return wallClockAsUtc - instant;
 }
 
-export function instantOfWallClock(
+export function instantsOfWallClock(
   date: string,
   secondsAfterMidnight: number,
-  timeZone = 'UTC',
-): number {
+  timeZone: string,
+): { earliest: number; latest: number } {
   const wallClockAsUtc = Date.parse(`${date}T00:00:00.000Z`) + secondsAfterMidnight * 1000;
-  let instant = wallClockAsUtc;
-  for (let pass = 0; pass < 2; pass++)
-    instant = wallClockAsUtc - offsetMilliseconds(instant, timeZone);
-  return instant;
+  const dayMilliseconds = 86400000;
+  const offsetsAroundTheDay = new Set([
+    offsetMilliseconds(wallClockAsUtc - dayMilliseconds, timeZone),
+    offsetMilliseconds(wallClockAsUtc + dayMilliseconds, timeZone),
+  ]);
+  const instants = [...offsetsAroundTheDay]
+    .map((offset) => wallClockAsUtc - offset)
+    .filter((instant) => wallClockAsUtc - instant === offsetMilliseconds(instant, timeZone));
+  if (instants.length === 0) {
+    let instant = wallClockAsUtc;
+    for (let pass = 0; pass < 2; pass++)
+      instant = wallClockAsUtc - offsetMilliseconds(instant, timeZone);
+    return { earliest: instant, latest: instant };
+  }
+  return { earliest: Math.min(...instants), latest: Math.max(...instants) };
 }
 
 export function todayInTimeZone(timeZone = 'UTC') {

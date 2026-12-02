@@ -1,22 +1,14 @@
 import type { Activity, RaceReview } from '@athlete-panel/contracts';
 import { cutoffToSeconds, secondsAfterMidnight } from './race-day';
-import {
-  browserTimeZone,
-  instantAtLocalTime,
-  isRepeatedLocalTime,
-  localSecondsAfterMidnight,
-} from './local-time';
+import { instantAtLocalTime, isRepeatedLocalTime, localSecondsAfterMidnight } from './local-time';
 import { reachableStations, reviewActivity } from './race-review';
 
 export const watchDisagreementSeconds = 300;
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 
-export function reviewComparison(
-  review: RaceReview,
-  raceDayActivities: readonly Activity[],
-  timezone: string = browserTimeZone(),
-) {
+export function reviewComparison(review: RaceReview, raceDayActivities: readonly Activity[]) {
+  const timezone = review.timezone;
   const { planned, outcome } = review;
   const isRepeated = (clockSeconds: number | null) =>
     clockSeconds !== null && isRepeatedLocalTime(review.raceDate, clockSeconds, timezone);

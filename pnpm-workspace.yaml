@@ -4,8 +4,6 @@ packages:
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:
-  - '@next/swc-linux-x64-musl@16.4.3'
-  - next@16.4.3
   - '@typescript-eslint/eslint-plugin@8.72.1'
   - '@typescript-eslint/parser@8.72.1'
   - '@typescript-eslint/project-service@8.72.1'

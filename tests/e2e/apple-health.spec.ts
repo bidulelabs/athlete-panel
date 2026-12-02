@@ -278,6 +278,22 @@ test('shows an automatic Apple link, a rejected correction and prior annotations
       reason: 'Stopped at the summit',
     },
   });
+  await page.goto('/calendar');
+  await goToCalendarDate(page, date);
+  await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
+  const sourceBlock = page.getByRole('region', { name: 'Apple Health linked' });
+  const view = sourceBlock.getByRole('button', { name: 'View imported activity' });
+  await view.click();
+  const recording = page.getByRole('dialog', { name: activity.title, exact: true });
+  await expect(recording.getByText(/^Apple Health · /)).toBeVisible();
+  await recording.getByRole('button', { name: 'Back to workout' }).click();
+  await expect(view).toBeFocused();
+  const unlink = sourceBlock.getByRole('button', { name: 'Unlink activity' });
+  await unlink.click();
+  const confirmation = page.getByRole('alertdialog', { name: 'Unlink Apple Health activity?' });
+  await expect(confirmation).toContainText('The imported Apple Health activity will be kept.');
+  await confirmation.getByRole('button', { name: 'Keep linked' }).click();
+  await expect(unlink).toBeFocused();
   await upload({ inviato: '2026-11-28T10:00:00Z', allenamenti: [{ ...run, attivita: 'cycling' }] });
   const otherUuid = randomUUID();
   await upload({ allenamenti: [{ ...run, uuid: otherUuid, attivita: 'archery' }] });

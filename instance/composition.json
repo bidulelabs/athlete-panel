@@ -9,17 +9,17 @@
     {
       "path": "plugins/training",
       "enabled": true,
-      "version": "2.14.0"
+      "version": "2.15.0"
     },
     {
       "path": "plugins/activity-records",
       "enabled": true,
-      "version": "2.5.0"
+      "version": "2.6.0"
     },
     {
       "path": "plugins/calendar",
       "enabled": true,
-      "version": "2.5.0"
+      "version": "2.6.0"
     },
     {
       "path": "plugins/garmin",

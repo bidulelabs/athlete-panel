@@ -33,11 +33,18 @@ function workoutOnDate(
   });
 }
 
-async function openCalendarWithState(page: Page, state: ReturnType<typeof workspaceWithWorkouts>) {
+async function openCalendarWithState(
+  page: Page,
+  state: ReturnType<typeof workspaceWithWorkouts>,
+  hasWorkouts = state.workouts.length > 0,
+) {
   await page.route('**/api/workspace?**', async (route) => {
     const response = await route.fetch();
     const envelope = await response.json();
-    await route.fulfill({ response, json: { ...envelope, state } });
+    await route.fulfill({
+      response,
+      json: { ...envelope, state, hasWorkouts },
+    });
   });
   await page.goto('/login');
   await page.getByLabel('Password', { exact: true }).fill(password!);
@@ -48,6 +55,13 @@ async function openCalendarWithState(page: Page, state: ReturnType<typeof worksp
 
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('an empty week for an athlete with workout history keeps first-workout setup hidden', async ({
+  page,
+}) => {
+  await openCalendarWithState(page, workspaceWithWorkouts([]), true);
+  await expect(page.getByRole('heading', { name: 'A clear week starts here.' })).toHaveCount(0);
 });
 
 async function openWeekWithOneWorkoutPerStatus(page: Page) {

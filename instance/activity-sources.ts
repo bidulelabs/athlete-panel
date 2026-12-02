@@ -26,14 +26,17 @@ export async function chooseActivitySource(source: ActivityProvider) {
   });
 }
 
-async function readAppleHealth() {
+async function readAppleHealth(tx?: Transaction) {
   if (!pluginEnabled('apple-health')) return null;
   const { readAppleHealthConnection } = await import('../plugins/apple-health/public/server');
-  return readAppleHealthConnection();
+  return readAppleHealthConnection(tx);
 }
 
-export async function readActivitySources(garminConnected: boolean): Promise<ActivitySources> {
-  const [saved, appleHealth] = await Promise.all([savedSourceChoices(), readAppleHealth()]);
+export async function readActivitySources(
+  garminConnected: boolean,
+  tx?: Transaction,
+): Promise<ActivitySources> {
+  const [saved, appleHealth] = await Promise.all([savedSourceChoices(tx), readAppleHealth(tx)]);
   const selected = new Set(saved);
   if (garminConnected) selected.add('garmin');
   if (appleHealth?.connected) selected.add('apple-health');

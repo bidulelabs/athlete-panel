@@ -48,7 +48,8 @@ export class RecordRepository<T extends StoredRecord> {
       { data: unknown }[]
     >`select data from ${sql(this.schema + '.records')} where kind=${kind} and deleted=false
       and (${dateMatch} ${dates.length ? sql`or data->>'localDate'=any(${dates}::text[])` : sql``}
-        or id=any(${ids}) or data->>'externalId'=any(${externalIds})) order by id`;
+        ${ids.length ? sql`or id=any(${ids})` : sql``}
+        ${externalIds.length ? sql`or data->>'externalId'=any(${externalIds})` : sql``}) order by id`;
     return rows.map((row) => this.parse(kind, row.data));
   }
   private parse(kind: string, value: unknown): T {

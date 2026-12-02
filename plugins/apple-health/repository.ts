@@ -51,8 +51,10 @@ function pairingStatus(row?: PairingRow): AppleHealthConnection {
   };
 }
 
-export async function readAppleHealthConnection() {
-  const [row] = await connection()<PairingRow[]>`
+export async function readAppleHealthConnection(
+  sql: Transaction | ReturnType<typeof connection> = connection(),
+) {
+  const [row] = await sql<PairingRow[]>`
     select token_hash is not null as connected,tested_at,last_upload_at
     from apple_health.connection where singleton`;
   return pairingStatus(row);

@@ -1,11 +1,13 @@
 import { operationContracts, auditSummarySchema } from '@athlete-panel/contracts';
-import { connection } from '../../packages/host/src/db';
+import { connection, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { auditTitle } from './history-title';
 
 /** Project metadata in SQL: never transfer the stored before/after arrays into a workspace read. */
-export async function recentChanges() {
-  const rows = await connection()`
+export async function recentChanges(
+  sql: Transaction | ReturnType<typeof connection> = connection(),
+) {
+  const rows = await sql`
     with recent as (select id,created_at,summary,undone_at,changes from host.changes
       order by created_at desc,id desc limit 50)
     select id,created_at as "createdAt",summary,undone_at as "undoneAt",

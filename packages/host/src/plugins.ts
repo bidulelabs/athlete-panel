@@ -1,14 +1,16 @@
 import { z } from 'zod';
 import { registry } from '../../../instance/registry.metadata';
 import { manifestSchema, validateComposition } from '../../plugin-sdk/src';
-import { connection, transaction } from './db';
+import { connection, transaction, type Transaction } from './db';
 import { assert } from './errors';
 
 export function pluginEnabled(id: string) {
   return registry.some((e) => e.manifest.id === id && e.enabled);
 }
-export async function pluginStatus() {
-  const [row] = await connection()`select value from host.settings where key='desiredPlugins'`;
+export async function pluginStatus(
+  sql: Transaction | ReturnType<typeof connection> = connection(),
+) {
+  const [row] = await sql`select value from host.settings where key='desiredPlugins'`;
   return registry.map((e) => {
     const desired = row?.value?.[e.manifest.id] ?? e.enabled;
     return {

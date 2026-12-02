@@ -25,8 +25,6 @@ const wallClockAsUtcMilliseconds = (instantMilliseconds: number, timeZone: strin
 };
 const midnightAsUtcMilliseconds = (date: string) => Date.parse(`${date}T00:00:00Z`);
 
-export const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
 export function instantAtLocalTime(date: string, secondsAfterMidnight: number, timeZone: string) {
   const wall = midnightAsUtcMilliseconds(date) + secondsAfterMidnight * 1000;
   const firstGuess = wall - (wallClockAsUtcMilliseconds(wall, timeZone) - wall);

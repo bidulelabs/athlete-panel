@@ -51,6 +51,7 @@ import {
 import { RECOVERY_STREAMS } from './recovery-policy';
 import { stageActivityMatches, scheduleActivityMatching, runActivityMatchingJob } from './matching';
 import { reconcileImportedCompletion } from '../training/public/server';
+import { preserveSportCorrection } from '../activity-records/public/server';
 
 const configurationSchema = z.object({
   lastErrorCode: z.string().nullable().optional(),
@@ -571,7 +572,7 @@ export async function runGarminJob(job: Job) {
         for (const imported of imports) {
           const externalId = `${step.accountId}:${imported.externalId}`,
             old = existing.find((r) => r.externalId === externalId);
-          const next = (kind === 'activity' ? activitySchema : healthRecordSchema).parse({
+          const facts = {
             ...imported,
             externalId,
             id: old?.id ?? randomUUID(),
@@ -585,7 +586,14 @@ export async function runGarminJob(job: Job) {
                 ? { restingHeartRateMayBeMinimum: true }
                 : {}),
             },
-          });
+          };
+          const next =
+            kind === 'activity'
+              ? preserveSportCorrection(
+                  activitySchema.parse(facts),
+                  old && 'startedAt' in old ? old : undefined,
+                )
+              : healthRecordSchema.parse(facts);
           if (old && canonical(old) === canonical(next)) continue;
           if (old) next.revision++;
           changes.push({ entity: kind, id: next.id, before: old ?? null, after: next });

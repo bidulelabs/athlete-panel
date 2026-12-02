@@ -182,7 +182,7 @@ pnpm agent connect --url http://127.0.0.1:3000
 
 The CLI opens the approval page. Sign in and match the code with your terminal. For a remote instance, supply its HTTPS address. Use `--no-open` to print the approval link.
 
-You choose which history dates and categories the agent may read. You can grant history alone for analysis. If you also allow suggestions, choose a separate planning period: the agent can read training context for those dates and submit proposed changes. Private notes are off by default and have separate controls for history and planning. Choose when access expires, then approve.
+The approval form starts with the past year of history and the next 12 weeks for proposals. You choose which history dates and categories the agent may read. You can grant history alone for analysis. If you also allow suggestions, choose a separate planning period: the agent can read training context for those dates and submit proposed changes. Private notes are off by default and have separate controls for history and planning. Access defaults to one week. Choose an expiry of up to one month (30 days), then approve.
 
 For example, you can share the past four weeks and allow suggestions for the next two. The agent can review those weeks and suggest moving Tuesday’s run to Thursday. The calendar changes only when you review and apply the proposal in **Agent workspace**.
 
@@ -313,7 +313,7 @@ Workout libraries, advanced training-load/recovery calculations, automatic Garmi
 | [Race preparation](docs/features/race-preparation.md) | One plan per race: target, briefing and pacing by course section, proposed by an agent and reviewed by the owner |
 | [Garmin import and health](docs/features/garmin-import.md)      | Authentication, normalized records, history traversal, coverage and limits                           |
 | [Apple Health workout import](docs/features/apple-health-import.md) | iPhone pairing, workout sync, source selection and GPX download |
-| [Activity summary coverage](docs/features/activity-summary.md) | Recorded duration/distance, missing measurements and filtered totals |
+| [Activity summary and details](docs/features/activity-summary.md) | Correct a recording’s sport, review recorded duration/distance and see filtered totals |
 | [Health history](docs/features/health-history.md) | Recent health review, date presets and independent Calendar navigation |
 | [Charts](docs/features/charts.md) | Chart templates, weekly planned and recorded hours, races and exact values |
 | [Race course analysis](docs/features/race-analysis.md) | GPX route/profile, terrain and personal finish estimates from uploaded efforts |

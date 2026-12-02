@@ -2,6 +2,7 @@ import type { Transaction } from '../../../packages/host/src/db';
 import { activeImportedActivitiesByField, importedActivitiesById } from '../imported-activities';
 
 export * from '../history';
+export { preserveSportCorrection } from '../sport-correction';
 export { activeImportedActivitiesByField, importedActivitiesById };
 export {
   saveActivityRoute,

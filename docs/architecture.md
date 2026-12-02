@@ -120,6 +120,8 @@ Controller checkpoints also own pending ingress reloads, recorded before changin
 
 ## Sport identity and expanded prescriptions
 
+Activity Records owns owner sport corrections. It stores the effective sport in the existing indexed activity fields and the latest imported classification alongside an active correction. Both importers apply the same merge before checking links. Training supplies the unlink command, workspace validation and undo, sharing the import transaction lock with owner writes. [Local sport correction decision](decisions/028-imported-activity-sport.md)
+
 The [Garmin hierarchy decision](decisions/011-garmin-sport-hierarchy.md) keeps pinned taxonomy and runtime contracts in `packages/contracts`; training owns prescription/link validation, Garmin owns provider normalization, and activity/calendar plugins own their existing review surfaces. Rest is a planning kind outside the provider taxonomy. Historical reimport enriches activity JSON and linked actuals transactionally; unknown classification never enables automatic linking. Optional JSON fields require no SQL schema migration, but old-release rollback may require its matched backup.
 
 ## Adopted Compose installations

@@ -1015,15 +1015,20 @@ export const importProvenanceSchema = z
     restingHeartRateMayBeMinimum: z.boolean().optional(),
   })
   .strict();
+const activitySportFields = {
+  sport: sportSchema,
+  sportSubgroup: sportSchema.nullable().optional(),
+  sportResolution: z.enum(['resolved', 'unresolved']).optional(),
+};
 export const activitySchema = z
   .object({
     ...base,
     provider: activityProviderSchema,
     externalId: z.string().min(1).max(512),
     title: z.string().max(512),
-    sport: sportSchema,
-    sportSubgroup: sportSchema.nullable().optional(),
-    sportResolution: z.enum(['resolved', 'unresolved']).optional(),
+    ...activitySportFields,
+    /** Latest normalized provider classification, present while an owner correction is active. */
+    importedSport: z.object(activitySportFields).strict().optional(),
     garminActivityType: z
       .object({
         typeKey: z.string().min(1).max(100),
@@ -1563,9 +1568,14 @@ export function planningScope(scope: GrantScope): PlanningScope | null {
 export function historicalScope(scope: GrantScope): HistoryScope | null {
   return 'version' in scope ? scope.history : null;
 }
+export const AGENT_GRANT_EXPIRY_HOURS = { week: 7 * 24, month: 30 * 24 };
 const grantMetadata = {
   label: z.string().trim().min(1).max(100),
-  expiresInHours: z.number().positive().max(24).default(1),
+  expiresInHours: z
+    .number()
+    .positive()
+    .max(AGENT_GRANT_EXPIRY_HOURS.month)
+    .default(AGENT_GRANT_EXPIRY_HOURS.week),
 };
 const legacyGrant = z
   .object({ ...grantMetadata, ...agentScopeFields })

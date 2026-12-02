@@ -30,7 +30,10 @@ const withoutStepNotes = (steps: WorkoutStep[]): WorkoutStep[] =>
   );
 export const withoutNutrition = ({ nutrition: _nutrition, ...profile }: Profile): Profile =>
   profile;
-export function planningActivity(activity: Activity): Activity {
+export function planningActivity({
+  importedSport: _importedSport,
+  ...activity
+}: Activity): Activity {
   if (activity.provider !== 'apple-health') return activity;
   const { appleHealth: _ownerMetadata, ...facts } = activity;
   return { ...facts, externalId: activity.id };

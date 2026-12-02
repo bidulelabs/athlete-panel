@@ -16,10 +16,12 @@ import {
   useWorkspace,
 } from '@athlete-panel/ui';
 import { ActivityMetrics } from '../activity-metrics';
+import { ActivitySportControl } from '../sport-editor';
 import '../imported-activity-details.css';
 import { ArrowUpRight, Download } from 'lucide-react';
 
 export { ActivityMetrics, HeartRateZones } from '../activity-metrics';
+export { ActivitySportControl };
 
 export function DownloadActivityRoute({ id }: { id: string }) {
   const { request } = useWorkspace();
@@ -80,6 +82,7 @@ export function ImportedActivityDetails({
       className="imported-activity-dialog"
     >
       <div className="dialog-body">
+        <ActivitySportControl activity={activity} linkedWorkout={linkedWorkout} />
         <ActivityMetrics
           activity={activity}
           units={data.profile?.units}

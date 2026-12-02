@@ -4,6 +4,8 @@ import {
   activitySchema,
   agentCommandSchema,
   agentCommandsSchema,
+  agentConnectionApprovalSchema,
+  agentGrantValuesSchema,
   grantScopeSchema,
   planningScopeSchema,
   commandSchema,
@@ -326,4 +328,25 @@ describe('agent event permissions', () => {
       ).toBe(false);
     }
   });
+});
+
+describe('agent access lifetime', () => {
+  const planning = { from: '2026-11-01', to: '2026-11-30', includeNotes: false };
+  it.each([
+    ['legacy', planning],
+    ['version 2', { version: 2, history: null, planning }],
+  ] as const)(
+    'uses the seven-day default and 30-day ceiling for %s grants and approvals',
+    (_, scope) => {
+      const grant = { label: 'Synthetic coach', ...scope };
+      for (const [schema, input] of [
+        [agentGrantValuesSchema, grant],
+        [agentConnectionApprovalSchema, { ...grant, id, code: '1234-5678' }],
+      ] as const) {
+        expect(schema.parse(input).expiresInHours).toBe(168);
+        expect(schema.parse({ ...input, expiresInHours: 720 }).expiresInHours).toBe(720);
+        expect(schema.safeParse({ ...input, expiresInHours: 720.01 }).success).toBe(false);
+      }
+    },
+  );
 });

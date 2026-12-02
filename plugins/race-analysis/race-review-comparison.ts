@@ -18,10 +18,22 @@ export function reviewComparison(
   timezone: string = browserTimeZone(),
 ) {
   const { planned, outcome } = review;
+  const isRepeated = (clockSeconds: number | null) =>
+    clockSeconds !== null && isRepeatedLocalTime(review.raceDate, clockSeconds, timezone);
   const instant = (clockSeconds: number) =>
-    instantAtLocalTime(review.raceDate, clockSeconds, timezone);
-  const secondsBetween = (laterClock: number, earlierClock: number) =>
-    (instant(laterClock) - instant(earlierClock)) / 1000;
+    isRepeated(clockSeconds) ? null : instantAtLocalTime(review.raceDate, clockSeconds, timezone);
+  const secondsBetween = (laterClock: number, earlierClock: number) => {
+    const later = instant(laterClock);
+    const earlier = instant(earlierClock);
+    return later === null || earlier === null ? null : (later - earlier) / 1000;
+  };
+  const difference = (laterClock: number | null, earlierClock: number | null) => {
+    const seconds =
+      laterClock === null || earlierClock === null
+        ? null
+        : secondsBetween(laterClock, earlierClock);
+    return { seconds, unknown: seconds === null && laterClock !== null && earlierClock !== null };
+  };
   const plannedStations = planned ? reachableStations(planned) : [];
   const outcomeIndex = plannedStations.findIndex(
     (station) => station.id === review.outcomeStationId,
@@ -32,12 +44,13 @@ export function reviewComparison(
       : (outcome === 'stoppedAtStation' || outcome === 'missedCutoff') && outcomeIndex >= 0
         ? outcomeIndex
         : plannedStations.length;
-  const isRepeated = (clockSeconds: number | null) =>
-    clockSeconds !== null && isRepeatedLocalTime(review.raceDate, clockSeconds, timezone);
   const stations = plannedStations.map((station, index) => {
     const line = review.stations.find((candidate) => candidate.stationId === station.id);
     const arrivedSeconds = cutoffToSeconds(line?.arrivedAt ?? null);
     const cutoffSeconds = cutoffToSeconds(station.cutoff);
+    const arrivalDifference = difference(arrivedSeconds, station.arrival?.seconds ?? null);
+    const plannedMargin = difference(cutoffSeconds, station.arrival?.highSeconds ?? null);
+    const actualMargin = difference(cutoffSeconds, arrivedSeconds);
     return {
       id: station.id,
       name: station.name,
@@ -48,25 +61,12 @@ export function reviewComparison(
       plannedStopSeconds: station.stopSeconds,
       arrivedSeconds,
       stopSeconds: line?.stopSeconds ?? null,
-      differenceSeconds:
-        arrivedSeconds !== null && station.arrival
-          ? secondsBetween(arrivedSeconds, station.arrival.seconds)
-          : null,
-      plannedCutoffMarginSeconds:
-        cutoffSeconds !== null && station.arrival && !isRepeated(cutoffSeconds)
-          ? secondsBetween(cutoffSeconds, station.arrival.highSeconds)
-          : null,
-      actualCutoffMarginSeconds:
-        cutoffSeconds !== null &&
-        arrivedSeconds !== null &&
-        !isRepeated(cutoffSeconds) &&
-        !isRepeated(arrivedSeconds)
-          ? secondsBetween(cutoffSeconds, arrivedSeconds)
-          : null,
-      cutoffMarginUnknown:
-        cutoffSeconds !== null &&
-        arrivedSeconds !== null &&
-        (isRepeated(cutoffSeconds) || isRepeated(arrivedSeconds)),
+      differenceSeconds: arrivalDifference.seconds,
+      differenceUnknown: arrivalDifference.unknown,
+      plannedCutoffMarginSeconds: plannedMargin.seconds,
+      plannedCutoffMarginUnknown: plannedMargin.unknown,
+      actualCutoffMarginSeconds: actualMargin.seconds,
+      cutoffMarginUnknown: actualMargin.unknown,
     };
   });
   const startSeconds = review.startedAt === null ? null : secondsAfterMidnight(review.startedAt);
@@ -78,6 +78,11 @@ export function reviewComparison(
   };
   const finishCutoffSeconds = cutoffToSeconds(planned?.finishCutoff ?? null);
   const finishPlanned = planned?.finish ?? null;
+  const finishDifference = difference(finishedSeconds, finishPlanned?.seconds ?? null);
+  const finishFromLow = difference(finishedSeconds, finishPlanned?.lowSeconds ?? null);
+  const finishToHigh = difference(finishPlanned?.highSeconds ?? null, finishedSeconds);
+  const finishPlannedMargin = difference(finishCutoffSeconds, finishPlanned?.highSeconds ?? null);
+  const finishActualMargin = difference(finishCutoffSeconds, finishedSeconds);
   const reachedStations = stations.filter((station) => station.reached);
   const knownStops = reachedStations.flatMap((station) =>
     station.stopSeconds === null ? [] : [station.stopSeconds],
@@ -129,7 +134,11 @@ export function reviewComparison(
       to: to.name,
       fromDistanceMeters: from.distanceMeters,
       toDistanceMeters: to.distanceMeters,
-      lostSeconds: to.behindSeconds - from.behindSeconds,
+      lostSeconds:
+        to.behindSeconds === null || from.behindSeconds === null
+          ? null
+          : to.behindSeconds - from.behindSeconds,
+      lostUnknown: to.behindSeconds === null || from.behindSeconds === null,
       actualStopSeconds: sum(knownLegStops.map((station) => station.stopSeconds!)),
       plannedStopSeconds: sum(legStations.map((station) => station.plannedStopSeconds)),
       stopsAreAtLeast: knownLegStops.length < legStations.length,
@@ -158,9 +167,10 @@ export function reviewComparison(
     watch?.durationSeconds != null
       ? Date.parse(watch.startedAt) + watch.durationSeconds * 1000
       : null;
+  const finishInstant = finishedSeconds === null ? null : instant(finishedSeconds);
   const watchDifferenceSeconds =
-    finishedSeconds !== null && !repeatedHour.finishedAt && watchEndMilliseconds !== null
-      ? (watchEndMilliseconds - instant(finishedSeconds)) / 1000
+    finishInstant !== null && watchEndMilliseconds !== null
+      ? (watchEndMilliseconds - finishInstant) / 1000
       : null;
 
   return {
@@ -171,39 +181,23 @@ export function reviewComparison(
       planned: finishPlanned,
       plannedStopSeconds: sum(reachedStations.map((station) => station.plannedStopSeconds)),
       finishedSeconds,
-      differenceSeconds:
-        finishedSeconds !== null && finishPlanned
-          ? secondsBetween(finishedSeconds, finishPlanned.seconds)
-          : null,
+      differenceSeconds: finishDifference.seconds,
+      differenceUnknown: finishDifference.unknown,
       insidePlannedRange:
-        finishedSeconds !== null && finishPlanned
-          ? secondsBetween(finishedSeconds, finishPlanned.lowSeconds) >= 0 &&
-            secondsBetween(finishPlanned.highSeconds, finishedSeconds) >= 0
-          : null,
+        finishFromLow.seconds === null || finishToHigh.seconds === null
+          ? null
+          : finishFromLow.seconds >= 0 && finishToHigh.seconds >= 0,
+      insidePlannedRangeUnknown: finishFromLow.unknown || finishToHigh.unknown,
       cutoff: planned?.finishCutoff ?? null,
-      plannedCutoffMarginSeconds:
-        finishCutoffSeconds !== null && finishPlanned && !isRepeated(finishCutoffSeconds)
-          ? secondsBetween(finishCutoffSeconds, finishPlanned.highSeconds)
-          : null,
-      actualCutoffMarginSeconds:
-        finishCutoffSeconds !== null &&
-        finishedSeconds !== null &&
-        !isRepeated(finishCutoffSeconds) &&
-        !repeatedHour.finishedAt
-          ? secondsBetween(finishCutoffSeconds, finishedSeconds)
-          : null,
-      cutoffMarginUnknown:
-        finishCutoffSeconds !== null &&
-        finishedSeconds !== null &&
-        (isRepeated(finishCutoffSeconds) || repeatedHour.finishedAt),
+      plannedCutoffMarginSeconds: finishPlannedMargin.seconds,
+      plannedCutoffMarginUnknown: finishPlannedMargin.unknown,
+      actualCutoffMarginSeconds: finishActualMargin.seconds,
+      cutoffMarginUnknown: finishActualMargin.unknown,
     },
     startedSeconds: startSeconds,
     repeatedHour,
     elapsedSeconds:
-      startSeconds !== null &&
-      finishedSeconds !== null &&
-      !repeatedHour.startedAt &&
-      !repeatedHour.finishedAt
+      startSeconds !== null && finishedSeconds !== null
         ? secondsBetween(finishedSeconds, startSeconds)
         : null,
     stops: {

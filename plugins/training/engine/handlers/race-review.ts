@@ -91,6 +91,7 @@ export function handleRaceReview(
         raceReviewSchema.parse({
           ...emptyRaceReviewFields,
           ...values,
+          timezone: state.profile?.timezone ?? 'UTC',
           id: createId(values.id),
           revision: 1,
         }),

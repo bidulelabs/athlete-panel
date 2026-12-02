@@ -68,7 +68,11 @@ const revisedValueText = (
   return `${value} bpm`;
 };
 
-const unknownMarginNote = 'margin to the cutoff unknown: the clocks show this time twice';
+const clocksShowTwice = 'the clocks show this time twice';
+const unknownMarginNote = `margin to the cutoff unknown: ${clocksShowTwice}`;
+const unknownDifferenceNote = `difference unknown: ${clocksShowTwice}`;
+const joinNotes = (...notes: Array<string | false | null | undefined>) =>
+  notes.filter(Boolean).join(' · ') || null;
 
 function Fact({ label, children, note }: { label: string; children: ReactNode; note?: ReactNode }) {
   return (
@@ -99,11 +103,12 @@ function StationRow({ station, units }: { station: Station; units: string }) {
           label="Planned arrival"
           note={
             planned &&
-            `range ${clockTime(planned.lowSeconds)}–${clockTime(planned.highSeconds)}${
-              station.plannedCutoffMarginSeconds === null
-                ? ''
-                : ` · ${duration(station.plannedCutoffMarginSeconds)} margin`
-            }`
+            joinNotes(
+              `range ${clockTime(planned.lowSeconds)}–${clockTime(planned.highSeconds)}`,
+              station.plannedCutoffMarginSeconds !== null &&
+                `${duration(station.plannedCutoffMarginSeconds)} margin`,
+              station.plannedCutoffMarginUnknown && `planned margin unknown: ${clocksShowTwice}`,
+            )
           }
         >
           {planned ? clockTime(planned.seconds) : 'Unknown'}
@@ -126,10 +131,11 @@ function StationRow({ station, units }: { station: Station; units: string }) {
         </Fact>
         <Fact
           label="Difference"
-          note={
-            marginText(station.actualCutoffMarginSeconds, station.cutoff) ??
-            (station.cutoffMarginUnknown ? unknownMarginNote : null)
-          }
+          note={joinNotes(
+            station.differenceUnknown && unknownDifferenceNote,
+            marginText(station.actualCutoffMarginSeconds, station.cutoff),
+            station.cutoffMarginUnknown && unknownMarginNote,
+          )}
         >
           {notReached ? 'Not reached' : againstPlan(station.differenceSeconds)}
         </Fact>
@@ -168,19 +174,24 @@ function FinishRow({ comparison }: { comparison: ReviewComparison }) {
         </Fact>
         <Fact
           label="Difference"
-          note={
-            finish.insidePlannedRange === null
-              ? null
-              : `${finish.insidePlannedRange ? 'inside' : 'outside'} the planned range`
-          }
+          note={joinNotes(
+            finish.differenceUnknown && unknownDifferenceNote,
+            finish.insidePlannedRangeUnknown &&
+              !finish.differenceUnknown &&
+              `planned range check unknown: ${clocksShowTwice}`,
+            finish.insidePlannedRange !== null &&
+              `${finish.insidePlannedRange ? 'inside' : 'outside'} the planned range`,
+          )}
         >
           {finish.reached ? againstPlan(finish.differenceSeconds) : 'Not reached'}
         </Fact>
         <Fact
           label="Cutoff"
           note={
-            marginText(finish.actualCutoffMarginSeconds, finish.cutoff) ??
-            (finish.cutoffMarginUnknown ? unknownMarginNote : undefined)
+            joinNotes(
+              marginText(finish.actualCutoffMarginSeconds, finish.cutoff),
+              finish.cutoffMarginUnknown && unknownMarginNote,
+            ) ?? undefined
           }
         >
           {cutoffText(finish.cutoff) ?? 'None'}
@@ -193,10 +204,12 @@ function FinishRow({ comparison }: { comparison: ReviewComparison }) {
 
 function Observations({ comparison }: { comparison: ReviewComparison }) {
   const [first] = comparison.points;
-  const behind = (seconds: number) =>
-    Math.round(seconds / 60) === 0
-      ? 'on the plan'
-      : `${minutes(seconds)} ${seconds > 0 ? 'behind' : 'ahead of'} the plan`;
+  const behind = (seconds: number | null) =>
+    seconds === null
+      ? `unknown, ${clocksShowTwice}`
+      : Math.round(seconds / 60) === 0
+        ? 'on the plan'
+        : `${minutes(seconds)} ${seconds > 0 ? 'behind' : 'ahead of'} the plan`;
   return (
     <section aria-labelledby="race-review-observations">
       <h2 id="race-review-observations">What the data shows</h2>
@@ -214,8 +227,11 @@ function Observations({ comparison }: { comparison: ReviewComparison }) {
         )}
         {comparison.legs.map((leg) => (
           <li key={`${leg.from}-${leg.to}`}>
-            {leg.from} to {leg.to}: {minutes(leg.lostSeconds)}{' '}
-            {leg.lostSeconds >= 0 ? 'lost' : 'gained'}, with {leg.stopsAreAtLeast && 'at least '}
+            {leg.from} to {leg.to}:{' '}
+            {leg.lostSeconds === null
+              ? `unknown, ${clocksShowTwice}`
+              : `${minutes(leg.lostSeconds)} ${leg.lostSeconds >= 0 ? 'lost' : 'gained'}`}
+            , with {leg.stopsAreAtLeast && 'at least '}
             {duration(leg.actualStopSeconds)} of stops against {duration(leg.plannedStopSeconds)}{' '}
             planned.
             {leg.unplacedStations.length > 0 &&

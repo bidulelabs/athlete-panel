@@ -2555,6 +2555,10 @@
                       }
                     ]
                   },
+                  "timezone": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
                   "activity": {
                     "anyOf": [
                       {
@@ -2842,6 +2846,7 @@
                   "eventId",
                   "raceDate",
                   "planned",
+                  "timezone",
                   "activity",
                   "outcome",
                   "outcomeStationId",
@@ -16047,6 +16052,10 @@
                                   }
                                 ]
                               },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
                               "activity": {
                                 "anyOf": [
                                   {
@@ -16334,6 +16343,7 @@
                               "eventId",
                               "raceDate",
                               "planned",
+                              "timezone",
                               "activity",
                               "outcome",
                               "outcomeStationId",
@@ -16693,6 +16703,10 @@
                                   }
                                 ]
                               },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
                               "activity": {
                                 "anyOf": [
                                   {
@@ -16980,6 +16994,7 @@
                               "eventId",
                               "raceDate",
                               "planned",
+                              "timezone",
                               "activity",
                               "outcome",
                               "outcomeStationId",
@@ -23374,6 +23389,10 @@
                                   }
                                 ]
                               },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
                               "activity": {
                                 "anyOf": [
                                   {
@@ -23661,6 +23680,7 @@
                               "eventId",
                               "raceDate",
                               "planned",
+                              "timezone",
                               "activity",
                               "outcome",
                               "outcomeStationId",
@@ -24020,6 +24040,10 @@
                                   }
                                 ]
                               },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
                               "activity": {
                                 "anyOf": [
                                   {
@@ -24307,6 +24331,7 @@
                               "eventId",
                               "raceDate",
                               "planned",
+                              "timezone",
                               "activity",
                               "outcome",
                               "outcomeStationId",
@@ -30718,6 +30743,10 @@
                                   }
                                 ]
                               },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
                               "activity": {
                                 "anyOf": [
                                   {
@@ -31005,6 +31034,7 @@
                               "eventId",
                               "raceDate",
                               "planned",
+                              "timezone",
                               "activity",
                               "outcome",
                               "outcomeStationId",
@@ -31364,6 +31394,10 @@
                                   }
                                 ]
                               },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
                               "activity": {
                                 "anyOf": [
                                   {
@@ -31651,6 +31685,7 @@
                               "eventId",
                               "raceDate",
                               "planned",
+                              "timezone",
                               "activity",
                               "outcome",
                               "outcomeStationId",
@@ -39488,6 +39523,10 @@
                                   }
                                 ]
                               },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
                               "activity": {
                                 "anyOf": [
                                   {
@@ -39775,6 +39814,7 @@
                               "eventId",
                               "raceDate",
                               "planned",
+                              "timezone",
                               "activity",
                               "outcome",
                               "outcomeStationId",
@@ -40134,6 +40174,10 @@
                                   }
                                 ]
                               },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
                               "activity": {
                                 "anyOf": [
                                   {
@@ -40421,6 +40465,7 @@
                               "eventId",
                               "raceDate",
                               "planned",
+                              "timezone",
                               "activity",
                               "outcome",
                               "outcomeStationId",
@@ -47251,6 +47296,10 @@
                                   }
                                 ]
                               },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
                               "activity": {
                                 "anyOf": [
                                   {
@@ -47538,6 +47587,7 @@
                               "eventId",
                               "raceDate",
                               "planned",
+                              "timezone",
                               "activity",
                               "outcome",
                               "outcomeStationId",
@@ -47897,6 +47947,10 @@
                                   }
                                 ]
                               },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
                               "activity": {
                                 "anyOf": [
                                   {
@@ -48184,6 +48238,7 @@
                               "eventId",
                               "raceDate",
                               "planned",
+                              "timezone",
                               "activity",
                               "outcome",
                               "outcomeStationId",
@@ -54607,6 +54662,10 @@
                                   }
                                 ]
                               },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
                               "activity": {
                                 "anyOf": [
                                   {
@@ -54894,6 +54953,7 @@
                               "eventId",
                               "raceDate",
                               "planned",
+                              "timezone",
                               "activity",
                               "outcome",
                               "outcomeStationId",
@@ -55253,6 +55313,10 @@
                                   }
                                 ]
                               },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
                               "activity": {
                                 "anyOf": [
                                   {
@@ -55540,6 +55604,7 @@
                               "eventId",
                               "raceDate",
                               "planned",
+                              "timezone",
                               "activity",
                               "outcome",
                               "outcomeStationId",
@@ -61974,6 +62039,10 @@
                                   }
                                 ]
                               },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
                               "activity": {
                                 "anyOf": [
                                   {
@@ -62261,6 +62330,7 @@
                               "eventId",
                               "raceDate",
                               "planned",
+                              "timezone",
                               "activity",
                               "outcome",
                               "outcomeStationId",
@@ -62620,6 +62690,10 @@
                                   }
                                 ]
                               },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
                               "activity": {
                                 "anyOf": [
                                   {
@@ -62907,6 +62981,7 @@
                               "eventId",
                               "raceDate",
                               "planned",
+                              "timezone",
                               "activity",
                               "outcome",
                               "outcomeStationId",
@@ -72110,6 +72185,10 @@
                                   }
                                 ]
                               },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
                               "activity": {
                                 "anyOf": [
                                   {
@@ -72397,6 +72476,7 @@
                               "eventId",
                               "raceDate",
                               "planned",
+                              "timezone",
                               "activity",
                               "outcome",
                               "outcomeStationId",
@@ -72756,6 +72836,10 @@
                                   }
                                 ]
                               },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
                               "activity": {
                                 "anyOf": [
                                   {
@@ -73043,6 +73127,7 @@
                               "eventId",
                               "raceDate",
                               "planned",
+                              "timezone",
                               "activity",
                               "outcome",
                               "outcomeStationId",
@@ -85617,6 +85702,10 @@
                 }
               ]
             },
+            "timezone": {
+              "type": "string",
+              "maxLength": 100
+            },
             "activity": {
               "anyOf": [
                 {
@@ -85904,6 +85993,7 @@
             "eventId",
             "raceDate",
             "planned",
+            "timezone",
             "activity",
             "outcome",
             "outcomeStationId",

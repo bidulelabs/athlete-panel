@@ -520,6 +520,86 @@ describe('the hour that happens twice when the clocks go back', () => {
     expect(result.watch).toMatchObject({ differenceSeconds: null, disagrees: null });
   });
 
+  const nightPlan = (values: Record<string, unknown> = {}) =>
+    planned({
+      startTime: '01:30',
+      finishCutoff: { dayOffset: 0, time: '03:00' },
+      finish: range(hours(3, 15), 600),
+      stations: [plannedStation(1, 9000, hours(3, 15))],
+      ...values,
+    });
+  const nightReview = (values: Record<string, unknown> = {}) =>
+    compare(review({ raceDate: '2026-10-25', planned: nightPlan(), ...values }));
+
+  it('leaves the finish difference and the stretch from the start unknown when the actual finish is repeated', () => {
+    const result = nightReview({
+      outcome: 'finished',
+      startedAt: '01:30',
+      finishedAt: { dayOffset: 0, time: '02:30' },
+    });
+    expect(result.finish).toMatchObject({
+      differenceSeconds: null,
+      differenceUnknown: true,
+      insidePlannedRange: null,
+      insidePlannedRangeUnknown: true,
+    });
+    expect(result.points.map((point) => [point.name, point.behindSeconds])).toEqual([
+      ['Start', 0],
+      ['Finish', null],
+    ]);
+    expect(result.legs[0]).toMatchObject({ lostSeconds: null, lostUnknown: true });
+  });
+
+  it('leaves a station difference unknown when its actual arrival is repeated, and exact at 03:30', () => {
+    const arrival = (time: string) => nightReview({ stations: [entered(1, time)] }).stations[0];
+    expect(arrival('02:30')).toMatchObject({ differenceSeconds: null, differenceUnknown: true });
+    expect(arrival('03:30')).toMatchObject({ differenceSeconds: 900, differenceUnknown: false });
+  });
+
+  it('leaves a difference unknown when the planned time is the repeated one', () => {
+    const result = nightReview({
+      planned: nightPlan({
+        finish: range(hours(2, 30), 600),
+        stations: [plannedStation(1, 9000, hours(2, 30))],
+      }),
+      outcome: 'finished',
+      finishedAt: { dayOffset: 0, time: '03:30' },
+      stations: [entered(1, '03:30')],
+    });
+    expect(result.stations[0]).toMatchObject({ differenceSeconds: null, differenceUnknown: true });
+    expect(result.finish).toMatchObject({ differenceSeconds: null, differenceUnknown: true });
+  });
+
+  it('leaves the planned cutoff margins unknown when the latest planned arrival is repeated, and exact after it', () => {
+    const margins = (arrival: number, cutoff: string) => {
+      const result = nightReview({
+        planned: nightPlan({
+          finishCutoff: { dayOffset: 0, time: cutoff },
+          finish: range(arrival, 0),
+          stations: [
+            plannedStation(1, 9000, arrival, {
+              cutoff: { dayOffset: 0, time: cutoff },
+              arrival: range(arrival, 0),
+            }),
+          ],
+        }),
+      });
+      return [result.stations[0]!, result.finish];
+    };
+    for (const row of margins(hours(2, 30), '03:00')) {
+      expect(row).toMatchObject({
+        plannedCutoffMarginSeconds: null,
+        plannedCutoffMarginUnknown: true,
+      });
+    }
+    for (const row of margins(hours(3, 15), '04:00')) {
+      expect(row).toMatchObject({
+        plannedCutoffMarginSeconds: 2700,
+        plannedCutoffMarginUnknown: false,
+      });
+    }
+  });
+
   it('has no repeated hour on an ordinary day', () => {
     const result = compare(
       review({

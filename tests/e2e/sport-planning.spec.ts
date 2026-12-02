@@ -12,7 +12,7 @@ test.afterEach(async ({ page }) => {
 });
 
 for (const theme of ['dark', 'light'] as const) {
-  test(`sport planning, strength, rest and linking in ${theme}`, async ({ page, context }, info) => {
+  test(`sport planning, strength, rest and linking in ${theme}`, async ({ page }, info) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     let data = emptyWorkspace();
     data.profile = calendarFixture().profile;
@@ -89,7 +89,11 @@ for (const theme of ['dark', 'light'] as const) {
     await page.clock.setFixedTime(new Date('2030-01-09T12:00:00Z'));
     await page.route('**/api/workspace?**', async (route) => {
       const response = await route.fetch();
-      await route.fulfill({ response, json: { ...(await response.json()), state: data } });
+      await route.fulfill({
+        response,
+        headers: { ...response.headers(), 'x-athlete-session-expires': '2030-01-16T12:00:00Z' },
+        json: { ...(await response.json()), state: data },
+      });
     });
     await page.route('**/api/plugins/training/mutate', async (route) => {
       const result = applyCommands(data, route.request().postDataJSON().commands, {
@@ -144,6 +148,7 @@ for (const theme of ['dark', 'light'] as const) {
       path: `.runtime/sport-review/${info.project.name}-${theme}-logged-weights.png`,
     });
     const saveCompletion = log.getByRole('button', { name: 'Save completion' });
+    const context = page.context();
     await context.setOffline(true);
     await expect(saveCompletion).toBeDisabled();
     await expect(weight).toHaveValue('16');

@@ -89,3 +89,11 @@ The rebase onto `main` at `4416955` keeps the owner’s live page choices in the
 The production web and worker build passed. The repository checks passed with 1,031 unit tests, and all 415 PostgreSQL integration tests passed against an isolated instance.
 
 All 79 focused browser scenarios passed, including 57 offline calendar cases. The further rebase onto `main` at `d6508c4` retains the new agent archive fields in the online workspace. Calendar still writes only its five weeks of workout details and display preferences to the device.
+
+On that base, the production build, 1,031 unit tests, 417 PostgreSQL integration tests and 61 offline calendar and agent archive browser cases passed. The full mobile CI suite exposed a test closing its workspace request while offline sync was still reading. The backup and onboarding suites now wait for their intercepted requests during teardown. All 84 desktop and mobile cases passed across three consecutive runs.
+
+The desktop CI trace showed the history view closing an intercepted response and a calendar drag finishing before it submitted a move. The history suite now lets its requests finish, and the recovery test waits for the insertion marker before it drops the workout. Eight history cases and five consecutive drag-recovery checks passed.
+
+## Integration with recorded strength loads
+
+On `main` at `76dbe82`, the online inspector compares planned and recorded weights and warns before an unlink clears recorded loads. Calendar keeps the weight and equipment fields in an open completion draft during a disconnect. The offline prescription continues to store the planned weights and completion status. The production web and worker build, 1,037 unit tests and 423 PostgreSQL integration tests passed. [Strength logging scenarios](../../tests/e2e/sport-planning.spec.ts)

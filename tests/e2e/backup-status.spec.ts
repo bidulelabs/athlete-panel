@@ -3,6 +3,10 @@ import { expect, test } from '@playwright/test';
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Isolated E2E_PASSWORD required.');
 
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'wait' });
+});
+
 for (const theme of ['light', 'dark']) {
   for (const storage of ['local', 'remote-mount']) {
     test(`backup protection: ${storage}, ${theme}`, async ({ page }, info) => {

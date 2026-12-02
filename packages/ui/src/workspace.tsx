@@ -242,7 +242,7 @@ export function WorkspaceApp({
   const lastCalendar = useRef<{ range: WorkspaceRange; envelope: ClientWorkspaceEnvelope } | null>(
     null,
   );
-  const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
+  const [awaitingSavedData, setAwaitingSavedData] = useState(false);
   const backgroundSave = useAction();
   useEffect(() => {
     const update = () => setLocale(navigator.language);
@@ -295,7 +295,7 @@ export function WorkspaceApp({
           setEnvelope(result);
           setLoadedRange(range);
           setError(null);
-          setRefreshNotice(null);
+          setAwaitingSavedData(false);
         }
       } catch (err) {
         if (sequence === refreshSequence.current)
@@ -385,8 +385,9 @@ export function WorkspaceApp({
       }
       if (result === null) throw reloadError(serverDidNotAnswerMessage);
       if (readOnly) return result;
-      // The mutation is committed even if reloading the workspace fails.
-      setRefreshNotice('Your change was saved. Reloading the workspace…');
+      // A confirmed change invalidates the calendar even when another page is refreshing.
+      lastCalendar.current = null;
+      setAwaitingSavedData(true);
       await latestRefresh.current();
       return result;
     }),
@@ -558,7 +559,7 @@ export function WorkspaceApp({
       <main className="workspace-main">
         {error && (
           <div className="page-error">
-            {refreshNotice && (
+            {awaitingSavedData && (
               <p role="status">
                 Your change was saved, but the workspace could not refresh. Use Try again to reload
                 it.
@@ -593,7 +594,11 @@ export function WorkspaceApp({
               data: envelope.state,
               envelope,
               refresh,
-              backgroundSave: { ...backgroundSave, reload: reloadSavedData },
+              backgroundSave: {
+                ...backgroundSave,
+                busy: backgroundSave.busy || awaitingSavedData,
+                reload: reloadSavedData,
+              },
               request,
               anchorDate,
               isMobile,

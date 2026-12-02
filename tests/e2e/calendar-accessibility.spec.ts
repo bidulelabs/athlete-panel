@@ -37,7 +37,10 @@ async function openCalendarWithState(page: Page, state: ReturnType<typeof worksp
   await page.route('**/api/workspace?**', async (route) => {
     const response = await route.fetch();
     const envelope = await response.json();
-    await route.fulfill({ response, json: { ...envelope, state } });
+    await route.fulfill({
+      response,
+      json: { ...envelope, state, hasWorkouts: state.workouts.length > 0 },
+    });
   });
   await page.goto('/login');
   await page.getByLabel('Password', { exact: true }).fill(password!);

@@ -406,10 +406,10 @@ test('Edit result shows the linked activity in the timezone of the review, not t
   await openReview(page, raceId);
   await page.getByRole('button', { name: 'Edit result' }).click();
   await expect(page.getByRole('dialog')).toContainText(
-    `Linked activity · ${clockIn(started.timezone)}`,
+    `Alpine Trail 42 · ${clockIn(started.timezone)}`,
   );
   await expect(page.getByRole('dialog')).not.toContainText(
-    `Linked activity · ${clockIn(server.profileTimezone)}`,
+    `Alpine Trail 42 · ${clockIn(server.profileTimezone)}`,
   );
 });
 

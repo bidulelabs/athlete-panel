@@ -36097,6 +36097,9 @@
                               "allowPhaseChanges": {
                                 "type": "boolean"
                               },
+                              "allowStrengthLogs": {
+                                "type": "boolean"
+                              },
                               "raceId": {
                                 "type": "string",
                                 "format": "uuid",

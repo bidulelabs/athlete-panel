@@ -23,9 +23,13 @@ class HostedCandidateSource(unittest.TestCase):
         # Derive the requirements from the real Dockerfile, independently of the
         # rehearsal's allowlist, so future source additions cannot silently drift.
         required = set()
-        for line in (ROOT / 'Dockerfile').read_text().splitlines():
+        dockerfile = (ROOT / 'Dockerfile').read_text().replace('\\\n', '')
+        for line in dockerfile.splitlines():
+            instruction = line.split(maxsplit=1)
+            if not instruction or instruction[0].upper() != 'COPY':
+                continue
             words = shlex.split(line)
-            if words and words[0].upper() == 'COPY' and not any(word.startswith('--from=') for word in words):
+            if not any(word.startswith('--from=') for word in words):
                 required.update(word for word in words[1:-1] if not word.startswith('--'))
         for name in sorted(required):
             self.assertTrue((ROOT / name).exists(), f'Docker COPY input is missing from source: {name}')

@@ -10,6 +10,8 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+env:
+  TRIVY_IMAGE: aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -151,11 +153,30 @@ jobs:
           ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
           git /repo --config /repo/.gitleaks.toml --log-opts=--all --redact=100 --no-banner
       - name: Scan locked dependencies locally
+        id: scan_dependencies
         run: >-
-          docker run --rm -v "$PWD:/src:ro"
-          aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
-          fs --include-dev-deps --scanners vuln --severity HIGH,CRITICAL --exit-code 1
+          docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/trivy-cache:/cache" "$TRIVY_IMAGE"
+          fs --cache-dir /cache --include-dev-deps --scanners vuln --severity HIGH,CRITICAL --exit-code 1
           --ignorefile /src/.trivyignore /src
+      - name: Report moderate advisories in direct production dependencies
+        if: ${{ !cancelled() && steps.scan_dependencies.outcome != 'skipped' }}
+        run: |
+          docker run --rm -v "$PWD/pnpm-lock.yaml:/src/pnpm-lock.yaml:ro" -v "$RUNNER_TEMP/trivy-cache:/cache" "$TRIVY_IMAGE" \
+            fs --cache-dir /cache --scanners vuln --severity MEDIUM --pkg-relationships direct \
+            --format json --exit-code 0 /src/pnpm-lock.yaml > "$RUNNER_TEMP/direct-advisories.json"
+          {
+            echo '### Moderate advisories in direct production dependencies'
+            echo
+            jq -er '
+              [.Results[]? | select(.Type == "pnpm") | .Vulnerabilities[]?] |
+              if length == 0 then "No moderate advisories reported."
+              else
+                "| Package | Installed | Advisory | Fixed in |",
+                "| --- | --- | --- | --- |",
+                (.[] | (if .PrimaryURL then "[\(.VulnerabilityID)](\(.PrimaryURL))" else .VulnerabilityID end) as $advisory |
+                  "| `\(.PkgName)` | \(.InstalledVersion) | \($advisory) | \(.FixedVersion // "No fix listed") |")
+              end' "$RUNNER_TEMP/direct-advisories.json"
+          } >> "$GITHUB_STEP_SUMMARY"
   container-build:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -219,7 +240,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD/.runtime/release-candidate:/scan:ro" \
             -v "$PWD/.trivyignore:/.trivyignore:ro" \
-            aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c \
+            "$TRIVY_IMAGE" \
             image --input /scan/image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1 \
             --ignorefile /.trivyignore
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

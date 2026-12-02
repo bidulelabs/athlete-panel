@@ -1,0 +1,39 @@
+.imported-activity-dialog {
+  width: min(560px, calc(100vw - 32px));
+  overflow: hidden;
+}
+.imported-activity-dialog .dialog-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.imported-activity-link {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.imported-activity-link h3 {
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+.imported-activity-link p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.imported-activity-link .text-button {
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+@media (max-width: 600px) {
+  .imported-activity-dialog {
+    inset: auto 0 0;
+    translate: none;
+    margin: 0 auto;
+    width: 100%;
+    max-height: calc(100dvh - 20px);
+    border-radius: 12px 12px 0 0;
+  }
+  .imported-activity-dialog .dialog-body {
+    padding: 20px 20px max(20px, env(safe-area-inset-bottom));
+  }
+}

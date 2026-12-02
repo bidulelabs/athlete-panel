@@ -1,41 +1,33 @@
 'use client';
-import { activityProviderSchema, type WorkspaceWorkoutScope } from '@athlete-panel/contracts';
+import { activityProviderSchema } from '@athlete-panel/contracts';
 import { WorkspaceApp, type WorkspacePage } from '../../../packages/ui/src';
 import { pages, slots } from '../../../instance/registry.client';
 import { WorkoutActivityDialogProvider } from '../../../instance/workout-activity-dialog.client';
-const workoutScopes: Record<string, WorkspaceWorkoutScope> = {
-  '/calendar': 'calendar',
-  '/charts': 'calendar',
-  '/plans': 'plans',
-  '/races': 'all',
-  '/activities': 'all',
-  '/health': 'calendar',
-  '/garmin': 'calendar',
-  '/apple-health': 'calendar',
-  '/agent': 'all',
-  '/settings': 'calendar',
-};
-const priority = Object.keys(workoutScopes);
-
-const workspacePages: WorkspacePage[] = [...pages]
-  .sort((a, b) => priority.indexOf(a.path) - priority.indexOf(b.path))
-  .map((page) => {
-    const source = activityProviderSchema.safeParse(page.pluginId).data;
-    // Preserve the complete workout collection for previously installed extensions.
-    const workoutScope = workoutScopes[page.path] ?? 'all';
-    return {
-      ...page,
-      workoutScope,
-      showInSidebar: source
-        ? (envelope) => envelope?.activitySources.selected.includes(source) ?? false
-        : undefined,
-    };
-  });
+import { clearOfflineCalendar } from '../../../plugins/calendar/offline/storage';
+import { SavedCalendar } from '../../../plugins/calendar/offline/saved-calendar';
+import { sortedNavigation, workoutScopes } from '../navigation';
+const workspacePages: WorkspacePage[] = sortedNavigation(pages).map((page) => {
+  const source = activityProviderSchema.safeParse(page.pluginId).data;
+  return {
+    ...page,
+    workoutScope: workoutScopes[page.path] ?? 'all',
+    showInSidebar: source
+      ? (envelope) => envelope?.activitySources.selected.includes(source) ?? false
+      : undefined,
+  };
+});
 
 export default function Workspace({ initialPath }: { initialPath: string }) {
   return (
     <WorkoutActivityDialogProvider>
-      <WorkspaceApp pages={workspacePages} slots={slots} initialPath={initialPath} />
+      <WorkspaceApp
+        pages={workspacePages}
+        slots={slots}
+        initialPath={initialPath}
+        onSessionEnd={clearOfflineCalendar}
+        offlineFallback={<SavedCalendar />}
+        loadErrorAction={<a href="/offline-calendar.html">Open saved calendar</a>}
+      />
     </WorkoutActivityDialogProvider>
   );
 }

@@ -185,6 +185,10 @@ svg {
   color: var(--text);
   background: var(--hover);
 }
+.nav-link[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: default;
+}
 .nav-link.active {
   background: var(--accent-soft);
   color: var(--accent-ink);

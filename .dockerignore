@@ -29,3 +29,5 @@
 **/*.log
 **/*.pyc
 **/*.tsbuildinfo
+apps/web/public/offline-calendar.html
+apps/web/public/sw.js

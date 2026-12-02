@@ -18,7 +18,7 @@ import {
   SheetContent,
   SheetTitle,
   SheetTrigger,
-  useWorkspace,
+  useWorkspaceMobile,
   type WeekStartsOn,
 } from '@athlete-panel/ui';
 import { monthWeeks, moveDays, moveMonth } from './month-dates';
@@ -241,8 +241,14 @@ function MonthGrid({
   );
 }
 
-function MonthPicker({ today, initialCursor, selectedDate, chooseDate }: MonthPickerProps) {
-  const { isMobile, weekStartsOn } = useWorkspace();
+function MonthPicker({
+  today,
+  initialCursor,
+  selectedDate,
+  chooseDate,
+  weekStartsOn,
+}: MonthPickerProps) {
+  const isMobile = useWorkspaceMobile();
   const [open, setOpen] = useState(false);
   const [openingDate, setOpeningDate] = useState(initialCursor);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -345,6 +351,7 @@ function MonthPicker({ today, initialCursor, selectedDate, chooseDate }: MonthPi
 }
 
 type MonthPickerProps = {
+  weekStartsOn: WeekStartsOn;
   today: string;
   initialCursor: string;
   selectedDate: string | null;
@@ -356,14 +363,15 @@ export function CalendarNavigation({
   stepWeek,
   canStepBack,
   canStepForward,
+  dateNavigationReady,
   ...picker
 }: MonthPickerProps & {
+  dateNavigationReady: boolean;
   goToToday: () => void;
   stepWeek: (direction: -1 | 1) => void;
   canStepBack: boolean;
   canStepForward: boolean;
 }) {
-  const { dateNavigationReady } = useWorkspace();
   return (
     <fieldset className="calendar-nav-controls" disabled={!dateNavigationReady}>
       <div className="calendar-week-controls" role="group" aria-label="Week navigation">

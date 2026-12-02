@@ -11,8 +11,17 @@ export async function calendarDateOption(page: Page, date: string) {
   await year.fill(date.slice(0, 4));
   await year.press('Tab');
   await picker.getByLabel('Calendar month').selectOption(String(Number(date.slice(5, 7)) - 1));
-  const label = new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeZone: 'UTC' }).format(
-    new Date(date + 'T12:00:00Z'),
+  // Node and the browser can use different locale data for punctuation in full dates.
+  const label = await page.evaluate(
+    (day) =>
+      new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }),
+    date,
   );
   return picker.getByRole('button', { name: label, exact: true });
 }

@@ -5,6 +5,8 @@ coverage/
 playwright-report/
 test-results/
 .runtime/
+/apps/web/public/offline-calendar.html
+/apps/web/public/sw.js
 .env
 .env.*
 !.env.example

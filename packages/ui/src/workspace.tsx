@@ -1,14 +1,18 @@
 'use client';
 
 import { Alert } from './index';
+import { WorkspaceFrame, NavigationIcon, useWorkspaceMobile } from './workspace-frame';
+import { readOwnerStatus } from './owner-status';
+import {
+  openWorkspaceLogin,
+  readWorkspaceRange,
+  responseErrorCode,
+  WorkspaceAccessError,
+} from './workspace-read';
+export { fetchWorkspace } from './workspace-read';
 import {
   Switch,
   Skeleton,
-  Sheet,
-  SheetContent,
-  SheetTitle,
-  SidebarMenu,
-  SidebarMenuItem,
   Button,
   Input,
   Textarea,
@@ -32,9 +36,8 @@ import {
 } from 'react';
 import type { GarminConnection } from '../../contracts/src/garmin-connection';
 import {
-  dateSchema,
   defaultWorkspaceWorkoutScope,
-  parseWorkspaceEnvelope,
+  type WorkspaceWorkoutScope,
   createPluginRequester,
   operationContract,
   responseError,
@@ -44,32 +47,19 @@ import {
   type PluginRequest,
   type PluginInfo,
   type WorkspaceState,
-  type WorkspaceWorkoutScope,
 } from '@athlete-panel/contracts';
 export type { PluginInfo, WorkspaceEnvelope } from '@athlete-panel/contracts';
-type ClientWorkspaceEnvelope = ReturnType<typeof parseWorkspaceEnvelope>;
-type WorkspaceRange = { from: string; to: string; workoutScope: WorkspaceWorkoutScope };
+type LoadedWorkspace = Awaited<ReturnType<typeof readWorkspaceRange>>;
+type ClientWorkspaceEnvelope = LoadedWorkspace['envelope'];
 import {
-  Activity,
   CalendarDays,
-  ChartNoAxesColumnIncreasing,
   Check,
   ChevronLeft,
   ChevronRight,
   Clipboard,
   Code2,
-  HeartPulse,
-  Flag,
-  Layers,
-  LogOut,
-  Menu,
-  Moon,
-  Plug,
-  Settings2,
   ShieldCheck,
-  Sun,
   Terminal,
-  X,
 } from 'lucide-react';
 import {
   addDays,
@@ -85,8 +75,7 @@ import {
 import { operationalHealth } from './operational-status';
 import { ReloadableRequestError } from './request-error';
 import {
-  earliestAnchorDate,
-  latestAnchorDate,
+  isCalendarAnchor,
   resolveWeekStartsOn,
   startOfWeek,
   type WeekStartsOn,
@@ -149,6 +138,9 @@ interface WorkspaceContextValue extends PluginPageProps {
   refresh: (reportFailure?: boolean) => Promise<void>;
   /** A pending save and its recovery can outlive the page that started it. */
   backgroundSave: ReturnType<typeof useAction> & { reload: () => Promise<void> };
+  read: LoadedWorkspace['read'];
+  readRange: (from: string, to: string, signal?: AbortSignal) => Promise<LoadedWorkspace>;
+  disconnected: boolean;
   slots: WorkspaceSlot[];
   envelope: ClientWorkspaceEnvelope;
   anchorDate: string | undefined;
@@ -168,79 +160,47 @@ export function useWorkspace() {
   return context;
 }
 
-export async function fetchWorkspace(
-  from: string,
-  to: string,
-  workoutScope: WorkspaceWorkoutScope = defaultWorkspaceWorkoutScope,
-) {
-  const query = new URLSearchParams({ from, to });
-  if (workoutScope !== defaultWorkspaceWorkoutScope) query.set('workouts', workoutScope);
-  const response = await fetch(`/api/workspace?${query}`, {
-    cache: 'no-store',
-    signal: AbortSignal.timeout(15000),
-  });
-  if (response.status === 401) {
-    window.location.assign(
-      `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`,
-    );
-    throw new Error('Sign in to open your workspace.');
-  }
-  const result: unknown = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(responseError(result, 'Unable to load your workspace.'));
-  return parseWorkspaceEnvelope(result);
-}
-
-function NavigationIcon({ name }: { name: string }) {
-  const value = name.toLowerCase();
-  const Icon = value.includes('calendar')
-    ? CalendarDays
-    : value.includes('plan') || value.includes('layer') || value === 'training'
-      ? Layers
-      : value.includes('health') || value.includes('heart') || value.includes('sleep')
-        ? HeartPulse
-        : value.includes('profile') || value.includes('athlete') || value.includes('setting')
-          ? Settings2
-          : value.includes('agent') || value.includes('spark')
-            ? Terminal
-            : value.includes('plug') || value.includes('garmin')
-              ? Plug
-              : value.includes('chart') ||
-                  value.includes('volume') ||
-                  value.includes('progress') ||
-                  value.includes('cycling')
-                ? ChartNoAxesColumnIncreasing
-                : value === 'flag'
-                  ? Flag
-                  : Activity;
-  return <Icon size={19} strokeWidth={1.6} />;
-}
-
 export function WorkspaceApp({
   pages,
   slots = [],
   initialPath = '/calendar',
+  onSessionEnd,
+  loadErrorAction,
+  offlineFallback,
 }: {
   pages: WorkspacePage[];
   slots?: WorkspaceSlot[];
   initialPath?: string;
+  onSessionEnd?: () => Promise<void>;
+  loadErrorAction?: ReactNode;
+  offlineFallback?: ReactNode;
 }) {
+  const [disconnected, setDisconnected] = useState(false);
+  useEffect(() => {
+    const lost = () => setDisconnected(true);
+    if (!navigator.onLine) lost();
+    window.addEventListener('offline', lost);
+    return () => window.removeEventListener('offline', lost);
+  }, []);
   const [path, setPath] = useState(initialPath === '/' ? '/calendar' : initialPath);
   // Keep the selected day, so changing week starts never moves the viewed week
   // repeatedly backwards as the owner switches preferences.
-  const [anchorDate, setAnchorDate] = useState<string>();
+  const isMobile = useWorkspaceMobile();
+  const [anchorDate, setAnchorDate] = useState<string | undefined>(() => {
+    if (path !== '/calendar' || typeof window === 'undefined') return undefined;
+    const requested = new URLSearchParams(window.location.search).get('date');
+    return requested && isCalendarAnchor(requested) ? requested : undefined;
+  });
   const setFrom = useCallback((date: string) => {
-    if (
-      dateSchema.safeParse(date).success &&
-      date >= earliestAnchorDate &&
-      date <= latestAnchorDate
-    ) {
+    if (isCalendarAnchor(date)) {
       setAnchorDate(date);
       return true;
     }
     return false;
   }, []);
   const [locale, setLocale] = useState<string>();
-  const [envelope, setEnvelope] = useState<ClientWorkspaceEnvelope | null>(null);
+  const [loaded, setLoaded] = useState<LoadedWorkspace | null>(null);
+  const envelope = loaded?.envelope ?? null;
   const weekStartsOn = resolveWeekStartsOn(envelope?.state.profile?.weekStartsOnPreference, locale);
   const selectedDate = anchorDate ?? localDate(new Date(), envelope?.state.profile?.timezone);
   const from = startOfWeek(selectedDate, weekStartsOn);
@@ -255,10 +215,8 @@ export function WorkspaceApp({
   const workoutScope = currentPage
     ? (currentPage.workoutScope ?? 'all')
     : defaultWorkspaceWorkoutScope;
-  const [loadedRange, setLoadedRange] = useState<WorkspaceRange | null>(null);
-  const lastCalendar = useRef<{ range: WorkspaceRange; envelope: ClientWorkspaceEnvelope } | null>(
-    null,
-  );
+  const loadedRange = loaded?.read;
+  const lastCalendar = useRef<LoadedWorkspace | null>(null);
   const [awaitingSavedData, setAwaitingSavedData] = useState(false);
   const backgroundSave = useAction();
   useEffect(() => {
@@ -279,50 +237,66 @@ export function WorkspaceApp({
     path === '/calendar' && !anchorDate && loadedRange?.from !== from && !error;
   const [refreshing, setRefreshing] = useState(false);
   const refreshSequence = useRef(0);
-  const navigationTrigger = useRef<HTMLButtonElement>(null);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
-  useEffect(() => {
-    const media = window.matchMedia('(max-width: 760px)');
-    const update = () => setIsMobile(media.matches);
-    update();
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, []);
-  const [theme, setTheme] = useState('dark');
-  useEffect(() => {
-    const saved = localStorage.getItem('athlete-panel-theme') || 'dark';
-    setTheme(saved);
-    document.documentElement.dataset.theme = saved;
-  }, []);
   useEffect(() => {
     const pop = () => setPath(window.location.pathname);
     window.addEventListener('popstate', pop);
     return () => window.removeEventListener('popstate', pop);
   }, []);
+  const endSession = useCallback(async () => {
+    await onSessionEnd?.().catch(() => {});
+    openWorkspaceLogin();
+  }, [onSessionEnd]);
+  const readRange = useCallback(
+    async (start: string, end: string, signal?: AbortSignal) => {
+      try {
+        return await readWorkspaceRange(start, end, defaultWorkspaceWorkoutScope, signal);
+      } catch (error) {
+        if (!signal?.aborted && error instanceof WorkspaceAccessError && error.sessionEnded)
+          await endSession();
+        throw error;
+      }
+    },
+    [endSession],
+  );
   const refresh = useCallback(
     async (reportFailure = false) => {
       const sequence = ++refreshSequence.current;
+      if (!navigator.onLine && !reportFailure) {
+        setRefreshing(false);
+        return;
+      }
       setRefreshing(true);
       try {
-        const result = await fetchWorkspace(from, to, workoutScope);
+        const result = await readWorkspaceRange(from, to, workoutScope);
         if (sequence === refreshSequence.current) {
-          const range = { from, to, workoutScope } as const;
-          if (workoutScope === 'calendar') lastCalendar.current = { range, envelope: result };
-          setEnvelope(result);
-          setLoadedRange(range);
+          if (workoutScope === 'calendar') lastCalendar.current = result;
+          setLoaded(result);
+          setDisconnected(!navigator.onLine);
           setError(null);
           setAwaitingSavedData(false);
         }
       } catch (err) {
-        if (sequence === refreshSequence.current)
-          setError(err instanceof Error ? err.message : 'Unable to load your workspace.');
+        if (sequence === refreshSequence.current) {
+          if (err instanceof WorkspaceAccessError && err.sessionEnded) {
+            await endSession();
+            return;
+          }
+          const owner = navigator.onLine ? await readOwnerStatus() : null;
+          if (sequence === refreshSequence.current) {
+            if (owner?.authenticated === false) {
+              await endSession();
+              return;
+            }
+            if (!owner || err instanceof WorkspaceAccessError) setDisconnected(true);
+            setError(err instanceof Error ? err.message : 'Unable to load your workspace.');
+          }
+        }
         if (reportFailure) throw err;
       } finally {
         if (sequence === refreshSequence.current) setRefreshing(false);
       }
     },
-    [from, to, workoutScope],
+    [from, to, workoutScope, endSession],
   );
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
@@ -338,19 +312,29 @@ export function WorkspaceApp({
     };
   }, []);
   const reloadSavedData = useCallback(() => latestRefresh.current(true), []);
+  useEffect(() => {
+    if (!disconnected) return;
+    const timer = window.setInterval(() => {
+      if (navigator.onLine && document.visibilityState === 'visible') void latestRefresh.current();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [disconnected]);
+  useEffect(() => {
+    const online = () => void latestRefresh.current();
+    window.addEventListener('online', online);
+    return () => window.removeEventListener('online', online);
+  }, []);
   const openWorkspace = useEffectEvent(() => {
-    // On a round trip, keep the arrangement the owner reviewed until a pending
-    // move is acknowledged or they explicitly reload its saved result.
+    // Keep the reviewed calendar order until a pending move is acknowledged or reloaded.
     const saved = lastCalendar.current;
     if (
       workoutScope === 'calendar' &&
       (backgroundSave.busy || backgroundSave.error) &&
-      saved?.range.from === from &&
-      saved.range.to === to
+      saved?.read.from === from &&
+      saved.read.to === to
     ) {
       ++refreshSequence.current;
-      setEnvelope(saved.envelope);
-      setLoadedRange(saved.range);
+      setLoaded(saved);
       setRefreshing(false);
       setError(null);
       return;
@@ -393,14 +377,8 @@ export function WorkspaceApp({
       const result: unknown = await response.json().catch(() => null);
       if (!response.ok) {
         if (result === null) throw reloadError(serverDidNotAnswerMessage);
-        const code =
-          typeof result === 'object' &&
-          'error' in result &&
-          typeof result.error === 'object' &&
-          result.error !== null &&
-          'code' in result.error
-            ? result.error.code
-            : null;
+        const code = responseErrorCode(result);
+        if (response.status === 401 && code === 'unauthorized') await endSession();
         if (code === 'STALE_REVISION' || code === 'RACE_PLAN_EXISTS') {
           const reason = responseError(result, 'This item changed.');
           throw new ReloadableRequestError(
@@ -425,254 +403,126 @@ export function WorkspaceApp({
       await latestRefresh.current();
       return result;
     }),
-    [reloadSavedData],
+    [reloadSavedData, endSession],
   );
   const navigate = useCallback((nextPath: string) => {
     setPath(nextPath);
     window.history.pushState(null, '', nextPath);
-    setMobileOpen(false);
     window.scrollTo({ top: 0 });
   }, []);
-  function toggleTheme() {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
-    localStorage.setItem('athlete-panel-theme', next);
-    document.documentElement.dataset.theme = next;
-  }
   const profile = envelope?.state.profile;
-  const navPages = activePages.filter(
-    (page, i, all) =>
-      all.findIndex((p) => p.path === page.path) === i &&
-      page.path !== '/plugins' &&
-      (page.showInSidebar?.(envelope) ?? true),
-  );
-  const systemPaths = [
-    '/profile',
-    '/athlete',
-    '/settings',
-    '/agent',
-    '/agent-bridge',
-    '/garmin',
-    '/apple-health',
-  ];
-  const renderNav = (page: { path: string; title: string; icon?: string }) => (
-    <SidebarMenuItem key={page.path}>
-      <a
-        href={page.path}
-        className={`nav-link ${path === page.path ? 'active' : ''}`}
-        onClick={(event) => {
-          event.preventDefault();
-          navigate(page.path);
-        }}
-      >
-        <NavigationIcon name={page.icon ?? page.path} />
-        <span>{page.title}</span>
-        {page.path === '/plugins' && envelope?.plugins.some((p) => p.pending) && (
-          <span className="nav-dot" />
-        )}
-      </a>
-    </SidebarMenuItem>
-  );
-  const navigation = (
-    <>
-      <a
-        href="/calendar"
-        className="brand"
-        onClick={(event) => {
-          event.preventDefault();
-          navigate('/calendar');
-        }}
-      >
-        Athlete Panel<span>.</span>
-      </a>
-      <div className="instance-label">
-        <span /> PERSONAL WORKSPACE
-      </div>
-      <nav aria-label="Main navigation">
-        <div className="nav-section-label">Training</div>
-        <SidebarMenu>
-          {navPages.filter((p) => !systemPaths.includes(p.path)).map(renderNav)}
-        </SidebarMenu>
-        <div className="nav-divider" />
-        <div className="nav-section-label">Workspace</div>
-        <SidebarMenu>
-          {renderNav({ path: '/plugins', title: 'Plugins' })}
-          {navPages.filter((p) => systemPaths.includes(p.path)).map(renderNav)}
-        </SidebarMenu>
-      </nav>
-      <div className="sidebar-bottom">
-        <div className="private-marker">
-          <ShieldCheck size={15} />
-          <span>Your server. Your data.</span>
-        </div>
-        <div className="owner-row">
-          <div className="avatar">{(profile?.displayName || 'A').slice(0, 2).toUpperCase()}</div>
-          <div>
-            <strong>{profile?.displayName || 'Athlete'}</strong>
-            <span>Private instance</span>
-          </div>
+  return (
+    <WorkspaceFrame
+      pages={activePages.filter((page) => page.showInSidebar?.(envelope) ?? true)}
+      path={path}
+      displayName={profile?.displayName}
+      pluginsPending={envelope?.plugins.some((p) => p.pending)}
+      navigate={navigate}
+      offline={disconnected && path === '/calendar'}
+      onSignOut={async () => {
+        try {
+          await onSessionEnd?.().catch(() => {});
+          const response = await fetch('/api/auth/logout', { method: 'POST' });
+          if (!response.ok) throw new Error();
+          window.location.assign('/login');
+        } catch {
+          setError('Unable to sign out. Reconnect and try again.');
+        }
+      }}
+    >
+      {error && !(disconnected && path === '/calendar' && (loaded || offlineFallback)) && (
+        <div className="page-error">
+          {awaitingSavedData && (
+            <p role="status">
+              Your change was saved, but the workspace could not refresh. Use Try again to reload
+              it.
+            </p>
+          )}
+          <ErrorMessage error={error} />
+          {loadedRange?.workoutScope === workoutScope && (
+            <p className="muted-text">
+              Showing the last loaded dates: {dateLabel(loadedRange.from)} —{' '}
+              {dateLabel(loadedRange.to)}.
+            </p>
+          )}
           <Button
-            variant="ghost"
-            size="icon"
-            className="icon-button theme-button"
-            onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            variant="link"
+            className="text-button"
+            disabled={refreshing}
+            onClick={() => void refresh()}
           >
-            {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+            Try again
           </Button>
+          {loadErrorAction}
         </div>
-        <Button
-          variant="unstyled"
-          className="logout-button"
-          onClick={async () => {
-            await fetch('/api/auth/logout', { method: 'POST' });
-            window.location.assign('/login');
+      )}
+      {disconnected &&
+      path === '/calendar' &&
+      loadedRange?.workoutScope !== workoutScope &&
+      offlineFallback ? (
+        <div className="page-content">{offlineFallback}</div>
+      ) : !loaded ||
+        !envelope ||
+        loadedRange?.workoutScope !== workoutScope ||
+        (openingCalendar && !disconnected) ? (
+        <div className="workspace-loading" role="status">
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-24 w-full" />
+          <p>Opening your workspace…</p>
+        </div>
+      ) : (
+        <WorkspaceContext.Provider
+          value={{
+            disconnected,
+            data: envelope.state,
+            read: loaded.read,
+            readRange,
+            envelope,
+            refresh,
+            request,
+            backgroundSave: {
+              ...backgroundSave,
+              busy: backgroundSave.busy || awaitingSavedData,
+              reload: reloadSavedData,
+            },
+            anchorDate,
+            isMobile,
+            dateNavigationReady: anchorDate !== undefined,
+            from: disconnected ? from : (loadedRange?.from ?? from),
+            to: loadedRange?.to ?? to,
+            path,
+            weekStartsOn,
+            setFrom,
+            navigate,
+            slots: slots.filter((slot) => activeIds.has(slot.pluginId)),
           }}
         >
-          <LogOut size={14} />
-          Sign out
-        </Button>
-      </div>
-    </>
-  );
-  return (
-    <div className="workspace-shell">
-      <div className="mobile-bar">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="icon-button"
-          ref={navigationTrigger}
-          aria-label="Open navigation"
-          onClick={() => setMobileOpen(true)}
-        >
-          <Menu size={21} />
-        </Button>
-        <span className="brand">
-          Athlete Panel<span>.</span>
-        </span>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="icon-button"
-          onClick={toggleTheme}
-          aria-label="Change color theme"
-        >
-          {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
-        </Button>
-      </div>
-      {isMobile ? (
-        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-          <SheetContent
-            side="left"
-            className="navigation-sheet"
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              navigationTrigger.current?.focus();
-            }}
-            showCloseButton={false}
-            aria-describedby={undefined}
-          >
-            <SheetTitle className="sr-only">Navigation</SheetTitle>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="navigation-close"
-              aria-label="Close navigation"
-              onClick={() => setMobileOpen(false)}
-            >
-              <X size={19} />
-            </Button>
-            {navigation}
-          </SheetContent>
-        </Sheet>
-      ) : (
-        <aside className="sidebar">{navigation}</aside>
+          <div className="page-content" key={path}>
+            {path === '/plugins' ? (
+              <PluginsPage />
+            ) : currentPage ? (
+              <currentPage.component data={envelope.state} refresh={refresh} request={request} />
+            ) : (
+              <EmptyState
+                title="This workspace is not available"
+                action={
+                  <Button
+                    variant="default"
+                    className="button primary"
+                    onClick={() => navigate('/plugins')}
+                  >
+                    Manage plugins
+                  </Button>
+                }
+              >
+                Enable the plugin to make this page available.
+              </EmptyState>
+            )}
+          </div>
+          <ExtensionSlot kind="workspace" />
+        </WorkspaceContext.Provider>
       )}
-
-      <main className="workspace-main">
-        {error && (
-          <div className="page-error">
-            {awaitingSavedData && (
-              <p role="status">
-                Your change was saved, but the workspace could not refresh. Use Try again to reload
-                it.
-              </p>
-            )}
-            <ErrorMessage error={error} />
-            {loadedRange?.workoutScope === workoutScope && (
-              <p className="muted-text">
-                Showing the last loaded dates: {dateLabel(loadedRange.from)} —{' '}
-                {dateLabel(loadedRange.to)}.
-              </p>
-            )}
-            <Button
-              variant="link"
-              className="text-button"
-              disabled={refreshing}
-              onClick={() => void refresh()}
-            >
-              Try again
-            </Button>
-          </div>
-        )}
-        {!envelope || openingCalendar || loadedRange?.workoutScope !== workoutScope ? (
-          <div className="workspace-loading" role="status">
-            <Skeleton className="h-7 w-48" />
-            <Skeleton className="h-24 w-full" />
-            <p>Opening your workspace…</p>
-          </div>
-        ) : (
-          <WorkspaceContext.Provider
-            value={{
-              data: envelope.state,
-              envelope,
-              refresh,
-              backgroundSave: {
-                ...backgroundSave,
-                busy: backgroundSave.busy || awaitingSavedData,
-                reload: reloadSavedData,
-              },
-              request,
-              anchorDate,
-              isMobile,
-              from: loadedRange?.from ?? from,
-              to: loadedRange?.to ?? to,
-              path,
-              weekStartsOn,
-              dateNavigationReady: anchorDate !== undefined,
-              setFrom,
-              navigate,
-              slots: slots.filter((slot) => activeIds.has(slot.pluginId)),
-            }}
-          >
-            <div className="page-content" key={path}>
-              {path === '/plugins' ? (
-                <PluginsPage />
-              ) : currentPage ? (
-                <currentPage.component data={envelope.state} refresh={refresh} request={request} />
-              ) : (
-                <EmptyState
-                  title="This workspace is not available"
-                  action={
-                    <Button
-                      variant="default"
-                      className="button primary"
-                      onClick={() => navigate('/plugins')}
-                    >
-                      Manage plugins
-                    </Button>
-                  }
-                >
-                  Enable the plugin to make this page available.
-                </EmptyState>
-              )}
-            </div>
-            <ExtensionSlot kind="workspace" />
-          </WorkspaceContext.Provider>
-        )}
-      </main>
-    </div>
+    </WorkspaceFrame>
   );
 }
 

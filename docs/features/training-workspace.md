@@ -10,6 +10,8 @@ The [Garmin sport planning specification](garmin-sport-planning.md) extends this
 
 ## Intended behavior
 
+An authenticated visit also prepares the [five-week offline calendar](offline-calendar.md). That specification governs device storage and read-only review when disconnected.
+
 Specification status: approved. Requirement source: the owner's private MVP implementation request, 2026-10-24, P1–P3/P5 and T1–T4; recorded in the [execution handoff](../plans/mvp-execution.md). No durable chat link is available.
 
 The owner signs in after console bootstrap. Recovery revokes sessions and agent grants. Profile settings include display name, timezone, units, week-start preference, goals, daily available seconds, manual HR-zone boundaries, cycling FTP, and resting and maximum heart rate (whole bpm, resting 25 to 120, maximum 100 to 240, resting lower than maximum, checked after merging with the saved profile; [Charts](charts.md) uses them for the training load estimate). A profile save changes only the fields it sends; omitted fields keep their saved values and defaults fill only a first save. Weekly availability and HR zones are sent whole ([issue 60](https://github.com/bidulelabs/athlete-panel/issues/60)). There is no public registration or email dependency.

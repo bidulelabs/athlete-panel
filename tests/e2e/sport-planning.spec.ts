@@ -7,8 +7,12 @@ import { calendarFixture, calendarId } from '../fixtures/calendar';
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
 
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'wait' });
+});
+
 for (const theme of ['dark', 'light'] as const) {
-  test(`sport planning, strength, rest and linking in ${theme}`, async ({ page }, info) => {
+  test(`sport planning, strength, rest and linking in ${theme}`, async ({ page, context }, info) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     let data = emptyWorkspace();
     data.profile = calendarFixture().profile;
@@ -132,13 +136,20 @@ for (const theme of ['dark', 'light'] as const) {
     await inspector.getByRole('button', { name: 'Edit completion', exact: true }).click();
     const log = page.getByRole('dialog', { name: 'Log completion' });
     const step = log.getByRole('group', { name: 'Step-up' });
-    await step.getByLabel(theme === 'light' ? 'Weight used · lb' : 'Weight used · kg').fill('16');
+    const weight = step.getByLabel(theme === 'light' ? 'Weight used · lb' : 'Weight used · kg');
+    await weight.fill('16');
     await step.getByLabel('Equipment used').fill('Two kettlebells');
     await step.scrollIntoViewIfNeeded();
     await page.screenshot({
       path: `.runtime/sport-review/${info.project.name}-${theme}-logged-weights.png`,
     });
-    await log.getByRole('button', { name: 'Save completion' }).click();
+    const saveCompletion = log.getByRole('button', { name: 'Save completion' });
+    await context.setOffline(true);
+    await expect(saveCompletion).toBeDisabled();
+    await expect(weight).toHaveValue('16');
+    await expect(step.getByLabel('Equipment used')).toHaveValue('Two kettlebells');
+    await context.setOffline(false);
+    await saveCompletion.click();
     await expect(log).not.toBeVisible();
     await expect(inspector).toContainText('Two kettlebells');
     expect(data.workouts[0]!.completion!.strengthLoads!['slot-1']!.weightKg).toBeCloseTo(

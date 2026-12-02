@@ -5,6 +5,8 @@ import { Input } from '@athlete-panel/ui';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Activity, ArrowRight, ShieldCheck } from 'lucide-react';
 import { ErrorMessage, Field, SubmitButton } from '@athlete-panel/ui';
+import { clearOfflineCalendar } from '../../../../plugins/calendar/offline/storage';
+import { readOwnerStatus } from '@athlete-panel/ui/owner-status';
 
 const unreachableMessage = 'Unable to reach this instance. Please refresh and try again.';
 
@@ -14,10 +16,14 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    void fetch('/api/auth/status')
-      .then((response) => response.json())
-      .then((value) => setConfigured(value.configured))
-      .catch(() => setError(unreachableMessage));
+    void readOwnerStatus().then((owner) => {
+      if (!owner) {
+        setError(unreachableMessage);
+        return;
+      }
+      setConfigured(owner.configured);
+      if (!owner.authenticated) void clearOfflineCalendar().catch(() => {});
+    });
   }, []);
   async function signIn(event: FormEvent) {
     event.preventDefault();

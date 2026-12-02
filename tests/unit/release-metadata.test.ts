@@ -72,6 +72,28 @@ describe('recovery source identity', () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+  it('fingerprints the offline reader inputs independently of a local web build', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'athlete-panel-offline-source-test-'));
+    try {
+      await mkdir(join(root, 'apps/web/pwa'), { recursive: true });
+      await mkdir(join(root, 'apps/web/public/icons'), { recursive: true });
+      const worker = join(root, 'apps/web/pwa/service-worker.js');
+      await writeFile(worker, 'synthetic worker template');
+      await writeFile(join(root, 'apps/web/public/icons/icon-192.png'), 'synthetic icon');
+      const before = await sourceDigest(root);
+      await writeFile(join(root, 'apps/web/public/offline-calendar.html'), 'generated reader');
+      await writeFile(join(root, 'apps/web/public/sw.js'), 'generated worker');
+      expect(await sourceDigest(root)).toBe(before);
+      expect((await sourceFiles(root)).map((entry) => entry.path)).toEqual([
+        'source/apps/web/public/icons/icon-192.png',
+        'source/apps/web/pwa/service-worker.js',
+      ]);
+      await writeFile(worker, 'updated worker template');
+      expect(await sourceDigest(root)).not.toBe(before);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
   it('preserves durable design context without archiving local design-tool state', async () => {
     const root = await mkdtemp(join(tmpdir(), 'athlete-panel-design-source-test-'));
     try {

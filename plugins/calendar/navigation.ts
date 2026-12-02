@@ -1,15 +1,34 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { earliestAnchorDate, latestAnchorDate, startOfWeek, useWorkspace } from '@athlete-panel/ui';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import {
+  earliestAnchorDate,
+  latestAnchorDate,
+  startOfWeek,
+  type WeekStartsOn,
+} from '@athlete-panel/ui/calendar-dates';
 import { moveDays } from './month-dates';
 
 type NavigationAction = 'pick' | 'week' | 'today';
 
 /** Scroll only an explicitly requested date, after its range has loaded. */
-export function useCalendarNavigation(today: string, onNavigate: () => void) {
-  const { anchorDate, from, setFrom, weekStartsOn } = useWorkspace();
-  const calendarRef = useRef<HTMLElement>(null);
+export function useCalendarNavigation({
+  calendarRef,
+  today,
+  anchorDate,
+  from,
+  setFrom,
+  weekStartsOn,
+  onNavigate,
+}: {
+  calendarRef: RefObject<HTMLElement | null>;
+  today: string;
+  anchorDate?: string;
+  from: string;
+  setFrom: (date: string) => boolean;
+  weekStartsOn: WeekStartsOn;
+  onNavigate?: () => void;
+}) {
   const navigationRef = useRef<HTMLDivElement>(null);
   const [target, setTarget] = useState<{ anchor: string; action: NavigationAction } | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -57,12 +76,17 @@ export function useCalendarNavigation(today: string, onNavigate: () => void) {
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
     };
-  }, [from]);
+  }, [calendarRef, from]);
 
   useEffect(() => {
     if (!target || startOfWeek(target.anchor, weekStartsOn) !== from) return;
     const date = target.action === 'week' ? from : target.anchor;
-    const day = calendarRef.current?.querySelector<HTMLElement>('[data-date="' + date + '"]');
+    const calendar = calendarRef.current;
+    const day =
+      calendar?.querySelector<HTMLElement>('[data-date="' + date + '"]') ??
+      calendar?.querySelector<HTMLElement>(
+        '[data-week-start="' + from + '"] .calendar-unavailable',
+      );
     if (!day) return;
     if (target.action === 'pick') {
       setSelectedDate(date);
@@ -70,11 +94,11 @@ export function useCalendarNavigation(today: string, onNavigate: () => void) {
     }
     day.scrollIntoView({ block: 'start', behavior: 'instant' });
     setTarget(null);
-  }, [from, target, weekStartsOn]);
+  }, [calendarRef, from, target, weekStartsOn]);
 
   const navigate = (anchor: string, action: NavigationAction) => {
     if (setFrom(anchor)) {
-      onNavigate();
+      onNavigate?.();
       setTarget({ anchor, action });
     }
   };
@@ -82,7 +106,6 @@ export function useCalendarNavigation(today: string, onNavigate: () => void) {
     (date) => date && startOfWeek(date, weekStartsOn) === visibleWeek,
   );
   return {
-    calendarRef,
     navigationRef,
     selectedDate,
     // Loaded week starts can extend past the first or last selectable anchor.

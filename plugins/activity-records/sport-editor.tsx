@@ -17,6 +17,7 @@ import {
   ErrorMessage,
   Modal,
   SubmitButton,
+  WorkspaceDraftForm,
   requestId,
   useAction,
   useConfirm,
@@ -63,7 +64,7 @@ function SportEditor({
   linkedWorkout,
   onClose,
 }: SportEditorProps & { onClose: () => void }) {
-  const { request } = useWorkspace();
+  const { disconnected, request } = useWorkspace();
   const confirm = useConfirm();
   const action = useAction();
   const [reviewed, setReviewed] = useState(activity);
@@ -118,7 +119,7 @@ function SportEditor({
       title="Edit sport"
       description={`Recorded as ${recordedLabel(reviewed)} by ${activityProviderLabel(reviewed.provider)}. This change applies to this activity in Athlete Panel.`}
     >
-      <form
+      <WorkspaceDraftForm
         className="dialog-body"
         onSubmit={(event) => {
           event.preventDefault();
@@ -152,7 +153,7 @@ function SportEditor({
             <Button
               type="button"
               variant="outline"
-              disabled={action.busy || stale}
+              disabled={disconnected || action.busy || stale}
               onClick={() => save(null)}
             >
               Use imported sport
@@ -164,13 +165,16 @@ function SportEditor({
           <SubmitButton
             busy={action.busy}
             disabled={
-              stale || !selection.sport || correctActivitySport(reviewed, selection) === reviewed
+              disconnected ||
+              stale ||
+              !selection.sport ||
+              correctActivitySport(reviewed, selection) === reviewed
             }
           >
             Save sport
           </SubmitButton>
         </div>
-      </form>
+      </WorkspaceDraftForm>
     </Modal>
   );
 }

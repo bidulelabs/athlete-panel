@@ -473,13 +473,7 @@ export default function CalendarPage({ data }: PluginPageProps) {
           </div>
           <ExtensionSlot kind="calendar" selection={{ kind: 'date', id: from }} />
         </div>
-        {selected && (
-          <WorkoutInspector
-            workout={selected}
-            onClose={() => setSelectedId(null)}
-            onActivityDetails={(id) => setDetail({ kind: 'activity', id })}
-          />
-        )}
+        {selected && <WorkoutInspector workout={selected} onClose={() => setSelectedId(null)} />}
       </div>
       {detail && (
         <CardDetails

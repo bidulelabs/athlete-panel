@@ -5,7 +5,10 @@ Use the documentation link for the version you installed. Each release page incl
 ## Unreleased
 
 - Training stores the post-race review of a race: a frozen copy of the race plan (start, cutoffs, aid stations, effort, weather, expected times and fueling), the race date and the profile timezone of the day it was made, and what happened (the outcome, start and finish times, the arrival and stop at each aid station, the servings taken, an explanation and lessons), one per race that is held today or earlier. Deleting a race deletes its review, the confirmation says so, and one undo restores both. No screen shows it yet, and an assistant never reads or writes it. Upgrade the application and CLI together; to roll back, restore the backup taken before the upgrade, because an older version cannot read a change history holding one.
+- The release image now excludes pnpm’s native build tools and their vulnerable `tar` library. Self-hosters receive this security fix through the usual application upgrade. [Upgrade guide](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation)
 - The calendar shows **Course analysis** only when you open a race event.
+- The web app now uses Next.js 16.4.6, which includes fixes for seven moderate advisories affecting the 16.4.3 version shipped in Athlete Panel v0.6.0. Self-hosters receive the patch by installing the release containing this entry through the normal coordinated upgrade. [Upstream advisories](https://github.com/vercel/next.js/security/advisories) · [Upgrade guide](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation)
+- In Calendar and Training plans, **View imported activity** and **Unlink activity** now sit directly under **Garmin linked** or **Apple Health linked**. Confirming an unlink clears the workout log, keeps the recording and makes **Link activity** available again.
 
 ## v0.6.0 (2026-12-01)
 

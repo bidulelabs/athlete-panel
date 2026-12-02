@@ -2,6 +2,7 @@
 import { activityProviderSchema } from '@athlete-panel/contracts';
 import { WorkspaceApp, type WorkspacePage } from '../../../packages/ui/src';
 import { pages, slots } from '../../../instance/registry.client';
+import { WorkoutActivityDialogProvider } from '../../../instance/workout-activity-dialog.client';
 const priority = [
   '/calendar',
   '/charts',
@@ -27,5 +28,9 @@ const workspacePages: WorkspacePage[] = [...pages]
   });
 
 export default function Workspace({ initialPath }: { initialPath: string }) {
-  return <WorkspaceApp pages={workspacePages} slots={slots} initialPath={initialPath} />;
+  return (
+    <WorkoutActivityDialogProvider>
+      <WorkspaceApp pages={workspacePages} slots={slots} initialPath={initialPath} />
+    </WorkoutActivityDialogProvider>
+  );
 }

@@ -122,3 +122,16 @@ Verification of the follow-ups:
 - `pnpm check`: passed, including **502 unit tests in 60 files**. Removing either 40-character cap made the scalar cap test time out.
 - `vitest run tests/integration/race-analysis.test.ts`: **11 tests passed** in an isolated synthetic database.
 - `pnpm build`, then `pnpm exec playwright test tests/e2e/race-analysis.spec.ts tests/e2e/calendar-cards.spec.ts tests/e2e/charts.spec.ts`: **81 passed, 1 skipped** across desktop and Pixel 7. The race-analysis file alone passed again (24 tests) on the final build. Without the draft update the same-tab test failed; with an unconditional update the other-tab test failed.
+
+### Course analysis in calendar details (2026-11-30)
+
+The shared details view now hides the entire section when the race plugin supplies no link for the selected item.
+
+- `pnpm check` passed, including 981 unit tests. The web and worker production builds passed.
+- All 362 integration tests passed on an isolated PostgreSQL 17 cluster.
+- Ten desktop and Pixel 7 browser checks passed on synthetic data. They covered a linked workout with exercises in light and dark themes, the absence of the section on a note, the heading and link on a race, and opening the phone logging dialog.
+- The [phone workout in light mode](../images/race-analysis/calendar-strength-phone-light.png) shows the end of the exercise list and workout actions. The [desktop race in dark mode](../images/race-analysis/calendar-race-desktop-dark.png) shows the course link for the selected race.
+
+### Calendar review follow-up (2026-12-01)
+
+The calendar tests open a goal and the Left knee injury and check that each dialog omits **Course analysis**. The race check still verifies the link destination. After rebasing onto v0.6.0, `pnpm check` passed with 1,021 unit tests, all 396 integration tests passed on isolated PostgreSQL 17, and the web and worker builds passed. All 12 selected desktop and Pixel 7 browser tests passed.

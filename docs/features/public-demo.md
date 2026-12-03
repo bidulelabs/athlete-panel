@@ -6,9 +6,9 @@
 
 ## Intended behavior
 
-Only the exact server setting `ATHLETE_PANEL_PUBLIC_DEMO=true` activates public entry and demo restrictions. The sign-in screen tells visitors that everyone can see changes and asks them to use made-up data. **Enter Demo** signs into the seeded owner through the normal cookie, origin and rate-limit checks. Visitors may explore and log workouts. Credential configuration, token issuance, agent approvals and race GPS file uploads return 403 with a visible explanation. Owner recovery and maintenance remain console operations.
+Only the exact server setting `ATHLETE_PANEL_PUBLIC_DEMO=true` activates public entry and demo restrictions. The sign-in screen tells visitors that everyone can see changes and asks them to use made-up data. **Enter Demo** signs into the seeded owner through the normal cookie, origin and rate-limit checks. Visitors may explore and log workouts. Credential configuration, token issuance, agent enrollment and approvals, and race GPS file uploads return 403 with an explanation. Owner recovery and maintenance remain console operations.
 
-Published releases stage a web-only build, refresh the dedicated database, and promote the candidate. A nightly or manual reset selects the exact release currently serving the production domain. Manual redeployment accepts published release tags. Failed refreshes require operator retry.
+Newly published stable releases stage a web-only build, refresh the dedicated database, and promote the candidate. An operator can explicitly deploy a published prerelease by its tag. A nightly or manual reset selects the exact release currently serving the production domain. Failed refreshes require operator retry.
 
 ## Acceptance scenarios
 
@@ -18,6 +18,8 @@ Published releases stage a web-only build, refresh the dedicated database, and p
 | Remote database with any name except `athlete_panel_demo` | Reset and seed refuse the connection before making changes, even with both demo flags set. |
 | Missing reset confirmation | Reset stops before DDL, including for a loopback `*_test` database. |
 | Visitor submits a GPX course or FIT reference effort | The server returns 403 before reading or storing the file. |
+| CLI starts agent enrollment on the public demo | The server returns `403 public_demo_restricted` before reading the body, spending an enrollment allowance or storing a connection. |
+| A beta or release candidate is published | Publication skips automatic deployment and database refresh. |
 | Preparing a release fails | Existing domain and data continue to serve visitors. |
 | Reset completes | Previous sessions and visitor edits disappear. A fresh visitor can enter and see this week's seeded workouts. |
 | Deployment identity missing or inconsistent | Reset-only job stops before touching data. |

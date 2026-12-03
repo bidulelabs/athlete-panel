@@ -296,7 +296,7 @@ jobs:
 
   publish-release:
     outputs:
-      published_now: ${{ steps.publish.outputs.published_now }}
+      published_stable: ${{ steps.publish.outputs.published_stable }}
     if: github.repository == 'bidulelabs/athlete-panel' && startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [verify, publication-security, container-installation, container-build]
     runs-on: ubuntu-24.04
@@ -332,7 +332,7 @@ jobs:
 
   deploy-published-demo:
     needs: publish-release
-    if: needs.publish-release.outputs.published_now == 'true' && vars.ATHLETE_PANEL_PUBLIC_DEMO == 'true'
+    if: needs.publish-release.outputs.published_stable == 'true' && vars.ATHLETE_PANEL_PUBLIC_DEMO == 'true'
     uses: ./.github/workflows/demo-deploy.yml
     with:
       redeploy_app: true

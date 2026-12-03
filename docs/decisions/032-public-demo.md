@@ -12,12 +12,12 @@ Visitors need to try planning and logging a workout without installing a server 
 
 ## Decision and rationale
 
-Enable the shared login only with `ATHLETE_PANEL_PUBLIC_DEMO=true`. The public demo password is a fixture built into the sign-in form. Entry uses the existing owner session, origin and rate-limit checks. The login screen asks visitors to use made-up data. The server blocks GPS uploads, credential changes, token issuance and external agent approvals.
+Enable the shared login only with `ATHLETE_PANEL_PUBLIC_DEMO=true`. The public demo password is a fixture built into the sign-in form. Entry uses the existing owner session, origin and rate-limit checks. The login screen asks visitors to use made-up data. The server blocks GPS uploads, credential changes, token issuance, and external agent enrollment and approvals.
 
-Run the web app on Vercel Hobby with a dedicated Neon PostgreSQL 17 database named `athlete_panel_demo`. GitHub Actions stages each new release, resets and seeds the database, then promotes the release. A nightly refresh uses the release serving the domain. This keeps synthetic workouts current without a worker, private credentials or a copy of athlete data.
+Run the web app on Vercel Hobby with a dedicated Neon PostgreSQL 17 database named `athlete_panel_demo`. GitHub Actions stages each new stable release, resets and seeds the database, then promotes the release. A prerelease requires manual deployment. A nightly refresh uses the release serving the domain. This keeps synthetic workouts current without a worker, private credentials or a copy of athlete data.
 
 ## Consequences
 
 - Visitors can change workouts for each other. Every refresh erases those changes and expires their sessions.
-- The reset connection owns the demo schemas. The operator must select the dedicated database, and the script checks its name and explicit reset confirmation. A failed refresh can interrupt the demo until the operator retries. See the [recovery procedure](../demo-deployment.md).
+- The reset connection owns the demo database and its application schemas. The operator must select the dedicated database, and the script checks its name and explicit reset confirmation. A failed refresh can interrupt the demo until the operator retries. See the [recovery procedure](../demo-deployment.md).
 - Reconsider when visitors need private uploads, individual accounts or durable edits, or when the demo requires a background worker.

@@ -5,6 +5,7 @@ import { failure, json, readJson } from '../../../../../../packages/host/src/htt
 import { assert } from '../../../../../../packages/host/src/errors';
 import { checkSchema } from '../../../../../../packages/host/src/schema';
 import { loginClient } from '../../../../../../packages/host/src/auth';
+import { isPublicDemo } from '../../../../../../packages/host/src/public-demo';
 import {
   startConnection,
   pollConnection,
@@ -14,8 +15,16 @@ import { AGENT_PROPOSAL_BYTES } from '../../../../../../packages/contracts/src';
 async function dispatch(request: Request, operation: string) {
   try {
     assert(pluginEnabled('agent-bridge'), 'plugin_disabled', 'Agent access is disabled.', 404);
+    const enrolling = operation === 'connect' && request.method === 'POST';
+    if (enrolling)
+      assert(
+        !isPublicDemo(),
+        'public_demo_restricted',
+        'Agent enrollment is disabled in the public demo.',
+        403,
+      );
     await checkSchema();
-    if (operation === 'connect' && request.method === 'POST') {
+    if (enrolling) {
       // Enrollment is public, but cannot grant access. Disallow cross-origin browser initiation.
       assert(
         !request.headers.has('origin'),

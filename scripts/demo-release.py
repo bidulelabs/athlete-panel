@@ -37,20 +37,22 @@ def live_release():
     return metadata.get('athletePanelRelease', ''), commit
 
 
-def published_commit(tag):
+def published_commit(tag, *, stable_only):
     if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?', tag):
         raise ValueError('Select a published release tag.')
     release = json.loads(subprocess.check_output(
-        ['gh', 'release', 'view', tag, '--repo', 'bidulelabs/athlete-panel', '--json', 'tagName,isDraft']))
+        ['gh', 'release', 'view', tag, '--repo', 'bidulelabs/athlete-panel', '--json', 'tagName,isDraft,isPrerelease']))
     if release['isDraft'] or release['tagName'] != tag:
         raise ValueError('Selected release is unpublished.')
+    if stable_only and (release.get('isPrerelease') is not False or '-' in tag):
+        raise ValueError('Automatic demo deployment requires a stable release.')
     return subprocess.check_output(
         ['git', 'rev-parse', '--verify', f'refs/tags/{tag}^{{commit}}'], text=True).strip()
 
 
-def resolve(redeploy, requested_tag):
+def resolve(redeploy, requested_tag, *, manual=False):
     tag, expected = (requested_tag, None) if redeploy else live_release()
-    commit = published_commit(tag)
+    commit = published_commit(tag, stable_only=redeploy and not manual)
     if expected is not None and commit != expected:
         raise ValueError('Live deployment commit differs from the published tag.')
     return tag, commit
@@ -83,7 +85,8 @@ if __name__ == '__main__':
             deployment_id = stage(os.environ['RELEASE_TAG'], os.environ['RELEASE_COMMIT'])
             print(f'id={deployment_id}', file=output)
         elif not sys.argv[1:]:
-            tag, commit = resolve(os.environ['REDEPLOY'] == 'true', os.environ.get('RELEASE_TAG', ''))
+            tag, commit = resolve(os.environ['REDEPLOY'] == 'true', os.environ.get('RELEASE_TAG', ''),
+                                  manual=os.environ.get('MANUAL_REDEPLOY') == 'true')
             print(f'tag={tag}\ncommit={commit}', file=output)
             print(f'Selected {tag} at {commit}.')
         else:

@@ -1,6 +1,7 @@
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { POST } from '../../apps/web/app/api/agent/[operation]/route';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { consumeRequestBudget } from '../../packages/host/src/request-budget';
@@ -25,6 +26,30 @@ beforeEach(async () => {
   await connection()`delete from host.settings where key='maintenance'`;
 });
 afterAll(closeDatabase);
+afterEach(() => vi.unstubAllEnvs());
+
+it.each([
+  ['true', 403],
+  [undefined, 200],
+  ['false', 200],
+  ['TRUE', 200],
+] as const)('handles agent enrollment with public demo flag %s', async (flag, status) => {
+  vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', flag);
+  const request = new Request('http://localhost/api/agent/connect', {
+    method: 'POST',
+    body: JSON.stringify({ label: 'Synthetic terminal' }),
+  });
+  const response = await POST(request, { params: Promise.resolve({ operation: 'connect' }) });
+  expect(response.status).toBe(status);
+  if (status === 403) {
+    expect(await response.json()).toMatchObject({ error: { code: 'public_demo_restricted' } });
+    expect(request.bodyUsed).toBe(false);
+    expect(await connection()`select id from agent_bridge.connections`).toHaveLength(0);
+    expect(await connection()`select key from host.request_budgets`).toHaveLength(0);
+  } else {
+    expect(await connection()`select id from agent_bridge.connections`).toHaveLength(1);
+  }
+});
 
 it('serializes per-client admissions without spending the global allowance on rejected requests', async () => {
   const results = await Promise.allSettled(

@@ -36,7 +36,9 @@ concurrency:
 
 jobs:
   demo:
-    if: github.repository == 'bidulelabs/athlete-panel' && vars.ATHLETE_PANEL_PUBLIC_DEMO == 'true'
+    if: >-
+      github.repository == 'bidulelabs/athlete-panel' && vars.ATHLETE_PANEL_PUBLIC_DEMO == 'true' &&
+      (github.event_name != 'release' || !github.event.release.prerelease)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -55,6 +57,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          MANUAL_REDEPLOY: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.redeploy_app == 'true' }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: python3 scripts/demo-release.py
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

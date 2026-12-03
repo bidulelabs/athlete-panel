@@ -283,7 +283,7 @@ def publish(directory, commit, repository, tag, evidence_directory):
             run(['gh', 'release', 'edit', tag, '--repo', repository, '--draft=false', *release_flags, *draft_notes])
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'], 'a') as outputs:
-            print('published_now=' + ('true' if changes is not None else 'false'), file=outputs)
+            print('published_stable=' + ('true' if changes is not None and not prerelease else 'false'), file=outputs)
     print('Published the tested image and matching deployment bundle: ' + digest)
 
 

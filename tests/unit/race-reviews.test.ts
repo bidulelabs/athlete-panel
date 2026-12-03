@@ -691,6 +691,21 @@ describe('the references of a race review', () => {
             'The finish falls in the hour the clocks skip in Europe/Paris',
           );
         });
+
+        it('keeps checking the order after a skipped station arrival', () => {
+          const state = withReview(
+            { raceDate: '2026-03-29', outcome: 'finished', startedAt: '01:30' },
+            inParis('2026-03-29'),
+          );
+          state.raceReviews[0]!.stations = times(entered(firstStationId, at('02:30'))).stations;
+          expect(() => validateWorkspace(state)).not.toThrow();
+          expect(() => update(state, { finishedAt: at('01:00') })).toThrow(
+            'The finish is earlier than the start.',
+          );
+          expect(update(state, { finishedAt: at('04:00') }).state.raceReviews[0]).toMatchObject({
+            finishedAt: at('04:00'),
+          });
+        });
       });
 
       it('counts the hour that happens twice when the clocks go back', () => {

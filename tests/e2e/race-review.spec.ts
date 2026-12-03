@@ -488,6 +488,9 @@ test('shows what was not reached after a stop and the margin to a cutoff', async
   await expect(page.locator('.race-review-station', { hasText: 'La Combe' })).toContainText(
     '7 min after the 09:30 cutoff',
   );
+  await expect(page.locator('.race-review-station', { hasText: 'La Combe' })).not.toContainText(
+    /-\d+(h|m)/,
+  );
   await expect(page.locator('.race-review-station', { hasText: 'Finish' })).toContainText(
     'Not reached',
   );

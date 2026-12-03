@@ -113,11 +113,8 @@ function assertReviewReferences(review: RaceReview): void {
       });
     if (entered.arrivedAt === null) return;
     const arrivedAt = instantsOf(entered.arrivedAt);
+    if (arrivedAt === null) return;
     lastStationName = station.name;
-    if (arrivedAt === null) {
-      previous = null;
-      return;
-    }
     if (previous !== null && arrivedAt.latest < previous)
       fail('INVALID_STATE', `Station ${station.name} is earlier than the time before it.`, {
         id: review.id,

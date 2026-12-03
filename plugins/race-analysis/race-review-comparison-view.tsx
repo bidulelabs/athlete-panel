@@ -11,7 +11,7 @@ import {
   useAction,
 } from '@athlete-panel/ui';
 import type { RaceReview } from '@athlete-panel/contracts';
-import { clockTime } from './presentation';
+import { clockTime, cutoffMarginText } from './presentation';
 import { outcomeLabels } from './race-review';
 import type { ReviewComparison } from './race-review-comparison';
 
@@ -105,8 +105,7 @@ function StationRow({ station, units }: { station: Station; units: string }) {
             planned &&
             joinNotes(
               `range ${clockTime(planned.lowSeconds)}–${clockTime(planned.highSeconds)}`,
-              station.plannedCutoffMarginSeconds !== null &&
-                `${duration(station.plannedCutoffMarginSeconds)} margin`,
+              cutoffMarginText({ cutoffMarginSeconds: station.plannedCutoffMarginSeconds }),
               station.plannedCutoffMarginUnknown && `planned margin unknown: ${clocksChange}`,
             )
           }

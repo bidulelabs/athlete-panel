@@ -2,9 +2,9 @@
 
 ## Purpose and scope
 
-The athlete keeps one plan per race: what they want from it, a briefing and the effort to hold on each section of the course. An external assistant can write the strategy; the owner reviews it before anything is saved. Settings keeps the nutrition products the athlete trains and races with, how much they can carry and their diet preferences, reused by every race.
+The athlete keeps one plan per race: what they want from it, a briefing and the effort to hold on each section of the course. An external assistant can write the strategy; the owner reviews it before anything is saved. Settings keeps the nutrition products the athlete trains and races with, how much they can carry and their diet preferences, reused by every race. After the race, the **Review** tab compares what happened with the plan and keeps the lessons for the next race.
 
-Outside scope: a list of past versions and watch export. The post-race review is stored here; its tab starts it and edits the result, and the comparison and the lessons come later.
+Outside scope: a list of past versions and watch export.
 
 ## Intended behavior
 
@@ -94,7 +94,7 @@ Requirement source: [issue #121](https://github.com/bidulelabs/athlete-panel/iss
 
 ### Post-race review
 
-Requirement source: [issue #124](https://github.com/bidulelabs/athlete-panel/issues/124) and the decisions posted on it on 2026-11-29. Record: [decision 027](../decisions/027-post-race-review-record.md). Training stores the record; the **Review** tab of Races starts it and edits the result. The Review tab also compares the result with the plan and keeps the lessons.
+Requirement source: [issue #124](https://github.com/bidulelabs/athlete-panel/issues/124) and the decisions posted on it on 2026-11-29. Record: [decision 031](../decisions/031-post-race-review-record.md). Training stores the record; the **Review** tab of Races starts it and edits the result. The Review tab also compares the result with the plan and keeps the lessons.
 
 - A race review belongs to one race, an event of kind race that is today or earlier in the profile's timezone (UTC without a profile), and a race has at most one. It copies the race date and the profile's timezone (UTC without a profile) when it is created, and the engine fills the timezone, never the client: changing the race date or the profile's timezone later changes nothing in the review.
 - It freezes the plan when it is created (`planned`): the plan's revision, course, start time, finish cutoff, effort and weather, the estimate with its range, the expected finish, each aid station (id, name, distance, cutoff, stop, whether it lies beyond the course, expected arrival with its range, up to 60) and each fueling line (id, product name, carbohydrate, fluid, planned servings, up to 50). A race without a plan has `planned: null`. Nothing changes `planned` afterwards, so a later change to the plan leaves the review as it was.

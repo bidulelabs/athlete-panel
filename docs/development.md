@@ -237,7 +237,7 @@ Training gains the `raceReview` record (the post-race review of a race, with a f
 
 #### Race lessons upgrade
 
-A planning scope gains the optional `includeRaceLessons`, refused without `raceId`, and a context approved with it gains `raceLessons`, released in Agent Bridge 2.10.0 and Race analysis 1.19.0 with contracts 2.23. Upgrade the application and CLI together, no SQL migration. A grant approved before the upgrade has no flag, so its context and digest do not change and a proposal waiting before the upgrade stays valid; approve the connection again to share lessons. Older parsers reject a stored proposal or a scope holding the new fields, so roll back only with the matching pre-upgrade backup.
+A planning scope gains the optional `includeRaceLessons`, refused without `raceId`, and a context approved with it gains `raceLessons`, released in Agent Bridge 2.10.0 and Race analysis 1.15.0 with contracts 2.23. Upgrade the application and CLI together, no SQL migration. A grant approved before the upgrade has no flag, so its context and digest do not change and a proposal waiting before the upgrade stays valid; approve the connection again to share lessons. Older parsers reject a stored proposal or a scope holding the new fields, so roll back only with the matching pre-upgrade backup.
 
 #### Race scenario upgrade
 

@@ -91,7 +91,7 @@ function ProfileForm({ data, request }: PluginPageProps) {
       const next = (result.changes as EntityChange[]).find(
         (change) => change.entity === 'profile',
       )?.after;
-      if (next && 'timezone' in next) setProfile(next);
+      if (next && 'displayName' in next) setProfile(next);
       setSaved(true);
     });
   }

@@ -4,6 +4,9 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **Races** gains a **Review** tab after **Race card**. From the race day on, **Start the review** keeps a copy of the plan as it is (expected finish and arrival at each aid station, stops, effort, weather, planned fueling) and can link the Garmin activity of the day; a race without a plan records its result only. **Edit result** records the outcome, the start and finish times, the arrival and stop at each aid station, the servings taken and your explanation; an empty field stays unknown, never 0. The tab then compares the review with its plan, per aid station and at the finish, says where each value comes from, and warns when the data it compares is wrong or missing (a watch activity that disagrees with your finish, changed or disappeared, a failed Garmin import, a course changed after the race). **Lessons for the next race** keeps what to repeat and what to change. **Connect an agent** with a race to prepare gains an unchecked **Lessons from past race reviews**: only a connection approved with it reads the lessons of the 10 most recent other races (their text, kind, race title and date). Deleting a race deletes its review, and one undo restores both. [Race preparation](features/race-preparation.md)
+- Upgrade the application and CLI together; no SQL migration is added. To roll back, restore the backup taken before the upgrade, because an older version cannot read a change history holding a review.
+
 ## v0.7.0 (2026-12-02)
 
 ### Calendar, workouts and activities

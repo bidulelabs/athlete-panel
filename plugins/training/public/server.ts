@@ -1,6 +1,6 @@
 export { applyCommands, validateWorkspace, DomainError } from '../engine';
 export { effectiveDate } from '../dates';
-export { mutate, undoChange, audit, idempotent } from '../service';
+export { mutate, applyOwnerCommands, undoChange, audit, idempotent } from '../service';
 export * from '../historical-read';
 export {
   calendarTrainingSelection,

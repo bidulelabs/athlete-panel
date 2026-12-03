@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { syntheticGpx } from '../fixtures/race-analysis';
+import { signIn } from './race-helpers';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Synthetic E2E_PASSWORD required.');
@@ -77,6 +78,12 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
       `Race preparation: ${raceTitle}, with its fueling rehearsals and your nutrition profile (products, carry capacity, preferences)`,
     );
+    const lessonsBox = page.getByRole('checkbox', { name: 'Lessons from past race reviews' });
+    await expect(lessonsBox).not.toBeChecked();
+    await lessonsBox.check();
+    await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
+      'your lessons from past race reviews (with the titles and dates of your other races)',
+    );
     await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
     const approval = page.waitForResponse((r) =>
       r.url().endsWith('/agent-bridge/approve-connection'),
@@ -87,6 +94,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     expect(approved.grant.planning).toMatchObject({
       raceId,
       includeRehearsals: true,
+      includeRaceLessons: true,
       to: raceDate,
     });
 
@@ -95,6 +103,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     const { context, contextDigest } = await read.json();
     expect(context.raceCourse.sections.length).toBeGreaterThan(1);
     expect(context.racePlans).toEqual([]);
+    expect(Array.isArray(context.raceLessons)).toBe(true);
     expect(JSON.stringify(context.raceCourse)).not.toMatch(/latitude|longitude|synthetic-course/);
     const summary = `Prepare ${raceTitle}`;
     const proposed = await request.post('/api/agent/propose', {
@@ -215,6 +224,70 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     await expect(page.getByLabel(/^Briefing/)).toHaveValue('');
   } finally {
     if (auditId) await owner('agent-bridge/undo', { id: auditId, idempotencyKey: randomUUID() });
+    if (grantId) await owner('agent-bridge/revoke', { id: grantId });
+    else
+      await request.post('/api/agent/connect-cancel', {
+        headers: { Authorization: `Bearer ${pending.token}` },
+        data: {},
+      });
+  }
+});
+
+test('a race connection approved without the lessons box shares no lessons', async ({
+  page,
+  request,
+  baseURL,
+}, info) => {
+  const raceId = randomUUID();
+  const started = await request.post('/api/agent/connect', {
+    data: { label: 'Synthetic race preparation' },
+  });
+  const pending = await started.json();
+  await signIn(page, 'light');
+  await page.goto(`/agent?connect=${pending.id}`);
+  await expect(page.getByLabel('Approval code', { exact: true })).toBeVisible();
+  const owner = (path: string, data: unknown) =>
+    page.request.post(`/api/plugins/${path}`, { headers: { Origin: baseURL! }, data });
+  let grantId: string | undefined;
+  try {
+    const created = await owner('training/mutate', {
+      idempotencyKey: randomUUID(),
+      commands: [
+        {
+          action: 'event.create',
+          values: {
+            id: raceId,
+            title: `Synthetic lessons race ${info.project.name} ${raceId.slice(0, 8)}`,
+            kind: 'race',
+            date: daysFromToday(90),
+          },
+        },
+      ],
+    });
+    expect(created.ok(), await created.text()).toBe(true);
+    await page.reload();
+    const raceToPrepare = page.getByRole('combobox', { name: 'Race to prepare', exact: true });
+    await expect(
+      page.getByRole('checkbox', { name: 'Lessons from past race reviews' }),
+    ).toHaveCount(0);
+    await raceToPrepare.selectOption(raceId);
+    await expect(
+      page.getByRole('checkbox', { name: 'Lessons from past race reviews' }),
+    ).not.toBeChecked();
+    await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
+    const approval = page.waitForResponse((r) =>
+      r.url().endsWith('/agent-bridge/approve-connection'),
+    );
+    await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+    const approved = await (await approval).json();
+    grantId = approved.grant.id;
+    expect(approved.grant.planning).toMatchObject({ raceId, includeRehearsals: true });
+    expect(approved.grant.planning).not.toHaveProperty('includeRaceLessons');
+    const read = await request.get('/api/agent/context', {
+      headers: { Authorization: `Bearer ${pending.token}` },
+    });
+    expect((await read.json()).context).not.toHaveProperty('raceLessons');
+  } finally {
     if (grantId) await owner('agent-bridge/revoke', { id: grantId });
     else
       await request.post('/api/agent/connect-cancel', {

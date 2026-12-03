@@ -176,6 +176,17 @@ function ProposalDialog({
             {typeof warning === 'string' ? warning : (warning.message ?? JSON.stringify(warning))}
           </Alert>
         ))}
+        {!!review?.changedLessonRaces?.length && (
+          <section className="proposal-context" aria-label="Changed race lessons">
+            <h3>Race lessons changed</h3>
+            <p>The agent hadn’t seen these changes. They are already saved.</p>
+            <ul>
+              {review.changedLessonRaces.map((race) => (
+                <li key={race.eventId}>Lesson changed: {race.raceTitle}</li>
+              ))}
+            </ul>
+          </section>
+        )}
         {!!review?.contextChanges.length && (
           <section className="proposal-context" aria-label="Changed context">
             <h3>Already changed on your calendar</h3>
@@ -218,7 +229,9 @@ function ProposalDialog({
                   ? 'Checking proposal and current context…'
                   : !canApply
                     ? 'Blocked'
-                    : 'Needs review · calendar context changed'}
+                    : review.contextChanges.length === 0
+                      ? 'Needs review · race lessons changed'
+                      : 'Needs review · calendar context changed'}
             </strong>
             {review?.conflicts.map((conflict, index) => (
               <p key={`${conflict.code}:${index}`}>{conflict.message}</p>

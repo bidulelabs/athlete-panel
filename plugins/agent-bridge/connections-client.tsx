@@ -223,7 +223,13 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                           ? { allowStrengthLogs: true }
                           : {}),
                         ...(form.get('raceId')
-                          ? { raceId: String(form.get('raceId')), includeRehearsals: true }
+                          ? {
+                              raceId: String(form.get('raceId')),
+                              includeRehearsals: true,
+                              ...(form.get('includeRaceLessons') === 'on'
+                                ? { includeRaceLessons: true }
+                                : {}),
+                            }
                           : {}),
                       },
                   expiresInHours: Number(form.get('expiresInHours')),

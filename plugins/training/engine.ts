@@ -19,6 +19,7 @@ import { handlePeriod } from './engine/handlers/period';
 import { handlePlan } from './engine/handlers/plan';
 import { handleProfile } from './engine/handlers/profile';
 import { handleRacePlan } from './engine/handlers/race-plan';
+import { handleRaceReview } from './engine/handlers/race-review';
 import { handleRaceScenario } from './engine/handlers/race-scenario';
 import { handleRehearsal } from './engine/handlers/rehearsal';
 import { handleWorkout } from './engine/handlers/workout';
@@ -105,6 +106,11 @@ export function applyCommands(
       case 'raceScenario.update':
       case 'raceScenario.delete':
         handleRaceScenario(context, command);
+        break;
+      case 'raceReview.create':
+      case 'raceReview.update':
+      case 'raceReview.delete':
+        handleRaceReview(context, command);
         break;
       case 'injury.create':
       case 'injury.update':

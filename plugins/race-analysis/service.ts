@@ -6,6 +6,7 @@ import {
   raceReferenceUpdateSchema,
   raceReferenceRemoveSchema,
   raceUploadInputSchema,
+  raceReviewStartSchema,
   raceMutationResultSchema,
   type RaceUploadInput,
 } from '@athlete-panel/contracts';
@@ -13,7 +14,7 @@ import { connection, transaction, type Transaction } from '../../packages/host/s
 import { assert } from '../../packages/host/src/errors';
 import { idempotent } from '../../packages/host/src/idempotency';
 import type { UploadedFile } from '../../packages/plugin-sdk/src';
-import { findRaceEvent } from '../training/public/server';
+import { applyOwnerCommands, findRaceEvent } from '../training/public/server';
 import { parseTrack } from './parse';
 import { analyzeTrack } from './geometry';
 import { estimateCourse, referenceTimeProblem } from './estimate';
@@ -193,6 +194,20 @@ export async function removeReference(body: unknown) {
         const revision = current.revision + 1;
         await tx`update race_analysis.courses set revision=${revision},updated_at=now() where race_id=${input.raceId}`;
         return { revision };
+      },
+    ),
+  );
+}
+export async function startReview(body: unknown) {
+  const input = raceReviewStartSchema.parse(body);
+  return transaction((tx) =>
+    idempotent(
+      tx,
+      input.idempotencyKey,
+      { operation: 'race-analysis.review-start', ...input },
+      async () => {
+        await currentForWrite(input.command.values.eventId, input.expectedRevision, tx);
+        return applyOwnerCommands(tx, [input.command]);
       },
     ),
   );

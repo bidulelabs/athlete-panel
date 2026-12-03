@@ -25,6 +25,7 @@ Arrivals, margins, legs and moving time are computed when shown, from the course
 - Expected benefit: changing a station or the start time updates every view of the plan at once, with no stored result to fall out of date.
 - Compatibility cost: older parsers reject a plan holding these fields; a planning context limited to a race changes shape, so a context read before the upgrade is stale. Matched application/CLI upgrades and backup-based rollback are documented in [race day upgrade](../development.md#race-day-upgrade).
 - The race permission covers these fields for the agent of that race, as for the briefing, and extends to the nutrition profile, and to the race's fueling rehearsals only when the grant was approved with `includeRehearsals`, which the approval screen sets for every race grant and says so. A race grant approved earlier has no such flag and does not receive rehearsals until it is approved again.
+- A race grant can also carry `includeRaceLessons`, set by an unchecked box on the approval screen, which adds the lessons of the 10 most recent other races that have a review with lessons, with those races' titles and dates; a grant approved earlier has no such flag and reads none until it is approved again.
 - A race in another timezone and a clock change during the race are not handled.
 - Reconsider when stations must be shared between races or imported from a course file.
 

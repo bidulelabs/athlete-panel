@@ -9,6 +9,7 @@ import {
 } from '@athlete-panel/contracts';
 import { effectiveDate } from '../dates';
 import { fail } from './errors';
+import { assertRaceReviewReferences } from './race-review-references';
 export const equal = (left: unknown, right: unknown) =>
   JSON.stringify(left) === JSON.stringify(right);
 export const collections = {
@@ -20,6 +21,7 @@ export const collections = {
   racePlan: 'racePlans',
   rehearsal: 'rehearsals',
   raceScenario: 'raceScenarios',
+  raceReview: 'raceReviews',
   injury: 'injuries',
   activity: 'activities',
   health: 'health',
@@ -95,6 +97,7 @@ export function assertReferences(state: WorkspaceState): void {
       });
     scenarioCountByRace.set(scenario.eventId, scenarioCount);
   }
+  assertRaceReviewReferences(state);
   const linkedActivities = new Set<string>();
   for (const workout of state.workouts) {
     const activityId = workout.completion?.activityId;

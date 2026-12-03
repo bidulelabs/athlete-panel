@@ -9,6 +9,7 @@ import {
   type Period,
   type RacePlan,
   type PlanningScope,
+  type RaceLesson,
   type Profile,
   type TrainingEvent,
 } from '../../packages/contracts/src';
@@ -48,6 +49,24 @@ export const withoutEffortAndWeather = ({
   weatherNote: _weatherNote,
   ...racePlan
 }: RacePlan): RacePlanWithoutEffortAndWeather => racePlan;
+const RACE_LESSON_RACE_LIMIT = 10;
+function raceLessonsOf(state: WorkspaceState, raceId: string): RaceLesson[] {
+  return [...state.raceReviews]
+    .filter((review) => review.eventId !== raceId && review.lessons.length > 0)
+    .sort((first, second) => second.raceDate.localeCompare(first.raceDate))
+    .slice(0, RACE_LESSON_RACE_LIMIT)
+    .flatMap((review) => {
+      const raceTitle = state.events.find((event) => event.id === review.eventId)!.title;
+      return review.lessons.map((lesson) => ({
+        id: lesson.id,
+        eventId: review.eventId,
+        raceTitle,
+        raceDate: review.raceDate,
+        kind: lesson.kind,
+        text: lesson.text,
+      }));
+    });
+}
 export function boundedContext(state: WorkspaceState, scope: Scope) {
   const within = (date: string | null) => date !== null && date >= scope.from && date <= scope.to;
   const workouts = state.workouts.filter(
@@ -114,6 +133,9 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
       : {}),
     ...(scope.raceId && scope.includeRehearsals
       ? { rehearsals: state.rehearsals.filter((rehearsal) => rehearsal.eventId === scope.raceId) }
+      : {}),
+    ...(scope.raceId && scope.includeRaceLessons
+      ? { raceLessons: raceLessonsOf(state, scope.raceId) }
       : {}),
     injuries: state.injuries
       .filter((i) => i.startDate <= scope.to && (i.endDate === null || i.endDate >= scope.from))

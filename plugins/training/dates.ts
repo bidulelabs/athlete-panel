@@ -20,6 +20,48 @@ export function formatDateInTimeZone(instant: Date, timeZone: string): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
+function offsetMilliseconds(instant: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(instant);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((item) => item.type === type)!.value);
+  const wallClockAsUtc = Date.UTC(
+    part('year'),
+    part('month') - 1,
+    part('day'),
+    part('hour'),
+    part('minute'),
+    part('second'),
+  );
+  return wallClockAsUtc - instant;
+}
+
+export function instantsOfWallClock(
+  date: string,
+  secondsAfterMidnight: number,
+  timeZone: string,
+): { earliest: number; latest: number } | null {
+  const wallClockAsUtc = Date.parse(`${date}T00:00:00.000Z`) + secondsAfterMidnight * 1000;
+  const dayMilliseconds = 86400000;
+  const offsetsAroundTheDay = new Set([
+    offsetMilliseconds(wallClockAsUtc - dayMilliseconds, timeZone),
+    offsetMilliseconds(wallClockAsUtc + dayMilliseconds, timeZone),
+  ]);
+  const instants = [...offsetsAroundTheDay]
+    .map((offset) => wallClockAsUtc - offset)
+    .filter((instant) => wallClockAsUtc - instant === offsetMilliseconds(instant, timeZone));
+  if (instants.length === 0) return null;
+  return { earliest: Math.min(...instants), latest: Math.max(...instants) };
+}
+
 export function todayInTimeZone(timeZone = 'UTC') {
   return formatDateInTimeZone(new Date(), timeZone);
 }

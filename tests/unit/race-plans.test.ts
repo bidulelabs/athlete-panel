@@ -781,6 +781,32 @@ describe('race plan scope', () => {
     );
     expect(access(scope)).toContain('Race preparation: not permitted.');
   });
+
+  it('says that lessons from past race reviews are shared with the titles and dates of other races', () => {
+    const access = (planning: Record<string, unknown>) =>
+      describeAgentAccess(grantScopeSchema.parse({ version: 2, history: null, planning }));
+    expect(access({ ...scope, raceId, includeRaceLessons: true })).toContain(
+      'Race preparation: course summary and race plan of the selected race, your lessons from past race reviews (with the titles and dates of your other races), your nutrition profile (products, carry capacity, preferences) shared, race plan proposals permitted.',
+    );
+    expect(access({ ...scope, raceId }).join(' ')).not.toContain('lessons');
+  });
+
+  it.each([true, false])('refuses includeRaceLessons %s without a race', (includeRaceLessons) => {
+    expect(
+      grantScopeSchema.safeParse({
+        version: 2,
+        history: null,
+        planning: { ...scope, includeRaceLessons },
+      }).success,
+    ).toBe(false);
+    expect(
+      grantScopeSchema.safeParse({
+        version: 2,
+        history: null,
+        planning: { ...scope, raceId, includeRaceLessons },
+      }).success,
+    ).toBe(true);
+  });
 });
 
 describe('race plan review rows', () => {

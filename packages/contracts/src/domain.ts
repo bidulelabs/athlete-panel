@@ -808,6 +808,155 @@ export const raceScenarioSchema = z
   .strict()
   .extend(base);
 export type RaceScenario = z.infer<typeof raceScenarioSchema>;
+export const RACE_REVIEW_STATION_LIMIT = 60;
+export const RACE_REVIEW_FUELING_LIMIT = 50;
+const raceReviewLessonLimit = 20;
+const raceReviewTimeRange = z
+  .object({
+    seconds: nonnegativeSchema,
+    lowSeconds: nonnegativeSchema,
+    highSeconds: nonnegativeSchema,
+  })
+  .strict();
+const raceReviewPlannedSchema = z
+  .object({
+    frozenAt: timestampSchema,
+    planRevision: revisionSchema,
+    courseId: racePlanCourseId,
+    startTime: raceClockTime.nullable(),
+    finishCutoff: raceCutoff,
+    effortPercent: racePlanAssumptionFields.effortPercent,
+    weatherPercent: racePlanAssumptionFields.weatherPercent,
+    estimate: z
+      .object({
+        seconds: z.number().finite().positive(),
+        lowSeconds: z.number().finite().positive(),
+        highSeconds: z.number().finite().positive(),
+      })
+      .strict()
+      .nullable(),
+    finish: raceReviewTimeRange.nullable(),
+    stations: z
+      .array(
+        z
+          .object({
+            id: idSchema,
+            name: racePlanStationFields.name,
+            distanceMeters: racePlanStationFields.distanceMeters,
+            cutoff: racePlanStationFields.cutoff,
+            stopSeconds: racePlanStationFields.stopSeconds,
+            beyondCourse: z.boolean(),
+            arrival: raceReviewTimeRange.nullable(),
+          })
+          .strict(),
+      )
+      .max(RACE_REVIEW_STATION_LIMIT),
+    fueling: z
+      .array(
+        z
+          .object({
+            id: idSchema,
+            productName: text,
+            carbohydrateGrams: amountPerServing(500),
+            fluidMillilitres: amountPerServing(5000),
+            plannedServings: z.number().finite().min(0).max(144000).nullable(),
+          })
+          .strict(),
+      )
+      .max(RACE_REVIEW_FUELING_LIMIT),
+  })
+  .strict()
+  .nullable();
+export const raceReviewOutcomes = [
+  'finished',
+  'stoppedAtStation',
+  'missedCutoff',
+  'didNotStart',
+] as const;
+const raceReviewFields = {
+  activity: z
+    .object({
+      id: idSchema,
+      startedAt: timestampSchema,
+      durationSeconds: nullableNumber,
+      distanceMeters: nullableNumber,
+      elevationGainMeters: nullableNumber,
+      averageHeartRate: nullableNumber,
+    })
+    .strict()
+    .nullable(),
+  outcome: z.enum(raceReviewOutcomes).nullable(),
+  outcomeStationId: idSchema.nullable(),
+  startedAt: raceClockTime.nullable(),
+  finishedAt: raceCutoff,
+  stations: z
+    .array(
+      z
+        .object({
+          stationId: idSchema,
+          arrivedAt: raceCutoff,
+          stopSeconds: racePlanStationFields.stopSeconds.nullable(),
+        })
+        .strict(),
+    )
+    .max(RACE_REVIEW_STATION_LIMIT),
+  fueling: z
+    .array(
+      z
+        .object({
+          fuelingId: idSchema,
+          takenServings: z.number().finite().min(0).max(100).multipleOf(0.5).nullable(),
+        })
+        .strict(),
+    )
+    .max(RACE_REVIEW_FUELING_LIMIT),
+  explanation: notes.refine(withoutHalfCharacters),
+  lessons: z
+    .array(
+      z
+        .object({
+          id: idSchema,
+          kind: z.enum(['repeat', 'change']),
+          text: z.string().trim().min(1).max(500).refine(withoutHalfCharacters),
+        })
+        .strict(),
+    )
+    .max(raceReviewLessonLimit),
+};
+export const emptyRaceReviewFields: {
+  [Field in keyof typeof raceReviewFields]: z.infer<(typeof raceReviewFields)[Field]>;
+} = {
+  activity: null,
+  outcome: null,
+  outcomeStationId: null,
+  startedAt: null,
+  finishedAt: null,
+  stations: [],
+  fueling: [],
+  explanation: '',
+  lessons: [],
+};
+const raceReviewIdentityFields = {
+  eventId: idSchema.describe('Id of the race this review looks back on.'),
+  raceDate: dateSchema,
+  planned: raceReviewPlannedSchema,
+};
+export const raceReviewSchema = z
+  .object({ ...raceReviewIdentityFields, timezone: timezoneSchema, ...raceReviewFields })
+  .strict()
+  .extend(base);
+export type RaceReview = z.infer<typeof raceReviewSchema>;
+export const raceLessonSchema = z
+  .object({
+    id: idSchema,
+    eventId: idSchema,
+    raceTitle: z.string(),
+    raceDate: dateSchema,
+    kind: z.enum(['repeat', 'change']),
+    text: z.string(),
+  })
+  .strict();
+export type RaceLesson = z.infer<typeof raceLessonSchema>;
 const weeklyRange = z
   .object({
     min: nonnegativeSchema.describe('Lowest weekly value, in the unit named by the target field.'),
@@ -1009,6 +1158,7 @@ export const workspaceStateSchema = z
     racePlans: z.array(racePlanSchema).default([]),
     rehearsals: z.array(rehearsalSchema).default([]),
     raceScenarios: z.array(raceScenarioSchema).default([]),
+    raceReviews: z.array(raceReviewSchema).default([]),
     injuries: z.array(injurySchema),
     activities: z.array(activitySchema),
     health: z.array(healthRecordSchema),
@@ -1025,6 +1175,7 @@ export const emptyWorkspace = (): WorkspaceState => ({
   racePlans: [],
   rehearsals: [],
   raceScenarios: [],
+  raceReviews: [],
   injuries: [],
   activities: [],
   health: [],
@@ -1222,6 +1373,16 @@ export const agentCommandsSchema = z
     AGENT_COMMAND_LIMIT,
     'A proposal supports at most 1,500 commands. Reduce its size without silently shortening the requested program.',
   );
+export const raceReviewCreateCommandSchema = z
+  .object({
+    action: z.literal('raceReview.create'),
+    values: z
+      .object(raceReviewFields)
+      .partial()
+      .extend({ ...createId, ...raceReviewIdentityFields })
+      .strict(),
+  })
+  .strict();
 export const commandSchema = z.discriminatedUnion('action', [
   z
     .object({
@@ -1340,6 +1501,15 @@ export const commandSchema = z.discriminatedUnion('action', [
     })
     .strict(),
   z.object({ action: z.literal('raceScenario.delete'), ...existing }).strict(),
+  raceReviewCreateCommandSchema,
+  z
+    .object({
+      action: z.literal('raceReview.update'),
+      ...existing,
+      values: nonemptyPatch(z.object(raceReviewFields).strict()),
+    })
+    .strict(),
+  z.object({ action: z.literal('raceReview.delete'), ...existing }).strict(),
   z
     .object({ action: z.literal('injury.create'), values: injuryValuesSchema.extend(createId) })
     .strict(),
@@ -1360,6 +1530,7 @@ export type EntityKind =
   | 'racePlan'
   | 'rehearsal'
   | 'raceScenario'
+  | 'raceReview'
   | 'injury'
   | 'activity'
   | 'health';
@@ -1373,6 +1544,7 @@ export type Entity =
   | RacePlan
   | Rehearsal
   | RaceScenario
+  | RaceReview
   | Injury
   | Activity
   | HealthRecord;
@@ -1426,9 +1598,18 @@ export const planningScopeSchema = z
     allowStrengthLogs: z.boolean().optional(),
     raceId: idSchema.optional(),
     includeRehearsals: z.boolean().optional(),
+    includeRaceLessons: z.boolean().optional(),
   })
   .strict()
-  .superRefine((scope, ctx) => calendarRange(scope, 1, ctx));
+  .superRefine((scope, ctx) => {
+    calendarRange(scope, 1, ctx);
+    if (scope.includeRaceLessons !== undefined && !scope.raceId)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['includeRaceLessons'],
+        message: 'Lessons from past race reviews can only be shared with a race connection.',
+      });
+  });
 export const historyCategorySchema = z.enum(['activities', 'health', 'training', 'context']);
 export const historyScopeSchema = z
   .object({
@@ -1541,7 +1722,7 @@ export function describeAgentAccess(scope: GrantScope): string[] {
           `Create races and goals: ${planning.allowEventCreation === true ? 'permitted within the proposal dates' : 'not permitted'}.`,
           `Change plan phases: ${planning.allowPhaseChanges === true ? 'permitted for phases within the proposal dates' : 'not permitted'}.`,
           `Log strength loads: ${planning.allowStrengthLogs === true ? 'permitted for workouts performed within the proposal dates' : 'not permitted'}.`,
-          `Race preparation: ${planning.raceId ? `course summary and race plan of the selected race, ${planning.includeRehearsals === true ? 'its fueling rehearsals, ' : ''}your nutrition profile (products, carry capacity, preferences) shared, race plan proposals permitted` : 'not permitted'}.`,
+          `Race preparation: ${planning.raceId ? `course summary and race plan of the selected race, ${planning.includeRehearsals === true ? 'its fueling rehearsals, ' : ''}${planning.includeRaceLessons === true ? 'your lessons from past race reviews (with the titles and dates of your other races), ' : ''}your nutrition profile (products, carry capacity, preferences) shared, race plan proposals permitted` : 'not permitted'}.`,
         ]
       : ['Proposal submission is not permitted.']),
     'Applying training changes requires your review and explicit approval in Athlete Panel.',

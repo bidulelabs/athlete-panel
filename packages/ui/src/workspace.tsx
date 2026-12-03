@@ -379,7 +379,11 @@ export function WorkspaceApp({
         if (result === null) throw reloadError(serverDidNotAnswerMessage);
         const code = responseErrorCode(result);
         if (response.status === 401 && code === 'unauthorized') await endSession();
-        if (code === 'STALE_REVISION' || code === 'RACE_PLAN_EXISTS') {
+        if (
+          code === 'STALE_REVISION' ||
+          code === 'RACE_PLAN_EXISTS' ||
+          code === 'RACE_REVIEW_EXISTS'
+        ) {
           const reason = responseError(result, 'This item changed.');
           throw new ReloadableRequestError(
             `${reason} Use Reload saved data to review the saved version. Your draft will stay open.`,

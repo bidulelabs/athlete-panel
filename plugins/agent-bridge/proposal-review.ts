@@ -9,6 +9,7 @@ import {
   proposalReviewSchema,
   proposalExpiresAt,
   type EntityChange,
+  type RaceLesson,
   type WorkspaceState,
   type ProposalReview,
 } from '../../packages/contracts/src';
@@ -39,6 +40,18 @@ type ProposalRow = {
   revoked: boolean;
   scope: unknown;
 };
+function racesWithChangedLessons(before: RaceLesson[], after: RaceLesson[]) {
+  const lessonsOf = (lessons: RaceLesson[], eventId: string) =>
+    lessons.filter((lesson) => lesson.eventId === eventId);
+  const races = new Map(
+    [...before, ...after].map((lesson) => [lesson.eventId, lesson.raceTitle] as const),
+  );
+  return [...races]
+    .filter(
+      ([eventId]) => canonical(lessonsOf(before, eventId)) !== canonical(lessonsOf(after, eventId)),
+    )
+    .map(([eventId, raceTitle]) => ({ eventId, raceTitle }));
+}
 function contextChanges(
   before: Omit<WorkspaceState, 'racePlans'> & { racePlans: RacePlanWithoutEffortAndWeather[] },
   after: BoundedContext,
@@ -157,7 +170,12 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       },
       current,
     );
-    changed = review.contextChanges.length > 0;
+    const changedLessonRaces = racesWithChangedLessons(
+      context.snapshot.raceLessons ?? [],
+      'raceLessons' in current ? (current.raceLessons ?? []) : [],
+    );
+    if (changedLessonRaces.length > 0) review.changedLessonRaces = changedLessonRaces;
+    changed = review.contextChanges.length > 0 || changedLessonRaces.length > 0;
   }
   try {
     assertReadableSources(commands, before, context.scope);

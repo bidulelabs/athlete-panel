@@ -107,6 +107,9 @@
   font-weight: 400;
   color: var(--muted);
 }
+.race-review-facts dd small {
+  display: block;
+}
 .race-measurement-note {
   font-size: 12px;
   color: var(--muted);
@@ -716,6 +719,20 @@
 .race-rehearsal-amount input {
   max-width: 7rem;
 }
+.race-clock-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.race-clock-fields select {
+  flex: 1 1 8rem;
+  min-width: 8rem;
+}
+.race-clock-fields input {
+  flex: 1 1 7rem;
+  min-width: 7rem;
+}
 .race-rehearsal-lesson {
   max-width: 36ch;
   overflow: hidden;
@@ -916,6 +933,9 @@
   .race-nutrition-row,
   .race-nutrition-cue-row,
   .race-nutrition-row.race-drop-bag-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .race-review-stations tr:not(.race-leg) {
     grid-template-columns: minmax(0, 1fr);
   }
   .race-stations td[data-label='What you do']:empty {
@@ -1146,4 +1166,79 @@
 .race-stations .race-was {
   color: var(--muted);
   text-decoration: line-through;
+}
+.race-review-stations {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.race-review-station {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.race-review-station h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.race-review-station h3 small,
+.race-review-station dd small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.race-review-station dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.race-review-station dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.race-review-station dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.race-data-notice [data-slot='button'] {
+  margin: 4px 0 8px;
+}
+.race-review-sources {
+  margin: 24px 0;
+  font-size: 13px;
+}
+.race-review-sources summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.race-lessons {
+  margin: 24px 0;
+}
+.race-lessons ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.race-lessons li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.race-lessons li p {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.race-lessons li select {
+  width: auto;
 }

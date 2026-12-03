@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   agentScopeSchema,
   planningScopeSchema,
+  raceLessonSchema,
   sharedWorkoutSchema,
   workspaceStateSchema,
 } from './domain';
@@ -10,20 +11,21 @@ import { contextChangeSchema } from './responses';
 export const PROPOSAL_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 export const proposalExpiresAt = (createdAt: Date | string) =>
   new Date(new Date(createdAt).getTime() + PROPOSAL_LIFETIME_MS).toISOString();
-const legacyContext = z.object({ scope: agentScopeSchema, digest: z.string().length(64) }).strict();
-const sharedSnapshotSchema = workspaceStateSchema.extend({
+const contextSnapshotSchema = workspaceStateSchema.extend({
   workouts: z.array(sharedWorkoutSchema),
+  raceLessons: z.array(raceLessonSchema).optional(),
 });
+const legacyContext = z.object({ scope: agentScopeSchema, digest: z.string().length(64) }).strict();
 export const proposalContextSchema = z.union([
   z
     .object({
       version: z.literal(3),
       scope: planningScopeSchema,
       digest: z.string().length(64),
-      snapshot: sharedSnapshotSchema,
+      snapshot: contextSnapshotSchema,
     })
     .strict(),
-  legacyContext.extend({ version: z.literal(2), snapshot: sharedSnapshotSchema }).strict(),
+  legacyContext.extend({ version: z.literal(2), snapshot: contextSnapshotSchema }).strict(),
   legacyContext,
 ]);
 export const proposalReviewInputSchema = z
@@ -49,6 +51,7 @@ export const proposalReviewSchema = z.object({
   ]),
   currentContextDigest: z.string().length(64).nullable(),
   contextChanges: z.array(contextChangeSchema),
+  changedLessonRaces: z.array(z.object({ eventId: z.string(), raceTitle: z.string() })).optional(),
   conflicts: z.array(z.object({ code: z.string(), message: z.string(), status: z.number().int() })),
 });
 export type ProposalReview = z.infer<typeof proposalReviewSchema>;

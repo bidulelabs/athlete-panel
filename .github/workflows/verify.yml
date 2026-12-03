@@ -31,6 +31,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
+        with:
+          postgres-client: 'true'
       - name: Rehearse guided local setup and combined startup on isolated storage
         run: python3 scripts/rehearse-local.py
 
@@ -63,6 +65,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
+        with:
+          postgres-client: 'true'
       - run: pnpm db:migrate
       - run: pnpm test:integration
 

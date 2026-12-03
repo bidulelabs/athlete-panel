@@ -290,7 +290,7 @@ class ExactImage(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             directory, record = self.candidate(root)
             record.update(format=2, identity=IDENTITY)
-            for kind in ['release', 'hosted', 'hosted-registry']:
+            for kind in ci.REHEARSAL_KINDS:
                 (directory / (kind + '.json')).write_text(json.dumps({'commit': COMMIT, 'imageId': 'different-local-engine-id',
                     'identity': IDENTITY, 'result': 'succeeded', 'adoption': [{'ingress': 'caddy', 'result': 'succeeded'}]}))
             with patch.object(ci, 'verify_image', return_value=record), patch.object(ci, 'verify_release_tag', return_value=False), patch.object(ci, 'existing_release') as release:
@@ -301,6 +301,62 @@ class ExactImage(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'configDigest'): ci.publish(directory, COMMIT, 'bidulelabs/athlete-panel', 'v1.0.0', directory)
                 release.assert_not_called()
 
+    def test_portable_publication_accepts_caddy_and_external_adoption_from_separate_rehearsals(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory, record = self.candidate(root)
+            record.update(format=2, identity=IDENTITY)
+            adoption = {'adoption-caddy': [{'ingress': 'caddy', 'result': 'succeeded'}], 'adoption-external': [{'ingress': 'external', 'result': 'succeeded'}]}
+            for kind in ci.REHEARSAL_KINDS:
+                (directory / (kind + '.json')).write_text(json.dumps({'commit': COMMIT, 'imageId': 'different-local-engine-id',
+                    'identity': IDENTITY, 'result': 'succeeded', 'adoption': adoption.get(kind, [])}))
+            with patch.object(ci, 'verify_image', return_value=record), patch.object(ci, 'verify_release_tag', return_value=False), patch.object(ci, 'existing_release', side_effect=RuntimeError('reached release lookup')):
+                with self.assertRaisesRegex(RuntimeError, 'reached release lookup'): ci.publish(directory, COMMIT, 'bidulelabs/athlete-panel', 'v1.0.0', directory)
+
+    def test_portable_publication_refuses_adoption_evidence_recorded_under_another_rehearsal(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory, record = self.candidate(root)
+            record.update(format=2, identity=IDENTITY)
+            adoption = {'hosted': [{'ingress': 'external', 'result': 'succeeded'}], 'adoption-caddy': [{'ingress': 'caddy', 'result': 'succeeded'}],
+                        'adoption-external': [{'ingress': 'caddy', 'result': 'succeeded'}]}
+            for kind in ci.REHEARSAL_KINDS:
+                (directory / (kind + '.json')).write_text(json.dumps({'commit': COMMIT, 'imageId': 'different-local-engine-id',
+                    'identity': IDENTITY, 'result': 'succeeded', 'adoption': adoption.get(kind, [])}))
+            with patch.object(ci, 'verify_image', return_value=record), patch.object(ci, 'verify_release_tag', return_value=False), patch.object(ci, 'existing_release') as release:
+                with self.assertRaisesRegex(ValueError, 'adoption/upgrade/recovery'): ci.publish(directory, COMMIT, 'bidulelabs/athlete-panel', 'v1.0.0', directory)
+                release.assert_not_called()
+
+    def rehearse_with_report(self, kind, report):
+        with tempfile.TemporaryDirectory() as root:
+            output = Path(root) / (kind + '.json')
+            def rehearsal(command):
+                Path(command[command.index('--report') + 1]).write_text(json.dumps(report))
+                return subprocess.CompletedProcess(command, 0)
+            with patch.object(ci.subprocess, 'run', side_effect=rehearsal) as run, patch.object(ci, 'inspect', return_value={'Id': IMAGE}), patch.object(ci.image_identity, 'identify', return_value=IDENTITY):
+                ci.rehearse(kind, COMMIT, output)
+            return run, json.loads(output.read_text())
+
+    def test_adoption_rehearsal_passes_its_ingress_and_reports_under_adoption(self):
+        for ingress in ['caddy', 'external']:
+            with self.subTest(ingress=ingress):
+                report = [{'ingress': ingress, 'result': 'succeeded'}]
+                run, evidence = self.rehearse_with_report('adoption-' + ingress, report)
+                command = run.call_args.args[0]
+                self.assertEqual(command[1], 'scripts/rehearse-adoption.py')
+                self.assertEqual(command[command.index('--ingress') + 1], ingress)
+                self.assertEqual(evidence['adoption'], report)
+                self.assertEqual(evidence['operations'], [])
+
+    def test_hosted_rehearsals_run_only_the_hosted_script(self):
+        for kind, registry in [('hosted', False), ('hosted-registry', True)]:
+            with self.subTest(kind=kind):
+                run, evidence = self.rehearse_with_report(kind, [{'phase': 'install'}])
+                run.assert_called_once()
+                command = run.call_args.args[0]
+                self.assertEqual(command[1], 'scripts/rehearse-hosted.py')
+                self.assertEqual('--registry' in command, registry)
+                self.assertEqual(evidence['operations'], [{'phase': 'install'}])
+                self.assertEqual(evidence['adoption'], [])
+
     def test_registry_auth_failure_is_not_treated_as_missing_tag(self):
         with patch.object(ci.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, '', 'unauthorized: token not found')):
             with self.assertRaises(ValueError): ci.remote_image('ghcr.io/example/app:v1')
@@ -308,7 +364,7 @@ class ExactImage(unittest.TestCase):
     def test_publication_refuses_replacing_existing_image_before_any_push(self):
         with tempfile.TemporaryDirectory() as root:
             directory, record = self.candidate(root)
-            for kind in ['release', 'hosted', 'hosted-registry']:
+            for kind in ci.REHEARSAL_KINDS:
                 (directory / (kind + '.json')).write_text(json.dumps({'commit': COMMIT, 'imageId': IMAGE, 'result': 'succeeded'}))
             with patch.object(ci, 'verify_image', return_value=record), patch.object(ci, 'verify_release_tag', return_value=False), patch.object(ci, 'changelog_entry', return_value='- Synthetic change.'), patch.object(ci, 'run') as run, patch.object(ci, 'existing_release', return_value=None), patch.object(ci, 'remote_image', return_value={'Id': 'different', 'RepoDigests': ['ghcr.io/bidulelabs/athlete-panel@sha256:' + 'd' * 64]}), patch.object(ci, 'inspect', return_value={'Id': IMAGE}), patch.object(ci.image_identity, 'identify', return_value={**IDENTITY, 'configDigest': 'sha256:' + 'e' * 64}):
                 with self.assertRaisesRegex(ValueError, 'cannot be linked'): ci.publish(directory, COMMIT, 'bidulelabs/athlete-panel', 'v1.0.0', directory)
@@ -317,7 +373,7 @@ class ExactImage(unittest.TestCase):
     def test_missing_changelog_stops_publication_before_registry_or_release_writes(self):
         with tempfile.TemporaryDirectory() as root:
             directory, record = self.candidate(root)
-            for kind in ['release', 'hosted', 'hosted-registry']:
+            for kind in ci.REHEARSAL_KINDS:
                 (directory / (kind + '.json')).write_text(json.dumps({'commit': COMMIT, 'imageId': IMAGE, 'result': 'succeeded'}))
             with patch.object(ci, 'verify_image', return_value=record), patch.object(ci, 'verify_release_tag', return_value=False), patch.object(ci, 'existing_release', return_value=None), patch.object(ci, 'remote_image') as registry, patch.object(ci, 'run', return_value='## Unreleased\n\n- Other work.') as run:
                 with self.assertRaisesRegex(ValueError, 'nonempty.*v1.0.0'):
@@ -353,7 +409,7 @@ class ExactImage(unittest.TestCase):
             directory, record = self.candidate(root, version)
             prerelease = '-' in version
             tag = 'v' + version
-            for kind in ['release', 'hosted', 'hosted-registry']:
+            for kind in ci.REHEARSAL_KINDS:
                 (directory / (kind + '.json')).write_text(json.dumps({'commit': COMMIT, 'imageId': IMAGE, 'result': 'succeeded', 'seconds': 1}))
             digest = 'ghcr.io/bidulelabs/athlete-panel@sha256:' + 'd' * 64
             remote = {'Id': IMAGE, 'RepoDigests': [digest]}

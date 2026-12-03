@@ -293,48 +293,126 @@ it('allows a skipped pending session and blocks a later edit made while its log 
   });
 });
 
-it('rechecks for a same-day recording imported while an unplanned workout is in review', async () => {
-  const { token } = await workoutGrant();
-  const id = randomUUID();
-  const commands: CommandInput[] = [
-    {
-      action: 'workout.create',
-      values: {
-        id,
-        title: 'Evening run',
-        sport: 'running',
-        schedule: { kind: 'independent', date: performed },
-      },
-    },
-    {
-      action: 'workout.complete',
+function createRun(id: string, date = performed) {
+  return {
+    action: 'workout.create' as const,
+    values: {
       id,
-      expectedRevision: 1,
-      values: { status: 'completed', performedDate: performed },
+      title: 'Trail run',
+      sport: 'running',
+      sportSubgroup: 'trail_running',
+      schedule: { kind: 'independent' as const, date },
     },
-  ];
-  const proposed = await submit(token, commands);
-  const secondId = randomUUID();
-  const anotherRun: CommandInput[] = [
-    {
-      action: 'workout.create',
-      values: {
-        id: secondId,
-        title: 'Another run',
-        sport: 'running',
-        schedule: { kind: 'independent', date: performed },
-      },
-    },
-    {
-      action: 'workout.complete',
-      id: secondId,
-      expectedRevision: 1,
-      values: { status: 'completed', performedDate: performed },
-    },
-  ];
-  await expect(submit(token, [...commands, ...anotherRun])).rejects.toMatchObject({
+  };
+}
+
+function logRun(id: string, distinctFrom?: string[]) {
+  return {
+    action: 'workout.complete' as const,
+    id,
+    expectedRevision: 1,
+    values: { status: 'completed' as const, performedDate: performed },
+    distinctFrom,
+  };
+}
+
+it.each(['create', 'duplicate', 'move'] as const)(
+  'checks a same-batch %s on either side of the completion command',
+  async (kind) => {
+    const { token } = await workoutGrant(scheduled, performed);
+    const id = randomUUID(),
+      source = randomUUID();
+    await owner([createRun(source, scheduled)]);
+    const candidateId = kind === 'move' ? source : randomUUID();
+    const schedule = { kind: 'independent' as const, date: performed };
+    const candidate: CommandInput =
+      kind === 'create'
+        ? createRun(candidateId)
+        : kind === 'duplicate'
+          ? {
+              action: 'workout.duplicate',
+              id: source,
+              expectedRevision: 1,
+              values: { id: candidateId, schedule },
+            }
+          : { action: 'workout.update', id: source, expectedRevision: 1, values: { schedule } };
+    for (const commands of [
+      [createRun(id), logRun(id), candidate],
+      [candidate, createRun(id), logRun(id)],
+    ]) {
+      await expect(submit(token, commands)).rejects.toMatchObject({ code: 'workout_match' });
+    }
+    const proposal = await submit(token, [createRun(id), logRun(id, [candidateId]), candidate]);
+    await applyProposal({ id: proposal.id, digest: proposal.digest, idempotencyKey: randomUUID() });
+    expect(
+      (await loadWorkspace()).workouts.find((w) => w.id === id)?.completion?.performedDate,
+    ).toBe(performed);
+  },
+);
+
+it('requires both unplanned sessions to acknowledge each other when logged together', async () => {
+  const { token } = await workoutGrant();
+  const first = randomUUID(),
+    second = randomUUID();
+  await expect(
+    submit(token, [createRun(first), logRun(first), createRun(second), logRun(second, [first])]),
+  ).rejects.toMatchObject({ code: 'workout_match' });
+  const proposal = await submit(token, [
+    createRun(first),
+    logRun(first, [second]),
+    createRun(second),
+    logRun(second, [first]),
+  ]);
+  await applyProposal({ id: proposal.id, digest: proposal.digest, idempotencyKey: randomUUID() });
+});
+
+it('uses the final date when a later command moves a match to another day', async () => {
+  const { token } = await workoutGrant(scheduled, performed);
+  const id = randomUUID(),
+    other = randomUUID();
+  await owner([createRun(other)]);
+  const move: CommandInput = {
+    action: 'workout.update',
+    id: other,
+    expectedRevision: 1,
+    values: { schedule: { kind: 'independent', date: scheduled } },
+  };
+  await expect(submit(token, [createRun(id), logRun(id, [other]), move])).rejects.toMatchObject({
     code: 'workout_match',
   });
+  const proposal = await submit(token, [createRun(id), logRun(id), move]);
+  await applyProposal({ id: proposal.id, digest: proposal.digest, idempotencyKey: randomUUID() });
+});
+
+it('resolves and bounds an unplanned workout scheduled within a new plan', async () => {
+  const { token } = await workoutGrant();
+  const id = randomUUID(),
+    planId = randomUUID();
+  const plan: CommandInput = {
+    action: 'plan.create',
+    values: { id: planId, title: 'Running', startDate: performed },
+  };
+  const runOnDay = (day: number): CommandInput => ({
+    action: 'workout.create',
+    values: { ...createRun(id).values, schedule: { kind: 'plan', planId, day } },
+  });
+  await expect(submit(token, [plan, runOnDay(2), logRun(id)])).rejects.toMatchObject({
+    code: 'out_of_scope',
+  });
+  const proposal = await submit(token, [plan, runOnDay(1), logRun(id)]);
+  await applyProposal({ id: proposal.id, digest: proposal.digest, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).workouts.find((w) => w.id === id)?.schedule).toEqual({
+    kind: 'plan',
+    planId,
+    day: 1,
+  });
+});
+
+it('rechecks a generic recording imported while a more specific unplanned workout is in review', async () => {
+  const { token } = await workoutGrant();
+  const id = randomUUID();
+  const commands: CommandInput[] = [createRun(id), logRun(id)];
+  const proposed = await submit(token, commands);
   const recording = activitySchema.parse({
     id: randomUUID(),
     revision: 1,
@@ -351,11 +429,22 @@ it('rechecks for a same-day recording imported while an unplanned workout is in 
     averageHeartRateBpm: null,
   });
   await transaction((tx) => recordsRepository.save('activity', recording, tx));
+  await expect(submit(token, commands)).rejects.toMatchObject({ code: 'workout_match' });
+  await expect(submit(token, [createRun(id), logRun(id, [recording.id])])).resolves.toHaveProperty(
+    'id',
+  );
   const receipt = { id: proposed.id, digest: proposed.digest };
   expect(await reviewProposal(receipt)).toMatchObject({ applicability: 'conflict' });
   await expect(applyProposal({ ...receipt, idempotencyKey: randomUUID() })).rejects.toMatchObject({
     code: 'workout_match',
   });
+  for (const sport of [
+    { sportResolution: 'unresolved' as const, sportSubgroup: null },
+    { sportResolution: 'resolved' as const, sportSubgroup: 'street_running' },
+  ]) {
+    await transaction((tx) => recordsRepository.save('activity', { ...recording, ...sport }, tx));
+    await expect(submit(token, commands)).resolves.toHaveProperty('id');
+  }
   expect((await loadWorkspace()).workouts.map((workout) => workout.id)).toEqual([workoutId]);
 });
 

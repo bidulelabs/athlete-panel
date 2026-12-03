@@ -1,4 +1,5 @@
 import type { EntityChange, Period } from '@athlete-panel/contracts';
+import type { ReviewEntityChange } from './proposal-weeks';
 import { dateLabel, duration } from '@athlete-panel/ui';
 import { targetRangeLabel, weekTargets } from '../training/public/shared';
 
@@ -67,7 +68,12 @@ export function describeTypes(changes: readonly EntityChange[]) {
     .join(' · ');
 }
 
-export function matchesChange(change: EntityChange, query: string, type: string, action: string) {
+export function matchesChange(
+  change: ReviewEntityChange,
+  query: string,
+  type: string,
+  action: string,
+) {
   if ((type && changeType(change) !== type) || (action && changeAction(change) !== action))
     return false;
   const needle = query.trim().toLocaleLowerCase();
@@ -86,6 +92,8 @@ export function matchesChange(change: EntityChange, query: string, type: string,
     typeLabels[changeType(change)],
     searchableDate(change.beforeEffectiveDate),
     searchableDate(change.afterEffectiveDate),
+    searchableDate(change.scheduledDates?.before),
+    searchableDate(change.scheduledDates?.after),
   ]
     .join(' ')
     .toLocaleLowerCase();

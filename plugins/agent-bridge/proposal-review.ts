@@ -184,7 +184,7 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       preserveUnreportedEquipment:
         'allowWorkoutLogs' in context.scope && context.scope.allowWorkoutLogs === true,
     });
-    assertBounded(result.changes, before, result.state, context.scope);
+    assertBounded(result.changes, before, result.state, context.scope, commands);
     assert(
       canonical(result.changes) === canonical(changes),
       'proposal_changed',

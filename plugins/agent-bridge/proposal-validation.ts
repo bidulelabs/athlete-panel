@@ -15,7 +15,7 @@ import {
   type TrainingEvent,
 } from '../../packages/contracts/src';
 import { assert } from '../../packages/host/src/errors';
-import { effectiveDate, matchingDate } from '../training/public/shared';
+import { effectiveDate } from '../training/public/shared';
 type Scope = PlanningScope;
 export const hasExerciseInstructions = (
   exercises: WorkspaceState['workouts'][number]['exercises'],
@@ -188,39 +188,30 @@ export function assertKnownProducts(commands: Command[], state: WorkspaceState) 
     );
   }
 }
-type NewWorkout = Extract<Command, { action: 'workout.create' }>['values'];
+/** Compare a new workout with the sessions and recordings that will exist if the whole proposal is applied. */
 function checkUnplannedMatches(
-  workout: NewWorkout,
+  workout: WorkspaceState['workouts'][number],
   log: Extract<Command, { action: 'workout.complete' }>,
-  context: ReturnType<typeof boundedContext>,
-  created: ReadonlyMap<string, NewWorkout>,
-  performed: ReadonlyMap<string, string>,
+  after: WorkspaceState,
 ) {
   const day = log.values.performedDate;
   const matches = new Set<string>();
-  const considerSession = (
-    id: string,
-    session: Pick<NewWorkout, 'sport' | 'sportSubgroup'>,
-    date: string | null,
-  ) => {
+  for (const session of after.workouts) {
+    // A recorded session still counts as a possible duplicate if its plan has no start.
+    const date = session.completion?.performedDate ?? effectiveDate(session, after.plans);
     if (
-      id !== log.id &&
-      (performed.get(id) ?? date) === day &&
+      session.id !== workout.id &&
+      date === day &&
       (canLinkSport(workout, session) || canLinkSport(session, workout))
     )
-      matches.add(id);
-  };
-  for (const session of context.workouts)
-    considerSession(
-      session.id,
-      session,
-      // A recorded session still counts as a possible duplicate if its plan has no start.
-      matchingDate(session, context.plans) ?? session.completion?.performedDate ?? null,
-    );
-  for (const [id, session] of created)
-    considerSession(id, session, effectiveDate(session, context.plans));
-  for (const activity of context.activities)
-    if (activity.localDate === day && canLinkSport(workout, activity)) matches.add(activity.id);
+      matches.add(session.id);
+  }
+  for (const activity of after.activities) {
+    // A generic recording may be the reported subtype. Keep the provider's resolution checks.
+    const prescription = activity.sportSubgroup ? workout : { sport: workout.sport };
+    if (activity.localDate === day && canLinkSport(prescription, activity))
+      matches.add(activity.id);
+  }
   const reviewed = new Set(log.distinctFrom);
   assert(
     matches.size === reviewed.size && [...matches].every((id) => reviewed.has(id)),
@@ -236,13 +227,12 @@ export function assertReadableSources(
   scope: Scope,
 ) {
   const context = boundedContext(state, scope);
-  const created = new Map<string, NewWorkout>();
+  const created = new Set<string>();
   const performed = new Map<string, string>();
   const within = (date: string | null | undefined) =>
     Boolean(date && date >= scope.from && date <= scope.to);
   for (const command of commands) {
-    if (command.action === 'workout.create' && command.values.id)
-      created.set(command.values.id, command.values);
+    if (command.action === 'workout.create' && command.values.id) created.add(command.values.id);
     if (command.action === 'workout.reorder') {
       assert(
         command.workouts.every((w) => context.workouts.some((c) => c.id === w.id)),
@@ -269,7 +259,7 @@ export function assertReadableSources(
         403,
       );
       const workout = context.workouts.find((item) => item.id === command.id);
-      const newWorkout = created.get(command.id);
+      const newWorkout = created.has(command.id);
       const oldDate = performed.get(command.id) ?? workout?.completion?.performedDate;
       const date = weightsOnly ? oldDate : command.values.performedDate;
       assert(
@@ -293,15 +283,6 @@ export function assertReadableSources(
           'Replacing a saved completion reason requires notes access.',
           403,
         );
-        if (newWorkout && !workout) {
-          assert(
-            within(effectiveDate(newWorkout, state.plans)),
-            'out_of_scope',
-            'The new workout must be scheduled within the proposal dates.',
-            403,
-          );
-          checkUnplannedMatches(newWorkout, command, context, created, performed);
-        }
         performed.set(command.id, command.values.performedDate);
       }
       continue;
@@ -443,6 +424,7 @@ export function assertBounded(
   before: WorkspaceState,
   after: WorkspaceState,
   scope: Scope,
+  commands: readonly (Command | AgentCommand)[],
 ) {
   for (const change of changes) {
     if (change.entity === 'event') {
@@ -508,5 +490,19 @@ export function assertBounded(
         );
       }
     }
+  }
+  const logs = new Map(
+    commands.filter((command) => command.action === 'workout.complete').map((log) => [log.id, log]),
+  );
+  for (const change of changes) {
+    const log = logs.get(change.id);
+    if (
+      log &&
+      change.entity === 'workout' &&
+      !change.before &&
+      change.after &&
+      'completion' in change.after
+    )
+      checkUnplannedMatches(change.after, log, after);
   }
 }

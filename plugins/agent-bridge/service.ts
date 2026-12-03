@@ -240,7 +240,7 @@ export async function submitProposal(token: string, body: unknown) {
               );
             }
           }
-        assertBounded(result.changes, before, result.state, scope);
+        assertBounded(result.changes, before, result.state, scope, commands);
         const id = randomUUID();
         const proposalDigest = digest(
           canonical({

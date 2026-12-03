@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import {
   Alert,
@@ -18,7 +18,11 @@ import {
   type ProposalReview,
   type ProposalDetails,
 } from '@athlete-panel/contracts';
-import { summarizeProposal, namesById as namesByIdOf } from './proposal-weeks';
+import {
+  summarizeProposal,
+  namesById as namesByIdOf,
+  withPlanScheduleDates,
+} from './proposal-weeks';
 import { ReviewChange } from './proposal-changes';
 import { ProposalBrowser } from './proposal-browser';
 import { changeAction, describeTypes } from './proposal-presentation';
@@ -92,7 +96,8 @@ function ProposalDialog({
   const [rejecting, setRejecting] = useState(false);
   const [filtered, setFiltered] = useState(false);
   const pending = proposal.status === 'pending';
-  const overview = summarizeProposal(proposal.changes);
+  const displayChanges = useMemo(() => withPlanScheduleDates(proposal.changes), [proposal.changes]);
+  const overview = summarizeProposal(displayChanges);
   const canApply =
     pending && (review?.applicability === 'ready' || review?.applicability === 'review-required');
   useEffect(() => {
@@ -199,7 +204,7 @@ function ProposalDialog({
                 {review.contextChanges.length} change{review.contextChanges.length === 1 ? '' : 's'}{' '}
                 since the agent read your data
               </summary>
-              {review.contextChanges.map((change, index) => (
+              {withPlanScheduleDates(review.contextChanges).map((change, index) => (
                 <ReviewChange
                   change={change}
                   namesById={namesById}
@@ -213,7 +218,7 @@ function ProposalDialog({
         )}
         <section aria-label="Proposed edits">
           <ProposalBrowser
-            changes={proposal.changes}
+            changes={displayChanges}
             namesById={namesById}
             onFilterChange={setFiltered}
           />

@@ -1,7 +1,41 @@
-import type { EntityChange } from '@athlete-panel/contracts';
+import type { EntityChange, Plan, ProposalDetails } from '@athlete-panel/contracts';
 import { startOfWeek, type WeekStartsOn } from '../../packages/ui/src/calendar-dates';
+import { scheduleDate } from '../training/public/shared';
 
-export function recordDates(change: EntityChange): { before: string | null; after: string | null } {
+type ReviewDates = { before: string | null; after: string | null };
+export type ReviewEntityChange<T extends EntityChange = EntityChange> = T & {
+  scheduledDates?: ReviewDates;
+};
+
+/** Resolve inherited dates from both plan snapshots before the review is filtered or grouped. */
+export function withPlanScheduleDates(changes: ProposalDetails['changes']) {
+  const movedPlans = new Map<string, { before: Plan; after: Plan }>();
+  for (const { entity, id, before, after } of changes) {
+    if (entity === 'plan' && before && after && before.startDate !== after.startDate)
+      movedPlans.set(id, { before, after });
+  }
+  if (!movedPlans.size) return changes;
+  return changes.map((change) => {
+    const { entity, before, after } = change;
+    if (entity !== 'workout' || !before || !after) return change;
+    const previous = before.schedule,
+      next = after.schedule;
+    if (previous.kind !== 'plan' || next.kind !== 'plan' || previous.planId !== next.planId)
+      return change;
+    const plan = movedPlans.get(next.planId);
+    if (!plan) return change;
+    return {
+      ...change,
+      scheduledDates: {
+        before: scheduleDate(previous, [plan.before]),
+        after: scheduleDate(next, [plan.after]),
+      },
+    };
+  });
+}
+
+export function recordDates(change: ReviewEntityChange): ReviewDates {
+  if (change.scheduledDates) return change.scheduledDates;
   if (change.entity === 'event')
     return {
       before: change.before && 'date' in change.before ? change.before.date : null,
@@ -20,10 +54,10 @@ export const calendarDate = (change: EntityChange) => {
 };
 
 /** A log can have two review dates even though its position in the plan is unchanged. */
-export function isPerformedDateChange(change: EntityChange): boolean {
+export function isPerformedDateChange(change: ReviewEntityChange): boolean {
   const { before, after } = change;
   if (
-    change.entity !== 'workout' ||
+    change.scheduledDates ||
     !before ||
     !('completion' in before) ||
     !after ||
@@ -140,6 +174,8 @@ export function summarizeProposal(changes: readonly EntityChange[]) {
       [
         recordDates(change).before,
         recordDates(change).after,
+        change.beforeEffectiveDate,
+        change.afterEffectiveDate,
         ...(change.entity === 'plan'
           ? [change.before, change.after].map((record) =>
               record && 'startDate' in record ? record.startDate : null,

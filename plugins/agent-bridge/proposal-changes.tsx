@@ -30,6 +30,7 @@ import {
 import {
   calendarDate,
   isPerformedDateChange,
+  type ReviewEntityChange,
   recordDates,
   groupChangesByWeek,
   groupChangesByMonth,
@@ -206,7 +207,7 @@ export function ReviewChange({
   caption,
   context = false,
 }: {
-  change: ProposalDetails['changes'][number];
+  change: ReviewEntityChange<ProposalDetails['changes'][number]>;
   namesById: Record<string, string>;
   caption: string;
   context?: boolean;
@@ -226,6 +227,12 @@ export function ReviewChange({
     dateChanged &&
       !performedDateChanged &&
       `moved from ${dates.before ? dateLabel(dates.before) : 'unscheduled'}`,
+    change.scheduledDates &&
+      change.entity === 'workout' &&
+      change.before &&
+      change.after?.completion &&
+      change.before.completion?.performedDate !== change.after.completion.performedDate &&
+      `Performed ${dateLabel(change.after.completion.performedDate, proposalDateOptions)}`,
     change.entity === 'period' &&
       record &&
       'role' in record &&

@@ -115,6 +115,10 @@ export function strengthSetEdits(fields: FormData, workout: Workout): ExerciseSe
     if (field === null) return [];
     const text = String(field).trim();
     const perSide = fields.get(`per-side-${id}`) === 'on';
+    if (!text && perSide)
+      throw new Error(
+        `Enter reps per set for ${name} when counting per side. Use ? for an unknown count, or uncheck per-side counting to clear the sets.`,
+      );
     const reps = text.split(',').map((part) => {
       const value = part.trim();
       return value === '?' ? null : /^\d+$/.test(value) ? Number(value) : NaN;

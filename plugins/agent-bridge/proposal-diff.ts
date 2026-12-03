@@ -1,6 +1,6 @@
-import type { EntityChange, Workout } from '@athlete-panel/contracts';
+import type { Workout } from '@athlete-panel/contracts';
 import { strengthLoadChanges } from '../training/public/shared';
-import { isPerformedDateChange } from './proposal-weeks';
+import { isPerformedDateChange, type ReviewEntityChange } from './proposal-weeks';
 
 export interface ReviewRow {
   field: string;
@@ -152,7 +152,7 @@ function valueText(
 
 /** Walk every field, including unknown additions; only identity/revision metadata is folded away. */
 export function proposalRows(
-  change: EntityChange,
+  change: ReviewEntityChange,
   units: 'metric' | 'imperial' = 'metric',
   namesById: Record<string, string> = {},
   missingProductName = 'Product no longer in your profile',
@@ -219,11 +219,15 @@ export function proposalRows(
     });
   };
   visit(change.before ?? {}, change.after ?? {}, []);
-  if (change.beforeEffectiveDate !== change.afterEffectiveDate && !isPerformedDateChange(change))
+  const calendar = change.scheduledDates ?? {
+    before: change.beforeEffectiveDate,
+    after: change.afterEffectiveDate,
+  };
+  if (calendar.before !== calendar.after && !isPerformedDateChange(change))
     rows.unshift({
       field: 'Calendar date',
-      before: change.beforeEffectiveDate ?? 'Unscheduled',
-      after: change.afterEffectiveDate ?? 'Unscheduled',
+      before: calendar.before ?? 'Unscheduled',
+      after: calendar.after ?? 'Unscheduled',
     });
   return rows;
 }

@@ -68,8 +68,15 @@ it.each([
 it('edits performed reps independently, supports unknown counts, and clears only a named exercise', () => {
   const initial = recorded();
   const form = new FormData();
-  form.set('reps-slot-1', '8, ?, 6');
   form.set('per-side-slot-1', 'on');
+  form.set('reps-slot-1', '');
+  expect(() => strengthSetEdits(form, initial.workouts[0]!)).toThrow(/Use \? for an unknown count/);
+  form.set('reps-slot-1', '?');
+  expect(strengthSetEdits(form, initial.workouts[0]!)[0]?.sets).toEqual({
+    reps: [null],
+    perSide: true,
+  });
+  form.set('reps-slot-1', '8, ?, 6');
   const entered = strengthSetEdits(form, initial.workouts[0]!);
   expect(entered).toEqual([
     {
@@ -99,6 +106,8 @@ it('edits performed reps independently, supports unknown counts, and clears only
     reps: [7],
     perSide: true,
   });
+  form.set('reps-slot-1', '');
+  expect(() => strengthSetEdits(form, corrected)).toThrow(/uncheck per-side counting to clear/);
   form.delete('per-side-slot-1');
   form.set('reps-slot-1', '7');
   expect(strengthSetEdits(form, corrected)[0]?.sets).toEqual({ reps: [7], perSide: false });

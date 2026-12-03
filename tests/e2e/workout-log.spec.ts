@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import type { Activity, CommandInput, Workout } from '@athlete-panel/contracts';
+import type { Activity, CommandInput, Plan, Workout } from '@athlete-panel/contracts';
 import { appleBatch, appleWorkout } from '../fixtures/apple-health';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { goToCalendarDate } from './calendar-picker';
@@ -17,12 +17,14 @@ for (const theme of ['light', 'dark']) {
   for (const kind of [
     'new unplanned',
     'performed later',
+    'plan moved',
     'linked',
     'weights-only linked',
   ] as const) {
     const weightsOnly = kind === 'weights-only linked';
     const imported = kind === 'linked' || weightsOnly;
-    const performedLater = kind === 'performed later';
+    const planMoved = kind === 'plan moved';
+    const performedLater = kind === 'performed later' || planMoved;
     test(`approve, review and inspect a ${kind} workout log in ${theme}`, async ({
       page,
       request,
@@ -30,6 +32,8 @@ for (const theme of ['light', 'dark']) {
     }, info) => {
       const date = imported ? '2026-12-02' : performedLater ? '2024-12-04' : '2024-12-02';
       const scheduledDate = performedLater ? '2024-12-02' : date;
+      const newPlanStart = '2024-12-03';
+      const planId = randomUUID();
       const id = randomUUID(),
         title = `Strength practice ${id.slice(0, 8)}`;
       const summary = `Log ${title}`;
@@ -65,7 +69,9 @@ for (const theme of ['light', 'dark']) {
           title,
           sport: 'fitness_equipment',
           sportSubgroup: 'strength_training',
-          schedule: { kind: 'independent', date: scheduledDate },
+          schedule: planMoved
+            ? { kind: 'plan', planId, day: 1 }
+            : { kind: 'independent', date: scheduledDate },
           durationSeconds: 2700,
           exercises: [
             { name: 'Split squat', sets: 3, repetitions: '10 per side' },
@@ -75,7 +81,20 @@ for (const theme of ['light', 'dark']) {
       };
       try {
         if (kind !== 'new unplanned')
-          await owner('training/mutate', { commands: [create], idempotencyKey: randomUUID() });
+          await owner('training/mutate', {
+            commands: [
+              ...(planMoved
+                ? [
+                    {
+                      action: 'plan.create',
+                      values: { id: planId, title: 'Review plan', startDate: scheduledDate },
+                    },
+                  ]
+                : []),
+              create,
+            ],
+            idempotencyKey: randomUUID(),
+          });
         if (imported) {
           watchToken = (await owner('apple-health/issue-token', {})).token;
           await upload({ allenamenti: [watch] });
@@ -150,6 +169,16 @@ for (const theme of ['light', 'dark']) {
         };
         const commands: CommandInput[] = [
           ...(kind === 'new unplanned' ? [create] : []),
+          ...(planMoved
+            ? [
+                {
+                  action: 'plan.update' as const,
+                  id: planId,
+                  expectedRevision: 1,
+                  values: { startDate: newPlanStart },
+                },
+              ]
+            : []),
           ...(weightsOnly ? [] : [complete]),
           {
             action: 'workout.logStrengthLoads',
@@ -188,11 +217,17 @@ for (const theme of ['light', 'dark']) {
         const diff = dialog.locator('.proposal-diff[data-type="workout"]');
         if (performedLater) {
           await expect(diff.locator('summary')).toContainText(/Performed.*4 Dec/);
-          await expect(diff.locator('summary')).not.toContainText('moved from');
+          if (planMoved) {
+            await expect(diff.locator('summary')).toContainText(/3 Dec.*moved from .*2 Dec/);
+          } else await expect(diff.locator('summary')).not.toContainText('moved from');
         }
         await diff.locator('summary').first().click();
         if (performedLater) {
-          await expect(diff.getByRole('row').filter({ hasText: 'Calendar date' })).toHaveCount(0);
+          const calendarRow = diff.getByRole('row').filter({ hasText: 'Calendar date' });
+          if (planMoved) {
+            await expect(calendarRow).toContainText(scheduledDate);
+            await expect(calendarRow).toContainText(newPlanStart);
+          } else await expect(calendarRow).toHaveCount(0);
           await expect(diff.getByRole('row').filter({ hasText: /performed date/i })).toContainText(
             date,
           );
@@ -203,12 +238,14 @@ for (const theme of ['light', 'dark']) {
         await expect(diff).toContainText('2 × 6 kg kettlebells');
         await dialog.getByRole('checkbox').check();
         const application = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
-        await dialog.getByRole('button', { name: /Apply all 1 change/ }).click();
+        await dialog
+          .getByRole('button', { name: planMoved ? /Apply all 2 changes/ : /Apply all 1 change/ })
+          .click();
         const applied = await application;
         expect(applied.ok(), await applied.text()).toBe(true);
         const audit = await applied.json();
         await page.goto('/calendar');
-        await goToCalendarDate(page, scheduledDate);
+        await goToCalendarDate(page, planMoved ? newPlanStart : scheduledDate);
         await page
           .getByRole('button', { name: new RegExp(title) })
           .first()
@@ -230,6 +267,13 @@ for (const theme of ['light', 'dark']) {
         expect(await edit.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
         await squat.scrollIntoViewIfNeeded();
         await page.screenshot({ path: info.outputPath('workout-log-' + theme + '.png') });
+        if (planMoved) {
+          await squat.getByLabel('Reps per set').fill('');
+          await edit.getByRole('button', { name: 'Save completion' }).click();
+          await expect(edit.getByRole('alert')).toContainText(
+            'Enter reps per set for Split squat when counting per side.',
+          );
+        }
         await owner('agent-bridge/undo', { id: audit.id, idempotencyKey: randomUUID() });
       } finally {
         if (grantId) await owner('agent-bridge/revoke', { id: grantId });
@@ -247,6 +291,12 @@ for (const theme of ['light', 'dark']) {
                 : []),
               { action: 'workout.delete', id, expectedRevision: row.revision },
             ],
+          });
+        const plan = (state.state.plans as Plan[]).find((p) => p.id === planId);
+        if (plan)
+          await owner('training/mutate', {
+            idempotencyKey: randomUUID(),
+            commands: [{ action: 'plan.delete', id: planId, expectedRevision: plan.revision }],
           });
       }
     });

@@ -23,6 +23,7 @@ import {
 } from '../../plugins/activity-records/sport-correction';
 import {
   boundedContext,
+  assertBounded,
   assertReadableSources,
 } from '../../plugins/agent-bridge/proposal-validation';
 
@@ -60,13 +61,20 @@ it('keeps a recorded session as a duplicate candidate when its plan has no start
       values: { status: 'completed', performedDate: day },
     },
   ]);
+  const result = applyCommands(state, commands, { actor: 'agent' });
   expect(() =>
-    assertReadableSources(commands, state, {
-      from: day,
-      to: day,
-      includeNotes: false,
-      allowWorkoutLogs: true,
-    }),
+    assertBounded(
+      result.changes,
+      state,
+      result.state,
+      {
+        from: day,
+        to: day,
+        includeNotes: false,
+        allowWorkoutLogs: true,
+      },
+      commands,
+    ),
   ).toThrowError(expect.objectContaining({ code: 'workout_match' }));
 });
 const recorded = (values = {}) =>

@@ -153,6 +153,8 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 | `pnpm check` | Registry/contract/skill adapter drift, import boundaries, TypeScript, unit tests and documentation checks as defined in `package.json`. Run additional relevant integration/build/browser checks separately. |
 | `pnpm test:db:start` | Creates the dedicated loopback test PostgreSQL service on port 55439 using `compose.test.yml`. |
 | `pnpm test:db:stop` | Removes that test service and its disposable storage. Never substitute the production Compose file. |
+| `ATHLETE_PANEL_PUBLIC_DEMO=true DEMO_DATABASE_RESET_CONFIRM=reset-public-demo pnpm demo:reset` | Erases non-system schemas on the explicitly selected demo or `*_test` database. |
+| `ATHLETE_PANEL_PUBLIC_DEMO=true pnpm demo:seed` | Seeds a migrated database with `demo` in its name. See [public demo setup](demo-deployment.md). |
 | `ATHLETE_PANEL_DEMO=true pnpm demo:seed` | Creates synthetic owner/training/history in a local `_test` database. |
 | `pnpm ops maintenance on` | Waits for in-flight domain mutations and blocks subsequent domain writes. |
 | `pnpm ops maintenance off` | Checks installed composition/schema compatibility before reopening mutations. |
@@ -360,6 +362,12 @@ export TEST_DATABASE_URL=postgres://athlete_panel_test:synthetic-test-only@127.0
 pnpm check
 pnpm test:integration
 pnpm build
+```
+
+For the public demo browser matrix, start a separate web process with `ATHLETE_PANEL_PUBLIC_DEMO=true` and the existing synthetic browser settings against a migrated, public-seeded loopback database named `athlete_panel_demo_ui_test`. Set `PLAYWRIGHT_BASE_URL` to that server and run:
+
+```sh
+E2E_PUBLIC_DEMO=true pnpm test:e2e tests/e2e/workspace.spec.ts --project=desktop --project=mobile --grep 'create, edit, log completion|public demo smoke'
 ```
 
 The operations suite creates and drops uniquely named databases under the test server, exercising encrypted backup/restore rather than mocking `pg_dump`. Do not grant this test role access to production storage. Set `PG_BIN_DIR` if another PostgreSQL major version is first on `PATH`. Build and unit success do not establish Docker deployment, HTTPS, off-host durability, Garmin account permissions, or visual correctness.

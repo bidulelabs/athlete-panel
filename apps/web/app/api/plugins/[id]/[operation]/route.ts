@@ -1,3 +1,4 @@
+import { requireDemoOperationAllowed } from '../../../../../../../instance/public-demo';
 import { operationContract } from '@athlete-panel/contracts';
 import { cookies } from 'next/headers';
 import { servers } from '../../../../../../../instance/registry.server';
@@ -18,8 +19,9 @@ export async function POST(
   try {
     requireOrigin(request);
     await requireSession((await cookies()).get(SESSION_COOKIE)?.value);
-    const { id, operation } = await params,
-      body = await readJson(request);
+    const { id, operation } = await params;
+    requireDemoOperationAllowed(id, operation);
+    const body = await readJson(request);
     const contract = operationContract(id, operation);
     if (id === 'host' && operation === 'plugins')
       return contractJson(

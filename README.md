@@ -305,6 +305,8 @@ Workout libraries, advanced training-load/recovery calculations, automatic Garmi
 
 ## Documentation
 
+- [Public demo](docs/features/public-demo.md) and [deployment setup](docs/demo-deployment.md)
+
 | Guide                                                           | What you will find                                                                                   |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | [Development and operations](docs/development.md)               | Setup, configuration, canonical commands, verification, installation, backups, upgrades and recovery |

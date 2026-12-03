@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -279,6 +280,9 @@ def publish(directory, commit, repository, tag, evidence_directory):
             # Refresh a resumed draft's notes as part of publishing it. Never edit a published release.
             draft_notes = ['--notes-file', notes] if release else []
             run(['gh', 'release', 'edit', tag, '--repo', repository, '--draft=false', *release_flags, *draft_notes])
+    if os.environ.get('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as outputs:
+            print('published_now=' + ('true' if changes is not None else 'false'), file=outputs)
     print('Published the tested image and matching deployment bundle: ' + digest)
 
 

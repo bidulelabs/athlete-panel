@@ -10,6 +10,7 @@
     "start": "next start --hostname 127.0.0.1 --port 3000"
   },
   "dependencies": {
-    "@athlete-panel/ui": "workspace:*"
+    "@athlete-panel/ui": "workspace:*",
+    "next": "16.4.6"
   }
 }

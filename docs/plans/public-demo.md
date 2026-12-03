@@ -1,0 +1,52 @@
+# Public demo implementation record
+
+[Issue 202](https://github.com/bidulelabs/athlete-panel/issues/202) · [Feature specification](../features/public-demo.md) · [Setup and recovery](../demo-deployment.md)
+
+## Local verification
+
+| Check | Result |
+| --- | --- |
+| Repository checks | `pnpm check` passed, including type checks, unit tests, import boundaries, generated-file checks and documentation. |
+| Database | `pnpm test:integration` passed all 445 tests. The reset test migrated and seeded twice, removed a visitor edit and a schema with a dot in its name, invalidated the old session and signed in again. Docker was offline, so verification used a temporary loopback PostgreSQL 17.7 cluster. |
+| Production build | `pnpm build` built the web and worker targets for the existing distribution. |
+| Vercel packaging | `vercel@68.5.0 build --prod` on a clean local source copy with synthetic project settings produced the web-only Build Output API artifact with Node 22 functions. |
+| Browser | Six public-demo and six flag-off private-instance checks passed across desktop and phone Chromium. Light/dark workout creation, edits, completion and reload worked. The demo displayed a Garmin restriction notice. The visitor probe failed on simulated login HTTP 503 with health HTTP 200 and passed against the working calendar. |
+| Release and security | The Python security suite ran 126 tests with two skips. Synthetic provider responses exercised failed builds, release and deployment identity checks, and manual selection of published tags. |
+
+## Activation
+
+The public workflow is opt-in. The live Neon reset duration, GitHub release handoff, Vercel promotion, DNS and public-domain smoke require an activated deployment. Scheduled resets resolve the deployed tag and SHA through the production alias. Operators recover by rerunning a supported published tag.
+
+## Changed files
+
+- `.github/workflows/demo-deploy.yml`
+- `.github/workflows/verify.yml`
+- `README.md`
+- `apps/web/app/api/plugins/[id]/[operation]/route.ts`
+- `apps/web/app/login/login-form.tsx`
+- `apps/web/app/login/page.tsx`
+- `apps/web/package.json`
+- `apps/web/vercel.json`
+- `docs/architecture.md`
+- `docs/changelog.md`
+- `docs/demo-deployment.md`
+- `docs/development.md`
+- `docs/features/public-demo.md`
+- `docs/plans/public-demo.md`
+- `instance/public-demo.ts`
+- `package.json`
+- `packages/host/src/auth.ts`
+- `packages/host/src/public-demo.ts`
+- `pnpm-lock.yaml`
+- `scripts/demo-release.py`
+- `scripts/lib/check-public-demo.ts`
+- `scripts/lib/demo-database.ts`
+- `scripts/release-ci.py`
+- `scripts/reset-demo-db.ts`
+- `scripts/seed-demo.ts`
+- `scripts/smoke-public-demo.ts`
+- `tests/e2e/workspace.spec.ts`
+- `tests/integration/public-demo.test.ts`
+- `tests/security/test_demo_release.py`
+- `tests/unit/public-demo-route.test.ts`
+- `tests/unit/public-demo.test.ts`

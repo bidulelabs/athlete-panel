@@ -1,0 +1,105 @@
+name: Public demo
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      redeploy_app:
+        description: Stage and promote a published release
+        type: boolean
+        default: false
+      release_tag:
+        description: Published tag (required for redeploy)
+        type: string
+  workflow_call:
+    inputs:
+      redeploy_app:
+        type: boolean
+        required: true
+      release_tag:
+        type: string
+        required: true
+    secrets:
+      DEMO_DATABASE_URL: { required: true }
+      VERCEL_TOKEN: { required: true }
+      VERCEL_PROJECT_ID: { required: true }
+      VERCEL_ORG_ID: { required: true }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-demo-database
+  queue: max
+
+jobs:
+  demo:
+    if: github.repository == 'bidulelabs/athlete-panel' && vars.ATHLETE_PANEL_PUBLIC_DEMO == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ATHLETE_PANEL_PUBLIC_DEMO: ${{ vars.ATHLETE_PANEL_PUBLIC_DEMO }}
+      REDEPLOY: ${{ (github.event_name == 'release' || inputs.redeploy_app) && 'true' || 'false' }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: source
+        name: Resolve release and commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: python3 scripts/demo-release.py
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: source
+          ref: ${{ steps.source.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Install release dependencies
+        working-directory: source
+        run: |
+          npm install --global pnpm@11.28.8
+          pnpm install --frozen-lockfile
+      - id: stage
+        name: Stage production build
+        if: env.REDEPLOY == 'true'
+        working-directory: source
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          RELEASE_TAG: ${{ steps.source.outputs.tag }}
+          RELEASE_COMMIT: ${{ steps.source.outputs.commit }}
+        run: python3 ../scripts/demo-release.py stage
+      - name: Reset, migrate and seed the selected release
+        working-directory: source
+        env:
+          DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+        run: |
+          unset ADMIN_DATABASE_URL APP_DATABASE_PASSWORD ATHLETE_PANEL_DEMO
+          # A reset-only *_test target may be valid for local tests but ineligible for a public seed.
+          node --import tsx --input-type=module -e "import { demoDatabaseTarget } from './scripts/lib/demo-database.ts'; demoDatabaseTarget('seed')"
+          DEMO_DATABASE_RESET_CONFIRM=reset-public-demo pnpm demo:reset
+          pnpm db:migrate
+          pnpm demo:seed
+          echo "Database refresh took ${SECONDS}s." >> "$GITHUB_STEP_SUMMARY"
+      - name: Promote staged build
+        if: env.REDEPLOY == 'true'
+        working-directory: source
+        env:
+          DEPLOYMENT_ID: ${{ steps.stage.outputs.id }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npx --yes vercel@68.5.0 promote "$DEPLOYMENT_ID" --yes --token="$VERCEL_TOKEN"
+      - name: Check health and enter the public calendar
+        working-directory: source
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm exec tsx scripts/smoke-public-demo.ts

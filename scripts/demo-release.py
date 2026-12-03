@@ -1,0 +1,90 @@
+"""Resolve a published release or the deployment actually serving the demo domain."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+DOMAIN = 'athlete-panel.bidulelabs.com'
+
+
+def vercel(path):
+    query = urlencode({'teamId': os.environ['VERCEL_ORG_ID']})
+    request = Request(f'https://api.vercel.com/{path}?{query}',
+                      headers={'Authorization': 'Bearer ' + os.environ['VERCEL_TOKEN']})
+    with urlopen(request, timeout=20) as response:
+        return json.load(response)
+
+
+def live_release():
+    project = os.environ['VERCEL_PROJECT_ID']
+    alias = vercel(f'v4/aliases/{DOMAIN}')
+    deployment_id = alias.get('deploymentId', '')
+    if (alias.get('alias') != DOMAIN or alias.get('projectId') != project or alias.get('redirect')
+            or not re.fullmatch('dpl_[A-Za-z0-9]+', deployment_id)):
+        raise ValueError('Public domain does not identify a deployment of the configured project.')
+    deployment = vercel(f'v13/deployments/{deployment_id}')
+    if (deployment.get('id') != deployment_id or deployment.get('projectId') != project
+            or deployment.get('target') != 'production' or deployment.get('readyState') != 'READY'):
+        raise ValueError('Expected the current ready production deployment.')
+    metadata = deployment.get('meta') or {}
+    commit = metadata.get('athletePanelCommit', '')
+    if not re.fullmatch('[a-f0-9]{40}', commit):
+        raise ValueError('Live deployment has no verified source commit.')
+    return metadata.get('athletePanelRelease', ''), commit
+
+
+def published_commit(tag):
+    if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?', tag):
+        raise ValueError('Select a published release tag.')
+    release = json.loads(subprocess.check_output(
+        ['gh', 'release', 'view', tag, '--repo', 'bidulelabs/athlete-panel', '--json', 'tagName,isDraft']))
+    if release['isDraft'] or release['tagName'] != tag:
+        raise ValueError('Selected release is unpublished.')
+    return subprocess.check_output(
+        ['git', 'rev-parse', '--verify', f'refs/tags/{tag}^{{commit}}'], text=True).strip()
+
+
+def resolve(redeploy, requested_tag):
+    tag, expected = (requested_tag, None) if redeploy else live_release()
+    commit = published_commit(tag)
+    if expected is not None and commit != expected:
+        raise ValueError('Live deployment commit differs from the published tag.')
+    return tag, commit
+
+
+def stage(tag, commit):
+    for key in ('VERCEL_TOKEN', 'VERCEL_ORG_ID', 'VERCEL_PROJECT_ID'):
+        if not os.environ.get(key):
+            raise ValueError(f'Missing {key}.')
+    result = subprocess.run([
+        'npx', '--yes', 'vercel@68.5.0', 'deploy', '--prod', '--skip-domain', '--yes', '--json',
+        '--token', os.environ['VERCEL_TOKEN'], '--env', 'ATHLETE_PANEL_PUBLIC_DEMO=true',
+        '--meta', f'athletePanelCommit={commit}', '--meta', f'athletePanelRelease={tag}',
+    ], stdout=subprocess.PIPE)
+    if result.returncode:
+        raise ValueError(f'Staging {tag} failed. The demo database has not been refreshed.')
+    payload = json.loads(result.stdout)
+    deployment = payload.get('deployment', payload)
+    if (deployment.get('readyState') != 'READY' or deployment.get('target') != 'production'
+            or not re.fullmatch('dpl_[A-Za-z0-9]+', deployment.get('id', ''))):
+        raise ValueError('Staged production build is not ready.')
+    return deployment['id']
+
+
+if __name__ == '__main__':
+    if os.environ.get('ATHLETE_PANEL_PUBLIC_DEMO') != 'true':
+        sys.exit('Public demo mode is required.')
+    with Path(os.environ['GITHUB_OUTPUT']).open('a') as output:
+        if sys.argv[1:] == ['stage']:
+            deployment_id = stage(os.environ['RELEASE_TAG'], os.environ['RELEASE_COMMIT'])
+            print(f'id={deployment_id}', file=output)
+        elif not sys.argv[1:]:
+            tag, commit = resolve(os.environ['REDEPLOY'] == 'true', os.environ.get('RELEASE_TAG', ''))
+            print(f'tag={tag}\ncommit={commit}', file=output)
+            print(f'Selected {tag} at {commit}.')
+        else:
+            sys.exit('Expected no argument (resolve release) or stage.')

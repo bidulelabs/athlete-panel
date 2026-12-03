@@ -15,7 +15,7 @@ import {
   type TrainingEvent,
 } from '../../packages/contracts/src';
 import { assert } from '../../packages/host/src/errors';
-import { effectiveDate } from '../training/public/server';
+import { effectiveDate, matchingDate } from '../training/public/shared';
 type Scope = PlanningScope;
 export const hasExerciseInstructions = (
   exercises: WorkspaceState['workouts'][number]['exercises'],
@@ -88,11 +88,13 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
       .map((p) => (scope.includeNotes ? p : { ...p, description: '' })),
     workouts: workouts.map((w) => {
       let completion = w.completion;
+      const performedInScope = completion !== null && within(completion.performedDate);
       const canLog =
         (scope.allowWorkoutLogs === true || scope.allowStrengthLogs === true) &&
-        completion !== null &&
-        completion.status !== 'skipped' &&
-        within(completion.performedDate);
+        performedInScope &&
+        completion?.status !== 'skipped';
+      const canIdentifyExercises =
+        canLog || (scope.allowWorkoutLogs === true && (!completion || performedInScope));
       if (completion?.strengthLoads && !canLog) {
         const { strengthLoads: _loads, ...visible } = completion;
         completion = visible;
@@ -115,8 +117,7 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
           ? {
               exercises: w.exercises.map((exercise, index) => {
                 const row = { ...exercise };
-                if (canLog || (!completion && scope.allowWorkoutLogs))
-                  row.id = strengthExerciseId(exercise, index);
+                if (canIdentifyExercises) row.id = strengthExerciseId(exercise, index);
                 else if (w.completion) delete row.id;
                 if (!scope.includeNotes && row.instructions !== undefined) row.instructions = '';
                 return row;
@@ -213,7 +214,8 @@ function checkUnplannedMatches(
     considerSession(
       session.id,
       session,
-      session.completion?.performedDate ?? effectiveDate(session, context.plans),
+      // A recorded session still counts as a possible duplicate if its plan has no start.
+      matchingDate(session, context.plans) ?? session.completion?.performedDate ?? null,
     );
   for (const [id, session] of created)
     considerSession(id, session, effectiveDate(session, context.plans));

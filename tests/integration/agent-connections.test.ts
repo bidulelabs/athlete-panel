@@ -34,6 +34,42 @@ describe('browser-approved agent connections', () => {
   });
   afterAll(closeDatabase);
   const start = () => startConnection({ label: 'Synthetic terminal' });
+  it.each([
+    [
+      'impossible date',
+      { action: 'workout.complete', performedDate: '2026-02-30' },
+      ['requestedLog', 'performedDate'],
+    ],
+    [
+      'unknown action',
+      { action: 'workout.delete', performedDate: '2026-12-02' },
+      ['requestedLog', 'action'],
+    ],
+    [
+      'unexpected key',
+      { action: 'workout.complete', performedDate: '2026-12-02', extra: true },
+      ['requestedLog'],
+    ],
+  ] as const)(
+    'rejects a connection hint with an %s before creating a pairing',
+    async (_, requestedLog, path) => {
+      const { POST } = await import('../../apps/web/app/api/agent/[operation]/route');
+      const response = await POST(
+        new Request('http://localhost/api/agent/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ label: 'Synthetic terminal', requestedLog }),
+        }),
+        { params: Promise.resolve({ operation: 'connect' }) },
+      );
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        error: { code: 'validation', details: [expect.objectContaining({ path })] },
+      });
+      expect(await connection()`select id from agent_bridge.connections`).toHaveLength(0);
+      expect(await connection()`select id from host.grants`).toHaveLength(0);
+    },
+  );
   const approval = (request: { id: string; code: string }) => ({
     id: request.id,
     code: request.code,

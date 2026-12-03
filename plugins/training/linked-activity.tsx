@@ -152,14 +152,14 @@ export function LinkedResults({
 export function UnlinkActivityDialog({
   provider,
   automatic,
-  exerciseFields,
+  exerciseResultsText,
   unlink,
   onClose,
   restoreFocus,
 }: {
   provider: ActivityProvider;
   automatic: boolean;
-  exerciseFields: string;
+  exerciseResultsText: string;
   unlink: () => Promise<unknown>;
   onClose: () => void;
   restoreFocus: () => void;
@@ -191,7 +191,7 @@ export function UnlinkActivityDialog({
           <div className="unlink-consequences">
             <p>
               This workout will return to <strong>Planned</strong>. Its logged results
-              {exerciseFields}, effort, reason and notes will be cleared. The imported{' '}
+              {exerciseResultsText}, effort, reason and notes will be cleared. The imported{' '}
               {activityProviderLabel(provider)} activity will be kept.
             </p>
             {automatic && (

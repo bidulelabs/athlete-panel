@@ -14,15 +14,22 @@ test.beforeEach(async () => {
 test.afterAll(() => sql.end());
 
 for (const theme of ['light', 'dark']) {
-  for (const kind of ['new unplanned', 'linked', 'weights-only linked'] as const) {
+  for (const kind of [
+    'new unplanned',
+    'performed later',
+    'linked',
+    'weights-only linked',
+  ] as const) {
     const weightsOnly = kind === 'weights-only linked';
-    const imported = kind !== 'new unplanned';
+    const imported = kind === 'linked' || weightsOnly;
+    const performedLater = kind === 'performed later';
     test(`approve, review and inspect a ${kind} workout log in ${theme}`, async ({
       page,
       request,
       baseURL,
     }, info) => {
-      const date = imported ? '2026-12-02' : '2024-12-02';
+      const date = imported ? '2026-12-02' : performedLater ? '2024-12-04' : '2024-12-02';
+      const scheduledDate = performedLater ? '2024-12-02' : date;
       const id = randomUUID(),
         title = `Strength practice ${id.slice(0, 8)}`;
       const summary = `Log ${title}`;
@@ -58,7 +65,7 @@ for (const theme of ['light', 'dark']) {
           title,
           sport: 'fitness_equipment',
           sportSubgroup: 'strength_training',
-          schedule: { kind: 'independent', date },
+          schedule: { kind: 'independent', date: scheduledDate },
           durationSeconds: 2700,
           exercises: [
             { name: 'Split squat', sets: 3, repetitions: '10 per side' },
@@ -67,8 +74,9 @@ for (const theme of ['light', 'dark']) {
         },
       };
       try {
-        if (imported) {
+        if (kind !== 'new unplanned')
           await owner('training/mutate', { commands: [create], idempotencyKey: randomUUID() });
+        if (imported) {
           watchToken = (await owner('apple-health/issue-token', {})).token;
           await upload({ allenamenti: [watch] });
           const { state } = await (
@@ -106,6 +114,8 @@ for (const theme of ['light', 'dark']) {
         await page.goto('/agent?connect=' + pending.id);
         await expect(page.getByLabel('Proposals from', { exact: true })).toHaveValue(date);
         await expect(page.getByLabel('Proposals through', { exact: true })).toHaveValue(date);
+        if (performedLater)
+          await page.getByLabel('Proposals from', { exact: true }).fill(scheduledDate);
         await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
         const approving = page.waitForResponse((r) => r.url().endsWith('/approve-connection'));
         await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
@@ -139,7 +149,7 @@ for (const theme of ['light', 'dark']) {
           ],
         };
         const commands: CommandInput[] = [
-          ...(imported ? [] : [create]),
+          ...(kind === 'new unplanned' ? [create] : []),
           ...(weightsOnly ? [] : [complete]),
           {
             action: 'workout.logStrengthLoads',
@@ -176,7 +186,17 @@ for (const theme of ['light', 'dark']) {
           .click();
         const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
         const diff = dialog.locator('.proposal-diff[data-type="workout"]');
+        if (performedLater) {
+          await expect(diff.locator('summary')).toContainText(/Performed.*4 Dec/);
+          await expect(diff.locator('summary')).not.toContainText('moved from');
+        }
         await diff.locator('summary').first().click();
+        if (performedLater) {
+          await expect(diff.getByRole('row').filter({ hasText: 'Calendar date' })).toHaveCount(0);
+          await expect(diff.getByRole('row').filter({ hasText: /performed date/i })).toContainText(
+            date,
+          );
+        }
         const repsChange = diff.getByRole('row').filter({ hasText: 'Reps per set · Split squat' });
         if (weightsOnly) await expect(repsChange).toHaveCount(0);
         else await expect(repsChange).toContainText('8, 8, 6 reps per side');
@@ -188,7 +208,7 @@ for (const theme of ['light', 'dark']) {
         expect(applied.ok(), await applied.text()).toBe(true);
         const audit = await applied.json();
         await page.goto('/calendar');
-        await goToCalendarDate(page, date);
+        await goToCalendarDate(page, scheduledDate);
         await page
           .getByRole('button', { name: new RegExp(title) })
           .first()
@@ -215,7 +235,7 @@ for (const theme of ['light', 'dark']) {
         if (grantId) await owner('agent-bridge/revoke', { id: grantId });
         if (watchToken) await upload({ eliminati: [watch.uuid] });
         const state = await (
-          await page.request.get(`/api/workspace?from=${date}&to=${date}`)
+          await page.request.get(`/api/workspace?from=${scheduledDate}&to=${date}`)
         ).json();
         const row = (state.state.workouts as Workout[]).find((w) => w.id === id);
         if (row)

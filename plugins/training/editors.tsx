@@ -52,7 +52,7 @@ import {
   WorkoutActivityDialogContext,
 } from './linked-activity';
 import { ExerciseEditor, ExerciseLoadFields } from './exercises';
-import { recordedExerciseFields, strengthLoadEdits, strengthSetEdits } from './strength-loads';
+import { recordedExerciseResultsText, strengthLoadEdits, strengthSetEdits } from './strength-loads';
 import { storedFromUnitField, unitFieldText } from './unit-field';
 import { SportFields } from './sport-fields';
 
@@ -832,7 +832,7 @@ export function WorkoutInspector({
     revision: number;
     provider: ActivityProvider;
     automatic: boolean;
-    exerciseFields: string;
+    exerciseResultsText: string;
   } | null>(null);
   const unlinkButton = useRef<HTMLButtonElement>(null);
   const logButton = useRef<HTMLButtonElement>(null);
@@ -894,7 +894,7 @@ export function WorkoutInspector({
                     revision: workout.revision,
                     provider: linkedProvider,
                     automatic,
-                    exerciseFields: recordedExerciseFields(completion),
+                    exerciseResultsText: recordedExerciseResultsText(completion),
                   })
                 }
                 unlinkDisabled={action.busy}
@@ -1082,7 +1082,7 @@ export function WorkoutInspector({
         <UnlinkActivityDialog
           provider={unlinkReview.provider}
           automatic={unlinkReview.automatic}
-          exerciseFields={unlinkReview.exerciseFields}
+          exerciseResultsText={unlinkReview.exerciseResultsText}
           unlink={() =>
             mutate(request, [
               {

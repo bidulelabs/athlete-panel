@@ -16,3 +16,9 @@ The agent CLI can send a performed date and requested action. The signed-in owne
 | `pnpm build` | Production web and worker builds passed. |
 
 The desktop and phone completion views were also inspected in light and dark themes with synthetic workouts. [Connection tests](../../tests/e2e/agent-connect.spec.ts) · [Workout review and logging](../../tests/e2e/workout-log.spec.ts) · [Integration cases](../../tests/integration/agent-strength-logs.test.ts)
+
+### Review follow-up
+
+A full workout-log grant can correct a skipped workout using a stored exercise UUID. Tests cover a weights-only grant and a grant covering just the scheduled day. A Monday workout logged on Wednesday shows its performed date in the review summary and expanded changes. Separate tests preserve genuine calendar moves and duplicate detection for a recorded session whose plan has no start date.
+
+On the review revision, `pnpm check` passed with 1,214 unit tests, all 453 PostgreSQL integration tests passed, and the web and worker production builds passed. All 48 focused desktop and phone browser cases passed across workout logging, proposal review, weights-only proposals and connections. The different-day logging flow ran in both themes. [Review comments](https://github.com/bidulelabs/athlete-panel/pull/199#pullrequestreview-6174891990)

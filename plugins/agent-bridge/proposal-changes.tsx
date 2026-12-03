@@ -29,6 +29,7 @@ import {
 } from './proposal-presentation';
 import {
   calendarDate,
+  isPerformedDateChange,
   recordDates,
   groupChangesByWeek,
   groupChangesByMonth,
@@ -219,9 +220,12 @@ export function ReviewChange({
   const date = calendarDate(change);
   const dates = recordDates(change);
   const dateChanged = change.before && change.after && dates.before !== dates.after;
+  const performedDateChanged = isPerformedDateChange(change);
   const summaryFacts = [
-    date && dateLabel(date, proposalDateOptions),
-    dateChanged && `moved from ${dates.before ? dateLabel(dates.before) : 'unscheduled'}`,
+    date && `${performedDateChanged ? 'Performed ' : ''}${dateLabel(date, proposalDateOptions)}`,
+    dateChanged &&
+      !performedDateChanged &&
+      `moved from ${dates.before ? dateLabel(dates.before) : 'unscheduled'}`,
     change.entity === 'period' &&
       record &&
       'role' in record &&

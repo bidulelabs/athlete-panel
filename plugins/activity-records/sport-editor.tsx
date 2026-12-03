@@ -24,7 +24,7 @@ import {
   useWorkspace,
 } from '@athlete-panel/ui';
 import { SportFields } from '../training/public/client';
-import { recordedExerciseFields } from '../training/public/shared';
+import { recordedExerciseResultsText } from '../training/public/shared';
 import { correctActivitySport, type SportCorrectionSelection } from './sport-correction';
 
 type SportEditorProps = { activity: Activity; linkedWorkout?: Workout };
@@ -83,9 +83,9 @@ function SportEditor({
       const conflict =
         linkedWorkout && !canLinkSport(linkedWorkout, next) ? linkedWorkout : undefined;
       if (conflict) {
-        const exerciseFields = recordedExerciseFields(conflict.completion);
+        const exerciseResultsText = recordedExerciseResultsText(conflict.completion);
         const confirmed = await confirm(
-          `“${conflict.title}” will return to Planned. This clears its logged results${exerciseFields}, completion notes, reason and perceived effort. The activity keeps its recorded measurements.`,
+          `“${conflict.title}” will return to Planned. This clears its logged results${exerciseResultsText}, completion notes, reason and perceived effort. The activity keeps its recorded measurements.`,
           'Unlink and save',
         );
         if (!confirmed) return;

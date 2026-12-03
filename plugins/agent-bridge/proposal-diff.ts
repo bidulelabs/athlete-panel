@@ -1,5 +1,6 @@
 import type { EntityChange, Workout } from '@athlete-panel/contracts';
 import { strengthLoadChanges } from '../training/public/shared';
+import { isPerformedDateChange } from './proposal-weeks';
 
 export interface ReviewRow {
   field: string;
@@ -218,7 +219,7 @@ export function proposalRows(
     });
   };
   visit(change.before ?? {}, change.after ?? {}, []);
-  if (change.beforeEffectiveDate !== change.afterEffectiveDate)
+  if (change.beforeEffectiveDate !== change.afterEffectiveDate && !isPerformedDateChange(change))
     rows.unshift({
       field: 'Calendar date',
       before: change.beforeEffectiveDate ?? 'Unscheduled',

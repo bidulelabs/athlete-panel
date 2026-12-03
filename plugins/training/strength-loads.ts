@@ -12,7 +12,7 @@ import { storedFromUnitField, unitFieldText } from './unit-field';
 
 export const kilogramsPerPound = 0.45359237;
 
-export function recordedExerciseFields(completion: Completion | null | undefined) {
+export function recordedExerciseResultsText(completion: Completion | null | undefined) {
   return [
     Object.keys(completion?.strengthLoads ?? {}).length && 'recorded weights',
     Object.keys(completion?.strengthSets ?? {}).length && 'recorded sets',

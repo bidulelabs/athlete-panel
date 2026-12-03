@@ -48,6 +48,23 @@ const log = (loads: StrengthLoadEdit[], expectedRevision = 1): CommandInput => (
 });
 const recorded = () => applyCommands(state, [log([carry, step])], { actor: 'agent' }).state;
 
+it.each([
+  ['completed', 'slot-4', 'Carry', 'INVALID_EXERCISE'],
+  ['completed', 'slot-1', 'Step-up', 'INVALID_EXERCISE'],
+  ['skipped', 'slot-1', 'Carry', 'INVALID_COMPLETION'],
+] as const)('rejects %s sets for %s / %s with %s', (status, exerciseId, exerciseName, code) => {
+  const complete: CommandInput = {
+    action: 'workout.complete',
+    id,
+    expectedRevision: 1,
+    values: { status, performedDate: '2025-03-17' },
+    exerciseSets: [{ exerciseId, exerciseName, sets: { reps: [8] } }],
+  };
+  expect(() => applyCommands(state, [complete], { actor: 'agent' })).toThrowError(
+    expect.objectContaining({ code }),
+  );
+});
+
 it('edits performed reps independently, supports unknown counts, and clears only a named exercise', () => {
   const initial = recorded();
   const form = new FormData();

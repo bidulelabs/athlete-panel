@@ -109,6 +109,42 @@ const recordedSets = {
   sets: { reps: [8, 8, 6], perSide: true },
 };
 
+it('corrects an in-scope skipped workout using exercise IDs from the approved context', async () => {
+  await owner([
+    {
+      action: 'workout.complete',
+      id: workoutId,
+      expectedRevision: 1,
+      values: { status: 'skipped', performedDate: performed },
+    },
+  ]);
+  const { token } = await workoutGrant();
+  for (const restricted of [await grant(true), await workoutGrant(scheduled)]) {
+    const { context } = await contextForToken(restricted.token);
+    expect(context.workouts[0]!.exercises?.every((row) => row.id === undefined)).toBe(true);
+  }
+  const { context } = await contextForToken(token);
+  const workout = context.workouts[0]!;
+  expect(workout.exercises?.map((row) => row.id)).toEqual(['slot-1', 'slot-2', squatId]);
+  const squat = workout.exercises!.find((row) => row.name === 'Squat')!;
+  const proposal = await submit(token, [
+    {
+      action: 'workout.complete',
+      id: workout.id,
+      expectedRevision: workout.revision,
+      values: { status: 'completed', performedDate: performed },
+      exerciseSets: [
+        { exerciseId: squat.id!, exerciseName: squat.name, sets: { reps: [8, 8, 8] } },
+      ],
+    },
+  ]);
+  await applyProposal({ id: proposal.id, digest: proposal.digest, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).workouts[0]!.completion).toMatchObject({
+    status: 'completed',
+    strengthSets: { [squatId]: { exerciseName: 'Squat', reps: [8, 8, 8] } },
+  });
+});
+
 it('reviews partial completion, sets and weights on the performed day, preserves private notes, and undoes the batch', async () => {
   const { token } = await workoutGrant();
   const initial = (await loadWorkspace()).workouts[0]!;

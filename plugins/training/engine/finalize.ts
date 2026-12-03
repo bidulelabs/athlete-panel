@@ -31,7 +31,7 @@ export function completionChangeOnly(before: Workout, after: Workout): boolean {
 export function finalize(
   initial: WorkspaceState,
   state: WorkspaceState,
-  agentLogs: ReadonlySet<string>,
+  workoutIdsCompletedByAgent: ReadonlySet<string>,
 ): MutationResult {
   normalizeOrders(state);
   const beforeById = new Map(allEntities(initial).map((entry) => [entry.value.id, entry]));
@@ -61,7 +61,9 @@ export function finalize(
           after = change.after as Workout;
         if (
           onlyLoggedWeights(before, after) ||
-          (agentLogs.has(change.id) && after.completion && completionChangeOnly(before, after))
+          (workoutIdsCompletedByAgent.has(change.id) &&
+            after.completion &&
+            completionChangeOnly(before, after))
         ) {
           change.beforeEffectiveDate =
             before.completion?.performedDate ?? effectiveDate(before, initial.plans);

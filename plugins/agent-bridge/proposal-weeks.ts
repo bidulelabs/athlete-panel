@@ -19,6 +19,28 @@ export const calendarDate = (change: EntityChange) => {
   return dates.after ?? dates.before;
 };
 
+/** A log can have two review dates even though its position in the plan is unchanged. */
+export function isPerformedDateChange(change: EntityChange): boolean {
+  const { before, after } = change;
+  if (
+    change.entity !== 'workout' ||
+    !before ||
+    !('completion' in before) ||
+    !after ||
+    !('completion' in after) ||
+    !after.completion ||
+    change.beforeEffectiveDate === change.afterEffectiveDate ||
+    change.afterEffectiveDate !== after.completion.performedDate ||
+    before.completion?.performedDate === after.completion.performedDate
+  )
+    return false;
+  const previous = before.schedule,
+    next = after.schedule;
+  return previous.kind === 'independent'
+    ? next.kind === 'independent' && previous.date === next.date
+    : next.kind === 'plan' && previous.planId === next.planId && previous.day === next.day;
+}
+
 export function groupChangesByWeek<Change extends EntityChange>(
   changes: readonly Change[],
   weekStartsOn: WeekStartsOn,

@@ -27,6 +27,26 @@ const create = (durationSeconds: unknown) => ({
 });
 
 describe('versioned domain contracts', () => {
+  const setRow = (reps: (number | null)[]) => ({
+    exerciseId: 'slot-1',
+    exerciseName: 'Squat',
+    sets: { reps },
+  });
+  it.each([
+    ['duplicate exercises', [setRow([8]), setRow([6])], ['exerciseSets']],
+    ['empty sets', [setRow([])], ['exerciseSets', 0, 'sets', 'reps']],
+    ['zero reps', [setRow([0])], ['exerciseSets', 0, 'sets', 'reps', 0]],
+    ['101 sets', [setRow(Array(101).fill(8))], ['exerciseSets', 0, 'sets', 'reps']],
+  ] as const)('rejects %s in an agent workout log', (_, exerciseSets, path) => {
+    const result = agentCommandSchema.safeParse({
+      action: 'workout.complete',
+      id,
+      expectedRevision: 1,
+      values: { status: 'completed', performedDate: '2025-03-17' },
+      exerciseSets,
+    });
+    expect(result.error?.issues.map((issue) => issue.path)).toContainEqual(path);
+  });
   it('requires real floating dates, including valid leap days', () => {
     expect(dateSchema.parse('2028-02-29')).toBe('2028-02-29');
     for (const date of [

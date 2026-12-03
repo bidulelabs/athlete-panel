@@ -6,7 +6,11 @@ import {
   type StrengthLoadEdit,
 } from '@athlete-panel/contracts';
 import { applyCommands } from '../../plugins/training/engine';
-import { strengthLoadEdits, strengthLogRows } from '../../plugins/training/strength-loads';
+import {
+  strengthLoadEdits,
+  strengthLogRows,
+  strengthSetEdits,
+} from '../../plugins/training/strength-loads';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const state = emptyWorkspace();
@@ -43,6 +47,53 @@ const log = (loads: StrengthLoadEdit[], expectedRevision = 1): CommandInput => (
   loads,
 });
 const recorded = () => applyCommands(state, [log([carry, step])], { actor: 'agent' }).state;
+
+it('edits performed reps independently, supports unknown counts, and clears only a named exercise', () => {
+  const initial = recorded();
+  const form = new FormData();
+  form.set('reps-slot-1', '8, ?, 6');
+  form.set('per-side-slot-1', 'on');
+  const entered = strengthSetEdits(form, initial.workouts[0]!);
+  expect(entered).toEqual([
+    {
+      exerciseId: carry.exerciseId,
+      exerciseName: carry.exerciseName,
+      sets: { reps: [8, null, 6], perSide: true },
+    },
+  ]);
+  const complete = {
+    action: 'workout.complete' as const,
+    id,
+    expectedRevision: 2,
+    values: { status: 'completed' as const, performedDate: '2025-03-17' },
+    exerciseSets: entered,
+  };
+  const saved = applyCommands(initial, [complete], { actor: 'owner' }).state;
+  expect(saved.workouts[0]!.completion?.strengthLoads).toEqual(
+    initial.workouts[0]!.completion?.strengthLoads,
+  );
+  expect(strengthSetEdits(form, saved.workouts[0]!)).toEqual([]);
+  const corrected = applyCommands(
+    saved,
+    [{ ...complete, expectedRevision: 3, exerciseSets: [{ ...entered[0]!, sets: { reps: [7] } }] }],
+    { actor: 'agent' },
+  ).state.workouts[0]!;
+  expect(corrected.completion?.strengthSets?.['slot-1']).toMatchObject({
+    reps: [7],
+    perSide: true,
+  });
+  form.delete('per-side-slot-1');
+  form.set('reps-slot-1', '7');
+  expect(strengthSetEdits(form, corrected)[0]?.sets).toEqual({ reps: [7], perSide: false });
+  form.set('reps-slot-1', '');
+  expect(strengthSetEdits(form, corrected)[0]).toEqual({
+    exerciseId: carry.exerciseId,
+    exerciseName: carry.exerciseName,
+    sets: null,
+  });
+  form.set('reps-slot-1', '7, nope');
+  expect(() => strengthSetEdits(form, corrected)).toThrow(/one rep count per set/);
+});
 
 describe('recorded strength loads', () => {
   it('patches just the named row, accepts an explicit clear and preserves known zero', () => {

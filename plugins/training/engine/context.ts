@@ -6,6 +6,8 @@ import { createWorkoutOrdering } from './ordering';
 export type EngineOptions = {
   actor: 'owner' | 'agent';
   idFactory?: () => string;
+  /** Older weights-only proposals replaced the entire load, including its equipment. */
+  preserveUnreportedEquipment?: boolean;
   /** Trusted server context, not part of a command payload. */
   linkMethod?: 'automatic';
 };
@@ -43,7 +45,10 @@ export function createCommandContext(
   };
   const pendingForAgent = (workout: Workout): void => {
     if (options.actor === 'agent' && workout.completion !== null)
-      fail('FORBIDDEN', 'Agents may edit pending workouts only.');
+      fail(
+        'FORBIDDEN',
+        'Prescription edits require a pending workout. To record performed details, propose a workout log with an eligible connection.',
+      );
   };
 
   return {

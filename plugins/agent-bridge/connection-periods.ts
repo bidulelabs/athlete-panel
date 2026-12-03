@@ -1,4 +1,4 @@
-import { addCalendarYears, type TrainingEvent } from '@athlete-panel/contracts';
+import { addCalendarYears, dateSchema, type TrainingEvent } from '@athlete-panel/contracts';
 import { addDays } from '@athlete-panel/ui/calendar-dates';
 
 /** Invert the forward anniversary limit: on leap day, a clamped start may need March 1. */
@@ -19,6 +19,23 @@ export function planningPresetRange(today: string, preset: 'short' | '12weeks' |
   const to =
     preset === 'year' ? addCalendarYears(today, 1) : addDays(today, preset === 'short' ? 13 : 83);
   return { from: today, to };
+}
+
+/** Include the requested day while preserving as much of the chosen period as fits. */
+export function includePerformedDate(range: { from: string; to: string }, day: string) {
+  if (
+    !dateSchema.safeParse(range.from).success ||
+    !dateSchema.safeParse(range.to).success ||
+    range.from > range.to
+  )
+    return { from: day, to: day };
+  if (range.from <= day && day <= range.to) return range;
+  if (day < range.from) {
+    const latest = addCalendarYears(day, 1);
+    return { from: day, to: range.to < latest ? range.to : latest };
+  }
+  const earliest = historyAnniversaryStart(day, 1);
+  return { from: range.from > earliest ? range.from : earliest, to: day };
 }
 
 export const racesUpToOneYearAhead = (events: readonly TrainingEvent[], today: string) =>

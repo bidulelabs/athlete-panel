@@ -19,7 +19,7 @@ import {
 } from '../../instance/services';
 import { applyCommands, effectiveDate, validateWorkspace } from './engine';
 import { normalizeOrders } from './engine/state';
-import { onlyLoggedWeights } from './engine/finalize';
+import { completionChangeOnly } from './engine/finalize';
 
 export { idempotent } from '../../packages/host/src/idempotency';
 import { idempotent } from '../../packages/host/src/idempotency';
@@ -73,7 +73,9 @@ function checkUndoAgainstLaterChanges(state: WorkspaceState, changes: EntityChan
         change.entity === 'workout' &&
         change.before &&
         change.after &&
-        onlyLoggedWeights(change.before as Workout, change.after as Workout);
+        (change.after as Workout).completion &&
+        change.afterEffectiveDate === (change.after as Workout).completion!.performedDate &&
+        completionChangeOnly(change.before as Workout, change.after as Workout);
       change.afterEffectiveDate = logged
         ? (change.after as Workout).completion!.performedDate
         : date;

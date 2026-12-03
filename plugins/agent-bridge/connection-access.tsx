@@ -2,9 +2,27 @@
 
 import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { AGENT_GRANT_EXPIRY_HOURS, type TrainingEvent } from '@athlete-panel/contracts';
-import { Checkbox, dateLabel, ErrorMessage, Field, Input, NativeSelect } from '@athlete-panel/ui';
-import { historyPresetRange, planningPresetRange } from './connection-periods';
+import {
+  AGENT_GRANT_EXPIRY_HOURS,
+  addCalendarYears,
+  dateSchema,
+  type RequestedWorkoutLog,
+  type TrainingEvent,
+} from '@athlete-panel/contracts';
+import {
+  Button,
+  Checkbox,
+  dateLabel,
+  ErrorMessage,
+  Field,
+  Input,
+  NativeSelect,
+} from '@athlete-panel/ui';
+import {
+  historyPresetRange,
+  includePerformedDate,
+  planningPresetRange,
+} from './connection-periods';
 
 const defaultHistoryPreset = '1';
 const defaultPlanningPreset = '12weeks';
@@ -44,6 +62,14 @@ function DateRange({
         <input type="hidden" name={names[1]} value={range.to} />
       </>
     );
+  const latest =
+    !history && dateSchema.safeParse(range.from).success
+      ? addCalendarYears(range.from, 1)
+      : undefined;
+  const endError =
+    latest && range.to && (range.to < range.from || range.to > latest)
+      ? `Choose an end date from ${range.from} through ${latest}, inclusive.`
+      : null;
   return (
     <>
       <div className="form-grid">
@@ -61,11 +87,14 @@ function DateRange({
             required
             type="date"
             name={names[1]}
+            min={latest ? range.from : undefined}
+            max={latest}
             value={range.to}
             onChange={(event) => onRange({ ...range, to: event.target.value })}
           />
         </Field>
       </div>
+      <ErrorMessage error={endError} />
       <p className="form-footnote">
         Both dates are included. Up to {history ? 'five calendar years' : 'one calendar year'};
         future dates are allowed.
@@ -80,18 +109,21 @@ export function ConnectionAccess({
   weekStartsOn,
   errors,
   racesToPrepare,
+  requestedLog,
 }: {
   today: string;
   weekStartsOn: 0 | 1;
   errors: Record<string, string>;
   racesToPrepare: readonly TrainingEvent[];
+  requestedLog?: RequestedWorkoutLog;
 }) {
   const [historyPreset, setHistoryPreset] = useState(defaultHistoryPreset);
-  const [planningPreset, setPlanningPreset] = useState(defaultPlanningPreset);
+  const [planningPreset, setPlanningPreset] = useState(
+    requestedLog ? 'custom' : defaultPlanningPreset,
+  );
   const [planning, setPlanning] = useState(true);
   const [allowEventCreation, setAllowEventCreation] = useState(true);
   const [allowPhaseChanges, setAllowPhaseChanges] = useState(true);
-  const [allowStrengthLogs, setAllowStrengthLogs] = useState(false);
   const [raceId, setRaceId] = useState('');
   const [includeRaceLessons, setIncludeRaceLessons] = useState(false);
   const raceToPrepare = racesToPrepare.find((race) => race.id === raceId);
@@ -99,17 +131,42 @@ export function ConnectionAccess({
     historyPresetRange(today, defaultHistoryPreset),
   );
   const [planningRange, setPlanningRange] = useState(() =>
-    planningPresetRange(today, defaultPlanningPreset),
+    requestedLog
+      ? { from: requestedLog.performedDate, to: requestedLog.performedDate }
+      : planningPresetRange(today, defaultPlanningPreset),
   );
   const [historyNotes, setHistoryNotes] = useState(false);
   const [planningNotes, setPlanningNotes] = useState(false);
   const [expiryHours, setExpiryHours] = useState(AGENT_GRANT_EXPIRY_HOURS.week);
   const [selected, setSelected] = useState<Category[]>(Object.keys(categories) as Category[]);
   const history = historyPreset !== 'none';
+  const day = requestedLog?.performedDate;
+  const missesDay =
+    day &&
+    (!planningRange.from ||
+      !planningRange.to ||
+      day < planningRange.from ||
+      day > planningRange.to);
+  const expanded = missesDay ? includePerformedDate(planningRange, day) : null;
   const range = (value: Range) =>
     `${value.from || 'Choose a start date'} through ${value.to || 'choose an end date'}`;
   return (
     <div className="connection-access">
+      {requestedLog && (
+        <p>
+          Your assistant wants to{' '}
+          {requestedLog.action === 'workout.logStrengthLoads' ? 'log weights for' : 'log'} the
+          workout performed on{' '}
+          <strong>
+            {dateLabel(requestedLog.performedDate, {
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+            })}
+          </strong>
+          .
+        </p>
+      )}
       <div className="connection-scope">
         <Field label="How much history can your assistant read?">
           <NativeSelect
@@ -180,6 +237,24 @@ export function ConnectionAccess({
               Your assistant can also read existing training and context in this period.
             </p>
             <ErrorMessage error={errors.planning ?? null} />
+            {expanded && day && (
+              <div role="status">
+                <p>
+                  This period excludes the requested workout. Including it sets the proposal period
+                  to {range(expanded)}.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setPlanningPreset('custom');
+                    setPlanningRange(expanded);
+                  }}
+                >
+                  Include {dateLabel(day)}
+                </Button>
+              </div>
+            )}
             <label className="checkbox-row">
               <Checkbox
                 name="allowEventCreation"
@@ -195,14 +270,6 @@ export function ConnectionAccess({
                 onCheckedChange={(value) => setAllowPhaseChanges(value === true)}
               />
               Allow proposals to change plan phases
-            </label>
-            <label className="checkbox-row">
-              <Checkbox
-                name="allowStrengthLogs"
-                checked={allowStrengthLogs}
-                onCheckedChange={(value) => setAllowStrengthLogs(value === true)}
-              />
-              Allow proposals to log weights on workouts performed in this period
             </label>
             {racesToPrepare.length > 0 && (
               <Field
@@ -346,7 +413,7 @@ export function ConnectionAccess({
                   <br />
                   Change plan phases: {allowPhaseChanges ? 'permitted' : 'not permitted'}
                   <br />
-                  Log strength loads: {allowStrengthLogs ? 'permitted' : 'not permitted'}
+                  Log workouts performed in this period, including weights, sets and reps.
                   <br />
                   Race preparation:{' '}
                   {raceToPrepare

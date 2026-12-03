@@ -36,6 +36,8 @@ The workout's existing `notes` is labeled **Workout description**. Plan descript
 
 ### Recorded strength loads
 
+In **Edit completion**, enter reps in set order, for example `8, 8, 6`. Select **Reps counted per side** for unilateral exercises when that is how the athlete counted. An unknown set count is left blank. A known set with unknown reps is entered as `?`. Reps can be recorded without a weight and weight can be recorded without reps. Athlete-reported sets and weights share the stable exercise IDs in the completion log. [Workout log proposals](agent-training.md#workout-log-proposals)
+
 The owner requested per-exercise logging and reviewed agent proposals in [issue #194](https://github.com/bidulelabs/athlete-panel/issues/194). In **Log workout** or **Edit completion**, a completed or partial session accepts total added weight and optional equipment for each prescribed exercise. A pair of 8 kg kettlebells is 16 kg total. Bodyweight is zero added and a blank entry is unknown. The inspector compares planned and recorded loads in the athlete’s preferred units.
 
 Training stores athlete-reported loads under the completion, keyed by exercise ID. Earlier prescriptions use one-based slot IDs until an edit gives a row an explicit ID. Reordering exercises in the editor carries their IDs. Removing a prescribed exercise keeps its recorded name and weight in the log. Linking and provider corrections preserve the log. Clearing completion, unlinking or marking a manual session skipped clears its recorded loads under the usual undo rules. A duplicated session starts with the prescription.

@@ -179,7 +179,11 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
   }
   try {
     assertReadableSources(commands, before, context.scope);
-    result = applyCommands(before, commands, { actor: 'agent' });
+    result = applyCommands(before, commands, {
+      actor: 'agent',
+      preserveUnreportedEquipment:
+        'allowWorkoutLogs' in context.scope && context.scope.allowWorkoutLogs === true,
+    });
     assertBounded(result.changes, before, result.state, context.scope);
     assert(
       canonical(result.changes) === canonical(changes),

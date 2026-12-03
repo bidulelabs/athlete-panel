@@ -124,5 +124,10 @@ export function applyCommands(
       }
     }
   }
-  return finalize(initial, state);
+  const agentLogs = new Set(
+    options.actor === 'agent'
+      ? commands.flatMap((command) => (command.action === 'workout.complete' ? [command.id] : []))
+      : [],
+  );
+  return finalize(initial, state, agentLogs);
 }

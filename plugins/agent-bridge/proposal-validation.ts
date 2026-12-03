@@ -1,4 +1,5 @@
 import {
+  canLinkSport,
   strengthExerciseId,
   type Activity,
   type AgentCommand,
@@ -88,12 +89,16 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
     workouts: workouts.map((w) => {
       let completion = w.completion;
       const canLog =
-        scope.allowStrengthLogs === true &&
+        (scope.allowWorkoutLogs === true || scope.allowStrengthLogs === true) &&
         completion !== null &&
         completion.status !== 'skipped' &&
         within(completion.performedDate);
       if (completion?.strengthLoads && !canLog) {
         const { strengthLoads: _loads, ...visible } = completion;
+        completion = visible;
+      }
+      if (completion?.strengthSets && !(scope.allowWorkoutLogs && canLog)) {
+        const { strengthSets: _sets, ...visible } = completion;
         completion = visible;
       }
       if (completion && !scope.includeNotes)
@@ -110,7 +115,8 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
           ? {
               exercises: w.exercises.map((exercise, index) => {
                 const row = { ...exercise };
-                if (canLog) row.id = strengthExerciseId(exercise, index);
+                if (canLog || (!completion && scope.allowWorkoutLogs))
+                  row.id = strengthExerciseId(exercise, index);
                 else if (w.completion) delete row.id;
                 if (!scope.includeNotes && row.instructions !== undefined) row.instructions = '';
                 return row;
@@ -181,13 +187,60 @@ export function assertKnownProducts(commands: Command[], state: WorkspaceState) 
     );
   }
 }
+type NewWorkout = Extract<Command, { action: 'workout.create' }>['values'];
+function checkUnplannedMatches(
+  workout: NewWorkout,
+  log: Extract<Command, { action: 'workout.complete' }>,
+  context: ReturnType<typeof boundedContext>,
+  created: ReadonlyMap<string, NewWorkout>,
+  performed: ReadonlyMap<string, string>,
+) {
+  const day = log.values.performedDate;
+  const matches = new Set<string>();
+  const considerSession = (
+    id: string,
+    session: Pick<NewWorkout, 'sport' | 'sportSubgroup'>,
+    date: string | null,
+  ) => {
+    if (
+      id !== log.id &&
+      (performed.get(id) ?? date) === day &&
+      (canLinkSport(workout, session) || canLinkSport(session, workout))
+    )
+      matches.add(id);
+  };
+  for (const session of context.workouts)
+    considerSession(
+      session.id,
+      session,
+      session.completion?.performedDate ?? effectiveDate(session, context.plans),
+    );
+  for (const [id, session] of created)
+    considerSession(id, session, effectiveDate(session, context.plans));
+  for (const activity of context.activities)
+    if (activity.localDate === day && canLinkSport(workout, activity)) matches.add(activity.id);
+  const reviewed = new Set(log.distinctFrom);
+  assert(
+    matches.size === reviewed.size && [...matches].every((id) => reviewed.has(id)),
+    'workout_match',
+    'A session or recording could match this workout. Read the context and ask the athlete which session they mean. For a separate workout, identify the confirmed matches in distinctFrom.',
+    409,
+  );
+}
+
 export function assertReadableSources(
   commands: readonly (Command | AgentCommand)[],
   state: WorkspaceState,
   scope: Scope,
 ) {
   const context = boundedContext(state, scope);
+  const created = new Map<string, NewWorkout>();
+  const performed = new Map<string, string>();
+  const within = (date: string | null | undefined) =>
+    Boolean(date && date >= scope.from && date <= scope.to);
   for (const command of commands) {
+    if (command.action === 'workout.create' && command.values.id)
+      created.set(command.values.id, command.values);
     if (command.action === 'workout.reorder') {
       assert(
         command.workouts.every((w) => context.workouts.some((c) => c.id === w.id)),
@@ -205,21 +258,51 @@ export function assertReadableSources(
         403,
       );
     if (!('id' in command)) continue;
-    if (command.action === 'workout.logStrengthLoads') {
+    if (command.action === 'workout.logStrengthLoads' || command.action === 'workout.complete') {
+      const weightsOnly = command.action === 'workout.logStrengthLoads';
       assert(
-        scope.allowStrengthLogs === true,
+        scope.allowWorkoutLogs === true || (weightsOnly && scope.allowStrengthLogs === true),
         'forbidden',
-        'This connection needs permission to propose strength logs. Enable it when approving a new connection.',
+        'This connection does not have permission for the requested workout log.',
         403,
       );
       const workout = context.workouts.find((item) => item.id === command.id);
-      const date = workout?.completion?.performedDate;
+      const newWorkout = created.get(command.id);
+      const oldDate = performed.get(command.id) ?? workout?.completion?.performedDate;
+      const date = weightsOnly ? oldDate : command.values.performedDate;
       assert(
-        date && date >= scope.from && date <= scope.to,
+        (workout || newWorkout) && within(date) && (!oldDate || within(oldDate)),
         'out_of_scope',
         'The workout must have been performed within the proposal dates.',
         403,
       );
+      if (command.action === 'workout.complete') {
+        assert(
+          scope.includeNotes || command.values.notes === undefined,
+          'forbidden',
+          'Editing private completion notes requires notes access.',
+          403,
+        );
+        const storedReason = state.workouts.find((item) => item.id === command.id)?.completion
+          ?.reason;
+        assert(
+          scope.includeNotes || !storedReason || command.values.reason === undefined,
+          'forbidden',
+          'Replacing a saved completion reason requires notes access.',
+          403,
+        );
+        if (newWorkout && !workout) {
+          assert(
+            within(effectiveDate(newWorkout, state.plans)),
+            'out_of_scope',
+            'The new workout must be scheduled within the proposal dates.',
+            403,
+          );
+          checkUnplannedMatches(newWorkout, command, context, created, performed);
+        }
+        performed.set(command.id, command.values.performedDate);
+      }
+      continue;
     }
     const kind = command.action.split('.')[0],
       items =
@@ -381,7 +464,7 @@ export function assertBounded(
     assert(
       ['plan', 'workout', 'note'].includes(change.entity),
       'forbidden',
-      'Agent changes are limited to pending plans, workouts and selected notes.',
+      'This record type is outside the training proposal permissions.',
       403,
     );
     if (change.entity === 'note')
@@ -412,8 +495,7 @@ export function assertBounded(
           );
         }
       } else {
-        // The engine dates an exercise-load-only change by its performed day.
-        // Other workout and note changes use their effective scheduled day.
+        // The engine supplies performed days for workout logs and scheduled days for plan edits.
         const date =
           value === change.before ? change.beforeEffectiveDate : change.afterEffectiveDate;
         assert(

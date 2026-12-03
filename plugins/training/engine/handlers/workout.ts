@@ -83,7 +83,9 @@ export function handleWorkout(
       const oldBucket = bucket(workout, state);
       const exercises = command.values.exercises;
       const loggedExercises =
-        workout.completion?.strengthLoads && exercises && !equal(workout.exercises, exercises)
+        (workout.completion?.strengthLoads || workout.completion?.strengthSets) &&
+        exercises &&
+        !equal(workout.exercises, exercises)
           ? keepLoggedExerciseIds(workout, exercises)
           : undefined;
       Object.assign(workout, command.values, loggedExercises ? { exercises: loggedExercises } : {});

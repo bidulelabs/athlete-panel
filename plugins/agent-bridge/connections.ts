@@ -8,6 +8,7 @@ import {
   grantScopeSchema,
   scopeFromGrant,
   type AgentConnectionStatus,
+  type RequestedWorkoutLog,
 } from '../../packages/contracts/src';
 import { connection, transaction, type Transaction } from '../../packages/host/src/db';
 import { canonical, digest, randomToken } from '../../packages/host/src/crypto';
@@ -22,6 +23,7 @@ type ConnectionRow = {
   status: 'pending' | 'approved' | 'denied' | 'cancelled';
   grant_id: string | null;
   approval: unknown;
+  requested_log: RequestedWorkoutLog | null;
   expires_at: Date;
 };
 
@@ -31,7 +33,7 @@ export async function startConnection(body: unknown, client = 'local') {
     { namespace: 'agent-enrollment', windowSeconds: 600, clientLimit: 5, totalLimit: 30 },
     client,
   );
-  const { label } = agentConnectionStartSchema.parse(body);
+  const { label, requestedLog } = agentConnectionStartSchema.parse(body);
   return transaction(async (tx) => {
     await tx`delete from agent_bridge.connections c where c.created_at < now() - interval '1 day'
       and not exists (select 1 from host.grants g where g.id=c.grant_id and not g.revoked and g.expires_at > now())`;
@@ -42,7 +44,7 @@ export async function startConnection(body: unknown, client = 'local') {
     const row = requiredRow(
       await tx<
         { expires_at: Date }[]
-      >`insert into agent_bridge.connections(id,token_hash,label,code) values(${id},${digest(token)},${label},${code}) returning expires_at`,
+      >`insert into agent_bridge.connections(id,token_hash,label,code,requested_log) values(${id},${digest(token)},${label},${code},${requestedLog ? tx.json(requestedLog) : null}) returning expires_at`,
     );
     return {
       id,
@@ -79,6 +81,7 @@ async function publicStatus(
   return agentConnectionStatusSchema.parse({
     id: row.id,
     label: row.label,
+    ...(row.requested_log ? { requestedLog: row.requested_log } : {}),
     expiresAt: row.expires_at.toISOString(),
     status,
     grant,

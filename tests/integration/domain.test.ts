@@ -951,10 +951,9 @@ describe('transactional training and external-agent workflow', () => {
     const context = await contextForToken(grant.token);
     const ownerOnlyCommands = [
       {
-        action: 'workout.complete',
+        action: 'workout.clearCompletion',
         id: id(2),
         expectedRevision: 1,
-        values: { status: 'completed', performedDate: '2026-10-24' },
       },
       { action: 'event.update', id: id(3), expectedRevision: 1, values: { title: 'Race' } },
       { action: 'event.delete', id: id(3), expectedRevision: 1 },

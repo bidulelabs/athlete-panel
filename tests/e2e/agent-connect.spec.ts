@@ -78,12 +78,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       '1 month (30 days)',
     ]);
     await expect(page.getByLabel('Allow proposals to create races and goals')).toBeChecked();
-    const strengthLogs = page.getByLabel(
-      'Allow proposals to log weights on workouts performed in this period',
-    );
-    await expect(strengthLogs).not.toBeChecked();
-    await strengthLogs.check();
-    await expect(summary).toContainText('Log strength loads: permitted');
+    await expect(page.getByRole('checkbox', { name: /log weights/i })).toHaveCount(0);
+    await expect(summary).toContainText('Log workouts performed in this period');
     await expect(summary).toContainText('Create races and goals: permitted');
     await page.evaluate(() => window.scrollTo(0, 0));
     const approvalFields = await page.locator('.connection-access').boundingBox();
@@ -123,7 +119,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(sharedDetails).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('details[open]')).toContainText('Create races and goals: permitted');
-    await expect(page.locator('details[open]')).toContainText('Log strength loads: permitted');
+    await expect(page.locator('details[open]')).toContainText('Log workouts: permitted');
     expect(await process.done).toBe(0);
     expect(process.output()).toContain('Connected. Your credential was saved privately.');
     const saved = JSON.parse(await readFile(config, 'utf8'));
@@ -144,7 +140,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(exported.scope.allowEventCreation).toBe(true);
     expect(exported.scope.allowPhaseChanges).toBe(true);
     expect(exported.scope.allowStrengthLogs).toBe(true);
-    expect(process.output()).toContain('Log strength loads: permitted');
+    expect(exported.scope.allowWorkoutLogs).toBe(true);
+    expect(process.output()).toContain('Log workouts: permitted');
     expect(process.output()).toContain(
       'Create races and goals: permitted within the proposal dates',
     );
@@ -241,6 +238,81 @@ function proposePeriod(
         },
       ],
     },
+  });
+}
+
+for (const includeDay of [true, false]) {
+  test(`one connection for a requested workout when the owner ${includeDay ? 'includes' : 'excludes'} its day`, async ({
+    page,
+    baseURL,
+  }) => {
+    const directory = await mkdtemp(join(tmpdir(), 'athlete-panel-workout-access-'));
+    const config = join(directory, 'agent.json');
+    const day = '2026-12-02';
+    const process = await cli(baseURL!, config, [
+      'connect',
+      '--no-open',
+      includeDay ? '--log-weights' : '--log-workout',
+      day,
+    ]);
+    let grantId: string | undefined;
+    try {
+      await expect.poll(process.output).toContain('Approval code:');
+      await page.goto(process.output().match(/Open: (http[^\s]+)/)![1]!);
+      await page.getByLabel('Password', { exact: true }).fill(password!);
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await expect(page.getByText('Your assistant wants to', { exact: false })).toContainText(
+        includeDay ? 'log weights' : 'log the workout',
+      );
+      const from = page.getByLabel('Proposals from', { exact: true }),
+        to = page.getByLabel('Proposals through', { exact: true });
+      await expect(from).toHaveValue(day);
+      await expect(to).toHaveValue(day);
+      await expect(to).toHaveAttribute('max', '2027-12-02');
+      await from.fill('2026-12-03');
+      await to.fill('2027-12-03');
+      const warning = page
+        .getByRole('status')
+        .filter({ hasText: 'This period excludes the requested workout' });
+      await expect(warning).toContainText('2026-12-02 through 2027-12-02');
+      if (includeDay) {
+        await warning.getByRole('button', { name: /Include/ }).click();
+        await expect(to).toHaveValue('2027-12-02');
+        await expect(to).toHaveAttribute('max', '2027-12-02');
+      }
+      const bounds = includeDay
+        ? { from: day, to: '2027-12-02' }
+        : { from: '2026-12-03', to: '2027-12-03' };
+      await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
+        `${bounds.from} through ${bounds.to}`,
+      );
+      await page
+        .getByLabel('Approval code', { exact: true })
+        .fill(process.output().match(/Approval code: ([A-F0-9-]+)/)![1]!);
+      const approving = page.waitForResponse((r) => r.url().endsWith('/approve-connection'));
+      await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+      const approval = await (await approving).json();
+      grantId = approval.grant.id;
+      expect(approval.grant.planning).toMatchObject({ ...bounds, allowWorkoutLogs: true });
+      await page.getByText('Shared data details', { exact: true }).click();
+      await expect(page.getByRole('region', { name: 'Approved permissions' })).toContainText(
+        `${bounds.from} through ${bounds.to}`,
+      );
+      expect(await process.done).toBe(0);
+      expect(process.output()).toContain(`${bounds.from} through ${bounds.to}`);
+      if (!includeDay)
+        expect(process.output()).toContain(
+          'wait for direction before requesting another connection',
+        );
+    } finally {
+      process.child.kill();
+      if (grantId)
+        await page.request.post('/api/plugins/agent-bridge/revoke', {
+          headers: { Origin: baseURL! },
+          data: { id: grantId },
+        });
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 }
 

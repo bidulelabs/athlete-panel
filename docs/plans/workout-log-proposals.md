@@ -1,0 +1,18 @@
+# Workout logging through agent proposals
+
+On December 3 an athlete approved a connection whose proposal period missed their December 2 workout. The owner requested date-aware approval and the ability to log the whole session in [issue #198](https://github.com/bidulelabs/athlete-panel/issues/198).
+
+## Implementation
+
+The agent CLI can send a performed date and requested action. The signed-in owner chooses the final permissions. A new workout log can combine completion, recorded exercise sets and weights. Unplanned sessions use the existing create and completion commands in one batch. The proposal and grant use the existing owner review and undo paths. [Feature specification](../features/agent-training.md#workout-log-proposals) · [Upgrade procedure](../development.md#workout-logging-upgrade)
+
+## Verification
+
+| Check | Result |
+| --- | --- |
+| `pnpm check` | 1,040 unit tests passed, including performed-date bounds, CLI validation and per-exercise corrections. Formatting, lint, generated files, dependency boundaries, strict types and documentation checks passed. |
+| `pnpm test:integration` | 430 tests passed against an isolated PostgreSQL 17 instance. Coverage includes legacy weights-only grants, private notes, partial and skipped sessions, imported corrections, same-day matches, atomic creation, retries, stale revisions and undo. |
+| Affected Playwright suites | 133 desktop and phone cases passed across 14 suites. Three project-specific cases were skipped on the alternate viewport. The checks cover both themes, the December 2 reconnect, analysis-only access, manual and imported logs, weights alone, and creating an unplanned session. |
+| `pnpm build` | Production web and worker builds passed. |
+
+The desktop and phone completion views were also inspected in light and dark themes with synthetic workouts. [Connection tests](../../tests/e2e/agent-connect.spec.ts) · [Workout review and logging](../../tests/e2e/workout-log.spec.ts) · [Integration cases](../../tests/integration/agent-strength-logs.test.ts)

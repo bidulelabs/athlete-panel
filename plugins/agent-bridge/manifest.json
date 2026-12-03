@@ -2,10 +2,10 @@
   "id": "agent-bridge",
   "name": "Agent workspace",
   "description": "Review training changes from your external agent",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "hostApi": "^1.3.0",
   "dependencies": {
-    "training": "^2.18.0",
+    "training": "^2.19.0",
     "athlete": "^1.3.0",
     "activity-records": "^2.1.0"
   },
@@ -18,7 +18,11 @@
     }
   ],
   "schema": "agent_bridge",
-  "migrations": ["migrations/001-connections.sql", "migrations/002-planning-reads.sql"],
+  "migrations": [
+    "migrations/001-connections.sql",
+    "migrations/002-planning-reads.sql",
+    "migrations/003-requested-workout-log.sql"
+  ],
   "services": [],
   "jobs": [],
   "capabilities": [],

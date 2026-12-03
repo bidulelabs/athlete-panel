@@ -213,7 +213,7 @@ New planning connections also allow proposals to create races and dated goals by
 
 They also allow proposals to change [plan phases](docs/features/plan-phases.md) by default: phases with a focus and optional weekly hours, distance and climbing targets, within the proposal dates. Uncheck **Allow proposals to change plan phases** during approval to disable this; existing connections need to reconnect.
 
-To log weights after a workout, check **Allow proposals to log weights on workouts performed in this period** and include the performed day in the proposal dates. Then tell the agent which weights and equipment you used. Review all the exercise entries in one proposal, including on Garmin-linked sessions. [Recorded strength loads](docs/features/garmin-sport-planning.md#recorded-strength-loads)
+Tell your agent how a workout went, including any weights, sets and reps. For example, “I did 35 minutes, effort 7/10, and three sets of split squats for 8, 8 and 6 reps per side with two 6 kg kettlebells.” If you need a new connection, the agent can request the workout’s performed date. Choosing **Yes, for me to review** includes workout logging for the approved dates. Review the proposed log before saving it. Garmin and Apple Health supply the measurements for linked sessions. [Workout log proposals](docs/features/agent-training.md#workout-log-proposals)
 
 The CLI saves its credential in `~/.config/athlete-panel/agent.json` with owner-only file permissions. It is **not encrypted on disk**. Grants expire, and you can revoke them in the app. The agent may read or propose only within the access you approved. Context and proposal files can contain personal data; keep them private and out of version control.
 

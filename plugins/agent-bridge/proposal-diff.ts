@@ -170,12 +170,13 @@ export function proposalRows(
       change.entity === 'workout' &&
       path.length === 2 &&
       path[0] === 'completion' &&
-      key === 'strengthLoads'
+      (key === 'strengthLoads' || key === 'strengthSets')
     ) {
       for (const { label, before, after } of strengthLoadChanges(
         change.before as Workout | null,
         change.after as Workout | null,
         units === 'imperial',
+        key,
       ))
         rows.push({ field: label, before, after });
       return;

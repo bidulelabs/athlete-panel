@@ -178,7 +178,10 @@ export async function submitProposal(token: string, body: unknown) {
             409,
           );
         }
-        const result = applyCommands(before, commands, { actor: 'agent' });
+        const result = applyCommands(before, commands, {
+          actor: 'agent',
+          preserveUnreportedEquipment: scope.allowWorkoutLogs === true,
+        });
         if (!scope.includeNotes)
           for (const command of commands) {
             assert(

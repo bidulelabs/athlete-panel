@@ -5,10 +5,45 @@ import {
   canLinkSport,
   isRest,
   strengthExerciseId,
+  type ExerciseSetsEdit,
+  type Workout,
 } from '@athlete-panel/contracts';
 import { effectiveDate, todayInTimeZone } from '../../dates';
 import type { CommandContext } from '../context';
 import { fail } from '../errors';
+
+function recordedExerciseName(workout: Workout, id: string, name: string) {
+  const exercise = workout.exercises?.find((row, index) => strengthExerciseId(row, index) === id);
+  const recordedName =
+    workout.completion?.strengthSets?.[id]?.exerciseName ??
+    workout.completion?.strengthLoads?.[id]?.exerciseName;
+  if ((exercise?.name ?? recordedName) !== name)
+    fail(
+      'INVALID_EXERCISE',
+      'The exercise does not match the reviewed prescription. Read the workout again.',
+    );
+  return recordedName ?? name;
+}
+
+function recordSets(workout: Workout, entries: ExerciseSetsEdit[]) {
+  const completion = workout.completion!;
+  if (completion.status === 'skipped')
+    fail('INVALID_COMPLETION', 'A skipped workout cannot have performed sets.');
+  const sets = { ...completion.strengthSets };
+  for (const entry of entries) {
+    const exerciseName = recordedExerciseName(workout, entry.exerciseId, entry.exerciseName);
+    if (entry.sets) {
+      const perSide = entry.sets.perSide ?? sets[entry.exerciseId]?.perSide;
+      sets[entry.exerciseId] = {
+        reps: entry.sets.reps,
+        ...(perSide ? { perSide } : {}),
+        exerciseName,
+      };
+    } else delete sets[entry.exerciseId];
+  }
+  if (Object.keys(sets).length) completion.strengthSets = sets;
+  else delete completion.strengthSets;
+}
 
 export function handleCompletion(
   context: CommandContext,
@@ -34,27 +69,23 @@ export function handleCompletion(
           'INVALID_COMPLETION',
           'Record a completed or partial workout before logging weights.',
         );
-      const exercises = new Map(
-        (workout.exercises ?? []).map((exercise, index) => [
-          strengthExerciseId(exercise, index),
-          exercise.name,
-        ]),
-      );
       const loads = { ...completion.strengthLoads };
       for (const { exerciseId, exerciseName, load } of command.loads) {
-        const name =
-          exercises.get(exerciseId) ?? completion.strengthLoads?.[exerciseId]?.exerciseName;
-        if (name !== exerciseName)
-          fail(
-            'INVALID_EXERCISE',
-            'The exercise does not match the reviewed prescription. Read the workout again.',
-          );
+        const name = recordedExerciseName(workout, exerciseId, exerciseName);
         if (load === null) delete loads[exerciseId];
-        else
+        else {
+          const equipment =
+            context.options.preserveUnreportedEquipment &&
+            load.equipment === undefined &&
+            load.weightKg > 0
+              ? loads[exerciseId]?.equipment
+              : load.equipment;
           loads[exerciseId] = {
-            ...load,
-            exerciseName: loads[exerciseId]?.exerciseName ?? exerciseName,
+            weightKg: load.weightKg,
+            ...(equipment ? { equipment } : {}),
+            exerciseName: name,
           };
+        }
       }
       if (Object.keys(loads).length) completion.strengthLoads = loads;
       else delete completion.strengthLoads;
@@ -83,9 +114,10 @@ export function handleCompletion(
           );
         if (
           values.performedDate !== activity.localDate ||
-          (values.durationSeconds !== null &&
-            values.durationSeconds !== activity.durationSeconds) ||
-          (values.distanceMeters !== null && values.distanceMeters !== activity.distanceMeters)
+          (command.values.durationSeconds != null &&
+            command.values.durationSeconds !== activity.durationSeconds) ||
+          (command.values.distanceMeters != null &&
+            command.values.distanceMeters !== activity.distanceMeters)
         ) {
           fail(
             'HISTORY_CONFLICT',
@@ -102,27 +134,31 @@ export function handleCompletion(
           durationSeconds: activity.durationSeconds,
           distanceMeters: activity.distanceMeters,
         };
-        break;
+      } else {
+        if (!effectiveDate(workout, state.plans))
+          fail('INVALID_SCHEDULE', 'Schedule this plan before recording completion.');
+        const skipped = values.status === 'skipped';
+        if (!skipped && values.performedDate > todayInTimeZone(state.profile?.timezone))
+          fail(
+            'FUTURE_COMPLETION',
+            'Record a completed or partial workout on today or an earlier date.',
+          );
+        workout.completion = {
+          ...values,
+          ...(!skipped && workout.completion?.strengthLoads
+            ? { strengthLoads: workout.completion.strengthLoads }
+            : {}),
+          ...(!skipped && workout.completion?.strengthSets
+            ? { strengthSets: workout.completion.strengthSets }
+            : {}),
+          source: 'manual',
+          activityId: null,
+          durationSeconds: skipped ? null : values.durationSeconds,
+          distanceMeters: skipped ? null : values.distanceMeters,
+          rpe: skipped ? null : values.rpe,
+        };
       }
-      if (!effectiveDate(workout, state.plans))
-        fail('INVALID_SCHEDULE', 'Schedule this plan before recording completion.');
-      const skipped = values.status === 'skipped';
-      if (!skipped && values.performedDate > todayInTimeZone(state.profile?.timezone))
-        fail(
-          'FUTURE_COMPLETION',
-          'Record a completed or partial workout on today or an earlier date.',
-        );
-      workout.completion = {
-        ...values,
-        ...(!skipped && workout.completion?.strengthLoads
-          ? { strengthLoads: workout.completion.strengthLoads }
-          : {}),
-        source: 'manual',
-        activityId: null,
-        durationSeconds: skipped ? null : values.durationSeconds,
-        distanceMeters: skipped ? null : values.distanceMeters,
-        rpe: skipped ? null : values.rpe,
-      };
+      if (command.exerciseSets) recordSets(workout, command.exerciseSets);
       break;
     }
     case 'workout.clearCompletion': {
@@ -160,6 +196,9 @@ export function handleCompletion(
         status: workout.completion?.status ?? 'completed',
         ...(workout.completion?.strengthLoads
           ? { strengthLoads: workout.completion.strengthLoads }
+          : {}),
+        ...(workout.completion?.strengthSets
+          ? { strengthSets: workout.completion.strengthSets }
           : {}),
         source: activity.provider,
         performedDate: activity.localDate,

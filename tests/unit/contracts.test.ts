@@ -219,10 +219,9 @@ describe('agent command contract', () => {
     for (const command of [
       { action: 'profile.set', expectedRevision: null, values: {} },
       {
-        action: 'workout.complete',
+        action: 'workout.clearCompletion',
         id,
         expectedRevision: 1,
-        values: { status: 'completed', performedDate: '2026-10-24' },
       },
       { action: 'event.update', id, expectedRevision: 1, values: { title: 'Race' } },
       { action: 'event.delete', id, expectedRevision: 1 },
@@ -284,7 +283,7 @@ describe('agent command contract', () => {
         if (isNumber(property) && !property.description) undescribed.push(`${path}.${name}`);
     };
     visit(contract, 'agentCommands');
-    expect((contract.items as { oneOf: unknown[] }).oneOf).toHaveLength(19);
+    expect((contract.items as { oneOf: unknown[] }).oneOf).toHaveLength(20);
     expect(undescribed).toEqual([]);
   });
 });

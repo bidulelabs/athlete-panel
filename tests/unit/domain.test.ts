@@ -472,17 +472,16 @@ describe('pure training engine', () => {
         /not available/,
       );
   });
-  it('restricts agent writes to pending prescription and notes', () => {
+  it('keeps clearing completion owner-only and restricts agent prescription edits to pending workouts', () => {
     const state = training();
     expect(() =>
       applyCommands(
         state,
         [
           {
-            action: 'workout.complete',
+            action: 'workout.clearCompletion',
             id: id(2),
             expectedRevision: 1,
-            values: { status: 'completed', performedDate: '2026-10-24' },
           },
         ],
         { actor: 'agent' },

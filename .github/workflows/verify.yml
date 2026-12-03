@@ -31,6 +31,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
+        with:
+          postgres-client: 'true'
       - name: Rehearse guided local setup and combined startup on isolated storage
         run: python3 scripts/rehearse-local.py
 
@@ -63,21 +65,30 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
+        with:
+          postgres-client: 'true'
       - run: pnpm db:migrate
       - run: pnpm test:integration
 
   e2e:
     runs-on: ubuntu-24.04
-    # The full suite runs serially after Playwright installs browser system packages.
-    timeout-minutes: ${{ matrix.composition == 'default' && 30 || 20 }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         project: [desktop, mobile]
-        composition: [default, without-printable-week]
+        composition: [default]
+        shard: ['1/3', '2/3', '3/3']
         include:
+          - project: desktop
+            composition: without-printable-week
+            shard: '1/1'
+          - project: mobile
+            composition: without-printable-week
+            shard: '1/1'
           - project: offline-iphone
             composition: default
+            shard: '1/1'
     services:
       postgres: *test-postgres
     env: *test-env
@@ -116,9 +127,9 @@ jobs:
           exit 1
       - name: Verify default application
         if: matrix.composition == 'default'
-        run: pnpm test:e2e --project=${{ matrix.project }}
+        run: pnpm test:e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}
       - name: Verify public demo entry and workout logging
-        if: matrix.composition == 'default' && matrix.project != 'offline-iphone'
+        if: matrix.composition == 'default' && matrix.shard == '1/3'
         env:
           DATABASE_URL: postgres://athlete_panel_test:synthetic-test-only@127.0.0.1:55439/athlete_panel_demo_ui_test
           ATHLETE_PANEL_DEMO: 'true'
@@ -140,7 +151,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
-          name: verification-evidence-${{ matrix.composition }}-${{ matrix.project }}
+          name: verification-evidence-${{ matrix.composition }}-${{ matrix.project }}-${{ strategy.job-index }}
           path: |
             .runtime/playwright-report
             .runtime/playwright-results
@@ -238,6 +249,10 @@ jobs:
             title: Rehearse guided VPS install, schema upgrade, resume and full recovery
           - rehearsal: hosted-registry
             title: Rehearse release bundle, registry upgrades and image recovery
+          - rehearsal: adoption-caddy
+            title: Rehearse adopting a manual Compose installation behind Caddy, then upgrade and recovery
+          - rehearsal: adoption-external
+            title: Rehearse adopting a manual Compose installation behind external ingress, then upgrade and recovery
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

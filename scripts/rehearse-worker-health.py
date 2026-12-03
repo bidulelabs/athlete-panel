@@ -119,7 +119,7 @@ def rehearse(image, repetitions):
             raise RuntimeError('The shipped worker must enable init and retain its health check')
         worker = copy.deepcopy(worker)
         worker.pop('build', None); worker.pop('depends_on', None)
-        worker.update(image=image, pull_policy='never', restart='no', pids_limit=256,
+        worker.update(image=image, pull_policy='never', restart='no', pids_limit=256, stop_grace_period='1s',
                       environment={'DATABASE_URL': 'postgresql://health_test:synthetic-only@db:5432/health_test'})
         # An idle Node parent has the worker's PID/reaping behavior but never schedules
         # provider jobs or rewrites the controlled heartbeat. The probe is unmodified.

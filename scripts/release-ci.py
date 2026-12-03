@@ -17,6 +17,7 @@ import image_identity
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = 'athlete-panel:release-check'
+REHEARSAL_KINDS = ['release', 'hosted', 'hosted-registry', 'adoption-caddy', 'adoption-external']
 
 
 def command_diagnostic(args, stderr='', code=None):
@@ -208,7 +209,7 @@ def publish(directory, commit, repository, tag, evidence_directory):
     prerelease = verify_release_tag(tag, commit, record['metadata']['version'])
     release_flags = ['--prerelease', '--latest=false'] if prerelease else ['--prerelease=false']
     evidence = []
-    for kind in ['release', 'hosted', 'hosted-registry']:
+    for kind in REHEARSAL_KINDS:
         entry = json.loads((evidence_directory / (kind + '.json')).read_text())
         if entry.get('commit') != commit or entry.get('result') != 'succeeded':
             raise ValueError('Missing or mismatched successful rehearsal evidence.')
@@ -216,9 +217,9 @@ def publish(directory, commit, repository, tag, evidence_directory):
             image_identity.verify(entry['identity'], record.get('identity'), record['imageId'])
         elif record.get('identity') or entry.get('imageId') != record['imageId']:
             raise ValueError('Missing or mismatched successful rehearsal image identity.')
-        if record.get('format') == 2 and kind == 'hosted':
-            adopted = entry.get('adoption', [])
-            if {value.get('ingress') for value in adopted if value.get('result') == 'succeeded'} != {'caddy', 'external'}:
+        if record.get('format') == 2 and kind.startswith('adoption-'):
+            ingress = kind.removeprefix('adoption-')
+            if not any(value.get('ingress') == ingress and value.get('result') == 'succeeded' for value in entry.get('adoption', [])):
                 raise ValueError('Successful adoption/upgrade/recovery evidence is missing.')
         evidence.append(entry)
     release = existing_release(repository, tag)
@@ -287,21 +288,21 @@ def publish(directory, commit, repository, tag, evidence_directory):
 
 
 def rehearse(kind, commit, output):
-    command = [sys.executable, 'scripts/rehearse-release.py' if kind == 'release' else 'scripts/rehearse-hosted.py', '--image', IMAGE]
-    if kind == 'hosted-registry': command.append('--registry')
     output.parent.mkdir(parents=True, exist_ok=True)
     phases = output.with_name(kind + '-phases.json')
+    is_adoption = kind.startswith('adoption-')
+    if is_adoption:
+        command = [sys.executable, 'scripts/rehearse-adoption.py', '--image', IMAGE, '--ingress', kind.removeprefix('adoption-')]
+    else:
+        command = [sys.executable, 'scripts/rehearse-release.py' if kind == 'release' else 'scripts/rehearse-hosted.py', '--image', IMAGE]
+        if kind == 'hosted-registry': command.append('--registry')
     if kind != 'release': command += ['--report', str(phases)]
     started = time.monotonic()
     result = subprocess.run(command)
-    adoption = []
-    if kind == 'hosted' and result.returncode == 0:
-        adoption_path = output.with_name('adoption-phases.json')
-        result = subprocess.run([sys.executable, 'scripts/rehearse-adoption.py', '--image', IMAGE, '--report', str(adoption_path)])
-        if adoption_path.exists(): adoption = json.loads(adoption_path.read_text())
+    rehearsal_report = json.loads(phases.read_text()) if phases.exists() else []
     output.write_text(json.dumps({'scenario': kind, 'commit': commit, 'imageId': inspect(IMAGE)['Id'], 'identity': image_identity.identify(IMAGE, run),
                                  'seconds': round(time.monotonic() - started, 3),
-                                 'operations': json.loads(phases.read_text()) if phases.exists() else [], 'adoption': adoption,
+                                 'operations': [] if is_adoption else rehearsal_report, 'adoption': rehearsal_report if is_adoption else [],
                                  'result': 'succeeded' if result.returncode == 0 else 'failed'}, indent=2) + '\n')
     if result.returncode: raise ValueError('Container rehearsal failed.')
 
@@ -313,7 +314,7 @@ def main():
     parser.add_argument('--commit', required=True)
     parser.add_argument('--repository'); parser.add_argument('--tag')
     parser.add_argument('--evidence-directory', type=Path, default=Path('.runtime/release-evidence'))
-    parser.add_argument('--kind', choices=['release', 'hosted', 'hosted-registry'])
+    parser.add_argument('--kind', choices=REHEARSAL_KINDS)
     args = parser.parse_args()
     if not re.fullmatch('[a-f0-9]{40}', args.commit): parser.error('A full commit SHA is required.')
     try:

@@ -11,7 +11,7 @@
 | Production build | `pnpm build` built the web and worker targets for the existing distribution. |
 | Vercel packaging | `vercel@68.5.0 build --prod` on a clean local source copy with synthetic project settings produced the web-only Build Output API artifact with Node 22 functions. |
 | Browser | Eight public-demo and ten flag-off private-instance checks passed across desktop and phone Chromium. The demo warned visitors to use made-up data and explained the blocked GPS upload. Private users uploaded and inspected a synthetic course in both themes. Light/dark workout creation, edits, completion and reload worked in both modes. The demo displayed a Garmin restriction notice. The visitor probe failed on simulated login HTTP 503 with health HTTP 200 and passed against the working calendar. |
-| Release and security | The Python security suite ran 126 tests with two skips. Synthetic provider responses exercised failed builds, release and deployment identity checks, and manual selection of published tags. |
+| Release and security | The Python security suite ran 130 tests with two skips. Synthetic provider responses exercised failed builds, release and deployment identity checks, and manual selection of published tags. The public browser checks run once per desktop and mobile project alongside the sharded private browser suite. |
 
 ## Activation
 

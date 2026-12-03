@@ -5,7 +5,7 @@ import { loginClient } from '../../packages/host/src/auth';
 afterEach(() => vi.unstubAllEnvs());
 
 describe('demo database safety', () => {
-  function optIn(url = 'postgresql://owner@example.neon.tech/panel_demo?sslmode=require') {
+  function optIn(url = 'postgresql://owner@example.neon.tech/athlete_panel_demo?sslmode=require') {
     vi.stubEnv('DATABASE_URL', url);
     vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
     vi.stubEnv('DEMO_DATABASE_RESET_CONFIRM', 'reset-public-demo');
@@ -14,7 +14,7 @@ describe('demo database safety', () => {
 
   it('requires both gates and checks the actual database path', () => {
     optIn();
-    expect(demoDatabaseTarget('reset').name).toBe('panel_demo');
+    expect(demoDatabaseTarget('reset').name).toBe('athlete_panel_demo');
     expect(demoDatabaseTarget('seed').publicDemo).toBe(true);
     for (const flag of [undefined, 'false', 'TRUE', '1']) {
       vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', flag);
@@ -25,10 +25,10 @@ describe('demo database safety', () => {
     vi.stubEnv('DEMO_DATABASE_RESET_CONFIRM', undefined);
     expect(() => demoDatabaseTarget('reset')).toThrow();
     for (const url of [
-      'https://localhost/panel_demo',
+      'https://localhost/athlete_panel_demo',
       'postgres://demo@demo.test/private?application_name=demo',
-      'postgres://host/project/demo',
-      'postgres://host/demo?database=private',
+      'postgres://host/project/athlete_panel_demo',
+      'postgres://host/athlete_panel_demo?database=private',
       'invalid',
     ]) {
       optIn(url);
@@ -37,12 +37,23 @@ describe('demo database safety', () => {
     }
   });
 
+  it.each(['staging_test', 'athlete_panel_demo_ui_test', 'demographics_prod', 'panel_demo'])(
+    'rejects remote %s for reset and seed even with both demo flags and confirmation',
+    (name) => {
+      optIn(`postgres://remote.example/${name}`);
+      vi.stubEnv('ATHLETE_PANEL_DEMO', 'true');
+      expect(() => demoDatabaseTarget('reset')).toThrow();
+      expect(() => demoDatabaseTarget('seed')).toThrow();
+    },
+  );
+
   it('keeps the original local seed independent of the public switch', () => {
     optIn('postgres://localhost/sample_test');
     expect(demoDatabaseTarget('reset').name).toBe('sample_test');
     expect(() => demoDatabaseTarget('seed')).toThrow();
-    vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', undefined);
     vi.stubEnv('ATHLETE_PANEL_DEMO', 'true');
+    expect(demoDatabaseTarget('seed').publicDemo).toBe(true);
+    vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', undefined);
     expect(demoDatabaseTarget('seed').publicDemo).toBe(false);
     vi.stubEnv('DATABASE_URL', 'postgres://remote.example/sample_test');
     expect(() => demoDatabaseTarget('seed')).toThrow();

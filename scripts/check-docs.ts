@@ -11,6 +11,7 @@ const roots = [
   'DESIGN.md',
   'docs/architecture.md',
   'docs/development.md',
+  'docs/demo-deployment.md',
   'docs/features',
   'docs/decisions',
   'docs/plans',

@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { restrictedDemoOperations } from '../../instance/public-demo';
+import { operationContract } from '../../packages/contracts/src';
 
 const handle = vi.fn();
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'synthetic' }) }) }));
@@ -24,6 +26,13 @@ function post(id: string, operation: string) {
 afterEach(() => {
   vi.unstubAllEnvs();
   handle.mockReset();
+});
+
+it('matches every restricted operation to a registered operation contract', () => {
+  for (const key of restrictedDemoOperations) {
+    const [plugin, operation] = key.split('/');
+    expect(operationContract(plugin, operation), key).toBeDefined();
+  }
 });
 
 it.each([

@@ -91,7 +91,8 @@ export default function LoginForm({ demoPassword }: { demoPassword: string | nul
           </h1>
           {demoPassword ? (
             <Alert role="status" className="callout">
-              Public Demo Instance — resets automatically on updates &amp; nightly
+              Public Demo Instance — resets automatically on updates &amp; nightly. Everyone can see
+              changes here. Please use made-up data.
             </Alert>
           ) : (
             <p>

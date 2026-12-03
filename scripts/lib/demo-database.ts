@@ -21,25 +21,26 @@ export function demoDatabaseTarget(action: 'seed' | 'reset') {
   if (name.includes('/') || name.includes('\0')) throw new Error('Invalid database name.');
   const localTest = ['127.0.0.1', 'localhost'].includes(url.hostname) && name.endsWith('_test');
   const publicDemo = isPublicDemo();
+  const dedicatedDemo = name === 'athlete_panel_demo';
   if (action === 'reset') {
     if (
       !publicDemo ||
       process.env.DEMO_DATABASE_RESET_CONFIRM !== 'reset-public-demo' ||
-      !(name.includes('demo') || name.endsWith('_test'))
+      !(dedicatedDemo || localTest)
     ) {
       throw new Error(
-        'Reset requires public demo mode, reset-public-demo confirmation, and a demo or *_test database.',
+        'Reset requires public demo mode, reset-public-demo confirmation, and athlete_panel_demo or a local *_test database.',
       );
     }
   } else if (
-    !(publicDemo && name.includes('demo')) &&
+    !(publicDemo && dedicatedDemo) &&
     !(localTest && process.env.ATHLETE_PANEL_DEMO === 'true')
   ) {
     throw new Error(
-      'Demo seeding requires an opted-in local *_test database or public demo database.',
+      'Demo seeding requires an opted-in local *_test database or public demo mode on athlete_panel_demo.',
     );
   }
-  return { name, publicDemo: publicDemo && name.includes('demo') };
+  return { name, publicDemo };
 }
 
 export async function verifyConnectedDatabase(sql: Sql | TransactionSql, expected: string) {

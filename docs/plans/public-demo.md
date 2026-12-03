@@ -6,11 +6,11 @@
 
 | Check | Result |
 | --- | --- |
-| Repository checks | `pnpm check` passed, including type checks, unit tests, import boundaries, generated-file checks and documentation. |
+| Repository checks | `pnpm check` passed, including 1,222 unit tests and the local link check across 100 documentation files. The regression tests reject unrelated remote databases for reset and seed, check the six restricted operations against the real contract registry, and verify a blocked upload leaves the request body unread. |
 | Database | `pnpm test:integration` passed all 445 tests. The reset test migrated and seeded twice, removed a visitor edit and a schema with a dot in its name, invalidated the old session and signed in again. Docker was offline, so verification used a temporary loopback PostgreSQL 17.7 cluster. |
 | Production build | `pnpm build` built the web and worker targets for the existing distribution. |
 | Vercel packaging | `vercel@68.5.0 build --prod` on a clean local source copy with synthetic project settings produced the web-only Build Output API artifact with Node 22 functions. |
-| Browser | Six public-demo and six flag-off private-instance checks passed across desktop and phone Chromium. Light/dark workout creation, edits, completion and reload worked. The demo displayed a Garmin restriction notice. The visitor probe failed on simulated login HTTP 503 with health HTTP 200 and passed against the working calendar. |
+| Browser | Eight public-demo and ten flag-off private-instance checks passed across desktop and phone Chromium. The demo warned visitors to use made-up data and explained the blocked GPS upload. Private users uploaded and inspected a synthetic course in both themes. Light/dark workout creation, edits, completion and reload worked in both modes. The demo displayed a Garmin restriction notice. The visitor probe failed on simulated login HTTP 503 with health HTTP 200 and passed against the working calendar. |
 | Release and security | The Python security suite ran 126 tests with two skips. Synthetic provider responses exercised failed builds, release and deployment identity checks, and manual selection of published tags. |
 
 ## Activation
@@ -23,12 +23,14 @@ The public workflow is opt-in. The live Neon reset duration, GitHub release hand
 - `.github/workflows/verify.yml`
 - `README.md`
 - `apps/web/app/api/plugins/[id]/[operation]/route.ts`
+- `apps/web/app/api/plugins/[id]/uploads/[operation]/route.ts`
 - `apps/web/app/login/login-form.tsx`
 - `apps/web/app/login/page.tsx`
 - `apps/web/package.json`
 - `apps/web/vercel.json`
 - `docs/architecture.md`
 - `docs/changelog.md`
+- `docs/decisions/032-public-demo.md`
 - `docs/demo-deployment.md`
 - `docs/development.md`
 - `docs/features/public-demo.md`
@@ -38,6 +40,7 @@ The public workflow is opt-in. The live Neon reset duration, GitHub release hand
 - `packages/host/src/auth.ts`
 - `packages/host/src/public-demo.ts`
 - `pnpm-lock.yaml`
+- `scripts/check-docs.ts`
 - `scripts/demo-release.py`
 - `scripts/lib/check-public-demo.ts`
 - `scripts/lib/demo-database.ts`
@@ -50,3 +53,4 @@ The public workflow is opt-in. The live Neon reset duration, GitHub release hand
 - `tests/security/test_demo_release.py`
 - `tests/unit/public-demo-route.test.ts`
 - `tests/unit/public-demo.test.ts`
+- `tests/unit/upload-route.test.ts`

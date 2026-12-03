@@ -1,6 +1,6 @@
 # Deploy the public demo
 
-Use a dedicated Neon PostgreSQL 17 database named `athlete_panel_demo`. Every refresh erases it.
+Use a dedicated Neon PostgreSQL 17 database named exactly `athlete_panel_demo`. Every refresh erases it. Everyone shares the synthetic athlete. [Public demo decision](decisions/032-public-demo.md)
 
 1. Create a Vercel Hobby Next.js project with Root Directory `apps/web`, Node.js **22.x**, and **Include source files outside the Root Directory** enabled. Leave Git auto-deployment disconnected. Actions uploads the release from the monorepo root.
 2. Add `athlete-panel.bidulelabs.com` as its production domain and configure the DNS record Vercel displays. Allow public access on that domain.

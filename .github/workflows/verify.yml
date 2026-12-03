@@ -121,6 +121,7 @@ jobs:
         if: matrix.composition == 'default' && matrix.project != 'offline-iphone'
         env:
           DATABASE_URL: postgres://athlete_panel_test:synthetic-test-only@127.0.0.1:55439/athlete_panel_demo_ui_test
+          ATHLETE_PANEL_DEMO: 'true'
           ATHLETE_PANEL_PUBLIC_DEMO: 'true'
           E2E_PUBLIC_DEMO: 'true'
           APP_ORIGIN: http://127.0.0.1:3001
@@ -130,7 +131,7 @@ jobs:
           pnpm db:migrate && pnpm demo:seed
           HOSTNAME=127.0.0.1 PORT=3001 node apps/web/.next/standalone/apps/web/server.js > /tmp/athlete-panel-demo-web.log 2>&1 &
           curl --retry 10 --retry-connrefused --retry-delay 1 --fail --silent "$APP_ORIGIN/api/health"
-          pnpm test:e2e tests/e2e/workspace.spec.ts --project=${{ matrix.project }} --grep 'create, edit, log completion|public demo smoke'
+          pnpm test:e2e tests/e2e/workspace.spec.ts --project=${{ matrix.project }} --grep 'create, edit, log completion|public demo'
       - name: Verify omitted example
         if: matrix.composition == 'without-printable-week'
         env:

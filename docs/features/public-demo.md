@@ -6,7 +6,7 @@
 
 ## Intended behavior
 
-Only the exact server setting `ATHLETE_PANEL_PUBLIC_DEMO=true` activates public entry and demo restrictions. **Enter Demo** signs into the seeded owner through the normal cookie, origin and rate-limit checks. Visitors may explore and log workouts. Credential configuration, token issuance and agent approvals return 403 with a visible explanation. Owner recovery and maintenance remain console operations.
+Only the exact server setting `ATHLETE_PANEL_PUBLIC_DEMO=true` activates public entry and demo restrictions. The sign-in screen tells visitors that everyone can see changes and asks them to use made-up data. **Enter Demo** signs into the seeded owner through the normal cookie, origin and rate-limit checks. Visitors may explore and log workouts. Credential configuration, token issuance, agent approvals and race GPS file uploads return 403 with a visible explanation. Owner recovery and maintenance remain console operations.
 
 Published releases stage a web-only build, refresh the dedicated database, and promote the candidate. A nightly or manual reset selects the exact release currently serving the production domain. Manual redeployment accepts published release tags. Failed refreshes require operator retry.
 
@@ -15,7 +15,9 @@ Published releases stage a web-only build, refresh the dedicated database, and p
 | Situation | Expected result |
 | --- | --- |
 | Flag missing or false | Private login and existing operation permissions apply. |
-| Missing confirmation or ineligible DB name | Reset stops before DDL. |
+| Remote database with any name except `athlete_panel_demo` | Reset and seed refuse the connection before making changes, even with both demo flags set. |
+| Missing reset confirmation | Reset stops before DDL, including for a loopback `*_test` database. |
+| Visitor submits a GPX course or FIT reference effort | The server returns 403 before reading or storing the file. |
 | Preparing a release fails | Existing domain and data continue to serve visitors. |
 | Reset completes | Previous sessions and visitor edits disappear. A fresh visitor can enter and see this week's seeded workouts. |
 | Deployment identity missing or inconsistent | Reset-only job stops before touching data. |
@@ -26,4 +28,4 @@ The [demo workflow](../../.github/workflows/demo-deploy.yml) uses published Git 
 
 ## Operating procedure
 
-Follow the [setup and recovery guide](../demo-deployment.md) and [development command reference](../development.md#command-reference).
+Follow the [setup and recovery guide](../demo-deployment.md) and [development command reference](../development.md#command-reference). The [public demo decision](../decisions/032-public-demo.md) records the isolation requirements.

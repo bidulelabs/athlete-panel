@@ -16,7 +16,7 @@ The local setup/launcher in `scripts/setup.ts` and `scripts/local.ts` owns crede
 
 Local operation uses the [persistent PostgreSQL container](../compose.local.yml), bound only to `127.0.0.1:55440`, while web and worker processes run on the host. Docker's named volume retains database contents across container restarts. The disposable test database uses a separate Compose project and port 55439. [Production Compose](../compose.yml) additionally packages web, worker, HTTPS ingress and scheduled backups.
 
-The optional [public demo](features/public-demo.md) runs only the web app. GitHub Actions owns staged Vercel releases and database refreshes on its isolated Neon instance. The deployment metadata ties the reset scripts to the release serving visitors.
+The optional [public demo](features/public-demo.md) runs only the web app. GitHub Actions owns staged Vercel releases and database refreshes on its isolated Neon instance. The deployment metadata ties the reset scripts to the release serving visitors. [ADR 032](decisions/032-public-demo.md) records the shared login, upload restrictions and database isolation.
 
 The packaged worker enables Docker's init process as PID 1 to forward signals and reap orphaned descendants of health-check subprocesses. Node continues to run the worker, and both Docker probe health and the persisted application heartbeat remain distinct checks. Adopted profiles retain their saved Compose model; applying this default to those installations requires explicit configuration reconciliation and worker recreation through the [upgrade procedure](development.md#worker-process-reaping).
 

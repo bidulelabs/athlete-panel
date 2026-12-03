@@ -19,6 +19,7 @@ it('rebuilds the whole demo and invalidates the previous visitor session', async
     vi.stubEnv('DATABASE_URL', source.href);
     const env: NodeJS.ProcessEnv = {
       ...process.env,
+      ATHLETE_PANEL_DEMO: 'true',
       ATHLETE_PANEL_PUBLIC_DEMO: 'true',
       DEMO_DATABASE_RESET_CONFIRM: 'reset-public-demo',
     };

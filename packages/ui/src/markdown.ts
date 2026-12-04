@@ -13,7 +13,16 @@ const separated = new Set(['root', 'blockquote', 'list', 'listItem', 'table', 't
 // Bound the recursive Markdown-to-HTML and React walks, independently of text length.
 const maxDepth = 64;
 
+const leadingContainerMarkers = /^(?:[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])))+/gm;
+
+function nestsDeeperThanLimit(source: string): boolean {
+  for (const [markers] of source.matchAll(leadingContainerMarkers))
+    if (markers.match(/[>\-*+.)]/g)!.length > maxDepth) return true;
+  return false;
+}
+
 function parseMarkdown(source: string): TextNode | undefined {
+  if (nestsDeeperThanLimit(source)) return undefined;
   try {
     const tree = parser.parse(source);
     const pending = [{ node: tree as TextNode, depth: 0 }];

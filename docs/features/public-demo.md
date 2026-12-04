@@ -21,7 +21,7 @@ Newly published stable releases stage a web-only build, refresh the dedicated da
 | CLI starts agent enrollment on the public demo | The server returns `403 public_demo_restricted` before reading the body, spending an enrollment allowance or storing a connection. |
 | A beta or release candidate is published | Publication skips automatic deployment and database refresh. |
 | Preparing a release fails | Existing domain and data continue to serve visitors. |
-| Vercel accepts promotion while the public domain still serves the previous build | Actions waits for the staged deployment ID. If the domain fails to switch, the release job fails before the visitor sign-in check. |
+| Vercel accepts promotion while the public domain still serves the previous build | Actions waits up to two minutes for the staged deployment ID. During that wait, it retries domain lookups after network or HTTP 5xx errors. Permission errors or a domain pointing to another project stop the job immediately. |
 | Reset completes | Previous sessions and visitor edits disappear. A fresh visitor can enter and see this week's seeded workouts. |
 | Deployment identity missing or inconsistent | Reset-only job stops before touching data. |
 

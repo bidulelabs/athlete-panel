@@ -202,8 +202,7 @@ export function useWorkoutDrag(calendar: RefObject<HTMLElement | null>) {
     if (!draggedWorkout && !draggedActivity) return;
     const nextLinkTarget = linkTargetAt(event, date, data, draggedWorkout, draggedActivity);
     setLinkTarget((last) =>
-      last?.workout.id === nextLinkTarget?.workout.id &&
-      last?.activity.id === nextLinkTarget?.activity.id
+      last?.workout === nextLinkTarget?.workout && last?.activity === nextLinkTarget?.activity
         ? last
         : nextLinkTarget,
     );
@@ -248,7 +247,18 @@ export function useWorkoutDrag(calendar: RefObject<HTMLElement | null>) {
     event.preventDefault();
     const command = nextLinkTarget.command;
     void backgroundSave.run(async () => {
-      await mutate(request, [command]);
+      try {
+        await mutate(request, [command]);
+      } catch (error) {
+        const recovery = new ReloadableRequestError(
+          error instanceof Error ? error.message : 'The activity could not be linked.',
+          async () => {
+            await backgroundSave.reload();
+            backgroundSave.setError((current) => (current === recovery ? null : current));
+          },
+        );
+        throw recovery;
+      }
       setAnnouncement(
         `${nextLinkTarget.activity.title || 'Activity'} is now linked to ${nextLinkTarget.workout.title}.`,
       );

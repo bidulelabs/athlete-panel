@@ -92,6 +92,25 @@ test('links an activity and a planned workout by dropping one on the other, then
     expect(mutationCount).toBe(0);
     await expect(activityCard).toBeVisible();
 
+    const serverRefusal = 'This activity is already linked to another workout.';
+    await page.route(
+      mutationRoute,
+      (route) =>
+        route.fulfill({
+          status: 409,
+          json: { error: { code: 'ALREADY_LINKED', message: serverRefusal } },
+        }),
+      { times: 1 },
+    );
+    await dragOnto(page, activityCard, runCard);
+    await page.mouse.up();
+    const refusalAlert = page.getByRole('alert').filter({ hasText: serverRefusal });
+    await expect(refusalAlert).toBeVisible();
+    await expect(activityCard).toHaveAttribute('draggable', 'false');
+    await page.getByRole('button', { name: 'Reload saved data', exact: true }).click();
+    await expect(refusalAlert).toHaveCount(0);
+    await expect(activityCard).toHaveAttribute('draggable', 'true');
+
     await dragOnto(page, activityCard, runCard);
     await expect(runCard).toHaveAttribute('data-link-target', 'true');
     await page.mouse.up();

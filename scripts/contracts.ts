@@ -19,14 +19,16 @@ import {
 } from '../packages/contracts/src';
 import { onboardingSchema, onboardingActionSchema } from '../packages/contracts/src/onboarding';
 import { manifestSchema } from '../packages/plugin-sdk/src';
+const toJsonSchema = (schema: z.ZodType, options: { unrepresentable?: 'any' } = {}) =>
+  z.toJSONSchema(schema, { ...options, reused: 'ref' });
 const output =
   JSON.stringify(
     {
       version: 1,
       responses: {
-        ownerStatus: z.toJSONSchema(ownerStatusSchema),
-        workspace: z.toJSONSchema(workspaceEnvelopeSchema, { unrepresentable: 'any' }),
-        onboarding: z.toJSONSchema(onboardingStatusSchema, { unrepresentable: 'any' }),
+        ownerStatus: toJsonSchema(ownerStatusSchema),
+        workspace: toJsonSchema(workspaceEnvelopeSchema, { unrepresentable: 'any' }),
+        onboarding: toJsonSchema(onboardingStatusSchema, { unrepresentable: 'any' }),
       },
       operations: Object.fromEntries(
         Object.entries(operationContracts).map(([plugin, operations]) => [
@@ -35,8 +37,8 @@ const output =
             Object.entries(operations).map(([name, contract]) => [
               name,
               {
-                input: z.toJSONSchema(contract.input, { unrepresentable: 'any' }),
-                output: z.toJSONSchema(contract.output, { unrepresentable: 'any' }),
+                input: toJsonSchema(contract.input, { unrepresentable: 'any' }),
+                output: toJsonSchema(contract.output, { unrepresentable: 'any' }),
               },
             ]),
           ),
@@ -45,28 +47,28 @@ const output =
       note: 'Generated from runtime schemas. Custom refinements additionally apply at runtime.',
       uploads: {
         'race-analysis/track': {
-          metadata: z.toJSONSchema(raceUploadInputSchema),
-          result: z.toJSONSchema(raceMutationResultSchema),
+          metadata: toJsonSchema(raceUploadInputSchema),
+          result: toJsonSchema(raceMutationResultSchema),
           file: 'One multipart file, maximum 10 MiB; GPX course or GPX/FIT reference effort.',
         },
       },
       onboarding: {
-        state: z.toJSONSchema(onboardingSchema),
-        action: z.toJSONSchema(onboardingActionSchema, { unrepresentable: 'any' }),
+        state: toJsonSchema(onboardingSchema),
+        action: toJsonSchema(onboardingActionSchema, { unrepresentable: 'any' }),
       },
-      commands: z.toJSONSchema(commandsSchema, { unrepresentable: 'any' }),
-      agentCommands: z.toJSONSchema(agentCommandsSchema, { unrepresentable: 'any' }),
-      workspace: z.toJSONSchema(workspaceStateSchema, { unrepresentable: 'any' }),
-      plugin: z.toJSONSchema(manifestSchema, { unrepresentable: 'any' }),
-      agentGrant: z.toJSONSchema(agentGrantValuesSchema, { unrepresentable: 'any' }),
+      commands: toJsonSchema(commandsSchema, { unrepresentable: 'any' }),
+      agentCommands: toJsonSchema(agentCommandsSchema, { unrepresentable: 'any' }),
+      workspace: toJsonSchema(workspaceStateSchema, { unrepresentable: 'any' }),
+      plugin: toJsonSchema(manifestSchema, { unrepresentable: 'any' }),
+      agentGrant: toJsonSchema(agentGrantValuesSchema, { unrepresentable: 'any' }),
       history: {
-        request: z.toJSONSchema(historyQuerySchema),
-        response: z.toJSONSchema(historyResponseSchema, { unrepresentable: 'any' }),
+        request: toJsonSchema(historyQuerySchema),
+        response: toJsonSchema(historyResponseSchema, { unrepresentable: 'any' }),
       },
       agentConnection: {
-        start: z.toJSONSchema(agentConnectionStartSchema),
-        approve: z.toJSONSchema(agentConnectionApprovalSchema, { unrepresentable: 'any' }),
-        status: z.toJSONSchema(agentConnectionStatusSchema, { unrepresentable: 'any' }),
+        start: toJsonSchema(agentConnectionStartSchema),
+        approve: toJsonSchema(agentConnectionApprovalSchema, { unrepresentable: 'any' }),
+        status: toJsonSchema(agentConnectionStatusSchema, { unrepresentable: 'any' }),
       },
     },
     null,

@@ -11,3 +11,11 @@ export function storedFromUnitField(
   if (stored != null && field === unitFieldText(stored, storedPerUnit)) return stored;
   return Number(field) * storedPerUnit;
 }
+
+export function unitFieldTextKeepingTyped(
+  typed: string,
+  stored: number,
+  storedPerUnit: number,
+): string {
+  return Number(typed) * storedPerUnit === stored ? typed : unitFieldText(stored, storedPerUnit);
+}

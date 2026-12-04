@@ -45,6 +45,12 @@ describe('interval step duration field', () => {
     expect(unitFieldTextKeepingTyped('', 0.03 * 60, 60)).toBe('0.03');
   });
 
+  it('never shows a stored duration below the minimum as the minimum', () => {
+    const storedSeconds = 0.0099999999999 * 60;
+    expect(storedSeconds).toBeLessThan(0.6);
+    expect(Number(unitFieldTextKeepingTyped('', storedSeconds, 60))).toBeLessThan(0.01);
+  });
+
   it('shows the stored minutes when the step changed elsewhere', () => {
     expect(unitFieldTextKeepingTyped('0.03', 300, 60)).toBe('5');
     expect(unitFieldTextKeepingTyped('', 300, 60)).toBe('5');

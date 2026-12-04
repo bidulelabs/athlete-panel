@@ -1,26 +1,27 @@
 """Resolve a published release or the deployment actually serving the demo domain."""
 import json
 import os
+from http.client import IncompleteRead
 from pathlib import Path
 import re
 import subprocess
 import sys
 import time
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 DOMAIN = 'athlete-panel.bidulelabs.com'
 
 
-def vercel(path, *, method='GET'):
+def vercel(path, *, method='GET', timeout=20):
     query = urlencode({'teamId': os.environ['VERCEL_ORG_ID']})
     request = Request(f'https://api.vercel.com/{path}?{query}', method=method,
                       headers={'Authorization': 'Bearer ' + os.environ['VERCEL_TOKEN']})
     if method == 'POST':
         request.add_header('Content-Type', 'application/json')
         request.data = b'{}'
-    with urlopen(request, timeout=20) as response:
+    with urlopen(request, timeout=timeout) as response:
         if method == 'POST':
             if response.status not in (201, 202):
                 raise ValueError(f'Unexpected promotion response: HTTP {response.status}.')
@@ -28,10 +29,10 @@ def vercel(path, *, method='GET'):
         return json.load(response)
 
 
-def serving_deployment_id():
+def serving_deployment_id(*, timeout=20):
     project = os.environ['VERCEL_PROJECT_ID']
     try:
-        alias = vercel(f'v4/aliases/{DOMAIN}')
+        alias = vercel(f'v4/aliases/{DOMAIN}', timeout=timeout)
     except HTTPError as error:
         if error.code == 404:
             return None
@@ -99,18 +100,33 @@ def stage(tag, commit):
     return deployment['id']
 
 
+def wait_for_promotion(deployment_id):
+    deadline = time.monotonic() + 120
+    last_error = None
+    while (remaining := deadline - time.monotonic()) > 0:
+        try:
+            if serving_deployment_id(timeout=min(20, remaining)) == deployment_id:
+                return
+            last_error = None
+        except HTTPError as error:
+            if not 500 <= error.code < 600:
+                raise
+            last_error = error
+        except (URLError, TimeoutError, ConnectionError, IncompleteRead) as error:
+            last_error = error
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(5, remaining))
+    raise ValueError(f'Could not confirm {DOMAIN} serves staged deployment {deployment_id}.') from last_error
+
+
 def promote(deployment_id):
     if not re.fullmatch('dpl_[A-Za-z0-9]+', deployment_id):
         raise ValueError('Expected the staged deployment ID.')
     project = os.environ['VERCEL_PROJECT_ID']
     if serving_deployment_id() != deployment_id:
         vercel(f'v10/projects/{project}/promote/{deployment_id}', method='POST')
-        # A 202 accepts the promotion before Vercel has assigned the public domain.
-        deadline = time.monotonic() + 120
-        while serving_deployment_id() != deployment_id:
-            if time.monotonic() >= deadline:
-                raise ValueError(f'{DOMAIN} did not switch to staged deployment {deployment_id}.')
-            time.sleep(5)
+        wait_for_promotion(deployment_id)
     print(f'{DOMAIN} serves {deployment_id}.')
 
 

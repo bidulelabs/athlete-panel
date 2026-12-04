@@ -205,18 +205,31 @@ test('loading, retry and no-race states stay actionable', async ({ page, baseURL
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
+  let analysisReads = 0;
   await page.route(
     '**' + endpoint + 'analysis',
     async (route) => {
+      analysisReads += 1;
       await pending;
-      await route.fulfill({ status: 503, json: { error: 'Temporarily unavailable' } });
+      if (analysisReads === 1)
+        await route.fulfill({
+          status: 502,
+          contentType: 'text/html',
+          body: '<html><body>Bad gateway</body></html>',
+        });
+      else await route.fulfill({ status: 503, json: { error: 'Temporarily unavailable' } });
     },
-    { times: 1 },
+    { times: 2 },
   );
   await page.goto(`/races?race=${raceId}`);
   await expect(page.getByRole('status', { name: 'Loading course analysis' })).toBeVisible();
   release();
-  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+  await expect(
+    page.getByText('The server did not answer. Try loading the data again.'),
+  ).toBeVisible();
+  await expect(page.getByText(/may have been saved|Reload saved data/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(page.getByText('Temporarily unavailable')).toBeVisible();
   await page.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect(page.getByText('See what the course asks of you')).toBeVisible();
   await page.route('**/api/workspace?**', async (route) => {

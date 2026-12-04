@@ -19,7 +19,7 @@ const codeFence = /^ {0,3}(`{3,}|~{3,})/;
 
 function nestsDeeperThanLimit(source: string): boolean {
   let openFence: string | null = null;
-  for (const line of source.split('\n')) {
+  for (const line of source.split(/\r\n|\r|\n/)) {
     const fence = codeFence.exec(line)?.[1];
     if (openFence) {
       if (fence && fence[0] === openFence[0] && fence.length >= openFence.length) openFence = null;

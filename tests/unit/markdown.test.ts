@@ -203,6 +203,16 @@ it.each([
   expect(html).toContain('<strong>after</strong>');
 });
 
+it.each([
+  ['a thematic break', Array(66).fill('*').join(' ')],
+  ['a fenced code block', '```\n' + '>'.repeat(65) + '\n```'],
+])('reads %s the same with Windows line endings', (_name, literal) => {
+  const lines = ['**before**', '', literal, '', '**after**'];
+  expect(canRenderMarkdown(lines.join('\n'))).toBe(true);
+  expect(canRenderMarkdown(lines.join('\r\n'))).toBe(true);
+  expect(canRenderMarkdown(lines.join('\r'))).toBe(true);
+});
+
 it('refuses nested markers that follow a closed code fence', () => {
   expect(canRenderMarkdown('```\ncode\n```\n' + '- '.repeat(70) + 'text')).toBe(false);
 });

@@ -40,6 +40,11 @@ describe('interval step duration field', () => {
     expect(unitFieldTextKeepingTyped('', 0, 60)).toBe('');
   });
 
+  it('shows below-minimum minutes in full when the row is mounted again', () => {
+    expect(unitFieldTextKeepingTyped('', 0.0099 * 60, 60)).toBe('0.0099');
+    expect(unitFieldTextKeepingTyped('', 0.03 * 60, 60)).toBe('0.03');
+  });
+
   it('shows the stored minutes when the step changed elsewhere', () => {
     expect(unitFieldTextKeepingTyped('0.03', 300, 60)).toBe('5');
     expect(unitFieldTextKeepingTyped('', 300, 60)).toBe('5');

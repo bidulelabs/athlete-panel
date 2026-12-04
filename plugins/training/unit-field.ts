@@ -17,5 +17,7 @@ export function unitFieldTextKeepingTyped(
   stored: number,
   storedPerUnit: number,
 ): string {
-  return Number(typed) * storedPerUnit === stored ? typed : unitFieldText(stored, storedPerUnit);
+  return Number(typed) * storedPerUnit === stored
+    ? typed
+    : String(Number((stored / storedPerUnit).toPrecision(10)));
 }

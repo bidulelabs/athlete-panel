@@ -17,7 +17,7 @@
     "worker": "tsx apps/worker/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:unit": "vitest run tests/unit",
+    "test:unit": "vitest run tests/unit --fileParallelism",
     "test:integration": "vitest run tests/integration",
     "test:e2e": "playwright test",
     "db:start": "tsx scripts/local-db.ts start",

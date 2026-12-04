@@ -1,9 +1,14 @@
 'use client';
 
 import { strengthExerciseId, type Completion, type Workout } from '@athlete-panel/contracts';
-import { Button, Field, Input, requestId, Textarea } from '@athlete-panel/ui';
+import { Button, Checkbox, Field, Input, requestId, Textarea } from '@athlete-panel/ui';
 import { ArrowUp, Trash2 } from 'lucide-react';
-import { kilogramsPerPound, strengthLogRows, weightUsedText } from './strength-loads';
+import {
+  kilogramsPerPound,
+  recordedSetsText,
+  strengthLogRows,
+  weightUsedText,
+} from './strength-loads';
 import { unitFieldText } from './unit-field';
 
 type Exercise = NonNullable<Workout['exercises']>[number];
@@ -148,15 +153,30 @@ export function ExerciseLoadFields({ workout, imperial }: { workout: Workout; im
   const rows = strengthLogRows(workout);
   if (!rows.length) return null;
   return (
-    <section aria-label="Weights used">
-      <h3>Weights used</h3>
+    <section aria-label="Weights and reps">
+      <h3>Weights and reps</h3>
       <p className="form-footnote">
         Enter the total added weight. Use 0 for bodyweight or leave it blank if unknown.
       </p>
-      {rows.map(({ id, label, load }) => {
+      {rows.map(({ id, label, load, sets, exercise }) => {
         return (
           <fieldset className="exercise-editor" key={id}>
             <legend>{label}</legend>
+            {exercise &&
+              (exercise.sets != null ||
+                exercise.repetitions ||
+                plannedLoad(exercise, imperial)) && (
+                <p className="form-footnote">
+                  Prescribed:{' '}
+                  {[
+                    exercise.sets != null && `${exercise.sets} sets`,
+                    exercise.repetitions,
+                    plannedLoad(exercise, imperial),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
             <div className="form-grid">
               <Field label={`Weight used · ${imperial ? 'lb' : 'kg'}`}>
                 <Input
@@ -176,6 +196,20 @@ export function ExerciseLoadFields({ workout, imperial }: { workout: Workout; im
                   placeholder="e.g. 2 × 8 kg kettlebells"
                 />
               </Field>
+              <Field
+                label="Reps per set"
+                hint="Separate sets with commas. Use ? for an unknown count."
+              >
+                <Input
+                  name={`reps-${id}`}
+                  placeholder="e.g. 8, 8, 6"
+                  defaultValue={sets?.reps.map((count) => count ?? '?').join(', ') ?? ''}
+                />
+              </Field>
+              <label className="checkbox-row">
+                <Checkbox name={`per-side-${id}`} defaultChecked={sets?.perSide === true} />
+                Reps counted per side
+              </label>
             </div>
           </fieldset>
         );
@@ -200,7 +234,7 @@ export function ExercisePrescription({
     <section className="inspector-section prescription" aria-label="Strength prescription">
       <h3>Exercises</h3>
       <ol className="prescription-list">
-        {rows.map(({ id, label, exercise, load }) => (
+        {rows.map(({ id, label, exercise, load, sets }) => (
           <li key={id} className="prescription-step">
             <strong>{label}</strong>
             {exercise && (
@@ -229,6 +263,12 @@ export function ExercisePrescription({
                   <dt>Weight used</dt>
                   <dd>{weightUsedText(load, imperial)}</dd>
                 </div>
+                {sets && (
+                  <div>
+                    <dt>Reps performed</dt>
+                    <dd>{recordedSetsText(sets)}</dd>
+                  </div>
+                )}
               </dl>
             )}
             {exercise?.instructions && <p className="prescription-note">{exercise.instructions}</p>}

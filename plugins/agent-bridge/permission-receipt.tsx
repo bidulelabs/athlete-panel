@@ -138,7 +138,9 @@ export function PermissionReceipt({
                 {periodLabel(planning)}
                 {planning && (
                   <span className="permission-receipt-caption">
-                    Read planning context and suggest changes
+                    {planning.allowWorkoutLogs
+                      ? 'Suggest training changes and log workouts performed in this period'
+                      : 'Read planning context and suggest changes'}
                   </span>
                 )}
               </dd>

@@ -22,7 +22,17 @@ export function onlyLoggedWeights(before: Workout, after: Workout): boolean {
   });
   return isDeepStrictEqual(withoutLoads(before), withoutLoads(after));
 }
-export function finalize(initial: WorkspaceState, state: WorkspaceState): MutationResult {
+export function completionChangeOnly(before: Workout, after: Workout): boolean {
+  return isDeepStrictEqual(
+    { ...before, revision: 0, completion: null },
+    { ...after, revision: 0, completion: null },
+  );
+}
+export function finalize(
+  initial: WorkspaceState,
+  state: WorkspaceState,
+  workoutIdsCompletedByAgent: ReadonlySet<string>,
+): MutationResult {
   normalizeOrders(state);
   const beforeById = new Map(allEntities(initial).map((entry) => [entry.value.id, entry]));
   const afterById = new Map(allEntities(state).map((entry) => [entry.value.id, entry]));
@@ -49,8 +59,14 @@ export function finalize(initial: WorkspaceState, state: WorkspaceState): Mutati
       if (change.entity === 'workout' && change.before && change.after) {
         const before = change.before as Workout,
           after = change.after as Workout;
-        if (onlyLoggedWeights(before, after)) {
-          change.beforeEffectiveDate = before.completion!.performedDate;
+        if (
+          onlyLoggedWeights(before, after) ||
+          (workoutIdsCompletedByAgent.has(change.id) &&
+            after.completion &&
+            completionChangeOnly(before, after))
+        ) {
+          change.beforeEffectiveDate =
+            before.completion?.performedDate ?? effectiveDate(before, initial.plans);
           change.afterEffectiveDate = after.completion!.performedDate;
           continue;
         }

@@ -201,9 +201,23 @@ Configuration defaults to `~/.config/athlete-panel/agent.json`; `ATHLETE_PANEL_A
 
 Advanced compatibility: an owner-created manual grant can still be configured using `pnpm agent configure --url https://your-instance.example --token-stdin < /secure/agent-grant.txt`. This command refuses interactive terminal input and recommends browser connection instead. Remote connections require HTTPS, credentials are never put in browser URLs, and CLI HTTP requests do not follow redirects.
 
+#### Workout logging upgrade
+
+Upgrade Training 2.19, Activity Records 2.6.3, Agent Bridge 2.11 and Contracts 2.24 together with the agent CLI. Use the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) to apply the additive request metadata migration and restart web and worker. Older pairing requests open with the general defaults, and older grants keep their original capabilities. Existing weight-only proposals stay reviewable. Roll back with the matching pre-upgrade backup and artifact.
+
+For one session the CLI can request the exact performed date in the athlete’s timezone.
+
+```sh
+pnpm agent connect --log-workout 2026-12-02
+# For weights alone
+pnpm agent connect --log-weights 2026-12-02
+```
+
+The browser opens on the requested day. The owner can include it in a longer period or choose other dates. After **Connected.**, the agent reads the approved context with `pnpm agent context --out context.json` and submits the reported changes with `pnpm agent propose --file proposal.json`. [Workout log proposals](features/agent-training.md#workout-log-proposals)
+
 #### Recorded strength loads upgrade
 
-Upgrade Training 2.16, Activity Records 2.6.1, Agent Bridge 2.9 and Contracts 2.21 with the matching application and CLI checkout using the [coordinated upgrade procedure](#coordinated-upgrades-and-plugin-activation). The existing JSON records and proposal storage accept the new optional fields without a SQL migration. Reconnect and explicitly enable strength logs for the desired proposal dates. Rollback after writing new exercise IDs, loads, grants or proposals requires the pre-upgrade backup with its matching application. [Strength log proposals](features/agent-training.md#strength-log-proposals)
+The v0.7.0 release introduced opt-in weight-only proposals on existing JSON records. For the current approval experience and migration, follow the [workout logging upgrade](#workout-logging-upgrade). Rollback after writing new exercise IDs, loads, grants or proposals requires the pre-upgrade backup with its matching application. [Strength log proposals](features/agent-training.md#strength-log-proposals)
 
 #### Event proposal upgrade
 

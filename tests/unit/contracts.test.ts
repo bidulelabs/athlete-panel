@@ -27,6 +27,26 @@ const create = (durationSeconds: unknown) => ({
 });
 
 describe('versioned domain contracts', () => {
+  const setRow = (reps: (number | null)[]) => ({
+    exerciseId: 'slot-1',
+    exerciseName: 'Squat',
+    sets: { reps },
+  });
+  it.each([
+    ['duplicate exercises', [setRow([8]), setRow([6])], ['exerciseSets']],
+    ['empty sets', [setRow([])], ['exerciseSets', 0, 'sets', 'reps']],
+    ['zero reps', [setRow([0])], ['exerciseSets', 0, 'sets', 'reps', 0]],
+    ['101 sets', [setRow(Array(101).fill(8))], ['exerciseSets', 0, 'sets', 'reps']],
+  ] as const)('rejects %s in an agent workout log', (_, exerciseSets, path) => {
+    const result = agentCommandSchema.safeParse({
+      action: 'workout.complete',
+      id,
+      expectedRevision: 1,
+      values: { status: 'completed', performedDate: '2025-03-17' },
+      exerciseSets,
+    });
+    expect(result.error?.issues.map((issue) => issue.path)).toContainEqual(path);
+  });
   it('requires real floating dates, including valid leap days', () => {
     expect(dateSchema.parse('2028-02-29')).toBe('2028-02-29');
     for (const date of [
@@ -219,10 +239,9 @@ describe('agent command contract', () => {
     for (const command of [
       { action: 'profile.set', expectedRevision: null, values: {} },
       {
-        action: 'workout.complete',
+        action: 'workout.clearCompletion',
         id,
         expectedRevision: 1,
-        values: { status: 'completed', performedDate: '2026-10-24' },
       },
       { action: 'event.update', id, expectedRevision: 1, values: { title: 'Race' } },
       { action: 'event.delete', id, expectedRevision: 1 },
@@ -284,7 +303,7 @@ describe('agent command contract', () => {
         if (isNumber(property) && !property.description) undescribed.push(`${path}.${name}`);
     };
     visit(contract, 'agentCommands');
-    expect((contract.items as { oneOf: unknown[] }).oneOf).toHaveLength(19);
+    expect((contract.items as { oneOf: unknown[] }).oneOf).toHaveLength(20);
     expect(undescribed).toEqual([]);
   });
 });

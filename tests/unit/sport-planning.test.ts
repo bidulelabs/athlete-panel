@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   activitySchema,
+  agentCommandsSchema,
+  planSchema,
   canLinkSport,
   classifyGarminSport,
   emptyWorkspace,
@@ -21,6 +23,7 @@ import {
 } from '../../plugins/activity-records/sport-correction';
 import {
   boundedContext,
+  assertBounded,
   assertReadableSources,
 } from '../../plugins/agent-bridge/proposal-validation';
 
@@ -37,6 +40,43 @@ const create = (values = {}) =>
   applyCommands(emptyWorkspace(), [{ action: 'workout.create', values: { ...base, ...values } }], {
     actor: 'owner',
   }).state;
+
+it('keeps a recorded session as a duplicate candidate when its plan has no start date', () => {
+  const session = { ...base, sport: 'running', sportSubgroup: null };
+  const state = create(session);
+  state.plans = [planSchema.parse({ id: id(2), revision: 1, title: 'Undated plan' })];
+  state.workouts = [
+    workoutSchema.parse({
+      ...state.workouts[0],
+      schedule: { kind: 'plan', planId: id(2), day: 1 },
+      completion: { status: 'completed', source: 'manual', activityId: null, performedDate: day },
+    }),
+  ];
+  const commands = agentCommandsSchema.parse([
+    { action: 'workout.create', values: { ...session, id: id(3) } },
+    {
+      action: 'workout.complete',
+      id: id(3),
+      expectedRevision: 1,
+      values: { status: 'completed', performedDate: day },
+    },
+  ]);
+  const result = applyCommands(state, commands, { actor: 'agent' });
+  expect(() =>
+    assertBounded(
+      result.changes,
+      state,
+      result.state,
+      {
+        from: day,
+        to: day,
+        includeNotes: false,
+        allowWorkoutLogs: true,
+      },
+      commands,
+    ),
+  ).toThrowError(expect.objectContaining({ code: 'workout_match' }));
+});
 const recorded = (values = {}) =>
   activitySchema.parse({
     id: id(2),

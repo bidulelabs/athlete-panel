@@ -2,8 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { historyScopeSchema } from '@athlete-panel/contracts';
 import {
   historyAnniversaryStart,
+  includePerformedDate,
+  planningPresetRange,
   racesUpToOneYearAhead,
 } from '../../plugins/agent-bridge/connection-periods';
+
+it('includes the requested day within the one-calendar-year maximum on either boundary', () => {
+  const nextYear = planningPresetRange('2026-12-03', 'year');
+  expect(nextYear).toEqual({ from: '2026-12-03', to: '2027-12-03' });
+  expect(includePerformedDate(nextYear, '2026-12-02')).toEqual({
+    from: '2026-12-02',
+    to: '2027-12-02',
+  });
+  expect(includePerformedDate({ from: '2023-02-01', to: '2023-12-31' }, '2024-02-29')).toEqual({
+    from: '2023-03-01',
+    to: '2024-02-29',
+  });
+  expect(includePerformedDate({ from: '', to: '' }, '2026-12-02')).toEqual({
+    from: '2026-12-02',
+    to: '2026-12-02',
+  });
+});
 
 describe('history presets respect the inclusive forward anniversary limit', () => {
   it.each([

@@ -244,17 +244,20 @@ describe('rehearsals and the agent', () => {
 
   it('refuses an agent proposal that would delete a rehearsal with its session', () => {
     const before = run(withRehearsal(), [clearCompletion(longRunId)]).state;
-    const { state, changes } = run(
-      before,
-      [{ action: 'workout.delete', id: longRunId, expectedRevision: 3 }],
-      'agent',
-    );
+    const commands = [{ action: 'workout.delete' as const, id: longRunId, expectedRevision: 3 }];
+    const { state, changes } = run(before, commands, 'agent');
     expect(() =>
-      assertBounded(changes, before, state, {
-        from: '2026-10-01',
-        to: '2026-12-31',
-        includeNotes: false,
-      }),
+      assertBounded(
+        changes,
+        before,
+        state,
+        {
+          from: '2026-10-01',
+          to: '2026-12-31',
+          includeNotes: false,
+        },
+        commands,
+      ),
     ).toThrow('This change would delete fueling rehearsals. Only the owner can delete them.');
   });
 });

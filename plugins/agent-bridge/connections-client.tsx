@@ -219,9 +219,8 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                         includeNotes: form.get('includeNotes') === 'on',
                         allowEventCreation: form.get('allowEventCreation') === 'on',
                         allowPhaseChanges: form.get('allowPhaseChanges') === 'on',
-                        ...(form.get('allowStrengthLogs') === 'on'
-                          ? { allowStrengthLogs: true }
-                          : {}),
+                        allowStrengthLogs: true,
+                        allowWorkoutLogs: true,
                         ...(form.get('raceId')
                           ? {
                               raceId: String(form.get('raceId')),
@@ -257,6 +256,8 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
               <Input required name="label" maxLength={100} defaultValue={connection.label} />
             </Field>
             <ConnectionAccess
+              key={connection.id}
+              requestedLog={connection.requestedLog}
               today={today}
               weekStartsOn={weekStartsOn}
               errors={fieldErrors}

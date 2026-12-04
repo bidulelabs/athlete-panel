@@ -52,7 +52,7 @@ import {
   WorkoutActivityDialogContext,
 } from './linked-activity';
 import { ExerciseEditor, ExerciseLoadFields } from './exercises';
-import { strengthLoadEdits } from './strength-loads';
+import { recordedExerciseResultsText, strengthLoadEdits, strengthSetEdits } from './strength-loads';
 import { storedFromUnitField, unitFieldText } from './unit-field';
 import { SportFields } from './sport-fields';
 
@@ -420,7 +420,7 @@ export function WorkoutEditor({
   const exercises =
     editedExercises ??
     (workout?.exercises ?? []).map((exercise, index) =>
-      workout?.completion?.strengthLoads
+      workout?.completion?.strengthLoads || workout?.completion?.strengthSets
         ? { ...exercise, id: strengthExerciseId(exercise, index) }
         : exercise,
     );
@@ -630,6 +630,7 @@ export function CompletionEditor({
           const fields = new FormData(event.currentTarget);
           void action.run(() => {
             const loads = status === 'skipped' ? [] : strengthLoadEdits(fields, workout, imperial);
+            const exerciseSets = status === 'skipped' ? [] : strengthSetEdits(fields, workout);
             const notes = String(fields.get('completionNotes') ?? '');
             return mutate(
               request,
@@ -638,6 +639,7 @@ export function CompletionEditor({
                   action: 'workout.complete',
                   id: workout.id,
                   expectedRevision: workout.revision,
+                  ...(exerciseSets.length ? { exerciseSets } : {}),
                   values: {
                     status,
                     performedDate: linked
@@ -830,7 +832,7 @@ export function WorkoutInspector({
     revision: number;
     provider: ActivityProvider;
     automatic: boolean;
-    hasRecordedWeights: boolean;
+    exerciseResultsText: string;
   } | null>(null);
   const unlinkButton = useRef<HTMLButtonElement>(null);
   const logButton = useRef<HTMLButtonElement>(null);
@@ -892,7 +894,7 @@ export function WorkoutInspector({
                     revision: workout.revision,
                     provider: linkedProvider,
                     automatic,
-                    hasRecordedWeights: Object.keys(completion?.strengthLoads ?? {}).length > 0,
+                    exerciseResultsText: recordedExerciseResultsText(completion),
                   })
                 }
                 unlinkDisabled={action.busy}
@@ -1080,7 +1082,7 @@ export function WorkoutInspector({
         <UnlinkActivityDialog
           provider={unlinkReview.provider}
           automatic={unlinkReview.automatic}
-          hasRecordedWeights={unlinkReview.hasRecordedWeights}
+          exerciseResultsText={unlinkReview.exerciseResultsText}
           unlink={() =>
             mutate(request, [
               {

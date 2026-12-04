@@ -1,5 +1,9 @@
 import {
   strengthExerciseId,
+  recordedSetsSchema,
+  type ExerciseSetsEdit,
+  type RecordedSets,
+  type Completion,
   type StrengthLoad,
   type StrengthLoadEdit,
   type Workout,
@@ -8,21 +12,48 @@ import { storedFromUnitField, unitFieldText } from './unit-field';
 
 export const kilogramsPerPound = 0.45359237;
 
+export function recordedExerciseResultsText(completion: Completion | null | undefined) {
+  return [
+    Object.keys(completion?.strengthLoads ?? {}).length && 'recorded weights',
+    Object.keys(completion?.strengthSets ?? {}).length && 'recorded sets',
+  ]
+    .filter(Boolean)
+    .map((field) => `, ${field}`)
+    .join('');
+}
+
 export function strengthLogRows({
   exercises,
   completion,
 }: Pick<Workout, 'exercises' | 'completion'>) {
   const rows = (exercises ?? []).map((exercise, index) => {
     const id = strengthExerciseId(exercise, index);
-    return { id, name: exercise.name, exercise, load: completion?.strengthLoads?.[id] };
+    return {
+      id,
+      name: exercise.name,
+      exercise,
+      load: completion?.strengthLoads?.[id],
+      sets: completion?.strengthSets?.[id],
+    };
   });
   const ids = new Set(rows.map((row) => row.id));
   // A later prescription edit can remove an exercise. The performed result keeps
   // its original name and stays visible and correctable in the session log.
   const allRows = [
     ...rows,
-    ...Object.entries(completion?.strengthLoads ?? {}).flatMap(([id, load]) =>
-      ids.has(id) ? [] : [{ id, name: load.exerciseName, exercise: undefined, load }],
+    ...Object.entries({ ...completion?.strengthLoads, ...completion?.strengthSets }).flatMap(
+      ([id, entry]) =>
+        ids.has(id)
+          ? []
+          : [
+              {
+                id,
+                name: entry.exerciseName,
+                exercise: undefined,
+                load: completion?.strengthLoads?.[id],
+                sets: completion?.strengthSets?.[id],
+              },
+            ],
     ),
   ];
   const counts = new Map<string, number>();
@@ -41,10 +72,16 @@ export function weightUsedText(load: StrengthLoad | undefined, imperial: boolean
   return [label, load.equipment].filter(Boolean).join(' · ');
 }
 
+export function recordedSetsText(sets: RecordedSets | undefined) {
+  if (!sets) return 'Unlogged';
+  return `${sets.reps.map((count) => count ?? '?').join(', ')} reps${sets.perSide ? ' per side' : ''}`;
+}
+
 export function strengthLoadChanges(
   before: Workout | null,
   after: Workout | null,
   imperial: boolean,
+  field: 'strengthLoads' | 'strengthSets' = 'strengthLoads',
 ) {
   const exercises = new Map<string, string>();
   for (const workout of [before, after]) {
@@ -52,6 +89,13 @@ export function strengthLoadChanges(
     for (const row of rows) exercises.set(row.id, row.label);
   }
   return [...exercises].flatMap(([id, name]) => {
+    if (field === 'strengthSets') {
+      const previous = recordedSetsText(before?.completion?.strengthSets?.[id]);
+      const next = recordedSetsText(after?.completion?.strengthSets?.[id]);
+      return previous === next
+        ? []
+        : [{ label: `Reps per set · ${name}`, before: previous, after: next }];
+    }
     const a = before?.completion?.strengthLoads?.[id],
       b = after?.completion?.strengthLoads?.[id];
     if (a?.weightKg === b?.weightKg && a?.equipment === b?.equipment) return [];
@@ -62,6 +106,30 @@ export function strengthLoadChanges(
       next += ` (${b.weightKg} kg)`;
     }
     return [{ label: `Weight used · ${name}`, before: previous, after: next }];
+  });
+}
+
+export function strengthSetEdits(fields: FormData, workout: Workout): ExerciseSetsEdit[] {
+  return strengthLogRows(workout).flatMap(({ id, name, sets: previous }) => {
+    const field = fields.get(`reps-${id}`);
+    if (field === null) return [];
+    const text = String(field).trim();
+    const perSide = fields.get(`per-side-${id}`) === 'on';
+    if (!text && perSide)
+      throw new Error(
+        `Enter reps per set for ${name} when counting per side. Use ? for an unknown count, or uncheck per-side counting to clear the sets.`,
+      );
+    const reps = text.split(',').map((part) => {
+      const value = part.trim();
+      return value === '?' ? null : /^\d+$/.test(value) ? Number(value) : NaN;
+    });
+    const sets = text ? { reps, ...(perSide || previous?.perSide ? { perSide } : {}) } : null;
+    if (sets && !recordedSetsSchema.safeParse(sets).success)
+      throw new Error(
+        `Enter one rep count per set for ${name}, separated by commas. Use ? for an unknown count.`,
+      );
+    if (recordedSetsText(previous) === recordedSetsText(sets ?? undefined)) return [];
+    return [{ exerciseId: id, exerciseName: name, sets }];
   });
 }
 

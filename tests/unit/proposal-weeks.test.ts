@@ -7,13 +7,15 @@ import {
   type EntityChange,
 } from '@athlete-panel/contracts';
 import { proposalRows } from '../../plugins/agent-bridge/proposal-diff';
-import { editedWeekFacts } from '../../plugins/agent-bridge/proposal-presentation';
+import { editedWeekFacts, matchesChange } from '../../plugins/agent-bridge/proposal-presentation';
 import {
   groupChangesByWeek,
   groupChangesByMonth,
   namesById,
   planTitlesById,
   summarizeProposal,
+  withPlanScheduleDates,
+  isPerformedDateChange,
 } from '../../plugins/agent-bridge/proposal-weeks';
 
 const plan = planSchema.parse({
@@ -90,6 +92,59 @@ describe('proposal review weeks', () => {
       '2027-01',
     );
   });
+  it.each(['2026-12-03', '2026-12-04'])(
+    'keeps the calendar move visible when the workout was performed on %s',
+    (performedDate) => {
+      const originalDay = '2026-12-01',
+        newDay = '2026-12-03';
+      const original = workoutSchema.parse({
+        ...workout(1, 'Trail run'),
+        schedule: { kind: 'plan', planId: plan.id, day: 1 },
+      });
+      const logged = workoutSchema.parse({
+        ...original,
+        revision: 2,
+        completion: {
+          status: 'completed',
+          source: 'manual',
+          activityId: null,
+          performedDate,
+        },
+      });
+      const changes = withPlanScheduleDates([
+        {
+          entity: 'workout',
+          id: original.id,
+          before: original,
+          after: logged,
+          beforeEffectiveDate: originalDay,
+          afterEffectiveDate: performedDate,
+        },
+        {
+          entity: 'plan',
+          id: plan.id,
+          before: { ...plan, startDate: originalDay },
+          after: { ...plan, revision: 2, startDate: newDay },
+        },
+      ]);
+      const change = changes[0]!;
+      expect(isPerformedDateChange(change)).toBe(false);
+      expect(proposalRows(change)).toContainEqual({
+        field: 'Calendar date',
+        before: originalDay,
+        after: newDay,
+      });
+      expect(proposalRows(change)).toContainEqual(
+        expect.objectContaining({
+          field: expect.stringMatching(/performed date/i),
+          after: performedDate,
+        }),
+      );
+      expect(matchesChange(change, newDay, 'workout', '')).toBe(true);
+      expect(summarizeProposal(changes)).toMatchObject({ from: originalDay, to: performedDate });
+    },
+  );
+
   it('splits a Sunday and the next Monday only when weeks start on Monday', () => {
     const changes = [
       created(1, 'Monday run', '2026-11-02'),

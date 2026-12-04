@@ -11,6 +11,9 @@ import {
   agentConnectionStartedSchema,
   describeAgentAccess,
   agentConnectionStatusSchema,
+  dateSchema,
+  planningScope,
+  type RequestedWorkoutLog,
 } from '../../packages/contracts/src';
 
 const configSchema = z.object({
@@ -151,7 +154,13 @@ async function openBrowser(url: string) {
   });
 }
 
-async function connect(origin: string, configPath: string, label: string, noOpen: boolean) {
+async function connect(
+  origin: string,
+  configPath: string,
+  label: string,
+  noOpen: boolean,
+  requestedLog?: RequestedWorkoutLog,
+) {
   const controller = new AbortController();
   const cancel = () => controller.abort();
   process.once('SIGINT', cancel);
@@ -161,7 +170,10 @@ async function connect(origin: string, configPath: string, label: string, noOpen
   try {
     console.log(`Connecting to ${origin}…`);
     const started = agentConnectionStartedSchema.parse(
-      await request(origin, 'connect', { body: { label }, signal: controller.signal }),
+      await request(origin, 'connect', {
+        body: { label, requestedLog },
+        signal: controller.signal,
+      }),
     );
     token = started.token;
     const approvalUrl = `${origin}/agent?connect=${encodeURIComponent(started.id)}`;
@@ -217,8 +229,29 @@ async function connect(origin: string, configPath: string, label: string, noOpen
       );
       saved = true;
       console.log(
-        `\nConnected. Your credential was saved privately.\n${describeAgentAccess(status.grant).join('\n')}\nExpires: ${new Date(status.grant.expiresAt).toLocaleString()}.\n\nAsk your agent to read the training-planning skill linked in AGENTS.md and propose your training changes. Review and apply proposals in Athlete Panel.`,
+        `\nConnected. Your credential was saved privately.\n${describeAgentAccess(status.grant).join('\n')}\nExpires: ${new Date(status.grant.expiresAt).toLocaleString()}.`,
       );
+      if (requestedLog) {
+        const scope = planningScope(status.grant);
+        const permitted =
+          scope &&
+          (scope.allowWorkoutLogs ||
+            (requestedLog.action === 'workout.logStrengthLoads' && scope.allowStrengthLogs));
+        if (
+          !permitted ||
+          requestedLog.performedDate < scope.from ||
+          requestedLog.performedDate > scope.to
+        ) {
+          console.log(
+            `The approved access excludes the requested workout log for ${requestedLog.performedDate}. Explain this to the athlete and wait for direction before requesting another connection.`,
+          );
+          return;
+        }
+      }
+      if (planningScope(status.grant))
+        console.log(
+          'Read the training-planning skill linked in AGENTS.md, refresh the context and submit the requested proposal for athlete review.',
+        );
       return;
     }
     throw new Error('Approval timed out. Run pnpm agent connect again.');
@@ -256,6 +289,8 @@ export async function runAgentCli(args: string[]) {
       url: { type: 'string' },
       label: { type: 'string' },
       'no-open': { type: 'boolean' },
+      'log-workout': { type: 'string' },
+      'log-weights': { type: 'string' },
       'token-stdin': { type: 'boolean' },
       out: { type: 'string' },
       file: { type: 'string' },
@@ -280,7 +315,7 @@ export async function runAgentCli(args: string[]) {
   const action = positionals[0];
   if (values.help || !action) {
     console.log(
-      'pnpm agent connect [--url <instance>] [--label <name>] [--no-open]\npnpm agent context --out <file>\npnpm agent propose --file <file>\nAdvanced: pnpm agent configure --url <instance> --token-stdin',
+      'pnpm agent connect [--url <instance>] [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]\npnpm agent context --out <file>\npnpm agent propose --file <file>\nAdvanced: pnpm agent configure --url <instance> --token-stdin',
     );
     console.log(
       'pnpm agent history --out <overview.json> (monthly overview, all pages; automatic review tracking)\npnpm agent history discover|summary|records|context [--from YYYY-MM-DD --to YYYY-MM-DD] [--period month|week] [--category activities|health|workouts|plans|notes|events|injuries|coverage] [--sport <group> --subgroup <type>] [--metric <metric>] [--review-file <file>] [--after-file <file>] [--limit 1..200] [--record-id <uuid> --section steps|exercises] [--page | --all] [--restart] [--out <file>]',
@@ -294,6 +329,11 @@ export async function runAgentCli(args: string[]) {
     throw new Error(
       'Use pnpm agent connect, context, propose, or configure. See pnpm agent --help.',
     );
+  if (
+    action !== 'connect' &&
+    (values['log-workout'] !== undefined || values['log-weights'] !== undefined)
+  )
+    throw new Error('Use --log-workout or --log-weights with pnpm agent connect.');
   const configPath = await agentConfigPath();
   if (action === 'configure') {
     if (!values['token-stdin'] || !values.url)
@@ -319,6 +359,13 @@ export async function runAgentCli(args: string[]) {
   }
   const config = await readConfig(configPath);
   if (action === 'connect') {
+    const workoutDate = values['log-workout'],
+      weightsDate = values['log-weights'];
+    if (workoutDate !== undefined && weightsDate !== undefined)
+      throw new Error('Choose either --log-workout or --log-weights.');
+    const date = workoutDate ?? weightsDate;
+    if (date !== undefined && !dateSchema.safeParse(date).success)
+      throw new Error('Use the performed date in YYYY-MM-DD format.');
     const origin = instanceOrigin(
       values.url ?? config?.url ?? process.env.APP_ORIGIN ?? 'http://127.0.0.1:3000',
     );
@@ -327,6 +374,12 @@ export async function runAgentCli(args: string[]) {
       configPath,
       values.label ?? 'Local training agent',
       values['no-open'] ?? false,
+      date === undefined
+        ? undefined
+        : {
+            action: workoutDate !== undefined ? 'workout.complete' : 'workout.logStrengthLoads',
+            performedDate: date,
+          },
     );
     return;
   }

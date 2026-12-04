@@ -9,12 +9,12 @@
     {
       "path": "plugins/training",
       "enabled": true,
-      "version": "2.18.0"
+      "version": "2.19.0"
     },
     {
       "path": "plugins/activity-records",
       "enabled": true,
-      "version": "2.6.2"
+      "version": "2.6.3"
     },
     {
       "path": "plugins/calendar",
@@ -49,7 +49,7 @@
     {
       "path": "plugins/agent-bridge",
       "enabled": true,
-      "version": "2.10.0"
+      "version": "2.11.0"
     },
     {
       "path": "personal-plugins/printable-training-week",

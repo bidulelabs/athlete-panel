@@ -170,6 +170,25 @@ describe('complete, readable proposal review', () => {
       }),
     ).toEqual([{ field: 'Calendar date', before: '2026-10-25', after: '2026-10-26' }]);
   });
+  it('shows an actual schedule move when a workout is both rescheduled and logged', () => {
+    const date = '2026-10-26';
+    const after = workoutSchema.parse({
+      ...workout,
+      revision: 2,
+      schedule: { kind: 'independent', date },
+      completion: { status: 'completed', source: 'manual', activityId: null, performedDate: date },
+    });
+    expect(
+      proposalRows({
+        entity: 'workout',
+        id: workout.id,
+        before: workout,
+        after,
+        beforeEffectiveDate: '2026-10-25',
+        afterEffectiveDate: date,
+      }),
+    ).toContainEqual({ field: 'Calendar date', before: '2026-10-25', after: date });
+  });
   it('shows a step changed from a duration to a lap button end', () => {
     const before = {
       ...workout,

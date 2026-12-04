@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.18.0",
+    "version": "2.19.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.18.0",
+      "version": "2.19.0",
       "hostApi": "^1.3.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -96,15 +96,15 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.6.2",
+    "version": "2.6.3",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.6.2",
+      "version": "2.6.3",
       "hostApi": "^1.5.0",
       "dependencies": {
-        "training": "^2.14.0"
+        "training": "^2.19.0"
       },
       "optionalDependencies": {},
       "required": true,
@@ -425,15 +425,15 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.10.0",
+    "version": "2.11.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.10.0",
+      "version": "2.11.0",
       "hostApi": "^1.3.0",
       "dependencies": {
-        "training": "^2.18.0",
+        "training": "^2.19.0",
         "athlete": "^1.3.0",
         "activity-records": "^2.1.0"
       },
@@ -456,7 +456,8 @@ export const registry = [
       "schema": "agent_bridge",
       "migrations": [
         "migrations/001-connections.sql",
-        "migrations/002-planning-reads.sql"
+        "migrations/002-planning-reads.sql",
+        "migrations/003-requested-workout-log.sql"
       ],
       "services": [],
       "jobs": [],
@@ -498,4 +499,4 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="e387df8844e983f58d8a994ef3f0b979afb3b64d8747adad8bfbfef59e876daa";
+export const schemaSignature="e85beada6becbec3f584dafd3c2b5613feca8b10e1b107be04943f53129b52a5";

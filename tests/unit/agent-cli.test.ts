@@ -53,6 +53,29 @@ describe('agent CLI credential handling', () => {
 });
 
 describe('agent CLI server errors', () => {
+  it('rejects invalid or conflicting performed dates before starting a connection', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'athlete-panel-agent-'));
+    vi.stubEnv('ATHLETE_PANEL_AGENT_CONFIG', join(directory, 'missing.json'));
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    try {
+      await expect(runAgentCli(['connect', '--log-weights', '2026-02-30'])).rejects.toThrow(
+        /performed date/,
+      );
+      await expect(
+        runAgentCli(['connect', '--log-weights', '2026-12-02', '--log-workout', '2026-12-02']),
+      ).rejects.toThrow(/Choose either/);
+      await expect(runAgentCli(['context', '--log-workout', '2026-12-02'])).rejects.toThrow(
+        /with pnpm agent connect/,
+      );
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   async function proposeWithServerError(error: unknown) {
     const directory = await mkdtemp(join(tmpdir(), 'athlete-panel-agent-'));
     const config = join(directory, 'agent.json');

@@ -1,4 +1,5 @@
 import {
+  canLinkSport,
   strengthExerciseId,
   type Activity,
   type AgentCommand,
@@ -14,7 +15,7 @@ import {
   type TrainingEvent,
 } from '../../packages/contracts/src';
 import { assert } from '../../packages/host/src/errors';
-import { effectiveDate } from '../training/public/server';
+import { effectiveDate } from '../training/public/shared';
 type Scope = PlanningScope;
 export const hasExerciseInstructions = (
   exercises: WorkspaceState['workouts'][number]['exercises'],
@@ -87,13 +88,19 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
       .map((p) => (scope.includeNotes ? p : { ...p, description: '' })),
     workouts: workouts.map((w) => {
       let completion = w.completion;
+      const performedInScope = completion !== null && within(completion.performedDate);
       const canLog =
-        scope.allowStrengthLogs === true &&
-        completion !== null &&
-        completion.status !== 'skipped' &&
-        within(completion.performedDate);
+        (scope.allowWorkoutLogs === true || scope.allowStrengthLogs === true) &&
+        performedInScope &&
+        completion?.status !== 'skipped';
+      const canIdentifyExercises =
+        canLog || (scope.allowWorkoutLogs === true && (!completion || performedInScope));
       if (completion?.strengthLoads && !canLog) {
         const { strengthLoads: _loads, ...visible } = completion;
+        completion = visible;
+      }
+      if (completion?.strengthSets && !(scope.allowWorkoutLogs && canLog)) {
+        const { strengthSets: _sets, ...visible } = completion;
         completion = visible;
       }
       if (completion && !scope.includeNotes)
@@ -110,7 +117,7 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
           ? {
               exercises: w.exercises.map((exercise, index) => {
                 const row = { ...exercise };
-                if (canLog) row.id = strengthExerciseId(exercise, index);
+                if (canIdentifyExercises) row.id = strengthExerciseId(exercise, index);
                 else if (w.completion) delete row.id;
                 if (!scope.includeNotes && row.instructions !== undefined) row.instructions = '';
                 return row;
@@ -181,13 +188,51 @@ export function assertKnownProducts(commands: Command[], state: WorkspaceState) 
     );
   }
 }
+/** Compare a new workout with the sessions and recordings that will exist if the whole proposal is applied. */
+function checkUnplannedMatches(
+  workout: WorkspaceState['workouts'][number],
+  log: Extract<Command, { action: 'workout.complete' }>,
+  after: WorkspaceState,
+) {
+  const day = log.values.performedDate;
+  const matches = new Set<string>();
+  for (const session of after.workouts) {
+    // A recorded session still counts as a possible duplicate if its plan has no start.
+    const date = session.completion?.performedDate ?? effectiveDate(session, after.plans);
+    if (
+      session.id !== workout.id &&
+      date === day &&
+      (canLinkSport(workout, session) || canLinkSport(session, workout))
+    )
+      matches.add(session.id);
+  }
+  for (const activity of after.activities) {
+    // A generic recording may be the reported subtype. Keep the provider's resolution checks.
+    const prescription = activity.sportSubgroup ? workout : { sport: workout.sport };
+    if (activity.localDate === day && canLinkSport(prescription, activity))
+      matches.add(activity.id);
+  }
+  const reviewed = new Set(log.distinctFrom);
+  assert(
+    matches.size === reviewed.size && [...matches].every((id) => reviewed.has(id)),
+    'workout_match',
+    'A session or recording could match this workout. Read the context and ask the athlete which session they mean. For a separate workout, identify the confirmed matches in distinctFrom.',
+    409,
+  );
+}
+
 export function assertReadableSources(
   commands: readonly (Command | AgentCommand)[],
   state: WorkspaceState,
   scope: Scope,
 ) {
   const context = boundedContext(state, scope);
+  const created = new Set<string>();
+  const performed = new Map<string, string>();
+  const within = (date: string | null | undefined) =>
+    Boolean(date && date >= scope.from && date <= scope.to);
   for (const command of commands) {
+    if (command.action === 'workout.create' && command.values.id) created.add(command.values.id);
     if (command.action === 'workout.reorder') {
       assert(
         command.workouts.every((w) => context.workouts.some((c) => c.id === w.id)),
@@ -205,21 +250,42 @@ export function assertReadableSources(
         403,
       );
     if (!('id' in command)) continue;
-    if (command.action === 'workout.logStrengthLoads') {
+    if (command.action === 'workout.logStrengthLoads' || command.action === 'workout.complete') {
+      const weightsOnly = command.action === 'workout.logStrengthLoads';
       assert(
-        scope.allowStrengthLogs === true,
+        scope.allowWorkoutLogs === true || (weightsOnly && scope.allowStrengthLogs === true),
         'forbidden',
-        'This connection needs permission to propose strength logs. Enable it when approving a new connection.',
+        'This connection does not have permission for the requested workout log.',
         403,
       );
       const workout = context.workouts.find((item) => item.id === command.id);
-      const date = workout?.completion?.performedDate;
+      const newWorkout = created.has(command.id);
+      const oldDate = performed.get(command.id) ?? workout?.completion?.performedDate;
+      const date = weightsOnly ? oldDate : command.values.performedDate;
       assert(
-        date && date >= scope.from && date <= scope.to,
+        (workout || newWorkout) && within(date) && (!oldDate || within(oldDate)),
         'out_of_scope',
         'The workout must have been performed within the proposal dates.',
         403,
       );
+      if (command.action === 'workout.complete') {
+        assert(
+          scope.includeNotes || command.values.notes === undefined,
+          'forbidden',
+          'Editing private completion notes requires notes access.',
+          403,
+        );
+        const storedReason = state.workouts.find((item) => item.id === command.id)?.completion
+          ?.reason;
+        assert(
+          scope.includeNotes || !storedReason || command.values.reason === undefined,
+          'forbidden',
+          'Replacing a saved completion reason requires notes access.',
+          403,
+        );
+        performed.set(command.id, command.values.performedDate);
+      }
+      continue;
     }
     const kind = command.action.split('.')[0],
       items =
@@ -358,6 +424,7 @@ export function assertBounded(
   before: WorkspaceState,
   after: WorkspaceState,
   scope: Scope,
+  commands: readonly (Command | AgentCommand)[],
 ) {
   for (const change of changes) {
     if (change.entity === 'event') {
@@ -381,7 +448,7 @@ export function assertBounded(
     assert(
       ['plan', 'workout', 'note'].includes(change.entity),
       'forbidden',
-      'Agent changes are limited to pending plans, workouts and selected notes.',
+      'This record type is outside the training proposal permissions.',
       403,
     );
     if (change.entity === 'note')
@@ -412,8 +479,7 @@ export function assertBounded(
           );
         }
       } else {
-        // The engine dates an exercise-load-only change by its performed day.
-        // Other workout and note changes use their effective scheduled day.
+        // The engine supplies performed days for workout logs and scheduled days for plan edits.
         const date =
           value === change.before ? change.beforeEffectiveDate : change.afterEffectiveDate;
         assert(
@@ -424,5 +490,19 @@ export function assertBounded(
         );
       }
     }
+  }
+  const logs = new Map(
+    commands.filter((command) => command.action === 'workout.complete').map((log) => [log.id, log]),
+  );
+  for (const change of changes) {
+    const log = logs.get(change.id);
+    if (
+      log &&
+      change.entity === 'workout' &&
+      !change.before &&
+      change.after &&
+      'completion' in change.after
+    )
+      checkUnplannedMatches(change.after, log, after);
   }
 }

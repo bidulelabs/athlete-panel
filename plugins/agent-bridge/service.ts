@@ -178,7 +178,10 @@ export async function submitProposal(token: string, body: unknown) {
             409,
           );
         }
-        const result = applyCommands(before, commands, { actor: 'agent' });
+        const result = applyCommands(before, commands, {
+          actor: 'agent',
+          preserveUnreportedEquipment: scope.allowWorkoutLogs === true,
+        });
         if (!scope.includeNotes)
           for (const command of commands) {
             assert(
@@ -237,7 +240,7 @@ export async function submitProposal(token: string, body: unknown) {
               );
             }
           }
-        assertBounded(result.changes, before, result.state, scope);
+        assertBounded(result.changes, before, result.state, scope, commands);
         const id = randomUUID();
         const proposalDigest = digest(
           canonical({

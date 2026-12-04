@@ -263,11 +263,37 @@ const strengthLoadEdit = z
     ),
     exerciseName: text.describe('Exact prescribed exercise name at the reviewed revision.'),
     load: strengthLoadSchema
+      .extend({
+        equipment: strengthLoadSchema.shape.equipment
+          .nullable()
+          .describe('Omit to keep the logged equipment on a workout-log proposal. Null clears it.'),
+      })
       .nullable()
       .describe('The reported load. Null explicitly clears this one entry.'),
   })
   .strict();
 export type StrengthLoadEdit = z.infer<typeof strengthLoadEdit>;
+export const recordedSetsSchema = z
+  .object({
+    reps: z
+      .array(z.number().int().positive().max(10000).nullable())
+      .min(1)
+      .max(100)
+      .describe('One entry per performed set, in order. Null means the rep count is unknown.'),
+    perSide: z.boolean().optional().describe('True when the athlete counted reps per side.'),
+  })
+  .strict();
+export type RecordedSets = z.infer<typeof recordedSetsSchema>;
+const exerciseSetsEditSchema = z
+  .object({
+    exerciseId: exerciseIdSchema,
+    exerciseName: text,
+    sets: recordedSetsSchema
+      .nullable()
+      .describe('Null clears just the recorded sets for this exercise.'),
+  })
+  .strict();
+export type ExerciseSetsEdit = z.infer<typeof exerciseSetsEditSchema>;
 const completionFields = z
   .object({
     status: z.enum(['completed', 'partial', 'skipped']),
@@ -292,9 +318,20 @@ export const completionInputSchema = z
   .object({
     status: z.enum(['completed', 'partial', 'skipped']),
     performedDate: dateSchema,
-    durationSeconds: nullableNumber.optional(),
-    distanceMeters: nullableNumber.optional(),
-    rpe: z.number().finite().min(1).max(10).nullable().optional(),
+    durationSeconds: nullableNumber
+      .optional()
+      .describe('Actual duration in seconds for a manual session.'),
+    distanceMeters: nullableNumber
+      .optional()
+      .describe('Actual distance in meters for a manual session.'),
+    rpe: z
+      .number()
+      .finite()
+      .min(1)
+      .max(10)
+      .nullable()
+      .optional()
+      .describe('Athlete-reported perceived effort from 1 to 10.'),
     reason: narrativeSchema.optional(),
     notes: narrativeSchema.optional(),
   })
@@ -303,6 +340,9 @@ export const completionInputSchema = z
 const sharedCompletionSchema = completionFields
   .extend({
     strengthLoads: strengthLoadsSchema.optional(),
+    strengthSets: z
+      .record(exerciseIdSchema, recordedSetsSchema.extend({ exerciseName: text }))
+      .optional(),
     source: z.enum(['manual', ...activityProviderSchema.options]),
     activityId: idSchema.nullable(),
     /** Set by the training service, never accepted in owner completion input. */
@@ -328,7 +368,8 @@ const sharedCompletionSchema = completionFields
         completion.durationSeconds !== null ||
         completion.distanceMeters !== null ||
         completion.rpe !== null ||
-        Object.keys(completion.strengthLoads ?? {}).length > 0)
+        Object.keys(completion.strengthLoads ?? {}).length > 0 ||
+        Object.keys(completion.strengthSets ?? {}).length > 0)
     )
       ctx.addIssue({
         code: 'custom',
@@ -1343,6 +1384,32 @@ const logStrengthLoadsCommand = z
       .describe('Edits to the named exercises only. Omitted entries keep their recorded loads.'),
   })
   .strict();
+const completeWorkoutCommand = z
+  .object({
+    action: z.literal('workout.complete'),
+    ...existing,
+    values: completionInputSchema,
+    exerciseSets: z
+      .array(exerciseSetsEditSchema)
+      .min(1)
+      .max(100)
+      .refine(
+        (rows) => new Set(rows.map((row) => row.exerciseId)).size === rows.length,
+        'Include each exercise once.',
+      )
+      .optional()
+      .describe(
+        'Patch only the reported exercises. Performed sets are independent of prescribed sets and weight.',
+      ),
+    distinctFrom: z
+      .array(idSchema)
+      .max(200)
+      .optional()
+      .describe(
+        'For a new unplanned workout, IDs of same-day matches the athlete confirmed are different sessions.',
+      ),
+  })
+  .strict();
 export const agentCommandSchema = z.discriminatedUnion('action', [
   planCreateCommand,
   planUpdateCommand,
@@ -1353,6 +1420,7 @@ export const agentCommandSchema = z.discriminatedUnion('action', [
   workoutDeleteCommand,
   workoutDuplicateCommand,
   workoutReorderCommand,
+  completeWorkoutCommand,
   logStrengthLoadsCommand,
   noteCreateCommand,
   noteUpdateCommand,
@@ -1399,9 +1467,7 @@ export const commandSchema = z.discriminatedUnion('action', [
   workoutUpdateCommand,
   workoutDeleteCommand,
   workoutDuplicateCommand,
-  z
-    .object({ action: z.literal('workout.complete'), ...existing, values: completionInputSchema })
-    .strict(),
+  completeWorkoutCommand,
   z.object({ action: z.literal('workout.clearCompletion'), ...existing }).strict(),
   z.object({ action: z.literal('workout.link'), ...existing, activityId: idSchema }).strict(),
   z.object({ action: z.literal('workout.unlink'), ...existing }).strict(),
@@ -1596,6 +1662,7 @@ export const planningScopeSchema = z
     allowEventCreation: z.boolean().optional(),
     allowPhaseChanges: z.boolean().optional(),
     allowStrengthLogs: z.boolean().optional(),
+    allowWorkoutLogs: z.boolean().optional(),
     raceId: idSchema.optional(),
     includeRehearsals: z.boolean().optional(),
     includeRaceLessons: z.boolean().optional(),
@@ -1672,8 +1739,18 @@ export function scopeFromGrant(input: z.infer<typeof agentGrantValuesSchema>): G
       })
     : agentScopeSchema.parse(input);
 }
+export const requestedWorkoutLogSchema = z
+  .object({
+    action: z.enum(['workout.complete', 'workout.logStrengthLoads']),
+    performedDate: dateSchema,
+  })
+  .strict();
+export type RequestedWorkoutLog = z.infer<typeof requestedWorkoutLogSchema>;
 export const agentConnectionStartSchema = z
-  .object({ label: z.string().trim().min(1).max(100) })
+  .object({
+    label: z.string().trim().min(1).max(100),
+    requestedLog: requestedWorkoutLogSchema.optional(),
+  })
   .strict();
 export const agentConnectionIdSchema = z.object({ id: idSchema }).strict();
 const approvalFields = { id: idSchema, code: z.string().regex(/^[A-F0-9]{4}-[A-F0-9]{4}$/) };
@@ -1691,6 +1768,7 @@ export const agentConnectionStartedSchema = z.object({
 export const agentConnectionStatusSchema = z.object({
   id: idSchema,
   label: z.string(),
+  requestedLog: requestedWorkoutLogSchema.optional(),
   expiresAt: timestampSchema,
   status: z.enum(['pending', 'approved', 'denied', 'cancelled', 'expired']),
   grant: z
@@ -1721,7 +1799,9 @@ export function describeAgentAccess(scope: GrantScope): string[] {
           `Training proposals: ${planning.from} through ${planning.to}; profile, training, events, injuries, activities and health; ${planning.includeNotes ? 'private notes included' : 'private notes excluded'}.`,
           `Create races and goals: ${planning.allowEventCreation === true ? 'permitted within the proposal dates' : 'not permitted'}.`,
           `Change plan phases: ${planning.allowPhaseChanges === true ? 'permitted for phases within the proposal dates' : 'not permitted'}.`,
-          `Log strength loads: ${planning.allowStrengthLogs === true ? 'permitted for workouts performed within the proposal dates' : 'not permitted'}.`,
+          planning.allowWorkoutLogs
+            ? 'Log workouts: permitted for workouts performed within the proposal dates, including weights, sets and reps.'
+            : `Log strength loads: ${planning.allowStrengthLogs === true ? 'permitted for workouts performed within the proposal dates' : 'not permitted'}.`,
           `Race preparation: ${planning.raceId ? `course summary and race plan of the selected race, ${planning.includeRehearsals === true ? 'its fueling rehearsals, ' : ''}${planning.includeRaceLessons === true ? 'your lessons from past race reviews (with the titles and dates of your other races), ' : ''}your nutrition profile (products, carry capacity, preferences) shared, race plan proposals permitted` : 'not permitted'}.`,
         ]
       : ['Proposal submission is not permitted.']),

@@ -405,9 +405,12 @@ class ExactImage(unittest.TestCase):
             with self.subTest(version=version): self.publication_retry(version)
 
     def publication_retry(self, version):
-        with tempfile.TemporaryDirectory() as root, patch.dict(sys.modules, {'hosted': hosted}):
+        with (tempfile.TemporaryDirectory() as root, patch.dict(sys.modules, {'hosted': hosted}),
+              patch.dict(ci.os.environ, GITHUB_OUTPUT=str(Path(root) / 'github-output'))):
             directory, record = self.candidate(root, version)
             prerelease = '-' in version
+            output = Path(root) / 'github-output'
+            expected_output = 'published_stable=' + str(not prerelease).lower()
             tag = 'v' + version
             for kind in ci.REHEARSAL_KINDS:
                 (directory / (kind + '.json')).write_text(json.dumps({'commit': COMMIT, 'imageId': IMAGE, 'result': 'succeeded', 'seconds': 1}))
@@ -443,6 +446,7 @@ class ExactImage(unittest.TestCase):
                 self.assertNotIn('--latest=true', command)
             with patch.object(ci, 'verify_image', return_value=record), patch.object(ci, 'verify_release_tag', return_value=prerelease), patch.object(ci, 'run', side_effect=run), patch.object(ci, 'read_metadata', return_value=record['metadata']), patch.object(ci, 'inspect', return_value=remote), patch.object(ci, 'existing_release', return_value=None) as release, patch.object(ci, 'remote_image', side_effect=[None, None, remote]) as registry, patch.object(ci.image_identity, 'identify', return_value=IDENTITY):
                 ci.publish(directory, COMMIT, 'bidulelabs/athlete-panel', tag, directory)
+                self.assertEqual(output.read_text().splitlines(), [expected_output])
                 self.assertEqual(len(assets), 4)
                 self.assertEqual(len(bodies), 1)
                 self.assertFalse(any(command[:2] == ['docker', 'build'] for command in commands))
@@ -464,6 +468,7 @@ class ExactImage(unittest.TestCase):
                 for path in directory.glob('hosted*.json'):
                     report = json.loads(path.read_text()); report['seconds'] = 2; path.write_text(json.dumps(report))
                 ci.publish(directory, COMMIT, 'bidulelabs/athlete-panel', tag, directory)
+                self.assertEqual(output.read_text().splitlines(), [expected_output, expected_output, 'published_stable=false'])
                 self.assertEqual(assets, original)
                 self.assertFalse(any(command[:2] == ['docker', 'push'] or command[:3] in [['gh', 'release', 'upload'], ['gh', 'release', 'edit']] for command in commands))
                 commands.clear(); registry.reset_mock()

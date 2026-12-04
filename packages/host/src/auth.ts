@@ -9,6 +9,7 @@ import {
   randomToken,
   verifyPasswordAsync,
 } from './crypto';
+import { isPublicDemo } from './public-demo';
 import { isIP } from 'node:net';
 import { AppError, assert } from './errors';
 import { checkSchema } from './schema';
@@ -43,7 +44,11 @@ export async function bootstrapOwner(password: string, recover = false) {
 /** The production proxy overwrites this header; the web port must stay private. */
 export function loginClient(request: Request): string {
   if (process.env.TRUST_PROXY_CLIENT_IP !== 'true') return 'local';
-  const address = request.headers.get('x-athlete-panel-client-ip');
+  const header =
+    isPublicDemo() && process.env.VERCEL === '1'
+      ? 'x-vercel-forwarded-for'
+      : 'x-athlete-panel-client-ip';
+  const address = request.headers.get(header);
   assert(
     address && isIP(address),
     'proxy_unconfigured',

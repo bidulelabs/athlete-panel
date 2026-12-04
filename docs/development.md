@@ -20,7 +20,8 @@ set +a
 | `ADMIN_DATABASE_URL` | Host console connection for migrations, owner bootstrap/recovery and restore. Never export it to web/worker. In Compose, only `admin` and `recovery` receive an administrative connection. |
 | `POSTGRES_USER`, `APP_DATABASE_ROLE` | Saved administrative/runtime SQL identities, generated for new installations. Keep existing identities during upgrades. |
 | `APP_DATABASE_PASSWORD` | Separate runtime password, 32–128 hexadecimal characters. `db:migrate` provisions the role and refreshes its grants when this is configured. Generate with `openssl rand -hex 32`. |
-| `TRUST_PROXY_CLIENT_IP` | Local default `false`. Production Compose sets it to `true` behind Caddy. An adopted external proxy must also overwrite `X-Athlete-Panel-Client-IP` with the verified client address on every request. Only the trusted proxy may reach the web port. |
+| `TRUST_PROXY_CLIENT_IP` | Defaults to `false`. Production Compose enables it behind Caddy. A self-hosted proxy must overwrite `X-Athlete-Panel-Client-IP` with the verified client address on every request and have exclusive access to the web port. With proxy trust enabled, a public demo on Vercel (`VERCEL=1`) reads `x-vercel-forwarded-for` for the login rate limit. |
+| `ATHLETE_PANEL_PUBLIC_DEMO` | Only the exact value `true` enables shared demo entry and server-side restrictions. Set it on the dedicated [public demo deployment](demo-deployment.md). |
 | `ENCRYPTION_KEY` | Independent random 32-byte application key, base64 encoded. Encrypts provider credentials; retain it separately from backups and source. Changing it without re-encrypting credentials loses access to those credentials. |
 | `APP_ORIGIN` | Canonical browser origin, including scheme and port. Local HTTP accepts `127.0.0.1` and `localhost` on the same port only when secure cookies and trusted proxy mode are disabled. Hosted/HTTPS origins remain exact. Production Compose derives HTTPS from the domain. |
 | `COOKIE_SECURE` | `false` only for local HTTP; production Compose forces `true`. |
@@ -101,7 +102,7 @@ pnpm dev
 
 The password file must be temporary and owner-readable; remove it after use. Bootstrap refuses to replace an existing owner. For separate manual worker operation, load the same configuration in a second terminal, unset the same administrative variables and run `pnpm worker`. The simplified launcher already performs this separation.
 
-The disposable test database uses port 55439 and must never target persistent personal storage. Use synthetic data in development. Demo seeding requires an isolated local `_test` database, completed migrations, and explicit `ATHLETE_PANEL_DEMO=true`; it refuses ordinary database names. It is a one-time seed for an empty test workspace. Set `DEMO_PASSWORD` to control its synthetic owner password; the fallback is `AthletePanel-demo-only-2026`.
+The disposable test database uses port 55439 and must never target persistent personal storage. Local development seeding requires an isolated loopback `_test` database, completed migrations, and explicit `ATHLETE_PANEL_DEMO=true`. It is a one-time seed for an empty test workspace. Set `DEMO_PASSWORD` to control its synthetic owner password; the fallback is `AthletePanel-demo-only-2026`. The [public demo setup](demo-deployment.md) describes the separate hosted target and shared login.
 
 ## Local setup troubleshooting
 
@@ -153,6 +154,8 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 | `pnpm check` | Registry/contract/skill adapter drift, import boundaries, TypeScript, unit tests and documentation checks as defined in `package.json`. Run additional relevant integration/build/browser checks separately. |
 | `pnpm test:db:start` | Creates the dedicated loopback test PostgreSQL service on port 55439 using `compose.test.yml`. |
 | `pnpm test:db:stop` | Removes that test service and its disposable storage. Never substitute the production Compose file. |
+| `ATHLETE_PANEL_PUBLIC_DEMO=true DEMO_DATABASE_RESET_CONFIRM=reset-public-demo pnpm demo:reset` | Erases non-system schemas in `athlete_panel_demo`. A local test target must end in `_test` and use `localhost` or `127.0.0.1`. |
+| `ATHLETE_PANEL_PUBLIC_DEMO=true pnpm demo:seed` | Seeds the migrated `athlete_panel_demo` database. Set `ATHLETE_PANEL_DEMO=true` as well to seed a loopback `*_test` database with public demo entry for browser tests. See [public demo setup](demo-deployment.md). |
 | `ATHLETE_PANEL_DEMO=true pnpm demo:seed` | Creates synthetic owner/training/history in a local `_test` database. |
 | `pnpm ops maintenance on` | Waits for in-flight domain mutations and blocks subsequent domain writes. |
 | `pnpm ops maintenance off` | Checks installed composition/schema compatibility before reopening mutations. |
@@ -374,6 +377,12 @@ export TEST_DATABASE_URL=postgres://athlete_panel_test:synthetic-test-only@127.0
 pnpm check
 pnpm test:integration
 pnpm build
+```
+
+For the public demo browser matrix, migrate a separate loopback database named `athlete_panel_demo_ui_test` and seed it with both `ATHLETE_PANEL_DEMO=true` and `ATHLETE_PANEL_PUBLIC_DEMO=true`. Start a separate web process with `ATHLETE_PANEL_PUBLIC_DEMO=true` and the existing synthetic browser settings. Set `PLAYWRIGHT_BASE_URL` to that server and run:
+
+```sh
+E2E_PUBLIC_DEMO=true pnpm test:e2e tests/e2e/workspace.spec.ts --project=desktop --project=mobile --grep 'create, edit, log completion|public demo'
 ```
 
 The operations suite creates and drops uniquely named databases under the test server, exercising encrypted backup/restore rather than mocking `pg_dump`. Do not grant this test role access to production storage. Set `PG_BIN_DIR` if another PostgreSQL major version is first on `PATH`. Build and unit success do not establish Docker deployment, HTTPS, off-host durability, Garmin account permissions, or visual correctness.
@@ -754,6 +763,8 @@ git push origin refs/tags/v0.2.0-beta.1
 ```
 
 Pushing the tag starts the full CI pipeline and gated publication; do not manually publish an empty GitHub Release first. Install the resulting digest-pinned bundle only on an explicitly selected test instance with separate database, storage, keys and synthetic data. Each further beta needs a new committed package version and new tag, such as `0.2.0-beta.2`. When ready, change the package version to `0.2.0` in the reviewed PR, merge, and tag the resulting main commit `v0.2.0`. CI tests and publishes that stable commit independently. Publishing a beta or merging a PR does not deploy either instance automatically.
+
+The [public demo](demo-deployment.md) automatically deploys newly published stable releases. An operator can select a published beta or release candidate explicitly through the manual demo workflow.
 
 Both channels use identical gates, image identity checks and immutable bundles. Every stable publication attempt refreshes main, including retries; an unavailable remote or failed ancestry check blocks publication. The CI checkout retains full history. An interrupted draft receives the correct prerelease/latest flags when completed. A published release whose prerelease classification conflicts with its tag is preserved and requires explicit investigation.
 

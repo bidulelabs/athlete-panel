@@ -128,6 +128,21 @@ jobs:
       - name: Verify default application
         if: matrix.composition == 'default'
         run: pnpm test:e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}
+      - name: Verify public demo entry and workout logging
+        if: matrix.composition == 'default' && matrix.shard == '1/3'
+        env:
+          DATABASE_URL: postgres://athlete_panel_test:synthetic-test-only@127.0.0.1:55439/athlete_panel_demo_ui_test
+          ATHLETE_PANEL_DEMO: 'true'
+          ATHLETE_PANEL_PUBLIC_DEMO: 'true'
+          E2E_PUBLIC_DEMO: 'true'
+          APP_ORIGIN: http://127.0.0.1:3001
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3001
+        run: |
+          PGPASSWORD=synthetic-test-only createdb -h 127.0.0.1 -p 55439 -U athlete_panel_test athlete_panel_demo_ui_test
+          pnpm db:migrate && pnpm demo:seed
+          HOSTNAME=127.0.0.1 PORT=3001 node apps/web/.next/standalone/apps/web/server.js > /tmp/athlete-panel-demo-web.log 2>&1 &
+          curl --retry 10 --retry-connrefused --retry-delay 1 --fail --silent "$APP_ORIGIN/api/health"
+          pnpm test:e2e tests/e2e/workspace.spec.ts --project=${{ matrix.project }} --grep 'create, edit, log completion|public demo'
       - name: Verify omitted example
         if: matrix.composition == 'without-printable-week'
         env:
@@ -280,6 +295,8 @@ jobs:
         run: exit 1
 
   publish-release:
+    outputs:
+      published_stable: ${{ steps.publish.outputs.published_stable }}
     if: github.repository == 'bidulelabs/athlete-panel' && startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [verify, publication-security, container-installation, container-build]
     runs-on: ubuntu-24.04
@@ -305,9 +322,23 @@ jobs:
           merge-multiple: true
           path: .runtime/release-evidence
       - name: Publish the verified artifact and immutable deployment bundle
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           python3 scripts/release-ci.py publish --commit "$GITHUB_SHA" --repository bidulelabs/athlete-panel --tag "$RELEASE_TAG"
+
+  deploy-published-demo:
+    needs: publish-release
+    if: needs.publish-release.outputs.published_stable == 'true' && vars.ATHLETE_PANEL_PUBLIC_DEMO == 'true'
+    uses: ./.github/workflows/demo-deploy.yml
+    with:
+      redeploy_app: true
+      release_tag: ${{ github.ref_name }}
+    secrets:
+      DEMO_DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}

@@ -1,14 +1,21 @@
+import { checkPublicDemo } from '../../scripts/lib/check-public-demo';
 import { test, expect, type Page } from '@playwright/test';
 import { goToCalendarDate } from './calendar-picker';
+import { syntheticGpx } from '../fixtures/race-analysis';
 
 const password = process.env.E2E_PASSWORD;
-if (!password)
+if (!password && process.env.E2E_PUBLIC_DEMO !== 'true')
   throw new Error('Set E2E_PASSWORD for the isolated synthetic browser-test instance.');
 
 async function login(page: Page) {
   await page.goto('/login');
-  await page.getByLabel('Password', { exact: true }).fill(password!);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  if (process.env.E2E_PUBLIC_DEMO === 'true') {
+    await expect(page.getByText('Please use made-up data.', { exact: false })).toBeVisible();
+    await page.getByRole('button', { name: 'Enter Demo', exact: true }).click();
+  } else {
+    await page.getByLabel('Password', { exact: true }).fill(password!);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  }
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
 }
 
@@ -47,6 +54,8 @@ test('private pages and workspace data reject unauthenticated access', async ({
   await page.goto('/calendar');
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Enter Demo' })).toHaveCount(0);
+  await expect(page.getByText('Please use made-up data.', { exact: false })).toHaveCount(0);
 });
 
 for (const theme of ['light', 'dark']) {
@@ -108,6 +117,16 @@ for (const theme of ['light', 'dark']) {
       page.getByRole('button', { name: `Open actual ${title}`, exact: true }),
     ).toContainText('42m');
     await expect(await recordedSessionCount(page)).toHaveText(`${previousCount + 1} total`);
+    if (process.env.E2E_PUBLIC_DEMO === 'true') {
+      await page.goto('/garmin');
+      await page.getByRole('button', { name: 'Connect Garmin', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Connect Garmin' });
+      await dialog.getByLabel('Garmin Personal API key').fill('synthetic-demo-browser-fixture');
+      await dialog.getByRole('button', { name: 'Save connection' }).click();
+      await expect(
+        dialog.getByText('This action is unavailable in the public demo.'),
+      ).toBeVisible();
+    }
   });
 }
 
@@ -241,4 +260,35 @@ test('agent grants cannot apply changes and owner mutations reject foreign origi
     headers: { Authorization: `Bearer ${token}` },
   });
   expect(revokedContext.status()).toBe(401);
+});
+
+test('public demo smoke check reads this week and catches failed sign-in with healthy schema', async ({
+  page,
+  baseURL,
+}) => {
+  test.skip(process.env.E2E_PUBLIC_DEMO !== 'true');
+  await page.route('**/api/auth/login', (route) =>
+    route.fulfill({ status: 503, json: { error: { message: 'Sign-in unavailable' } } }),
+  );
+  await expect(checkPublicDemo(page, baseURL!)).rejects.toThrow('Enter Demo returned HTTP 503');
+  await page.unroute('**/api/auth/login');
+  await checkPublicDemo(page, baseURL!);
+});
+
+test('public demo explains why a GPS course cannot be uploaded', async ({ page }) => {
+  test.skip(process.env.E2E_PUBLIC_DEMO !== 'true');
+  await login(page);
+  await page.goto('/races');
+  await page.getByRole('tab', { name: 'Course', exact: true }).click();
+  await page.getByRole('button', { name: 'Upload GPX', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('GPX course file', { exact: true }).setInputFiles({
+    name: 'synthetic.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(syntheticGpx()),
+  });
+  await dialog.getByRole('button', { name: 'Use this course', exact: true }).click();
+  await expect(
+    dialog.getByText('GPS file uploads are disabled because everyone shares this public demo.'),
+  ).toBeVisible();
 });

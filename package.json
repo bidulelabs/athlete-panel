@@ -32,6 +32,7 @@
     "check": "pnpm format:check && pnpm lint && pnpm registry:generate --check && pnpm contracts:generate --check && pnpm skills:sync --check && pnpm boundaries:check && pnpm typecheck && pnpm typecheck:strict && pnpm test:unit && pnpm docs:check",
     "docs:check": "tsx scripts/check-docs.ts",
     "skills:sync": "tsx scripts/sync-skills.ts",
+    "demo:reset": "tsx scripts/reset-demo-db.ts",
     "demo:seed": "tsx scripts/seed-demo.ts",
     "test:db:start": "docker compose -f compose.test.yml up -d --wait",
     "test:db:stop": "docker compose -f compose.test.yml down -v",

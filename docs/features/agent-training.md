@@ -203,6 +203,7 @@ This addition defines agent instructions, not a server-enforced questionnaire, n
 | Declined, expired, cancelled or wrong-code request | No usable new connection; previous saved configuration remains unchanged | [Connection cases](../../tests/integration/agent-connections.test.ts), browser/CLI cases |
 | Repeated approval or changed approval payload | Identical retry reuses the grant; changed scope conflicts | Connection cases |
 | Anonymous approval or foreign browser origin | Denied; public enrollment and polling cannot approve | Browser/CLI cases |
+| CLI starts a connection on the [public demo](public-demo.md) | Enrollment returns 403 before creating a request. | [Enrollment route tests](../../tests/integration/agent-boundaries.test.ts) |
 | Disconnected agent | Context access denied and CLI explains how to reconnect | Browser/CLI cases |
 | Next-week adjustment with sufficient goals, recent training and availability | Reads context, skips intake questions and prepares only the requested pending changes | Coaching scenario walkthrough |
 | Weekly availability conflicts with the request and intent is unresolved | Asks a focused scheduling question; waits before dependent scheduling | Coaching scenario walkthrough |

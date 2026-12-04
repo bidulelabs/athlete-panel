@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const enabled = vi.fn();
 const handle = vi.fn();
@@ -10,14 +10,16 @@ vi.mock('../../packages/host/src/auth', () => ({
 }));
 vi.mock('../../packages/host/src/plugins', () => ({ pluginEnabled: enabled }));
 vi.mock('../../instance/registry.server', () => ({
-  servers: { example: { operations: {}, uploads: { track: { maxBytes: 32, handle } } } },
+  servers: { 'race-analysis': { operations: {}, uploads: { track: { maxBytes: 32, handle } } } },
 }));
 const { POST } = await import('../../apps/web/app/api/plugins/[id]/uploads/[operation]/route');
-const context = { params: Promise.resolve({ id: 'example', operation: 'track' }) };
+const context = { params: Promise.resolve({ id: 'race-analysis', operation: 'track' }) };
 beforeEach(() => {
+  vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', undefined);
   enabled.mockReturnValue(true);
   handle.mockReset();
 });
+afterEach(() => vi.unstubAllEnvs());
 
 it('rejects a compiled disabled plugin before reading the uploaded body or invoking its handler', async () => {
   enabled.mockReturnValue(false);
@@ -29,19 +31,35 @@ it('rejects a compiled disabled plugin before reading the uploaded body or invok
   expect(await response.json()).toMatchObject({ error: { code: 'plugin_disabled' } });
   expect(handle).not.toHaveBeenCalled();
 });
-it('passes bounded bytes and owner context only to the registered upload operation', async () => {
-  handle.mockResolvedValue({ revision: 1 });
+it('refuses race tracks in public demo mode before consuming any bytes', async () => {
+  vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
   const form = new FormData();
   form.set('file', new File(['<gpx/>'], 'synthetic.gpx'));
   form.set('metadata', '{"purpose":"course"}');
-  const response = await POST(
-    new Request('http://localhost/upload', { method: 'POST', body: form }),
-    context,
-  );
-  expect(response.status).toBe(200);
-  expect(handle).toHaveBeenCalledWith(
-    { name: 'synthetic.gpx', bytes: new TextEncoder().encode('<gpx/>') },
-    { purpose: 'course' },
-    { actor: 'owner' },
-  );
+  const request = new Request('http://localhost/upload', { method: 'POST', body: form });
+  const response = await POST(request, context);
+  expect(response.status).toBe(403);
+  expect(await response.json()).toMatchObject({ error: { code: 'public_demo_restricted' } });
+  expect(request.bodyUsed).toBe(false);
+  expect(handle).not.toHaveBeenCalled();
 });
+it.each([undefined, 'false', 'TRUE'])(
+  'passes bounded race files to the owner handler with demo flag %s',
+  async (flag) => {
+    vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', flag);
+    handle.mockResolvedValue({ revision: 1 });
+    const form = new FormData();
+    form.set('file', new File(['<gpx/>'], 'synthetic.gpx'));
+    form.set('metadata', '{"purpose":"course"}');
+    const response = await POST(
+      new Request('http://localhost/upload', { method: 'POST', body: form }),
+      context,
+    );
+    expect(response.status).toBe(200);
+    expect(handle).toHaveBeenCalledWith(
+      { name: 'synthetic.gpx', bytes: new TextEncoder().encode('<gpx/>') },
+      { purpose: 'course' },
+      { actor: 'owner' },
+    );
+  },
+);

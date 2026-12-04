@@ -1,20 +1,18 @@
 import { randomUUID } from 'node:crypto';
-import { closeDatabase, transaction } from '../packages/host/src/db';
+import { closeDatabase, connection, transaction } from '../packages/host/src/db';
 import { initialOnboarding, writeOnboarding } from '../packages/host/src/onboarding';
 import { bootstrapOwner } from '../packages/host/src/auth';
+import { todayInTimeZone } from '../plugins/training/dates';
 import { mutate } from '../plugins/training/service';
 import { activitySchema, healthRecordSchema } from '../packages/contracts/src';
 import { recordsRepository } from '../plugins/activity-records/repository';
-const url = new URL(process.env.DATABASE_URL ?? '');
-if (
-  !['localhost', '127.0.0.1'].includes(url.hostname) ||
-  !url.pathname.endsWith('_test') ||
-  process.env.ATHLETE_PANEL_DEMO !== 'true'
-)
-  throw new Error(
-    'Demo seeding requires ATHLETE_PANEL_DEMO=true and an isolated local *_test database.',
-  );
-const date = new Date().toISOString().slice(0, 10);
+import { PUBLIC_DEMO_PASSWORD } from '../packages/host/src/public-demo';
+import { demoDatabaseTarget, verifyConnectedDatabase } from './lib/demo-database';
+
+const target = demoDatabaseTarget('seed');
+const date = target.publicDemo
+  ? todayInTimeZone('Europe/Paris')
+  : new Date().toISOString().slice(0, 10);
 const base = new Date(date + 'T00:00:00Z');
 base.setUTCDate(base.getUTCDate() - ((base.getUTCDay() + 6) % 7));
 const day = (offset: number) => {
@@ -23,7 +21,11 @@ const day = (offset: number) => {
   return d.toISOString().slice(0, 10);
 };
 try {
-  await bootstrapOwner(process.env.DEMO_PASSWORD ?? 'AthletePanel-demo-only-2026');
+  await verifyConnectedDatabase(connection(), target.name);
+  // A nightly refresh can have live visitors. Open login only after every fixture commits.
+  await bootstrapOwner(
+    target.publicDemo ? randomUUID() : (process.env.DEMO_PASSWORD ?? 'AthletePanel-demo-only-2026'),
+  );
   await transaction((tx) => writeOnboarding(tx, initialOnboarding('existing-owner')));
   const planId = randomUUID();
   await mutate({
@@ -169,9 +171,8 @@ try {
       }
     }
   });
-  console.log(
-    'Synthetic demo workspace created. Password is the supplied DEMO_PASSWORD or documented demo default.',
-  );
+  if (target.publicDemo) await bootstrapOwner(PUBLIC_DEMO_PASSWORD, true);
+  console.log('Synthetic demo workspace created.');
 } finally {
   await closeDatabase();
 }

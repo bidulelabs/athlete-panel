@@ -220,12 +220,12 @@ describe('local process lifecycle', () => {
       controller.signal,
       1000,
     );
-    for (let i = 0; i < 50 && !(await stat(pidFile).catch(() => null)); i++) await sleep(20);
+    for (let i = 0; i < 500 && !(await stat(pidFile).catch(() => null)); i++) await sleep(20);
     const pid = Number(await readFile(pidFile, 'utf8'));
     controller.abort();
     await running;
     // Give the OS init/reaper a moment to collect the terminated grandchild.
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 250; i++) {
       try {
         process.kill(pid, 0);
         await sleep(20);

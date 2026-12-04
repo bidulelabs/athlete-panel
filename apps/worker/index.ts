@@ -6,7 +6,11 @@ import {
   workerFailure,
   failClaimedJob,
 } from '../../packages/host/src/jobs';
-import { dispatchJob, schedulerRunner } from '../../packages/host/src/worker-loop';
+import {
+  dispatchJob,
+  schedulerRunner,
+  workerHeartbeatDue,
+} from '../../packages/host/src/worker-loop';
 import { checkSchema } from '../../packages/host/src/schema';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { AppError } from '../../packages/host/src/errors';
@@ -38,7 +42,7 @@ while (!stopping) {
     if (job) {
       await dispatchJob(job, servers as Record<string, ServerPlugin>, failClaimedJob);
     } else await setTimeout(1000);
-    if (Date.now() - lastHeartbeat > 30000) {
+    if (workerHeartbeatDue(Date.now(), lastHeartbeat)) {
       await workerHeartbeat(
         workerId,
         schedulerFailures.length ? 'degraded' : 'healthy',

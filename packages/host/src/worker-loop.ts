@@ -2,6 +2,11 @@ import type { ServerPlugin } from '../../plugin-sdk/src';
 import { AppError } from './errors';
 import type { Job } from './jobs';
 
+export const workerHeartbeatIntervalMs = 5_000;
+
+export const workerHeartbeatDue = (now: number, lastHeartbeat: number) =>
+  now - lastHeartbeat > workerHeartbeatIntervalMs;
+
 /** Per-plugin scheduler state survives iterations, including failures. */
 export function schedulerRunner(interval = 30_000) {
   const attempted = new Map<string, number>();

@@ -1,5 +1,11 @@
 import { expect, it, vi } from 'vitest';
-import { dispatchJob, schedulerRunner } from '../../packages/host/src/worker-loop';
+import {
+  dispatchJob,
+  schedulerRunner,
+  workerHeartbeatDue,
+  workerHeartbeatIntervalMs,
+} from '../../packages/host/src/worker-loop';
+import { operationalHealth } from '../../packages/ui/src/operational-status';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 import type { Job } from '../../packages/host/src/jobs';
 
@@ -50,4 +56,18 @@ it('settles absent handlers and unexpected failures through the fenced fallback'
   const work = { ...job, kind: 'work' };
   await dispatchJob(work, { plugin: throwing }, fail);
   expect(fail).toHaveBeenLastCalledWith(work, 'handler_failed');
+});
+
+it('beats every few seconds, far inside the window after which the worker is reported stale', () => {
+  const now = Date.parse('2026-12-03T12:00:00.000Z');
+  expect(workerHeartbeatDue(now, 0)).toBe(true);
+  expect(workerHeartbeatDue(now, now - workerHeartbeatIntervalMs)).toBe(false);
+  expect(workerHeartbeatDue(now, now - workerHeartbeatIntervalMs - 1)).toBe(true);
+  const worker = (lastSeen: number) => ({
+    worker: { id: 'w', state: 'healthy', lastSeen: new Date(lastSeen).toISOString() },
+  });
+  expect(operationalHealth(worker(now - 10 * workerHeartbeatIntervalMs), now).workerWarning).toBe(
+    false,
+  );
+  expect(operationalHealth(worker(now - 91_000), now).workerWarning).toBe(true);
 });

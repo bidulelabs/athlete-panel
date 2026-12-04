@@ -159,12 +159,14 @@ def registry_identity(reference, identity, run):
     return result
 
 
-def identify(image, run, registry_ref=None, archive=None):
+def identify(image, run, registry_ref=None, archive=None, saved_identities=None):
     info = json.loads(output(run, ['docker', 'image', 'inspect', image]))[0]
     if not DIGEST.fullmatch(info['Id']) or info.get('Os') != 'linux':
         raise ImageIdentityError('A Linux image with an immutable Docker identifier is required.')
     if archive is not None:
         identity = archive_identity(archive, info)
+    elif saved_identities is not None and info['Id'] in saved_identities:
+        identity = dict(saved_identities[info['Id']])
     else:
         with tempfile.TemporaryDirectory(prefix='athlete-panel-image-', dir=image_scratch(info)) as folder:
             target = Path(folder) / 'image.tar'
@@ -175,6 +177,7 @@ def identify(image, run, registry_ref=None, archive=None):
                                          'ATHLETE_PANEL_IMAGE_TMPDIR (default /var/tmp), then retry or resume. '
                                          'The private temporary export was removed; private command output was withheld.') from None
             identity = archive_identity(target, info)
+            if saved_identities is not None: saved_identities[info['Id']] = dict(identity)
     if registry_ref: identity = registry_identity(registry_ref, identity, run)
     return identity
 

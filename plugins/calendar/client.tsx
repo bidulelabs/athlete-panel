@@ -128,6 +128,9 @@ function Day({
     target && !unavailable && drag.active && !isCurrentSlot(workouts, drag.active.id, target)
       ? target
       : null;
+  const linkTarget = drag.linkTarget?.date === date ? drag.linkTarget : null;
+  const refusal =
+    linkTarget && typeof linkTarget.command === 'string' ? linkTarget.command : undefined;
   const notes = data.notes.filter((note) => effectiveDate(note, data.plans) === date);
   const events = data.events.filter((event) => event.date === date);
   const injuries = injuriesOnDate(data.injuries, date, today);
@@ -160,8 +163,8 @@ function Day({
       selectedDate={selectedDate}
       onQuickAdd={onQuickAdd}
       drop={{
-        targeted: Boolean(target),
-        unavailable,
+        targeted: Boolean(target || refusal),
+        unavailable: refusal ?? unavailable,
         onDragOver: (event) => drag.over(event, date, Boolean(unavailable)),
         onDragLeave: (event) => drag.leave(event, date),
         onDrop: (event) => drag.drop(event, date),
@@ -177,6 +180,7 @@ function Day({
           onClick={() => onWorkout(workout.id)}
           onPickup={drag.enabled && !workout.completion ? drag.start : undefined}
           dropEdge={insertion?.anchorId === workout.id ? insertion.edge : undefined}
+          linkTarget={!refusal && linkTarget?.workout.id === workout.id}
         />
       ))}
       {insertion?.anchorId === null && <div className="calendar-drop-end" aria-hidden="true" />}
@@ -200,6 +204,8 @@ function Day({
             activity={activity}
             units={data.profile?.units}
             onClick={() => onCard({ kind: 'activity', id: activity.id })}
+            onPickup={drag.enabled ? drag.startActivity : undefined}
+            linkTarget={!refusal && linkTarget?.activity.id === activity.id}
           />
         );
       })}

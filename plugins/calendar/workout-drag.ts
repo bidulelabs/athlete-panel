@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useState, type DragEvent, type RefObject } from 'react';
-import type { Workout, WorkspaceState } from '@athlete-panel/contracts';
+import type { Activity, CommandInput, Workout, WorkspaceState } from '@athlete-panel/contracts';
 import { dateLabel, ReloadableRequestError, useWorkspace } from '@athlete-panel/ui';
 import { mutate } from '../training/public/client';
 import { effectiveDate } from '../training/public/shared';
 import {
+  linkActivityCommand,
   isCurrentSlot,
   scheduledWorkouts,
   workoutMoveCommands,
@@ -13,6 +14,32 @@ import {
 } from './workout-move';
 
 const workoutDragType = 'application/x-athlete-panel-workout';
+const activityDragType = 'application/x-athlete-panel-activity';
+
+export type LinkTarget = {
+  date: string;
+  workout: Workout;
+  activity: Activity;
+  command: CommandInput | string;
+};
+
+function linkTargetAt(
+  event: DragEvent,
+  date: string,
+  data: WorkspaceState,
+  draggedWorkout: Workout | undefined,
+  draggedActivity: Activity | undefined,
+): LinkTarget | null {
+  const hit = event.target instanceof Element ? event.target : null;
+  const activityId = hit?.closest<HTMLElement>('[data-unlinked-activity]')?.dataset
+    .unlinkedActivity;
+  const workoutId = hit?.closest<HTMLElement>('[data-scheduled-workout]')?.dataset.scheduledWorkout;
+  const workout = draggedWorkout ?? data.workouts.find((item) => item.id === workoutId);
+  const activity = draggedActivity ?? data.activities.find((item) => item.id === activityId);
+  if (!workout || !activity || (draggedWorkout && !activityId) || (draggedActivity && !workoutId))
+    return null;
+  return { date, workout, activity, command: linkActivityCommand(workout, activity) };
+}
 
 function targetAt(event: DragEvent, date: string): DropTarget {
   const hit = event.target instanceof Element ? event.target : null;
@@ -108,6 +135,8 @@ export function useWorkoutDrag(calendar: RefObject<HTMLElement | null>) {
   const { data, request, from, backgroundSave } = useWorkspace();
   const desktopPointer = useDesktopPointer();
   const [pickup, setPickup] = useState<Pickup | null>(null);
+  const [activityPickup, setActivityPickup] = useState<Activity | null>(null);
+  const [linkTarget, setLinkTarget] = useState<LinkTarget | null>(null);
   const [target, setTarget] = useState<DropTarget | null>(null);
   const [result, setResult] = useState<MoveAfterRefresh | null>(null);
   const [announcement, setAnnouncement] = useState('');
@@ -144,15 +173,47 @@ export function useWorkoutDrag(calendar: RefObject<HTMLElement | null>) {
       event.preventDefault();
       return;
     }
-    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.effectAllowed = 'linkMove';
     event.dataTransfer.setData(workoutDragType, workout.id);
     setAnnouncement('');
     setTarget(null);
     setPickup({ workout, snapshot: data });
   }
 
+  function startActivity(event: DragEvent, activity: Activity) {
+    if (!enabled) {
+      event.preventDefault();
+      return;
+    }
+    event.dataTransfer.effectAllowed = 'link';
+    event.dataTransfer.setData(activityDragType, activity.id);
+    setAnnouncement('');
+    setLinkTarget(null);
+    setActivityPickup(activity);
+  }
+
   function over(event: DragEvent, date: string, unavailable: boolean) {
-    if (!active || !event.dataTransfer.types.includes(workoutDragType)) return;
+    const types = event.dataTransfer.types;
+    const draggedWorkout = types.includes(workoutDragType) ? active?.workout : undefined;
+    const draggedActivity =
+      desktopPointer && types.includes(activityDragType)
+        ? (activityPickup ?? undefined)
+        : undefined;
+    if (!draggedWorkout && !draggedActivity) return;
+    const nextLinkTarget = linkTargetAt(event, date, data, draggedWorkout, draggedActivity);
+    setLinkTarget((last) =>
+      last?.workout.id === nextLinkTarget?.workout.id &&
+      last?.activity.id === nextLinkTarget?.activity.id
+        ? last
+        : nextLinkTarget,
+    );
+    if (nextLinkTarget || draggedActivity) {
+      const linkable = nextLinkTarget && typeof nextLinkTarget.command !== 'string';
+      if (linkable) event.preventDefault();
+      event.dataTransfer.dropEffect = linkable ? 'link' : 'none';
+      setTarget(null);
+      return;
+    }
     if (!unavailable) event.preventDefault();
     event.dataTransfer.dropEffect = unavailable ? 'none' : 'move';
     const next = targetAt(event, date);
@@ -166,9 +227,37 @@ export function useWorkoutDrag(calendar: RefObject<HTMLElement | null>) {
   function end() {
     setPickup(null);
     setTarget(null);
+    setActivityPickup(null);
+    setLinkTarget(null);
+  }
+
+  function dropAsLink(event: DragEvent, date: string) {
+    const draggedWorkout =
+      active && event.dataTransfer.getData(workoutDragType) === active.workout.id
+        ? active.workout
+        : undefined;
+    const draggedActivity =
+      activityPickup && event.dataTransfer.getData(activityDragType) === activityPickup.id
+        ? activityPickup
+        : undefined;
+    if (!draggedActivity && !draggedWorkout) return false;
+    const nextLinkTarget = linkTargetAt(event, date, data, draggedWorkout, draggedActivity);
+    if (!nextLinkTarget && !draggedActivity) return false;
+    end();
+    if (!nextLinkTarget || typeof nextLinkTarget.command === 'string') return true;
+    event.preventDefault();
+    const command = nextLinkTarget.command;
+    void backgroundSave.run(async () => {
+      await mutate(request, [command]);
+      setAnnouncement(
+        `${nextLinkTarget.activity.title || 'Activity'} is now linked to ${nextLinkTarget.workout.title}.`,
+      );
+    });
+    return true;
   }
 
   function drop(event: DragEvent, date: string) {
+    if (dropAsLink(event, date)) return;
     if (!active || event.dataTransfer.getData(workoutDragType) !== active.workout.id) return;
     event.preventDefault();
     const position = targetAt(event, date);
@@ -208,19 +297,19 @@ export function useWorkoutDrag(calendar: RefObject<HTMLElement | null>) {
   }
 
   function leave(event: DragEvent, date: string) {
-    if (
-      target?.date !== date ||
-      (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))
-    )
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))
       return;
-    setTarget(null);
+    if (linkTarget?.date === date) setLinkTarget(null);
+    if (target?.date === date) setTarget(null);
   }
 
   return {
     enabled,
     active: active?.workout,
     target: active ? target : null,
+    linkTarget: active || activityPickup ? linkTarget : null,
     start,
+    startActivity,
     over,
     leave,
     drop,

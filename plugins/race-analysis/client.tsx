@@ -14,6 +14,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  calendarAddressForDate,
   dateLabel,
   distance,
   localDate,
@@ -545,7 +546,9 @@ export default function RacePage(props: PluginPageProps) {
             </NativeSelect>
           </Field>
           <Button asChild variant="ghost">
-            <a href="/calendar">Open calendar</a>
+            <a href={selected ? calendarAddressForDate(selected.date) : '/calendar'}>
+              Open calendar
+            </a>
           </Button>
         </div>
       )}

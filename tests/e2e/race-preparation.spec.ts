@@ -20,8 +20,8 @@ async function ownerCommand(page: Page, baseURL: string, command: Record<string,
   });
   expect(response.ok(), await response.text()).toBe(true);
 }
-async function createRace(page: Page, baseURL: string) {
-  const { title, date, kind, notes } = courseRace();
+async function createRace(page: Page, baseURL: string, date = courseRace().date) {
+  const { title, kind, notes } = courseRace();
   const id = randomUUID();
   await ownerCommand(page, baseURL, {
     action: 'event.create',
@@ -48,6 +48,11 @@ const openPreparation = (page: Page) =>
 const save = (page: Page) =>
   page.getByRole('button', { name: 'Save preparation', exact: true }).click();
 const needsReview = (page: Page) => page.getByText(/changed after this strategy was written/);
+async function openFold(page: Page, title: string) {
+  const fold = page.locator('details.race-fold', { has: page.getByText(title, { exact: true }) });
+  if (!(await fold.evaluate((details: HTMLDetailsElement) => details.open)))
+    await fold.locator('summary').click();
+}
 
 for (const theme of ['light', 'dark']) {
   test(`write a race plan by hand and review it after a new course (${theme})`, async ({
@@ -64,8 +69,13 @@ for (const theme of ['light', 'dark']) {
       'true',
     );
     await expect(page.getByText(/Upload the course GPX in the Course tab/)).toBeVisible();
+    await expect(page.locator('.race-countdown-amount')).toHaveText(/^\d+ (weeks|days) to go$/);
+    await expect(page.getByText('No training phase covers these weeks yet.')).toBeVisible();
+    await expect(page.getByRole('img', { name: /weeks up to race week/ })).toHaveCount(0);
     const weeks = page.getByRole('table').filter({ hasText: 'Week of' });
-    await expect(page.getByRole('heading', { name: 'Weeks until race day' })).toBeVisible();
+    await expect(weeks).toBeHidden();
+    await page.getByText('Week by week', { exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Weeks until race day' })).toBeVisible();
     await expect(weeks.getByRole('columnheader')).toHaveText([
       'Week of',
       'Phase',
@@ -85,12 +95,18 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByLabel('Target', { exact: true })).toHaveValue('Finish comfortably');
     await expect(needsReview(page)).toHaveCount(0);
     const firstSection = page.locator('.race-pacing input').first();
+    await expect(firstSection).toBeHidden();
+    await openFold(page, 'Pacing by section');
     await firstSection.fill('Easy, walk the steep ramps');
     await page.getByLabel(/^Briefing/).fill('Start easy, keep the climb steady.');
+    await openFold(page, 'Assumptions and open questions');
     await page.getByLabel(/^Open questions/).fill('Poles allowed?\nDrop bag?');
     await save(page);
     await expect(page.getByText('Preparation saved.')).toBeVisible();
     await expect(needsReview(page)).toHaveCount(0);
+    await expect(page.getByText(/^\d+ sections · 1 written$/)).toBeVisible();
+    await expect(page.getByText('0 assumptions · 2 open questions')).toBeVisible();
+    await expect(firstSection).toBeVisible();
 
     await page.reload();
     await openPreparation(page);
@@ -124,6 +140,104 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByLabel('Target', { exact: true })).toHaveValue('Under 8 hours');
   });
 }
+
+test('shows the weeks to go and the phase of each week', async ({ page, baseURL }) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  const twoWeeksBeforeRace = new Date(Date.parse(courseRace().date) - 14 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const phaseId = randomUUID();
+  await ownerCommand(page, baseURL!, {
+    action: 'period.create',
+    values: {
+      id: phaseId,
+      name: 'Build',
+      role: 'build',
+      startDate: twoWeeksBeforeRace,
+      endDate: courseRace().date,
+    },
+  });
+  try {
+    await page.goto(`/races?race=${raceId}`);
+    await openPreparation(page);
+    await expect(
+      page.getByRole('img', { name: /weeks up to race week: .*Build \d+$/ }),
+    ).toBeVisible();
+    await expect(page.getByText('No training phase covers these weeks yet.')).toHaveCount(0);
+  } finally {
+    await ownerCommand(page, baseURL!, {
+      action: 'period.delete',
+      id: phaseId,
+      expectedRevision: 1,
+    });
+  }
+});
+
+test('offers a plan for the race while nothing is planned and links each week to the calendar', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  const plannedDate = new Date(Date.parse(courseRace().date) - 7 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  let plannedWorkouts: unknown[] = [];
+  await page.route('**/api/workspace?**', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.state.workouts = plannedWorkouts;
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(`/races?race=${raceId}`);
+  await openPreparation(page);
+  const createPlan = page.getByRole('link', { name: 'Create a plan for this race', exact: true });
+  await expect(createPlan).toHaveAttribute(
+    'href',
+    /^\/plans\?create=1&startDate=\d{4}-\d{2}-\d{2}&title=Road\+to\+/,
+  );
+  await page.getByText('Week by week', { exact: true }).click();
+  const weekLinks = page.getByRole('table').filter({ hasText: 'Week of' }).locator('tbody th a');
+  await expect(weekLinks.first()).toHaveAttribute('href', /^\/calendar\?date=\d{4}-\d{2}-\d{2}$/);
+  expect(await weekLinks.count()).toBeGreaterThan(1);
+
+  plannedWorkouts = [
+    {
+      id: randomUUID(),
+      revision: 1,
+      title: 'Long run for the plan check',
+      sport: 'running',
+      kind: 'workout',
+      schedule: { kind: 'independent', date: plannedDate },
+    },
+  ];
+  await page.reload();
+  await openPreparation(page);
+  await expect(page.getByText('Week by week', { exact: true })).toBeVisible();
+  await expect(createPlan).toHaveCount(0);
+
+  plannedWorkouts = [];
+  await page.reload();
+  await openPreparation(page);
+  await createPlan.click();
+  const dialog = page.getByRole('dialog', { name: 'Create a training plan' });
+  await expect(dialog.getByLabel('Plan title')).toHaveValue(`Road to ${courseRace().title}`);
+  await expect(dialog.getByLabel('Start date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('says race day and draws no strip when the race is today', async ({ page, baseURL }) => {
+  await signIn(page, 'light');
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());
+  const raceId = await createRace(page, baseURL!, today);
+  await page.goto(`/races?race=${raceId}`);
+  await openPreparation(page);
+  await expect(page.locator('.race-countdown-amount')).toHaveText('Race day');
+  await expect(page.locator('.race-countdown-line')).toHaveText(/^Race week: /);
+  await expect(page.getByRole('img', { name: /weeks up to race week/ })).toHaveCount(0);
+  await expect(page.getByText('Week by week', { exact: true })).toHaveCount(0);
+});
 
 test('refuses a save over a plan changed elsewhere, then reloads it', async ({ page, baseURL }) => {
   await signIn(page, 'light');

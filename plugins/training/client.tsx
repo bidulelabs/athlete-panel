@@ -97,11 +97,21 @@ function PhasesOnMove({ plan, startDate }: { plan: Plan; startDate: string }) {
   );
 }
 
-function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
+function PlanEditor({
+  plan,
+  defaultStartDate = '',
+  defaultTitle = '',
+  onClose,
+}: {
+  plan?: Plan;
+  defaultStartDate?: string;
+  defaultTitle?: string;
+  onClose: () => void;
+}) {
   const { data, request } = useWorkspace();
   const action = useAction();
   const [key] = useState(requestId);
-  const [startDate, setStartDate] = useState(plan?.startDate ?? '');
+  const [startDate, setStartDate] = useState(plan?.startDate ?? defaultStartDate);
   return (
     <Modal
       open
@@ -155,7 +165,7 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
             required
             name="title"
             maxLength={255}
-            defaultValue={plan?.title ?? ''}
+            defaultValue={plan?.title ?? defaultTitle}
             placeholder="e.g. Autumn endurance block"
           />
         </Field>
@@ -163,7 +173,7 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
           <Input
             name="startDate"
             type="date"
-            defaultValue={plan?.startDate ?? ''}
+            defaultValue={plan?.startDate ?? defaultStartDate}
             onChange={(event) => setStartDate(event.target.value)}
           />
         </Field>
@@ -515,7 +525,17 @@ function PlanDetails({
 }
 
 export default function TrainingPage({ data }: PluginPageProps) {
-  const [editing, setEditing] = useState<Plan | 'new' | null>(null);
+  const [newPlanFromAddress, setNewPlanFromAddress] = useState(() => {
+    const address =
+      typeof window === 'undefined' ? null : new URLSearchParams(window.location.search);
+    return address?.has('create')
+      ? {
+          startDate: address.get('startDate') ?? undefined,
+          title: address.get('title') ?? undefined,
+        }
+      : null;
+  });
+  const [editing, setEditing] = useState<Plan | 'new' | null>(newPlanFromAddress ? 'new' : null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = data.plans.find((plan) => plan.id === selectedId);
   return (
@@ -593,7 +613,13 @@ export default function TrainingPage({ data }: PluginPageProps) {
       {editing && (
         <PlanEditor
           plan={editing === 'new' ? undefined : editing}
-          onClose={() => setEditing(null)}
+          defaultStartDate={newPlanFromAddress?.startDate}
+          defaultTitle={newPlanFromAddress?.title}
+          onClose={() => {
+            if (newPlanFromAddress) window.history.replaceState(null, '', window.location.pathname);
+            setNewPlanFromAddress(null);
+            setEditing(null);
+          }}
         />
       )}
     </div>

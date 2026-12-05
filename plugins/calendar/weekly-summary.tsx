@@ -442,6 +442,7 @@ export function WeeklySummary({
   const distanceFormat: Format = (value) => distance(value, units);
   const elevationFormat: Format = (value) => elevation(value, units);
   const preview = summary.recordedSessions.slice(0, 6);
+  const durationPlanParts = targetAndPlannedParts(summary.planned.durationSeconds, durationTarget);
   return (
     <Collapsible
       open={expanded}
@@ -522,10 +523,7 @@ export function WeeklySummary({
             label="Duration"
             icon={<Timer />}
             value={`Recorded ${hoursLabel(summary.actual.durationSeconds)}`}
-            hint={
-              targetAndPlannedParts(summary.planned.durationSeconds, durationTarget).join(' · ') ||
-              'No plan'
-            }
+            hint={durationPlanParts.join(' · ') || 'No plan'}
           />
           <BandMetric
             label="Running distance"
@@ -588,6 +586,12 @@ export function WeeklySummary({
           />
         </div>
         <p className="week-summary-legend">Recorded / planned · totals from available records</p>
+        {durationPlanParts.length === 0 && (
+          <p className="week-summary-legend">
+            Nothing is planned for this week.{' '}
+            <a href={`/plans?create=1&startDate=${summary.startDate}`}>Create a plan</a>
+          </p>
+        )}
         <Collapsible open={details} onOpenChange={setDetails}>
           <CollapsibleTrigger asChild>
             <Button variant="ghost" className="week-details-toggle">

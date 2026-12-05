@@ -135,6 +135,85 @@ test('keeps the targets draft when the plan changed elsewhere, then saves it aft
   await expect(page.locator('.race-day-start')).toContainText('Start 06:30');
 });
 
+const savedRacePlans = async (page: Page) =>
+  (await (await page.request.get('/api/workspace?from=2030-01-01&to=2030-01-07')).json()).state
+    .racePlans;
+
+for (const theme of ['light', 'dark']) {
+  test(`start the targets from what Settings holds (${theme})`, async ({ page, baseURL }) => {
+    await signIn(page, theme);
+    await setNutrition(page, baseURL!, {
+      usualPerHour: { carbohydrateGrams: 40, fluidMillilitres: null, sodiumMilligrams: 0 },
+      goalPerHour: { carbohydrateGrams: 70, fluidMillilitres: 600, sodiumMilligrams: null },
+    });
+    const raceId = await createRace(page, baseURL!);
+    await page.goto(`/races?race=${raceId}`);
+    await openNutrition(page);
+    await expect(
+      page.getByText('Set targets can start from what you take now or what you aim for.'),
+    ).toBeVisible();
+    expect(
+      (await savedRacePlans(page)).filter((plan: { eventId: string }) => plan.eventId === raceId),
+    ).toEqual([]);
+
+    await page.getByRole('button', { name: 'Set targets', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Use what I take now', exact: true }).click();
+    await expect(dialog.getByLabel('Carbohydrate · g per hour', { exact: true })).toHaveValue('40');
+    await expect(dialog.getByLabel('Fluid · ml per hour', { exact: true })).toHaveValue('');
+    await expect(dialog.getByLabel('Sodium · mg per hour', { exact: true })).toHaveValue('0');
+    await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(targetFact(page, 'Carbohydrate')).toContainText('40 g');
+    await expect(targetFact(page, 'Carbohydrate')).toContainText(
+      'You take 40 g now · you aim for 70 g, 43% below your aim',
+    );
+    await expect(targetFact(page, 'Fluid')).toContainText('unknown');
+    await expect(targetFact(page, 'Fluid')).toContainText('You aim for 600 ml');
+    await expect(targetFact(page, 'Sodium')).toContainText('You take 0 mg now');
+
+    await page.getByRole('button', { name: 'Edit targets', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Use what I aim for', exact: true }).click();
+    await expect(dialog.getByLabel('Carbohydrate · g per hour', { exact: true })).toHaveValue('70');
+    await expect(dialog.getByLabel('Fluid · ml per hour', { exact: true })).toHaveValue('600');
+    await expect(dialog.getByLabel('Sodium · mg per hour', { exact: true })).toHaveValue('0');
+    await dialog.getByLabel('Fluid · ml per hour', { exact: true }).fill('550');
+    await dialog.getByLabel('Fluid · ml per hour', { exact: true }).press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(targetFact(page, 'Carbohydrate')).toContainText('70 g');
+    await expect(targetFact(page, 'Fluid')).toContainText('550 ml');
+    const plan = (await savedRacePlans(page)).find(
+      (candidate: { eventId: string }) => candidate.eventId === raceId,
+    );
+    expect(plan.nutrition.targets).toEqual({
+      carbohydrateGramsPerHour: 70,
+      fluidMillilitresPerHour: 550,
+      sodiumMilligramsPerHour: 0,
+    });
+  });
+}
+
+test('without amounts in Settings the targets offer no starting point and point to Settings', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  await setNutrition(page, baseURL!, {});
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await openNutrition(page);
+  await expect(
+    page.getByText(/to say what you take now and what you aim for, and start from it\./),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Open Settings', exact: true }).first(),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Set targets', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Carbohydrate · g per hour', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /Use what I/ })).toHaveCount(0);
+});
+
 const product = (name: string, values: Record<string, unknown>) => ({
   id: randomUUID(),
   name,

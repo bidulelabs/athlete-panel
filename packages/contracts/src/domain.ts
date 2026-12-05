@@ -111,6 +111,14 @@ export const nutritionProductSchema = z
   })
   .strict();
 export type NutritionProduct = z.infer<typeof nutritionProductSchema>;
+export const nutritionPerHourSchema = z
+  .object({
+    carbohydrateGrams: amountPerServing(nutritionAmountMaximums.carbohydrateGrams),
+    fluidMillilitres: amountPerServing(nutritionAmountMaximums.fluidMillilitres),
+    sodiumMilligrams: amountPerServing(nutritionAmountMaximums.sodiumMilligrams),
+  })
+  .strict();
+export type NutritionPerHour = z.infer<typeof nutritionPerHourSchema>;
 export const nutritionProfileSchema = z
   .object({
     products: z
@@ -122,6 +130,8 @@ export const nutritionProfileSchema = z
       ),
     carryCapacityMillilitres: z.number().int().min(0).max(20000).nullable(),
     preferences: z.string().max(2000),
+    usualPerHour: nutritionPerHourSchema.optional(),
+    goalPerHour: nutritionPerHourSchema.optional(),
   })
   .strict();
 export type NutritionProfile = z.infer<typeof nutritionProfileSchema>;
@@ -1802,7 +1812,7 @@ export function describeAgentAccess(scope: GrantScope): string[] {
           planning.allowWorkoutLogs
             ? 'Log workouts: permitted for workouts performed within the proposal dates, including weights, sets and reps.'
             : `Log strength loads: ${planning.allowStrengthLogs === true ? 'permitted for workouts performed within the proposal dates' : 'not permitted'}.`,
-          `Race preparation: ${planning.raceId ? `course summary and race plan of the selected race, ${planning.includeRehearsals === true ? 'its fueling rehearsals, ' : ''}${planning.includeRaceLessons === true ? 'your lessons from past race reviews (with the titles and dates of your other races), ' : ''}your nutrition profile (products, carry capacity, preferences) shared, race plan proposals permitted` : 'not permitted'}.`,
+          `Race preparation: ${planning.raceId ? `course summary and race plan of the selected race, ${planning.includeRehearsals === true ? 'its fueling rehearsals, ' : ''}${planning.includeRaceLessons === true ? 'your lessons from past race reviews (with the titles and dates of your other races), ' : ''}your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for) shared, race plan proposals permitted` : 'not permitted'}.`,
         ]
       : ['Proposal submission is not permitted.']),
     'Applying training changes requires your review and explicit approval in Athlete Panel.',

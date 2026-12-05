@@ -213,7 +213,10 @@ export function CalendarGrid({
           })}
           <footer>
             <div className="calendar-footer">
-              <span>Calendar timezone · {timezone ?? 'Set your timezone in profile'}</span>
+              <span>
+                Calendar timezone ·{' '}
+                {timezone ?? <a href="/settings">Set your timezone in profile</a>}
+              </span>
               <span>Your training stays on this instance</span>
             </div>
             {footerDetails}

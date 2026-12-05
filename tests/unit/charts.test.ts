@@ -3,6 +3,7 @@ import {
   activitySchema,
   chartsSummaryInputSchema,
   emptyWorkspace,
+  periodSchema,
   planSchema,
   workoutSchema,
 } from '@athlete-panel/contracts';
@@ -10,19 +11,16 @@ import { nightRows } from '../../plugins/charts/resting-heart-rate-hrv';
 import { dailyLoads, sessionLoad } from '../../plugins/charts/training-load';
 import { seasonStart } from '../../plugins/charts/season';
 import { chartsSummary } from '../../plugins/charts/summary';
-import { hasSessionsOrTargets, trainingHoursBuckets } from '../../plugins/charts/training-hours';
-import { recordedSports, trainingBySportBuckets } from '../../plugins/charts/training-by-sport';
-import { climbingBuckets } from '../../plugins/charts/weekly-climbing';
 import {
-  sportWithMostHeartRate,
-  heartRateSessions,
-  sportsWithHeartRate,
-} from '../../plugins/charts/workout-heart-rate';
+  hasSessionsOrTargets,
+  volumeHeadline,
+  volumePhases,
+  volumeWeeks,
+} from '../../plugins/charts/volume-and-climbing';
 import { addDays, weeklySummary } from '../../plugins/training/public/shared';
 import {
   activity,
   chartsWorkspace,
-  mixedSportsWorkspace,
   chartsFirstWeek,
   chartsId,
   chartsToday,
@@ -30,8 +28,11 @@ import {
   trainingEvent,
 } from '../fixtures/charts';
 
-const minutes = (seconds: number) => `${seconds / 60}m`;
-const selection = { template: 'training-hours', weekStart: chartsFirstWeek, weeks: 14 } as const;
+const selection = {
+  template: 'volume-and-climbing',
+  weekStart: chartsFirstWeek,
+  weeks: 14,
+} as const;
 
 describe('charts weekly summary', () => {
   it('returns the same planned and recorded duration as each Calendar week', () => {
@@ -60,17 +61,17 @@ describe('charts weekly summary', () => {
   it('tells a week without sessions from a missing duration, a partial week and an upcoming week', () => {
     const data = chartsWorkspace();
     data.activities.push(activity(400, addDays(chartsFirstWeek, 12 * 7 + 1), 3600));
-    const weeks = trainingHoursBuckets(chartsSummary(data, selection), chartsToday, minutes);
+    const weeks = volumeWeeks(chartsSummary(data, selection), chartsToday, 'metric');
     expect(weeks[2]).toMatchObject({ recordedHours: null, recordedLabel: 'No sessions recorded' });
     expect(weeks[10]).toMatchObject({
       recordedHours: 0.5,
       recordedLabel: '30m (1 of 2 sessions without duration)',
     });
-    expect(weeks[11]).toMatchObject({ inProgress: false, recordedHours: 2, recordedLabel: '120m' });
+    expect(weeks[11]).toMatchObject({ inProgress: false, recordedHours: 2, recordedLabel: '2h' });
     expect(weeks[12]).toMatchObject({
       inProgress: true,
       recordedHours: 1,
-      recordedLabel: '60m',
+      recordedLabel: '1h',
       plannedLabel: 'No plan',
     });
     expect(weeks[13]).toMatchObject({
@@ -82,7 +83,7 @@ describe('charts weekly summary', () => {
     });
     expect(weeks[5]).toMatchObject({
       plannedHours: 8,
-      plannedLabel: '480m',
+      plannedLabel: '8h',
       races: ['Hill 15 km'],
     });
   });
@@ -90,14 +91,14 @@ describe('charts weekly summary', () => {
   it('reports a session measured at zero as 0m, not as a week without sessions', () => {
     const data = chartsWorkspace();
     data.activities.push(activity(401, addDays(chartsFirstWeek, 2 * 7 + 2), 0));
-    const weeks = trainingHoursBuckets(chartsSummary(data, selection), chartsToday, minutes);
+    const weeks = volumeWeeks(chartsSummary(data, selection), chartsToday, 'metric');
     expect(weeks[2]).toMatchObject({ recordedHours: 0, recordedLabel: '0m' });
   });
 
   it('reports a week where every recorded duration is missing as missing, not zero', () => {
     const data = chartsWorkspace();
     data.activities = [activity(500, addDays(chartsFirstWeek, 1), null)];
-    const [week] = trainingHoursBuckets(chartsSummary(data, selection), chartsToday, minutes);
+    const [week] = volumeWeeks(chartsSummary(data, selection), chartsToday, 'metric');
     expect(week).toMatchObject({ recordedHours: null, recordedLabel: 'Duration missing' });
   });
 
@@ -146,117 +147,7 @@ describe('charts season', () => {
   });
 });
 
-describe('charts training by sport', () => {
-  const activityWithSport = (
-    id: number,
-    sport: string,
-    durationSeconds: number | null,
-    sportResolution = 'resolved',
-    sportSubgroup: string | null = null,
-  ) =>
-    activitySchema.parse({
-      ...activity(id, addDays(chartsFirstWeek, 1), durationSeconds),
-      sport,
-      sportSubgroup,
-      sportResolution,
-    });
-
-  it('adds up the sport totals of each week to the Calendar total', () => {
-    const data = mixedSportsWorkspace();
-    const summary = chartsSummary(data, selection);
-    for (const week of summary.volume!.buckets) {
-      expect(week.recordedSeconds).toEqual(
-        weeklySummary(data, week.startDate).actual.durationSeconds,
-      );
-      const sports = Object.values(week.recordedSecondsBySport);
-      expect(sports.reduce((sum, item) => sum + item.knownCount + item.missingCount, 0)).toBe(
-        week.recordedSeconds.knownCount + week.recordedSeconds.missingCount,
-      );
-      if (week.recordedSeconds.missingCount === 0)
-        expect(sports.reduce((sum, item) => sum + item.value!, 0)).toBe(week.recordedSeconds.value);
-    }
-    expect(recordedSports(summary)).toEqual([
-      'running',
-      'cycling',
-      'winter_sports',
-      'hiking',
-      'swimming',
-      'other',
-    ]);
-  });
-
-  it('counts a subgroup once and sends unknown or unresolved sports to Other', () => {
-    const data = emptyWorkspace();
-    data.activities = [
-      activityWithSport(600, 'running', 1800, 'resolved', 'trail_running'),
-      activityWithSport(601, 'running', 600, 'unresolved'),
-      activityWithSport(602, 'fitness_equipment', 1200),
-    ];
-    const [week] = chartsSummary(data, selection).volume!.buckets;
-    expect(week!.recordedSecondsBySport.running).toEqual({
-      value: 1800,
-      knownCount: 1,
-      missingCount: 0,
-    });
-    expect(week!.recordedSecondsBySport.other).toEqual({
-      value: 1800,
-      knownCount: 2,
-      missingCount: 0,
-    });
-  });
-
-  it('shows a zero, a missing and a partial duration per sport, No sessions recorded for a sport not done, and Upcoming for later weeks', () => {
-    const data = emptyWorkspace();
-    data.activities = [
-      activityWithSport(700, 'running', null),
-      activityWithSport(701, 'cycling', 0),
-      activityWithSport(702, 'hiking', null),
-      activityWithSport(703, 'hiking', 1800),
-    ];
-    const weeks = trainingBySportBuckets(chartsSummary(data, selection), chartsToday, minutes);
-    expect(weeks[0]).toMatchObject({
-      sessionSports: ['running', 'cycling', 'hiking'],
-      hoursBySport: { running: null, cycling: 0, hiking: 0.5, swimming: null },
-      labelBySport: {
-        running: 'Duration missing',
-        cycling: '0m',
-        hiking: '30m (1 of 2 sessions without duration)',
-        swimming: 'No sessions recorded',
-      },
-    });
-    expect(weeks[13]).toMatchObject({
-      sessionSports: [],
-      hoursBySport: { running: null, cycling: null },
-      labelBySport: { running: 'Upcoming', cycling: 'Upcoming' },
-    });
-  });
-
-  it('labels an empty week No sessions recorded and a week with a zero-minute run 0m, in total and per sport', () => {
-    const data = emptyWorkspace();
-    data.activities = [activityWithSport(710, 'running', 0)];
-    const [zeroWeek, emptyWeek] = trainingBySportBuckets(
-      chartsSummary(data, { ...selection, weeks: 2 }),
-      chartsToday,
-      minutes,
-    );
-    expect(zeroWeek).toMatchObject({
-      recordedLabel: '0m',
-      labelBySport: { running: '0m', cycling: 'No sessions recorded' },
-      hoursBySport: { running: 0, cycling: null },
-    });
-    expect(emptyWeek).toMatchObject({
-      recordedLabel: 'No sessions recorded',
-      labelBySport: { running: 'No sessions recorded', cycling: 'No sessions recorded' },
-      hoursBySport: { running: null, cycling: null },
-    });
-  });
-
-  it('lists no sport for an empty selection', () => {
-    expect(recordedSports(chartsSummary(emptyWorkspace(), selection))).toEqual([]);
-  });
-});
-
-describe('charts climbing and heart rate', () => {
+describe('charts climbing', () => {
   const activityWithMeasures = (
     id: number,
     day: number,
@@ -314,7 +205,7 @@ describe('charts climbing and heart rate', () => {
     return data;
   };
 
-  it('returns elevation per sport, the running climb inputs and the sessions of the selected weeks', () => {
+  it('returns elevation per sport and the running climb inputs of each week', () => {
     const summary = chartsSummary(climbingData(), selection);
     expect(summary.volume!.buckets[0]!.recordedElevationMetersBySport.running).toEqual({
       value: 200,
@@ -332,45 +223,52 @@ describe('charts climbing and heart rate', () => {
       elevationMeters: 200,
       distanceMeters: 10000,
     });
-    expect(summary.sessions.map(({ sport, date }) => [sport, date])).toEqual([
-      ['running', '2029-10-23'],
-      ['running', '2029-10-24'],
-      ['cycling', '2029-10-25'],
-      ['running', '2029-10-30'],
-      ['hiking', '2029-11-06'],
-    ]);
+  });
+
+  it('splits hours and elevation into running and other sports, and keeps their sum equal to the week', () => {
+    const summary = chartsSummary(climbingData(), selection);
+    const [first, second, third] = volumeWeeks(summary, chartsToday, 'metric');
+    expect(first).toMatchObject({
+      runningHours: 1.5,
+      otherSportsHours: 1,
+      recordedHours: 2.5,
+      runningElevation: 200,
+      otherSportsElevation: 500,
+      recordedElevation: 700,
+    });
+    expect(second).toMatchObject({ runningHours: 1, otherSportsHours: null, recordedHours: 1 });
+    expect(third).toMatchObject({
+      runningHours: null,
+      otherSportsHours: 1,
+      otherSportsElevation: 0,
+      runningElevation: null,
+    });
   });
 
   it('labels elevation and running climb in metres or feet', () => {
     const summary = chartsSummary(climbingData(), selection);
-    const metric = climbingBuckets(summary, chartsToday, 'metric');
+    const metric = volumeWeeks(summary, chartsToday, 'metric');
     expect(metric[0]).toMatchObject({
-      sessionSports: ['running', 'cycling'],
-      elevationLabelBySport: {
-        running: '200 m (1 of 2 sessions without elevation)',
-        cycling: '500 m',
-      },
-      runningClimbLabel: '20 m/km (partial)',
+      runningElevationLabel: '200 m (1 of 2 sessions without elevation)',
+      recordedElevationLabel: '700 m (1 of 3 sessions without elevation)',
+      elevationMark: 'partial',
+      runningClimb: '20 m/km (partial)',
     });
-    expect(metric[0]!.runningClimb).toBeCloseTo(20, 2);
     expect(metric[1]).toMatchObject({
-      elevationBySport: { running: null },
-      elevationLabelBySport: { running: 'Elevation missing' },
-      runningClimb: null,
-      runningClimbLabel: 'Not measured',
+      runningElevation: null,
+      runningElevationLabel: 'Elevation missing',
+      elevationMark: 'missing',
+      runningClimb: 'Not measured',
     });
     expect(metric[2]).toMatchObject({
-      elevationBySport: { hiking: 0, cycling: null },
-      elevationLabelBySport: { hiking: '0 m', cycling: 'No sessions recorded' },
-      runningClimbLabel: 'No running',
+      otherSportsElevation: 0,
+      runningElevationLabel: 'No sessions recorded',
+      runningClimb: 'No running',
     });
-    expect(metric[13]).toMatchObject({
-      elevationBySport: { running: null },
-      runningClimbLabel: 'Upcoming',
-    });
-    expect(climbingBuckets(summary, chartsToday, 'imperial')[0]).toMatchObject({
-      elevationLabelBySport: { running: '656 ft (1 of 2 sessions without elevation)' },
-      runningClimbLabel: '106 ft/mi (partial)',
+    expect(metric[13]).toMatchObject({ runningElevation: null, runningClimb: 'Upcoming' });
+    expect(volumeWeeks(summary, chartsToday, 'imperial')[0]).toMatchObject({
+      runningElevationLabel: '656 ft (1 of 2 sessions without elevation)',
+      runningClimb: '106 ft/mi (partial)',
     });
   });
 
@@ -388,8 +286,8 @@ describe('charts climbing and heart rate', () => {
         averageHeartRateBpm: null,
       }),
     ];
-    const [unmeasured] = climbingBuckets(chartsSummary(data, selection), chartsToday, 'metric');
-    expect(unmeasured).toMatchObject({ runningClimb: null, runningClimbLabel: 'Not measured' });
+    const [unmeasured] = volumeWeeks(chartsSummary(data, selection), chartsToday, 'metric');
+    expect(unmeasured!.runningClimb).toBe('Not measured');
     data.activities.push(
       activityWithMeasures(912, 3, 'running', {
         distanceMeters: 5000,
@@ -397,11 +295,11 @@ describe('charts climbing and heart rate', () => {
         averageHeartRateBpm: null,
       }),
     );
-    const [partial] = climbingBuckets(chartsSummary(data, selection), chartsToday, 'metric');
-    expect(partial!.runningClimbLabel).toBe('12 m/km (partial)');
+    const [partial] = volumeWeeks(chartsSummary(data, selection), chartsToday, 'metric');
+    expect(partial!.runningClimb).toBe('12 m/km (partial)');
   });
 
-  it('lists a manual session on its performed date without heart rate, and a linked workout once', () => {
+  it('counts a manual run on its performed date and a linked workout once', () => {
     const data = climbingData();
     const completedWorkout = (id: number, completion: Record<string, unknown>) =>
       workoutSchema.parse({
@@ -432,43 +330,76 @@ describe('charts climbing and heart rate', () => {
         performedDate: addDays(chartsFirstWeek, 1),
       }),
     ];
-    const summary = chartsSummary(data, selection);
-    const running = heartRateSessions(summary, 'running', minutes);
-    expect(running.map(({ id, date, heartRateLabel }) => [id, date, heartRateLabel])).toEqual([
-      [chartsId(900), '2029-10-23', '150 bpm'],
-      [chartsId(901), '2029-10-24', 'No heart rate'],
-      [chartsId(920), '2029-10-27', 'No heart rate'],
-      [chartsId(903), '2029-10-30', '148 bpm'],
-    ]);
-    expect(summary.volume!.buckets[0]!.runningClimb).toMatchObject({
+    expect(chartsSummary(data, selection).volume!.buckets[0]!.runningClimb).toMatchObject({
       sessionCount: 3,
       measuredSessionCount: 1,
     });
   });
+});
 
-  it('picks the sport with the most heart rate sessions and keeps sessions without heart rate in the table', () => {
-    const summary = chartsSummary(climbingData(), selection);
-    const sports = sportsWithHeartRate(summary);
-    expect(sports).toEqual(['running', 'cycling']);
-    expect(sportWithMostHeartRate(summary, sports)).toBe('running');
-    expect(
-      heartRateSessions(summary, 'running', minutes).map((session) => session.heartRateLabel),
-    ).toEqual(['150 bpm', 'No heart rate', '148 bpm']);
-    expect(sportsWithHeartRate(chartsSummary(emptyWorkspace(), selection))).toEqual([]);
-    const cyclingWeek = climbingData();
-    cyclingWeek.activities.push(
-      activityWithMeasures(906, 4, 'cycling', {
-        distanceMeters: 20000,
-        elevationMeters: 300,
-        averageHeartRateBpm: 126,
-      }),
-      activityWithMeasures(907, 5, 'cycling', {
-        distanceMeters: 25000,
-        elevationMeters: 350,
-        averageHeartRateBpm: 128,
-      }),
+describe('charts volume headline and phases', () => {
+  const weeksOf = (
+    data: ReturnType<typeof chartsWorkspace>,
+    weeks: number,
+    firstWeek = chartsFirstWeek,
+  ) =>
+    volumeWeeks(
+      chartsSummary(data, { template: 'volume-and-climbing', weekStart: firstWeek, weeks }),
+      chartsToday,
+      'metric',
     );
-    expect(sportWithMostHeartRate(chartsSummary(cyclingWeek, selection), sports)).toBe('cycling');
+
+  it('compares last week and the week in progress with their plan', () => {
+    const data = chartsWorkspace();
+    data.activities.push(activity(400, addDays(chartsFirstWeek, 12 * 7 + 1), 3600));
+    expect(volumeHeadline(weeksOf(data, 14))).toBe(
+      'Last week 2h recorded against 7h planned. This week so far: 1h, no plan.',
+    );
+  });
+
+  it('tells a missing plan, a missing duration and an upcoming week in words', () => {
+    const data = chartsWorkspace();
+    data.activities = [activity(500, addDays(chartsFirstWeek, 12 * 7 - 6), null)];
+    expect(volumeHeadline(weeksOf(data, 14))).toBe(
+      'Last week: duration missing, 7h. This week so far: no sessions recorded, no plan.',
+    );
+  });
+
+  it('sums the period when it does not reach the current week', () => {
+    const headline = volumeHeadline(weeksOf(chartsWorkspace(), 3));
+    expect(headline).toBe('Over these 3 weeks: 11h recorded, 17h 30m planned.');
+  });
+
+  it('draws each phase over the weeks it holds, by their first day, with the range of its target', () => {
+    const phase = (
+      id: number,
+      name: string,
+      firstWeek: number,
+      lastWeek: number,
+      target: boolean,
+    ) =>
+      periodSchema.parse({
+        id: chartsId(id),
+        revision: 1,
+        name,
+        role: 'build',
+        startDate: addDays(chartsFirstWeek, firstWeek * 7),
+        endDate: addDays(chartsFirstWeek, lastWeek * 7 + 6),
+        ...(target && {
+          weeklyDurationSeconds: {
+            firstWeek: { min: 8 * 3600, max: 9 * 3600 },
+            lastWeek: { min: 10 * 3600, max: 11 * 3600 },
+          },
+        }),
+      });
+    const data = chartsWorkspace();
+    data.periods = [phase(700, 'Build', 1, 5, true), phase(701, 'Taper', 6, 7, false)];
+    const summary = chartsSummary(data, selection);
+    expect(volumePhases(data.periods, weeksOf(data, 14), summary.volume!.buckets)).toEqual([
+      { name: 'Build', firstIndex: 1, lastIndex: 5, targetText: '8 to 11 h/week' },
+      { name: 'Taper', firstIndex: 6, lastIndex: 7, targetText: '' },
+    ]);
+    expect(volumePhases([], weeksOf(data, 14), summary.volume!.buckets)).toEqual([]);
   });
 });
 
@@ -716,7 +647,8 @@ describe('estimated training load', () => {
     ];
     const summary = chartsSummary(data, loadSelection);
     expect(
-      chartsSummary(data, { ...loadSelection, template: 'training-hours' }).trainingLoadSessions,
+      chartsSummary(data, { ...loadSelection, template: 'volume-and-climbing' })
+        .trainingLoadSessions,
     ).toEqual([]);
     expect(summary.trainingLoadSessions.map((session) => session.date)).toEqual([
       addDays(chartsFirstWeek, -41),

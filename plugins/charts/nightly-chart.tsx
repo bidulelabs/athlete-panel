@@ -102,7 +102,7 @@ export default function NightlyChart({
           {circledNight && (
             <ReferenceDot
               x={circledNight.date}
-              y={circledNight.value!}
+              y={circledNight.value}
               r={8}
               fill="none"
               stroke="var(--accent)"

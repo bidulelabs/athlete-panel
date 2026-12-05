@@ -190,3 +190,14 @@ export function loadSentence(days: LoadDay[], today: string) {
         : 'below';
   return `${opening} average ${Math.round(shortAverage)} a day, ${comparison} your ${chartsLongLoadAverageDays}-day average of ${Math.round(longAverage)}.`;
 }
+
+const endLabelCrowdingShare = 0.08;
+
+export const endLabelsCrowd = (
+  shortAverage: number | null,
+  longAverage: number | null,
+  highestAverage: number,
+) =>
+  shortAverage !== null &&
+  longAverage !== null &&
+  Math.abs(shortAverage - longAverage) < highestAverage * endLabelCrowdingShare;

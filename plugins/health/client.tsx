@@ -14,6 +14,7 @@ import {
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import { HistoryNavigation } from './history-navigation';
+import { sleepAverageSeconds, sleepNights } from './sleep-duration';
 import { SleepDurationFigure } from './sleep-duration-figure';
 import { historyRange, type HistoryPeriod } from './history-range';
 import { useHealthHistory } from './use-history';
@@ -46,12 +47,9 @@ export default function HealthPage({ data }: PluginPageProps) {
   const history = useHealthHistory(from, to);
   const [metric, setMetric] = useState('sleepDurationSeconds');
   const records = history.records ?? [];
-  const knownSleep = records.filter(
-    (record) => record.metric === 'sleepDurationSeconds' && record.value != null,
-  );
-  const averageSleep = knownSleep.length
-    ? knownSleep.reduce((sum, record) => sum + record.value!, 0) / knownSleep.length
-    : null;
+  const sleepByNight = sleepNights(dates, records);
+  const recordedSleepNights = sleepByNight.filter((night) => night.seconds !== null).length;
+  const averageSleep = sleepAverageSeconds(sleepByNight);
   const latest = (id: string) =>
     records
       .filter((record) => record.metric === id && record.value != null)
@@ -119,7 +117,7 @@ export default function HealthPage({ data }: PluginPageProps) {
               <div className="health-average-label">Average sleep</div>
               <div className="health-hero-value">{duration(averageSleep)}</div>
               <div className="health-hero-label">
-                {knownSleep.length} of {days} nights recorded
+                {recordedSleepNights} of {days} nights recorded
               </div>
             </div>
             <div className="health-hero-detail">

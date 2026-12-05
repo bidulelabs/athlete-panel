@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Flag, Upload } from 'lucide-react';
 import {
   Button,
@@ -21,6 +21,7 @@ import {
   type ExtensionSelection,
 } from '@athlete-panel/ui';
 import type { RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
+import { ContextEditor } from '../athlete/public/client';
 import { CourseRoute, ElevationProfile } from './course-figures';
 import { UploadDialog } from './upload-dialog';
 import { ReferenceEfforts } from './reference-efforts';
@@ -525,6 +526,22 @@ export default function RacePage(props: PluginPageProps) {
     races.find((race) => race.id === raceId) ??
     races.find((race) => race.date >= localDate()) ??
     races.at(-1);
+  const [addingRace, setAddingRace] = useState(false);
+  const raceIdsBeforeAdding = useRef<string[] | null>(null);
+  const raceSaved = useRef(false);
+  useEffect(() => {
+    const added = races.find((race) => !raceIdsBeforeAdding.current?.includes(race.id));
+    if (raceIdsBeforeAdding.current && added) {
+      raceIdsBeforeAdding.current = null;
+      setRaceId(added.id);
+      window.history.replaceState(null, '', `/races?race=${added.id}`);
+    }
+  }, [races]);
+  const addRace = () => {
+    raceIdsBeforeAdding.current = races.map((race) => race.id);
+    raceSaved.current = false;
+    setAddingRace(true);
+  };
   return (
     <div>
       {races.length > 0 && (
@@ -544,6 +561,9 @@ export default function RacePage(props: PluginPageProps) {
               ))}
             </NativeSelect>
           </Field>
+          <Button variant="outline" onClick={addRace}>
+            Add a race
+          </Button>
           <Button asChild variant="ghost">
             <a href="/calendar">Open calendar</a>
           </Button>
@@ -557,16 +577,24 @@ export default function RacePage(props: PluginPageProps) {
           <EmptyState
             icon={<Flag size={26} />}
             title="Add a race to your calendar"
-            action={
-              <Button asChild>
-                <a href="/calendar">Open calendar</a>
-              </Button>
-            }
+            action={<Button onClick={addRace}>Add a race</Button>}
           >
-            Create an event with type Race in the calendar. It will appear here, ready for a GPX
-            course.
+            Give it a title and a date. It will appear here, ready for a GPX course.
           </EmptyState>
         </>
+      )}
+      {addingRace && (
+        <ContextEditor
+          kind="event"
+          defaultEventKind="race"
+          onSaved={() => {
+            raceSaved.current = true;
+          }}
+          onClose={() => {
+            if (!raceSaved.current) raceIdsBeforeAdding.current = null;
+            setAddingRace(false);
+          }}
+        />
       )}
     </div>
   );

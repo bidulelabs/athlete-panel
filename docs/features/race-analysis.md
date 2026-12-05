@@ -23,7 +23,7 @@ Global terrain and section overrides preview their effects before saving. Failed
 | Situation | Expected result | Verification |
 | --- | --- | --- |
 | Open calendar details | Only race events show the **Course analysis** heading and link | [Calendar card tests](../../tests/e2e/calendar-cards.spec.ts), [workout details with exercises](../../tests/e2e/sport-planning.spec.ts) |
-| No race / no course | Existing calendar workflow or GPX upload is offered | [Browser course tests](../../tests/e2e/race-analysis.spec.ts) |
+| No race / no course | **Add a race** opens the **Add event** window with the type **Race** chosen, from the empty state and next to the race selector; after saving, the new race is the one shown. GPX upload is offered for a race without a course | [Browser course tests](../../tests/e2e/race-analysis.spec.ts), [Add a race tests](../../tests/e2e/races-add-race.spec.ts) |
 | Valid course upload | Original retained, one active course and bounded display geometry; Training race unchanged | [Integration tests](../../tests/integration/race-analysis.test.ts) |
 | Invalid, ambiguous, oversized or entity-bearing XML / damaged FIT | Clear rejection; saved course unchanged | [Parser/upload tests](../../tests/unit/race-analysis.test.ts), [upload transport tests](../../tests/unit/uploads.test.ts) |
 | Missing elevation or track discontinuity | Route still available; affected totals or finish estimate withheld with explanation | Parser and browser tests |

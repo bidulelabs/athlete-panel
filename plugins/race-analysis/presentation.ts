@@ -10,21 +10,20 @@ export const slopeBands = [
   { key: 'up', name: 'Uphill', range: '3 to 10%' },
   { key: 'up-steep', name: 'Steep uphill', range: 'above 10%' },
 ];
-export function slopeColor(slope: number | null) {
-  const key =
-    slope === null
-      ? 'unknown'
-      : slope < -10
-        ? 'down-steep'
-        : slope < -3
-          ? 'down'
-          : slope <= 3
-            ? 'flat'
-            : slope <= 10
-              ? 'up'
-              : 'up-steep';
-  return `var(--race-${key})`;
+export function slopeBandKey(slope: number | null) {
+  return slope === null
+    ? 'unknown'
+    : slope < -10
+      ? 'down-steep'
+      : slope < -3
+        ? 'down'
+        : slope <= 3
+          ? 'flat'
+          : slope <= 10
+            ? 'up'
+            : 'up-steep';
 }
+export const slopeColor = (slope: number | null) => `var(--race-${slopeBandKey(slope)})`;
 export function finishTime(seconds: number | null | undefined) {
   if (seconds === null || seconds === undefined) return 'Not available';
   const minutes = Math.round(seconds / 60);

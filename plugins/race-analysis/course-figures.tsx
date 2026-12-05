@@ -12,8 +12,12 @@ import {
   YAxis,
 } from 'recharts';
 import { ChartContainer } from '@athlete-panel/ui/components/chart';
-import { distance } from '@athlete-panel/ui';
+import { Pause, Play } from 'lucide-react';
+import { Button, Field, NativeSelect, distance, elevation } from '@athlete-panel/ui';
 import type { TrackAnalysis } from '@athlete-panel/contracts';
+import { CourseCursor } from './course-cursor';
+import { playbackSpeeds, type CoursePlayback } from './course-playback';
+import { climbAtEachPoint } from './cursor-stats';
 import { elevationLabel, routeCoordinates, slopeBands, slopeColor } from './presentation';
 
 type FigureProps = {
@@ -113,7 +117,13 @@ export function CourseRoute({ track, selected, onSelect }: FigureProps) {
     </figure>
   );
 }
-export function ElevationProfile({ track, selected, onSelect, units }: FigureProps) {
+export function ElevationProfile({
+  track,
+  selected,
+  onSelect,
+  units,
+  playback,
+}: FigureProps & { playback: CoursePlayback }) {
   const id = useId().replace(/:/g, '');
   const profilePoints = useMemo(
     () =>
@@ -125,6 +135,15 @@ export function ElevationProfile({ track, selected, onSelect, units }: FigurePro
     [track.points],
   );
   const point = track.points[selected] ?? track.points[0]!;
+  const climbAtPoints = useMemo(() => climbAtEachPoint(track), [track]);
+  const climb = climbAtPoints && {
+    climbedMeters: climbAtPoints.climbed[selected]!,
+    descendedMeters: climbAtPoints.descended[selected]!,
+    toFinishMeters: track.ascentMeters! - climbAtPoints.climbed[selected]!,
+  };
+  const climbText = climb
+    ? `, climbed ${elevation(climb.climbedMeters, units)}, descended ${elevation(climb.descendedMeters, units)}`
+    : '';
   const heights = useMemo(
     () => track.points.flatMap((p) => (p.elevationMeters === null ? [] : [p.elevationMeters])),
     [track.points],
@@ -168,13 +187,13 @@ export function ElevationProfile({ track, selected, onSelect, units }: FigurePro
     <section className="race-profile" aria-labelledby="race-profile-heading">
       <div className="race-section-heading">
         <h2 id="race-profile-heading">Elevation profile</h2>
-        <output data-testid="profile-selection" aria-live="off">
-          {distance(point.distanceMeters, units)} · {elevationLabel(point.elevationMeters, units)} ·{' '}
-          {point.slopePercent === null
-            ? 'Slope unknown'
-            : `${point.slopePercent > 0 ? '+' : ''}${point.slopePercent.toFixed(1)}%`}
-        </output>
       </div>
+      <CourseCursor
+        point={point}
+        distanceToFinishMeters={track.distanceMeters - point.distanceMeters}
+        climb={climb}
+        units={units}
+      />
       {heights.length ? (
         <ChartContainer
           config={{ elevationMeters: { label: 'Elevation', color: 'var(--race-flat)' } }}
@@ -249,18 +268,41 @@ export function ElevationProfile({ track, selected, onSelect, units }: FigurePro
           No elevation in this file. Upload a course with elevation to see its profile.
         </p>
       )}
-      <label className="race-position">
-        <span>Course position</span>
-        <input
-          aria-label="Course position"
-          aria-valuetext={`${distance(point.distanceMeters, units)}, elevation ${elevationLabel(point.elevationMeters, units)}`}
-          type="range"
-          min="0"
-          max={track.points.length - 1}
-          value={selected}
-          onChange={(event) => onSelect(Number(event.target.value))}
-        />
-      </label>
+      <div className="race-position">
+        <Button
+          variant="outline"
+          className="race-play"
+          aria-label="Play along the course"
+          aria-pressed={playback.playing}
+          onClick={playback.toggle}
+        >
+          {playback.playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+        </Button>
+        <label>
+          <span>Course position</span>
+          <input
+            aria-label="Course position"
+            aria-valuetext={`${distance(point.distanceMeters, units)}, elevation ${elevationLabel(point.elevationMeters, units)}${climbText}`}
+            type="range"
+            min="0"
+            max={track.points.length - 1}
+            value={selected}
+            onChange={(event) => onSelect(Number(event.target.value))}
+          />
+        </label>
+        <Field label="Speed" className="race-play-speed">
+          <NativeSelect
+            value={playback.courseSeconds}
+            onChange={(event) => playback.setCourseSeconds(Number(event.target.value))}
+          >
+            {playbackSpeeds.map((speed) => (
+              <option key={speed.courseSeconds} value={speed.courseSeconds}>
+                {speed.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      </div>
       <ul className="race-slope-legend" aria-label="Slope bands">
         {slopeBands.map((band) => (
           <li key={band.key}>

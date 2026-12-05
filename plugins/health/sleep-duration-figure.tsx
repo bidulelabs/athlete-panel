@@ -37,9 +37,11 @@ export function SleepDurationFigure({
           Not recorded
         </li>
       </ul>
-      <Suspense fallback={<div className="health-sleep-plot" />}>
-        <SleepDurationChart nights={nights} averageSeconds={averageSeconds} />
-      </Suspense>
+      <div role="group" aria-label="Hours slept per night">
+        <Suspense fallback={<div className="health-sleep-plot" />}>
+          <SleepDurationChart nights={nights} averageSeconds={averageSeconds} />
+        </Suspense>
+      </div>
     </>
   );
 }

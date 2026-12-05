@@ -38,6 +38,16 @@ describe('sleep duration', () => {
     expect(sleepAverageSeconds(sleepNights(dates, []))).toBeNull();
   });
 
+  it('counts a night once when two records share its date', () => {
+    const nights = sleepNights(dates, [
+      sleep(1, dates[0]!, hours(6)),
+      sleep(2, dates[0]!, hours(9)),
+      sleep(3, dates[1]!, hours(8)),
+    ]);
+    expect(nights.filter((night) => night.seconds !== null)).toHaveLength(2);
+    expect(sleepAverageSeconds(nights)).toBe(hours(7));
+  });
+
   it('compares the last night with the average of the period', () => {
     const nights = sleepNights(dates, [
       sleep(1, dates[0]!, hours(6)),

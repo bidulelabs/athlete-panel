@@ -178,9 +178,14 @@ export function hasSessionsOrTargets(summary: ChartsSummary) {
   );
 }
 
+const recordedOrMissing = (week: VolumeWeek) =>
+  week.recordedHours === null ? week.recordedLabel.toLowerCase() : `${week.recordedLabel} recorded`;
+const plannedOrMissing = (week: VolumeWeek) =>
+  week.plannedHours === null ? week.plannedLabel.toLowerCase() : `${week.plannedLabel} planned`;
+
 function weekSentence(opening: string, connector: 'against' | 'of', week: VolumeWeek) {
   if (week.recordedHours === null || week.plannedHours === null)
-    return `${opening}: ${week.recordedLabel.toLowerCase()}, ${week.plannedLabel.toLowerCase()}.`;
+    return `${opening}: ${recordedOrMissing(week)}, ${plannedOrMissing(week)}.`;
   return connector === 'against'
     ? `${opening} ${week.recordedLabel} recorded against ${week.plannedLabel} planned.`
     : `${opening} ${week.recordedLabel} of ${week.plannedLabel}.`;
@@ -210,8 +215,8 @@ export function volumePhases(periods: Period[], weeks: VolumeWeek[], buckets: Ch
     );
     if (!indexes.length) return [];
     const targets = indexes.flatMap((index) => buckets[index]!.targetSeconds ?? []);
-    const low = Math.round(Math.min(...targets.map((target) => target.min)) / 3600);
-    const high = Math.round(Math.max(...targets.map((target) => target.max)) / 3600);
+    const low = Math.floor(Math.min(...targets.map((target) => target.min)) / 3600);
+    const high = Math.ceil(Math.max(...targets.map((target) => target.max)) / 3600);
     return [
       {
         name: period.name,

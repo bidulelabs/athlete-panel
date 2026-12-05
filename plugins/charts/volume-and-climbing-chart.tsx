@@ -272,10 +272,11 @@ function VolumePanel({
           data={weeks}
           margin={{ ...margin, bottom: withDates ? margin.bottom : 8 }}
           onClick={(_, event) => {
-            const chart = event.currentTarget.getBoundingClientRect();
-            const plotWidth = chart.width - margin.left - yAxisWidth - margin.right;
+            const chartBox = event.currentTarget.getBoundingClientRect();
+            const plotWidth = chartBox.width - margin.left - yAxisWidth - margin.right;
             const index = Math.floor(
-              ((event.clientX - chart.left - margin.left - yAxisWidth) / plotWidth) * weeks.length,
+              ((event.clientX - chartBox.left - margin.left - yAxisWidth) / plotWidth) *
+                weeks.length,
             );
             if (index >= 0 && index < weeks.length) onSelect(index);
           }}

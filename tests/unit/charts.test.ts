@@ -353,7 +353,7 @@ describe('charts volume headline and phases', () => {
     const data = chartsWorkspace();
     data.activities.push(activity(400, addDays(chartsFirstWeek, 12 * 7 + 1), 3600));
     expect(volumeHeadline(weeksOf(data, 14))).toBe(
-      'Last week 2h recorded against 7h planned. This week so far: 1h, no plan.',
+      'Last week 2h recorded against 7h planned. This week so far: 1h recorded, no plan.',
     );
   });
 
@@ -361,7 +361,7 @@ describe('charts volume headline and phases', () => {
     const data = chartsWorkspace();
     data.activities = [activity(500, addDays(chartsFirstWeek, 12 * 7 - 6), null)];
     expect(volumeHeadline(weeksOf(data, 14))).toBe(
-      'Last week: duration missing, 7h. This week so far: no sessions recorded, no plan.',
+      'Last week: duration missing, 7h planned. This week so far: no sessions recorded, no plan.',
     );
   });
 

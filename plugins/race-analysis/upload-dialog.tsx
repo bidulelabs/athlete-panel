@@ -1,8 +1,21 @@
 'use client';
 import { useRef, useState } from 'react';
-import { Button, ErrorMessage, Field, Input, Modal, NativeSelect } from '@athlete-panel/ui';
+import {
+  Button,
+  ErrorMessage,
+  Field,
+  Input,
+  Modal,
+  NativeSelect,
+  dateLabel,
+  distance,
+  sportLabel,
+  duration as durationLabel,
+  useWorkspace,
+} from '@athlete-panel/ui';
 import { raceFileLimit, type RaceAnalysis, type RaceUploadInput } from '@athlete-panel/contracts';
 import { terrainNames } from './presentation';
+import { useRouteActivities } from './route-activities';
 import { uploadRaceFile, useRaceAction } from './use-analysis';
 
 export function UploadDialog({
@@ -22,12 +35,21 @@ export function UploadDialog({
     [title, setTitle] = useState(''),
     [duration, setDuration] = useState(''),
     [terrain, setTerrain] = useState(3),
+    [activityId, setActivityId] = useState(''),
     [revision, setRevision] = useState(value.revision);
   const { busy, error, setError, run } = useRaceAction(reload);
+  const { data, request } = useWorkspace();
+  const routeActivities = useRouteActivities(purpose === 'reference', data.profile?.timezone);
+  const units = data.profile?.units ?? 'metric';
+  const chosenActivity = routeActivities.find((activity) => activity.id === activityId);
   const attempt = useRef<{ signature: string; key: string } | null>(null);
+  async function routeFile(id: string) {
+    const { filename, gpx } = await request('activity-records', 'download-gpx', { id });
+    return new File([gpx], filename, { type: 'application/gpx+xml' });
+  }
   async function submit() {
     setError(null);
-    if (!file || file.size === 0 || file.size > raceFileLimit) {
+    if (!chosenActivity && (!file || file.size === 0 || file.size > raceFileLimit)) {
       setError('Choose a non-empty file up to 10 MiB.');
       return;
     }
@@ -37,9 +59,7 @@ export function UploadDialog({
       return;
     }
     const signature = JSON.stringify([
-      file.name,
-      file.size,
-      file.lastModified,
+      chosenActivity?.id ?? [file!.name, file!.size, file!.lastModified],
       title,
       seconds,
       terrain,
@@ -57,7 +77,8 @@ export function UploadDialog({
         ? { ...base, purpose }
         : { ...base, purpose, title, durationSeconds: seconds, terrain };
     await run(async () => {
-      const { revision: savedRevision } = await uploadRaceFile(file, input);
+      const uploaded = chosenActivity ? await routeFile(chosenActivity.id) : file!;
+      const { revision: savedRevision } = await uploadRaceFile(uploaded, input);
       await onSaved(revision, savedRevision);
       onClose();
     });
@@ -89,22 +110,64 @@ export function UploadDialog({
           void submit();
         }}
       >
-        <Field
-          label={purpose === 'course' ? 'GPX course file' : 'GPX or FIT effort file'}
-          hint="Up to 10 MiB and 100,000 points. No provider connection is needed."
-        >
-          <Input
-            type="file"
-            accept={purpose === 'course' ? '.gpx' : '.gpx,.fit'}
-            disabled={busy}
-            onChange={(event) => {
-              const next = event.target.files?.[0] ?? null;
-              setFile(next);
-              if (!title && next)
-                setTitle(next.name.replace(/\.(gpx|fit)$/i, '').replaceAll('-', ' '));
-            }}
-          />
-        </Field>
+        {purpose === 'reference' && routeActivities.length > 0 && (
+          <Field
+            label="Effort source"
+            hint="Imported running and hiking activities with a route, from the last year."
+          >
+            <NativeSelect
+              value={activityId}
+              disabled={busy}
+              onChange={(event) => {
+                setActivityId(event.target.value);
+                const picked = routeActivities.find((item) => item.id === event.target.value);
+                if (!picked) return;
+                setTitle(picked.title || `${sportLabel(picked.sport)} ${picked.localDate}`);
+                setDuration(
+                  picked.durationSeconds === null
+                    ? ''
+                    : String(Math.round((picked.durationSeconds / 60) * 100) / 100),
+                );
+              }}
+            >
+              <option value="">A GPX or FIT file</option>
+              {routeActivities.map((activity) => (
+                <option key={activity.id} value={activity.id}>
+                  {activity.title || sportLabel(activity.sport)} ·{' '}
+                  {dateLabel(activity.localDate, {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                  {activity.distanceMeters === null
+                    ? ''
+                    : ` · ${distance(activity.distanceMeters, units)}`}
+                  {activity.durationSeconds === null
+                    ? ''
+                    : ` · ${durationLabel(activity.durationSeconds)}`}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+        )}
+        {!chosenActivity && (
+          <Field
+            label={purpose === 'course' ? 'GPX course file' : 'GPX or FIT effort file'}
+            hint="Up to 10 MiB and 100,000 points. No provider connection is needed."
+          >
+            <Input
+              type="file"
+              accept={purpose === 'course' ? '.gpx' : '.gpx,.fit'}
+              disabled={busy}
+              onChange={(event) => {
+                const next = event.target.files?.[0] ?? null;
+                setFile(next);
+                if (!title && next)
+                  setTitle(next.name.replace(/\.(gpx|fit)$/i, '').replaceAll('-', ' '));
+              }}
+            />
+          </Field>
+        )}
         {purpose === 'reference' && (
           <>
             <Field label="Effort name">
@@ -151,7 +214,12 @@ export function UploadDialog({
             reset for the new course; your reference efforts are kept.
           </p>
         )}
-        {busy && <p role="status">Uploading and analysing {file?.name}…</p>}
+        {busy && (
+          <p role="status">
+            Uploading and analysing{' '}
+            {chosenActivity ? chosenActivity.title || 'the activity' : file?.name}…
+          </p>
+        )}
         <ErrorMessage error={error} />
         {revision !== value.revision && (
           <div role="status">
@@ -177,7 +245,7 @@ export function UploadDialog({
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" disabled={busy || !file}>
+          <Button type="submit" disabled={busy || (!file && !chosenActivity)}>
             {busy ? 'Analysing…' : purpose === 'reference' ? 'Add effort' : 'Use this course'}
           </Button>
         </div>

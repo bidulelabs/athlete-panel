@@ -3,7 +3,10 @@
   --chart-race: #cf8f2e;
   --chart-running: #26ab88;
   --chart-other-sports: #6f7882;
-  --chart-load: color-mix(in srgb, var(--chart-recorded) 45%, transparent);
+  --chart-load-short: var(--chart-running);
+  --chart-load-long: var(--chart-other-sports);
+  --chart-load-gain: color-mix(in srgb, var(--chart-load-short) 18%, transparent);
+  --chart-load-shortfall: color-mix(in srgb, var(--chart-load-long) 22%, transparent);
   --chart-target: color-mix(in srgb, var(--text) 8%, transparent);
 }
 :root[data-theme='light'] {
@@ -95,14 +98,15 @@
   border-top: 2px solid var(--chart-recorded);
   border-radius: 0;
 }
-.charts-key-load {
-  background: var(--chart-load);
-}
+.charts-key-short-average,
 .charts-key-long-average {
   width: 16px;
   height: 0;
-  border-top: 2px dashed var(--muted);
+  border-top: 2px solid var(--chart-load-short);
   border-radius: 0;
+}
+.charts-key-long-average {
+  border-top-color: var(--chart-load-long);
 }
 .charts-key-usual-range {
   width: 16px;
@@ -137,8 +141,19 @@
   border-bottom: 0;
 }
 .charts-answer {
+  display: block;
   color: var(--text);
   font-size: 15px;
+}
+.charts-answer + .charts-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+}
+.charts-plot .charts-end-label {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 600;
 }
 .charts-phases {
   display: grid;

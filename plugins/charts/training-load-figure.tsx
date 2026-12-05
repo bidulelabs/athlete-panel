@@ -7,6 +7,7 @@ import { Button, dateLabel, EmptyState, useWorkspace } from '@athlete-panel/ui';
 import { ChartFigure, periodText } from './chart-figure';
 import {
   dailyLoads,
+  loadSentence,
   longAverageMinimumDays,
   shortAverageDays,
   shortAverageMinimumDays,
@@ -60,19 +61,26 @@ export function TrainingLoadFigure({
   return (
     <ChartFigure
       title="Estimated training load"
-      description={`An estimate, not a measurement: each day's load (Banister TRIMP) as bars, with its ${shortAverageDays}-day average (from ${shortAverageMinimumDays} days) and ${chartsLongLoadAverageDays}-day average (from ${longAverageMinimumDays} days) as lines, ${periodText(summary.weeks)}. Each session counts its minutes, weighted by where its average heart rate sits between your resting ${restingHeartRateBpm} and maximum ${maxHeartRateBpm} bpm.${missingInputs.length ? ` ${missingInputs.join(' and ')}; ${leftOut} left out of the averages.` : ''}`}
+      description={
+        <>
+          <span className="charts-answer">{loadSentence(days, today)}</span>
+          <span className="charts-note">
+            {`An estimate, not a measurement: the ${shortAverageDays}-day average (from ${shortAverageMinimumDays} days) and ${chartsLongLoadAverageDays}-day average (from ${longAverageMinimumDays} days) of each day's load (Banister TRIMP), ${periodText(summary.weeks)}. Each session counts its minutes, weighted by where its average heart rate sits between your resting ${restingHeartRateBpm} and maximum ${maxHeartRateBpm} bpm.${missingInputs.length ? ` ${missingInputs.join(' and ')}; ${leftOut} left out of the averages.` : ''}`}
+          </span>
+        </>
+      }
       legend={[
-        { label: 'Daily load', keyClass: 'charts-key-load' },
-        { label: `${shortAverageDays}-day average`, keyClass: 'charts-key-average' },
+        { label: `${shortAverageDays}-day average`, keyClass: 'charts-key-short-average' },
         {
           label: `${chartsLongLoadAverageDays}-day average`,
           keyClass: 'charts-key-long-average',
         },
+        ...(summary.races.length ? [{ label: 'Race', keyClass: 'charts-key-race' }] : []),
       ]}
       loading={loading}
       chart={
         <Suspense fallback={<div className="charts-plot" />}>
-          <TrainingLoadChart days={days} />
+          <TrainingLoadChart days={days} races={summary.races} today={today} />
         </Suspense>
       }
       headers={[

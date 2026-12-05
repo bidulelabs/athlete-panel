@@ -143,6 +143,10 @@ async function preview(page: Page, linkMethod: 'automatic' | 'manual' = 'automat
   };
 }
 
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'wait' });
+});
+
 test('all completion and linking states stay explicit across widths and themes', async ({
   page,
 }, info) => {

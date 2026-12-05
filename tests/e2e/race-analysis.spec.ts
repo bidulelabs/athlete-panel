@@ -243,6 +243,72 @@ test('play moves the cursor along the course and any move by hand pauses it', as
   await expect(fact('To finish')).toHaveText('0.0 km +0 m');
 });
 
+test('a stretch measured with Shift and the arrow keys, or by dragging, shows its figures until cleared', async ({
+  page,
+  baseURL,
+}, info) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await addReferences(page, baseURL!, raceId);
+  await page.reload();
+  const slider = page.getByRole('slider', { name: 'Course position' });
+  const stretch = page.getByRole('group', { name: /^Stretch from/ });
+  const stretchFact = (name: string) =>
+    stretch.locator('dt', { hasText: name }).locator('xpath=following-sibling::dd');
+  const routeOutline = page.locator('.race-route line[stroke-width="12"]');
+  const climbing = (await page
+    .locator('.race-metrics dt', { hasText: 'Smoothed climbing' })
+    .locator('xpath=following-sibling::dd')
+    .textContent())!;
+  const finishEstimate = (await page.locator('.race-finish').textContent())!;
+  await expect(stretch).toHaveCount(0);
+  await slider.focus();
+  await slider.press('ArrowRight');
+  await expect(stretch).toHaveCount(0);
+  await slider.press('Shift+ArrowRight');
+  await slider.press('Shift+ArrowRight');
+  await slider.press('Shift+ArrowRight');
+  await expect(stretch).toBeVisible();
+  await expect(stretchFact('Distance')).toHaveText('0.1 km');
+  await expect(routeOutline.first()).toBeVisible();
+  await slider.press('Shift+ArrowLeft');
+  await slider.press('Shift+ArrowLeft');
+  await slider.press('Shift+ArrowLeft');
+  await expect(stretch).toHaveCount(0);
+  await expect(routeOutline).toHaveCount(0);
+  await slider.press('Home');
+  await slider.press('Shift+End');
+  await expect(stretch).toBeVisible();
+  await expect(stretchFact('Climb')).toHaveText(`+${climbing}`);
+  await expect(stretchFact('Moving time')).toHaveText(new RegExp(`^${finishEstimate} `));
+  await expect(stretchFact('Average slope')).toHaveText(/^[+-]?\d+\.\d%$/);
+  await page.getByRole('button', { name: 'Clear stretch', exact: true }).click();
+  await expect(stretch).toHaveCount(0);
+  await expect(routeOutline).toHaveCount(0);
+  if (info.project.name === 'mobile') return;
+  const profile = page.locator('.race-elevation-chart .recharts-wrapper');
+  const box = (await profile.boundingBox())!;
+  const at = (share: number) => ({
+    x: box.x + box.width * share,
+    y: box.y + box.height / 2,
+  });
+  await page.mouse.move(at(0.3).x, at(0.3).y);
+  await page.mouse.down();
+  await page.mouse.move(at(0.5).x, at(0.5).y, { steps: 8 });
+  await page.mouse.move(at(0.7).x, at(0.7).y, { steps: 8 });
+  await page.mouse.up();
+  await expect(stretch).toBeVisible();
+  const draggedKilometers = Number((await stretchFact('Distance').textContent())!.split(' ')[0]);
+  expect(draggedKilometers).toBeGreaterThan(8);
+  expect(draggedKilometers).toBeLessThan(25);
+  await expect(routeOutline.first()).toBeVisible();
+  await page.mouse.click(at(0.2).x, at(0.2).y);
+  await expect(stretch).toHaveCount(0);
+});
+
 test('invalid replacement retains the course; missing elevation stays unknown', async ({
   page,
   baseURL,

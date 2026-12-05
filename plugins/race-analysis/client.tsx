@@ -22,6 +22,7 @@ import {
 } from '@athlete-panel/ui';
 import type { RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
 import { CourseRoute, ElevationProfile } from './course-figures';
+import type { Stretch } from './cursor-stats';
 import { useCoursePlayback } from './course-playback';
 import { UploadDialog } from './upload-dialog';
 import { ReferenceEfforts } from './reference-efforts';
@@ -71,6 +72,7 @@ function AnalysisView({
   const displayPace = (estimate?.paceSecondsPerKm ?? 0) * (units === 'imperial' ? 1.609344 : 1);
   const lastPointIndex = (track?.points.length ?? 1) - 1;
   const chosen = Math.min(selected, lastPointIndex);
+  const [stretch, setStretch] = useState<Stretch | null>(null);
   const playback = useCoursePlayback({
     lastIndex: lastPointIndex,
     selected: chosen,
@@ -87,6 +89,7 @@ function AnalysisView({
   const onSaved = async (fromRevision: number, toRevision: number) => {
     if (upload === 'course') {
       setDraft(null);
+      setStretch(null);
       selectByHand(0);
     }
     const saved = await reload();
@@ -217,7 +220,13 @@ function AnalysisView({
                 </p>
               </details>
             </section>
-            <CourseRoute track={track} selected={chosen} onSelect={selectByHand} units={units} />
+            <CourseRoute
+              track={track}
+              selected={chosen}
+              onSelect={selectByHand}
+              units={units}
+              stretch={stretch}
+            />
           </div>
           {track.warnings.length > 0 && (
             <div className="race-data-notice" role="status">
@@ -233,6 +242,8 @@ function AnalysisView({
             units={units}
             playback={playback}
             estimate={estimate}
+            stretch={stretch}
+            onStretch={setStretch}
           />
           <section className="race-terrain" aria-labelledby="race-terrain-title">
             <div>

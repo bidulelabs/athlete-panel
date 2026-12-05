@@ -1,10 +1,11 @@
 'use client';
 
-import { useId, useMemo, type PointerEvent } from 'react';
+import { useId, useMemo, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import {
   Area,
   AreaChart,
   CartesianGrid,
+  ReferenceArea,
   ReferenceDot,
   ReferenceLine,
   Tooltip,
@@ -16,8 +17,16 @@ import { Pause, Play } from 'lucide-react';
 import { Button, Field, NativeSelect, distance, elevation } from '@athlete-panel/ui';
 import type { CourseEstimate, TrackAnalysis } from '@athlete-panel/contracts';
 import { CourseCursor } from './course-cursor';
+import { CourseStretch } from './course-stretch';
 import { playbackSpeeds, type CoursePlayback } from './course-playback';
-import { climbAtEachPoint, sectionAt } from './cursor-stats';
+import {
+  climbAtEachPoint,
+  extendStretch,
+  sectionAt,
+  stretchBetween,
+  stretchFigures,
+  type Stretch,
+} from './cursor-stats';
 import { movingSecondsBetween, movingTimeRange } from './race-day';
 import { elevationLabel, routeCoordinates, slopeBands, slopeColor } from './presentation';
 
@@ -27,7 +36,12 @@ type FigureProps = {
   onSelect: (index: number) => void;
   units: string;
 };
-export function CourseRoute({ track, selected, onSelect }: FigureProps) {
+export function CourseRoute({
+  track,
+  selected,
+  onSelect,
+  stretch,
+}: FigureProps & { stretch: Stretch | null }) {
   const coordinates = useMemo(() => routeCoordinates(track.points), [track.points]);
   const segments = useMemo(
     () =>
@@ -49,6 +63,25 @@ export function CourseRoute({ track, selected, onSelect }: FigureProps) {
       }),
     [coordinates, track.points],
   );
+  const stretchOutline =
+    stretch &&
+    coordinates.slice(stretch.fromIndex + 1, stretch.toIndex + 1).map((p, offset) => {
+      const index = stretch.fromIndex + 1 + offset;
+      const previous = coordinates[index - 1]!;
+      return track.points[index]!.segment === track.points[index - 1]!.segment ? (
+        <line
+          key={index}
+          x1={previous.x}
+          y1={previous.y}
+          x2={p.x}
+          y2={p.y}
+          stroke="var(--accent)"
+          strokeOpacity="0.35"
+          strokeWidth="12"
+          strokeLinecap="round"
+        />
+      ) : null;
+    });
   const chosen = coordinates[selected] ?? coordinates[0]!;
   const first = coordinates[0]!,
     last = coordinates.at(-1)!;
@@ -81,6 +114,7 @@ export function CourseRoute({ track, selected, onSelect }: FigureProps) {
         onPointerDown={selectPoint}
       >
         <title>Course route without a base map</title>
+        {stretchOutline}
         {segments}
         <circle
           cx={first.x}
@@ -125,7 +159,14 @@ export function ElevationProfile({
   units,
   playback,
   estimate,
-}: FigureProps & { playback: CoursePlayback; estimate: CourseEstimate | null }) {
+  stretch,
+  onStretch,
+}: FigureProps & {
+  playback: CoursePlayback;
+  estimate: CourseEstimate | null;
+  stretch: Stretch | null;
+  onStretch: (stretch: Stretch | null) => void;
+}) {
   const id = useId().replace(/:/g, '');
   const profilePoints = useMemo(
     () =>
@@ -150,6 +191,9 @@ export function ElevationProfile({
       movingSecondsBetween(estimate, track.sections, 0, point.distanceMeters)!,
     );
   const sectionAtCursor = sectionAt(track.sections, point.distanceMeters);
+  const stretchAtCursor = stretch && stretchFigures(track, climbAtPoints, estimate, stretch);
+  const dragAnchorIndex = useRef<number | null>(null);
+  const draggedAcrossPoints = useRef(false);
   const climbText = climb
     ? `, climbed ${elevation(climb.climbedMeters, units)}, descended ${elevation(climb.descendedMeters, units)}`
     : '';
@@ -184,13 +228,28 @@ export function ElevationProfile({
   const maximum = heights.length
     ? Math.max(minimum + 100, Math.ceil(Math.max(...heights) / 100) * 100)
     : 100;
-  const nearest = (value: number) => {
+  const nearestIndex = (value: number) => {
     let best = 0;
     track.points.forEach((p, i) => {
       if (Math.abs(p.distanceMeters - value) < Math.abs(track.points[best]!.distanceMeters - value))
         best = i;
     });
-    onSelect(best);
+    return best;
+  };
+  const extendWithKeyboard = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (!event.shiftKey) return;
+    const lastIndex = track.points.length - 1;
+    const target = {
+      ArrowLeft: selected - 1,
+      ArrowRight: selected + 1,
+      Home: 0,
+      End: lastIndex,
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    const index = Math.min(Math.max(target, 0), lastIndex);
+    onStretch(extendStretch(stretch, selected, index));
+    onSelect(index);
   };
   return (
     <section className="race-profile" aria-labelledby="race-profile-heading">
@@ -205,6 +264,9 @@ export function ElevationProfile({
         section={{ number: sectionAtCursor.index + 1, total: track.sections.length }}
         units={units}
       />
+      {stretchAtCursor && (
+        <CourseStretch figures={stretchAtCursor} units={units} onClear={() => onStretch(null)} />
+      )}
       {heights.length ? (
         <ChartContainer
           config={{ elevationMeters: { label: 'Elevation', color: 'var(--race-flat)' } }}
@@ -214,11 +276,31 @@ export function ElevationProfile({
             data={profilePoints}
             accessibilityLayer={false}
             margin={{ top: 10, right: 12, bottom: 0, left: 0 }}
+            onMouseDown={(event) => {
+              if (event.activeLabel === undefined) return;
+              dragAnchorIndex.current = nearestIndex(Number(event.activeLabel));
+              draggedAcrossPoints.current = false;
+            }}
             onMouseMove={(event) => {
-              if (event.activeLabel !== undefined) nearest(Number(event.activeLabel));
+              if (event.activeLabel === undefined) return;
+              const index = nearestIndex(Number(event.activeLabel));
+              onSelect(index);
+              if (dragAnchorIndex.current !== null && index !== dragAnchorIndex.current) {
+                draggedAcrossPoints.current = true;
+                onStretch(stretchBetween(dragAnchorIndex.current, index));
+              }
+            }}
+            onMouseUp={() => {
+              dragAnchorIndex.current = null;
+            }}
+            onMouseLeave={() => {
+              dragAnchorIndex.current = null;
             }}
             onClick={(event) => {
-              if (event.activeLabel !== undefined) nearest(Number(event.activeLabel));
+              if (event.activeLabel === undefined) return;
+              onSelect(nearestIndex(Number(event.activeLabel)));
+              if (!draggedAcrossPoints.current) onStretch(null);
+              draggedAcrossPoints.current = false;
             }}
           >
             <defs>
@@ -262,6 +344,28 @@ export function ElevationProfile({
               connectNulls={false}
               isAnimationActive={false}
             />
+            {stretch && (
+              <>
+                <ReferenceArea
+                  x1={track.points[stretch.fromIndex]!.distanceMeters}
+                  x2={track.points[stretch.toIndex]!.distanceMeters}
+                  y1={maximum - (maximum - minimum) * 0.05}
+                  y2={maximum}
+                  fill="var(--accent)"
+                  fillOpacity={1}
+                />
+                <ReferenceLine
+                  x={track.points[stretch.fromIndex]!.distanceMeters}
+                  stroke="var(--accent)"
+                  strokeWidth={2}
+                />
+                <ReferenceLine
+                  x={track.points[stretch.toIndex]!.distanceMeters}
+                  stroke="var(--accent)"
+                  strokeWidth={2}
+                />
+              </>
+            )}
             <ReferenceLine x={point.distanceMeters} stroke="var(--text)" strokeDasharray="3 3" />
             {point.elevationMeters !== null && (
               <ReferenceDot
@@ -299,6 +403,7 @@ export function ElevationProfile({
             max={track.points.length - 1}
             value={selected}
             onChange={(event) => onSelect(Number(event.target.value))}
+            onKeyDown={extendWithKeyboard}
           />
         </label>
         <Field label="Speed" className="race-play-speed">
@@ -326,8 +431,9 @@ export function ElevationProfile({
         ))}
       </ul>
       <p className="race-hint">
-        Move over the route or profile, or use the slider with the arrow keys. Colour shows slope,
-        not trail difficulty.
+        Move over the route or profile, or use the slider with the arrow keys. Drag on the profile,
+        or hold Shift with the arrow keys, to measure a stretch. Colour shows slope, not trail
+        difficulty.
       </p>
     </section>
   );

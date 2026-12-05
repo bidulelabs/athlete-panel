@@ -587,8 +587,8 @@ export default function RacePage(props: PluginPageProps) {
         <ContextEditor
           kind="event"
           defaultEventKind="race"
-          onSaved={() => {
-            raceSaved.current = true;
+          onSaved={(values) => {
+            raceSaved.current = values.kind === 'race';
           }}
           onClose={() => {
             if (!raceSaved.current) raceIdsBeforeAdding.current = null;

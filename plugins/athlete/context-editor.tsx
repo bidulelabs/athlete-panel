@@ -33,7 +33,7 @@ export function ContextEditor({
   record?: any;
   defaultDate?: string;
   defaultEventKind?: 'goal' | 'race' | 'other';
-  onSaved?: () => void;
+  onSaved?: (values: Record<string, unknown>) => void;
   onInjurySaved?: (startDate: string, endDate: string | null) => void;
   onClose: () => void;
 }) {
@@ -72,7 +72,7 @@ export function ContextEditor({
       () => mutate(request, [command as CommandInput], key),
       () => {
         if (values.startDate) onInjurySaved?.(values.startDate, values.endDate);
-        onSaved?.();
+        onSaved?.(values);
         onClose();
       },
     );

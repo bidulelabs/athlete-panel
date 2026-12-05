@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import { courseRace } from '../fixtures/race-analysis';
 import { createRace, ownerCommand, signIn } from './race-helpers';
 
 for (const theme of ['light', 'dark']) {
@@ -26,16 +27,19 @@ for (const theme of ['light', 'dark']) {
       await expect(page).toHaveURL(/\/races\?race=/);
       await expect(page.getByRole('heading', { name: title, exact: true }).first()).toBeVisible();
     } finally {
-      const response = await page.request.get(`/api/workspace?from=${date}&to=${date}`);
-      const { events } = (await response.json()).state;
-      for (const event of events.filter(
-        (candidate: { title: string }) => candidate.title === title,
-      ))
-        await ownerCommand(page, baseURL!, {
-          action: 'event.delete',
-          id: event.id,
-          expectedRevision: event.revision,
-        });
+      for (const day of [date, courseRace().date]) {
+        const response = await page.request.get(`/api/workspace?from=${day}&to=${day}`);
+        const { events } = (await response.json()).state;
+        for (const event of events.filter(
+          (candidate: { id: string; title: string }) =>
+            candidate.title === title || candidate.id === existingId,
+        ))
+          await ownerCommand(page, baseURL!, {
+            action: 'event.delete',
+            id: event.id,
+            expectedRevision: event.revision,
+          });
+      }
     }
   });
 }

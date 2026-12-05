@@ -462,6 +462,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
             data={props.data}
             request={props.request}
             onOpenCourse={() => setTab('course')}
+            onOpenNutrition={() => setTab('nutrition')}
           />
         ) : tab === 'scenarios' ? (
           <Scenarios

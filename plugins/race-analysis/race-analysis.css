@@ -1002,6 +1002,15 @@
 .race-empty-actions .button {
   margin-top: 0;
 }
+.race-carry-facts .race-inline-link {
+  display: inline;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .race-weeks-scroll {
   overflow-x: auto;
   margin-bottom: 12px;

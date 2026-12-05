@@ -24,12 +24,16 @@ export function ContextEditor({
   kind,
   record,
   defaultDate,
+  defaultEventKind,
+  onSaved,
   onInjurySaved,
   onClose,
 }: {
   kind: ContextKind;
   record?: any;
   defaultDate?: string;
+  defaultEventKind?: 'goal' | 'race' | 'other';
+  onSaved?: (values: Record<string, unknown>) => void;
   onInjurySaved?: (startDate: string, endDate: string | null) => void;
   onClose: () => void;
 }) {
@@ -68,6 +72,7 @@ export function ContextEditor({
       () => mutate(request, [command as CommandInput], key),
       () => {
         if (values.startDate) onInjurySaved?.(values.startDate, values.endDate);
+        onSaved?.(values);
         onClose();
       },
     );
@@ -118,7 +123,7 @@ export function ContextEditor({
                 />
               </Field>
               <Field label="Event type">
-                <NativeSelect name="kind" defaultValue={record?.kind ?? 'goal'}>
+                <NativeSelect name="kind" defaultValue={record?.kind ?? defaultEventKind ?? 'goal'}>
                   <option value="goal">Goal</option>
                   <option value="race">Race</option>
                   <option value="other">Other</option>

@@ -4,6 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **Charts** is now one page of three charts over one **Period**: **Volume and climbing** (recorded running and other sports hours and climbing for each week against the plan, the phase target, a sentence comparing last week and this week with the plan, and a readout of the week you choose), **Estimated training load** and **Resting heart rate** with **Heart rate variability (HRV)**. The template list, **Sports**, **Group by**, **Training hours**, **Training by sport**, **Weekly climbing** and **Workout heart rate** are gone: a week is the only bucket, and other sports are added together. Reload open browser tabs after upgrading; Contracts 2.25.0 and Charts 2.0.0 change the request that the page sends, and no data is migrated. [Charts](features/charts.md)
 - Typing minutes in an interval step no longer rewrites what you typed (`0.03` stays `0.03`). Undoing a change that needs a record deleted since (a race plan without its race, a fueling rehearsal without its session) now says that a later change prevents it, with a 409 answer, instead of a 404. A note holding thousands of nested list or quote markers shows as plain text at once instead of after a long wait. The race analysis page now ends the session when it expires and says the server did not answer, with a prompt to load again, instead of showing a raw error. [Training workspace](features/training-workspace.md)
 
 ## v0.8.0 (2026-12-04)

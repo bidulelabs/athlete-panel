@@ -2,7 +2,6 @@ import {
   chartsLongLoadAverageDays,
   chartsUsualRangeLookbackNights,
   chartsSports,
-  isChartsVolumeTemplate,
   isUnresolvedActivitySport,
   type ChartsNight,
   type ChartsSport,
@@ -14,24 +13,11 @@ import {
 import {
   addDays,
   weeklySummary,
-  summarizeRange,
   weekTargets,
   type MetricTotal,
   type SportBreakdown,
-  type TargetRange,
-  type WeekTargets,
 } from '../training/public/shared';
-import { bucketRanges } from './bucket-ranges';
-
-function addMetricTotals(a: MetricTotal, b: MetricTotal): MetricTotal {
-  const knownCount = a.knownCount + b.knownCount;
-  const missingCount = a.missingCount + b.missingCount;
-  return {
-    value: knownCount ? (a.value ?? 0) + (b.value ?? 0) : missingCount ? null : 0,
-    knownCount,
-    missingCount,
-  };
-}
+import { addMetricTotals } from './metric-totals';
 
 const toChartsSport = (item: SportSelection): ChartsSport =>
   !isUnresolvedActivitySport(item) && chartsSports.includes(item.sport as ChartsSport)
@@ -42,15 +28,13 @@ function sumBySport(
   breakdown: SportBreakdown[],
   measure: (recorded: SportBreakdown['actual']) => MetricTotal,
   source: 'actual' | 'planned' = 'actual',
-  sports: readonly ChartsSport[] = chartsSports,
 ) {
   const bySport = Object.fromEntries(
     chartsSports.map((sport) => [sport, { value: 0, knownCount: 0, missingCount: 0 }]),
   ) as Record<ChartsSport, MetricTotal>;
   for (const entry of breakdown.filter((item) => item.sportSubgroup === null)) {
     const sport = toChartsSport(entry);
-    if (sports.includes(sport))
-      bySport[sport] = addMetricTotals(bySport[sport], measure(entry[source]));
+    bySport[sport] = addMetricTotals(bySport[sport], measure(entry[source]));
   }
   return bySport;
 }
@@ -78,7 +62,7 @@ function nightsBetween(health: WorkspaceState['health'], from: string, to: strin
 
 export function chartsSummary(
   state: WorkspaceState,
-  { template, weekStart, weeks, grouping = 'week', sports = [...chartsSports] }: ChartsSummaryInput,
+  { template, weekStart, weeks }: ChartsSummaryInput,
 ): ChartsSummary {
   const lastDay = addDays(weekStart, weeks * 7 - 1);
   const activitiesById = new Map(state.activities.map((activity) => [activity.id, activity]));
@@ -101,24 +85,19 @@ export function chartsSummary(
   const calendarWeeks = Array.from({ length: weeks }, (_, index) =>
     weeklySummary(state, addDays(weekStart, index * 7)),
   );
-  const project = (period: CalendarWeek, selected: readonly ChartsSport[]) => {
+  const project = (period: CalendarWeek) => {
     const recordedSecondsBySport = sumBySport(
       period.sportBreakdown,
       (value) => value.durationSeconds,
-      'actual',
-      selected,
     );
     const plannedBySport = sumBySport(
       period.sportBreakdown,
       (value) => value.durationSeconds,
       'planned',
-      selected,
     );
     const sum = (values: Record<ChartsSport, MetricTotal>) =>
       Object.values(values).reduce(addMetricTotals, { value: 0, knownCount: 0, missingCount: 0 });
-    const runs = selected.includes('running')
-      ? recordedSessions(period).filter((session) => session.sport === 'running')
-      : [];
+    const runs = recordedSessions(period).filter((session) => session.sport === 'running');
     const measuredRuns = runs.filter((run) => run.elevationMeters !== null && !!run.distanceMeters);
     return {
       plannedSeconds: sum(plannedBySport),
@@ -127,8 +106,6 @@ export function chartsSummary(
       recordedElevationMetersBySport: sumBySport(
         period.sportBreakdown,
         (value) => value.elevationMeters,
-        'actual',
-        selected,
       ),
       runningClimb: {
         sessionCount: runs.length,
@@ -138,55 +115,27 @@ export function chartsSummary(
       },
     };
   };
-  const bucketTarget = (
-    bucket: { startDate: string; endDate: string },
-    weeklyTargetName: keyof WeekTargets,
-  ) => {
-    if (grouping === 'day' || sports.length < chartsSports.length) return null;
-    const weekParts = calendarWeeks.flatMap((week): TargetRange[] => {
-      const weekTarget = weekTargets(state.periods, week.startDate)?.[weeklyTargetName];
-      const from = week.startDate > bucket.startDate ? week.startDate : bucket.startDate;
-      const to = week.endDate < bucket.endDate ? week.endDate : bucket.endDate;
-      const daysInBucket = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
-      return weekTarget && daysInBucket > 0
-        ? [{ min: (weekTarget.min * daysInBucket) / 7, max: (weekTarget.max * daysInBucket) / 7 }]
-        : [];
-    });
-    return weekParts.length
-      ? weekParts.reduce((sum, part) => ({ min: sum.min + part.min, max: sum.max + part.max }))
-      : null;
-  };
   return {
     weeks: calendarWeeks.map((week) => ({ weekStart: week.startDate })),
-    volume: isChartsVolumeTemplate(template)
-      ? {
-          grouping,
-          sports: chartsSports.filter((sport) => sports.includes(sport)),
-          buckets: bucketRanges(weekStart, weeks, grouping).map((range, index) => ({
-            ...range,
-            ...project(
-              grouping === 'week' ? calendarWeeks[index]! : summarizeRange(state, range),
-              sports,
-            ),
-            targetSeconds: bucketTarget(range, 'weeklyDurationSeconds'),
-            targetElevationMeters: bucketTarget(range, 'weeklyElevationGainMeters'),
-          })),
-        }
-      : null,
+    volume:
+      template === 'volume-and-climbing'
+        ? {
+            buckets: calendarWeeks.map((week) => {
+              const targets = weekTargets(state.periods, week.startDate);
+              return {
+                startDate: week.startDate,
+                endDate: week.endDate,
+                ...project(week),
+                targetSeconds: targets?.weeklyDurationSeconds ?? null,
+                targetElevationMeters: targets?.weeklyElevationGainMeters ?? null,
+              };
+            }),
+          }
+        : null,
     races: state.events
       .filter((event) => event.kind === 'race' && event.date >= weekStart && event.date <= lastDay)
       .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
       .map(({ id, date, title }) => ({ id, date, title })),
-    sessions: calendarWeeks
-      .flatMap(recordedSessions)
-      .map(({ id, date, title, sport, averageHeartRateBpm, durationSeconds }) => ({
-        id,
-        date,
-        title,
-        sport,
-        averageHeartRateBpm,
-        durationSeconds,
-      })),
     nights: nightsBetween(
       state.health,
       addDays(weekStart, -chartsUsualRangeLookbackNights),

@@ -478,6 +478,10 @@
   line-height: 1.2;
   margin: 0;
 }
+.race-day-target {
+  font-size: 14px;
+  margin: 0 0 8px;
+}
 .race-day-moving {
   font-size: 18px;
   font-weight: 600;

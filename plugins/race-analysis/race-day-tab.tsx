@@ -8,7 +8,6 @@ import {
   EmptyState,
   ErrorMessage,
   PageHeader,
-  dateLabel,
   distance,
   duration,
   useAction,
@@ -82,6 +81,7 @@ function FinishCutoff({ finish }: { finish: StopArrival }) {
 
 function RaceDaySummary({
   raceDay,
+  target,
   startTime,
   timezone,
   busy,
@@ -91,6 +91,7 @@ function RaceDaySummary({
   onChangeEffortAndWeather,
 }: {
   raceDay: RaceDayTiming;
+  target: string | undefined;
   startTime: string | null;
   timezone: string | undefined;
   busy: boolean;
@@ -103,6 +104,7 @@ function RaceDaySummary({
   const finishRange = arrivalRangeLabel(finish);
   return (
     <section className="race-estimate race-day-summary" aria-label="Race day timing">
+      {target && <p className="race-day-target">Target {target}</p>}
       {finish.fromStart && (
         <>
           <p className="race-day-headline">
@@ -308,22 +310,14 @@ export function RaceDay({
     );
   return (
     <div className="race-analysis race-day" aria-busy={action.busy}>
-      <PageHeader
-        eyebrow="Race / Race day"
-        title={race.title}
-        description={dateLabel(race.date, {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-        })}
-      />
+      <PageHeader title="Race day" />
       <NeedsReviewNotice racePlan={racePlan} courseId={courseId} request={request}>
         The course or your target changed after this plan was written. Check that the stations still
         hold.
       </NeedsReviewNotice>
       <RaceDaySummary
         raceDay={raceDay}
+        target={racePlan?.target}
         startTime={racePlan?.startTime ?? null}
         timezone={timezone}
         busy={action.busy}

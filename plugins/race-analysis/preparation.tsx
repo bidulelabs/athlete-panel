@@ -10,7 +10,6 @@ import {
   PageHeader,
   SubmitButton,
   Textarea,
-  dateLabel,
   distance,
   startOfWeek,
   useAction,
@@ -81,18 +80,11 @@ export function Preparation({
   return (
     <div className="race-analysis" aria-busy={action.busy}>
       <PageHeader
-        eyebrow="Race / Preparation"
-        title={race.title}
-        description={dateLabel(race.date, {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-        })}
+        title="Preparation"
         actions={
           agentBridgeEnabled && (
             <Button asChild variant="outline">
-              <a href="/agent">Open Agent workspace</a>
+              <a href={`/agent?race=${race.id}`}>Open Agent workspace</a>
             </Button>
           )
         }

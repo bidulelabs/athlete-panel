@@ -206,6 +206,11 @@ test('asks to save the profile before nutrition on an instance without one', asy
     await page.getByRole('tab', { name: 'Nutrition', exact: true }).click();
     await expect(page.getByText('Save your profile first', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add product', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Open Profile & zones', exact: true }).click();
+    await expect(page.getByRole('tab', { name: 'Profile & zones', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   } finally {
     await sql`update athlete.records set deleted=false where kind='profile' and id='owner'`;
   }

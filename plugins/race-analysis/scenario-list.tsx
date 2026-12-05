@@ -44,10 +44,12 @@ export function Scenarios({
   request,
   reload,
   onOpenCourse,
+  onOpenTab,
 }: Pick<PluginPageProps, 'data' | 'request'> &
   Pick<RaceAnalysis, 'race' | 'revision' | 'course' | 'estimate' | 'estimateReasons'> & {
     reload: () => Promise<RaceAnalysis | null>;
     onOpenCourse: () => void;
+    onOpenTab: (tab: 'preparation' | 'race-day') => void;
   }) {
   const action = useAction();
   const confirm = useConfirm();
@@ -131,7 +133,18 @@ export function Scenarios({
           Each scenario changes your effort, stops or weather assumption. Your plan stays as it is.
         </p>
         {!racePlan ? (
-          <EmptyState icon={<Flag size={25} />} title="Save a race plan first">
+          <EmptyState
+            icon={<Flag size={25} />}
+            title="Save a race plan first"
+            action={
+              <div className="race-empty-actions">
+                <Button onClick={() => onOpenTab('preparation')}>Open Preparation</Button>
+                <Button variant="outline" onClick={() => onOpenTab('race-day')}>
+                  Open Race day
+                </Button>
+              </div>
+            }
+          >
             Scenarios start from the race plan. Save one in Preparation or Race day, then come back.
           </EmptyState>
         ) : (

@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- On **Races**, the line "Add a food plan on Nutrition to see what to carry" on **Race day** now links to the Nutrition tab, and the **Review** message "Plan written for an earlier course" now has an **Open Preparation** button. No upgrade step. [Race preparation](features/race-preparation.md)
+- Empty states on **Races** now offer the next step as a button: **Scenarios** without a plan (**Open Preparation**, **Open Race day**), **Race card** without content (**Open Race day**, **Open Nutrition**), **Review** before race day (**Open Race day**, **Open Scenarios**), and **Nutrition** without products (**Open Nutrition settings**, which opens the Nutrition tab of Settings). No upgrade step. [Race preparation](features/race-preparation.md)
 - Typing minutes in an interval step no longer rewrites what you typed (`0.03` stays `0.03`). Undoing a change that needs a record deleted since (a race plan without its race, a fueling rehearsal without its session) now says that a later change prevents it, with a 409 answer, instead of a 404. A note holding thousands of nested list or quote markers shows as plain text at once instead of after a long wait. The race analysis page now ends the session when it expires and says the server did not answer, with a prompt to load again, instead of showing a raw error. [Training workspace](features/training-workspace.md)
 
 ## v0.8.0 (2026-12-04)

@@ -992,6 +992,25 @@
 .race-agent {
   margin: 24px 0;
 }
+.race-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 22px;
+}
+.race-empty-actions .button {
+  margin-top: 0;
+}
+.race-carry-facts .race-inline-link {
+  display: inline;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .race-weeks-scroll {
   overflow-x: auto;
   margin-bottom: 12px;

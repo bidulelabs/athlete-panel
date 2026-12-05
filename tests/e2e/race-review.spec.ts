@@ -324,6 +324,11 @@ for (const theme of ['light', 'dark']) {
       page.getByRole('heading', { name: 'Plan written for an earlier course' }),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start the review' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Open Preparation', exact: true }).click();
+    await expect(page.getByRole('tab', { name: 'Preparation', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 }
 

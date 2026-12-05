@@ -1,6 +1,6 @@
 import { type CSSProperties } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { dateLabel, duration } from '@athlete-panel/ui';
+import { calendarAddressForDate, dateLabel, duration } from '@athlete-panel/ui';
 import { targetRangeLabel } from '../training/public/shared';
 import { phaseSpans, raceCountdown, type RaceWeek } from './preparation-weeks';
 
@@ -13,16 +13,24 @@ export function RaceCountdown({
   weeks,
   today,
   raceDate,
+  raceTitle,
 }: {
   weeks: RaceWeek[];
   today: string;
   raceDate: string;
+  raceTitle: string;
 }) {
   const countdown = raceCountdown(today, raceDate);
   const spans = phaseSpans(weeks);
   const namedSpans = spans.filter((span) => span.phaseName !== null);
   const isRaceWeek = weeks.length === 1;
   const currentWeek = weeks[0]!;
+  const nothingPlanned = weeks.every((week) => week.plannedSessions === 0);
+  const newPlanAddress = `/plans?${new URLSearchParams({
+    create: '1',
+    startDate: today === currentWeek.weekStart ? today : weeks[1]!.weekStart,
+    title: `Road to ${raceTitle}`.slice(0, 255),
+  })}`;
   return (
     <section className="race-countdown" aria-label="Time to race day">
       <p className="race-countdown-amount">
@@ -67,6 +75,11 @@ export function RaceCountdown({
           <b>{plannedLabel(currentWeek)}</b>
         </p>
       )}
+      {!isRaceWeek && nothingPlanned && (
+        <p className="race-countdown-line">
+          <a href={newPlanAddress}>Create a plan for this race</a>
+        </p>
+      )}
       {!isRaceWeek && (
         <details className="race-weeks-fold">
           <summary>
@@ -91,7 +104,11 @@ export function RaceCountdown({
               <tbody>
                 {weeks.map((week) => (
                   <tr key={week.weekStart}>
-                    <th scope="row">{dateLabel(week.weekStart)}</th>
+                    <th scope="row">
+                      <a href={calendarAddressForDate(week.weekStart)}>
+                        {dateLabel(week.weekStart)}
+                      </a>
+                    </th>
                     <td>{week.phaseName ?? 'No phase'}</td>
                     <td>{targetRangeLabel(week.weeklyDurationTarget, duration)}</td>
                     <td>{plannedLabel(week)}</td>

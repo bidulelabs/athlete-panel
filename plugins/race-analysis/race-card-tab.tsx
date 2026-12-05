@@ -1,12 +1,13 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Download, Flag, Printer } from 'lucide-react';
 import { Button, EmptyState, PageHeader, dateLabel, type PluginPageProps } from '@athlete-panel/ui';
 import type { RaceAnalysis } from '@athlete-panel/contracts';
 import { carryPlan } from './carry';
+import { CourseProfileFigure } from './course-profile-figure';
 import { NeedsReviewNotice } from './needs-review-notice';
-import { raceCardContent, raceCardHasContent } from './race-card';
+import { raceCardContent, raceCardHasContent, type RaceCardStop } from './race-card';
 import { raceCardFile, raceCardFileName } from './race-card-file';
 import { stationArrivals } from './race-day';
 import { strategyNeedsReview } from './race-plan-form';
@@ -21,6 +22,112 @@ function downloadHtml(filename: string, html: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+function Briefing({ text }: { text: string }) {
+  const paragraph = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  useEffect(() => {
+    const element = paragraph.current!;
+    const measure = () => {
+      if (!open) setOverflowing(element.scrollHeight > element.clientHeight + 1);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [text, open]);
+  return (
+    <>
+      <p ref={paragraph} className={open ? 'race-card-brief' : 'race-card-brief clamped'}>
+        {text}
+      </p>
+      {(overflowing || open) && (
+        <button
+          type="button"
+          className="race-card-more"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? 'Less' : 'More'}
+        </button>
+      )}
+    </>
+  );
+}
+
+function StopNode({ stop }: { stop: RaceCardStop }) {
+  const edge = stop.marker === 'S' || stop.marker === 'F';
+  return (
+    <li className="race-card-node">
+      <span className={edge ? 'race-card-marker solid' : 'race-card-marker'} aria-hidden="true">
+        {stop.marker}
+      </span>
+      <div>
+        <div className="race-card-stop-head">
+          <h3>
+            {stop.name}
+            {stop.distanceLabel && <span className="race-card-km">{stop.distanceLabel}</span>}
+          </h3>
+          {stop.time && <span className="race-card-time">{stop.time}</span>}
+        </div>
+        {(stop.action || stop.notices.length > 0) && (
+          <p className="race-card-action">
+            {stop.action}
+            {stop.notices.map((notice) => (
+              <span key={notice} className="race-card-badge">
+                {notice}
+              </span>
+            ))}
+          </p>
+        )}
+        {stop.carried.length > 0 && (
+          <div className="race-card-carry">
+            <span className="race-card-carry-label">Leave with</span>
+            <ul className="race-card-chips">
+              {stop.carried.map(({ amount, name }) => (
+                <li
+                  key={name}
+                  className={stop.overCapacity && name === 'water' ? 'over' : undefined}
+                >
+                  <b>{amount}</b> {name}
+                  {stop.overCapacity && name === 'water' && ', over capacity'}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {stop.cutoff && (
+          <p className={stop.cutoffMissed ? 'race-card-cutoff late' : 'race-card-cutoff'}>
+            Cutoff <b>{stop.cutoff.time}</b>
+            {stop.cutoff.margin && (
+              <>
+                {' · '}
+                <b>{stop.cutoff.margin}</b>
+              </>
+            )}
+          </p>
+        )}
+      </div>
+    </li>
+  );
+}
+
+const RailLeg = ({ text }: { text: string | null }) => (
+  <li className="race-card-leg" aria-hidden={text ? undefined : true}>
+    <span>{text}</span>
+  </li>
+);
+
+const RailNote = ({ title, text }: { title: string; text: string }) => (
+  <li className="race-card-node">
+    <span className="race-card-marker dot" aria-hidden="true" />
+    <p className="race-card-note">
+      <b>{title}</b>
+      {text}
+    </p>
+  </li>
+);
 
 export function RaceCard({
   race,
@@ -95,100 +202,130 @@ export function RaceCard({
         The course or your target changed after this plan was written. Check that the card still
         holds.
       </NeedsReviewNotice>
-      <section className="race-card-sheet" aria-labelledby="race-card-title">
-        <h2 id="race-card-title">Your race card</h2>
-        <p className="race-hint">
-          {card.writtenFor} · plan revision {card.revision}
-        </p>
-        {card.effortAndWeather && <p className="race-hint">{card.effortAndWeather}</p>}
-        {card.effortAndWeather && card.weatherNote && (
-          <p className="race-hint">{card.weatherNote}</p>
-        )}
+      <article className="race-card-sheet" aria-label="Race card">
+        <div className="race-card-print-title">
+          <h1>{race.title}</h1>
+          <p>{dateText}</p>
+        </div>
         {needsReview && (
           <p className="race-card-review-line">
             This plan needs review: the course or the target changed after it was written.
           </p>
         )}
-        {(card.expectedFinish || card.briefing) && (
-          <div className="race-card-summary">
-            {card.expectedFinish ? (
-              <div>
-                <div className="race-kicker">Expected finish</div>
-                <strong className="race-card-finish">{card.expectedFinish}</strong>
-                {card.finishRange && <p className="race-hint">Planning range {card.finishRange}</p>}
-              </div>
-            ) : null}
-            {card.briefing && (
-              <div>
-                <div className="race-kicker">Keep in mind</div>
-                <p className="race-card-text">{card.briefing}</p>
-              </div>
+        <header>
+          <div className="race-card-label">Expected finish</div>
+          {card.expectedFinish ? (
+            <strong className="race-card-finish">{card.expectedFinish}</strong>
+          ) : (
+            <strong className="race-card-finish missing">Not estimated yet</strong>
+          )}
+          {card.expectedFinish && (
+            <p className="race-card-sub">
+              {card.startTime ? (
+                <>
+                  Start <b>{card.startTime}</b>
+                </>
+              ) : (
+                'After the start'
+              )}
+              {card.finishLikely && (
+                <>
+                  {' · likely between '}
+                  <b>{card.finishLikely.low}</b>
+                  {' and '}
+                  <b>{card.finishLikely.high}</b>
+                </>
+              )}
+            </p>
+          )}
+          {card.warning && (
+            <p className="race-card-warning" role="status">
+              {card.warning}
+            </p>
+          )}
+          {card.assumption && (
+            <p className="race-card-assumption">
+              {card.assumption.chips.map((chip) => (
+                <span key={chip} className="race-card-chip">
+                  {chip}
+                </span>
+              ))}
+              <span>{card.assumption.note}</span>
+            </p>
+          )}
+          {card.profile && <CourseProfileFigure profile={card.profile} />}
+        </header>
+        {card.briefing && (
+          <section className="race-card-section">
+            <h2 className="race-card-heading">Keep in mind</h2>
+            <Briefing text={card.briefing} />
+          </section>
+        )}
+        <section className="race-card-section">
+          <h2 className="sr-only">Route</h2>
+          <ol className="race-card-route">
+            {card.breakfast && (
+              <>
+                <RailNote title="Breakfast" text={card.breakfast} />
+                <RailLeg text={null} />
+              </>
             )}
-          </div>
-        )}
-        {card.breakfast && (
-          <div>
-            <div className="race-kicker">Breakfast</div>
-            <p className="race-card-text">{card.breakfast}</p>
-          </div>
-        )}
-        {card.warning && (
-          <p className="race-data-notice" role="status">
-            {card.warning}
-          </p>
-        )}
-        {card.timesFromStart && <p className="race-hint">Times are counted from the start.</p>}
-        <ol className="race-card-stops">
-          {card.stops.map((stop) => (
-            <li key={stop.marker + stop.title}>
-              <span className="race-card-marker" aria-hidden="true">
-                {stop.marker}
-              </span>
-              <strong className="race-card-title">{stop.title}</strong>
-              {stop.time && <span className="race-card-time">{stop.time}</span>}
-              <div className="race-card-body">
-                {stop.action && <p>{stop.action}</p>}
-                {stop.leaveWith && (
-                  <p className={stop.overCapacity ? 'race-late' : undefined}>{stop.leaveWith}</p>
-                )}
-                {stop.cutoff && (
-                  <p
-                    className={
-                      stop.cutoffMissed ? 'race-card-detail race-late' : 'race-card-detail'
-                    }
-                  >
-                    {stop.cutoff}
-                  </p>
-                )}
-                {stop.details && <p className="race-card-detail">{stop.details}</p>}
-              </div>
-            </li>
-          ))}
-        </ol>
+            {card.stops.map((stop, index) => (
+              <Fragment key={stop.marker}>
+                {index > 0 && <RailLeg text={card.stops[index - 1]!.nextLeg} />}
+                <StopNode stop={stop} />
+              </Fragment>
+            ))}
+            {card.recovery && (
+              <>
+                <RailLeg text={null} />
+                <RailNote title="Recovery" text={card.recovery} />
+              </>
+            )}
+          </ol>
+        </section>
         {card.cues.length > 0 && (
-          <div>
-            <div className="race-kicker">During the race</div>
+          <section className="race-card-section">
+            <h2 className="race-card-heading">During the race</h2>
             <ul className="race-card-cues">
               {card.cues.map((cue, index) => (
                 <li key={`${cue.when}-${index}`}>
-                  <strong>{cue.when}</strong>: {cue.text}
+                  <b>{cue.when}</b>
+                  <span>{cue.text}</span>
                 </li>
               ))}
             </ul>
-          </div>
+          </section>
         )}
-        {card.food && (
-          <p>
-            <strong>Food</strong> · {card.food}
-          </p>
+        {(card.foodRates.length > 0 || card.foodSchedule.length > 0) && (
+          <section className="race-card-section">
+            <h2 className="race-card-heading">Food, per hour</h2>
+            {card.foodRates.length > 0 && (
+              <dl className="race-card-rates">
+                {card.foodRates.map(({ label, value }) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {card.foodSchedule.length > 0 && (
+              <ul className="race-card-schedule">
+                {card.foodSchedule.map(({ name, rate }, index) => (
+                  <li key={`${name}-${index}`}>
+                    <span>{name}</span>
+                    <span>{rate}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         )}
-        {card.recovery && (
-          <div>
-            <div className="race-kicker">Recovery</div>
-            <p className="race-card-text">{card.recovery}</p>
-          </div>
-        )}
-      </section>
+        <p className="race-card-foot">
+          {card.writtenFor} · plan revision {card.revision}
+        </p>
+      </article>
     </div>
   );
 }

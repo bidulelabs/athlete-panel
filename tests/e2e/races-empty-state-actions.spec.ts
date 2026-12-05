@@ -41,6 +41,12 @@ test('Nutrition without products links to the Nutrition tab of Settings', async 
   baseURL,
 }) => {
   await signIn(page, 'light');
+  await page.route('**/api/workspace?**', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    if (body.state.profile?.nutrition) body.state.profile.nutrition.products = [];
+    await route.fulfill({ response, json: body });
+  });
   const raceId = await createRace(page, baseURL!);
   await page.goto(`/races?race=${raceId}`);
   await tab(page, 'Nutrition').click();
@@ -51,6 +57,7 @@ test('Nutrition without products links to the Nutrition tab of Settings', async 
   await expect(
     page.getByRole('link', { name: 'open Nutrition settings', exact: true }),
   ).toHaveAttribute('href', '/settings?tab=nutrition');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('What to carry without a food plan links to the Nutrition tab', async ({ page, baseURL }) => {

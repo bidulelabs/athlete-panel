@@ -495,3 +495,28 @@ test('a new interval target starts empty and cannot be saved until filled', asyn
     max: 285,
   });
 });
+
+test('a below-minimum interval duration stays below the minimum after collapsing the structure', async ({
+  page,
+}) => {
+  await preview(page);
+  const sent: unknown[] = [];
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    sent.push(...route.request().postDataJSON().commands);
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  await page.getByRole('button', { name: 'Add workout', exact: true }).first().click();
+  const editor = page.getByRole('dialog', { name: 'Add workout' });
+  await page.getByLabel('Workout title').fill('Tiny interval');
+  await page.getByRole('button', { name: 'Add intervals', exact: true }).click();
+  await page.getByRole('button', { name: 'Add interval', exact: true }).click();
+  await editor.locator('.interval-editor-row').getByLabel('Duration · minutes').fill('0.0099');
+  await page.getByRole('button', { name: 'Collapse', exact: true }).click();
+  await page.getByRole('button', { name: 'Add intervals', exact: true }).click();
+  await expect(editor.locator('.interval-editor-row').getByLabel('Duration · minutes')).toHaveValue(
+    '0.0099',
+  );
+  await editor.getByRole('button', { name: 'Add workout', exact: true }).click();
+  await expect(editor).toBeVisible();
+  expect(sent).toHaveLength(0);
+});

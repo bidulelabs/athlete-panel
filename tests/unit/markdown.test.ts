@@ -2,7 +2,11 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { MarkdownContent } from '../../packages/ui/src/markdown-content';
-import { markdownToPlainText, markdownUrl } from '../../packages/ui/src/markdown';
+import {
+  canRenderMarkdown,
+  markdownToPlainText,
+  markdownUrl,
+} from '../../packages/ui/src/markdown';
 
 const render = (source: string) => renderToStaticMarkup(createElement(MarkdownContent, { source }));
 
@@ -167,4 +171,53 @@ describe('read-only training Markdown', () => {
     expect(html).toContain('<strong>Nested</strong>');
     expect(markdownToPlainText(source)).toBe('Quote First Nested item');
   });
+});
+
+it.each([
+  ['nested lists', '- '.repeat(4000) + 'nested text'],
+  ['nested quotes', '>'.repeat(3999)],
+  ['nested numbered lists', '1. '.repeat(1300) + 'nested text'],
+])('refuses %s before parsing them', (_name, source) => {
+  const started = performance.now();
+  expect(canRenderMarkdown(source)).toBe(false);
+  expect(performance.now() - started).toBeLessThan(1000);
+});
+
+it('still parses many bare markers on separate lines and a thematic break', () => {
+  expect(canRenderMarkdown('>\n'.repeat(70) + 'text')).toBe(true);
+  expect(canRenderMarkdown('- \n'.repeat(70))).toBe(true);
+  expect(canRenderMarkdown('\n'.repeat(40000))).toBe(true);
+});
+
+it.each([
+  ['a thematic break of spaced asterisks', Array(66).fill('*').join(' ')],
+  ['a thematic break of spaced dashes', Array(70).fill('-').join(' ')],
+  ['quote markers inside a fenced code block', '```\n' + '>'.repeat(65) + '\n```'],
+  ['list markers inside a tilde fence', '~~~\n' + '- '.repeat(70) + 'text\n~~~'],
+])('keeps the formatting around %s', (_name, literal) => {
+  const source = `**before**\n\n${literal}\n\n**after**`;
+  expect(canRenderMarkdown(source)).toBe(true);
+  const html = render(source);
+  expect(html).not.toContain('ui-markdown-fallback');
+  expect(html).toContain('<strong>before</strong>');
+  expect(html).toContain('<strong>after</strong>');
+});
+
+it.each([
+  ['a thematic break', Array(66).fill('*').join(' ')],
+  ['a fenced code block', '```\n' + '>'.repeat(65) + '\n```'],
+])('reads %s the same with Windows line endings', (_name, literal) => {
+  const lines = ['**before**', '', literal, '', '**after**'];
+  expect(canRenderMarkdown(lines.join('\n'))).toBe(true);
+  expect(canRenderMarkdown(lines.join('\r\n'))).toBe(true);
+  expect(canRenderMarkdown(lines.join('\r'))).toBe(true);
+});
+
+it('refuses nested markers that follow a closed code fence', () => {
+  expect(canRenderMarkdown('```\ncode\n```\n' + '- '.repeat(70) + 'text')).toBe(false);
+});
+
+it('still parses ordinary nested lists and quotes', () => {
+  expect(canRenderMarkdown('- '.repeat(20) + 'nested text')).toBe(true);
+  expect(canRenderMarkdown('- a\n- b\n1. c\n> d')).toBe(true);
 });

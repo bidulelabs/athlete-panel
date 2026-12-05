@@ -13,7 +13,27 @@ const separated = new Set(['root', 'blockquote', 'list', 'listItem', 'table', 't
 // Bound the recursive Markdown-to-HTML and React walks, independently of text length.
 const maxDepth = 64;
 
+const leadingContainerMarkers = /^(?:[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])))+/;
+const thematicBreak = /^ {0,3}([*\-_])(?:[ \t]*\1){2,}[ \t]*$/;
+const codeFence = /^ {0,3}(`{3,}|~{3,})/;
+
+function nestsDeeperThanLimit(source: string): boolean {
+  let openFence: string | null = null;
+  for (const line of source.split(/\r\n|\r|\n/)) {
+    const fence = codeFence.exec(line)?.[1];
+    if (openFence) {
+      if (fence && fence[0] === openFence[0] && fence.length >= openFence.length) openFence = null;
+    } else if (fence) openFence = fence;
+    else if (!thematicBreak.test(line)) {
+      const markers = leadingContainerMarkers.exec(line)?.[0].match(/[>\-*+.)]/g);
+      if (markers && markers.length > maxDepth) return true;
+    }
+  }
+  return false;
+}
+
 function parseMarkdown(source: string): TextNode | undefined {
+  if (nestsDeeperThanLimit(source)) return undefined;
   try {
     const tree = parser.parse(source);
     const pending = [{ node: tree as TextNode, depth: 0 }];

@@ -1,8 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ReloadableRequestError, useAction } from '@athlete-panel/ui';
+import { ReloadableRequestError, useAction, type PluginPageProps } from '@athlete-panel/ui';
 import {
-  raceAnalysisSchema,
   raceMutationResultSchema,
   raceUploadInputSchema,
   responseError,
@@ -29,25 +28,19 @@ export function useRaceAction(reload: () => Promise<unknown>) {
   return { busy, error, setError, run: runWithReload };
 }
 
-export function useRaceAnalysis(raceId: string) {
+export function useRaceAnalysis(raceId: string, request: PluginPageProps['request']) {
   const [value, setValue] = useState<RaceAnalysis | null>(null),
     [error, setError] = useState<string | null>(null),
     [loading, setLoading] = useState(true);
   const sequence = useRef(0);
+  const latestRequest = useRef(request);
+  latestRequest.current = request;
   const reload = useCallback(async () => {
     const token = ++sequence.current;
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch('/api/plugins/race-analysis/analysis', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ raceId }),
-        signal: AbortSignal.timeout(15000),
-      });
-      const json: unknown = await response.json();
-      if (!response.ok) throw new Error(responseError(json, 'Unable to load this course.'));
-      const result = raceAnalysisSchema.parse(json);
+      const result = await latestRequest.current('race-analysis', 'analysis', { raceId });
       if (token === sequence.current) setValue(result);
       return result;
     } catch (cause) {

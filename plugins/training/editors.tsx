@@ -53,7 +53,7 @@ import {
 } from './linked-activity';
 import { ExerciseEditor, ExerciseLoadFields } from './exercises';
 import { recordedExerciseResultsText, strengthLoadEdits, strengthSetEdits } from './strength-loads';
-import { storedFromUnitField, unitFieldText } from './unit-field';
+import { storedFromUnitField, unitFieldText, unitFieldTextKeepingTyped } from './unit-field';
 import { SportFields } from './sport-fields';
 
 export async function mutate(
@@ -80,6 +80,7 @@ function IntervalRow({
   onChange: (step: any) => void;
   onRemove: () => void;
 }) {
+  const [typedMinutes, setTypedMinutes] = useState('');
   const measure = step.endsOnLapButton
     ? 'lapButton'
     : step.distanceMeters !== null
@@ -107,15 +108,20 @@ function IntervalRow({
             type="number"
             min="0.01"
             step="any"
-            value={(measure === 'distance' ? step.distanceMeters : step.durationSeconds / 60) ?? ''}
-            onChange={(event) =>
+            value={
+              measure === 'distance'
+                ? (step.distanceMeters ?? '')
+                : unitFieldTextKeepingTyped(typedMinutes, step.durationSeconds, 60)
+            }
+            onChange={(event) => {
+              if (measure !== 'distance') setTypedMinutes(event.target.value);
               onChange({
                 ...step,
                 ...(measure === 'distance'
                   ? { distanceMeters: Number(event.target.value) }
                   : { durationSeconds: Number(event.target.value) * 60 }),
-              })
-            }
+              });
+            }}
           />
         </Field>
       )}

@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **Edit result** and **Link activity** in the **Review** tab of **Races** have a **Use the watch times** button that fills the start and finish times from the chosen activity, in the race timezone. The times stay editable. No upgrade step. [Post-race review](features/race-preparation.md#post-race-review)
+- **Link an activity** in the **Review** tab of **Races** now opens a window titled **Link activity**, and when the race day has exactly one activity it is already chosen. **Edit result** is unchanged. No upgrade step. [Post-race review](features/race-preparation.md#post-race-review)
 - Typing minutes in an interval step no longer rewrites what you typed (`0.03` stays `0.03`). Undoing a change that needs a record deleted since (a race plan without its race, a fueling rehearsal without its session) now says that a later change prevents it, with a 409 answer, instead of a 404. A note holding thousands of nested list or quote markers shows as plain text at once instead of after a long wait. The race analysis page now ends the session when it expires and says the server did not answer, with a prompt to load again, instead of showing a raw error. [Training workspace](features/training-workspace.md)
 
 ## v0.8.0 (2026-12-04)

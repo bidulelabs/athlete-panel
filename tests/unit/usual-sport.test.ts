@@ -45,6 +45,11 @@ describe('usualSport', () => {
     expect(usualSport([workout('2026-10-09', 'running')], [], today)).toBe('cycling');
     expect(usualSport([workout(today, 'running')], [], today)).toBe('running');
   });
+  it('keeps the sport met first when two sports tie', () => {
+    const swimFirst = [workout('2026-12-01', 'swimming'), workout('2026-12-02', 'running')];
+    expect(usualSport(swimFirst, [], today)).toBe('swimming');
+    expect(usualSport([...swimFirst].reverse(), [], today)).toBe('running');
+  });
   it('falls back to cycling with no workout', () => {
     expect(usualSport([], [], today)).toBe('cycling');
   });

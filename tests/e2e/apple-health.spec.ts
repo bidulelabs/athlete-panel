@@ -224,8 +224,8 @@ for (const theme of ['dark', 'light'] as const) {
         0,
       );
       expect(zoneRequests).toEqual([]);
-      await page.unrouteAll({ behavior: 'wait' });
     } finally {
+      await page.unrouteAll({ behavior: 'wait' });
       await setZones(profile.heartRateZones);
     }
 

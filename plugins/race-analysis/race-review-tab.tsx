@@ -232,9 +232,11 @@ export function RaceReviewTab({
   request,
   reloadAnalysis,
   refresh,
+  onOpenTab,
 }: Pick<PluginPageProps, 'data' | 'request' | 'refresh'> &
   Pick<RaceAnalysis, 'race' | 'course' | 'estimate' | 'revision'> & {
     reloadAnalysis: () => Promise<unknown>;
+    onOpenTab: (tab: 'race-day' | 'scenarios') => void;
   }) {
   const timezone = data.profile?.timezone;
   const raceHasRun = race.date <= localDate(new Date(), timezone);
@@ -306,6 +308,12 @@ export function RaceReviewTab({
     return message(
       'Review after race day',
       `You can start the review from ${dateLabel(race.date, longDate)}. Until then, Race day and Scenarios are where the plan changes.`,
+      <div className="race-empty-actions">
+        <Button onClick={() => onOpenTab('race-day')}>Open Race day</Button>
+        <Button variant="outline" onClick={() => onOpenTab('scenarios')}>
+          Open Scenarios
+        </Button>
+      </div>,
     );
   if (!review && racePlan && writtenForEarlierCourse(racePlan, currentCourseId))
     return message(

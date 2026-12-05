@@ -1,4 +1,5 @@
 import { chartsUsualRangeLookbackNights, type ChartsSummary } from '@athlete-panel/contracts';
+import { dateLabel } from '@athlete-panel/ui';
 import { addDays } from '../training/public/shared';
 
 export type NightMetric = 'restingHeartRateBpm' | 'hrvMilliseconds';
@@ -15,6 +16,7 @@ export type NightRow = {
 
 export const metricUnit = { restingHeartRateBpm: 'bpm', hrvMilliseconds: 'ms' } as const;
 export const averageNights = 7;
+export const recentNights = 7;
 export const averageMinimumMeasuredNights = 4;
 export const usualRangeMinimumNights = 30;
 export const usualRangeStandardDeviations = 0.75;
@@ -79,4 +81,48 @@ export function nightRows(summary: ChartsSummary, metric: NightMetric, today: st
         : 'Not enough nights',
     };
   });
+}
+
+export type NightSide = 'below' | 'inside' | 'above';
+
+const sideOfUsualRange = (row: NightRow): NightSide | null => {
+  if (row.average === null || row.usualRange === null) return null;
+  const average = Math.round(row.average);
+  if (average < Math.round(row.usualRange[0])) return 'below';
+  return average > Math.round(row.usualRange[1]) ? 'above' : 'inside';
+};
+
+export function nightState(rows: NightRow[], metric: NightMetric, today: string) {
+  const unit = metricUnit[metric];
+  const pastRows = rows.filter((row) => row.date <= today);
+  const latest = pastRows.at(-1)!;
+  const opening = latest.date === today ? 'Last 7 nights' : `7 nights to ${dateLabel(latest.date)}`;
+  const side = sideOfUsualRange(latest);
+  if (latest.average === null)
+    return {
+      side,
+      averageText: null,
+      sentence: `${opening}: not enough measured nights for an average.`,
+    };
+  const averageText = `${Math.round(latest.average)}`;
+  const average = `${opening} average ${averageText} ${unit}`;
+  if (latest.usualRange === null || side === null)
+    return {
+      side,
+      averageText,
+      sentence: `${average}; there are not enough nights yet for a usual range.`,
+    };
+  const range = `your usual range of ${latest.usualRangeLabel}`;
+  if (side === 'inside') return { side, averageText, sentence: `${average}, inside ${range}.` };
+  let nightsOnThisSide = 0;
+  while (
+    nightsOnThisSide < pastRows.length &&
+    sideOfUsualRange(pastRows[pastRows.length - 1 - nightsOnThisSide]!) === side
+  )
+    nightsOnThisSide += 1;
+  return {
+    side,
+    averageText,
+    sentence: `${average}, ${side} ${range}${nightsOnThisSide > 1 ? ` for ${nightsOnThisSide} nights` : ''}.`,
+  };
 }

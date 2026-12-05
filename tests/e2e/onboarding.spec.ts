@@ -185,6 +185,53 @@ test('close defers, Settings resumes, and stored key does not require waiting fo
   );
 });
 
+async function openReadyStep(page: Page) {
+  await login(page);
+  const welcome = dialog(page);
+  await welcome.getByRole('button', { name: 'Save and continue' }).click();
+  await welcome.getByRole('button', { name: 'Skip for now' }).click();
+  await expect(welcome.getByRole('heading', { name: /Ready to start/ })).toBeVisible();
+  return welcome;
+}
+const onboardingStatus = async () =>
+  (await sql`select value from host.settings where key='onboarding'`)[0].value.status;
+
+for (const [link, path] of [
+  ['Create a plan', '/plans'],
+  ['Add a race', '/races'],
+  ['Set heart-rate zones', '/settings'],
+  ['Settings', '/settings'],
+] as const) {
+  test(`the ready step completes the setup and opens ${path} from ${link}`, async ({ page }) => {
+    const welcome = await openReadyStep(page);
+    await welcome.getByRole('button', { name: link, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(welcome).not.toBeVisible();
+    await expect.poll(onboardingStatus).toBe('completed');
+    await page.reload();
+    await expect(welcome).not.toBeVisible();
+    if (link === 'Set heart-rate zones')
+      await expect(page.getByLabel('Cycling heart-rate zones')).toBeVisible();
+  });
+}
+
+test('a failed save at the ready step keeps the summary and the page', async ({ page }) => {
+  const welcome = await openReadyStep(page);
+  await page.route(
+    '**/api/plugins/athlete/onboarding',
+    (route) =>
+      route.fulfill({ status: 503, json: { error: { message: 'Synthetic save unavailable' } } }),
+    { times: 1 },
+  );
+  await welcome.getByRole('button', { name: 'Add a race', exact: true }).click();
+  await expect(welcome.getByRole('alert')).toContainText('Synthetic save unavailable');
+  await expect(page).toHaveURL(/\/calendar$/);
+  expect(await onboardingStatus()).not.toBe('completed');
+  await welcome.getByRole('button', { name: 'Add a race', exact: true }).click();
+  await expect(page).toHaveURL(/\/races$/);
+  await expect.poll(onboardingStatus).toBe('completed');
+});
+
 test('existing owners are not interrupted; failed saves retain drafts; 320px fits', async ({
   page,
 }) => {

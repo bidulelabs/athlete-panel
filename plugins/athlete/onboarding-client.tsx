@@ -22,6 +22,12 @@ import './onboarding.css';
 import { ActivitySourceOptions } from './activity-sources-client';
 import { PreferenceFields, suggestedPreferences } from './preferences';
 
+const nextSteps = [
+  { label: 'Create a plan', path: '/plans' },
+  { label: 'Add a race', path: '/races' },
+  { label: 'Set heart-rate zones', path: '/settings' },
+];
+
 export function OnboardingResume() {
   const { envelope, request } = useWorkspace();
   const action = useAction();
@@ -186,7 +192,11 @@ export function OnboardingDialog() {
     setError(null);
   }, [state?.step, open]);
 
-  async function advance(action: string, extra: Record<string, unknown> = {}) {
+  async function advance(
+    action: string,
+    extra: Record<string, unknown> = {},
+    destination = '/calendar',
+  ) {
     if (inFlight.current || !latest.current) return;
     setBusy(true);
     setError(null);
@@ -207,7 +217,7 @@ export function OnboardingDialog() {
       const next = (await promise) as Onboarding;
       acceptState(next);
       attempt.current = null;
-      if (action === 'complete') navigate('/calendar');
+      if (action === 'complete') navigate(destination);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Your setup could not be saved. Please try again.',
@@ -378,12 +388,27 @@ export function OnboardingDialog() {
                   </div>
                 ))}
               </dl>
+              <ul className="onboarding-next-steps" aria-label="What to do next">
+                {nextSteps.map(({ label, path }) => (
+                  <li key={path}>
+                    <Button
+                      variant="link"
+                      className="text-button"
+                      disabled={locked}
+                      onClick={() => void advance('complete', {}, path)}
+                    >
+                      {label}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
               <p>
                 Manage activity sources and training preferences in{' '}
                 <Button
                   variant="link"
                   className="text-button"
-                  onClick={() => void dismiss('/settings')}
+                  disabled={locked}
+                  onClick={() => void advance('complete', {}, '/settings')}
                 >
                   Settings
                 </Button>
@@ -404,7 +429,7 @@ export function OnboardingDialog() {
                   disabled={locked}
                   onClick={() => void advance('complete')}
                 >
-                  {busy ? 'Opening your calendar…' : error ? 'Try again' : 'Open my calendar'}
+                  {busy ? 'Saving your setup…' : error ? 'Try again' : 'Open my calendar'}
                 </Button>
               </div>
             </>

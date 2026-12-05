@@ -397,14 +397,19 @@ function OnlineCalendar({
                 <h2>A clear week starts here.</h2>
                 <p>Add a workout or create a plan. Your calendar will take shape as you go.</p>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                className="button small"
-                onClick={() => setAddingDate(today)}
-              >
-                Add your first workout <ArrowUpRight size={14} />
-              </Button>
+              <div className="first-workout-actions">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="button small"
+                  onClick={() => setAddingDate(today)}
+                >
+                  Add your first workout <ArrowUpRight size={14} />
+                </Button>
+                <Button asChild variant="outline" size="sm" className="button small">
+                  <a href="/plans?create=1">Create a plan</a>
+                </Button>
+              </div>
             </div>
           )
         }

@@ -14,6 +14,7 @@ import {
 import { ChartContainer } from '@athlete-panel/ui/components/chart';
 import { distance } from '@athlete-panel/ui';
 import type { TrackAnalysis } from '@athlete-panel/contracts';
+import { BaseMapControl, BaseMapTiles, useBaseMap } from './base-map-view';
 import { elevationLabel, routeCoordinates, slopeBands, slopeColor } from './presentation';
 
 type FigureProps = {
@@ -24,6 +25,7 @@ type FigureProps = {
 };
 export function CourseRoute({ track, selected, onSelect }: FigureProps) {
   const coordinates = useMemo(() => routeCoordinates(track.points), [track.points]);
+  const baseMap = useBaseMap(track.points);
   const segments = useMemo(
     () =>
       coordinates.slice(1).map((p, offset) => {
@@ -66,7 +68,6 @@ export function CourseRoute({ track, selected, onSelect }: FigureProps) {
     <figure className="race-route">
       <figcaption>
         <span>Course route</span>
-        <span>No base map</span>
       </figcaption>
       <svg
         viewBox="0 0 320 320"
@@ -75,7 +76,11 @@ export function CourseRoute({ track, selected, onSelect }: FigureProps) {
         onPointerMove={selectPoint}
         onPointerDown={selectPoint}
       >
-        <title>Course route without a base map</title>
+        <title>
+          {baseMap.enabled ? 'Course route over a base map' : 'Course route without a base map'}
+        </title>
+        <BaseMapTiles baseMap={baseMap} />
+        {baseMap.shown ? <g className="race-route-casing">{segments}</g> : null}
         {segments}
         <circle
           cx={first.x}
@@ -110,6 +115,7 @@ export function CourseRoute({ track, selected, onSelect }: FigureProps) {
           strokeWidth="3"
         />
       </svg>
+      <BaseMapControl baseMap={baseMap} />
     </figure>
   );
 }

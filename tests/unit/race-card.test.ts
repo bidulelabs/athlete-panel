@@ -360,6 +360,20 @@ describe('race card content', () => {
     expect(onTime.stops[1]!.cutoffMissed).toBe(false);
   });
 
+  it('gives the finish no distance when the plan has no course', () => {
+    const raceDay = stationArrivals(null, [], racePlan({ stations: [station('Les Pins', 8000)] }));
+    const card = raceCardContent({
+      racePlan: racePlan({ stations: [station('Les Pins', 8000)] }),
+      course: null,
+      raceDay,
+      carry: null,
+      products: [],
+      units: 'metric',
+    });
+    expect(card.stops.at(-1)!.distanceLabel).toBeNull();
+    expect(card.profile).toBeNull();
+  });
+
   it('draws the course with the stations that are on it, numbered like the stops', () => {
     const card = cardFor(
       racePlan({ stations: [station('Les Pins', 8000), station('Far Away', 90000)] }),

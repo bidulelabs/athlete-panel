@@ -84,10 +84,10 @@ function StopNode({ stop }: { stop: RaceCardStop }) {
         {stop.carried.length > 0 && (
           <div className="race-card-carry">
             <span className="race-card-carry-label">Leave with</span>
-            <ul className="race-card-chips">
-              {stop.carried.map(({ amount, name }) => (
+            <ul className="race-card-chips" role="list">
+              {stop.carried.map(({ amount, name }, index) => (
                 <li
-                  key={name}
+                  key={`${name}-${index}`}
                   className={stop.overCapacity && name === 'water' ? 'over' : undefined}
                 >
                   <b>{amount}</b> {name}

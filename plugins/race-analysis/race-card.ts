@@ -156,7 +156,7 @@ export function raceCardContent({
   const finishStop: RaceCardStop = {
     marker: 'F',
     name: 'Finish',
-    distanceLabel: distance(finish.distanceMeters, units),
+    distanceLabel: finish.distanceMeters === null ? null : distance(finish.distanceMeters, units),
     time: null,
     action: '',
     notices: [],

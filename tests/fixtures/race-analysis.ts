@@ -72,7 +72,11 @@ export type ProfileBump = {
 };
 export function profileGpx(
   profile: ReadonlyArray<readonly [kilometer: number, elevationMeters: number]>,
-  { bumps = [], noiseMeters = 1.5 }: { bumps?: ProfileBump[]; noiseMeters?: number } = {},
+  {
+    bumps = [],
+    noiseMeters = 1.5,
+    gapAtKm = null,
+  }: { bumps?: ProfileBump[]; noiseMeters?: number; gapAtKm?: number | null } = {},
 ) {
   const totalMeters = profile.at(-1)![0] * 1000;
   const count = Math.round(totalMeters / 20) + 1;
@@ -99,7 +103,9 @@ export function profileGpx(
       ((toMeters - fromMeters) * (kilometer - fromKm)) / (toKm - fromKm) +
       bumpMeters +
       (jitter - 0.5) * 2 * noiseMeters;
-    return `<trkpt lat="${(45 + (i * 20) / 111195).toFixed(7)}" lon="6.0000000"><ele>${ele.toFixed(2)}</ele></trkpt>`;
+    const startsSecondSegment =
+      gapAtKm !== null && kilometer >= gapAtKm && kilometer - 0.02 < gapAtKm;
+    return `${startsSecondSegment ? '</trkseg><trkseg>' : ''}<trkpt lat="${(45 + (i * 20) / 111195).toFixed(7)}" lon="6.0000000"><ele>${ele.toFixed(2)}</ele></trkpt>`;
   }).join('');
   return `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="synthetic" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>${points}</trkseg></trk></gpx>`;
 }

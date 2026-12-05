@@ -5,6 +5,7 @@ type Stretch = { from: number; to: number };
 
 export const maxSectionCount = 200;
 const breakpointToleranceMeters = 15;
+const mostBreakpoints = 1000;
 const sameKindMergeToleranceMeters = 40;
 const sameKindMergeToleranceShare = 0.12;
 const shortestSectionMeters = 1000;
@@ -44,17 +45,22 @@ function widestGap(points: readonly RacePoint[], from: number, to: number) {
   }
   return { index, gap };
 }
-function breakpointIndexes(points: readonly RacePoint[]) {
+function breakpointIndexes(
+  points: readonly RacePoint[],
+  toleranceMeters = breakpointToleranceMeters,
+): number[] {
   const kept = new Set([0, points.length - 1]);
   const pending: [number, number][] = [[0, points.length - 1]];
   while (pending.length) {
     const [from, to] = pending.pop()!;
     const widest = widestGap(points, from, to);
-    if (widest.gap <= breakpointToleranceMeters) continue;
+    if (widest.gap <= toleranceMeters) continue;
     kept.add(widest.index);
     pending.push([from, widest.index], [widest.index, to]);
   }
-  return [...kept].sort((a, b) => a - b);
+  return kept.size > mostBreakpoints
+    ? breakpointIndexes(points, toleranceMeters * 2)
+    : [...kept].sort((a, b) => a - b);
 }
 export function terrainSectionLimits(
   points: readonly RacePoint[],
@@ -75,12 +81,19 @@ export function terrainSectionLimits(
     to: stretches[i + 1]!.to,
   });
   const joinCost = (i: number) => widestGap(points, stretches[i]!.from, stretches[i + 1]!.to).gap;
+  const joinCosts = stretches.slice(1).map((_, i) => joinCost(i));
+  const joinPair = (i: number) => {
+    stretches.splice(i, 2, joinWithNext(i));
+    joinCosts.splice(i, 1);
+    if (i > 0) joinCosts[i - 1] = joinCost(i - 1);
+    if (i < joinCosts.length) joinCosts[i] = joinCost(i);
+  };
   while (stretches.length > 1) {
     let sameKindPair = -1,
       sameKindCost = Infinity;
     for (let i = 0; i + 1 < stretches.length; i++) {
       if (kindOf(stretches[i]!) !== kindOf(stretches[i + 1]!)) continue;
-      const cost = joinCost(i);
+      const cost = joinCosts[i]!;
       const allowed = Math.max(
         sameKindMergeToleranceMeters,
         sameKindMergeToleranceShare * Math.abs(riseOf(joinWithNext(i))),
@@ -91,7 +104,7 @@ export function terrainSectionLimits(
       }
     }
     if (sameKindPair >= 0) {
-      stretches.splice(sameKindPair, 2, joinWithNext(sameKindPair));
+      joinPair(sameKindPair);
       continue;
     }
     let smallest = -1;
@@ -100,10 +113,10 @@ export function terrainSectionLimits(
         smallest = i;
     });
     if (smallest < 0) break;
-    const costWithPrevious = smallest > 0 ? joinCost(smallest - 1) : Infinity;
-    const costWithNext = smallest + 1 < stretches.length ? joinCost(smallest) : Infinity;
+    const costWithPrevious = smallest > 0 ? joinCosts[smallest - 1]! : Infinity;
+    const costWithNext = smallest + 1 < stretches.length ? joinCosts[smallest]! : Infinity;
     const pair = costWithPrevious <= costWithNext ? smallest - 1 : smallest;
-    stretches.splice(pair, 2, joinWithNext(pair));
+    joinPair(pair);
   }
   const limits = [0, ...stretches.map((s) => points[s.to]!.distanceMeters)];
   return limits.length - 1 > maxSectionCount

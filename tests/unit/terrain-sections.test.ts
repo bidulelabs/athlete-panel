@@ -133,13 +133,13 @@ describe('5 km sections', () => {
     });
   });
   it('stay when the track has a gap', () => {
-    const text = profileGpx([
-      [0, 500],
-      [6, 1100],
-      [12, 500],
-    ]).replace(
-      /(<trkpt[^>]*>(?:(?!<\/trkpt>).)*<\/trkpt>)(?=<trkpt[^>]*lat="45\.0539)/,
-      '$1</trkseg><trkseg>',
+    const text = profileGpx(
+      [
+        [0, 500],
+        [6, 1100],
+        [12, 500],
+      ],
+      { gapAtKm: 6 },
     );
     const track = analyze(text);
     expect(track.hasGaps).toBe(true);
@@ -167,6 +167,14 @@ describe('section limits of a very long course', () => {
     expect(limits.length - 1).toBeLessThanOrEqual(maxSectionCount);
     expect(limits[0]).toBe(0);
     expect(limits.at(-1)).toBe(points.at(-1)!.distanceMeters);
+  });
+  it('finishes quickly on 1,000 km of noisy elevation', () => {
+    let seed = 5;
+    const noise = () =>
+      ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296 - 0.5) * 60;
+    const points = triangleWave(40001, 2000, 0).map((p) => ({ ...p, elevationMeters: noise() }));
+    const limits = terrainSectionLimits(points);
+    expect(limits.length - 1).toBeLessThanOrEqual(maxSectionCount);
   });
   it('keeps every climb of a course that stays under the limit', () => {
     expect(terrainSectionLimits(triangleWave(4001, 2000, 130)).length - 1).toBe(50);

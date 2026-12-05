@@ -22,6 +22,7 @@ import {
 } from '@athlete-panel/ui';
 import type { RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
 import { CourseRoute, ElevationProfile } from './course-figures';
+import { useCoursePlayback } from './course-playback';
 import { UploadDialog } from './upload-dialog';
 import { ReferenceEfforts } from './reference-efforts';
 import { Preparation } from './preparation';
@@ -68,7 +69,17 @@ function AnalysisView({
   );
   const estimate = preview.estimate;
   const displayPace = (estimate?.paceSecondsPerKm ?? 0) * (units === 'imperial' ? 1.609344 : 1);
-  const chosen = Math.min(selected, (track?.points.length ?? 1) - 1);
+  const lastPointIndex = (track?.points.length ?? 1) - 1;
+  const chosen = Math.min(selected, lastPointIndex);
+  const playback = useCoursePlayback({
+    lastIndex: lastPointIndex,
+    selected: chosen,
+    onSelect: setSelected,
+  });
+  const selectByHand = (index: number) => {
+    playback.pause();
+    setSelected(index);
+  };
   const keepDraftAfterReferenceChange = (fromRevision: number, toRevision: number) =>
     setDraft((current) =>
       current?.revision === fromRevision ? { ...current, revision: toRevision } : current,
@@ -76,7 +87,7 @@ function AnalysisView({
   const onSaved = async (fromRevision: number, toRevision: number) => {
     if (upload === 'course') {
       setDraft(null);
-      setSelected(0);
+      selectByHand(0);
     }
     const saved = await reload();
     if (upload === 'reference') keepDraftAfterReferenceChange(fromRevision, toRevision);
@@ -206,7 +217,7 @@ function AnalysisView({
                 </p>
               </details>
             </section>
-            <CourseRoute track={track} selected={chosen} onSelect={setSelected} units={units} />
+            <CourseRoute track={track} selected={chosen} onSelect={selectByHand} units={units} />
           </div>
           {track.warnings.length > 0 && (
             <div className="race-data-notice" role="status">
@@ -215,7 +226,14 @@ function AnalysisView({
               ))}
             </div>
           )}
-          <ElevationProfile track={track} selected={chosen} onSelect={setSelected} units={units} />
+          <ElevationProfile
+            track={track}
+            selected={chosen}
+            onSelect={selectByHand}
+            units={units}
+            playback={playback}
+            estimate={estimate}
+          />
           <section className="race-terrain" aria-labelledby="race-terrain-title">
             <div>
               <h2 id="race-terrain-title">How technical is the terrain?</h2>
@@ -268,7 +286,7 @@ function AnalysisView({
                         const index = track.points.findIndex(
                           (p) => p.distanceMeters >= section.fromMeters,
                         );
-                        setSelected(Math.max(0, index));
+                        selectByHand(Math.max(0, index));
                       }}
                     >
                       <span className="sr-only">Select section </span>

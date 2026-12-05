@@ -174,9 +174,64 @@
   font-size: 16px;
   margin: 0;
 }
-.race-section-heading output {
+.race-cursor {
+  margin-bottom: 16px;
+  padding: 12px 0 16px;
+  border-block: 1px solid var(--line);
+}
+.race-cursor-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.race-cursor-heading h3 {
+  margin: 0;
   color: var(--muted);
   font-size: 12px;
+  font-weight: 600;
+}
+.race-cursor-band {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.race-cursor-band i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.race-cursor-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px 20px;
+  margin: 12px 0 0;
+}
+.race-cursor-facts > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  min-width: 0;
+}
+.race-cursor-facts dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.race-cursor-facts dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.race-cursor-facts dd small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
 }
 .race-analysis .race-elevation-chart {
   height: 280px;
@@ -192,11 +247,34 @@
   color: var(--muted);
   font-size: 12px;
 }
+.race-position > label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
 .race-position input {
   flex: 1;
   min-width: 0;
   height: 44px;
   accent-color: var(--accent);
+}
+.race-position .race-play {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.race-position .race-play[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--surface);
+}
+.race-position .race-play-speed {
+  flex-shrink: 0;
+  width: 112px;
+  margin: 0;
 }
 .race-position input:focus-visible,
 .race-analysis summary:focus-visible {
@@ -829,8 +907,25 @@
     flex-wrap: wrap;
     gap: 8px;
   }
-  .race-section-heading output {
-    width: 100%;
+  .race-position > label span {
+    display: none;
+  }
+  .race-position {
+    gap: 10px;
+  }
+  .race-position .race-play-speed {
+    width: 108px;
+  }
+  .race-cursor-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .race-cursor-facts dd {
+    font-size: 18px;
+  }
+  .race-cursor-facts dd small {
+    display: block;
+    white-space: normal;
   }
   .race-analysis .race-elevation-chart {
     height: 220px;

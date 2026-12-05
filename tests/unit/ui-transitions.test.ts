@@ -15,4 +15,10 @@ describe('shared UI components', () => {
       );
     },
   );
+
+  it('animates the sidebar rail by its own properties, not transition-all', () => {
+    const sidebarSource = readFileSync('packages/ui/src/components/sidebar.tsx', 'utf8');
+    expect(sidebarSource).not.toContain('transition-all');
+    expect(sidebarSource).toContain('transition-[left,right,translate,background-color]');
+  });
 });

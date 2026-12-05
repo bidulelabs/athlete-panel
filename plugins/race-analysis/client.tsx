@@ -403,7 +403,7 @@ function AnalysisView({
   );
 }
 function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }) {
-  const { value, error, loading, reload } = useRaceAnalysis(raceId);
+  const { value, error, loading, reload } = useRaceAnalysis(raceId, props.request);
   const [tab, setTab] = useState<
     'course' | 'preparation' | 'race-day' | 'scenarios' | 'nutrition' | 'race-card' | 'review'
   >('course');

@@ -98,9 +98,11 @@ it('refuses to restore a rehearsal whose session was deleted afterwards', async 
   const deleted = await run({ action: 'event.delete', id: raceId, expectedRevision: 1 });
   await run({ action: 'workout.clearCompletion', id: workoutId, expectedRevision: 2 });
   await run({ action: 'workout.delete', id: workoutId, expectedRevision: 3 });
-  await expect(undoChange({ id: deleted.id, idempotencyKey: randomUUID() })).rejects.toThrow(
-    'A fueling rehearsal needs its session.',
-  );
+  await expect(undoChange({ id: deleted.id, idempotencyKey: randomUUID() })).rejects.toMatchObject({
+    code: 'undo_conflict',
+    status: 409,
+    message: 'A fueling rehearsal needs its session. No records were changed.',
+  });
   const unchanged = await loadWorkspace();
   expect(unchanged.events).toEqual([]);
   expect(unchanged.rehearsals).toEqual([]);

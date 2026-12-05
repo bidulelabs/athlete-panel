@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { storedFromUnitField, unitFieldText } from '../../plugins/training/unit-field';
+import {
+  storedFromUnitField,
+  unitFieldText,
+  unitFieldTextKeepingTyped,
+} from '../../plugins/training/unit-field';
 
 const mile = 1609.344;
 
@@ -27,5 +31,28 @@ describe('workout duration field', () => {
     expect(storedFromUnitField('0.5', 31, 60)).toBe(30);
     expect(storedFromUnitField('45', null, 60)).toBe(2700);
     expect(storedFromUnitField('', 31, 60)).toBeNull();
+  });
+});
+
+describe('interval step duration field', () => {
+  it('keeps the minutes being typed when their seconds are stored', () => {
+    expect(unitFieldTextKeepingTyped('0.03', 0.03 * 60, 60)).toBe('0.03');
+    expect(unitFieldTextKeepingTyped('', 0, 60)).toBe('');
+  });
+
+  it('shows below-minimum minutes in full when the row is mounted again', () => {
+    expect(unitFieldTextKeepingTyped('', 0.0099 * 60, 60)).toBe('0.0099');
+    expect(unitFieldTextKeepingTyped('', 0.03 * 60, 60)).toBe('0.03');
+  });
+
+  it('never shows a stored duration below the minimum as the minimum', () => {
+    const storedSeconds = 0.0099999999999 * 60;
+    expect(storedSeconds).toBeLessThan(0.6);
+    expect(Number(unitFieldTextKeepingTyped('', storedSeconds, 60))).toBeLessThan(0.01);
+  });
+
+  it('shows the stored minutes when the step changed elsewhere', () => {
+    expect(unitFieldTextKeepingTyped('0.03', 300, 60)).toBe('5');
+    expect(unitFieldTextKeepingTyped('', 300, 60)).toBe('5');
   });
 });

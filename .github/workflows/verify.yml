@@ -37,8 +37,17 @@ jobs:
         run: python3 scripts/rehearse-local.py
 
   integration:
+    name: integration (${{ matrix.suite }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: backup and restore
+            command: pnpm exec vitest run tests/integration/operations.test.ts
+          - suite: everything else
+            command: pnpm exec vitest run tests/integration --exclude tests/integration/operations.test.ts
     services:
       postgres: &test-postgres
         image: postgres:17-alpine
@@ -68,7 +77,7 @@ jobs:
         with:
           postgres-client: 'true'
       - run: pnpm db:migrate
-      - run: pnpm test:integration
+      - run: ${{ matrix.command }}
 
   e2e:
     runs-on: ubuntu-24.04

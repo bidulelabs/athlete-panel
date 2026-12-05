@@ -222,7 +222,7 @@ export const operationContracts = {
   },
   charts: { summary: operation(chartsSummaryInputSchema, chartsSummarySchema) },
   'race-analysis': {
-    analysis: operation(raceSelectionSchema, raceAnalysisSchema),
+    analysis: { ...operation(raceSelectionSchema, raceAnalysisSchema), readOnly: true },
     settings: operation(raceSettingsInputSchema, raceMutationResultSchema),
     'reference-update': operation(raceReferenceUpdateSchema, raceMutationResultSchema),
     'reference-remove': operation(raceReferenceRemoveSchema, raceMutationResultSchema),

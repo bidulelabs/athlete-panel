@@ -362,6 +362,10 @@ export function WorkspaceApp({
       const serverDidNotAnswerMessage =
         'The server did not answer, so the change may have been saved. Use Reload saved data to check before trying again.';
       const reloadError = (message: string) => new ReloadableRequestError(message, reloadSavedData);
+      const noAnswerError = () =>
+        readOnly
+          ? new Error('The server did not answer. Try loading the data again.')
+          : reloadError(serverDidNotAnswerMessage);
       const response = await fetch(
         `/api/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(operation)}`,
         {
@@ -371,12 +375,11 @@ export function WorkspaceApp({
           signal: AbortSignal.timeout(15000),
         },
       ).catch(() => {
-        if (readOnly) throw new Error('The server did not answer. Try loading the data again.');
-        throw reloadError(serverDidNotAnswerMessage);
+        throw noAnswerError();
       });
       const result: unknown = await response.json().catch(() => null);
       if (!response.ok) {
-        if (result === null) throw reloadError(serverDidNotAnswerMessage);
+        if (result === null) throw noAnswerError();
         const code = responseErrorCode(result);
         if (response.status === 401 && code === 'unauthorized') await endSession();
         if (
@@ -398,7 +401,7 @@ export function WorkspaceApp({
           ),
         );
       }
-      if (result === null) throw reloadError(serverDidNotAnswerMessage);
+      if (result === null) throw noAnswerError();
       if (readOnly) return result;
       if (pluginId === 'host' && operation === 'plugins') pluginChanges.current?.postMessage(null);
       // A confirmed change invalidates the calendar even when another page is refreshing.

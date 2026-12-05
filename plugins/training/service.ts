@@ -9,7 +9,7 @@ import {
 } from '../../packages/contracts/src';
 import { transaction, type Transaction } from '../../packages/host/src/db';
 import { canonical } from '../../packages/host/src/crypto';
-import { assert } from '../../packages/host/src/errors';
+import { AppError, assert } from '../../packages/host/src/errors';
 import {
   loadWorkspace,
   persistChanges,
@@ -18,6 +18,7 @@ import {
   stateWithChanges,
 } from '../../instance/services';
 import { applyCommands, effectiveDate, validateWorkspace } from './engine';
+import { DomainError } from './engine/errors';
 import { normalizeOrders } from './engine/state';
 import { completionChangeOnly } from './engine/finalize';
 
@@ -91,7 +92,13 @@ function checkUndoAgainstLaterChanges(state: WorkspaceState, changes: EntityChan
     'A later change to the same day prevents restoring the whole change. No records were changed.',
     409,
   );
-  validateWorkspace(restoredState);
+  try {
+    validateWorkspace(restoredState);
+  } catch (error) {
+    if (error instanceof DomainError && error.code === 'NOT_FOUND')
+      throw new AppError('undo_conflict', `${error.message} No records were changed.`, 409);
+    throw error;
+  }
 }
 export async function undoChange(body: unknown) {
   const input = z.object({ id: z.uuid(), idempotencyKey: z.uuid() }).strict().parse(body);

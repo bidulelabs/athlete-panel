@@ -41,6 +41,28 @@ async function currentForWrite(raceId: string, expectedRevision: number, tx: Tra
   );
   return current;
 }
+type CourseWriteInput = { raceId: string; expectedRevision: number; idempotencyKey: string };
+type CurrentCourse = Awaited<ReturnType<typeof readCourse>>;
+function writeCourse<Result>(
+  operation: string,
+  input: CourseWriteInput,
+  write: (current: CurrentCourse, tx: Transaction) => Promise<Result>,
+  extraIdempotencyFields: object = {},
+) {
+  return transaction((tx) =>
+    idempotent(
+      tx,
+      input.idempotencyKey,
+      { operation: `race-analysis.${operation}`, ...input, ...extraIdempotencyFields },
+      async () => write(await currentForWrite(input.raceId, input.expectedRevision, tx), tx),
+    ),
+  );
+}
+async function bumpCourseRevision(raceId: string, current: CurrentCourse, tx: Transaction) {
+  const revision = current.revision + 1;
+  await tx`update race_analysis.courses set revision=${revision},updated_at=now() where race_id=${raceId}`;
+  return { revision };
+}
 export async function analysis(body: unknown) {
   const { raceId } = raceSelectionSchema.parse(body);
   return connection().begin('isolation level repeatable read read only', async (tx) => {
@@ -75,47 +97,44 @@ export async function upload(file: UploadedFile, body: unknown) {
     assert(!problem, 'invalid_reference_time', problem ?? 'Check the moving time.');
   }
   const fingerprint = createHash('sha256').update(file.bytes).digest('hex');
-  return transaction((tx) =>
-    idempotent(
-      tx,
-      input.idempotencyKey,
-      { operation: 'race-analysis.upload', ...input, filename: file.name, fingerprint },
-      async () => {
-        const current = await currentForWrite(input.raceId, input.expectedRevision, tx);
-        if (input.purpose === 'reference') {
-          const [count] =
-            await tx`select count(*)::int as count from race_analysis.reference_efforts where race_id=${input.raceId}`;
-          assert(
-            Number(count?.count ?? 0) < 20,
-            'reference_limit',
-            'Keep at most 20 reference efforts per race. Remove an unused reference first.',
-          );
-          const duplicate =
-            await tx`select a.id from race_analysis.assets a join race_analysis.reference_efforts r on r.asset_id=a.id where r.race_id=${input.raceId} and a.sha256=${fingerprint}`;
-          assert(
-            !duplicate.length,
-            'duplicate_reference',
-            'This reference file is already included. Edit its moving time or terrain instead.',
-          );
-        }
-        const [usage] =
-          await tx`select coalesce(sum(octet_length(source)),0) as bytes from race_analysis.assets`;
+  return writeCourse(
+    'upload',
+    input,
+    async (current, tx) => {
+      if (input.purpose === 'reference') {
+        const [count] =
+          await tx`select count(*)::int as count from race_analysis.reference_efforts where race_id=${input.raceId}`;
         assert(
-          Number(usage?.bytes ?? 0) + file.bytes.byteLength <= 512 * 1024 * 1024,
-          'storage_limit',
-          'Race-file storage has reached 512 MiB. Ask the instance operator to review retained files before importing more.',
+          Number(count?.count ?? 0) < 20,
+          'reference_limit',
+          'Keep at most 20 reference efforts per race. Remove an unused reference first.',
         );
-        const assetId = randomUUID(),
-          revision = current.revision + 1;
-        await tx`insert into race_analysis.assets(id,race_id,filename,format,source,sha256,analysis) values(${assetId},${input.raceId},${file.name},${parsed.format},${Buffer.from(file.bytes)},${fingerprint},${tx.json(track)})`;
-        await tx`insert into race_analysis.courses(race_id,revision,asset_id,terrain,section_terrain)
+        const duplicate =
+          await tx`select a.id from race_analysis.assets a join race_analysis.reference_efforts r on r.asset_id=a.id where r.race_id=${input.raceId} and a.sha256=${fingerprint}`;
+        assert(
+          !duplicate.length,
+          'duplicate_reference',
+          'This reference file is already included. Edit its moving time or terrain instead.',
+        );
+      }
+      const [usage] =
+        await tx`select coalesce(sum(octet_length(source)),0) as bytes from race_analysis.assets`;
+      assert(
+        Number(usage?.bytes ?? 0) + file.bytes.byteLength <= 512 * 1024 * 1024,
+        'storage_limit',
+        'Race-file storage has reached 512 MiB. Ask the instance operator to review retained files before importing more.',
+      );
+      const assetId = randomUUID(),
+        revision = current.revision + 1;
+      await tx`insert into race_analysis.assets(id,race_id,filename,format,source,sha256,analysis) values(${assetId},${input.raceId},${file.name},${parsed.format},${Buffer.from(file.bytes)},${fingerprint},${tx.json(track)})`;
+      await tx`insert into race_analysis.courses(race_id,revision,asset_id,terrain,section_terrain)
       values(${input.raceId},${revision},${input.purpose === 'course' ? assetId : current.assetId},${current.terrain},${tx.json(input.purpose === 'course' ? {} : current.sectionTerrain)})
       on conflict(race_id) do update set revision=excluded.revision,asset_id=excluded.asset_id,section_terrain=excluded.section_terrain,updated_at=now()`;
-        if (input.purpose === 'reference')
-          await addReference(input, assetId, track.movingSeconds ?? null, tx);
-        return raceMutationResultSchema.parse({ revision, assetId });
-      },
-    ),
+      if (input.purpose === 'reference')
+        await addReference(input, assetId, track.movingSeconds ?? null, tx);
+      return raceMutationResultSchema.parse({ revision, assetId });
+    },
+    { filename: file.name, fingerprint },
   );
 }
 async function addReference(
@@ -132,71 +151,41 @@ async function addReference(
 }
 export async function settings(body: unknown) {
   const input = raceSettingsInputSchema.parse(body);
-  return transaction((tx) =>
-    idempotent(
-      tx,
-      input.idempotencyKey,
-      { operation: 'race-analysis.settings', ...input },
-      async () => {
-        const current = await currentForWrite(input.raceId, input.expectedRevision, tx);
-        assert(current.assetId, 'course_missing', 'Upload a course before setting its terrain.');
-        const asset = await readAsset(current.assetId, tx);
-        const valid = new Set(asset?.analysis.sections.map((s) => String(s.index)));
-        assert(
-          Object.keys(input.sectionTerrain).every((key) => valid.has(key)),
-          'invalid_sections',
-          'The sections changed. Reload the course before saving.',
-        );
-        const revision = current.revision + 1;
-        await tx`update race_analysis.courses set terrain=${input.terrain},section_terrain=${tx.json(input.sectionTerrain)},revision=${revision},updated_at=now() where race_id=${input.raceId}`;
-        return { revision };
-      },
-    ),
-  );
+  return writeCourse('settings', input, async (current, tx) => {
+    assert(current.assetId, 'course_missing', 'Upload a course before setting its terrain.');
+    const asset = await readAsset(current.assetId, tx);
+    const valid = new Set(asset?.analysis.sections.map((s) => String(s.index)));
+    assert(
+      Object.keys(input.sectionTerrain).every((key) => valid.has(key)),
+      'invalid_sections',
+      'The sections changed. Reload the course before saving.',
+    );
+    const revision = current.revision + 1;
+    await tx`update race_analysis.courses set terrain=${input.terrain},section_terrain=${tx.json(input.sectionTerrain)},revision=${revision},updated_at=now() where race_id=${input.raceId}`;
+    return { revision };
+  });
 }
 export async function updateReference(body: unknown) {
   const input = raceReferenceUpdateSchema.parse(body);
-  return transaction((tx) =>
-    idempotent(
-      tx,
-      input.idempotencyKey,
-      { operation: 'race-analysis.reference-update', ...input },
-      async () => {
-        const current = await currentForWrite(input.raceId, input.expectedRevision, tx);
-        const reference = (await readReferences(input.raceId, tx)).find(
-          (ref) => ref.id === input.id,
-        );
-        assert(reference, 'reference_missing', 'This reference is no longer available.', 404);
-        const problem = referenceTimeProblem(reference.distanceMeters, input.durationSeconds);
-        assert(!problem, 'invalid_reference_time', problem ?? 'Check the moving time.');
-        const rows =
-          await tx`update race_analysis.reference_efforts set title=${input.title},duration_seconds=${input.durationSeconds},duration_source=${input.durationSeconds === null ? 'missing' : 'owner'},terrain=${input.terrain} where id=${input.id} and race_id=${input.raceId} returning id`;
-        assert(rows.length, 'reference_missing', 'This reference is no longer available.', 404);
-        const revision = current.revision + 1;
-        await tx`update race_analysis.courses set revision=${revision},updated_at=now() where race_id=${input.raceId}`;
-        return { revision };
-      },
-    ),
-  );
+  return writeCourse('reference-update', input, async (current, tx) => {
+    const reference = (await readReferences(input.raceId, tx)).find((ref) => ref.id === input.id);
+    assert(reference, 'reference_missing', 'This reference is no longer available.', 404);
+    const problem = referenceTimeProblem(reference.distanceMeters, input.durationSeconds);
+    assert(!problem, 'invalid_reference_time', problem ?? 'Check the moving time.');
+    const rows =
+      await tx`update race_analysis.reference_efforts set title=${input.title},duration_seconds=${input.durationSeconds},duration_source=${input.durationSeconds === null ? 'missing' : 'owner'},terrain=${input.terrain} where id=${input.id} and race_id=${input.raceId} returning id`;
+    assert(rows.length, 'reference_missing', 'This reference is no longer available.', 404);
+    return bumpCourseRevision(input.raceId, current, tx);
+  });
 }
 export async function removeReference(body: unknown) {
   const input = raceReferenceRemoveSchema.parse(body);
-  return transaction((tx) =>
-    idempotent(
-      tx,
-      input.idempotencyKey,
-      { operation: 'race-analysis.reference-remove', ...input },
-      async () => {
-        const current = await currentForWrite(input.raceId, input.expectedRevision, tx);
-        const rows =
-          await tx`delete from race_analysis.reference_efforts where id=${input.id} and race_id=${input.raceId} returning id`;
-        assert(rows.length, 'reference_missing', 'This reference is no longer available.', 404);
-        const revision = current.revision + 1;
-        await tx`update race_analysis.courses set revision=${revision},updated_at=now() where race_id=${input.raceId}`;
-        return { revision };
-      },
-    ),
-  );
+  return writeCourse('reference-remove', input, async (current, tx) => {
+    const rows =
+      await tx`delete from race_analysis.reference_efforts where id=${input.id} and race_id=${input.raceId} returning id`;
+    assert(rows.length, 'reference_missing', 'This reference is no longer available.', 404);
+    return bumpCourseRevision(input.raceId, current, tx);
+  });
 }
 export async function startReview(body: unknown) {
   const input = raceReviewStartSchema.parse(body);

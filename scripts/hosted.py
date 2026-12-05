@@ -199,6 +199,7 @@ class Hosted:
         self.test = test  # Supplied only by the imported isolated harness, never a CLI/environment bypass.
         self.record = read_json(self.state / 'installation.json')
         self.pending = read_json(self.state / 'operation.json')
+        self.saved_image_identities = {}
         if self.record and not ((self.record.get('version') == 1 and re.fullmatch(r'athlete-panel-hosted-[a-f0-9]{10}', self.record.get('project', ''))) or (self.record.get('version') == 2 and self.record.get('profile', {}).get('version') == 1 and re.fullmatch(r'[a-z0-9][a-z0-9_-]*', self.record.get('project', '')))):
             raise OperationError('Unsupported hosted state. Preserve it and use its matching controller version.')
         if self.record and bool(self.record.get('testOnly')) != bool(test):
@@ -376,7 +377,7 @@ class Hosted:
                 if remote.startswith('docker.io/') and not registry_ref.startswith('docker.io/'):
                     registry_ref = 'docker.io/' + registry_ref
                 image_reference(registry_ref)
-            identity = image_identity.identify(image_id, self.run, registry_ref)
+            identity = image_identity.identify(image_id, self.run, registry_ref, saved_identities=self.saved_image_identities)
             resolved = {'image': image_id, 'identity': identity, 'registryRef': registry_ref, 'origin': origin}
             self.pending.setdefault('resolvedImages', {})[key] = resolved; self.checkpoint()
         image_id = resolved['image']
@@ -384,13 +385,13 @@ class Hosted:
             if not resolved.get('registryRef'): raise OperationError('The prepared local image is missing. Restore that image or cancel preparation/start recovery; a different image was not substituted.')
             self.run(['docker', 'pull', *platform, resolved['registryRef']])
             restored_id = self.run(['docker', 'image', 'inspect', '--format', '{{.Id}}', resolved['registryRef']]).stdout.strip()
-            identity = image_identity.identify(restored_id, self.run, resolved['registryRef'])
+            identity = image_identity.identify(restored_id, self.run, resolved['registryRef'], saved_identities=self.saved_image_identities)
             image_identity.verify(identity, resolved.get('identity'), image_id)
             resolved.update(image=restored_id, identity=identity); image_id = restored_id
             self.checkpoint()
         if expected and not self.pending.get('rebuildSource'):
             identity = (getattr(self, 'retained_identity', {}).get(image_id) or
-                        image_identity.identify(image_id, self.run, resolved.get('registryRef') or expected.get('registryRef')))
+                        image_identity.identify(image_id, self.run, resolved.get('registryRef') or expected.get('registryRef'), saved_identities=self.saved_image_identities))
             image_identity.verify(identity, expected.get('identity'), expected.get('imageId'))
             resolved['identity'] = identity
         if key == 'candidate' and self.pending.get('expectedIdentity'):
@@ -615,7 +616,7 @@ class Hosted:
         if actual == release['image']: return True  # Exact local ID within this engine.
         if not IMAGE_ID.fullmatch(actual): return False
         try:
-            identity = image_identity.identify(actual, self.run, release.get('registryRef'))
+            identity = image_identity.identify(actual, self.run, release.get('registryRef'), saved_identities=self.saved_image_identities)
             image_identity.verify(identity, release.get('identity'), release['image'])
             return True
         except image_identity.ImagePrerequisiteError: raise

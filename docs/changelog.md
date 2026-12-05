@@ -5,6 +5,7 @@ Use the documentation link for the version you installed. Each release page incl
 ## Unreleased
 
 - On desktop, **Calendar** links an imported activity and a planned workout when you drop one on the other, for example a run recorded a day early or an activity imported before the workout was planned. A drop the server would refuse (another sport, a rest day, a skipped workout, a workout already linked) shows why and saves nothing. A drop on a workout you logged by hand first shows the imported values and the logged ones they replace, and links only when you confirm. **Unlink activity** and **Undo** in **Recent changes** reverse it. [Linking an activity by drag](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/training-workspace.md#linking-an-activity-by-drag)
+- Typing minutes in an interval step no longer rewrites what you typed (`0.03` stays `0.03`). Undoing a change that needs a record deleted since (a race plan without its race, a fueling rehearsal without its session) now says that a later change prevents it, with a 409 answer, instead of a 404. A note holding thousands of nested list or quote markers shows as plain text at once instead of after a long wait. The race analysis page now ends the session when it expires and says the server did not answer, with a prompt to load again, instead of showing a raw error. [Training workspace](features/training-workspace.md)
 
 ## v0.8.0 (2026-12-04)
 

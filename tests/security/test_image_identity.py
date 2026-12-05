@@ -106,6 +106,25 @@ class ImageIdentity(unittest.TestCase):
             self.assertEqual(result['architecture'], 'amd64')
             self.assertFalse(paths[0].parent.exists())
 
+    def test_a_run_exports_each_image_once_and_never_shares_results_between_images(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {'TMPDIR': root, 'ATHLETE_PANEL_IMAGE_TMPDIR': '/var/tmp'}):
+            infos = {name: {'Id': 'sha256:' + name * 64, 'Os': 'linux', 'Architecture': 'amd64', 'RootFS': {'Layers': ['sha256:' + 'c' * 64]}} for name in 'ab'}
+            exports = []
+            def run(args):
+                if args[1:3] == ['image', 'inspect']: return json.dumps([infos[args[3][7]]])
+                exports.append(args[3]); self.archive(Path(args[3]))
+                return ''
+            saved = {}
+            first = identity.identify(infos['a']['Id'], run, saved_identities=saved)
+            first['architecture'] = 'changed after return'
+            again = identity.identify(infos['a']['Id'], run, saved_identities=saved)
+            self.assertEqual((len(exports), again['architecture']), (1, 'amd64'))
+            identity.identify(infos['b']['Id'], run, saved_identities=saved)
+            self.assertEqual(len(exports), 2)
+            identity.identify(infos['a']['Id'], run)
+            identity.identify(infos['a']['Id'], run)
+            self.assertEqual(len(exports), 4)
+
     def test_memory_backed_and_insufficient_disk_scratch_are_rejected(self):
         with tempfile.TemporaryDirectory(dir='/var/tmp') as root, patch.dict(os.environ, {'ATHLETE_PANEL_IMAGE_TMPDIR': root}):
             for filesystem in ['tmpfs', 'ramfs']:

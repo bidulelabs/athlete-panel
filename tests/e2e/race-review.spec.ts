@@ -746,6 +746,40 @@ test('tells no activity linked from no activity on the day', async ({ page, base
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
+test('Link an activity names its window and chooses the only activity of the day', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const server = await serveRaceDay(page);
+  const raceId = await pastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Record result only' }).click();
+  const watchChoice = page.getByRole('dialog').locator('select[name="activity"]');
+
+  await page.getByRole('button', { name: 'Edit result', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Edit result', exact: true })).toBeVisible();
+  await expect(watchChoice).toHaveValue('');
+  await page.keyboard.press('Escape');
+
+  server.warmUp = true;
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Link an activity' }).click();
+  await expect(page.getByRole('dialog', { name: 'Link activity', exact: true })).toBeVisible();
+  await expect(watchChoice).toHaveValue('');
+  await page.keyboard.press('Escape');
+
+  server.warmUp = false;
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Link an activity' }).click();
+  await expect(page.getByRole('dialog', { name: 'Link activity', exact: true })).toBeVisible();
+  await expect(watchChoice).toHaveValue(watchActivityId);
+  await page.getByRole('button', { name: 'Link activity', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect((await savedReviews(page, raceId))[0]!.activity.id).toBe(watchActivityId);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('says a missed cutoff is unknown when the station has none, and offers station times only with stations', async ({
   page,
   baseURL,

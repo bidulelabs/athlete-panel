@@ -68,6 +68,7 @@ export function ResultDialog({
   activities,
   units,
   refresh,
+  linkingActivity,
   onSave,
   onClose,
 }: {
@@ -75,6 +76,7 @@ export function ResultDialog({
   activities: readonly Activity[];
   units: string;
   refresh: () => Promise<unknown>;
+  linkingActivity: boolean;
   onSave: (command: CommandInput) => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -85,6 +87,8 @@ export function ResultDialog({
   const stations = planned ? reachableStations(planned) : [];
   const linked = opened.activity;
   const linkedIsListed = linked && activities.some((activity) => activity.id === linked.id);
+  const preselectedActivityId =
+    linked?.id ?? (linkingActivity && activities.length === 1 ? activities[0]!.id : '');
   const chosenActivity = (id: string) =>
     id === linked?.id
       ? linked
@@ -95,8 +99,12 @@ export function ResultDialog({
     <Modal
       open
       onClose={() => !action.busy && onClose()}
-      title="Edit result"
-      description="Leave a field empty when you do not know it. It stays unknown."
+      title={linkingActivity ? 'Link activity' : 'Edit result'}
+      description={
+        linkingActivity
+          ? 'Choose the watch activity of the race. The times you entered stay as they are.'
+          : 'Leave a field empty when you do not know it. It stays unknown.'
+      }
       className="race-dialog"
     >
       <form
@@ -155,7 +163,7 @@ export function ResultDialog({
           </Field>
         )}
         <Field label="Watch activity">
-          <NativeSelect name="activity" defaultValue={linked?.id ?? ''} disabled={action.busy}>
+          <NativeSelect name="activity" defaultValue={preselectedActivityId} disabled={action.busy}>
             <option value="">No activity</option>
             {linked && !linkedIsListed && (
               <option value={linked.id}>
@@ -279,7 +287,11 @@ export function ResultDialog({
           />
         </Field>
         <p className="race-hint">The plan and the watch activity do not change.</p>
-        <DialogActions action={action} onClose={onClose} submitLabel="Save result" />
+        <DialogActions
+          action={action}
+          onClose={onClose}
+          submitLabel={linkingActivity ? 'Link activity' : 'Save result'}
+        />
       </form>
     </Modal>
   );

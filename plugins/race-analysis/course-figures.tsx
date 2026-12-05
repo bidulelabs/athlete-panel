@@ -353,8 +353,8 @@ export function ElevationProfile({
                 <ReferenceArea
                   x1={track.points[stretch.fromIndex]!.distanceMeters}
                   x2={track.points[stretch.toIndex]!.distanceMeters}
-                  y1={maximum - (maximum - minimum) * 0.05}
-                  y2={maximum}
+                  y1={minimum}
+                  y2={minimum + (maximum - minimum) * 0.03}
                   fill="var(--accent)"
                   fillOpacity={1}
                 />

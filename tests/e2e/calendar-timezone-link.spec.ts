@@ -12,10 +12,10 @@ test('the calendar footer without a timezone links to Settings', async ({ page }
   await page.goto('/calendar');
 
   const footer = page.locator('.calendar-footer');
-  await expect(footer.getByRole('link', { name: 'Set your timezone in profile' })).toHaveAttribute(
-    'href',
-    '/settings',
-  );
+  const link = footer.getByRole('link', { name: 'Set your timezone in profile' });
+  await expect(link).toHaveAttribute('href', '/settings');
+  await link.click();
+  await expect(page.getByLabel('Timezone', { exact: true })).toBeVisible();
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 

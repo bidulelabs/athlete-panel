@@ -8,6 +8,10 @@ import { calendarFixture, calendarId as id } from '../fixtures/calendar';
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
 
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'wait' });
+});
+
 async function preview(page: Page, linkMethod: 'automatic' | 'manual' = 'automatic') {
   let state = calendarFixture();
   state.health = [];
@@ -401,11 +405,14 @@ test('stale link drafts retain their selected workout and original revision thro
   await linking.getByRole('button', { name: 'Link workout', exact: true }).click();
   await expect(linking.getByRole('alert')).toBeVisible();
   await linking.getByRole('button', { name: 'Reload saved data', exact: true }).click();
+  await expect(linking.getByRole('status')).toContainText('Saved data reloaded');
   await expect(linking.getByRole('combobox', { name: 'Workout', exact: true })).toHaveValue(
     id(101),
   );
   await linking.getByRole('button', { name: 'Link workout', exact: true }).click();
-  expect(state.requests.map((r) => r.commands[0]!.expectedRevision)).toEqual([1, 1]);
+  await expect
+    .poll(() => state.requests.map((r) => r.commands[0]!.expectedRevision))
+    .toEqual([1, 1]);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'River path run', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Link workout', exact: true })).toBeFocused();

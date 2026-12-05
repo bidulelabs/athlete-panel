@@ -60,8 +60,9 @@ for (const theme of ['light', 'dark']) {
     await checkbox.click();
     await expect(checkbox).toBeChecked();
     await expect.poll(() => requests.length).toBeGreaterThan(0);
-    expect(await tiles.count()).toBe(requests.length);
-    expect(requests.length).toBeLessThanOrEqual(16);
+    const tileCount = await tiles.count();
+    expect(tileCount).toBeLessThanOrEqual(16);
+    await expect.poll(() => requests.length).toBe(tileCount);
     for (const { url } of requests) {
       expect(url.origin).toBe('https://data.geopf.fr');
       expect(url.searchParams.get('LAYER')).toBe('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2');
@@ -153,7 +154,9 @@ test('a map that covers only part of the course still shows what it has', async 
   const requests = await stubTileHost(page, (tile) => (columnOf(tile) % 2 ? 200 : 404));
   await openCourse(page, baseURL!, 'light');
   await page.getByRole('checkbox', { name: checkboxName }).click();
-  await expect.poll(() => requests.length).toBeGreaterThan(1);
+  await expect(page.locator('.race-route image').first()).toBeAttached();
+  await expect.poll(() => requests.length).toBe(await page.locator('.race-route image').count());
+  expect(requests.length).toBeGreaterThan(1);
   expect(new Set(requests.map(({ url }) => columnOf(url) % 2)).size).toBe(2);
   await expect(page.locator('.race-route svg .race-attribution')).toHaveText('© IGN');
   await expect(page.locator('.race-route .race-route-casing')).toHaveCount(1);

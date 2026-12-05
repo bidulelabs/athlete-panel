@@ -50,14 +50,19 @@ export function baseMapTiles(points: RacePoint[]): BaseMapTile[] {
   const tileDegrees = 360 / 2 ** zoom;
   const viewPosition = (index: number, center: number) =>
     routeViewSize / 2 + (index * tileDegrees - 180 - center) * scale;
-  return indexesAt(centerY, zoom).flatMap((row) =>
-    indexesAt(centerX, zoom).map((column) => ({
-      zoom,
-      column,
-      row,
-      x: viewPosition(column, centerX),
-      y: viewPosition(row, centerY),
-      size: tileDegrees * scale,
-    })),
-  );
+  const inGrid = (index: number) => index >= 0 && index < 2 ** zoom;
+  return indexesAt(centerY, zoom)
+    .filter(inGrid)
+    .flatMap((row) =>
+      indexesAt(centerX, zoom)
+        .filter(inGrid)
+        .map((column) => ({
+          zoom,
+          column,
+          row,
+          x: viewPosition(column, centerX),
+          y: viewPosition(row, centerY),
+          size: tileDegrees * scale,
+        })),
+    );
 }

@@ -128,6 +128,19 @@ describe('base map tiles', () => {
       );
     }
   });
+  it('leaves out tiles beyond the grid for a route over the antimeridian', () => {
+    const tiles = baseMapTiles(
+      pointsAt([
+        [0, 179.99],
+        [0.01, -179.99],
+      ]),
+    );
+    expect(tiles.length).toBeGreaterThan(0);
+    for (const tile of tiles) {
+      expect(tile.column).toBeGreaterThanOrEqual(0);
+      expect(tile.column).toBeLessThan(2 ** tile.zoom);
+    }
+  });
   it('keeps tiles square and edge to edge', () => {
     const tiles = baseMapTiles(loop(13.4));
     const left = tiles.find(

@@ -14,6 +14,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  calendarAddressForDate,
   dateLabel,
   distance,
   localDate,
@@ -100,14 +101,7 @@ function AnalysisView({
   return (
     <div className="race-analysis" aria-busy={loading || busy}>
       <PageHeader
-        eyebrow="Race / Course analysis"
-        title={value.race.title}
-        description={dateLabel(value.race.date, {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-        })}
+        title="Course"
         actions={
           <Button
             variant={value.course ? 'outline' : 'default'}
@@ -545,7 +539,9 @@ export default function RacePage(props: PluginPageProps) {
             </NativeSelect>
           </Field>
           <Button asChild variant="ghost">
-            <a href="/calendar">Open calendar</a>
+            <a href={selected ? calendarAddressForDate(selected.date) : '/calendar'}>
+              Open calendar
+            </a>
           </Button>
         </div>
       )}

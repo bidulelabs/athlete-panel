@@ -9,6 +9,7 @@ import {
 import {
   AddButton,
   Button,
+  calendarAddressForDate,
   dateLabel,
   duration,
   distance,
@@ -97,11 +98,21 @@ function PhasesOnMove({ plan, startDate }: { plan: Plan; startDate: string }) {
   );
 }
 
-function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
+function PlanEditor({
+  plan,
+  defaultStartDate = '',
+  defaultTitle = '',
+  onClose,
+}: {
+  plan?: Plan;
+  defaultStartDate?: string;
+  defaultTitle?: string;
+  onClose: () => void;
+}) {
   const { data, request } = useWorkspace();
   const action = useAction();
   const [key] = useState(requestId);
-  const [startDate, setStartDate] = useState(plan?.startDate ?? '');
+  const [startDate, setStartDate] = useState(plan?.startDate ?? defaultStartDate);
   return (
     <Modal
       open
@@ -155,7 +166,7 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
             required
             name="title"
             maxLength={255}
-            defaultValue={plan?.title ?? ''}
+            defaultValue={plan?.title ?? defaultTitle}
             placeholder="e.g. Autumn endurance block"
           />
         </Field>
@@ -163,7 +174,7 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
           <Input
             name="startDate"
             type="date"
-            defaultValue={plan?.startDate ?? ''}
+            defaultValue={plan?.startDate ?? defaultStartDate}
             onChange={(event) => setStartDate(event.target.value)}
           />
         </Field>
@@ -292,13 +303,13 @@ function PlanWeek({
           <h5 className="plans-day-label">
             <span>Day {day}</span>
             {plan.startDate && (
-              <span>
+              <a href={calendarAddressForDate(addDays(plan.startDate, day - 1))}>
                 {dateLabel(addDays(plan.startDate, day - 1), {
                   weekday: 'short',
                   day: 'numeric',
                   month: 'short',
                 })}
-              </span>
+              </a>
             )}
           </h5>
           <div className="plans-day-sessions">
@@ -515,8 +526,20 @@ function PlanDetails({
 }
 
 export default function TrainingPage({ data }: PluginPageProps) {
-  const [editing, setEditing] = useState<Plan | 'new' | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [newPlanFromAddress, setNewPlanFromAddress] = useState(() => {
+    const address =
+      typeof window === 'undefined' ? null : new URLSearchParams(window.location.search);
+    return address?.has('create')
+      ? {
+          startDate: address.get('startDate') ?? undefined,
+          title: address.get('title') ?? undefined,
+        }
+      : null;
+  });
+  const [editing, setEditing] = useState<Plan | 'new' | null>(newPlanFromAddress ? 'new' : null);
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('plan'),
+  );
   const selected = data.plans.find((plan) => plan.id === selectedId);
   return (
     <div className="plans-page">
@@ -586,14 +609,24 @@ export default function TrainingPage({ data }: PluginPageProps) {
         <PlanDetails
           key={selected.id}
           plan={selected}
-          onClose={() => setSelectedId(null)}
+          onClose={() => {
+            if (window.location.search)
+              window.history.replaceState(null, '', window.location.pathname);
+            setSelectedId(null);
+          }}
           onEdit={() => setEditing(selected)}
         />
       )}
       {editing && (
         <PlanEditor
           plan={editing === 'new' ? undefined : editing}
-          onClose={() => setEditing(null)}
+          defaultStartDate={newPlanFromAddress?.startDate}
+          defaultTitle={newPlanFromAddress?.title}
+          onClose={() => {
+            if (newPlanFromAddress) window.history.replaceState(null, '', window.location.pathname);
+            setNewPlanFromAddress(null);
+            setEditing(null);
+          }}
         />
       )}
     </div>

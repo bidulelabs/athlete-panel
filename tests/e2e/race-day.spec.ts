@@ -197,7 +197,7 @@ for (const theme of ['light', 'dark']) {
     );
     await page.getByRole('tab', { name: 'Race card', exact: true }).click();
     await expect(page.locator('.race-card-finish')).toHaveText(courseFinish);
-    await expect(page.getByText(/your assumption/)).toHaveCount(0);
+    await expect(page.getByText(/your assumption/i)).toHaveCount(0);
     await openRaceDay(page);
     await expect(raceDayEffortWeather(page)).toContainText('No effort or weather assumption');
 
@@ -232,10 +232,10 @@ for (const theme of ['light', 'dark']) {
 
     await page.getByRole('tab', { name: 'Race card', exact: true }).click();
     expect(minutesOf(await page.locator('.race-card-finish').innerText())).toBe(adjustedMinutes);
-    await expect(
-      page.getByText('Effort +20 % · weather +10 % (your assumption)', { exact: true }),
-    ).toBeVisible();
-    await expect(page.getByText('Hot afternoon expected', { exact: true })).toBeVisible();
+    await expect(page.locator('.race-card-chip')).toHaveText(['Weather +10 %', 'Effort +20 %']);
+    await expect(page.locator('.race-card-assumption')).toContainText(
+      'Your assumption: Hot afternoon expected',
+    );
     await page.getByRole('tab', { name: 'Course', exact: true }).click();
     await expect(page.locator('.race-finish')).toHaveText(courseFinish);
     await expect(page.getByText('Before effort and weather', { exact: true })).toBeVisible();

@@ -29,7 +29,19 @@ const estimate = {
   highSeconds: 8400,
   sectionSeconds: [3600, 3600],
 } as CourseEstimate;
-const course = { id: courseId, filename: 'synthetic-course.gpx' } as RaceAnalysis['course'];
+const coursePoints = Array.from({ length: 41 }, (_, index) => ({
+  distanceMeters: index * 500,
+  latitude: 45,
+  longitude: 6,
+  elevationMeters: 1000 + index * 10,
+  slopePercent: 2,
+  segment: 0,
+}));
+const course = {
+  id: courseId,
+  filename: 'synthetic-course.gpx',
+  analysis: { distanceMeters: 20000, ascentMeters: 800, points: coursePoints },
+} as unknown as RaceAnalysis['course'];
 const gel: NutritionProduct = {
   id: gelId,
   name: 'Synthetic gel',
@@ -140,27 +152,46 @@ describe('race card content', () => {
     );
     expect(card.stops.map((stop) => stop.marker)).toEqual(['S', '1', 'F']);
     expect(card.stops[0]).toMatchObject({
-      title: 'Start · 07:00',
+      name: 'Start',
+      distanceLabel: null,
+      time: '07:00',
       action: '',
-      leaveWith: expect.stringMatching(/^Leave with .*× Synthetic gel/),
-      details: expect.stringMatching(/^next 8\.0 km · \d+ m up · about \d+m moving$/),
+      carried: [
+        { amount: expect.stringMatching(/^[\d.]+ L$/), name: 'water' },
+        { amount: expect.stringMatching(/^\d+$/), name: 'Synthetic gel' },
+      ],
+      nextLeg: expect.stringMatching(/^8\.0 km · \d+ m up$/),
     });
     expect(card.stops[1]).toMatchObject({
-      title: 'Les Pins · 8.0 km',
+      name: 'Les Pins',
+      distanceLabel: '8.0 km',
       action: 'Refill bottles',
-      leaveWith: expect.stringMatching(/^Leave with /),
-      cutoff: expect.stringMatching(/^Cutoff 12:00 · .+ margin$/),
+      notices: ['Not confirmed'],
+      cutoff: { time: '12:00', margin: expect.stringMatching(/ margin$/) },
       cutoffMissed: false,
+      nextLeg: expect.stringMatching(/^12\.0 km · \d+ m up$/),
     });
+    expect(card.stops[1]!.carried.length).toBeGreaterThan(0);
     expect(card.stops[1]!.time).toMatch(/^\d\d:\d\d–\d\d:\d\d$/);
-    expect(card.stops[1]!.details).toMatch(/^stop 5m · next 12\.0 km · .+ · not confirmed$/);
-    expect(card.stops[2]).toMatchObject({ title: 'Finish · 20.0 km', time: null });
+    expect(card.stops[2]).toMatchObject({
+      name: 'Finish',
+      distanceLabel: '20.0 km',
+      time: null,
+      carried: [],
+      nextLeg: null,
+    });
+    expect(card.startTime).toBe('07:00');
     expect(card.expectedFinish).toMatch(/^\d\d:\d\d$/);
-    expect(card.finishRange).toMatch(/^\d\d:\d\d–\d\d:\d\d$/);
+    expect(card.finishLikely).toEqual({
+      low: expect.stringMatching(/^\d\d:\d\d$/),
+      high: expect.stringMatching(/^\d\d:\d\d$/),
+    });
     expect(card.timesFromStart).toBe(false);
-    expect(card.food).toBe(
-      '50 g carbohydrate per hour, 500 ml fluid per hour: 1 × Synthetic gel, every 30 min',
-    );
+    expect(card.foodRates).toEqual([
+      { label: 'Carbohydrate', value: '50 g' },
+      { label: 'Fluid', value: '500 ml' },
+    ]);
+    expect(card.foodSchedule).toEqual([{ name: 'Synthetic gel', rate: '1 × every 30 min' }]);
     expect(card.cues).toEqual([{ when: 'Last climb', text: 'Keep a gel' }]);
     expect(card.breakfast).toBe('Rice and honey');
     expect(card.writtenFor).toBe('Written for synthetic-course.gpx · target Finish comfortably');
@@ -168,9 +199,33 @@ describe('race card content', () => {
     expect(card.warning).toBeNull();
   });
 
+  it('leaves out the start time of a plan without one and keeps the stop duration off the card', () => {
+    const card = cardFor(racePlan({ stations: [station('Les Pins', 8000)] }));
+    expect(card.startTime).toBeNull();
+    expect(card.stops[0]!.time).toBeNull();
+    expect(JSON.stringify(card.stops)).not.toMatch(/moving|stop 5m|next /);
+  });
+
   it('names a product that is no longer in the profile', () => {
     const card = cardFor(racePlan({ nutrition: nutritionWith() }), { products: [] });
-    expect(card.food).toBe('500 ml fluid per hour: 1 × Removed product, every 30 min');
+    expect(card.foodSchedule).toEqual([{ name: 'Removed product', rate: '1 × every 30 min' }]);
+  });
+
+  it('writes an hourly rate for a product taken every hour or every ninety minutes', () => {
+    const card = cardFor(
+      racePlan({
+        nutrition: nutritionWith({
+          schedule: [
+            { productId: gelId, servings: 2, everyMinutes: 60 },
+            { productId: gelId, servings: 1, everyMinutes: 90 },
+          ],
+        }),
+      }),
+    );
+    expect(card.foodSchedule.map((item) => item.rate)).toEqual([
+      '2 × every hour',
+      '1 × every 1h 30m',
+    ]);
   });
 
   it('leaves the empty texts and an unset food plan out', () => {
@@ -188,7 +243,8 @@ describe('race card content', () => {
         }),
       }),
     );
-    expect([card.briefing, card.breakfast, card.recovery, card.food]).toEqual(['', '', '', '']);
+    expect([card.briefing, card.breakfast, card.recovery]).toEqual(['', '', '']);
+    expect([card.foodRates, card.foodSchedule]).toEqual([[], []]);
   });
 
   it('says what is unknown and does not invent a time or a quantity without an estimate', () => {
@@ -196,11 +252,11 @@ describe('race card content', () => {
       withEstimate: false,
     });
     expect(card.expectedFinish).toBeNull();
-    expect(card.finishRange).toBeNull();
+    expect(card.finishLikely).toBeNull();
     expect(card.warning).toBe(
       'No finish estimate yet: arrival times and carry amounts are not shown.',
     );
-    expect(card.stops.every((stop) => stop.time === null && stop.leaveWith === '')).toBe(true);
+    expect(card.stops.every((stop) => stop.time === null && stop.carried.length === 0)).toBe(true);
   });
 
   it('gives one warning, the most important one, when carry amounts are not complete', () => {
@@ -224,7 +280,7 @@ describe('race card content', () => {
     );
   });
 
-  it('shows the capacity overflow on the leave-with line', () => {
+  it('flags the capacity overflow on the stop, and only there', () => {
     const card = cardFor(
       racePlan({
         nutrition: nutritionWith({
@@ -236,13 +292,9 @@ describe('race card content', () => {
         }),
       }),
     );
-    expect(card.stops[0]).toMatchObject({
-      leaveWith: expect.stringMatching(/, over capacity$/),
-      overCapacity: true,
-    });
+    expect(card.stops[0]).toMatchObject({ overCapacity: true });
     const roomy = cardFor(racePlan({ nutrition: nutritionWith() }));
     expect(roomy.stops[0]!.overCapacity).toBe(false);
-    expect(roomy.stops[0]!.leaveWith).not.toContain('over capacity');
   });
 
   it('counts times from the start without a start time and gives no time to a station beyond the course', () => {
@@ -251,21 +303,27 @@ describe('race card content', () => {
     );
     expect(card.timesFromStart).toBe(true);
     expect(card.expectedFinish).toMatch(/^\dh \d\dm$/);
+    expect(card.finishLikely).toEqual({
+      low: expect.stringMatching(/^\dh \d\dm$/),
+      high: expect.stringMatching(/^\dh \d\dm$/),
+    });
     expect(card.stops[1]!.time).toMatch(/^\dh \d\dm–\dh \d\dm$/);
     expect(card.stops[2]).toMatchObject({
-      title: 'Far Away · 90.0 km',
+      name: 'Far Away',
+      distanceLabel: '90.0 km',
       time: null,
-      leaveWith: '',
+      carried: [],
+      notices: ['Beyond the course'],
+      nextLeg: null,
     });
-    expect(card.stops[2]!.details).toContain('beyond the course');
   });
 
   it('writes distances in miles for imperial units', () => {
     const card = cardFor(racePlan({ stations: [station('Les Pins', 8000)] }), {
       units: 'imperial',
     });
-    expect(card.stops[1]!.title).toBe('Les Pins · 5.0 mi');
-    expect(card.stops[0]!.details).toMatch(/^next 5\.0 mi · [\d,]+ ft up/);
+    expect(card.stops[1]!.distanceLabel).toBe('5.0 mi');
+    expect(card.stops[0]!.nextLeg).toMatch(/^5\.0 mi · [\d,]+ ft up$/);
   });
 
   it('names an earlier course, no course and an empty target', () => {
@@ -277,7 +335,7 @@ describe('race card content', () => {
     );
   });
 
-  it('puts the cutoff on its own line and flags a missed one', () => {
+  it('gives the cutoff a time and a margin and flags a missed one', () => {
     const card = cardFor(
       racePlan({
         startTime: '07:00',
@@ -286,14 +344,42 @@ describe('race card content', () => {
       }),
     );
     expect(card.stops[1]).toMatchObject({
-      cutoff: expect.stringMatching(/^Cutoff 07:10 · .+ after the cutoff$/),
+      cutoff: { time: '07:10', margin: expect.stringMatching(/ after the cutoff$/) },
       cutoffMissed: true,
     });
-    expect(card.stops[1]!.details).not.toContain('Cutoff');
     expect(card.stops.at(-1)).toMatchObject({
-      cutoff: expect.stringMatching(/^Cutoff 08:00 · .+ after the cutoff$/),
+      cutoff: { time: '08:00', margin: expect.stringMatching(/ after the cutoff$/) },
       cutoffMissed: true,
     });
+    const onTime = cardFor(
+      racePlan({
+        startTime: '07:00',
+        stations: [station('Les Pins', 8000, { cutoff: { dayOffset: 0, time: '12:00' } })],
+      }),
+    );
+    expect(onTime.stops[1]!.cutoffMissed).toBe(false);
+  });
+
+  it('gives the finish no distance when the plan has no course', () => {
+    const raceDay = stationArrivals(null, [], racePlan({ stations: [station('Les Pins', 8000)] }));
+    const card = raceCardContent({
+      racePlan: racePlan({ stations: [station('Les Pins', 8000)] }),
+      course: null,
+      raceDay,
+      carry: null,
+      products: [],
+      units: 'metric',
+    });
+    expect(card.stops.at(-1)!.distanceLabel).toBeNull();
+    expect(card.profile).toBeNull();
+  });
+
+  it('draws the course with the stations that are on it, numbered like the stops', () => {
+    const card = cardFor(
+      racePlan({ stations: [station('Les Pins', 8000), station('Far Away', 90000)] }),
+    );
+    expect(card.profile!.summary).toBe('20.0 km · 800 m up');
+    expect(card.profile!.pins.map((pin) => pin.label)).toEqual(['S', '1', 'F']);
   });
 
   it('has nothing to show for a plan with a target only', () => {
@@ -340,7 +426,7 @@ describe('offline race card file', () => {
       downloadedOn: 'today',
       needsReview: false,
     });
-    expect(titled).not.toContain('<b>');
+    expect(titled).not.toContain('<b>Trail');
     expect(titled).toContain('<title>Race card · &lt;b&gt;Trail&lt;/b&gt;</title>');
   });
 
@@ -353,21 +439,21 @@ describe('offline race card file', () => {
     );
   });
 
-  it('wraps long words, keeps the time on the title line and renders no empty time', () => {
+  it('wraps long words and puts the profile, the route and one time on the page', () => {
     expect(html).toContain('overflow-wrap:anywhere');
-    expect(html).toContain('grid-template-areas:"marker title time" "marker body body"');
-    expect(html).toContain('@media (max-width:760px)');
-    expect(html).not.toMatch(/(?:^|\n|\})li\{/);
-    expect(html).toContain('.stops li{display:grid;');
-    expect(html).toContain('<ol class="stops">');
+    expect(html).toContain('@media (min-width:600px)');
+    expect(html).toContain('<figure class="profile" role="img"');
+    expect(html).toContain('<ol class="route">');
     expect(html.match(/class="time"/g)).toHaveLength(1);
   });
 
-  it('puts the action and what to leave with on two lines and underlines a missed cutoff', () => {
+  it('shows the assumption chips, the carried amounts and underlines a missed cutoff', () => {
     const missed = file(
       cardFor(
         racePlan({
           startTime: '07:00',
+          weatherPercent: 4,
+          weatherNote: 'Cold start',
           stations: [
             station('Les Pins', 8000, {
               action: 'Refill bottles',
@@ -378,16 +464,48 @@ describe('offline race card file', () => {
         }),
       ),
     );
-    expect(missed).toContain(
-      '<p class="action">Refill bottles</p><p class="leave-with">Leave with',
+    expect(missed).toContain('<p class="action">Refill bottles</p><div class="carry">');
+    expect(missed).toMatch(/<b>\d+<\/b> Synthetic gel/);
+    expect(missed).toContain('<p class="cutoff late">Cutoff <b>07:10</b>');
+    expect(missed).toContain('<span class="chip">Weather +4 %</span>');
+    expect(missed).toContain('Your assumption: Cold start');
+  });
+
+  it('marks the water that does not fit in the bottles', () => {
+    const over = file(
+      cardFor(
+        racePlan({
+          nutrition: nutritionWith({
+            targets: {
+              carbohydrateGramsPerHour: null,
+              fluidMillilitresPerHour: 3000,
+              sodiumMilligramsPerHour: null,
+            },
+          }),
+        }),
+      ),
     );
-    expect(missed).toContain('<p class="details late">Cutoff 07:10');
+    expect(over).toMatch(/<li class="over"><b>[\d.]+ L<\/b> water, over capacity<\/li>/);
+    expect(file(cardFor(racePlan({ nutrition: nutritionWith() })))).not.toContain('over capacity');
   });
 
   it('says once that times count from the start', () => {
     const noStart = file(cardFor(racePlan({ stations: [station('Les Pins', 8000)] })));
-    expect(noStart.match(/Times are counted from the start\./g)).toHaveLength(1);
-    expect(noStart).not.toContain('after the start');
+    expect(noStart.match(/After the start · likely between/g)).toHaveLength(1);
+    const withStart = file(
+      cardFor(racePlan({ startTime: '07:00', stations: [station('Les Pins', 8000)] })),
+    );
+    expect(withStart).toContain('Start <b>07:00</b> · likely between');
+    expect(withStart).not.toContain('After the start');
+  });
+
+  it('says the finish is not estimated yet and shows no likely range', () => {
+    const noEstimate = file(
+      cardFor(racePlan({ stations: [station('Les Pins', 8000)] }), { withEstimate: false }),
+    );
+    expect(noEstimate).toContain('<p class="finish missing">Not estimated yet</p>');
+    expect(noEstimate).toContain('No finish estimate yet');
+    expect(noEstimate).not.toContain('likely between');
   });
 
   it('leaves out an empty block', () => {
@@ -396,7 +514,26 @@ describe('offline race card file', () => {
     expect(bare).not.toContain('Breakfast');
     expect(bare).not.toContain('During the race');
     expect(bare).not.toContain('Recovery');
-    expect(bare).not.toContain('<h2>Food</h2>');
+    expect(bare).not.toContain('Food, per hour');
+  });
+
+  it('writes the food rates and one product per line', () => {
+    const food = file(
+      cardFor(
+        racePlan({
+          nutrition: nutritionWith({
+            targets: {
+              carbohydrateGramsPerHour: 60,
+              fluidMillilitresPerHour: 500,
+              sodiumMilligramsPerHour: null,
+            },
+          }),
+        }),
+      ),
+    );
+    expect(food).toContain('<dt>Carbohydrate</dt><dd>60 g</dd>');
+    expect(food).not.toContain('<dt>Sodium</dt>');
+    expect(food).toContain('<li><span>Synthetic gel</span><span>1 × every 30 min</span></li>');
   });
 
   it('names the file from the title without accents or leading dashes', () => {
@@ -429,25 +566,32 @@ describe('race card effort and weather', () => {
     });
   };
 
-  it('shows the assumption line and the note on the card and in the downloaded file', () => {
+  it('shows the assumption chips and the note on the card and in the downloaded file', () => {
     const card = cardWithEffortAndWeather(
       planWith({ effortPercent: 8, weatherPercent: 6, weatherNote: 'Hot afternoon' }),
     );
-    expect(card.effortAndWeather).toBe('Effort +8 % · weather +6 % (your assumption)');
+    expect(card.assumption).toEqual({
+      chips: ['Weather +6 %', 'Effort +8 %'],
+      note: 'Your assumption: Hot afternoon',
+    });
     const html = file(card);
-    expect(html).toContain('Effort +8 % · weather +6 % (your assumption)');
-    expect(html).toContain('Hot afternoon');
+    expect(html).toContain('<span class="chip">Weather +6 %</span>');
+    expect(html).toContain('<span class="chip">Effort +8 %</span>');
+    expect(html).toContain('Your assumption: Hot afternoon');
   });
 
-  it('shows a negative effort with its sign and a zero weather as 0 %', () => {
-    expect(cardWithEffortAndWeather(planWith({ effortPercent: -5 })).effortAndWeather).toBe(
-      'Effort -5 % · weather 0 % (your assumption)',
-    );
+  it('shows a negative effort with its sign and leaves out a zero weather', () => {
+    expect(cardWithEffortAndWeather(planWith({ effortPercent: -5 })).assumption).toEqual({
+      chips: ['Effort -5 %'],
+      note: 'Your assumption',
+    });
   });
 
-  it('shows no assumption line when both are 0, even with a note', () => {
-    const html = file(cardWithEffortAndWeather(planWith({ weatherNote: 'Hot afternoon' })));
-    expect(html).not.toContain('your assumption');
+  it('shows no assumption when both are 0, even with a note', () => {
+    const card = cardWithEffortAndWeather(planWith({ weatherNote: 'Hot afternoon' }));
+    expect(card.assumption).toBeNull();
+    const html = file(card);
+    expect(html).not.toContain('Your assumption');
     expect(html).not.toContain('Hot afternoon');
   });
 

@@ -98,6 +98,8 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByRole('list', { name: 'Slope bands' }).getByRole('listitem')).toHaveCount(
       5,
     );
+    await expect(page.locator('.race-slope-strip')).toBeVisible();
+    await expect(page.locator('.race-elevation-chart linearGradient')).toHaveCount(0);
     const slider = page.getByRole('slider', { name: 'Course position' });
     const marker = page.getByTestId('route-selection');
     const cursor = page.getByRole('group', { name: 'At the cursor' });

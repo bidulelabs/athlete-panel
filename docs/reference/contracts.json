@@ -3177,6 +3177,12 @@
               "minLength": 1,
               "maxLength": 120,
               "description": "Effort or run and walk guidance for this section."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
             }
           },
           "required": [
@@ -7611,6 +7617,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -10805,6 +10817,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -14415,6 +14433,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -18045,6 +18069,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -23450,6 +23480,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -28174,6 +28210,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -31828,6 +31870,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -35455,6 +35503,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -38566,6 +38620,13 @@
                             "$ref": "#/$defs/__schema2"
                           }
                         },
+                        "sectionLayout": {
+                          "type": "string",
+                          "enum": [
+                            "terrain",
+                            "fixed"
+                          ]
+                        },
                         "sections": {
                           "maxItems": 200,
                           "type": "array",
@@ -38585,6 +38646,7 @@
                         "hasGaps",
                         "warnings",
                         "points",
+                        "sectionLayout",
                         "sections"
                       ],
                       "additionalProperties": false
@@ -38606,22 +38668,31 @@
               ]
             },
             "terrain": {
-              "$ref": "#/$defs/__schema4"
+              "$ref": "#/$defs/__schema7"
             },
             "sectionTerrain": {
               "type": "object",
               "propertyNames": {
-                "type": "string"
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "additionalProperties": {
-                "$ref": "#/$defs/__schema4"
+                "$ref": "#/$defs/__schema7"
+              }
+            },
+            "sections": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema8"
               }
             },
             "references": {
               "maxItems": 20,
               "type": "array",
               "items": {
-                "$ref": "#/$defs/__schema5"
+                "$ref": "#/$defs/__schema9"
               }
             },
             "estimate": {
@@ -38712,6 +38783,7 @@
             "course",
             "terrain",
             "sectionTerrain",
+            "sections",
             "references",
             "estimate",
             "estimateReasons"
@@ -38759,6 +38831,26 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
+                },
+                "ascentSoFarMeters": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/__schema0"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "descentSoFarMeters": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/__schema0"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -38775,9 +38867,7 @@
               "type": "object",
               "properties": {
                 "index": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 9007199254740991
+                  "$ref": "#/$defs/__schema4"
                 },
                 "fromMeters": {
                   "$ref": "#/$defs/__schema0"
@@ -38786,24 +38876,10 @@
                   "$ref": "#/$defs/__schema0"
                 },
                 "ascentMeters": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/__schema0"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
+                  "$ref": "#/$defs/__schema5"
                 },
                 "descentMeters": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/__schema0"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
+                  "$ref": "#/$defs/__schema6"
                 }
               },
               "required": [
@@ -38817,10 +38893,69 @@
             },
             "__schema4": {
               "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "__schema5": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema0"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "__schema6": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema0"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "__schema7": {
+              "type": "integer",
               "minimum": 1,
               "maximum": 5
             },
-            "__schema5": {
+            "__schema8": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "index": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "fromMeters": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "toMeters": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "ascentMeters": {
+                  "$ref": "#/$defs/__schema5"
+                },
+                "descentMeters": {
+                  "$ref": "#/$defs/__schema6"
+                }
+              },
+              "required": [
+                "id",
+                "index",
+                "fromMeters",
+                "toMeters",
+                "ascentMeters",
+                "descentMeters"
+              ],
+              "additionalProperties": false
+            },
+            "__schema9": {
               "type": "object",
               "properties": {
                 "id": {
@@ -38873,7 +39008,7 @@
                   ]
                 },
                 "terrain": {
-                  "$ref": "#/$defs/__schema4"
+                  "$ref": "#/$defs/__schema7"
                 },
                 "hasGaps": {
                   "type": "boolean"
@@ -38930,11 +39065,20 @@
             "terrain": {
               "$ref": "#/$defs/__schema0"
             },
+            "sections": {
+              "minItems": 1,
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema1"
+              }
+            },
             "sectionTerrain": {
               "type": "object",
               "propertyNames": {
                 "type": "string",
-                "pattern": "^\\d{1,3}$"
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "additionalProperties": {
                 "$ref": "#/$defs/__schema0"
@@ -38946,6 +39090,7 @@
             "expectedRevision",
             "idempotencyKey",
             "terrain",
+            "sections",
             "sectionTerrain"
           ],
           "additionalProperties": false,
@@ -38954,6 +39099,25 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 5
+            },
+            "__schema1": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "toMeters": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "id",
+                "toMeters"
+              ],
+              "additionalProperties": false
             }
           }
         },
@@ -41893,6 +42057,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -46358,6 +46528,12 @@
             "minLength": 1,
             "maxLength": 120,
             "description": "Effort or run and walk guidance for this section."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
           }
         },
         "required": [
@@ -49027,6 +49203,12 @@
             "minLength": 1,
             "maxLength": 120,
             "description": "Effort or run and walk guidance for this section."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
           }
         },
         "required": [
@@ -51564,6 +51746,12 @@
             "minLength": 1,
             "maxLength": 120,
             "description": "Effort or run and walk guidance for this section."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
           }
         },
         "required": [

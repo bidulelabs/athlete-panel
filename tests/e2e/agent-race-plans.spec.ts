@@ -120,10 +120,11 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
               briefing: 'Start easy, keep the long climb steady.',
               pacing: context.raceCourse.sections
                 .slice(0, 2)
-                .map((section: { fromMeters: number; toMeters: number }) => ({
+                .map((section: { fromMeters: number; toMeters: number }, index: number) => ({
                   fromMeters: section.fromMeters,
                   toMeters: section.toMeters,
                   effort: 'Easy, walk the steep ramps',
+                  ...(index === 0 && { name: 'Opening stretch' }),
                 })),
               assumptions: ['Dry trail'],
               openQuestions: ['Poles allowed?'],
@@ -192,6 +193,9 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     await expect(racePlanRow.locator('summary')).toContainText('1 aid station');
     await racePlanRow.locator('summary').first().click();
     await expect(racePlanRow).toContainText('Pacing · Section 1 · Effort');
+    await expect(racePlanRow).toContainText('Pacing · Section 1 · Name');
+    await expect(racePlanRow).toContainText('Opening stretch');
+    await expect(racePlanRow).not.toContainText('Pacing · Section 2 · Name');
     await expect(racePlanRow).toContainText('Open questions · Open question 1');
     await expect(racePlanRow).toContainText('Aid stations · Aid station 1 · Name');
     await expect(racePlanRow).toContainText('60 g per hour');
@@ -212,6 +216,9 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     await expect(page.locator('.race-pacing input').first()).toHaveValue(
       'Easy, walk the steep ramps',
     );
+    await expect(
+      page.locator('.race-pacing').getByText(/^Opening stretch · 0\.0 km–/),
+    ).toBeVisible();
     await expect(page.getByText(/changed after this strategy was written/)).toHaveCount(0);
     await page.getByRole('tab', { name: 'Race day', exact: true }).click();
     await expect(page.getByText('Synthetic hut').first()).toBeVisible();

@@ -19,7 +19,8 @@ import {
   undoChange,
 } from '../../plugins/agent-bridge/service';
 import { summarizeProposal } from '../../plugins/agent-bridge/proposal-weeks';
-import { settings, upload } from '../../plugins/race-analysis/service';
+import { analysis, settings, upload } from '../../plugins/race-analysis/service';
+import { endsOf } from '../../plugins/race-analysis/section-layout';
 import { syntheticGpx } from '../fixtures/race-analysis';
 
 const url = isolatedDatabaseUrl();
@@ -229,6 +230,40 @@ it('applies and undoes a race plan together with a phase and a workout', async (
   ]);
 });
 
+it('stores the name an agent gives a pacing section and nothing for a section without one', async () => {
+  const { token } = await grantWithRace();
+  const pacing = [
+    { fromMeters: 0, toMeters: 5000, effort: 'Easy', name: ' Opening stretch ' },
+    { fromMeters: 5000, toMeters: 9000, effort: 'Steady' },
+  ];
+  const submitted = await submit(token, [
+    { ...createRacePlan(), values: { ...createRacePlan().values, pacing } },
+  ]);
+  await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+  const [stored] = (await loadWorkspace()).racePlans;
+  expect(stored!.pacing).toEqual([
+    { fromMeters: 0, toMeters: 5000, effort: 'Easy', name: 'Opening stretch' },
+    { fromMeters: 5000, toMeters: 9000, effort: 'Steady' },
+  ]);
+  expect(stored!.pacing[1]).not.toHaveProperty('name');
+  expect((await contextForToken(token)).context.racePlans![0]!.pacing).toEqual(stored!.pacing);
+});
+it('refuses a pacing section name that is blank or longer than 60 characters', async () => {
+  const { token } = await grantWithRace();
+  for (const name of ['   ', 'a'.repeat(61)])
+    await expect(
+      submit(token, [
+        {
+          ...createRacePlan(),
+          values: {
+            ...createRacePlan().values,
+            pacing: [{ fromMeters: 0, toMeters: 5000, effort: 'Easy', name }],
+          },
+        },
+      ]),
+    ).rejects.toThrow();
+  expect((await loadWorkspace()).racePlans).toHaveLength(0);
+});
 it('gives a proposal with only a race plan no date bounds', async () => {
   const { token } = await grantWithRace();
   const submitted = await submit(token, [createRacePlan()]);
@@ -302,12 +337,14 @@ it('shares the course summary of the granted race without coordinates or file na
     terrain: 3,
     durationSeconds: null,
   });
+  const { sections } = await analysis({ raceId });
   await settings({
     raceId,
     expectedRevision: 2,
     idempotencyKey: randomUUID(),
     terrain: 3,
-    sectionTerrain: { '0': 5 },
+    sections: endsOf(sections),
+    sectionTerrain: { [sections[0]!.id]: 5 },
   });
   const { context } = await contextForToken((await grantWithRace()).token);
   expect(context.raceCourse).toMatchObject({
@@ -330,6 +367,7 @@ it('shares the course summary of the granted race without coordinates or file na
     'assetId',
   ])
     expect(shared).not.toContain(hidden);
+  for (const { id } of sections) expect(shared).not.toContain(id);
 });
 
 it('shares no course for a race without one, and no course key without a race', async () => {

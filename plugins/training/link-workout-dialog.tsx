@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import {
   activityProviderLabel,
+  canLinkSport,
   sportSelectionLabel,
   type Activity,
   type OperationOutput,
@@ -17,6 +18,7 @@ import {
   dateLabel,
   duration,
   distance,
+  requestId,
   useAction,
   useWorkspace,
   WorkspaceDraftForm,
@@ -61,7 +63,49 @@ export function LinkWorkoutDialog({
     };
   }, [query, request, attempt]);
   const [selected, setSelected] = useState('');
+  const [createdWorkoutId] = useState(requestId);
+  const [createKey] = useState(requestId);
   const candidate = candidates?.find((workout) => workout.id === selected);
+  const createFromActivity = () =>
+    void action.run(
+      () =>
+        mutate(
+          request,
+          [
+            {
+              action: 'workout.create',
+              values: {
+                id: createdWorkoutId,
+                title: activity.title.trim().slice(0, 255) || sportSelectionLabel(activity),
+                sport: activity.sport,
+                sportSubgroup: activity.sportSubgroup ?? null,
+                schedule: { kind: 'independent', date: activity.localDate },
+                durationSeconds: activity.durationSeconds,
+                distanceMeters: activity.distanceMeters,
+                plannedElevationGainMeters: activity.elevationMeters,
+              },
+            },
+            {
+              action: 'workout.link',
+              id: createdWorkoutId,
+              expectedRevision: 1,
+              activityId: activity.id,
+            },
+          ],
+          createKey,
+        ),
+      onClose,
+    );
+  const createFromActivityButton = canLinkSport(activity, activity) && (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={disconnected || action.busy}
+      onClick={createFromActivity}
+    >
+      Create a workout from this activity
+    </Button>
+  );
   return (
     <Modal
       open
@@ -138,10 +182,12 @@ export function LinkWorkoutDialog({
               The activity is counted once in recorded totals. Linking does not change the planned
               date.
             </p>
+            {createFromActivityButton}
           </>
         ) : (
-          <EmptyState title="No compatible unlinked workouts">
-            Schedule a workout with a matching sport group and subgroup before linking.
+          <EmptyState title="No compatible unlinked workouts" action={createFromActivityButton}>
+            Schedule a workout with a matching sport group and subgroup before linking, or create
+            one from this activity.
           </EmptyState>
         )}
         <ErrorMessage error={action.error} />

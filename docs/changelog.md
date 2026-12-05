@@ -4,6 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- The **Link workout** window of an imported activity has a **Create a workout from this activity** button. It adds a workout with the activity's sport, day, duration, distance and elevation and links the activity to it in one save, instead of leaving a dead end when no compatible workout is planned. In the other direction, **Link an activity** on a workout with no compatible activity links to the import page of each chosen source and to **Review recent activities**. No upgrade step. [Training workspace](features/training-workspace.md)
 - Typing minutes in an interval step no longer rewrites what you typed (`0.03` stays `0.03`). Undoing a change that needs a record deleted since (a race plan without its race, a fueling rehearsal without its session) now says that a later change prevents it, with a 409 answer, instead of a 404. A note holding thousands of nested list or quote markers shows as plain text at once instead of after a long wait. The race analysis page now ends the session when it expires and says the server did not answer, with a prompt to load again, instead of showing a raw error. [Training workspace](features/training-workspace.md)
 
 ## v0.8.0 (2026-12-04)

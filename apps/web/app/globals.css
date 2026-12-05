@@ -872,6 +872,17 @@ svg {
   line-height: 1.6;
   margin: 12px 0;
 }
+.link-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 20px;
+  margin-top: 12px;
+}
+.link-empty-actions a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .danger-zone {
   margin-top: 18px;
   padding-top: 18px;

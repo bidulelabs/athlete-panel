@@ -14,6 +14,7 @@ import {
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import { HistoryNavigation } from './history-navigation';
+import { SleepDurationFigure } from './sleep-duration-figure';
 import { historyRange, type HistoryPeriod } from './history-range';
 import { useHealthHistory } from './use-history';
 import './history.css';
@@ -158,20 +159,29 @@ export default function HealthPage({ data }: PluginPageProps) {
               </div>
             </div>
             <div className={`health-history-chart health-history-chart-${days}`}>
-              <MiniBars
-                values={dates.map(
-                  (date) =>
-                    records.find((record) => record.metric === metric && record.localDate === date)
-                      ?.value ?? null,
-                )}
-                labels={dates.map((date) => dateLabel(date))}
-                formatter={(value) =>
-                  selected.format ? selected.format(value) : String(Math.round(value))
-                }
-                empty={`No ${selected.label.toLowerCase()} recorded for this period.`}
-              />
+              {metric === 'sleepDurationSeconds' ? (
+                <SleepDurationFigure dates={dates} records={records} today={today} />
+              ) : (
+                <MiniBars
+                  values={dates.map(
+                    (date) =>
+                      records.find(
+                        (record) => record.metric === metric && record.localDate === date,
+                      )?.value ?? null,
+                  )}
+                  labels={dates.map((date) => dateLabel(date))}
+                  formatter={(value) =>
+                    selected.format ? selected.format(value) : String(Math.round(value))
+                  }
+                  empty={`No ${selected.label.toLowerCase()} recorded for this period.`}
+                />
+              )}
             </div>
-            <p className="form-footnote">Gaps are unavailable measurements, not zero.</p>
+            <p className="form-footnote">
+              {metric === 'sleepDurationSeconds'
+                ? 'An open circle is a night with no measurement, not zero hours.'
+                : 'Gaps are unavailable measurements, not zero.'}
+            </p>
             <details className="health-history-values">
               <summary>Daily measurements</summary>
               <div role="region" aria-label="Daily measurements" tabIndex={0}>

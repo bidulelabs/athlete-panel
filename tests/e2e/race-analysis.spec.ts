@@ -114,9 +114,12 @@ for (const theme of ['light', 'dark']) {
     await expect(fact('Descended so far')).toHaveText('−0 m');
     await expect(fact('To finish')).toHaveText(new RegExp(`^4[12]\\.\\d km \\+${climbing}$`));
     const before = await marker.getAttribute('cx');
+    const slopeMark = page.locator('.race-slope-strip i');
+    await expect(slopeMark).toHaveAttribute('style', 'left: 0%;');
     await slider.focus();
     await slider.press('ArrowRight');
     await expect(slider).toHaveValue('1');
+    await expect(slopeMark).not.toHaveAttribute('style', 'left: 0%;');
     expect(await marker.getAttribute('cx')).not.toBe(before);
     await expect(slider).toHaveAttribute('aria-valuetext', /, climbed 0 m, descended \d+ m$/);
     const route = page.getByRole('img', { name: /^Course route\. Use/ });

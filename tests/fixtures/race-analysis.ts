@@ -64,3 +64,52 @@ export const courseReferences = [
   { title: 'Trail des Roches', km: 44, ascent: 2410, seconds: 6 * 3600 + 58 * 60 },
   { title: 'Traversée du Plateau', km: 32, ascent: 1420, seconds: 4 * 3600 + 24 * 60 },
 ];
+export type ProfileBump = {
+  fromKm: number;
+  toKm: number;
+  amplitudeMeters: number;
+  periodKm: number;
+};
+export function profileGpx(
+  profile: ReadonlyArray<readonly [kilometer: number, elevationMeters: number]>,
+  { bumps = [], noiseMeters = 1.5 }: { bumps?: ProfileBump[]; noiseMeters?: number } = {},
+) {
+  const totalMeters = profile.at(-1)![0] * 1000;
+  const count = Math.round(totalMeters / 20) + 1;
+  const points = Array.from({ length: count }, (_, i) => {
+    const kilometer = (i * 20) / 1000;
+    const next = Math.max(
+      1,
+      profile.findIndex(([profileKilometer]) => profileKilometer >= kilometer),
+    );
+    const [fromKm, fromMeters] = profile[next - 1]!,
+      [toKm, toMeters] = profile[next]!;
+    const bumpMeters = bumps
+      .filter((bump) => kilometer >= bump.fromKm && kilometer <= bump.toKm)
+      .reduce(
+        (sum, bump) =>
+          sum +
+          bump.amplitudeMeters *
+            Math.sin((2 * Math.PI * (kilometer - bump.fromKm)) / bump.periodKm),
+        0,
+      );
+    const jitter = (((Math.sin(i * 12.9898) * 43758.5453) % 1) + 1) % 1;
+    const ele =
+      fromMeters +
+      ((toMeters - fromMeters) * (kilometer - fromKm)) / (toKm - fromKm) +
+      bumpMeters +
+      (jitter - 0.5) * 2 * noiseMeters;
+    return `<trkpt lat="${(45 + (i * 20) / 111195).toFixed(7)}" lon="6.0000000"><ele>${ele.toFixed(2)}</ele></trkpt>`;
+  }).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="synthetic" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>${points}</trkseg></trk></gpx>`;
+}
+export const flatClimbDescentProfile = [
+  [0, 1000],
+  [3, 1000],
+  [8, 1550],
+  [8.4, 1550],
+  [13, 2100],
+  [14, 2000],
+  [21, 1200],
+  [25, 1230],
+] as const;

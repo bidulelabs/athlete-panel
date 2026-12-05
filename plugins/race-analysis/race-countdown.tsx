@@ -26,11 +26,7 @@ export function RaceCountdown({
   const isRaceWeek = weeks.length === 1;
   const currentWeek = weeks[0]!;
   const nothingPlanned = weeks.every((week) => week.plannedSessions === 0);
-  const newPlanAddress = `/plans?${new URLSearchParams({
-    create: '1',
-    startDate: today === currentWeek.weekStart ? today : weeks[1]!.weekStart,
-    title: `Road to ${raceTitle}`.slice(0, 255),
-  })}`;
+  const newPlanStartDate = today === currentWeek.weekStart ? today : weeks[1]?.weekStart;
   return (
     <section className="race-countdown" aria-label="Time to race day">
       <p className="race-countdown-amount">
@@ -77,7 +73,15 @@ export function RaceCountdown({
       )}
       {!isRaceWeek && nothingPlanned && (
         <p className="race-countdown-line">
-          <a href={newPlanAddress}>Create a plan for this race</a>
+          <a
+            href={`/plans?${new URLSearchParams({
+              create: '1',
+              startDate: newPlanStartDate!,
+              title: `Road to ${raceTitle}`.slice(0, 255),
+            })}`}
+          >
+            Create a plan for this race
+          </a>
         </p>
       )}
       {!isRaceWeek && (

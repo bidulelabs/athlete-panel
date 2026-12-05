@@ -88,7 +88,7 @@ export const recentNightRows = (rows: NightRow[], today: string) =>
 
 export const latestRecentNight = (rows: NightRow[], today: string) =>
   recentNightRows(rows, today)
-    .filter((row) => row.value !== null)
+    .filter((row): row is NightRow & { value: number } => row.value !== null)
     .at(-1);
 
 export type NightSide = 'below' | 'inside' | 'above';

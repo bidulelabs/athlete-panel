@@ -20,6 +20,7 @@ export type LinkTarget = {
   date: string;
   workout: Workout;
   activity: Activity;
+  hovered: 'workout' | 'activity';
   command: CommandInput | string;
 };
 
@@ -38,7 +39,13 @@ function linkTargetAt(
   const activity = draggedActivity ?? data.activities.find((item) => item.id === activityId);
   if (!workout || !activity || (draggedWorkout && !activityId) || (draggedActivity && !workoutId))
     return null;
-  return { date, workout, activity, command: linkActivityCommand(workout, activity) };
+  return {
+    date,
+    workout,
+    activity,
+    hovered: draggedWorkout ? 'activity' : 'workout',
+    command: linkActivityCommand(workout, activity),
+  };
 }
 
 function targetAt(event: DragEvent, date: string): DropTarget {
@@ -137,6 +144,7 @@ export function useWorkoutDrag(calendar: RefObject<HTMLElement | null>) {
   const [pickup, setPickup] = useState<Pickup | null>(null);
   const [activityPickup, setActivityPickup] = useState<Activity | null>(null);
   const [linkTarget, setLinkTarget] = useState<LinkTarget | null>(null);
+  const [manualLogToReplace, setManualLogToReplace] = useState<LinkTarget | null>(null);
   const [target, setTarget] = useState<DropTarget | null>(null);
   const [result, setResult] = useState<MoveAfterRefresh | null>(null);
   const [announcement, setAnnouncement] = useState('');
@@ -245,6 +253,10 @@ export function useWorkoutDrag(calendar: RefObject<HTMLElement | null>) {
     end();
     if (!nextLinkTarget || typeof nextLinkTarget.command === 'string') return true;
     event.preventDefault();
+    if (nextLinkTarget.workout.completion) {
+      setManualLogToReplace(nextLinkTarget);
+      return true;
+    }
     const command = nextLinkTarget.command;
     void backgroundSave.run(async () => {
       try {
@@ -318,6 +330,8 @@ export function useWorkoutDrag(calendar: RefObject<HTMLElement | null>) {
     active: active?.workout,
     target: active ? target : null,
     linkTarget: active || activityPickup ? linkTarget : null,
+    manualLogToReplace,
+    keepManualLog: () => setManualLogToReplace(null),
     start,
     startActivity,
     over,

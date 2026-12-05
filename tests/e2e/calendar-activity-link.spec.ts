@@ -1,13 +1,59 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { WorkspaceState } from '@athlete-panel/contracts';
-import { appleBatch, appleWorkout } from '../fixtures/apple-health';
+import { appleBatch, appleUuid, appleWorkout } from '../fixtures/apple-health';
 import { goToCalendarDate } from './calendar-picker';
 import { ownerCommand, signIn } from './race-helpers';
 
 const recordedOn = '2024-07-10';
 const plannedOn = '2024-07-09';
 const mutationRoute = '**/api/plugins/training/mutate';
+
+async function uploadRecording(page: Page, baseURL: string, uuid: string, date: string) {
+  const tokenResponse = await page.request.post('/api/plugins/apple-health/issue-token', {
+    headers: { Origin: baseURL },
+    data: {},
+  });
+  expect(tokenResponse.ok()).toBe(true);
+  const { token } = await tokenResponse.json();
+  const upload = await page.request.post('/api/apple-health/workouts', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: appleBatch({
+      allenamenti: [
+        appleWorkout(1, { uuid, inizio: `${date}T07:00:00Z`, fine: `${date}T07:45:00Z` }),
+      ],
+    }),
+  });
+  expect(upload.status(), await upload.text()).toBe(204);
+  const read = await page.request.get(`/api/workspace?from=${date}&to=${date}`);
+  const { state } = (await read.json()) as { state: WorkspaceState };
+  return state.activities.find((item) => item.externalId === `apple-health:${uuid}`)!;
+}
+
+async function deleteWorkouts(
+  page: Page,
+  baseURL: string,
+  from: string,
+  to: string,
+  ids: string[],
+) {
+  const read = await page.request.get(`/api/workspace?from=${from}&to=${to}`);
+  const { state } = (await read.json()) as { state: WorkspaceState };
+  for (const workout of state.workouts.filter((item) => ids.includes(item.id))) {
+    const completed = Boolean(workout.completion);
+    if (completed)
+      await ownerCommand(page, baseURL, {
+        action: workout.completion?.activityId ? 'workout.unlink' : 'workout.clearCompletion',
+        id: workout.id,
+        expectedRevision: workout.revision,
+      });
+    await ownerCommand(page, baseURL, {
+      action: 'workout.delete',
+      id: workout.id,
+      expectedRevision: workout.revision + Number(completed),
+    });
+  }
+}
 
 async function dragOnto(page: Page, source: Locator, target: Locator) {
   const from = (await source.boundingBox())!;
@@ -25,33 +71,9 @@ test('links an activity and a planned workout by dropping one on the other, then
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'The drag gesture uses a desktop pointer.');
   const run = randomUUID(),
-    ride = randomUUID(),
-    recording = randomUUID();
+    ride = randomUUID();
   await signIn(page, 'light');
-  const tokenResponse = await page.request.post('/api/plugins/apple-health/issue-token', {
-    headers: { Origin: baseURL! },
-    data: {},
-  });
-  expect(tokenResponse.ok()).toBe(true);
-  const { token } = await tokenResponse.json();
-  const upload = await page.request.post('/api/apple-health/workouts', {
-    headers: { Authorization: `Bearer ${token}` },
-    data: appleBatch({
-      allenamenti: [
-        appleWorkout(1, {
-          uuid: recording,
-          inizio: `${recordedOn}T07:00:00Z`,
-          fine: `${recordedOn}T07:45:00Z`,
-        }),
-      ],
-    }),
-  });
-  expect(upload.status(), await upload.text()).toBe(204);
-  const read = await page.request.get(`/api/workspace?from=${recordedOn}&to=${recordedOn}`);
-  const { state } = (await read.json()) as { state: WorkspaceState };
-  const activity = state.activities.find(
-    (item) => item.externalId === `apple-health:${recording}`,
-  )!;
+  const activity = await uploadRecording(page, baseURL!, appleUuid(7101), recordedOn);
   for (const values of [
     { id: run, title: 'Tempo run moved a day', sport: 'running', date: plannedOn },
     { id: ride, title: 'Recovery ride', sport: 'cycling', date: recordedOn },
@@ -145,21 +167,104 @@ test('links an activity and a planned workout by dropping one on the other, then
     await expect(runCard).toBeVisible();
     expect(mutationCount).toBe(3);
   } finally {
-    const after = await page.request.get(`/api/workspace?from=${plannedOn}&to=${recordedOn}`);
-    const { state: saved } = (await after.json()) as { state: WorkspaceState };
-    for (const workout of saved.workouts.filter((item) => item.id === run || item.id === ride)) {
-      const linked = Boolean(workout.completion?.activityId);
-      if (linked)
-        await ownerCommand(page, baseURL!, {
-          action: 'workout.unlink',
-          id: workout.id,
-          expectedRevision: workout.revision,
-        });
-      await ownerCommand(page, baseURL!, {
-        action: 'workout.delete',
-        id: workout.id,
-        expectedRevision: workout.revision + Number(linked),
-      });
-    }
+    await deleteWorkouts(page, baseURL!, plannedOn, recordedOn, [run, ride]);
+  }
+});
+
+test('asks before a drop replaces a manual log, and outlines only the card under the pointer', async ({
+  page,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'The drag gesture uses a desktop pointer.');
+  const recordedOn = '2024-07-17';
+  const planStart = '2024-07-18';
+  const logged = randomUUID(),
+    plan = randomUUID(),
+    planRun = randomUUID();
+  await signIn(page, 'light');
+  const activity = await uploadRecording(page, baseURL!, appleUuid(7102), recordedOn);
+  await ownerCommand(page, baseURL!, {
+    action: 'workout.create',
+    values: {
+      id: logged,
+      title: 'Easy run logged by hand',
+      sport: 'running',
+      durationSeconds: 1800,
+      schedule: { kind: 'independent', date: recordedOn },
+    },
+  });
+  await ownerCommand(page, baseURL!, {
+    action: 'workout.complete',
+    id: logged,
+    expectedRevision: 1,
+    values: {
+      status: 'completed',
+      performedDate: recordedOn,
+      durationSeconds: 1800,
+      distanceMeters: 5000,
+    },
+  });
+  await ownerCommand(page, baseURL!, {
+    action: 'plan.create',
+    values: { id: plan, title: 'Link drag plan', startDate: planStart },
+  });
+  await ownerCommand(page, baseURL!, {
+    action: 'workout.create',
+    values: {
+      id: planRun,
+      title: 'First plan run',
+      sport: 'running',
+      durationSeconds: 2700,
+      schedule: { kind: 'plan', planId: plan, day: 1 },
+    },
+  });
+  try {
+    await goToCalendarDate(page, recordedOn);
+    const recordedDay = page.locator(`[data-date="${recordedOn}"]`);
+    const activityCard = recordedDay.locator(`[data-unlinked-activity="${activity.id}"]`);
+    const loggedCard = page.locator(`[data-scheduled-workout="${logged}"]`);
+    const planRunCard = page.locator(`[data-scheduled-workout="${planRun}"]`);
+    await expect(activityCard).toBeVisible();
+    let mutationCount = 0;
+    await page.route(mutationRoute, (route) => {
+      mutationCount++;
+      return route.continue();
+    });
+
+    await dragOnto(page, activityCard, loggedCard);
+    await expect(loggedCard).toHaveAttribute('data-link-target', 'true');
+    await expect(activityCard).not.toHaveAttribute('data-link-target');
+    await page.mouse.up();
+    const dialog = page.getByRole('dialog', { name: 'Link workout' });
+    await expect(dialog.getByRole('combobox')).toHaveValue(logged);
+    await expect(dialog.getByText('measurements replace the manually logged')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(mutationCount).toBe(0);
+    await expect(activityCard).toBeVisible();
+
+    await dragOnto(page, planRunCard, activityCard);
+    await expect(activityCard).toHaveAttribute('data-link-target', 'true');
+    await expect(planRunCard).not.toHaveAttribute('data-link-target');
+    await expect(recordedDay).not.toHaveAttribute('data-drop-unavailable');
+    const addButton = recordedDay.locator('.calendar-day-add');
+    const add = (await addButton.boundingBox())!;
+    await page.mouse.move(add.x + 10, add.y + add.height / 2, { steps: 4 });
+    await page.mouse.move(add.x + 11, add.y + add.height / 2);
+    await expect(activityCard).not.toHaveAttribute('data-link-target');
+    await expect(recordedDay).toHaveAttribute('data-drop-unavailable', 'true');
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    expect(mutationCount).toBe(0);
+
+    await dragOnto(page, activityCard, loggedCard);
+    await page.mouse.up();
+    await dialog.getByRole('button', { name: 'Link workout', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(activityCard).toHaveCount(0);
+    expect(mutationCount).toBe(1);
+  } finally {
+    await deleteWorkouts(page, baseURL!, recordedOn, recordedOn, [logged]);
+    await ownerCommand(page, baseURL!, { action: 'plan.delete', id: plan, expectedRevision: 1 });
   }
 });

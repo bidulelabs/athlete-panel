@@ -4,7 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- On desktop, **Calendar** links an imported activity and a planned workout when you drop one on the other, for example a run recorded a day early or an activity imported before the workout was planned. A drop the server would refuse (another sport, a rest day, a skipped workout, a workout already linked) shows why and saves nothing. **Unlink activity** and **Undo** in **Recent changes** reverse it. [Linking an activity by drag](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/training-workspace.md#linking-an-activity-by-drag)
+- On desktop, **Calendar** links an imported activity and a planned workout when you drop one on the other, for example a run recorded a day early or an activity imported before the workout was planned. A drop the server would refuse (another sport, a rest day, a skipped workout, a workout already linked) shows why and saves nothing. A drop on a workout you logged by hand first shows the imported values and the logged ones they replace, and links only when you confirm. **Unlink activity** and **Undo** in **Recent changes** reverse it. [Linking an activity by drag](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/training-workspace.md#linking-an-activity-by-drag)
 
 ## v0.8.0 (2026-12-04)
 

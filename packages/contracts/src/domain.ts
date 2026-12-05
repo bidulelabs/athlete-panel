@@ -96,7 +96,6 @@ export const nutritionAmountMaximums = {
   caffeineMilligrams: 1000,
 } as const;
 const amountPerServing = (max: number) => z.number().finite().min(0).max(max).nullable();
-const amountPerHour = amountPerServing;
 const toleranceLevels = ['comfortable', 'mild', 'poor'] as const;
 export const nutritionProductSchema = z
   .object({
@@ -114,9 +113,9 @@ export const nutritionProductSchema = z
 export type NutritionProduct = z.infer<typeof nutritionProductSchema>;
 export const nutritionPerHourSchema = z
   .object({
-    carbohydrateGrams: amountPerHour(nutritionAmountMaximums.carbohydrateGrams),
-    fluidMillilitres: amountPerHour(nutritionAmountMaximums.fluidMillilitres),
-    sodiumMilligrams: amountPerHour(nutritionAmountMaximums.sodiumMilligrams),
+    carbohydrateGrams: amountPerServing(nutritionAmountMaximums.carbohydrateGrams),
+    fluidMillilitres: amountPerServing(nutritionAmountMaximums.fluidMillilitres),
+    sodiumMilligrams: amountPerServing(nutritionAmountMaximums.sodiumMilligrams),
   })
   .strict();
 export type NutritionPerHour = z.infer<typeof nutritionPerHourSchema>;

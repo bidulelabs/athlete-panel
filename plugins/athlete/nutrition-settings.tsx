@@ -288,7 +288,7 @@ const saveNutrition = (
   expectedRevision: number | null,
 ) => mutate(request, [{ action: 'profile.set', expectedRevision, values: { nutrition } }]);
 
-function NutritionDetailsForm({
+function HourlyAmountsCapacityAndPreferencesForm({
   nutrition,
   revision,
   request,
@@ -442,7 +442,11 @@ export function NutritionSettings({ data, request }: PluginPageProps) {
           </EmptyState>
         )}
       </section>
-      <NutritionDetailsForm nutrition={nutrition} revision={revision} request={request} />
+      <HourlyAmountsCapacityAndPreferencesForm
+        nutrition={nutrition}
+        revision={revision}
+        request={request}
+      />
       {editing && (
         <ProductDialog
           product={editing.product}

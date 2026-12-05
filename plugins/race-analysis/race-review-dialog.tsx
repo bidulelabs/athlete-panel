@@ -90,7 +90,12 @@ export function ResultDialog({
   const linkedIsListed = linked && activities.some((activity) => activity.id === linked.id);
   const preselectedActivityId =
     linkingActivity && activities.length === 1 ? activities[0]!.id : (linked?.id ?? '');
-  const [activityId, setActivityId] = useState(preselectedActivityId);
+  const [pickedActivityId, setPickedActivityId] = useState(preselectedActivityId);
+  const activityId =
+    pickedActivityId === linked?.id ||
+    activities.some((activity) => activity.id === pickedActivityId)
+      ? pickedActivityId
+      : '';
   const [watchTimes, setWatchTimes] = useState<
     (ReturnType<typeof watchClocks> & { appliedCount: number }) | null
   >(null);
@@ -107,7 +112,7 @@ export function ResultDialog({
       title={linkingActivity ? 'Link activity' : 'Edit result'}
       description={
         linkingActivity
-          ? 'Choose the watch activity of the race. The times you entered stay as they are.'
+          ? 'Choose the watch activity of the race. The times you entered stay as they are unless you use the watch times.'
           : 'Leave a field empty when you do not know it. It stays unknown.'
       }
       className="race-dialog"
@@ -171,7 +176,7 @@ export function ResultDialog({
           <NativeSelect
             name="activity"
             value={activityId}
-            onChange={(event) => setActivityId(event.target.value)}
+            onChange={(event) => setPickedActivityId(event.target.value)}
             disabled={action.busy}
           >
             <option value="">No activity</option>

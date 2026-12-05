@@ -803,10 +803,9 @@ test('Use the watch times fills the start and the finish of the chosen activity'
   await expect(watchTimes).toHaveCount(0);
 
   await dialog.locator('select[name="activity"]').selectOption(watchActivityId);
-  await dialog.getByRole('radio', { name: 'Finished' }).check();
   await expect(dialog.getByLabel('Start time', { exact: true })).toHaveValue('');
-  await expect(dialog.getByLabel('Finish time', { exact: true })).toHaveValue('');
   await watchTimes.click();
+  await dialog.getByRole('radio', { name: 'Finished' }).check();
 
   const [review] = await savedReviews(page, raceId);
   const clock = (instant: number) =>
@@ -821,6 +820,9 @@ test('Use the watch times fills the start and the finish of the chosen activity'
   await expect(dialog.getByLabel('Start time', { exact: true })).toHaveValue(clock(startedAt));
   await expect(dialog.getByLabel('Finish time', { exact: true })).toHaveValue(finishedAt);
 
+  await dialog.getByLabel('Start time', { exact: true }).fill('07:05');
+  await watchTimes.click();
+  await expect(dialog.getByLabel('Start time', { exact: true })).toHaveValue(clock(startedAt));
   await dialog.getByLabel('Start time', { exact: true }).fill('07:05');
   await dialog.getByRole('button', { name: 'Save result' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

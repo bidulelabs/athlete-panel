@@ -211,8 +211,8 @@ for (const theme of ['dark', 'light'] as const) {
         0,
       );
       expect(zoneRequests).toEqual([]);
-      await page.unroute('**/api/workspace?*');
     } finally {
+      await page.unrouteAll({ behavior: 'wait' });
       await setZones(profile.heartRateZones);
     }
 

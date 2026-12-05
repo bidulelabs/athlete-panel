@@ -6,6 +6,7 @@ import {
   sectionAt,
   stretchBetween,
   stretchFigures,
+  stretchWithin,
 } from '../../plugins/race-analysis/cursor-stats';
 import { analyzeTrack } from '../../plugins/race-analysis/geometry';
 import { parseTrack } from '../../plugins/race-analysis/parse';
@@ -223,6 +224,13 @@ describe('stretch of the course', () => {
     );
     expect(first.moving!.seconds + second.moving!.seconds).toBeCloseTo(whole.moving!.seconds, 6);
     expect(first.distanceMeters + second.distanceMeters).toBeCloseTo(whole.distanceMeters, 6);
+  });
+
+  it('ignores a stretch that ends past the last point of the course', () => {
+    const stretch = { fromIndex: 10, toIndex: 40 };
+    expect(stretchWithin(stretch, 40)).toBe(stretch);
+    expect(stretchWithin(stretch, 39)).toBeNull();
+    expect(stretchWithin(null, 39)).toBeNull();
   });
 
   it('leaves out the time without an estimate', () => {

@@ -22,7 +22,7 @@ import {
 } from '@athlete-panel/ui';
 import type { RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
 import { CourseRoute, ElevationProfile } from './course-figures';
-import type { Stretch } from './cursor-stats';
+import { stretchWithin, type Stretch } from './cursor-stats';
 import { useCoursePlayback } from './course-playback';
 import { UploadDialog } from './upload-dialog';
 import { ReferenceEfforts } from './reference-efforts';
@@ -73,6 +73,7 @@ function AnalysisView({
   const lastPointIndex = (track?.points.length ?? 1) - 1;
   const chosen = Math.min(selected, lastPointIndex);
   const [stretch, setStretch] = useState<Stretch | null>(null);
+  const stretchOnCourse = stretchWithin(stretch, lastPointIndex);
   const playback = useCoursePlayback({
     lastIndex: lastPointIndex,
     selected: chosen,
@@ -225,7 +226,7 @@ function AnalysisView({
               selected={chosen}
               onSelect={selectByHand}
               units={units}
-              stretch={stretch}
+              stretch={stretchOnCourse}
             />
           </div>
           {track.warnings.length > 0 && (
@@ -242,7 +243,7 @@ function AnalysisView({
             units={units}
             playback={playback}
             estimate={estimate}
-            stretch={stretch}
+            stretch={stretchOnCourse}
             onStretch={setStretch}
           />
           <section className="race-terrain" aria-labelledby="race-terrain-title">

@@ -191,8 +191,8 @@ export function ElevationProfile({
       movingSecondsBetween(estimate, track.sections, 0, point.distanceMeters)!,
     );
   const sectionAtCursor = sectionAt(track.sections, point.distanceMeters);
-  const stretchAtCursor = stretch && stretchFigures(track, climbAtPoints, estimate, stretch);
-  const dragAnchorIndex = useRef<number | null>(null);
+  const stretchMeasured = stretch && stretchFigures(track, climbAtPoints, estimate, stretch);
+  const dragStart = useRef<{ index: number; clientX: number } | null>(null);
   const draggedAcrossPoints = useRef(false);
   const climbText = climb
     ? `, climbed ${elevation(climb.climbedMeters, units)}, descended ${elevation(climb.descendedMeters, units)}`
@@ -264,9 +264,6 @@ export function ElevationProfile({
         section={{ number: sectionAtCursor.index + 1, total: track.sections.length }}
         units={units}
       />
-      {stretchAtCursor && (
-        <CourseStretch figures={stretchAtCursor} units={units} onClear={() => onStretch(null)} />
-      )}
       {heights.length ? (
         <ChartContainer
           config={{ elevationMeters: { label: 'Elevation', color: 'var(--race-flat)' } }}
@@ -276,25 +273,32 @@ export function ElevationProfile({
             data={profilePoints}
             accessibilityLayer={false}
             margin={{ top: 10, right: 12, bottom: 0, left: 0 }}
-            onMouseDown={(event) => {
-              if (event.activeLabel === undefined) return;
-              dragAnchorIndex.current = nearestIndex(Number(event.activeLabel));
+            onMouseDown={(state, event) => {
+              if (state.activeLabel === undefined) return;
+              dragStart.current = {
+                index: nearestIndex(Number(state.activeLabel)),
+                clientX: event.clientX,
+              };
               draggedAcrossPoints.current = false;
             }}
-            onMouseMove={(event) => {
-              if (event.activeLabel === undefined) return;
-              const index = nearestIndex(Number(event.activeLabel));
+            onMouseMove={(state, event) => {
+              if (state.activeLabel === undefined) return;
+              const index = nearestIndex(Number(state.activeLabel));
               onSelect(index);
-              if (dragAnchorIndex.current !== null && index !== dragAnchorIndex.current) {
+              const start = dragStart.current;
+              if (
+                start &&
+                (draggedAcrossPoints.current || Math.abs(event.clientX - start.clientX) >= 4)
+              ) {
                 draggedAcrossPoints.current = true;
-                onStretch(stretchBetween(dragAnchorIndex.current, index));
+                onStretch(stretchBetween(start.index, index));
               }
             }}
             onMouseUp={() => {
-              dragAnchorIndex.current = null;
+              dragStart.current = null;
             }}
             onMouseLeave={() => {
-              dragAnchorIndex.current = null;
+              dragStart.current = null;
             }}
             onClick={(event) => {
               if (event.activeLabel === undefined) return;
@@ -419,6 +423,9 @@ export function ElevationProfile({
           </NativeSelect>
         </Field>
       </div>
+      {stretchMeasured && (
+        <CourseStretch figures={stretchMeasured} units={units} onClear={() => onStretch(null)} />
+      )}
       <ul className="race-slope-legend" aria-label="Slope bands">
         {slopeBands.map((band) => (
           <li key={band.key}>

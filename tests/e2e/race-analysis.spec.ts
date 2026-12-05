@@ -307,6 +307,16 @@ test('a stretch measured with Shift and the arrow keys, or by dragging, shows it
   await expect(routeOutline.first()).toBeVisible();
   await page.mouse.click(at(0.2).x, at(0.2).y);
   await expect(stretch).toHaveCount(0);
+  await page.mouse.move(at(0.3).x, at(0.3).y);
+  await page.mouse.down();
+  await page.mouse.move(at(0.6).x, at(0.6).y, { steps: 10 });
+  await page.mouse.up();
+  await expect(stretch).toBeVisible();
+  await page.mouse.move(at(0.4).x, at(0.4).y);
+  await page.mouse.down();
+  await page.mouse.move(at(0.4).x + 1, at(0.4).y);
+  await page.mouse.up();
+  await expect(stretch).toHaveCount(0);
 });
 
 test('invalid replacement retains the course; missing elevation stays unknown', async ({

@@ -33,6 +33,8 @@ export const stretchBetween = (anchorIndex: number, otherIndex: number): Stretch
         fromIndex: Math.min(anchorIndex, otherIndex),
         toIndex: Math.max(anchorIndex, otherIndex),
       };
+export const stretchWithin = (stretch: Stretch | null, lastIndex: number) =>
+  stretch !== null && stretch.toIndex <= lastIndex ? stretch : null;
 export function extendStretch(stretch: Stretch | null, selected: number, target: number) {
   const anchor =
     stretch === null

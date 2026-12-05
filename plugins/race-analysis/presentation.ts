@@ -10,20 +10,40 @@ export const slopeBands = [
   { key: 'up', name: 'Uphill', range: '3 to 10%' },
   { key: 'up-steep', name: 'Steep uphill', range: 'above 10%' },
 ];
-export function slopeColor(slope: number | null) {
-  const key =
-    slope === null
-      ? 'unknown'
-      : slope < -10
-        ? 'down-steep'
-        : slope < -3
-          ? 'down'
-          : slope <= 3
-            ? 'flat'
-            : slope <= 10
-              ? 'up'
-              : 'up-steep';
-  return `var(--race-${key})`;
+export function slopeBandKey(slope: number | null) {
+  return slope === null
+    ? 'unknown'
+    : slope < -10
+      ? 'down-steep'
+      : slope < -3
+        ? 'down'
+        : slope <= 3
+          ? 'flat'
+          : slope <= 10
+            ? 'up'
+            : 'up-steep';
+}
+export const slopeColor = (slope: number | null) => `var(--race-${slopeBandKey(slope)})`;
+export function slopeStripGradient(
+  points: { distanceMeters: number; slopePercent: number | null }[],
+  totalMeters: number,
+) {
+  if (!points.length || totalMeters <= 0) return null;
+  const runs: { color: string; end: number }[] = [];
+  points.forEach((point, index) => {
+    const end =
+      index < points.length - 1
+        ? (point.distanceMeters + points[index + 1]!.distanceMeters) / 2
+        : totalMeters;
+    const color = slopeColor(point.slopePercent);
+    if (runs.at(-1)?.color === color) runs.at(-1)!.end = end;
+    else runs.push({ color, end });
+  });
+  const stops = runs.map(({ color, end }, index) => {
+    const start = index ? runs[index - 1]!.end : 0;
+    return `${color} ${(start / totalMeters) * 100}%, ${color} ${(end / totalMeters) * 100}%`;
+  });
+  return `linear-gradient(to right, ${stops.join(', ')})`;
 }
 export function finishTime(seconds: number | null | undefined) {
   if (seconds === null || seconds === undefined) return 'Not available';

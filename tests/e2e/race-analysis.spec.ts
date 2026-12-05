@@ -98,22 +98,38 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByRole('list', { name: 'Slope bands' }).getByRole('listitem')).toHaveCount(
       5,
     );
+    await expect(page.locator('.race-slope-strip')).toBeVisible();
+    await expect(page.locator('.race-elevation-chart linearGradient')).toHaveCount(0);
     const slider = page.getByRole('slider', { name: 'Course position' });
     const marker = page.getByTestId('route-selection');
+    const cursor = page.getByRole('group', { name: 'At the cursor' });
+    const fact = (name: string) =>
+      cursor.locator('dt', { hasText: name }).locator('xpath=following-sibling::dd');
+    const climbing = (await page
+      .locator('.race-metrics dt', { hasText: 'Smoothed climbing' })
+      .locator('xpath=following-sibling::dd')
+      .textContent())!;
+    await expect(fact('Distance')).toHaveText('0.0 km');
+    await expect(fact('Climbed so far')).toHaveText('+0 m');
+    await expect(fact('Descended so far')).toHaveText('−0 m');
+    await expect(fact('To finish')).toHaveText(new RegExp(`^4[12]\\.\\d km \\+${climbing}$`));
     const before = await marker.getAttribute('cx');
+    const slopeMark = page.locator('.race-slope-strip i');
+    await expect(slopeMark).toHaveAttribute('style', 'left: 0%;');
     await slider.focus();
     await slider.press('ArrowRight');
     await expect(slider).toHaveValue('1');
+    await expect(slopeMark).not.toHaveAttribute('style', 'left: 0%;');
     expect(await marker.getAttribute('cx')).not.toBe(before);
-    await expect(page.getByTestId('profile-selection')).not.toHaveText(/^0 km/);
-    await expect(page.getByTestId('profile-selection')).toHaveAttribute('aria-live', 'off');
+    await expect(slider).toHaveAttribute('aria-valuetext', /, climbed 0 m, descended \d+ m$/);
     const route = page.getByRole('img', { name: /^Course route\. Use/ });
     const box = (await route.boundingBox())!;
     const position = { x: box.width / 2, y: box.height * 0.85 };
     if (info.project.name === 'mobile') await route.tap({ position });
     else await route.click({ position });
     expect(Number(await slider.inputValue())).toBeGreaterThan(100);
-    await expect(page.getByTestId('profile-selection')).not.toHaveText(/^0\.0 km/);
+    await expect(fact('Distance')).not.toHaveText('0.0 km');
+    await expect(fact('Climbed so far')).not.toHaveText('+0 m');
     const routePosition = await slider.inputValue();
     const profile = page.locator('.race-elevation-chart .recharts-wrapper');
     const profileBox = (await profile.boundingBox())!;
@@ -121,7 +137,12 @@ for (const theme of ['light', 'dark']) {
     if (info.project.name === 'mobile') await profile.tap({ position: profilePosition });
     else await profile.click({ position: profilePosition });
     await expect(slider).not.toHaveValue(routePosition);
+    await slider.press('End');
+    await expect(fact('Climbed so far')).toHaveText(`+${climbing}`);
+    await expect(fact('To finish')).toHaveText('0.0 km +0 m');
     await page.getByText('Section by section', { exact: true }).click();
+    await page.getByRole('button', { name: /^Select section 3/ }).click();
+    await expect(fact('Distance')).toHaveText('10.0 km');
     await page.getByRole('combobox', { name: 'Section 1 terrain', exact: true }).selectOption('5');
     await expect(page.getByText('Preview · unsaved terrain')).toBeVisible();
     await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
@@ -189,10 +210,21 @@ test('invalid replacement retains the course; missing elevation stays unknown', 
   await expect(page.getByText(/No elevation in this file/)).toBeVisible();
   await expect(page.locator('.race-metrics')).toContainText('Unknown');
   await expect(page.locator('.race-finish')).toHaveCount(0);
+  const cursor = page.getByRole('group', { name: 'At the cursor' });
+  const slider = page.getByRole('slider', { name: 'Course position' });
+  await expect(cursor.locator('dt', { hasText: 'Altitude' })).toHaveCount(1);
+  await expect(cursor.locator('dt', { hasText: 'Climbed so far' })).toHaveCount(0);
+  await expect(cursor.locator('dt', { hasText: 'Descended so far' })).toHaveCount(0);
   await uploadCourse(page, syntheticGpx({ ascent: 0 }), true);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText(/No elevation in this file/)).toHaveCount(0);
   await expect(page.locator('.race-metrics')).toContainText('0 m');
+  await slider.press('End');
+  await expect(cursor).not.toContainText('NaN');
+  await expect(cursor.locator('dt', { hasText: 'Climbed so far' })).toHaveCount(1);
+  await expect(
+    cursor.locator('dt', { hasText: 'Climbed so far' }).locator('xpath=following-sibling::dd'),
+  ).toHaveText('+0 m');
   await page
     .locator('.race-profile')
     .screenshot({ path: `.runtime/race-analysis/flat-${info.project.name}.png`, scale: 'css' });

@@ -43,8 +43,11 @@ test('Nutrition without products links to the Nutrition tab of Settings', async 
   const raceId = await createRace(page, baseURL!);
   await page.goto(`/races?race=${raceId}`);
   await tab(page, 'Nutrition').click();
-  await expect(page.getByRole('link', { name: 'Open Nutrition settings' })).toHaveAttribute(
-    'href',
-    '/settings?tab=nutrition',
-  );
+  await expect(
+    page.getByRole('link', { name: 'Open Nutrition settings', exact: true }),
+  ).toHaveAttribute('href', '/settings?tab=nutrition');
+  await page.getByText('Your preferences', { exact: true }).click();
+  await expect(
+    page.getByRole('link', { name: 'open Nutrition settings', exact: true }),
+  ).toHaveAttribute('href', '/settings?tab=nutrition');
 });

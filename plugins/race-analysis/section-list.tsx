@@ -104,8 +104,10 @@ export function SectionList({
                     }}
                     onBlur={(event) => {
                       const typed = event.currentTarget.value.trim();
+                      const shown = distanceFieldText(section.toMeters, units);
+                      if (typed === shown) return;
                       if (typed === '' || !Number.isFinite(Number(typed))) {
-                        event.currentTarget.value = distanceFieldText(section.toMeters, units);
+                        event.currentTarget.value = shown;
                         return;
                       }
                       const moved = moveEnd(

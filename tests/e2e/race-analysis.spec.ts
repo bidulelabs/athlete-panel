@@ -391,6 +391,14 @@ test('merging, moving and splitting sections previews at once and survives a sav
   await expect(page.getByText('Preview · unsaved changes')).toBeVisible();
   await expect(rows).toHaveCount(suggested.sections.length - 1);
   const firstEnd = page.getByLabel('Section 1 end (km)', { exact: true });
+  const secondEnd = page.getByLabel('Section 2 end (km)', { exact: true });
+  const untouchedEnd = await secondEnd.inputValue();
+  await secondEnd.focus();
+  await firstEnd.focus();
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  await expect(secondEnd).toHaveValue(untouchedEnd);
   await firstEnd.fill('3.04');
   await firstEnd.press('Enter');
   await expect(page.getByLabel('Section 1 end (km)', { exact: true })).toHaveValue('3.04');

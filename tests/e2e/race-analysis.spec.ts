@@ -91,6 +91,9 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText('3 more usable past efforts', { exact: false })).toBeVisible();
     await expect(page.getByText(/Each terrain level adds an illustrative 3.5%/)).toBeVisible();
+    const cursorWithoutEstimate = page.getByRole('group', { name: 'At the cursor' });
+    await expect(cursorWithoutEstimate.locator('dt', { hasText: 'Moving time' })).toHaveCount(0);
+    await expect(cursorWithoutEstimate.locator('dt', { hasText: 'Section' })).toHaveCount(1);
     await addReferences(page, baseURL!, raceId);
     await page.reload();
     await expect(page.locator('.race-finish')).toContainText(/h/);
@@ -100,20 +103,33 @@ for (const theme of ['light', 'dark']) {
     );
     const slider = page.getByRole('slider', { name: 'Course position' });
     const marker = page.getByTestId('route-selection');
+    const cursor = page.getByRole('group', { name: 'At the cursor' });
+    const fact = (name: string) =>
+      cursor.locator('dt', { hasText: name }).locator('xpath=following-sibling::dd');
+    const climbing = (await page
+      .locator('.race-metrics dt', { hasText: 'Smoothed climbing' })
+      .locator('xpath=following-sibling::dd')
+      .textContent())!;
+    await expect(fact('Distance')).toHaveText('0.0 km');
+    await expect(fact('Climbed so far')).toHaveText('+0 m');
+    await expect(fact('Descended so far')).toHaveText('−0 m');
+    await expect(fact('Moving time')).toHaveText(/^0h 00m 0h 00m to 0h 00m$/);
+    await expect(fact('Section')).toHaveText(/^1 of \d+$/);
+    await expect(fact('To finish')).toHaveText(new RegExp(`^4[12]\\.\\d km \\+${climbing}$`));
     const before = await marker.getAttribute('cx');
     await slider.focus();
     await slider.press('ArrowRight');
     await expect(slider).toHaveValue('1');
     expect(await marker.getAttribute('cx')).not.toBe(before);
-    await expect(page.getByTestId('profile-selection')).not.toHaveText(/^0 km/);
-    await expect(page.getByTestId('profile-selection')).toHaveAttribute('aria-live', 'off');
+    await expect(slider).toHaveAttribute('aria-valuetext', /, climbed 0 m, descended \d+ m$/);
     const route = page.getByRole('img', { name: /^Course route\. Use/ });
     const box = (await route.boundingBox())!;
     const position = { x: box.width / 2, y: box.height * 0.85 };
     if (info.project.name === 'mobile') await route.tap({ position });
     else await route.click({ position });
     expect(Number(await slider.inputValue())).toBeGreaterThan(100);
-    await expect(page.getByTestId('profile-selection')).not.toHaveText(/^0\.0 km/);
+    await expect(fact('Distance')).not.toHaveText('0.0 km');
+    await expect(fact('Climbed so far')).not.toHaveText('+0 m');
     const routePosition = await slider.inputValue();
     const profile = page.locator('.race-elevation-chart .recharts-wrapper');
     const profileBox = (await profile.boundingBox())!;
@@ -121,7 +137,15 @@ for (const theme of ['light', 'dark']) {
     if (info.project.name === 'mobile') await profile.tap({ position: profilePosition });
     else await profile.click({ position: profilePosition });
     await expect(slider).not.toHaveValue(routePosition);
+    await slider.press('End');
+    await expect(fact('Climbed so far')).toHaveText(`+${climbing}`);
+    const finishEstimate = (await page.locator('.race-finish').textContent())!;
+    await expect(fact('Moving time')).toHaveText(new RegExp(`^${finishEstimate} `));
+    await expect(fact('To finish')).toHaveText('0.0 km +0 m');
     await page.getByText('Section by section', { exact: true }).click();
+    await page.getByRole('button', { name: /^Select section 3/ }).click();
+    await expect(fact('Distance')).toHaveText('10.0 km');
+    await expect(fact('Section')).toHaveText(/^3 of \d+$/);
     await page.getByRole('combobox', { name: 'Section 1 terrain', exact: true }).selectOption('5');
     await expect(page.getByText('Preview · unsaved terrain')).toBeVisible();
     await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
@@ -169,6 +193,132 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
+test('play moves the cursor along the course and any move by hand pauses it', async ({
+  page,
+  baseURL,
+}, info) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const slider = page.getByRole('slider', { name: 'Course position' });
+  const play = page.getByRole('button', { name: 'Play along the course' });
+  const fact = (name: string) =>
+    page
+      .getByRole('group', { name: 'At the cursor' })
+      .locator('dt', { hasText: name })
+      .locator('xpath=following-sibling::dd');
+  await page.getByRole('combobox', { name: 'Speed', exact: true }).selectOption({ label: 'Fast' });
+  await expect(play).toHaveAttribute('aria-pressed', 'false');
+  await play.click();
+  await expect(play).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(100);
+  await expect(play).toHaveAttribute('aria-pressed', 'true');
+  await play.click();
+  await expect(play).toHaveAttribute('aria-pressed', 'false');
+  const pausedAt = await slider.inputValue();
+  await page.waitForTimeout(400);
+  expect(await slider.inputValue()).toBe(pausedAt);
+  await play.click();
+  await expect
+    .poll(async () => Number(await slider.inputValue()))
+    .toBeGreaterThan(Number(pausedAt));
+  await slider.press('ArrowLeft');
+  await expect(play).toHaveAttribute('aria-pressed', 'false');
+  const route = page.getByRole('img', { name: /^Course route\. Use/ });
+  const box = (await route.boundingBox())!;
+  await play.click();
+  await expect(play).toHaveAttribute('aria-pressed', 'true');
+  const position = { x: box.width / 2, y: box.height * 0.85 };
+  if (info.project.name === 'mobile') await route.tap({ position });
+  else await route.click({ position });
+  await expect(play).toHaveAttribute('aria-pressed', 'false');
+  await slider.press('End');
+  await expect(fact('To finish')).toHaveText('0.0 km +0 m');
+  await play.click();
+  await expect.poll(async () => Number(await slider.inputValue())).toBeLessThan(100);
+  await expect(play).toHaveAttribute('aria-pressed', 'true');
+  await expect(play).toHaveAttribute('aria-pressed', 'false', { timeout: 20000 });
+  await expect(fact('To finish')).toHaveText('0.0 km +0 m');
+});
+
+test('a stretch measured with Shift and the arrow keys, or by dragging, shows its figures until cleared', async ({
+  page,
+  baseURL,
+}, info) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await addReferences(page, baseURL!, raceId);
+  await page.reload();
+  const slider = page.getByRole('slider', { name: 'Course position' });
+  const stretch = page.getByRole('group', { name: /^Stretch from/ });
+  const stretchFact = (name: string) =>
+    stretch.locator('dt', { hasText: name }).locator('xpath=following-sibling::dd');
+  const routeOutline = page.locator('.race-route line[stroke-width="12"]');
+  const climbing = (await page
+    .locator('.race-metrics dt', { hasText: 'Smoothed climbing' })
+    .locator('xpath=following-sibling::dd')
+    .textContent())!;
+  const finishEstimate = (await page.locator('.race-finish').textContent())!;
+  await expect(stretch).toHaveCount(0);
+  await slider.focus();
+  await slider.press('ArrowRight');
+  await expect(stretch).toHaveCount(0);
+  await slider.press('Shift+ArrowRight');
+  await slider.press('Shift+ArrowRight');
+  await slider.press('Shift+ArrowRight');
+  await expect(stretch).toBeVisible();
+  await expect(stretchFact('Distance')).toHaveText('0.1 km');
+  await expect(routeOutline.first()).toBeVisible();
+  await slider.press('Shift+ArrowLeft');
+  await slider.press('Shift+ArrowLeft');
+  await slider.press('Shift+ArrowLeft');
+  await expect(stretch).toHaveCount(0);
+  await expect(routeOutline).toHaveCount(0);
+  await slider.press('Home');
+  await slider.press('Shift+End');
+  await expect(stretch).toBeVisible();
+  await expect(stretchFact('Climb')).toHaveText(`+${climbing}`);
+  await expect(stretchFact('Moving time')).toHaveText(new RegExp(`^${finishEstimate} `));
+  await expect(stretchFact('Average slope')).toHaveText(/^[+-]?\d+\.\d%$/);
+  await page.getByRole('button', { name: 'Clear stretch', exact: true }).click();
+  await expect(stretch).toHaveCount(0);
+  await expect(routeOutline).toHaveCount(0);
+  if (info.project.name === 'mobile') return;
+  const profile = page.locator('.race-elevation-chart .recharts-wrapper');
+  const box = (await profile.boundingBox())!;
+  const at = (share: number) => ({
+    x: box.x + box.width * share,
+    y: box.y + box.height / 2,
+  });
+  await page.mouse.move(at(0.3).x, at(0.3).y);
+  await page.mouse.down();
+  await page.mouse.move(at(0.5).x, at(0.5).y, { steps: 8 });
+  await page.mouse.move(at(0.7).x, at(0.7).y, { steps: 8 });
+  await page.mouse.up();
+  await expect(stretch).toBeVisible();
+  const draggedKilometers = Number((await stretchFact('Distance').textContent())!.split(' ')[0]);
+  expect(draggedKilometers).toBeGreaterThan(8);
+  expect(draggedKilometers).toBeLessThan(25);
+  await expect(routeOutline.first()).toBeVisible();
+  await page.mouse.click(at(0.2).x, at(0.2).y);
+  await expect(stretch).toHaveCount(0);
+  await page.mouse.move(at(0.3).x, at(0.3).y);
+  await page.mouse.down();
+  await page.mouse.move(at(0.6).x, at(0.6).y, { steps: 10 });
+  await page.mouse.up();
+  await expect(stretch).toBeVisible();
+  await page.mouse.move(at(0.4).x, at(0.4).y);
+  await page.mouse.down();
+  await page.mouse.move(at(0.4).x + 1, at(0.4).y);
+  await page.mouse.up();
+  await expect(stretch).toHaveCount(0);
+});
+
 test('invalid replacement retains the course; missing elevation stays unknown', async ({
   page,
   baseURL,
@@ -189,10 +339,21 @@ test('invalid replacement retains the course; missing elevation stays unknown', 
   await expect(page.getByText(/No elevation in this file/)).toBeVisible();
   await expect(page.locator('.race-metrics')).toContainText('Unknown');
   await expect(page.locator('.race-finish')).toHaveCount(0);
+  const cursor = page.getByRole('group', { name: 'At the cursor' });
+  const slider = page.getByRole('slider', { name: 'Course position' });
+  await expect(cursor.locator('dt', { hasText: 'Altitude' })).toHaveCount(1);
+  await expect(cursor.locator('dt', { hasText: 'Climbed so far' })).toHaveCount(0);
+  await expect(cursor.locator('dt', { hasText: 'Descended so far' })).toHaveCount(0);
   await uploadCourse(page, syntheticGpx({ ascent: 0 }), true);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText(/No elevation in this file/)).toHaveCount(0);
   await expect(page.locator('.race-metrics')).toContainText('0 m');
+  await slider.press('End');
+  await expect(cursor).not.toContainText('NaN');
+  await expect(cursor.locator('dt', { hasText: 'Climbed so far' })).toHaveCount(1);
+  await expect(
+    cursor.locator('dt', { hasText: 'Climbed so far' }).locator('xpath=following-sibling::dd'),
+  ).toHaveText('+0 m');
   await page
     .locator('.race-profile')
     .screenshot({ path: `.runtime/race-analysis/flat-${info.project.name}.png`, scale: 'css' });

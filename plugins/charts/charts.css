@@ -14,6 +14,7 @@
   --chart-race: #b9740f;
   --chart-running: #1f8f74;
   --chart-other-sports: #8b959e;
+  --chart-load-long: #6f7882;
 }
 .charts-filters {
   display: flex;

@@ -7,7 +7,11 @@ import {
   planSchema,
   workoutSchema,
 } from '@athlete-panel/contracts';
-import { nightRows, nightState } from '../../plugins/charts/resting-heart-rate-hrv';
+import {
+  latestRecentNight,
+  nightRows,
+  nightState,
+} from '../../plugins/charts/resting-heart-rate-hrv';
 import {
   dailyLoads,
   loadSentence,
@@ -541,6 +545,23 @@ describe('charts resting heart rate and HRV', () => {
       const state = stateAfter([...usualNights, 55, 55, 55, 55, 55, 55, 100, 100, 100, 100]);
       expect(state.side).toBe('above');
       expect(state.sentence).toMatch(/above your usual range of \d+ to \d+ ms/);
+    });
+
+    it('circles the latest night with a value among the last 7, not an empty tonight', () => {
+      const data = emptyWorkspace();
+      data.health = hrvRecords([60, 61, 62, null], chartsToday);
+      const rows = nightRows(chartsSummary(data, selection), 'hrvMilliseconds', chartsToday);
+      expect(latestRecentNight(rows, chartsToday)).toMatchObject({
+        date: addDays(chartsToday, -1),
+        value: 62,
+      });
+      data.health = hrvRecords([60], addDays(chartsToday, -8));
+      expect(
+        latestRecentNight(
+          nightRows(chartsSummary(data, selection), 'hrvMilliseconds', chartsToday),
+          chartsToday,
+        ),
+      ).toBeUndefined();
     });
 
     it('says what is missing instead of a side', () => {

@@ -83,6 +83,14 @@ export function nightRows(summary: ChartsSummary, metric: NightMetric, today: st
   });
 }
 
+export const recentNightRows = (rows: NightRow[], today: string) =>
+  rows.filter((row) => row.date <= today).slice(-recentNights);
+
+export const latestRecentNight = (rows: NightRow[], today: string) =>
+  recentNightRows(rows, today)
+    .filter((row) => row.value !== null)
+    .at(-1);
+
 export type NightSide = 'below' | 'inside' | 'above';
 
 const sideOfUsualRange = (row: NightRow): NightSide | null => {

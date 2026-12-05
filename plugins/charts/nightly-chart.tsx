@@ -4,7 +4,7 @@ import { Area, CartesianGrid, ComposedChart, Line, ReferenceDot, XAxis, YAxis } 
 import type { TooltipContentProps } from 'recharts';
 import { ChartContainer, ChartTooltip } from '@athlete-panel/ui/components/chart';
 import { dateLabel } from '@athlete-panel/ui';
-import { recentNights, type NightRow } from './resting-heart-rate-hrv';
+import { latestRecentNight, recentNightRows, type NightRow } from './resting-heart-rate-hrv';
 
 function NightTooltip({ active, payload }: Partial<TooltipContentProps<number, string>>) {
   const night = payload?.[0]?.payload as NightRow | undefined;
@@ -37,13 +37,12 @@ export default function NightlyChart({
   unit: string;
   today: string;
 }) {
-  const pastRows = rows.filter((row) => row.date <= today);
-  const recentDates = new Set(pastRows.slice(-recentNights).map((row) => row.date));
+  const recentDates = new Set(recentNightRows(rows, today).map((row) => row.date));
   const chartRows = rows.map((row) => ({
     ...row,
     recentValue: recentDates.has(row.date) ? row.value : null,
   }));
-  const latestNight = pastRows.at(-1);
+  const circledNight = latestRecentNight(rows, today);
   return (
     <>
       <span className="charts-panel-name">{unit}</span>
@@ -100,10 +99,10 @@ export default function NightlyChart({
             animationDuration={180}
             animationEasing="ease"
           />
-          {latestNight && latestNight.value !== null && (
+          {circledNight && (
             <ReferenceDot
-              x={latestNight.date}
-              y={latestNight.value}
+              x={circledNight.date}
+              y={circledNight.value!}
               r={8}
               fill="none"
               stroke="var(--accent)"

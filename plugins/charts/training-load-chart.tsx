@@ -16,13 +16,12 @@ import { ChartContainer, ChartTooltip } from '@athlete-panel/ui/components/chart
 import { dateLabel } from '@athlete-panel/ui';
 import { useIsMobile } from '@athlete-panel/ui/hooks/use-mobile';
 import {
+  endLabelsCrowd,
   shortAverageDays,
   withAverageGap,
   type LoadAverageGap,
   type LoadDay,
 } from './training-load';
-
-const labelCrowdingShare = 0.08;
 
 function LoadTooltip({ active, payload }: Partial<TooltipContentProps<number, string>>) {
   const day = payload?.[0]?.payload as LoadDay | undefined;
@@ -48,12 +47,12 @@ function LoadTooltip({ active, payload }: Partial<TooltipContentProps<number, st
 
 function todayAverageDots(rows: LoadAverageGap[], today: string, narrow: boolean) {
   const latest = rows.filter((row) => row.date <= today).at(-1);
-  if (!latest || latest.shortAverage === null || latest.longAverage === null) return null;
+  if (!latest) return null;
   const highest = Math.max(
     ...rows.map((row) => Math.max(row.shortAverage ?? 0, row.longAverage ?? 0)),
   );
-  const crowded = Math.abs(latest.shortAverage - latest.longAverage) < highest * labelCrowdingShare;
-  const shortIsHigher = latest.shortAverage >= latest.longAverage;
+  const crowded = endLabelsCrowd(latest.shortAverage, latest.longAverage, highest);
+  const shortIsHigher = (latest.shortAverage ?? 0) >= (latest.longAverage ?? 0);
   return [
     {
       average: latest.shortAverage,
@@ -67,25 +66,27 @@ function todayAverageDots(rows: LoadAverageGap[], today: string, narrow: boolean
       color: 'var(--chart-load-long)',
       isHigher: !shortIsHigher,
     },
-  ].map(({ average, name, color, isHigher }) => (
-    <ReferenceDot
-      key={name}
-      x={latest.date}
-      y={average}
-      r={4}
-      fill={color}
-      stroke="var(--surface)"
-      strokeWidth={2}
-      ifOverflow="extendDomain"
-      label={{
-        value: narrow ? `${Math.round(average)}` : `${name} · ${Math.round(average)}`,
-        position: 'right',
-        offset: 10,
-        dy: crowded ? (isHigher ? -8 : 8) : 0,
-        className: 'charts-end-label',
-      }}
-    />
-  ));
+  ].map(({ average, name, color, isHigher }) =>
+    average === null ? null : (
+      <ReferenceDot
+        key={name}
+        x={latest.date}
+        y={average}
+        r={4}
+        fill={color}
+        stroke="var(--surface)"
+        strokeWidth={2}
+        ifOverflow="extendDomain"
+        label={{
+          value: narrow ? `${Math.round(average)}` : `${name} · ${Math.round(average)}`,
+          position: 'right',
+          offset: 10,
+          dy: crowded ? (isHigher ? -8 : 8) : 0,
+          className: 'charts-end-label',
+        }}
+      />
+    ),
+  );
 }
 
 export default function TrainingLoadChart({

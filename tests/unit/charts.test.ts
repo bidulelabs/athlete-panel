@@ -14,6 +14,7 @@ import {
 } from '../../plugins/charts/resting-heart-rate-hrv';
 import {
   dailyLoads,
+  endLabelsCrowd,
   loadSentence,
   sessionLoad,
   withAverageGap,
@@ -825,5 +826,12 @@ describe('training load sentence and average gap', () => {
     expect(below).toMatchObject({ gainOverLongAverage: null, shortfallUnderLongAverage: [40, 70] });
     for (const day of [short, long])
       expect(day).toMatchObject({ gainOverLongAverage: null, shortfallUnderLongAverage: null });
+  });
+
+  it('moves the two end labels apart only when both averages exist and sit within 8% of the peak', () => {
+    expect(endLabelsCrowd(100, 105, 200)).toBe(true);
+    expect(endLabelsCrowd(100, 120, 200)).toBe(false);
+    expect(endLabelsCrowd(100, null, 200)).toBe(false);
+    expect(endLabelsCrowd(null, 100, 200)).toBe(false);
   });
 });

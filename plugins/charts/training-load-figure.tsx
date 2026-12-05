@@ -57,13 +57,14 @@ export function TrainingLoadFigure({
     daysWithoutDuration &&
       `${daysWithoutDuration} ${daysWithoutDuration === 1 ? 'day has' : 'days have'} a session without duration`,
   ].filter(Boolean);
+  const sentence = loadSentence(days, today);
   const leftOut = daysWithoutHeartRate + daysWithoutDuration === 1 ? 'it is' : 'they are';
   return (
     <ChartFigure
       title="Estimated training load"
       description={
         <>
-          <span className="charts-answer">{loadSentence(days, today)}</span>
+          {sentence && <span className="charts-answer">{sentence}</span>}
           <span className="charts-note">
             {`An estimate, not a measurement: the ${shortAverageDays}-day average (from ${shortAverageMinimumDays} days) and ${chartsLongLoadAverageDays}-day average (from ${longAverageMinimumDays} days) of each day's load (Banister TRIMP), ${periodText(summary.weeks)}. Each session counts its minutes, weighted by where its average heart rate sits between your resting ${restingHeartRateBpm} and maximum ${maxHeartRateBpm} bpm.${missingInputs.length ? ` ${missingInputs.join(' and ')}; ${leftOut} left out of the averages.` : ''}`}
           </span>

@@ -1,7 +1,9 @@
-import type { CourseSection, RacePoint, TrackAnalysis } from '@athlete-panel/contracts';
+import type { RacePoint, TrackAnalysis } from '@athlete-panel/contracts';
 import { assert } from '../../packages/host/src/errors';
 import { groundDistance, smoothTrackElevation } from '../activity-records/public/shared';
 import type { ParsedTrack, SourcePoint } from './parse';
+import { sectionsFromEnds, withCumulativeElevation } from './section-layout';
+import { fixedSectionLimits, terrainSectionLimits } from './terrain-sections';
 
 export { groundDistance };
 
@@ -52,38 +54,6 @@ export function movingSeconds(points: readonly SourcePoint[]): number | null {
   return seconds > 0 ? seconds : null;
 }
 
-function sections(points: RacePoint[], distance: number, complete: boolean): CourseSection[] {
-  const count = Math.max(1, Math.ceil(distance / 5000));
-  const output = Array.from({ length: count }, (_, index) => ({
-    index,
-    fromMeters: index * 5000,
-    toMeters: Math.min(distance, (index + 1) * 5000),
-    ascentMeters: complete ? 0 : null,
-    descentMeters: complete ? 0 : null,
-  }));
-  if (!complete) return output;
-  points.forEach((p, i) => {
-    const a = points[i - 1];
-    if (!a || a.segment !== p.segment || p.distanceMeters <= a.distanceMeters) return;
-    const delta = p.elevationMeters! - a.elevationMeters!;
-    for (
-      let s = Math.min(count - 1, Math.floor(a.distanceMeters / 5000));
-      s < count && output[s]!.fromMeters < p.distanceMeters;
-      s++
-    ) {
-      const section = output[s]!;
-      const overlap = Math.max(
-        0,
-        Math.min(section.toMeters, p.distanceMeters) -
-          Math.max(section.fromMeters, a.distanceMeters),
-      );
-      const share = overlap / (p.distanceMeters - a.distanceMeters);
-      section.ascentMeters! += Math.max(0, delta) * share;
-      section.descentMeters! += Math.max(0, -delta) * share;
-    }
-  });
-  return output;
-}
 export function analyzeTrack(track: ParsedTrack): TrackAnalysis {
   let distance = 0,
     rawAscent = 0,
@@ -122,7 +92,7 @@ export function analyzeTrack(track: ParsedTrack): TrackAnalysis {
     'Tracks longer than 1,000 km are not supported. Check for GPS jumps.',
   );
   const coverage = track.points.filter((p) => p.elevation !== null).length / track.points.length;
-  const sampled = smoothTrackElevation(points);
+  const sampled = withCumulativeElevation(smoothTrackElevation(points));
   sampled.forEach((p, i) => {
     const a = sampled[Math.max(0, i - 1)],
       b = sampled[Math.min(sampled.length - 1, i + 1)];
@@ -138,7 +108,13 @@ export function analyzeTrack(track: ParsedTrack): TrackAnalysis {
       p.slopePercent =
         (100 * (b.elevationMeters - a.elevationMeters)) / (b.distanceMeters - a.distanceMeters);
   });
-  const sectionValues = sections(sampled, distance, coverage === 1);
+  const followsTerrain = coverage === 1 && !hasGaps;
+  const sectionValues = sectionsFromEnds(
+    sampled,
+    (followsTerrain ? terrainSectionLimits(sampled) : fixedSectionLimits(distance))
+      .slice(1)
+      .map((toMeters) => ({ toMeters })),
+  );
   const stride = Math.max(1, Math.ceil(sampled.length / 1700));
   const display = sampled.filter(
     (p, i) =>
@@ -172,6 +148,7 @@ export function analyzeTrack(track: ParsedTrack): TrackAnalysis {
     hasGaps,
     warnings,
     points: display,
+    sectionLayout: followsTerrain ? 'terrain' : 'fixed',
     sections: sectionValues,
   };
 }

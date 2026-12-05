@@ -27,16 +27,17 @@ import { pacingRows, racePlanCommand } from './race-plan-form';
 export function Preparation({
   race,
   course,
+  sections,
   data,
   request,
-}: Pick<PluginPageProps, 'data' | 'request'> & Pick<RaceAnalysis, 'race' | 'course'>) {
+}: Pick<PluginPageProps, 'data' | 'request'> & Pick<RaceAnalysis, 'race' | 'course' | 'sections'>) {
   const action = useAction();
   const [saved, setSaved] = useState(false);
   const [draft, setDraft] = useState<{ racePlan: RacePlan | undefined } | null>(null);
   const savedPlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const racePlan = draft ? draft.racePlan : savedPlan;
   const courseId = course?.id ?? null;
-  const rows = pacingRows(racePlan?.pacing ?? [], course?.analysis.sections ?? []);
+  const rows = pacingRows(racePlan?.pacing ?? [], sections);
   const units = data.profile?.units ?? 'metric';
   const { envelope, weekStartsOn } = useWorkspace();
   const today = todayInTimeZone(data.profile?.timezone);

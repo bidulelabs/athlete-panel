@@ -1,5 +1,6 @@
 import {
   raceAssetSchema,
+  sectionEndSchema,
   trackAnalysisSchema,
   terrainLevelSchema,
   type RaceAsset,
@@ -10,6 +11,7 @@ import type { Transaction } from '../../packages/host/src/db';
 import type { ReferenceFacts } from './estimate';
 import { movingSeconds } from './geometry';
 import { parseTrack } from './parse';
+import { withCumulativeElevation } from './section-layout';
 
 const referenceMeasurements = trackAnalysisSchema.pick({
   distanceMeters: true,
@@ -20,30 +22,36 @@ const referenceMeasurements = trackAnalysisSchema.pick({
 
 export async function readCourse(raceId: string, tx: Transaction) {
   const rows =
-    await tx`select revision,asset_id,terrain,section_terrain from race_analysis.courses where race_id=${raceId}`;
+    await tx`select revision,asset_id,terrain,section_terrain,sections from race_analysis.courses where race_id=${raceId}`;
   const row = rows[0];
   return row
     ? {
         revision: Number(row.revision),
         assetId: row.asset_id as string | null,
         terrain: terrainLevelSchema.parse(row.terrain),
-        sectionTerrain: z.record(z.string(), terrainLevelSchema).parse(row.section_terrain),
+        sections: z.array(sectionEndSchema).parse(row.sections),
+        sectionTerrain: z.record(z.uuid(), terrainLevelSchema).parse(row.section_terrain),
       }
-    : { revision: 0, assetId: null, terrain: 3, sectionTerrain: {} };
+    : { revision: 0, assetId: null, terrain: 3, sections: [], sectionTerrain: {} };
 }
 export async function readAsset(id: string, tx: Transaction): Promise<RaceAsset | null> {
   const [row] =
     await tx`select id,filename,format,octet_length(source) as bytes,analysis,imported_at from race_analysis.assets where id=${id}`;
-  return row
-    ? raceAssetSchema.parse({
-        id: row.id,
-        filename: row.filename,
-        format: row.format,
-        bytes: row.bytes,
-        analysis: row.analysis,
-        importedAt: new Date(row.imported_at).toISOString(),
-      })
-    : null;
+  if (!row) return null;
+  const asset = raceAssetSchema.parse({
+    id: row.id,
+    filename: row.filename,
+    format: row.format,
+    bytes: row.bytes,
+    analysis: { sectionLayout: 'fixed', ...row.analysis },
+    importedAt: new Date(row.imported_at).toISOString(),
+  });
+  return asset.analysis.points[0]?.ascentSoFarMeters === undefined
+    ? {
+        ...asset,
+        analysis: { ...asset.analysis, points: withCumulativeElevation(asset.analysis.points) },
+      }
+    : asset;
 }
 export async function readReferences(raceId: string, tx: Transaction): Promise<ReferenceFacts[]> {
   const rows =

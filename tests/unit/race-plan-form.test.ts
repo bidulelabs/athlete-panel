@@ -19,6 +19,7 @@ const racePlanId = '00000000-0000-4000-8000-000000000010';
 const courseId = '00000000-0000-4000-8000-000000000020';
 const replacedCourseId = '00000000-0000-4000-8000-000000000021';
 const section = (index: number): CourseSection => ({
+  id: `00000000-0000-4000-8000-00000000030${index}`,
   index,
   fromMeters: index * 5000,
   toMeters: (index + 1) * 5000,

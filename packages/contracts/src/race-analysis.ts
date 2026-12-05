@@ -17,14 +17,18 @@ export const racePointSchema = z.object({
   elevationMeters: z.number().finite().nullable(),
   slopePercent: z.number().finite().nullable(),
   segment: z.number().int().nonnegative(),
+  ascentSoFarMeters: meters.nullable().optional(),
+  descentSoFarMeters: meters.nullable().optional(),
 });
 export const courseSectionSchema = z.object({
+  id: z.uuid(),
   index: z.number().int().nonnegative(),
   fromMeters: meters,
   toMeters: meters,
   ascentMeters: meters.nullable(),
   descentMeters: meters.nullable(),
 });
+export const suggestedSectionSchema = courseSectionSchema.omit({ id: true });
 export const trackAnalysisSchema = z.object({
   distanceMeters: meters,
   ascentMeters: meters.nullable(),
@@ -38,7 +42,7 @@ export const trackAnalysisSchema = z.object({
   warnings: z.array(z.string()),
   points: z.array(racePointSchema).max(2000),
   sectionLayout: z.enum(['terrain', 'fixed']),
-  sections: z.array(courseSectionSchema).max(200),
+  sections: z.array(suggestedSectionSchema).max(200),
 });
 export const raceAssetSchema = z.object({
   id: z.uuid(),
@@ -78,7 +82,8 @@ export const raceAnalysisSchema = z.object({
   revision: z.number().int().nonnegative(),
   course: raceAssetSchema.nullable(),
   terrain: terrainLevelSchema,
-  sectionTerrain: z.record(z.string(), terrainLevelSchema),
+  sectionTerrain: z.record(z.uuid(), terrainLevelSchema),
+  sections: z.array(courseSectionSchema).max(200),
   references: z.array(referenceEffortSchema).max(20),
   estimate: courseEstimateSchema.nullable(),
   estimateReasons: z.array(z.string()),
@@ -89,11 +94,13 @@ const mutation = {
   expectedRevision: z.number().int().nonnegative(),
   idempotencyKey: z.uuid(),
 };
+export const sectionEndSchema = z.object({ id: z.uuid(), toMeters: meters }).strict();
 export const raceSettingsInputSchema = z
   .object({
     ...mutation,
     terrain: terrainLevelSchema,
-    sectionTerrain: z.record(z.string().regex(/^\d{1,3}$/), terrainLevelSchema),
+    sections: z.array(sectionEndSchema).min(1).max(200),
+    sectionTerrain: z.record(z.uuid(), terrainLevelSchema),
   })
   .strict();
 export const raceReferenceUpdateSchema = z
@@ -132,6 +139,8 @@ export const raceMutationResultSchema = z.object({
 export type RacePoint = z.infer<typeof racePointSchema>;
 export type TrackAnalysis = z.infer<typeof trackAnalysisSchema>;
 export type CourseSection = z.infer<typeof courseSectionSchema>;
+export type SuggestedSection = z.infer<typeof suggestedSectionSchema>;
+export type SectionEnd = z.infer<typeof sectionEndSchema>;
 export type RaceAnalysis = z.infer<typeof raceAnalysisSchema>;
 export type RaceAsset = z.infer<typeof raceAssetSchema>;
 export type ReferenceEffort = z.infer<typeof referenceEffortSchema>;

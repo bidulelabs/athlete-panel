@@ -97,10 +97,8 @@ for (const theme of ['light', 'dark']) {
 
       await page.getByLabel('Carry capacity · ml').fill('1000');
       await page.getByLabel('Diet and preferences').fill('Vegetarian.');
-      await page
-        .getByRole('button', { name: 'Save capacity and preferences', exact: true })
-        .click();
-      await expect(page.getByRole('status')).toHaveText('Capacity and preferences saved.');
+      await page.getByRole('button', { name: 'Save nutrition settings', exact: true }).click();
+      await expect(page.getByRole('status')).toHaveText('Nutrition settings saved.');
       await expect(page.getByText(/Your nutrition changed elsewhere/)).toHaveCount(0);
       const saved = (await savedProfile(page)).nutrition;
       expect(saved).toMatchObject({ carryCapacityMillilitres: 1000, preferences: 'Vegetarian.' });
@@ -141,6 +139,102 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
+for (const theme of ['light', 'dark']) {
+  test(`save what you take now and what you aim for per hour (${theme})`, async ({
+    page,
+  }, info) => {
+    await signIn(page, theme);
+    await setProfile(page, { nutrition: emptyNutrition });
+    try {
+      await openNutrition(page);
+      const taking = page.getByRole('region', { name: 'What you take now', exact: true });
+      const aiming = page.getByRole('region', { name: 'What you aim for', exact: true });
+      await expect(taking.getByLabel('Carbohydrate · g per hour')).toHaveAttribute('max', '500');
+      await expect(taking.getByLabel('Fluid · ml per hour')).toHaveAttribute('max', '5000');
+      await expect(taking.getByLabel('Sodium · mg per hour')).toHaveAttribute('max', '10000');
+      await expect(taking.getByLabel('Carbohydrate · g per hour')).toHaveValue('');
+
+      await page.getByRole('button', { name: 'Save nutrition settings', exact: true }).click();
+      await expect(page.getByRole('status')).toHaveText('Nutrition settings saved.');
+      expect((await savedProfile(page)).nutrition).toEqual(emptyNutrition);
+
+      await taking.getByLabel('Carbohydrate · g per hour').fill('40');
+      await taking.getByLabel('Sodium · mg per hour').fill('0');
+      await aiming.getByLabel('Carbohydrate · g per hour').fill('70');
+      await aiming.getByLabel('Fluid · ml per hour').fill('600');
+      await page.getByRole('button', { name: 'Save nutrition settings', exact: true }).click();
+      await expect(page.getByRole('status')).toHaveText('Nutrition settings saved.');
+      const saved = await savedProfile(page);
+      expect(saved.nutrition.usualPerHour).toEqual({
+        carbohydrateGrams: 40,
+        fluidMillilitres: null,
+        sodiumMilligrams: 0,
+      });
+      expect(saved.nutrition.goalPerHour).toEqual({
+        carbohydrateGrams: 70,
+        fluidMillilitres: 600,
+        sodiumMilligrams: null,
+      });
+
+      await openNutrition(page);
+      await expect(taking.getByLabel('Carbohydrate · g per hour')).toHaveValue('40');
+      await expect(taking.getByLabel('Fluid · ml per hour')).toHaveValue('');
+      await expect(taking.getByLabel('Sodium · mg per hour')).toHaveValue('0');
+      await expect(aiming.getByLabel('Fluid · ml per hour')).toHaveValue('600');
+      await page.getByRole('button', { name: 'Save nutrition settings', exact: true }).click();
+      await expect(page.getByRole('status')).toHaveText('Nutrition settings saved.');
+      expect((await savedProfile(page)).revision).toBe(saved.revision);
+
+      await aiming.getByLabel('Carbohydrate · g per hour').fill('');
+      await aiming.getByLabel('Fluid · ml per hour').fill('');
+      await page.getByRole('button', { name: 'Save nutrition settings', exact: true }).click();
+      await expect(page.getByRole('status')).toHaveText('Nutrition settings saved.');
+      const cleared = (await savedProfile(page)).nutrition;
+      expect(cleared).not.toHaveProperty('goalPerHour');
+      expect(cleared.usualPerHour).toEqual(saved.nutrition.usualPerHour);
+
+      await page.getByRole('tab', { name: 'Profile & zones', exact: true }).click();
+      await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+      await expect(page.getByRole('status')).toHaveText('Profile saved.');
+      expect((await savedProfile(page)).nutrition).toEqual(cleared);
+
+      if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 900 });
+      await page.getByRole('tab', { name: 'Nutrition', exact: true }).click();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+    } finally {
+      await setProfile(page, { nutrition: emptyNutrition });
+    }
+  });
+}
+
+test('keeps the hourly amounts draft when they change elsewhere, then loads them', async ({
+  page,
+}) => {
+  await signIn(page, 'light');
+  await setProfile(page, { nutrition: emptyNutrition });
+  try {
+    await openNutrition(page);
+    const aiming = page.getByRole('region', { name: 'What you aim for', exact: true });
+    await aiming.getByLabel('Carbohydrate · g per hour').fill('65');
+    await setProfile(page, {
+      nutrition: {
+        ...emptyNutrition,
+        goalPerHour: { carbohydrateGrams: 80, fluidMillilitres: null, sodiumMilligrams: null },
+      },
+    });
+    await page.getByRole('button', { name: 'Save nutrition settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Reload saved data', exact: true }).click();
+    await expect(page.getByText(/Your nutrition changed elsewhere/)).toBeVisible();
+    await expect(aiming.getByLabel('Carbohydrate · g per hour')).toHaveValue('65');
+    await page.getByRole('button', { name: 'Load saved nutrition', exact: true }).click();
+    await expect(aiming.getByLabel('Carbohydrate · g per hour')).toHaveValue('80');
+  } finally {
+    await setProfile(page, { nutrition: emptyNutrition });
+  }
+});
+
 test('refuses a nutrition save over a profile changed elsewhere, then loads it', async ({
   page,
 }) => {
@@ -150,15 +244,15 @@ test('refuses a nutrition save over a profile changed elsewhere, then loads it',
     await openNutrition(page);
     await page.getByLabel('Diet and preferences').fill('Draft preferences');
     await setProfile(page, { nutrition: { ...emptyNutrition, preferences: 'Saved elsewhere' } });
-    await page.getByRole('button', { name: 'Save capacity and preferences', exact: true }).click();
+    await page.getByRole('button', { name: 'Save nutrition settings', exact: true }).click();
     await page.getByRole('button', { name: 'Reload saved data', exact: true }).click();
     await expect(page.getByText(/Your nutrition changed elsewhere/)).toBeVisible();
     await expect(page.getByLabel('Diet and preferences')).toHaveValue('Draft preferences');
     await page.getByRole('button', { name: 'Load saved nutrition', exact: true }).click();
     await expect(page.getByLabel('Diet and preferences')).toHaveValue('Saved elsewhere');
     await page.getByLabel('Diet and preferences').fill('Final preferences');
-    await page.getByRole('button', { name: 'Save capacity and preferences', exact: true }).click();
-    await expect(page.getByRole('status')).toHaveText('Capacity and preferences saved.');
+    await page.getByRole('button', { name: 'Save nutrition settings', exact: true }).click();
+    await expect(page.getByRole('status')).toHaveText('Nutrition settings saved.');
     expect((await savedProfile(page)).nutrition.preferences).toBe('Final preferences');
   } finally {
     await setProfile(page, { nutrition: emptyNutrition });
@@ -206,6 +300,11 @@ test('asks to save the profile before nutrition on an instance without one', asy
     await page.getByRole('tab', { name: 'Nutrition', exact: true }).click();
     await expect(page.getByText('Save your profile first', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add product', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Open Profile & zones', exact: true }).click();
+    await expect(page.getByRole('tab', { name: 'Profile & zones', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   } finally {
     await sql`update athlete.records set deleted=false where kind='profile' and id='owner'`;
   }

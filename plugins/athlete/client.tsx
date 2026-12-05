@@ -23,6 +23,7 @@ import {
   Textarea,
   useAction,
   useConfirm,
+  useTabInAddress,
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
@@ -259,11 +260,16 @@ const settingsTabs = {
   injuries: 'Injury constraints',
 } as const;
 
+const settingsTabIds = Object.keys(settingsTabs) as [
+  keyof typeof settingsTabs,
+  ...(keyof typeof settingsTabs)[],
+];
+
 export default function AthletePage(props: PluginPageProps) {
   const confirm = useConfirm();
   const { envelope } = useWorkspace();
   const { data, request } = props;
-  const [tab, setTab] = useState<keyof typeof settingsTabs>('profile');
+  const [tab, setTab] = useTabInAddress(settingsTabIds);
   const [editing, setEditing] = useState<{ kind: ContextKind; record?: any } | null>(null);
   const action = useAction();
   const kind: ContextKind = tab === 'notes' ? 'note' : tab === 'events' ? 'event' : 'injury';
@@ -303,7 +309,7 @@ export default function AthletePage(props: PluginPageProps) {
           ) : tab === 'activity-sources' ? (
             <ActivitySourceOptions />
           ) : tab === 'nutrition' ? (
-            <NutritionSettings {...props} />
+            <NutritionSettings {...props} onOpenProfile={() => setTab('profile')} />
           ) : (
             <>
               <ErrorMessage error={action.error} />

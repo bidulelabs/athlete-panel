@@ -399,7 +399,11 @@ function HourlyAmountsCapacityAndPreferencesForm({
   );
 }
 
-export function NutritionSettings({ data, request }: PluginPageProps) {
+export function NutritionSettings({
+  data,
+  request,
+  onOpenProfile,
+}: PluginPageProps & { onOpenProfile: () => void }) {
   const confirm = useConfirm();
   const action = useAction();
   const [editing, setEditing] = useState<{ product?: NutritionProduct } | null>(null);
@@ -413,7 +417,11 @@ export function NutritionSettings({ data, request }: PluginPageProps) {
   };
   if (!data.profile)
     return (
-      <EmptyState icon={<UtensilsCrossed size={25} />} title="Save your profile first">
+      <EmptyState
+        icon={<UtensilsCrossed size={25} />}
+        title="Save your profile first"
+        action={<Button onClick={onOpenProfile}>Open Profile & zones</Button>}
+      >
         Nutrition is kept in your athlete profile. Save Profile & zones once, then come back.
       </EmptyState>
     );

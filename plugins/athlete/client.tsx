@@ -309,7 +309,7 @@ export default function AthletePage(props: PluginPageProps) {
           ) : tab === 'activity-sources' ? (
             <ActivitySourceOptions />
           ) : tab === 'nutrition' ? (
-            <NutritionSettings {...props} />
+            <NutritionSettings {...props} onOpenProfile={() => setTab('profile')} />
           ) : (
             <>
               <ErrorMessage error={action.error} />

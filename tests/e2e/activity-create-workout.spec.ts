@@ -75,7 +75,7 @@ for (const theme of ['light', 'dark']) {
       expect(created[0]!.completion.activityId).toEqual(expect.any(String));
     } finally {
       await upload({ eliminati: [watch.uuid] });
-      for (const workout of await readWorkouts())
+      for (const workout of (await readWorkouts()).filter((item) => item.title === 'Hiking'))
         await ownerCommand(page, baseURL!, {
           action: 'workout.delete',
           id: workout.id,
@@ -203,5 +203,48 @@ test('a workout with no compatible activity points to the import pages and to Ac
         id: workoutId,
         expectedRevision: created.revision,
       });
+  }
+});
+
+test('an activity with an unresolved sport is not offered a created workout', async ({
+  page,
+  baseURL,
+}) => {
+  const date = randomDate();
+  const watch = appleWorkout(1, {
+    uuid: randomUUID(),
+    attivita: 'zz_unknown_sport',
+    inizio: `${date}T08:00:00Z`,
+    fine: `${date}T10:00:00Z`,
+    durata_s: 7200,
+  });
+  await signIn(page, 'light');
+  const pair = await page.request.post('/api/plugins/apple-health/issue-token', {
+    headers: { Origin: baseURL! },
+    data: {},
+  });
+  const { token } = await pair.json();
+  const upload = async (data: Record<string, unknown>) => {
+    const response = await page.request.post('/api/apple-health/workouts', {
+      headers: { Authorization: `Bearer ${token}` },
+      data: appleBatch(data),
+    });
+    expect(response.status(), await response.text()).toBe(204);
+  };
+  try {
+    await upload({ allenamenti: [watch] });
+    await page.goto(`/calendar?date=${date}`);
+    await page.locator('button[aria-label^="Open activity"]').first().click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Link workout', exact: true })
+      .click();
+    const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
+    await expect(linking.getByText('No compatible unlinked workouts')).toBeVisible();
+    await expect(
+      linking.getByRole('button', { name: 'Create a workout from this activity' }),
+    ).toHaveCount(0);
+  } finally {
+    await upload({ eliminati: [watch.uuid] });
   }
 });

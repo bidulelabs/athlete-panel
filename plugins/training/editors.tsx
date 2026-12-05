@@ -1135,6 +1135,9 @@ export function LinkActivityDialog({
           Number(a.localDate === matchingDate(workout, data.plans)) ||
         a.localDate.localeCompare(b.localDate),
     );
+  const importSources = envelope.activitySources.selected.filter((source) =>
+    envelope.plugins.some((plugin) => plugin.id === source && plugin.enabled),
+  );
   const [selected, setSelected] = useState('');
   return (
     <Modal
@@ -1188,7 +1191,7 @@ export function LinkActivityDialog({
             title="No compatible unlinked activities"
             action={
               <div className="link-empty-actions">
-                {envelope.activitySources.selected.map((source) => (
+                {importSources.map((source) => (
                   <a key={source} href={importPages[source].path}>
                     {importPages[source].label}
                   </a>

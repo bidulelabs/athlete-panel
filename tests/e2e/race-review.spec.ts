@@ -777,6 +777,14 @@ test('Link an activity names its window and chooses the only activity of the day
   await page.getByRole('button', { name: 'Link activity', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect((await savedReviews(page, raceId))[0]!.activity.id).toBe(watchActivityId);
+
+  server.activity = false;
+  server.warmUp = true;
+  await openReview(page, raceId);
+  await expect(page.getByText('The linked activity no longer exists')).toBeVisible();
+  await page.getByRole('button', { name: 'Link an activity' }).click();
+  await expect(watchChoice).not.toHaveValue(watchActivityId);
+  await expect(watchChoice).not.toHaveValue('');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 

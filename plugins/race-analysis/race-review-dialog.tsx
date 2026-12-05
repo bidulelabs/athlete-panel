@@ -88,7 +88,7 @@ export function ResultDialog({
   const linked = opened.activity;
   const linkedIsListed = linked && activities.some((activity) => activity.id === linked.id);
   const preselectedActivityId =
-    linked?.id ?? (linkingActivity && activities.length === 1 ? activities[0]!.id : '');
+    linkingActivity && activities.length === 1 ? activities[0]!.id : (linked?.id ?? '');
   const chosenActivity = (id: string) =>
     id === linked?.id
       ? linked

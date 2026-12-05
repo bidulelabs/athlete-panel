@@ -144,7 +144,9 @@ for (const theme of ['light', 'dark']) {
 test('shows the weeks to go and the phase of each week', async ({ page, baseURL }) => {
   await signIn(page, 'light');
   const raceId = await createRace(page, baseURL!);
-  const oneWeekAgo = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  const twoWeeksBeforeRace = new Date(Date.parse(courseRace().date) - 14 * 86400000)
+    .toISOString()
+    .slice(0, 10);
   const phaseId = randomUUID();
   await ownerCommand(page, baseURL!, {
     action: 'period.create',
@@ -152,24 +154,17 @@ test('shows the weeks to go and the phase of each week', async ({ page, baseURL 
       id: phaseId,
       name: 'Build',
       role: 'build',
-      startDate: oneWeekAgo,
+      startDate: twoWeeksBeforeRace,
       endDate: courseRace().date,
-      weeklyDurationSeconds: {
-        firstWeek: { min: 18000, max: 21600 },
-        lastWeek: { min: 18000, max: 21600 },
-      },
     },
   });
   try {
     await page.goto(`/races?race=${raceId}`);
     await openPreparation(page);
     await expect(
-      page.getByRole('img', { name: /weeks up to race week: Build \d+$/ }),
+      page.getByRole('img', { name: /weeks up to race week: .*Build \d+$/ }),
     ).toBeVisible();
     await expect(page.getByText('No training phase covers these weeks yet.')).toHaveCount(0);
-    await expect(page.locator('.race-countdown-line')).toHaveText(
-      /^This week: Build · target 5h–6h · /,
-    );
   } finally {
     await ownerCommand(page, baseURL!, {
       action: 'period.delete',

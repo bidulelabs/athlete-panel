@@ -925,6 +925,7 @@
   }
   .race-cursor-facts dd small {
     display: block;
+    white-space: normal;
   }
   .race-analysis .race-elevation-chart {
     height: 220px;

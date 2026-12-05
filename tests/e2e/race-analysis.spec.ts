@@ -91,6 +91,9 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText('3 more usable past efforts', { exact: false })).toBeVisible();
     await expect(page.getByText(/Each terrain level adds an illustrative 3.5%/)).toBeVisible();
+    const cursorWithoutEstimate = page.getByRole('group', { name: 'At the cursor' });
+    await expect(cursorWithoutEstimate.locator('dt', { hasText: 'Moving time' })).toHaveCount(0);
+    await expect(cursorWithoutEstimate.locator('dt', { hasText: 'Section' })).toHaveCount(1);
     await addReferences(page, baseURL!, raceId);
     await page.reload();
     await expect(page.locator('.race-finish')).toContainText(/h/);

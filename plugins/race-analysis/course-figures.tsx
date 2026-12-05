@@ -143,13 +143,13 @@ export function ElevationProfile({
     descendedMeters: climbAtPoints.descended[selected]!,
     toFinishMeters: track.ascentMeters! - climbAtPoints.climbed[selected]!,
   };
-  const moving =
+  const movingTimeAtCursor =
     estimate &&
     movingTimeRange(
       estimate,
       movingSecondsBetween(estimate, track.sections, 0, point.distanceMeters)!,
     );
-  const section = sectionAt(track.sections, point.distanceMeters);
+  const sectionAtCursor = sectionAt(track.sections, point.distanceMeters);
   const climbText = climb
     ? `, climbed ${elevation(climb.climbedMeters, units)}, descended ${elevation(climb.descendedMeters, units)}`
     : '';
@@ -201,8 +201,8 @@ export function ElevationProfile({
         point={point}
         distanceToFinishMeters={track.distanceMeters - point.distanceMeters}
         climb={climb}
-        moving={moving}
-        section={{ number: section.index + 1, total: track.sections.length }}
+        moving={movingTimeAtCursor}
+        section={{ number: sectionAtCursor.index + 1, total: track.sections.length }}
         units={units}
       />
       {heights.length ? (

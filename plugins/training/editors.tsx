@@ -64,6 +64,11 @@ export async function mutate(
   return request('training', 'mutate', { commands, idempotencyKey });
 }
 
+const importPages = {
+  garmin: { path: '/garmin', label: 'Open Garmin import' },
+  'apple-health': { path: '/apple-health', label: 'Open Apple Health' },
+};
+
 const blankStep = (): WorkoutStep => ({
   kind: 'work',
   durationSeconds: 300,
@@ -1118,7 +1123,7 @@ export function LinkActivityDialog({
   workout: Workout;
   onClose: () => void;
 }) {
-  const { data, request, disconnected } = useWorkspace();
+  const { data, envelope, request, disconnected } = useWorkspace();
   const [workout] = useState(initialWorkout);
   const action = useAction();
   const linked = new Set(data.workouts.map((w) => w.completion?.activityId).filter(Boolean));
@@ -1179,7 +1184,19 @@ export function LinkActivityDialog({
             </p>
           </>
         ) : (
-          <EmptyState title="No compatible unlinked activities">
+          <EmptyState
+            title="No compatible unlinked activities"
+            action={
+              <div className="link-empty-actions">
+                {envelope.activitySources.selected.map((source) => (
+                  <a key={source} href={importPages[source].path}>
+                    {importPages[source].label}
+                  </a>
+                ))}
+                <a href="/activities">Review recent activities</a>
+              </div>
+            }
+          >
             Import an activity with a matching sport group and subgroup before linking.
           </EmptyState>
         )}

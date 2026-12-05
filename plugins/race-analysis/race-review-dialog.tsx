@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import {
+  Button,
   Field,
   Input,
   Modal,
@@ -15,7 +16,7 @@ import {
 import type { Activity, CommandInput, RaceReview } from '@athlete-panel/contracts';
 import { DialogActions } from './race-day-dialogs';
 import { changedResult, resultFromForm } from './race-review-form';
-import { outcomeLabels, reachableStations, reviewActivity } from './race-review';
+import { outcomeLabels, reachableStations, reviewActivity, watchClocks } from './race-review';
 
 const outcomeChoices: Array<[string, string]> = [['', 'Not set'], ...Object.entries(outcomeLabels)];
 
@@ -89,6 +90,10 @@ export function ResultDialog({
   const linkedIsListed = linked && activities.some((activity) => activity.id === linked.id);
   const preselectedActivityId =
     linkingActivity && activities.length === 1 ? activities[0]!.id : (linked?.id ?? '');
+  const [activityId, setActivityId] = useState(preselectedActivityId);
+  const [watchTimes, setWatchTimes] = useState<
+    (ReturnType<typeof watchClocks> & { appliedCount: number }) | null
+  >(null);
   const chosenActivity = (id: string) =>
     id === linked?.id
       ? linked
@@ -163,7 +168,12 @@ export function ResultDialog({
           </Field>
         )}
         <Field label="Watch activity">
-          <NativeSelect name="activity" defaultValue={preselectedActivityId} disabled={action.busy}>
+          <NativeSelect
+            name="activity"
+            value={activityId}
+            onChange={(event) => setActivityId(event.target.value)}
+            disabled={action.busy}
+          >
             <option value="">No activity</option>
             {linked && !linkedIsListed && (
               <option value={linked.id}>
@@ -179,12 +189,28 @@ export function ResultDialog({
             ))}
           </NativeSelect>
         </Field>
+        {chosenActivity(activityId) && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={action.busy}
+            onClick={() =>
+              setWatchTimes({
+                ...watchClocks(chosenActivity(activityId)!, review.raceDate, review.timezone),
+                appliedCount: (watchTimes?.appliedCount ?? 0) + 1,
+              })
+            }
+          >
+            Use the watch times
+          </Button>
+        )}
         <Field label="Start time" hint="The time you actually started. Empty stays unknown.">
           <Input
+            key={watchTimes?.appliedCount ?? 0}
             type="time"
             name="startedAt"
             placeholder={planned?.startTime ?? undefined}
-            defaultValue={opened.startedAt ?? ''}
+            defaultValue={watchTimes?.startedAt ?? opened.startedAt ?? ''}
             readOnly={action.busy}
           />
         </Field>
@@ -193,8 +219,9 @@ export function ResultDialog({
             <ClockFields
               name="finishedAt"
               label="Finish"
-              clock={opened.finishedAt}
+              clock={watchTimes?.finishedAt ?? opened.finishedAt}
               readOnly={action.busy}
+              key={watchTimes?.appliedCount ?? 0}
             />
           </Field>
         )}

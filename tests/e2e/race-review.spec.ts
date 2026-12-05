@@ -788,6 +788,51 @@ test('Link an activity names its window and chooses the only activity of the day
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
+test('Use the watch times fills the start and the finish of the chosen activity', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const server = await serveRaceDay(page);
+  const raceId = await pastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Edit result', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit result', exact: true });
+  const watchTimes = dialog.getByRole('button', { name: 'Use the watch times' });
+  await expect(watchTimes).toHaveCount(0);
+
+  await dialog.locator('select[name="activity"]').selectOption(watchActivityId);
+  await dialog.getByRole('radio', { name: 'Finished' }).check();
+  await expect(dialog.getByLabel('Start time', { exact: true })).toHaveValue('');
+  await expect(dialog.getByLabel('Finish time', { exact: true })).toHaveValue('');
+  await watchTimes.click();
+
+  const [review] = await savedReviews(page, raceId);
+  const clock = (instant: number) =>
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: review.timezone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(instant);
+  const startedAt = Date.parse(server.startedAt);
+  const finishedAt = clock(startedAt + server.durationSeconds * 1000);
+  await expect(dialog.getByLabel('Start time', { exact: true })).toHaveValue(clock(startedAt));
+  await expect(dialog.getByLabel('Finish time', { exact: true })).toHaveValue(finishedAt);
+
+  await dialog.getByLabel('Start time', { exact: true }).fill('07:05');
+  await dialog.getByRole('button', { name: 'Save result' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const [saved] = await savedReviews(page, raceId);
+  expect(saved).toMatchObject({
+    startedAt: '07:05',
+    finishedAt: { dayOffset: 0, time: finishedAt },
+    outcome: 'finished',
+  });
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('says a missed cutoff is unknown when the station has none, and offers station times only with stations', async ({
   page,
   baseURL,

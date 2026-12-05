@@ -113,6 +113,7 @@ Requirement source: [issue #124](https://github.com/bidulelabs/athlete-panel/iss
 - A second tab that starts the same review is told the review already exists and offers **Reload saved data**.
 - **Edit result** opens a window with the outcome, the aid station of the outcome, the watch activity, the start time (the planned start is only a placeholder: an empty field stays unknown), the finish time and day, per aid station on the course the arrival and the stop in minutes, the servings taken per product and the explanation. It sends only the fields touched since it opened, and nothing when none were. An emptied field becomes unknown, never 0. Arrivals, stops and servings are merged by line with the saved version: a line you did not touch keeps the version saved elsewhere, and a field or line you touched that changed elsewhere is refused with **Reload saved data**, the draft staying open.
 - Once started, the tab shows the comparison below. It counts only the aid stations on the course.
+- The **Preparation** tab of another race shows **Lessons from <race title>**: the lessons (**Repeat** or **Change**, read-only) of the most recent other race whose date is before this race's and whose review has at least one lesson, with its date and **Open its review**, which opens that race's Review tab. Nothing is shown without such a review, for the race itself, or when the review's race is not before this one. Two races on the same day show one of them.
 
 #### Comparison with the plan
 

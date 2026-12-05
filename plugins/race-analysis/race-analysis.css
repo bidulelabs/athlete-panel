@@ -1217,6 +1217,10 @@
 .race-lessons {
   margin: 24px 0;
 }
+.race-lessons .race-hint a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .race-lessons ul {
   list-style: none;
   margin: 0;

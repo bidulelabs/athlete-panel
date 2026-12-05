@@ -1,4 +1,4 @@
-import type { TrackAnalysis } from '@athlete-panel/contracts';
+import type { CourseSection, TrackAnalysis } from '@athlete-panel/contracts';
 
 function scaleToTotal(running: number[], total: number) {
   const last = running.at(-1)!;
@@ -21,3 +21,5 @@ export function climbAtEachPoint(track: TrackAnalysis) {
     descended: scaleToTotal(descended, track.descentMeters),
   };
 }
+export const sectionAt = (sections: readonly CourseSection[], distanceMeters: number) =>
+  sections.filter((section) => section.fromMeters <= distanceMeters).at(-1)!;

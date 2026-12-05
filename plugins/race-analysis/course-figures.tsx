@@ -14,10 +14,11 @@ import {
 import { ChartContainer } from '@athlete-panel/ui/components/chart';
 import { Pause, Play } from 'lucide-react';
 import { Button, Field, NativeSelect, distance, elevation } from '@athlete-panel/ui';
-import type { TrackAnalysis } from '@athlete-panel/contracts';
+import type { CourseEstimate, TrackAnalysis } from '@athlete-panel/contracts';
 import { CourseCursor } from './course-cursor';
 import { playbackSpeeds, type CoursePlayback } from './course-playback';
-import { climbAtEachPoint } from './cursor-stats';
+import { climbAtEachPoint, sectionAt } from './cursor-stats';
+import { movingSecondsBetween, movingTimeRange } from './race-day';
 import { elevationLabel, routeCoordinates, slopeBands, slopeColor } from './presentation';
 
 type FigureProps = {
@@ -123,7 +124,8 @@ export function ElevationProfile({
   onSelect,
   units,
   playback,
-}: FigureProps & { playback: CoursePlayback }) {
+  estimate,
+}: FigureProps & { playback: CoursePlayback; estimate: CourseEstimate | null }) {
   const id = useId().replace(/:/g, '');
   const profilePoints = useMemo(
     () =>
@@ -141,6 +143,13 @@ export function ElevationProfile({
     descendedMeters: climbAtPoints.descended[selected]!,
     toFinishMeters: track.ascentMeters! - climbAtPoints.climbed[selected]!,
   };
+  const moving =
+    estimate &&
+    movingTimeRange(
+      estimate,
+      movingSecondsBetween(estimate, track.sections, 0, point.distanceMeters)!,
+    );
+  const section = sectionAt(track.sections, point.distanceMeters);
   const climbText = climb
     ? `, climbed ${elevation(climb.climbedMeters, units)}, descended ${elevation(climb.descendedMeters, units)}`
     : '';
@@ -192,6 +201,8 @@ export function ElevationProfile({
         point={point}
         distanceToFinishMeters={track.distanceMeters - point.distanceMeters}
         climb={climb}
+        moving={moving}
+        section={{ number: section.index + 1, total: track.sections.length }}
         units={units}
       />
       {heights.length ? (

@@ -110,6 +110,8 @@ for (const theme of ['light', 'dark']) {
     await expect(fact('Distance')).toHaveText('0.0 km');
     await expect(fact('Climbed so far')).toHaveText('+0 m');
     await expect(fact('Descended so far')).toHaveText('−0 m');
+    await expect(fact('Moving time')).toHaveText(/^0h 00m 0h 00m to 0h 00m$/);
+    await expect(fact('Section')).toHaveText(/^1 of \d+$/);
     await expect(fact('To finish')).toHaveText(new RegExp(`^4[12]\\.\\d km \\+${climbing}$`));
     const before = await marker.getAttribute('cx');
     await slider.focus();
@@ -134,10 +136,13 @@ for (const theme of ['light', 'dark']) {
     await expect(slider).not.toHaveValue(routePosition);
     await slider.press('End');
     await expect(fact('Climbed so far')).toHaveText(`+${climbing}`);
+    const finishEstimate = (await page.locator('.race-finish').textContent())!;
+    await expect(fact('Moving time')).toHaveText(new RegExp(`^${finishEstimate} `));
     await expect(fact('To finish')).toHaveText('0.0 km +0 m');
     await page.getByText('Section by section', { exact: true }).click();
     await page.getByRole('button', { name: /^Select section 3/ }).click();
     await expect(fact('Distance')).toHaveText('10.0 km');
+    await expect(fact('Section')).toHaveText(/^3 of \d+$/);
     await page.getByRole('combobox', { name: 'Section 1 terrain', exact: true }).selectOption('5');
     await expect(page.getByText('Preview · unsaved terrain')).toBeVisible();
     await page.getByRole('button', { name: 'Save terrain', exact: true }).click();

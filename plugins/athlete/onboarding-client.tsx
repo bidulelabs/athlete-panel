@@ -429,7 +429,7 @@ export function OnboardingDialog() {
                   disabled={locked}
                   onClick={() => void advance('complete')}
                 >
-                  {busy ? 'Opening your calendar…' : error ? 'Try again' : 'Open my calendar'}
+                  {busy ? 'Saving your setup…' : error ? 'Try again' : 'Open my calendar'}
                 </Button>
               </div>
             </>

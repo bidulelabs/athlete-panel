@@ -210,6 +210,8 @@ for (const [link, path] of [
     await expect.poll(onboardingStatus).toBe('completed');
     await page.reload();
     await expect(welcome).not.toBeVisible();
+    if (link === 'Set heart-rate zones')
+      await expect(page.getByLabel('Cycling heart-rate zones')).toBeVisible();
   });
 }
 

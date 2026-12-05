@@ -537,8 +537,8 @@ describe('charts resting heart rate and HRV', () => {
     it('counts the nights the average stayed below the usual range', () => {
       const state = stateAfter([...usualNights, 40, 40, 40, 40, 40, 40, 40]);
       expect(state.side).toBe('below');
-      expect(state.sentence).toMatch(
-        /^Last 7 nights average 40 ms, below your usual range of \d+ to \d+ ms for [2-7] nights\.$/,
+      expect(state.sentence).toBe(
+        'Last 7 nights average 40 ms, below your usual range of 49 to 58 ms for 5 nights.',
       );
     });
 

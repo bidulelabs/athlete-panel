@@ -216,6 +216,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     await expect(page.locator('.race-pacing input').first()).toHaveValue(
       'Easy, walk the steep ramps',
     );
+    await page.locator('summary', { hasText: 'Pacing by section' }).click();
     await expect(
       page.locator('.race-pacing').getByText(/^Opening stretch · 0\.0 km–/),
     ).toBeVisible();

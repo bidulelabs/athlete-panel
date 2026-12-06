@@ -215,6 +215,23 @@ for (const [link, path] of [
   });
 }
 
+test('the ready step offers no link to a page whose plugin is disabled', async ({ page }) => {
+  await page.route('**/api/workspace?**', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const plugin of body.plugins ?? [])
+      if (plugin.id === 'race-analysis') plugin.enabled = false;
+    await route.fulfill({ response, json: body });
+  });
+  const welcome = await openReadyStep(page);
+  await expect(welcome.getByRole('button', { name: 'Create a plan', exact: true })).toBeVisible();
+  await expect(
+    welcome.getByRole('button', { name: 'Set heart-rate zones', exact: true }),
+  ).toBeVisible();
+  await expect(welcome.getByRole('button', { name: 'Add a race', exact: true })).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('a failed save at the ready step keeps the summary and the page', async ({ page }) => {
   const welcome = await openReadyStep(page);
   await page.route(

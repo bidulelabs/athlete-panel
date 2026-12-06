@@ -23,9 +23,9 @@ import { ActivitySourceOptions } from './activity-sources-client';
 import { PreferenceFields, suggestedPreferences } from './preferences';
 
 const nextSteps = [
-  { label: 'Create a plan', path: '/plans' },
-  { label: 'Add a race', path: '/races' },
-  { label: 'Set heart-rate zones', path: '/settings' },
+  { label: 'Create a plan', path: '/plans', pluginId: 'training' },
+  { label: 'Add a race', path: '/races', pluginId: 'race-analysis' },
+  { label: 'Set heart-rate zones', path: '/settings', pluginId: 'athlete' },
 ];
 
 export function OnboardingResume() {
@@ -389,18 +389,22 @@ export function OnboardingDialog() {
                 ))}
               </dl>
               <ul className="onboarding-next-steps" aria-label="What to do next">
-                {nextSteps.map(({ label, path }) => (
-                  <li key={path}>
-                    <Button
-                      variant="link"
-                      className="text-button"
-                      disabled={locked}
-                      onClick={() => void advance('complete', {}, path)}
-                    >
-                      {label}
-                    </Button>
-                  </li>
-                ))}
+                {nextSteps
+                  .filter(({ pluginId }) =>
+                    envelope.plugins.some((plugin) => plugin.id === pluginId && plugin.enabled),
+                  )
+                  .map(({ label, path }) => (
+                    <li key={path}>
+                      <Button
+                        variant="link"
+                        className="text-button"
+                        disabled={locked}
+                        onClick={() => void advance('complete', {}, path)}
+                      >
+                        {label}
+                      </Button>
+                    </li>
+                  ))}
               </ul>
               <p>
                 Manage activity sources and training preferences in{' '}

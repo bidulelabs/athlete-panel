@@ -80,7 +80,7 @@ for (const imported of [true, false]) {
   });
 }
 
-test('going back from an imported activity to a file clears its name and moving time', async ({
+test('switching Effort source from an imported activity to a file clears the activity name and moving time', async ({
   page,
   baseURL,
 }) => {

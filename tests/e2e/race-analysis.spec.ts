@@ -140,7 +140,7 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByText(/^Climb · /).first()).toBeVisible();
     const thirdSection = page.getByRole('button', { name: /^Select section 3/ });
     const thirdSectionStartKilometers = Number(
-      (await thirdSection.textContent())!.match(/(\d+\.\d) km–/)![1],
+      (await thirdSection.locator('strong + span').textContent())!.match(/^(\d+\.\d) km–/)![1],
     );
     await thirdSection.click();
     await expect

@@ -1,10 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { expect, it } from 'vitest';
 import { Encoder, Profile, type RecordMesg, type SessionMesg } from '@garmin/fitsdk';
-import type { TrackAnalysis } from '@athlete-panel/contracts';
 import { parseTrack } from '../../plugins/race-analysis/parse';
 import { analyzeTrack } from '../../plugins/race-analysis/geometry';
-import { estimateCourse, type ReferenceFacts } from '../../plugins/race-analysis/estimate';
+import {
+  estimateCourse,
+  type CourseTrack,
+  type ReferenceFacts,
+} from '../../plugins/race-analysis/estimate';
+import { courseTrackOf } from '../fixtures/race-analysis';
 
 const gpx = (text: string) => ({ name: 'synthetic.gpx', bytes: Buffer.from(text) });
 const points = (content = '') =>
@@ -102,8 +106,8 @@ function references(): ReferenceFacts[] {
     hasGaps: false,
   }));
 }
-function track(km = 20, ascent = 400): TrackAnalysis {
-  const measured = analyzeTrack(parseTrack(gpx(points('<ele>0</ele>')), 'course'));
+function track(km = 20, ascent = 400): CourseTrack {
+  const measured = courseTrackOf(analyzeTrack(parseTrack(gpx(points('<ele>0</ele>')), 'course')));
   return {
     ...measured,
     distanceMeters: km * 1000,
@@ -187,9 +191,11 @@ it('withholds predictions beyond 20 days and calculates harder terrain per effec
   expect(normal.harderTerrainSeconds).toBeCloseTo(harder.seconds - normal.seconds);
   expect(estimateCourse(track(), 5, {}, references()).estimate?.harderTerrainSeconds).toBeNull();
   expect(
-    estimateCourse(track(), 5, { '0': 3 }, references()).estimate?.harderTerrainSeconds,
+    estimateCourse(track(), 5, { [track().sections[0]!.id]: 3 }, references()).estimate
+      ?.harderTerrainSeconds,
   ).toBeGreaterThan(0);
   expect(
-    estimateCourse(track(), 3, { '0': 5 }, references()).estimate?.harderTerrainSeconds,
+    estimateCourse(track(), 3, { [track().sections[0]!.id]: 5 }, references()).estimate
+      ?.harderTerrainSeconds,
   ).toBeNull();
 });

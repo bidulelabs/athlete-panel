@@ -1,6 +1,5 @@
 'use client';
 
-import type { ChartsGrouping } from '@athlete-panel/contracts';
 import type { KeyboardEvent, ReactNode } from 'react';
 import {
   addDays,
@@ -15,24 +14,8 @@ import {
 
 export type LegendItem = { label: string; keyClass: string };
 
-export const groupingLabels = {
-  day: { title: 'Daily', column: 'Day' },
-  week: { title: 'Weekly', column: 'Week' },
-  month: { title: 'Monthly', column: 'Month' },
-};
-
-export function bucketLabel(bucket: {
-  startDate: string;
-  grouping: ChartsGrouping;
-  inProgress: boolean;
-  partial: boolean;
-}) {
-  const label =
-    bucket.grouping === 'month'
-      ? dateLabel(bucket.startDate, { month: 'long', year: 'numeric' })
-      : `${bucket.grouping === 'week' ? 'Week of ' : ''}${dateLabel(bucket.startDate)}`;
-  return `${label}${bucket.partial ? ' (partial)' : ''}${bucket.inProgress ? ' (in progress)' : ''}`;
-}
+export const weekLabel = (week: { startDate: string; inProgress: boolean }) =>
+  `Week of ${dateLabel(week.startDate)}${week.inProgress ? ' (in progress)' : ''}`;
 
 export function periodText(
   periods: ({ weekStart: string } | { startDate: string; endDate: string })[],
@@ -63,7 +46,7 @@ export function ChartFigure({
   rows,
 }: {
   title: string;
-  description: string;
+  description: ReactNode;
   legend: LegendItem[];
   loading: boolean;
   chart: ReactNode;

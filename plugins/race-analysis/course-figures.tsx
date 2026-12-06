@@ -20,7 +20,7 @@ import { CourseCursor } from './course-cursor';
 import { CourseStretch } from './course-stretch';
 import { playbackSpeeds, type CoursePlayback } from './course-playback';
 import {
-  climbAtEachPoint,
+  climbAtPoint,
   extendStretch,
   sectionAt,
   stretchBetween,
@@ -178,12 +178,7 @@ export function ElevationProfile({
     [track.points],
   );
   const point = track.points[selected] ?? track.points[0]!;
-  const climbAtPoints = useMemo(() => climbAtEachPoint(track), [track]);
-  const climb = climbAtPoints && {
-    climbedMeters: climbAtPoints.climbed[selected]!,
-    descendedMeters: climbAtPoints.descended[selected]!,
-    toFinishMeters: track.ascentMeters! - climbAtPoints.climbed[selected]!,
-  };
+  const climb = climbAtPoint(track, point);
   const movingTimeAtCursor =
     estimate &&
     movingTimeRange(
@@ -191,7 +186,7 @@ export function ElevationProfile({
       movingSecondsBetween(estimate, track.sections, 0, point.distanceMeters)!,
     );
   const sectionAtCursor = sectionAt(track.sections, point.distanceMeters);
-  const stretchMeasured = stretch && stretchFigures(track, climbAtPoints, estimate, stretch);
+  const stretchMeasured = stretch && stretchFigures(track, estimate, stretch);
   const dragStart = useRef<{ index: number; clientX: number } | null>(null);
   const draggedAcrossPoints = useRef(false);
   const climbText = climb

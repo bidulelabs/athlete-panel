@@ -718,6 +718,10 @@ svg {
   color: var(--faint);
   font-size: 10px;
 }
+.calendar-footer a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .week-mobile-label {
   display: none;
 }
@@ -743,7 +747,10 @@ svg {
   color: var(--muted);
   margin-top: 3px;
 }
-.first-workout-banner > .button {
+.first-workout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-left: auto;
 }
 .dialog-head {
@@ -1918,7 +1925,7 @@ svg {
   .first-workout-banner > svg {
     display: none;
   }
-  .first-workout-banner > .button {
+  .first-workout-actions {
     margin-left: 0;
     margin-top: 4px;
   }

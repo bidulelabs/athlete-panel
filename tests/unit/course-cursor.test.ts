@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CourseEstimate } from '@athlete-panel/contracts';
 import {
-  climbAtEachPoint,
+  climbAtPoint,
   extendStretch,
   sectionAt,
   stretchBetween,
@@ -47,7 +47,13 @@ const randomWalkProfile = (kilometers: number, noiseMeters: number): ProfilePoin
 };
 const climbOf = (text: string) => {
   const track = analyze(text);
-  return { track, climb: climbAtEachPoint(track)! };
+  return {
+    track,
+    climb: {
+      climbed: track.points.map((point) => point.ascentSoFarMeters!),
+      descended: track.points.map((point) => point.descentSoFarMeters!),
+    },
+  };
 };
 const neverDecreases = (values: number[]) => values.every((v, i) => i === 0 || v >= values[i - 1]!);
 
@@ -110,8 +116,45 @@ describe('climb and descent so far at each point of the course', () => {
   });
 
   it('gives nothing when the file has no elevation or only some of it', () => {
-    expect(climbAtEachPoint(analyze(syntheticGpx({ elevation: 'none' })))).toBeNull();
-    expect(climbAtEachPoint(analyze(syntheticGpx({ elevation: 'partial' })))).toBeNull();
+    for (const elevation of ['none', 'partial'] as const) {
+      const track = analyze(syntheticGpx({ elevation }));
+      expect(track.points.every((point) => point.ascentSoFarMeters === null)).toBe(true);
+      expect(track.points.every((point) => point.descentSoFarMeters === null)).toBe(true);
+      expect(climbAtPoint(track, track.points[0]!)).toBeNull();
+    }
+  });
+
+  it('puts a short hill that falls between displayed points of a long course where it is, and the totals at the finish', () => {
+    const hillFrom = 60.01,
+      hillTo = 60.08;
+    const { track, climb } = climbOf(
+      gpxOf(
+        Array.from({ length: 15001 }, (_, i) => ({
+          km: i * 0.01,
+          elevation: i * 0.01 >= hillFrom && i * 0.01 <= hillTo ? 425 : 400,
+        })),
+      ),
+    );
+    expect(track.points.length).toBeLessThan(1700);
+    expect(track.ascentMeters!).toBeGreaterThan(24);
+    expect(track.descentMeters!).toBeGreaterThan(24);
+    const before = track.points.findIndex((p) => p.distanceMeters > 50000);
+    const after = track.points.findIndex((p) => p.distanceMeters > 70000);
+    expect(climb.climbed[before]).toBe(0);
+    expect(climb.descended[before]).toBe(0);
+    expect(climb.climbed[after]).toBeCloseTo(track.ascentMeters!, 6);
+    expect(climb.descended[after]).toBeCloseTo(track.descentMeters!, 6);
+    expect(climb.climbed.at(-1)).toBe(track.ascentMeters!);
+    expect(climb.descended.at(-1)).toBe(track.descentMeters!);
+  });
+
+  it('reads the climb and what is left to climb at a point', () => {
+    const { track } = climbOf(gpxOf(profile(10, 0.1, (km) => 500 + 100 * km)));
+    const middle = track.points[Math.floor(track.points.length / 2)]!;
+    const atMiddle = climbAtPoint(track, middle)!;
+    expect(atMiddle.climbedMeters).toBe(middle.ascentSoFarMeters);
+    expect(atMiddle.climbedMeters + atMiddle.toFinishMeters).toBeCloseTo(track.ascentMeters!, 6);
+    expect(climbAtPoint(track, track.points.at(-1)!)!.toFinishMeters).toBe(0);
   });
 });
 
@@ -156,7 +199,6 @@ describe('stretch of the course', () => {
   const outAndBack = analyze(
     gpxOf(profile(10, 0.1, (km) => (km <= 5 ? 500 + 100 * km : 1000 - 100 * (km - 5)))),
   );
-  const outAndBackClimb = climbAtEachPoint(outAndBack);
   const sectionSeconds = outAndBack.sections.map(() => 1000);
   const total = sectionSeconds.length * 1000;
   const estimate = {
@@ -168,7 +210,7 @@ describe('stretch of the course', () => {
   const lastIndex = outAndBack.points.length - 1;
   const turnaround = outAndBack.points.findIndex((p) => p.distanceMeters >= 5000);
   const figures = (fromIndex: number, toIndex: number, withEstimate: CourseEstimate | null) =>
-    stretchFigures(outAndBack, outAndBackClimb, withEstimate, { fromIndex, toIndex });
+    stretchFigures(outAndBack, withEstimate, { fromIndex, toIndex });
 
   it('orders the two ends and is empty when they are the same point', () => {
     expect(stretchBetween(40, 10)).toEqual({ fromIndex: 10, toIndex: 40 });
@@ -202,9 +244,9 @@ describe('stretch of the course', () => {
     expect(outward.climb!.descendedMeters).toBeLessThan(outAndBack.descentMeters! * 0.05);
     expect(outward.averageSlopePercent).toBeGreaterThan(9);
     expect(outward.averageSlopePercent).toBeLessThan(11);
-    expect(outward.moving!.seconds).toBeCloseTo(1000, 0);
-    expect(outward.moving!.lowSeconds).toBeCloseTo(800, 0);
-    expect(outward.moving!.highSeconds).toBeCloseTo(1200, 0);
+    expect(outward.moving!.seconds).toBeCloseTo(1000, -2);
+    expect(outward.moving!.lowSeconds).toBeCloseTo(800, -2);
+    expect(outward.moving!.highSeconds).toBeCloseTo(1200, -2);
   });
 
   it('has a negative average slope on the way back', () => {
@@ -233,13 +275,55 @@ describe('stretch of the course', () => {
     expect(stretchWithin(null, 39)).toBeNull();
   });
 
+  describe('across a break between two track segments', () => {
+    const withBreak = analyze(
+      gpxOf(
+        profile(5, 0.1, (km) => 500 + 40 * km),
+        profile(5, 0.1, (km) => 1500 + 20 * km).map((p) => ({ ...p, km: p.km + 5 })),
+      ),
+    );
+    const firstOfSecondSegment = withBreak.points.findIndex(
+      (p, i) => i > 0 && p.segment !== withBreak.points[i - 1]!.segment,
+    );
+
+    it('has no slope between the last point of a segment and the first of the next', () => {
+      const atBreak = stretchFigures(withBreak, null, {
+        fromIndex: firstOfSecondSegment - 1,
+        toIndex: firstOfSecondSegment,
+      });
+      expect(atBreak.distanceMeters).toBe(0);
+      expect(atBreak.averageSlopePercent).toBeNull();
+      expect(atBreak.climb!.climbedMeters).toBe(0);
+      expect(atBreak.climb!.descendedMeters).toBe(0);
+    });
+
+    it('has no slope for a stretch that crosses the break, and does not count its height jump', () => {
+      const across = stretchFigures(withBreak, null, {
+        fromIndex: firstOfSecondSegment - 10,
+        toIndex: firstOfSecondSegment + 10,
+      });
+      expect(across.distanceMeters).toBeGreaterThan(0);
+      expect(across.averageSlopePercent).toBeNull();
+      expect(across.climb!.climbedMeters).toBeLessThan(100);
+    });
+
+    it('still gives the slope of a stretch inside one segment', () => {
+      const inside = stretchFigures(withBreak, null, {
+        fromIndex: firstOfSecondSegment + 5,
+        toIndex: firstOfSecondSegment + 25,
+      });
+      expect(inside.averageSlopePercent).toBeGreaterThan(1);
+      expect(inside.averageSlopePercent).toBeLessThan(3);
+    });
+  });
+
   it('leaves out the time without an estimate', () => {
     expect(figures(0, turnaround, null).moving).toBeNull();
   });
 
   it('leaves out climb, descent and slope for a file without elevation', () => {
     const flat = analyze(syntheticGpx({ elevation: 'none' }));
-    const noElevation = stretchFigures(flat, climbAtEachPoint(flat), null, {
+    const noElevation = stretchFigures(flat, null, {
       fromIndex: 0,
       toIndex: 5,
     });

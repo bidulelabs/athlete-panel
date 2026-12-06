@@ -143,8 +143,21 @@ for (const theme of ['light', 'dark']) {
     await expect(fact('Moving time')).toHaveText(new RegExp(`^${finishEstimate} `));
     await expect(fact('To finish')).toHaveText('0.0 km +0 m');
     await page.getByText('Section by section', { exact: true }).click();
-    await page.getByRole('button', { name: /^Select section 3/ }).click();
-    await expect(fact('Distance')).toHaveText('10.0 km');
+    await expect(page.getByText(/Sections follow the terrain/)).toBeVisible();
+    await expect(page.getByText(/^Climb · /).first()).toBeVisible();
+    const thirdSection = page.getByRole('button', { name: /^Select section 3/ });
+    const thirdSectionStartKilometers = Number(
+      (await thirdSection.textContent())!.match(/(\d+\.\d) km–/)![1],
+    );
+    await thirdSection.click();
+    await expect
+      .poll(async () =>
+        Math.abs(
+          Number((await fact('Distance').textContent())!.split(' ')[0]) -
+            thirdSectionStartKilometers,
+        ),
+      )
+      .toBeLessThanOrEqual(0.1);
     await expect(fact('Section')).toHaveText(/^3 of \d+$/);
     await page.getByRole('combobox', { name: 'Section 1 terrain', exact: true }).selectOption('5');
     await expect(page.getByText('Preview · unsaved terrain')).toBeVisible();

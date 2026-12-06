@@ -526,15 +526,22 @@
 }
 .race-pacing {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   border: 0;
   padding: 0;
   margin: 0;
+  min-width: 0;
 }
-.race-pacing legend {
-  font-weight: 600;
-  padding: 0;
-  margin-bottom: 4px;
+.race-pacing .field > label {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.race-pacing .field > label > span {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
 }
 .race-form {
   display: grid;
@@ -1094,8 +1101,178 @@
     min-width: 720px;
   }
 }
-.race-agent {
-  margin: 24px 0;
+.race-countdown {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px 48px;
+  align-items: end;
+  max-width: 760px;
+  padding: 4px 0 28px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--line);
+}
+.race-countdown-amount {
+  margin: 0;
+}
+.race-countdown-amount strong {
+  display: block;
+  font-size: 64px;
+  line-height: 1;
+  font-weight: 620;
+  letter-spacing: -0.045em;
+  font-variant-numeric: proportional-nums;
+}
+.race-countdown-amount span {
+  display: block;
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.race-phase-strip {
+  display: grid;
+  grid-template-columns: repeat(var(--weeks), minmax(0, 1fr));
+  gap: 3px;
+}
+.race-phase-strip i {
+  height: 8px;
+  border-radius: 3px;
+  background: var(--line);
+}
+.race-phase-strip i[data-current] {
+  background: var(--text);
+}
+.race-phase-strip span {
+  grid-row: 2;
+  min-width: 0;
+  margin-top: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.race-phase-strip span[data-current] {
+  color: var(--text);
+  font-weight: 600;
+}
+.race-countdown-line {
+  grid-column: 2;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.race-countdown-line b {
+  color: var(--text);
+  font-weight: 600;
+}
+.race-weeks-fold {
+  grid-column: 2;
+  margin-top: -4px;
+}
+.race-weeks-fold > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+.race-weeks-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.race-weeks-fold > summary svg {
+  color: var(--muted);
+  transition: transform 0.18s;
+}
+.race-weeks-fold[open] > summary svg {
+  transform: rotate(180deg);
+}
+.race-weeks-fold .race-weeks-scroll {
+  margin-top: 8px;
+}
+.race-preparation-form {
+  max-width: 760px;
+}
+.race-folds {
+  display: grid;
+  gap: 12px;
+}
+.race-fold {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.race-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 14px 18px;
+  cursor: pointer;
+  list-style: none;
+}
+.race-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.race-fold > summary svg {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 0.18s;
+}
+.race-fold[open] > summary svg {
+  transform: rotate(180deg);
+}
+.race-fold-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.race-fold-meta {
+  font-size: 13px;
+  color: var(--muted);
+}
+.race-fold-body {
+  display: grid;
+  gap: 14px;
+  padding: 4px 18px 20px;
+}
+.race-fold-body .race-hint {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .race-countdown {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    padding-bottom: 24px;
+  }
+  .race-countdown-line,
+  .race-weeks-fold {
+    grid-column: 1;
+  }
+  .race-countdown-amount strong {
+    font-size: 56px;
+  }
+  .race-weeks-fold > summary {
+    min-height: 44px;
+  }
+  .race-pacing .field > label {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .race-fold > summary {
+    flex-wrap: wrap;
+    min-height: 56px;
+    row-gap: 2px;
+  }
+  .race-fold-meta {
+    flex-basis: calc(100% - 40px);
+    order: 3;
+  }
+  .race-fold > summary svg {
+    order: 2;
+  }
 }
 .race-weeks-scroll {
   overflow-x: auto;
@@ -1116,6 +1293,10 @@
 .race-weeks thead th {
   color: var(--muted);
   font-weight: 400;
+}
+.race-weeks tbody th a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .race-card-sheet {
   display: grid;

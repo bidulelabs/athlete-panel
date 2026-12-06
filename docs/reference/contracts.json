@@ -38566,6 +38566,13 @@
                             "$ref": "#/$defs/__schema2"
                           }
                         },
+                        "sectionLayout": {
+                          "type": "string",
+                          "enum": [
+                            "terrain",
+                            "fixed"
+                          ]
+                        },
                         "sections": {
                           "maxItems": 200,
                           "type": "array",
@@ -38585,6 +38592,7 @@
                         "hasGaps",
                         "warnings",
                         "points",
+                        "sectionLayout",
                         "sections"
                       ],
                       "additionalProperties": false
@@ -38759,6 +38767,26 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
+                },
+                "ascentSoFarMeters": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/__schema0"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "descentSoFarMeters": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/__schema0"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -38767,7 +38795,9 @@
                 "longitude",
                 "elevationMeters",
                 "slopePercent",
-                "segment"
+                "segment",
+                "ascentSoFarMeters",
+                "descentSoFarMeters"
               ],
               "additionalProperties": false
             },

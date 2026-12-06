@@ -14,9 +14,11 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  calendarAddressForDate,
   dateLabel,
   distance,
   localDate,
+  useTabInAddress,
   type PluginPageProps,
   type ExtensionSelection,
 } from '@athlete-panel/ui';
@@ -33,7 +35,13 @@ import { Scenarios } from './scenario-list';
 import { useRaceAction, useRaceAnalysis } from './use-analysis';
 import { estimateCourse } from './estimate';
 import { adjustedEstimate } from './race-day';
-import { effortAndWeatherText, finishTime, elevationLabel, terrainNames } from './presentation';
+import {
+  effortAndWeatherText,
+  finishTime,
+  elevationLabel,
+  sectionKindName,
+  terrainNames,
+} from './presentation';
 import './race-analysis.css';
 
 type TerrainDraft = { terrain: number; sectionTerrain: Record<string, number>; revision: number };
@@ -255,8 +263,10 @@ function AnalysisView({
             </summary>
             <div className="race-disclosure-body">
               <p className="race-hint">
-                Sections are consecutive 5 km parts, ending at the finish. Local terrain overrides
-                the overall level.
+                {track.sectionLayout === 'terrain'
+                  ? 'Sections follow the terrain: one per climb, descent or flat stretch, ending at the finish.'
+                  : 'Sections are consecutive 5 km parts, ending at the finish.'}{' '}
+                Local terrain overrides the overall level.
               </p>
               <div className="race-section-list">
                 {track.sections.map((section) => (
@@ -278,6 +288,7 @@ function AnalysisView({
                       </span>
                     </Button>
                     <span>
+                      {track.sectionLayout === 'terrain' && `${sectionKindName(section)} · `}
                       {elevationLabel(section.ascentMeters, units)} up ·{' '}
                       {elevationLabel(section.descentMeters, units)} down
                     </span>
@@ -402,11 +413,18 @@ function AnalysisView({
     </div>
   );
 }
+const raceTabs = [
+  'course',
+  'preparation',
+  'race-day',
+  'scenarios',
+  'nutrition',
+  'race-card',
+  'review',
+] as const;
 function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }) {
   const { value, error, loading, reload } = useRaceAnalysis(raceId, props.request);
-  const [tab, setTab] = useState<
-    'course' | 'preparation' | 'race-day' | 'scenarios' | 'nutrition' | 'race-card' | 'review'
-  >('course');
+  const [tab, setTab] = useTabInAddress(raceTabs);
   if (!value)
     return (
       <div className="race-analysis">
@@ -548,7 +566,9 @@ export default function RacePage(props: PluginPageProps) {
             </NativeSelect>
           </Field>
           <Button asChild variant="ghost">
-            <a href="/calendar">Open calendar</a>
+            <a href={selected ? calendarAddressForDate(selected.date) : '/calendar'}>
+              Open calendar
+            </a>
           </Button>
         </div>
       )}

@@ -14,6 +14,18 @@ import { ownerCommand, signIn } from './race-helpers';
 
 const zonesOperation = '/api/plugins/apple-health/heart-rate-zones';
 
+let uploadedSource: string | undefined;
+
+test.afterEach(async ({ page, baseURL }) => {
+  if (!uploadedSource) return;
+  const response = await page.request.post('/api/plugins/apple-health/set-source', {
+    headers: { Origin: baseURL! },
+    data: { name: uploadedSource, excluded: true },
+  });
+  uploadedSource = undefined;
+  expect(response.ok(), await response.text()).toBe(true);
+});
+
 async function navigate(page: Page, name: string) {
   const menu = page.getByRole('button', { name: 'Open navigation', exact: true });
   if (await menu.isVisible()) await menu.click();
@@ -81,6 +93,7 @@ for (const theme of ['dark', 'light'] as const) {
         )
       ).status(),
     ).toBe(204);
+    uploadedSource = source;
     await page.getByRole('button', { name: 'Refresh status' }).click();
     await expect(page.getByRole('button', { name: `Exclude ${source}` })).toBeVisible();
     await page.goto('/calendar');
@@ -211,8 +224,8 @@ for (const theme of ['dark', 'light'] as const) {
         0,
       );
       expect(zoneRequests).toEqual([]);
-      await page.unroute('**/api/workspace?*');
     } finally {
+      await page.unrouteAll({ behavior: 'wait' });
       await setZones(profile.heartRateZones);
     }
 

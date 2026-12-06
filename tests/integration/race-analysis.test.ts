@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { raceAnalysisSchema } from '@athlete-panel/contracts';
 import { closeDatabase, connection } from '../../packages/host/src/db';
@@ -12,10 +13,12 @@ import {
   removeReference,
 } from '../../plugins/race-analysis/service';
 import plugin from '../../plugins/race-analysis/server';
+import { endsOf, fixedSectionEnds } from '../../plugins/race-analysis/section-layout';
 import {
   courseRace,
   courseRaceId,
   syntheticGpx,
+  profileGpx,
   courseReferences,
 } from '../fixtures/race-analysis';
 
@@ -42,6 +45,24 @@ const file = (options: Parameters<typeof syntheticGpx>[0] = {}) => ({
   bytes: Buffer.from(syntheticGpx(options)),
 });
 const load = () => analysis({ raceId: courseRaceId });
+const saveTerrain = async (
+  expectedRevision: number,
+  terrain: number,
+  levelAtPosition: Record<number, number> = {},
+) => {
+  const { sections } = await load();
+  return settings({
+    ...input(expectedRevision),
+    terrain,
+    sections: endsOf(sections),
+    sectionTerrain: Object.fromEntries(
+      Object.entries(levelAtPosition).map(([position, level]) => [
+        sections[Number(position)]!.id,
+        level,
+      ]),
+    ),
+  });
+};
 
 it('stores the original file and one active course without editing the Training race', async () => {
   expect((await load()).course).toBeNull();
@@ -175,7 +196,7 @@ it('retries an upload idempotently and refuses stale or conflicting writes', asy
 });
 it('replaces atomically, resets course-specific overrides and keeps references and originals', async () => {
   await upload(file(), { ...input(), purpose: 'course' });
-  await settings({ ...input(1), terrain: 4, sectionTerrain: { '0': 5 } });
+  await saveTerrain(1, 4, { 0: 5 });
   await upload(file({ km: 32, seconds: 15000 }), {
     ...input(2),
     purpose: 'reference',
@@ -272,7 +293,7 @@ it('reads the moving time of a reference stored before it was kept, from the kep
   expect(reference!.durationSource).toBe('file');
   expect(Math.round(reference!.durationSeconds!)).toBe(3000);
 });
-it('reads a course stored before the climb at each point was kept, with no climb at its points', async () => {
+it('reads a course stored before the climb at each point was kept, and recovers the cursor readings', async () => {
   await upload(file(), { ...input(), purpose: 'course' });
   const { points } = (await load()).course!.analysis;
   expect(points.every((point) => point.ascentSoFarMeters !== null)).toBe(true);
@@ -287,35 +308,224 @@ it('reads a course stored before the climb at each point was kept, with no climb
   })}`;
   const readBack = (await load()).course!.analysis;
   expect(readBack.points).toHaveLength(points.length);
-  expect(readBack.points.every((point) => point.ascentSoFarMeters === null)).toBe(true);
-  expect(readBack.points.every((point) => point.descentSoFarMeters === null)).toBe(true);
+  expect(readBack.points).toEqual(points);
   expect(readBack.ascentMeters).toBe(stored!.analysis.ascentMeters);
 });
-it('reads a course stored with 5 km sections as a fixed layout whose section overrides stay valid', async () => {
+it('reads a course stored with 5 km sections as a fixed layout and works out its climbing', async () => {
   await upload(file(), { ...input(), purpose: 'course' });
   expect((await load()).course!.analysis.sectionLayout).toBe('terrain');
   const sql = connection();
   const [stored] = await sql`select analysis from race_analysis.assets`;
-  const storedWithFiveKmSections = {
+  const distanceMeters = stored!.analysis.distanceMeters;
+  const fiveKmEnds = fixedSectionEnds(distanceMeters, randomUUID);
+  const storedBeforeEditing = {
     ...stored!.analysis,
-    sections: Array.from({ length: 9 }, (_, index) => ({
+    points: stored!.analysis.points.map((point: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(point).filter(([key]) => !key.endsWith('SoFarMeters'))),
+    ),
+    sections: fiveKmEnds.map(({ toMeters }, index) => ({
       index,
       fromMeters: index * 5000,
-      toMeters: Math.min(stored!.analysis.distanceMeters, (index + 1) * 5000),
+      toMeters,
       ascentMeters: 260,
       descentMeters: 260,
     })),
   };
-  delete storedWithFiveKmSections.sectionLayout;
-  await sql`update race_analysis.assets set analysis = ${sql.json(storedWithFiveKmSections)}`;
-  const course = (await load()).course!;
-  expect(course.analysis.sectionLayout).toBe('fixed');
-  expect(course.analysis.sections).toHaveLength(9);
-  await settings({ ...input(1), terrain: 3, sectionTerrain: { '8': 5 } });
-  expect((await load()).sectionTerrain).toEqual({ '8': 5 });
-  await expect(settings({ ...input(2), terrain: 3, sectionTerrain: { '9': 5 } })).rejects.toThrow(
-    /sections changed/,
+  delete storedBeforeEditing.sectionLayout;
+  await sql`update race_analysis.assets set analysis = ${sql.json(storedBeforeEditing)}`;
+  await sql`update race_analysis.courses set sections = ${sql.json(fiveKmEnds)}`;
+  const value = await load();
+  expect(value.course!.analysis.sectionLayout).toBe('fixed');
+  expect(value.sections).toHaveLength(9);
+  expect(value.sections.reduce((sum, section) => sum + section.ascentMeters!, 0)).toBeCloseTo(
+    value.course!.analysis.ascentMeters!,
   );
+  await saveTerrain(1, 3, { 8: 5 });
+  expect((await load()).sectionTerrain).toEqual({ [fiveKmEnds[8]!.id]: 5 });
+  await expect(
+    settings({
+      ...input(2),
+      terrain: 3,
+      sections: endsOf(value.sections),
+      sectionTerrain: { [randomUUID()]: 5 },
+    }),
+  ).rejects.toThrow(/sections changed/);
+});
+it('keeps the short hills of a long course stored before sections could be edited', async () => {
+  await upload(
+    {
+      name: 'long-course.gpx',
+      bytes: Buffer.from(
+        profileGpx(
+          [
+            [0, 500],
+            [350, 500],
+          ],
+          {
+            noiseMeters: 0.2,
+            bumps: [{ fromKm: 100, toKm: 101, amplitudeMeters: 12, periodKm: 0.3 }],
+          },
+        ),
+      ),
+    },
+    { ...input(), purpose: 'course' },
+  );
+  const sql = connection();
+  const [stored] = await sql`select analysis from race_analysis.assets`;
+  const storedBeforeEditing = {
+    ...stored!.analysis,
+    points: stored!.analysis.points.map((point: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(point).filter(([key]) => !key.endsWith('SoFarMeters'))),
+    ),
+  };
+  await sql`update race_analysis.assets set analysis = ${sql.json(storedBeforeEditing)}`;
+  const { course, sections } = await load();
+  expect(course!.analysis.points.length).toBeLessThan(course!.analysis.pointCount / 5);
+  expect(course!.analysis.ascentMeters).toBeGreaterThan(100);
+  expect(sections.reduce((sum, section) => sum + section.ascentMeters!, 0)).toBeCloseTo(
+    course!.analysis.ascentMeters!,
+    1,
+  );
+  expect(sections.reduce((sum, section) => sum + section.descentMeters!, 0)).toBeCloseTo(
+    course!.analysis.descentMeters!,
+    1,
+  );
+});
+it('gives a course stored before sections could be edited the ends and terrain of its 5 km sections', async () => {
+  await upload(file(), { ...input(), purpose: 'course' });
+  const sql = connection();
+  const [stored] = await sql`select analysis from race_analysis.assets`;
+  const fiveKmSections = fixedSectionEnds(stored!.analysis.distanceMeters, randomUUID).map(
+    ({ toMeters }, index) => ({
+      index,
+      fromMeters: index * 5000,
+      toMeters,
+      ascentMeters: 260,
+      descentMeters: 260,
+    }),
+  );
+  await sql`update race_analysis.assets set analysis = jsonb_set(analysis, '{sections}', ${sql.json(fiveKmSections)})`;
+  await sql`update race_analysis.courses set section_terrain = ${sql.json({ '2': 4, '8': 5 })}`;
+  await sql`alter table race_analysis.courses drop column sections`;
+  await sql.unsafe(await readFile('plugins/race-analysis/migrations/002-section-ends.sql', 'utf8'));
+  const { sections, sectionTerrain } = await load();
+  expect(sections.map((section) => section.toMeters)).toEqual(
+    fiveKmSections.map((section) => section.toMeters),
+  );
+  expect(new Set(sections.map((section) => section.id)).size).toBe(9);
+  expect(sectionTerrain).toEqual({ [sections[2]!.id]: 4, [sections[8]!.id]: 5 });
+});
+it('saves the ends of the sections, keeps them when a reference changes and resets them with a new course', async () => {
+  await upload(file(), { ...input(), purpose: 'course' });
+  const suggested = await load();
+  expect(suggested.sections.map((section) => section.toMeters)).toEqual(
+    suggested.course!.analysis.sections.map((section) => section.toMeters),
+  );
+  const finish = suggested.course!.analysis.distanceMeters;
+  const [first, second, third] = [randomUUID(), randomUUID(), randomUUID()];
+  await settings({
+    ...input(1),
+    terrain: 3,
+    sections: [
+      { id: first, toMeters: 4130 },
+      { id: second, toMeters: 21000 },
+      { id: third, toMeters: finish },
+    ],
+    sectionTerrain: { [second]: 5 },
+  });
+  const saved = await load();
+  expect(
+    saved.sections.map((section) => [section.id, section.fromMeters, section.toMeters]),
+  ).toEqual([
+    [first, 0, 4130],
+    [second, 4130, 21000],
+    [third, 21000, finish],
+  ]);
+  expect(saved.sections.reduce((sum, section) => sum + section.ascentMeters!, 0)).toBeCloseTo(
+    saved.course!.analysis.ascentMeters!,
+  );
+  expect(saved.sectionTerrain).toEqual({ [second]: 5 });
+  expect(raceAnalysisSchema.parse(saved)).toEqual(saved);
+  await upload(file({ km: 32, seconds: 15000 }), {
+    ...input(2),
+    purpose: 'reference',
+    title: 'Past trail',
+    durationSeconds: null,
+    terrain: 3,
+  });
+  const afterReference = await load();
+  expect(afterReference.sections).toEqual(saved.sections);
+  expect(afterReference.sectionTerrain).toEqual(saved.sectionTerrain);
+  await upload(file({ km: 44 }), { ...input(3), purpose: 'course' });
+  const replaced = await load();
+  expect(replaced.sections.map((section) => section.toMeters)).toEqual(
+    replaced.course!.analysis.sections.map((section) => section.toMeters),
+  );
+  expect(replaced.sections.map((section) => section.id)).not.toContain(first);
+  expect(replaced.sectionTerrain).toEqual({});
+});
+it.each([
+  [
+    'ends that stop before the finish',
+    (finish: number) => [{ toMeters: 4000 }, { toMeters: finish - 1 }],
+  ],
+  [
+    'ends that go past the finish',
+    (finish: number) => [{ toMeters: 4000 }, { toMeters: finish + 1 }],
+  ],
+  [
+    'a section of zero length',
+    (finish: number) => [{ toMeters: 4000 }, { toMeters: 4000 }, { toMeters: finish }],
+  ],
+  [
+    'ends that go backwards',
+    (finish: number) => [{ toMeters: 9000 }, { toMeters: 4000 }, { toMeters: finish }],
+  ],
+  ['no section at all', () => []],
+  [
+    'more sections than a course holds',
+    (finish: number) =>
+      Array.from({ length: 201 }, (_, index) => ({ toMeters: ((index + 1) * finish) / 201 })),
+  ],
+])('refuses to save %s and keeps the saved sections', async (_name, endsFor) => {
+  await upload(file(), { ...input(), purpose: 'course' });
+  const before = await load();
+  const finish = before.course!.analysis.distanceMeters;
+  await expect(
+    settings({
+      ...input(1),
+      terrain: 3,
+      sections: endsFor(finish).map((end) => ({ id: randomUUID(), ...end })),
+      sectionTerrain: {},
+    }),
+  ).rejects.toThrow();
+  expect(await load()).toEqual(before);
+});
+it('refuses two sections that share an id and sections saved against an older version', async () => {
+  await upload(file(), { ...input(), purpose: 'course' });
+  const before = await load();
+  const finish = before.course!.analysis.distanceMeters;
+  const id = randomUUID();
+  await expect(
+    settings({
+      ...input(1),
+      terrain: 3,
+      sections: [
+        { id, toMeters: 4000 },
+        { id, toMeters: finish },
+      ],
+      sectionTerrain: {},
+    }),
+  ).rejects.toThrow(/own identity/);
+  await expect(
+    settings({
+      ...input(0),
+      terrain: 3,
+      sections: endsOf(before.sections),
+      sectionTerrain: {},
+    }),
+  ).rejects.toThrow(/changed/);
+  expect(await load()).toEqual(before);
 });
 it('does not double-count duplicate files or accept section overrides outside the active course', async () => {
   const reference = {
@@ -327,9 +537,15 @@ it('does not double-count duplicate files or accept section overrides outside th
   await upload(file(), { ...input(), ...reference });
   await expect(upload(file(), { ...input(1), ...reference })).rejects.toThrow(/already included/);
   await upload(file(), { ...input(1), purpose: 'course' });
-  await expect(settings({ ...input(2), terrain: 3, sectionTerrain: { '99': 2 } })).rejects.toThrow(
-    /sections changed/,
-  );
+  const { sections } = await load();
+  await expect(
+    settings({
+      ...input(2),
+      terrain: 3,
+      sections: endsOf(sections),
+      sectionTerrain: { [randomUUID()]: 2 },
+    }),
+  ).rejects.toThrow(/sections changed/);
   expect((await load()).revision).toBe(2);
 });
 it('requires an existing race and owner context; deleting the race does not leak retained courses', async () => {

@@ -30,7 +30,7 @@ it('reads 52 weeks, beyond the 121-day workspace limit, without changing stored 
     await sql`insert into ${sql(schema + '.records')}(kind,id,revision,data) values(${kind},${record.id},1,${sql.json(record)})`;
   const before = await sql`select id,revision,data from activity_records.records order by id`;
   const summary = await charts.operations.summary({
-    template: 'training-hours',
+    template: 'volume-and-climbing',
     weekStart: '2029-01-08',
     weeks: 52,
   });
@@ -56,7 +56,7 @@ it('returns the recorded duration of every chart sport', async () => {
   const ride = { ...activity(5, '2029-01-09', 4500), sport: 'cycling' };
   await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${ride.id},1,${sql.json(ride)})`;
   const summary = await charts.operations.summary({
-    template: 'training-hours',
+    template: 'volume-and-climbing',
     weekStart: '2029-01-08',
     weeks: 1,
   });
@@ -67,17 +67,16 @@ it('returns the recorded duration of every chart sport', async () => {
   });
 });
 
-it('returns elevation, running climb inputs and heart rate sessions from stored activities', async () => {
+it('returns elevation and running climb inputs from stored activities', async () => {
   const sql = connection();
   const run = {
     ...activity(6, '2029-01-10', 3600),
     distanceMeters: 10000,
     elevationMeters: 250,
-    averageHeartRateBpm: 148,
   };
   await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${run.id},1,${sql.json(run)})`;
   const summary = await charts.operations.summary({
-    template: 'training-hours',
+    template: 'volume-and-climbing',
     weekStart: '2029-01-08',
     weeks: 1,
   });
@@ -91,16 +90,6 @@ it('returns elevation, running climb inputs and heart rate sessions from stored 
       distanceMeters: 10000,
     },
   });
-  expect(summary.sessions).toEqual([
-    {
-      id: chartsId(6),
-      date: '2029-01-10',
-      title: 'Synthetic run',
-      sport: 'running',
-      averageHeartRateBpm: 148,
-      durationSeconds: 3600,
-    },
-  ]);
 });
 
 it('reads nights from 60 days before the period for resting heart rate and HRV only', async () => {
@@ -117,7 +106,7 @@ it('reads nights from 60 days before the period for resting heart rate and HRV o
     template: 'resting-heart-rate-hrv',
   });
   expect(nightly.nights.map((night) => night.date)).toEqual(['2028-11-09', '2029-01-09']);
-  const hours = await charts.operations.summary({ ...selection, template: 'training-hours' });
+  const hours = await charts.operations.summary({ ...selection, template: 'volume-and-climbing' });
   expect(hours.nights).toEqual([]);
 });
 
@@ -135,7 +124,7 @@ it('reads sessions from 41 days before the period for Estimated training load on
     template: 'estimated-training-load',
   });
   const select = vi.spyOn(repositories.activity, 'select');
-  const hours = await charts.operations.summary({ ...selection, template: 'training-hours' });
+  const hours = await charts.operations.summary({ ...selection, template: 'volume-and-climbing' });
   expect(select).toHaveBeenCalledWith(
     'activity',
     { range: { from: '2029-01-08', to: '2029-01-14' } },
@@ -153,55 +142,21 @@ it('reads sessions from 41 days before the period for Estimated training load on
 
 it('refuses a selection longer than 53 weeks', async () => {
   await expect(
-    charts.operations.summary({ template: 'training-hours', weekStart: '2029-01-08', weeks: 54 }),
+    charts.operations.summary({
+      template: 'volume-and-climbing',
+      weekStart: '2029-01-08',
+      weeks: 54,
+    }),
   ).rejects.toThrow();
-});
-
-it('returns filtered daily and clipped monthly volume from stored records without changing the selected dates', async () => {
-  const sql = connection();
-  const records = [
-    ['training', 'workout', plannedWorkout(30, '2028-02-29', 5400)],
-    ['training', 'workout', { ...plannedWorkout(31, '2028-03-01', 3600), sport: 'cycling' }],
-    [
-      'activity_records',
-      'activity',
-      { ...activity(32, '2028-02-29', 3600), elevationMeters: 250, distanceMeters: 10000 },
-    ],
-    ['activity_records', 'activity', { ...activity(33, '2028-03-01', 7200), sport: 'cycling' }],
-  ] as const;
-  for (const [schema, kind, record] of records)
-    await sql`insert into ${sql(schema + '.records')}(kind,id,revision,data) values(${kind},${record.id},1,${sql.json(record)})`;
-  const base = {
-    template: 'training-hours',
-    weekStart: '2028-02-27',
-    weeks: 2,
-    sports: ['running'],
-  };
-  const daily = await charts.operations.summary({ ...base, grouping: 'day' });
-  const monthly = await charts.operations.summary({ ...base, grouping: 'month' });
-  expect(chartsSummarySchema.parse(monthly)).toEqual(monthly);
-  expect(daily.volume!.buckets).toHaveLength(14);
-  expect(monthly.volume!.buckets.map((b) => [b.startDate, b.endDate, b.partial])).toEqual([
-    ['2028-02-27', '2028-02-29', true],
-    ['2028-03-01', '2028-03-11', true],
-  ]);
-  expect(monthly.volume!.buckets[0]).toMatchObject({
-    plannedSeconds: { value: 5400, knownCount: 1, missingCount: 0 },
-    recordedSeconds: { value: 3600, knownCount: 1, missingCount: 0 },
-    runningClimb: { elevationMeters: 250, distanceMeters: 10000 },
-  });
-  expect(monthly.volume!.buckets[1]!.recordedSeconds.knownCount).toBe(0);
-  expect(monthly.volume!.buckets[1]!.plannedSeconds.knownCount).toBe(0);
-  expect(monthly.weeks).toEqual(daily.weeks);
 });
 
 it('refuses unsupported filters before loading workspace records', async () => {
   const select = vi.spyOn(repositories.activity, 'select');
   try {
     for (const input of [
-      { template: 'training-hours', sports: [] },
-      { template: 'training-hours', grouping: 'year' },
-      { template: 'estimated-training-load', sports: ['running'] },
+      { template: 'volume-and-climbing', sports: ['running'] },
+      { template: 'volume-and-climbing', grouping: 'week' },
+      { template: 'training-hours' },
     ])
       await expect(
         charts.operations.summary({ weekStart: '2028-02-27', weeks: 2, ...input }),
@@ -258,7 +213,7 @@ it('reads the phase target for future weeks', async () => {
   };
   await sql`insert into training.records(kind,id,revision,data) values('period',${period.id},1,${sql.json(period)})`;
   const summary = await charts.operations.summary({
-    template: 'training-hours',
+    template: 'volume-and-climbing',
     weekStart: '2029-02-26',
     weeks: 3,
   });

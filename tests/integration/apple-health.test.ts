@@ -189,7 +189,7 @@ describe('Apple Health workout imports', () => {
         ?.actual,
     ).toMatchObject({ sessions: 1, durationSeconds: { value: 7200 } });
     const chart = await charts.operations.summary({
-      template: 'training-by-sport',
+      template: 'volume-and-climbing',
       weekStart: appleWorkoutDate,
       weeks: 1,
     });

@@ -1033,6 +1033,10 @@
   color: var(--muted);
   font-weight: 400;
 }
+.race-weeks tbody th a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .race-card-sheet {
   display: grid;
   gap: 16px;

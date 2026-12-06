@@ -33,7 +33,7 @@ function ConnectionSummary({ status, zone }: { status: AppleHealthStatus; zone?:
         <dd>
           {status.lastUploadAt ? (
             <time dateTime={status.lastUploadAt}>
-              {new Date(status.lastUploadAt).toLocaleString(undefined, {
+              {new Date(status.lastUploadAt).toLocaleString('en-GB', {
                 dateStyle: 'medium',
                 timeStyle: 'short',
                 timeZone: zone,

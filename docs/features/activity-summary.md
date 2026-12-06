@@ -27,6 +27,8 @@ The Calendar and Activities popups share the same measurements. Positive recorde
 
 Apple Health runs and rides with usable readings show **Athlete Panel running zones** or **Athlete Panel cycling zones**. Each bar displays its BPM range, duration and share of covered time. The popup shows the covered portion of the workout’s elapsed time. Charts use current profile thresholds, and readings with no qualifying intervals leave the chart hidden. When thresholds are missing, the popup links to **Settings → Profile & zones**. [Apple Health heart-rate import](apple-health-import.md#heart-rate-zones)
 
+In **Activities**, the window of a linked activity reads **Linked to <workout title>** as a link: it opens Calendar on the workout's day with the workout open ([test](../../tests/e2e/activity-linked-workout-link.spec.ts)).
+
 ### Correct an activity’s sport
 
 The owner approved this feature on 2026-12-01 for an Apple Watch hike that was actually a ski tour. The same control applies to Garmin recordings. [Decision and task record](../decisions/028-imported-activity-sport.md)

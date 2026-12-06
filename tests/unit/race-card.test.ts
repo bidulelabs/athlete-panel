@@ -447,6 +447,23 @@ describe('offline race card file', () => {
     expect(html.match(/class="time"/g)).toHaveLength(1);
   });
 
+  it('draws no height dot for a station without a height and keeps its distance line', () => {
+    const card = cardFor(racePlan({ stations: [station('Les Pins', 8000)] }));
+    const withoutHeight = file({
+      ...card,
+      profile: {
+        ...card.profile!,
+        pins: card.profile!.pins.map((pin) =>
+          pin.label === '1' ? { ...pin, topPercent: null } : pin,
+        ),
+      },
+    });
+    expect(withoutHeight.match(/class="vline"/g)).toHaveLength(3);
+    expect(withoutHeight.match(/class="dot"/g)).toHaveLength(2);
+    expect(withoutHeight).not.toContain('null');
+    expect(html.match(/class="dot"/g)).toHaveLength(html.match(/class="vline"/g)!.length);
+  });
+
   it('shows the assumption chips, the carried amounts and underlines a missed cutoff', () => {
     const missed = file(
       cardFor(

@@ -42,10 +42,12 @@ export function CourseProfileFigure({ profile }: { profile: CourseProfile }) {
           {profile.pins.map((pin) => (
             <span key={pin.label}>
               <i className="race-card-vline" style={{ left: `${pin.leftPercent}%` }} />
-              <i
-                className="race-card-dot"
-                style={{ left: `${pin.leftPercent}%`, top: `${pin.topPercent}%` }}
-              />
+              {pin.topPercent !== null && (
+                <i
+                  className="race-card-dot"
+                  style={{ left: `${pin.leftPercent}%`, top: `${pin.topPercent}%` }}
+                />
+              )}
             </span>
           ))}
         </div>

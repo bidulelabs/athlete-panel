@@ -57,14 +57,6 @@ export function courseProfile({
   const highest = Math.max(lowest + 100, Math.ceil(Math.max(...heights) / 100) * 100);
   const left = (meters: number) => roundPercent((meters / totalMeters) * 100);
   const top = (height: number) => roundPercent((1 - (height - lowest) / (highest - lowest)) * 100);
-  const topAt = (meters: number) => {
-    const nearest = measured.reduce((best, point) =>
-      Math.abs(point.distanceMeters - meters) < Math.abs(best.distanceMeters - meters)
-        ? point
-        : best,
-    );
-    return top(nearest.elevationMeters! * heightFactor);
-  };
   const stretches: RacePoint[][] = [];
   for (const [index, point] of points.entries()) {
     if (point.elevationMeters === null) continue;
@@ -76,6 +68,21 @@ export function courseProfile({
   }
   const drawable = stretches.filter((stretch) => stretch.length > 1);
   if (drawable.length === 0) return null;
+  const topAt = (meters: number) => {
+    const stretch = drawable.find(
+      (candidate) =>
+        candidate[0]!.distanceMeters <= meters && meters <= candidate.at(-1)!.distanceMeters,
+    );
+    if (!stretch) return null;
+    const next = stretch.findIndex((point) => point.distanceMeters >= meters);
+    const after = stretch[next]!;
+    const before = stretch[Math.max(next - 1, 0)]!;
+    const span = after.distanceMeters - before.distanceMeters;
+    const share = span === 0 ? 0 : (meters - before.distanceMeters) / span;
+    const height =
+      before.elevationMeters! + share * (after.elevationMeters! - before.elevationMeters!);
+    return top(height * heightFactor);
+  };
   const coordinates = (point: RacePoint) =>
     `${left(point.distanceMeters)} ${top(point.elevationMeters! * heightFactor)}`;
   const linePath = drawable

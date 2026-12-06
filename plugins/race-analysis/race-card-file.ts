@@ -53,7 +53,7 @@ function profileHtml(profile: CourseProfile) {
   const stationMarks = profile.pins
     .map(
       (pin) =>
-        `<i class="vline" style="${percentStyle({ left: pin.leftPercent })}"></i><i class="dot" style="${percentStyle({ left: pin.leftPercent, top: pin.topPercent })}"></i>`,
+        `<i class="vline" style="${percentStyle({ left: pin.leftPercent })}"></i>${pin.topPercent === null ? '' : `<i class="dot" style="${percentStyle({ left: pin.leftPercent, top: pin.topPercent })}"></i>`}`,
     )
     .join('');
   const band = profile.slopeBands

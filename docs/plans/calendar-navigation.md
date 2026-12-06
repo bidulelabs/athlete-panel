@@ -116,3 +116,15 @@ Rebased the month picker onto `6f2fb67`, including Apple Health workouts, the Ga
 The production build passed on retry after the existing Next.js dependency advisory. `pnpm check` passed both type checks and all 1,016 unit tests. All 396 integration tests passed on isolated PostgreSQL.
 
 Nine Chromium suites passed 119 desktop and phone scenarios with one existing mobile skip. These include slow initial loads, recovery after a failed first week, saving and dismissing future injury notices, Apple Health activity details, Garmin reminders and workout logging. Eight additional click and tap cases passed in WebKit. The desktop picker and selected-day areas matched the published screenshots, as did both phone captures. Logs are in `.runtime/month-picker/rebase-injury-*.log`.
+
+## Opening Calendar at today on phones — 2026-12-06
+
+[Issue #259](https://github.com/bidulelabs/athlete-panel/issues/259) changes entry into the phone day list. Plain Calendar visits resolve today in the athlete timezone. Dated links carry their requested day, including the first affected date on a proposal receipt. The online and saved grids use the measured toolbar and week heading to position the day. A manual date choice takes precedence over a pending opening request.
+
+A phone browser trace reproduced Back restoring an old scroll position after Calendar had already revealed today. Phone Calendar entries now handle their own scroll restoration. Repeated keyboard week steps update the visible week as soon as the destination is revealed. Nine repeated Chromium checks passed for Back after a failed initial week, keyboard week steps, and choosing a date during a pending load.
+
+On the final production build, six Playwright suites passed 134 checks across desktop Chromium, mobile Chromium and iPhone WebKit. Five phone-only checks skipped desktop and four public-demo checks skipped the private test instance. The runs covered empty and populated days, timezone and week-start differences, Garmin returns, proposal and workout links, logging, overnight foregrounding, and recovery during a workspace outage. Visual inspection confirmed today's heading below the sticky controls on phones and the week planner on desktop in both themes.
+
+`pnpm check` passed with 1,256 unit tests, all 466 integration tests passed on isolated PostgreSQL, and `pnpm build` passed. Logs and screenshots are under `.runtime/calendar-opening/`.
+
+After rebasing onto `9fc4ac7`, the proposal receipt uses the same dated Calendar address helper as Races. The production build and `pnpm check` passed with 1,324 unit tests. All 476 integration tests passed. A focused browser run passed 19 cases on desktop Chromium, mobile Chromium and iPhone WebKit, including links from Races, Preparation, Activities and proposal receipts. Five phone-only cases skipped desktop.

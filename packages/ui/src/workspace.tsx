@@ -1,7 +1,12 @@
 'use client';
 
 import { Alert } from './index';
-import { WorkspaceFrame, NavigationIcon, useWorkspaceMobile } from './workspace-frame';
+import {
+  WorkspaceFrame,
+  NavigationIcon,
+  useWorkspaceMobile,
+  workspaceMobileQuery,
+} from './workspace-frame';
 import { readOwnerStatus } from './owner-status';
 import {
   openWorkspaceLogin,
@@ -33,6 +38,7 @@ import {
   useState,
   type ComponentType,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import type { GarminConnection } from '../../contracts/src/garmin-connection';
 import {
@@ -75,6 +81,7 @@ import {
 import { operationalHealth } from './operational-status';
 import { ReloadableRequestError } from './request-error';
 import {
+  calendarDateFromSearch,
   isCalendarAnchor,
   resolveWeekStartsOn,
   startOfWeek,
@@ -173,8 +180,9 @@ export function WorkspaceApp({
   initialPath?: string;
   onSessionEnd?: () => Promise<void>;
   loadErrorAction?: ReactNode;
-  offlineFallback?: ReactNode;
+  offlineFallback?: ReactNode | ((resume: RefObject<(() => void) | null>) => ReactNode);
 }) {
+  const resumeOfflineFallback = useRef<(() => void) | null>(null);
   const [disconnected, setDisconnected] = useState(false);
   useEffect(() => {
     const lost = () => setDisconnected(true);
@@ -183,13 +191,13 @@ export function WorkspaceApp({
     return () => window.removeEventListener('offline', lost);
   }, []);
   const [path, setPath] = useState(initialPath === '/' ? '/calendar' : initialPath);
+  const [calendarVisit, setCalendarVisit] = useState(0);
   // Keep the selected day, so changing week starts never moves the viewed week
   // repeatedly backwards as the owner switches preferences.
   const isMobile = useWorkspaceMobile();
   const [anchorDate, setAnchorDate] = useState<string | undefined>(() => {
     if (path !== '/calendar' || typeof window === 'undefined') return undefined;
-    const requested = new URLSearchParams(window.location.search).get('date');
-    return requested && isCalendarAnchor(requested) ? requested : undefined;
+    return calendarDateFromSearch(window.location.search);
   });
   const setFrom = useCallback((date: string) => {
     if (isCalendarAnchor(date)) {
@@ -237,11 +245,25 @@ export function WorkspaceApp({
     path === '/calendar' && !anchorDate && loadedRange?.from !== from && !error;
   const [refreshing, setRefreshing] = useState(false);
   const refreshSequence = useRef(0);
+  const profile = envelope?.state.profile;
+  const openLocation = useCallback(() => {
+    const next = window.location.pathname === '/' ? '/calendar' : window.location.pathname;
+    if (next === '/calendar') {
+      const requested = calendarDateFromSearch(window.location.search);
+      if (requested || window.matchMedia(workspaceMobileQuery).matches) {
+        setAnchorDate(
+          requested ??
+            (profile === undefined ? undefined : localDate(new Date(), profile?.timezone)),
+        );
+        setCalendarVisit((visit) => visit + 1);
+      }
+    }
+    setPath(next);
+  }, [profile]);
   useEffect(() => {
-    const pop = () => setPath(window.location.pathname);
-    window.addEventListener('popstate', pop);
-    return () => window.removeEventListener('popstate', pop);
-  }, []);
+    window.addEventListener('popstate', openLocation);
+    return () => window.removeEventListener('popstate', openLocation);
+  }, [openLocation]);
   const endSession = useCallback(async () => {
     await onSessionEnd?.().catch(() => {});
     openWorkspaceLogin();
@@ -269,6 +291,10 @@ export function WorkspaceApp({
       try {
         const result = await readWorkspaceRange(from, to, workoutScope);
         if (sequence === refreshSequence.current) {
+          if (resumeOfflineFallback.current) {
+            resumeOfflineFallback.current();
+            return;
+          }
           if (workoutScope === 'calendar') lastCalendar.current = result;
           setLoaded(result);
           setDisconnected(!navigator.onLine);
@@ -412,12 +438,14 @@ export function WorkspaceApp({
     }),
     [reloadSavedData, endSession],
   );
-  const navigate = useCallback((nextPath: string) => {
-    setPath(nextPath);
-    window.history.pushState(null, '', nextPath);
-    window.scrollTo({ top: 0 });
-  }, []);
-  const profile = envelope?.state.profile;
+  const navigate = useCallback(
+    (nextPath: string) => {
+      window.history.pushState(null, '', nextPath);
+      openLocation();
+      window.scrollTo({ top: 0 });
+    },
+    [openLocation],
+  );
   return (
     <WorkspaceFrame
       pages={activePages.filter((page) => page.showInSidebar?.(envelope) ?? true)}
@@ -467,7 +495,11 @@ export function WorkspaceApp({
       path === '/calendar' &&
       loadedRange?.workoutScope !== workoutScope &&
       offlineFallback ? (
-        <div className="page-content">{offlineFallback}</div>
+        <div className="page-content" key={calendarVisit}>
+          {typeof offlineFallback === 'function'
+            ? offlineFallback(resumeOfflineFallback)
+            : offlineFallback}
+        </div>
       ) : !loaded ||
         !envelope ||
         loadedRange?.workoutScope !== workoutScope ||
@@ -504,7 +536,7 @@ export function WorkspaceApp({
             slots: slots.filter((slot) => activeIds.has(slot.pluginId)),
           }}
         >
-          <div className="page-content" key={path}>
+          <div className="page-content" key={path === '/calendar' ? path + calendarVisit : path}>
             {path === '/plugins' ? (
               <PluginsPage />
             ) : currentPage ? (

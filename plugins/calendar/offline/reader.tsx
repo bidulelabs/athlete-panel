@@ -1,19 +1,31 @@
 'use client';
 
-import { UiProvider, WorkspaceFrame, type NavigationPage } from '@athlete-panel/ui';
+import { useState } from 'react';
+import {
+  UiProvider,
+  WorkspaceFrame,
+  workspaceMobileQuery,
+  type NavigationPage,
+} from '@athlete-panel/ui';
 import { SavedCalendar } from './saved-calendar';
 
 export function OfflineCalendarApp({ pages }: { pages: readonly NavigationPage[] }) {
+  const [visit, setVisit] = useState(0);
   return (
     <UiProvider>
       <WorkspaceFrame
         pages={pages}
         path="/calendar"
         offline
-        navigate={() => window.scrollTo({ top: 0 })}
+        navigate={() => {
+          if (window.matchMedia(workspaceMobileQuery).matches) {
+            window.history.replaceState(null, '', location.pathname);
+            setVisit((value) => value + 1);
+          } else window.scrollTo({ top: 0 });
+        }}
       >
         <div className="page-content">
-          <SavedCalendar standalone />
+          <SavedCalendar key={visit} standalone />
         </div>
       </WorkspaceFrame>
     </UiProvider>

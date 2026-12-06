@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { CalendarDays, CheckCircle2, RotateCcw, X } from 'lucide-react';
 import {
   Button,
+  calendarAddressForDate,
   ErrorMessage,
   requestId,
   useAction,
@@ -18,7 +19,7 @@ export function AppliedProposal({
   receipt: ProposalReceipt;
   onDismiss: () => void;
 }) {
-  const { request, navigate, setFrom } = useWorkspace();
+  const { request, navigate } = useWorkspace();
   const confirm = useConfirm();
   const action = useAction();
   const [undone, setUndone] = useState(false);
@@ -47,10 +48,9 @@ export function AppliedProposal({
       <div className="proposal-receipt-actions">
         <Button
           variant="outline"
-          onClick={() => {
-            if (receipt.from) setFrom(receipt.from);
-            navigate('/calendar');
-          }}
+          onClick={() =>
+            navigate(receipt.from ? calendarAddressForDate(receipt.from) : '/calendar')
+          }
         >
           <CalendarDays size={16} />
           View calendar

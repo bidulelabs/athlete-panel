@@ -1,22 +1,36 @@
 'use client';
 
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useState, type RefObject } from 'react';
 import { readOwnerStatus } from '@athlete-panel/ui/owner-status';
+import { workspaceMobileQuery } from '@athlete-panel/ui';
 import { clearOfflineCalendar, readOfflineCalendar, subscribeToCalendarRemoval } from './storage';
 import type { OfflineCalendar } from './snapshot';
 
 export function useSavedCalendar(
   standalone: boolean,
-  date: string | undefined,
+  currentDate: () => string | undefined,
   workoutId: string | null,
+  resume?: RefObject<(() => void) | null>,
 ) {
   const [calendar, setCalendar] = useState<OfflineCalendar | null>();
   const returnToCalendar = useEffectEvent(() => {
     const params = new URLSearchParams();
+    const workoutDate = window.matchMedia(workspaceMobileQuery).matches
+      ? calendar?.workouts.find((workout) => workout.id === workoutId)?.date
+      : undefined;
+    const date = workoutDate ?? currentDate();
     if (date) params.set('date', date);
     if (workoutId) params.set('workout', workoutId);
     location.replace(params.size ? '/calendar?' + params : '/calendar');
   });
+  // A cold workspace has no live calendar to keep the reader's date and open workout.
+  useLayoutEffect(() => {
+    if (!resume || !window.matchMedia(workspaceMobileQuery).matches) return;
+    resume.current = () => returnToCalendar();
+    return () => {
+      resume.current = null;
+    };
+  }, [resume]);
   useEffect(() => {
     let active = true;
     const read = async () => {

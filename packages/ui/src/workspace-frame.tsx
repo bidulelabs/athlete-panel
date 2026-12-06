@@ -52,10 +52,12 @@ export function NavigationIcon({ name }: { name: string }) {
   return <Icon size={19} strokeWidth={1.6} />;
 }
 
+export const workspaceMobileQuery = '(max-width: 760px)';
+
 export function useWorkspaceMobile() {
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
-    const media = window.matchMedia('(max-width: 760px)');
+    const media = window.matchMedia(workspaceMobileQuery);
     const update = () => setIsMobile(media.matches);
     update();
     media.addEventListener('change', update);
@@ -87,6 +89,10 @@ export function WorkspaceFrame({
   const [mobileOpen, setMobileOpen] = useState(false);
   const isMobile = useWorkspaceMobile();
   const [theme, setTheme] = useState('dark');
+  useEffect(() => {
+    // History traversal otherwise restores the old scroll after Calendar reveals its day.
+    window.history.scrollRestoration = isMobile && path === '/calendar' ? 'manual' : 'auto';
+  }, [isMobile, path]);
   useEffect(() => {
     const saved = document.documentElement.dataset.theme || 'dark';
     let preferred = saved;

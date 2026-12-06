@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@athlete-panel/ui';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   idSchema,
   type Injury,
@@ -42,6 +42,7 @@ import {
 import { injuriesOnDate, sleepNights, type SleepNight } from './projection';
 import './layout.css';
 import { CalendarDayCell, CalendarGrid } from './grid';
+import type { PhoneCalendarPosition } from './navigation';
 import { SavedCalendar } from './offline/saved-calendar';
 import { useWorkoutDrag } from './workout-drag';
 import { isCurrentSlot, scheduledWorkouts, scheduleOnDate } from './workout-move';
@@ -315,6 +316,7 @@ function CardDetails({
 
 export default function CalendarPage({ data }: PluginPageProps) {
   const { from, anchorDate, setFrom } = useWorkspace();
+  const phonePosition = useRef<PhoneCalendarPosition | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(() => {
     const id =
       typeof location !== 'undefined' ? new URLSearchParams(location.search).get('workout') : null;
@@ -324,6 +326,7 @@ export default function CalendarPage({ data }: PluginPageProps) {
     <WorkspaceDraftBoundary
       offlineView={
         <SavedCalendar
+          phonePosition={phonePosition}
           initialDate={anchorDate ?? from}
           selectedId={selectedId}
           onSelect={setSelectedId}
@@ -331,17 +334,24 @@ export default function CalendarPage({ data }: PluginPageProps) {
         />
       }
     >
-      <OnlineCalendar data={data} selectedId={selectedId} setSelectedId={setSelectedId} />
+      <OnlineCalendar
+        data={data}
+        selectedId={selectedId}
+        setSelectedId={setSelectedId}
+        phonePosition={phonePosition}
+      />
     </WorkspaceDraftBoundary>
   );
 }
 
 function OnlineCalendar({
   data,
+  phonePosition,
   selectedId,
   setSelectedId,
 }: {
   data: WorkspaceState;
+  phonePosition: RefObject<PhoneCalendarPosition | null>;
   selectedId: string | null;
   setSelectedId: (id: string | null) => void;
 }) {
@@ -376,6 +386,7 @@ function OnlineCalendar({
   return (
     <>
       <CalendarGrid
+        phonePosition={phonePosition}
         from={from}
         anchorDate={anchorDate}
         calendarRef={calendarRef}

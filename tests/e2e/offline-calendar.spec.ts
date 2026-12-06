@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
-import { calendarDateOption, firstCalendarWeek, goToCalendarDate } from './calendar-picker';
+import {
+  calendarDateOption,
+  expectPhoneDayAtTop,
+  firstCalendarWeek,
+  goToCalendarDate,
+} from './calendar-picker';
 import { addDays, localDate } from '../../packages/ui/src/calendar-dates';
 import { offlineRange } from '../../plugins/calendar/offline/snapshot';
 import type { Profile, WorkspaceState } from '@athlete-panel/contracts';
@@ -50,6 +55,62 @@ function calendarAppearance(page: Page) {
     };
   });
 }
+
+test('switching between live and saved calendars keeps the day scrolled into view on a phone', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name === 'desktop', 'Phone day-list positioning');
+  await signIn(context.request);
+  await page.goto('/calendar');
+  await expect(savedDates(page)).toBeAttached();
+  const first = (await firstCalendarWeek(page).getAttribute('data-week-start'))!;
+  const date = addDays(first, 9);
+  const day = page.locator(`[data-date="${date}"]`);
+  await day.evaluate((element) => element.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  await expectPhoneDayAtTop(page, date);
+  await context.setOffline(true);
+  await expect(page.getByText('Saved workouts are read-only.')).toBeAttached();
+  await expectPhoneDayAtTop(page, date);
+  await context.setOffline(false);
+  await expect(page.getByRole('button', { name: 'Add workout', exact: true })).toBeAttached();
+  await expectPhoneDayAtTop(page, date);
+});
+
+test('a phone that opens the saved calendar during a workspace outage resumes the reviewed day', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name === 'desktop', 'Phone day-list positioning');
+  await signIn(context.request);
+  await page.goto('/calendar');
+  await expect(savedDates(page)).toBeAttached();
+  const first = (await firstCalendarWeek(page).getAttribute('data-week-start'))!;
+  const reviewed = addDays(first, -4);
+  await page.addInitScript(() => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const { pathname } = new URL(input instanceof Request ? input.url : input, location.origin);
+      if (
+        sessionStorage.getItem('workspace-outage') &&
+        ['/api/workspace', '/api/auth/status'].includes(pathname)
+      )
+        return Promise.resolve(new Response(null, { status: 503 }));
+      return fetch(input, init);
+    };
+  });
+  await page.evaluate(() => sessionStorage.setItem('workspace-outage', '1'));
+  await page.reload();
+  await expect(page.getByText('Saved workouts are read-only.')).toBeAttached();
+  await expectPhoneDayAtTop(page);
+  await goToCalendarDate(page, reviewed);
+  await page.evaluate(() => {
+    sessionStorage.removeItem('workspace-outage');
+    window.dispatchEvent(new Event('online'));
+  });
+  await expect(page.getByRole('button', { name: 'Add workout', exact: true })).toBeVisible();
+  await expectPhoneDayAtTop(page, reviewed);
+});
 
 test('the regular calendar opens saved workouts when the phone has Wi-Fi but the server is unreachable', async ({
   page,
@@ -735,6 +796,7 @@ for (const theme of ['light', 'dark']) {
       await expect(cold.getByText('You’re offline', { exact: true })).toBeVisible();
       await expect(cold.getByRole('button', { name: 'Go to date', exact: true })).toBeVisible();
       await expect(cold.locator('html')).toHaveAttribute('data-theme', theme);
+      if (test.info().project.name !== 'desktop') await expectPhoneDayAtTop(cold);
       await goToCalendarDate(cold, range.from);
       const interval = cold.getByRole('button', { name: 'Open ' + title, exact: true });
       await expect(interval).toHaveClass(/calendar-session/);

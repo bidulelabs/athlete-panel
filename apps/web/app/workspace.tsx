@@ -25,7 +25,7 @@ export default function Workspace({ initialPath }: { initialPath: string }) {
         slots={slots}
         initialPath={initialPath}
         onSessionEnd={clearOfflineCalendar}
-        offlineFallback={<SavedCalendar />}
+        offlineFallback={(resume) => <SavedCalendar resume={resume} />}
         loadErrorAction={<a href="/offline-calendar.html">Open saved calendar</a>}
       />
     </WorkoutActivityDialogProvider>

@@ -1,4 +1,9 @@
-import { calendarDateOption, firstCalendarWeek, goToCalendarDate } from './calendar-picker';
+import {
+  calendarDateOption,
+  expectPhoneDayAtTop,
+  firstCalendarWeek,
+  goToCalendarDate,
+} from './calendar-picker';
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { noteSchema } from '@athlete-panel/contracts';
 import { calendarFixture, calendarId } from '../fixtures/calendar';
@@ -74,6 +79,40 @@ function dayAdd(page: Page, date: string) {
 }
 
 for (const theme of ['light', 'dark']) {
+  test(`opening the phone calendar reveals the athlete's day in ${theme}`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'mobile', 'Phone day-list positioning');
+    const { data } = await preview(page, theme);
+    await expectPhoneDayAtTop(page, '2030-01-09');
+    await expect(page.locator('.calendar-day[data-selected]')).toHaveCount(0);
+    await expect(page.locator('.calendar-day:focus')).toHaveCount(0);
+
+    await goToCalendarDate(page, '2029-12-20');
+    const position = await page.evaluate(() => scrollY);
+    await page.clock.setFixedTime(new Date('2030-01-19T00:30:00Z'));
+    const refreshed = page.waitForResponse('**/api/workspace?from=2029-12-17&**');
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await refreshed;
+    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2029-12-17');
+    await expectPhoneDayAtTop(page, '2029-12-20');
+    expect(await page.evaluate(() => scrollY)).toBeCloseTo(position, 0);
+
+    data.profile!.weekStartsOnPreference = 'sunday';
+    await page.reload();
+    await expectPhoneDayAtTop(page, '2030-01-18');
+    await expect(page.locator('[data-date="2030-01-18"]')).toHaveClass(/is-empty/);
+    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-13');
+
+    await page.goto('/calendar?date=2029-12-20');
+    await expectPhoneDayAtTop(page, '2029-12-20');
+    await page.reload();
+    await expectPhoneDayAtTop(page, '2029-12-20');
+    await page.getByRole('button', { name: 'Open navigation' }).click();
+    await page.getByRole('link', { name: 'Calendar', exact: true }).click();
+    await expectPhoneDayAtTop(page, '2030-01-18');
+  });
+
   test(`month picker jumps to an exact day and keeps one range per week in ${theme}`, async ({
     page,
   }, info) => {
@@ -362,6 +401,34 @@ async function mockMondayInTokyo(page: Page) {
   return '**/api/workspace?from=2030-01-07&**';
 }
 
+test('a date picked while a phone opening is loading takes precedence', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'Phone day-list positioning');
+  await preview(page);
+  await goToCalendarDate(page, '2029-12-19');
+  const athleteWeek = '**/api/workspace?from=2030-01-07&**';
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(athleteWeek, async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  const requested = page.waitForRequest(athleteWeek);
+  const finished = page.waitForResponse(athleteWeek);
+  try {
+    await page.getByRole('button', { name: 'Open navigation' }).click();
+    await page.getByRole('link', { name: 'Calendar', exact: true }).click();
+    await requested;
+    await goToCalendarDate(page, '2029-12-20');
+  } finally {
+    release();
+  }
+  await finished;
+  await expectPhoneDayAtTop(page, '2029-12-20');
+  await expect(page.locator('[data-date="2029-12-20"]')).toBeFocused();
+});
+
 test('the first date jump keeps Sunday when the saved calendar week loads slowly', async ({
   page,
 }) => {
@@ -420,6 +487,7 @@ test('a failed initial week keeps the loaded dates and Settings usable through r
 
   await page.goBack();
   await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
+  if (test.info().project.name === 'mobile') await expectPhoneDayAtTop(page, '2030-01-07');
   await goToCalendarDate(page, '2030-01-06');
   await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2029-12-31');
   await expectUncovered(page, sunday);

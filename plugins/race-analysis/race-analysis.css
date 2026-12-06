@@ -292,11 +292,30 @@
 }
 .race-section-row {
   display: grid;
-  grid-template-columns: 1.2fr 1.2fr 1.2fr 0.7fr;
+  grid-template-columns: 1.1fr 1.4fr 1fr 1.2fr 0.7fr;
   align-items: center;
   gap: 16px;
   padding: 16px 0;
   border-top: 1px solid var(--line);
+}
+.race-section-resets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+.race-section-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.race-section-actions button {
+  height: auto;
+  min-height: 44px;
+  padding-inline: 0;
+  white-space: normal;
+  text-align: left;
 }
 .race-section-row > span {
   color: var(--muted);
@@ -872,7 +891,20 @@
     gap: 10px;
   }
   .race-section-row > span {
-    text-align: right;
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .race-section-select {
+    order: 1;
+  }
+  .race-section-time {
+    order: 2;
+  }
+  .race-section-row .field {
+    order: 4;
+  }
+  .race-section-actions {
+    order: 5;
   }
   .race-reference-list > li {
     grid-template-columns: 1fr;

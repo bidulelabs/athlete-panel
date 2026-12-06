@@ -79,3 +79,35 @@ for (const imported of [true, false]) {
     await expect(page.getByText('Synthetic ridge run', { exact: true }).first()).toBeAttached();
   });
 }
+
+test('going back from an imported activity to a file clears its name and moving time', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  const { activityId, downloads } = await withImportedRun(page, true);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await page.getByRole('button', { name: 'Add a past effort', exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Add a past effort' });
+  await dialog.getByLabel('Effort source').selectOption(activityId);
+  await expect(dialog.getByLabel('Effort name')).toHaveValue('Synthetic ridge run');
+  await expect(dialog.getByLabel('Moving time (minutes)')).toHaveValue('90');
+
+  await dialog.getByLabel('Effort source').selectOption('');
+  await expect(dialog.getByLabel('Effort name')).toHaveValue('');
+  await expect(dialog.getByLabel('Moving time (minutes)')).toHaveValue('');
+  await dialog.getByLabel('GPX or FIT effort file').setInputFiles({
+    name: 'file-effort.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(syntheticGpx({ km: 10, ascent: 200, seconds: 4000 })),
+  });
+  await expect(dialog.getByLabel('Effort name')).toHaveValue('file effort');
+  await expect(dialog.getByLabel('Moving time (minutes)')).toHaveValue('');
+  const upload = page.waitForRequest('**/api/plugins/race-analysis/uploads/track');
+  await dialog.getByRole('button', { name: 'Add effort', exact: true }).click();
+  expect((await upload).postData()).toContain('"durationSeconds":null');
+  await expect(dialog).toHaveCount(0);
+  expect(downloads).toEqual([]);
+});

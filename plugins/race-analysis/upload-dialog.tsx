@@ -120,8 +120,13 @@ export function UploadDialog({
               disabled={busy}
               onChange={(event) => {
                 setActivityId(event.target.value);
+                setFile(null);
                 const picked = routeActivities.find((item) => item.id === event.target.value);
-                if (!picked) return;
+                if (!picked) {
+                  setTitle('');
+                  setDuration('');
+                  return;
+                }
                 setTitle(picked.title || `${sportLabel(picked.sport)} ${picked.localDate}`);
                 setDuration(
                   picked.durationSeconds === null

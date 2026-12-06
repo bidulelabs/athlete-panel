@@ -20,6 +20,7 @@ const gelId = '00000000-0000-4000-8000-0000000000a4';
 const drinkId = '00000000-0000-4000-8000-0000000000a5';
 const now = new Date('2026-08-30T08:00:00.000Z');
 const sections: CourseSection[] = [0, 1, 2].map((index) => ({
+  id: `00000000-0000-4000-8000-00000000030${index}`,
   index,
   fromMeters: index * 5000,
   toMeters: (index + 1) * 5000,

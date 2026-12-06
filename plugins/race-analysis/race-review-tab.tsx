@@ -226,6 +226,7 @@ function StartPanel({
 export function RaceReviewTab({
   race,
   course,
+  sections,
   estimate,
   revision,
   data,
@@ -233,7 +234,7 @@ export function RaceReviewTab({
   reloadAnalysis,
   refresh,
 }: Pick<PluginPageProps, 'data' | 'request' | 'refresh'> &
-  Pick<RaceAnalysis, 'race' | 'course' | 'estimate' | 'revision'> & {
+  Pick<RaceAnalysis, 'race' | 'course' | 'sections' | 'estimate' | 'revision'> & {
     reloadAnalysis: () => Promise<unknown>;
   }) {
   const timezone = data.profile?.timezone;
@@ -271,7 +272,7 @@ export function RaceReviewTab({
       ? freezePlan(
           racePlan,
           estimate,
-          course?.analysis.sections ?? [],
+          sections,
           data.profile?.nutrition?.products ?? [],
           new Date(),
           currentCourseId,

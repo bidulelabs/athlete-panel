@@ -72,6 +72,13 @@ test('Preparation shows the lessons of the last reviewed race before it, and not
     `/races?race=${pastRaceId}&tab=review`,
   );
 
+  await lessons.getByRole('link', { name: 'Open its review' }).click();
+  await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('heading', { name: 'Lessons for the next race' })).toBeVisible();
+
   await openPreparation(page, pastRaceId);
   await expect(page.getByRole('region', { name: `Lessons from ${title}` })).toHaveCount(0);
 });

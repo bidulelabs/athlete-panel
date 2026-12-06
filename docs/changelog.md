@@ -4,6 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **Add workout** opens on the sport you plan most (the sport of most workouts of the last eight weeks) instead of always on Cycling. It still opens on Cycling when there are none. No upgrade step. [Garmin sport planning](features/garmin-sport-planning.md)
 - On the calendar, the footer text "Set your timezone in profile" is now a link to Settings. [Training workspace](features/training-workspace.md)
 - In **Activities**, **Linked to <workout>** in a linked activity's window is now a link that opens the calendar on that workout's day with the workout open. No upgrade step. [Activity summary](features/activity-summary.md)
 - On desktop, **Calendar** links an imported activity and a planned workout when you drop one on the other, for example a run recorded a day early or an activity imported before the workout was planned. A drop the server would refuse (another sport, a rest day, a skipped workout, a workout already linked) shows why and saves nothing. A drop on a workout you logged by hand first shows the imported values and the logged ones they replace, and links only when you confirm. **Unlink activity** and **Undo** in **Recent changes** reverse it. [Linking an activity by drag](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/training-workspace.md#linking-an-activity-by-drag)

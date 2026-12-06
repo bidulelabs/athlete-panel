@@ -34,17 +34,13 @@ import { RaceReviewTab } from './race-review-tab';
 import { Scenarios } from './scenario-list';
 import { useRaceAction, useRaceAnalysis } from './use-analysis';
 import { estimateCourse } from './estimate';
+import { SectionList } from './section-list';
+import { endsOf, sectionsFromEnds, type SectionDraft } from './section-layout';
 import { adjustedEstimate } from './race-day';
-import {
-  effortAndWeatherText,
-  finishTime,
-  elevationLabel,
-  sectionKindName,
-  terrainNames,
-} from './presentation';
+import { effortAndWeatherText, finishTime, elevationLabel, terrainNames } from './presentation';
 import './race-analysis.css';
 
-type TerrainDraft = { terrain: number; sectionTerrain: Record<string, number>; revision: number };
+type TerrainDraft = SectionDraft & { terrain: number; revision: number };
 function AnalysisView({
   value,
   request,
@@ -68,11 +64,19 @@ function AnalysisView({
     [notice, setNotice] = useState('');
   const { busy, error, setError, run } = useRaceAction(reload);
   const terrain = draft?.terrain ?? value.terrain,
-    sectionTerrain = draft?.sectionTerrain ?? value.sectionTerrain;
+    sectionTerrain = draft?.sectionTerrain ?? value.sectionTerrain,
+    ends = draft?.ends ?? endsOf(value.sections);
   const track = value.course?.analysis ?? null;
+  const sections = useMemo(
+    () => (draft && track ? sectionsFromEnds(track.points, draft.ends) : value.sections),
+    [draft, track, value.sections],
+  );
   const preview = useMemo(
-    () => (draft ? estimateCourse(track, terrain, sectionTerrain, value.references) : value),
-    [draft, track, terrain, sectionTerrain, value],
+    () =>
+      draft
+        ? estimateCourse(track && { ...track, sections }, terrain, sectionTerrain, value.references)
+        : value,
+    [draft, track, sections, terrain, sectionTerrain, value],
   );
   const estimate = preview.estimate;
   const displayPace = (estimate?.paceSecondsPerKm ?? 0) * (units === 'imperial' ? 1.609344 : 1);
@@ -98,11 +102,12 @@ function AnalysisView({
         expectedRevision: draft?.revision ?? value.revision,
         idempotencyKey: crypto.randomUUID(),
         terrain,
+        sections: ends,
         sectionTerrain,
       });
       setDraft(null);
       await reload();
-      setNotice('Terrain saved. Estimate updated.');
+      setNotice('Changes saved. Estimate updated.');
     });
   }
   return (
@@ -160,7 +165,7 @@ function AnalysisView({
           <div className="race-overview">
             <section className="race-estimate" aria-label="Finish estimate">
               <div className="race-kicker">
-                {draft ? 'Preview · unsaved terrain' : 'Your estimated finish time'}
+                {draft ? 'Preview · unsaved changes' : 'Your estimated finish time'}
               </div>
               {estimate ? (
                 <>
@@ -244,6 +249,7 @@ function AnalysisView({
                   onClick={() =>
                     setDraft({
                       terrain: i + 1,
+                      ends,
                       sectionTerrain,
                       revision: draft?.revision ?? value.revision,
                     })
@@ -264,71 +270,42 @@ function AnalysisView({
             <div className="race-disclosure-body">
               <p className="race-hint">
                 {track.sectionLayout === 'terrain'
-                  ? 'Sections follow the terrain: one per climb, descent or flat stretch, ending at the finish.'
-                  : 'Sections are consecutive 5 km parts, ending at the finish.'}{' '}
-                Local terrain overrides the overall level.
+                  ? 'Suggested sections follow the terrain: one per climb, descent or flat stretch.'
+                  : 'Suggested sections are consecutive 5 km parts.'}{' '}
+                Move an end, split or merge sections to match how you will race. Local terrain
+                overrides the overall level. Choosing a suggestion again clears the terrain set per
+                section.
               </p>
-              <div className="race-section-list">
-                {track.sections.map((section) => (
-                  <div className="race-section-row" key={section.index}>
-                    <Button
-                      variant="ghost"
-                      className="race-section-select"
-                      onClick={() => {
-                        const index = track.points.findIndex(
-                          (p) => p.distanceMeters >= section.fromMeters,
-                        );
-                        setSelected(Math.max(0, index));
-                      }}
-                    >
-                      <span className="sr-only">Select section </span>
-                      <strong>{section.index + 1}</strong>
-                      <span>
-                        {distance(section.fromMeters, units)}–{distance(section.toMeters, units)}
-                      </span>
-                    </Button>
-                    <span>
-                      {track.sectionLayout === 'terrain' && `${sectionKindName(section)} · `}
-                      {elevationLabel(section.ascentMeters, units)} up ·{' '}
-                      {elevationLabel(section.descentMeters, units)} down
-                    </span>
-                    <Field label={`Section ${section.index + 1} terrain`}>
-                      <NativeSelect
-                        value={sectionTerrain[String(section.index)] ?? ''}
-                        disabled={busy}
-                        onChange={(event) => {
-                          const next = { ...sectionTerrain };
-                          if (event.target.value === '') delete next[String(section.index)];
-                          else next[String(section.index)] = Number(event.target.value);
-                          setDraft({
-                            terrain,
-                            sectionTerrain: next,
-                            revision: draft?.revision ?? value.revision,
-                          });
-                        }}
-                      >
-                        <option value="">Overall · {terrainNames[terrain - 1]}</option>
-                        {terrainNames.map((name, index) => (
-                          <option key={name} value={index + 1}>
-                            {index + 1} · {name}
-                          </option>
-                        ))}
-                      </NativeSelect>
-                    </Field>
-                    <strong className="race-section-time">
-                      {finishTime(estimate?.sectionSeconds[section.index])}
-                    </strong>
-                  </div>
-                ))}
-              </div>
+              <SectionList
+                sections={sections}
+                draft={{ ends, sectionTerrain }}
+                terrain={terrain}
+                suggestedLimits={track.sections.map(({ toMeters }) => toMeters)}
+                courseMeters={track.distanceMeters}
+                showsKind={track.sectionLayout === 'terrain'}
+                sectionSeconds={estimate?.sectionSeconds}
+                units={units}
+                busy={busy}
+                onSelect={(section) =>
+                  setSelected(
+                    Math.max(
+                      0,
+                      track.points.findIndex((p) => p.distanceMeters >= section.fromMeters),
+                    ),
+                  )
+                }
+                onChange={(next) =>
+                  setDraft({ terrain, ...next, revision: draft?.revision ?? value.revision })
+                }
+              />
             </div>
           </details>
           {draft && (
             <div className="race-save-bar">
               <span>
                 {draft.revision !== value.revision
-                  ? `Saved version ${value.revision} has changed. Your draft is retained; choose Use saved terrain to start again from the latest values.`
-                  : 'Terrain changes are a preview until saved.'}
+                  ? `Saved version ${value.revision} has changed. Your draft is retained; choose Discard changes to start again from the latest values.`
+                  : 'Changes are a preview until saved.'}
               </span>
               <Button
                 variant="outline"
@@ -338,10 +315,10 @@ function AnalysisView({
                 }}
                 disabled={busy}
               >
-                Use saved terrain
+                Discard changes
               </Button>
               <Button onClick={saveTerrain} disabled={busy}>
-                {busy ? 'Saving…' : 'Save terrain'}
+                {busy ? 'Saving…' : 'Save changes'}
               </Button>
             </div>
           )}
@@ -475,6 +452,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
           <RaceDay
             race={value.race}
             course={value.course}
+            sections={value.sections}
             estimate={estimateWithEffortAndWeather}
             estimateReasons={value.estimateReasons}
             data={props.data}
@@ -485,6 +463,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
           <Scenarios
             race={value.race}
             course={value.course}
+            sections={value.sections}
             revision={value.revision}
             estimate={value.estimate}
             estimateReasons={value.estimateReasons}
@@ -505,6 +484,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
           <RaceCard
             race={value.race}
             course={value.course}
+            sections={value.sections}
             estimate={estimateWithEffortAndWeather}
             data={props.data}
             request={props.request}
@@ -513,6 +493,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
           <RaceReviewTab
             race={value.race}
             course={value.course}
+            sections={value.sections}
             estimate={value.estimate}
             revision={value.revision}
             data={props.data}
@@ -524,6 +505,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
           <Preparation
             race={value.race}
             course={value.course}
+            sections={value.sections}
             data={props.data}
             request={props.request}
           />

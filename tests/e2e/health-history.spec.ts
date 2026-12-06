@@ -133,9 +133,9 @@ for (const theme of ['dark', 'light']) {
     }
     const viewport = page.viewportSize()!;
     await page.setViewportSize({ width: info.project.name === 'mobile' ? 320 : 900, height: 900 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      .toBe(true);
     expect(
       await page.locator('.health-history-controls button').evaluateAll((buttons) =>
         buttons
@@ -167,9 +167,9 @@ for (const theme of ['dark', 'light']) {
     await expect(page.locator('.health-history-range')).toHaveText('3 Dec 2024 – 1 Jan 2025');
     if (info.project.name === 'mobile') {
       await page.setViewportSize({ width: 320, height: 900 });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-        true,
-      );
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+        .toBe(true);
       await page.setViewportSize(viewport);
     }
     await expect(

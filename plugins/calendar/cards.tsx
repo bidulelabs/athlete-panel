@@ -54,6 +54,7 @@ export function WorkoutCard({
   onClick,
   onPickup,
   dropEdge,
+  linkTarget,
 }: {
   workout: Workout;
   plannedDate: string;
@@ -63,6 +64,7 @@ export function WorkoutCard({
   onClick: () => void;
   onPickup?: (event: DragEvent, workout: Workout) => void;
   dropEdge?: 'before' | 'after';
+  linkTarget?: boolean;
 }) {
   return (
     <ReviewCard
@@ -70,6 +72,7 @@ export function WorkoutCard({
       completion={workout.completion}
       onDragStart={onPickup ? (event) => onPickup(event, workout) : undefined}
       dropEdge={dropEdge}
+      linkTarget={linkTarget}
       plannedDate={plannedDate}
       actual={actual}
       selected={selected}
@@ -89,6 +92,7 @@ export function ReviewCard({
   onClick,
   onDragStart,
   dropEdge,
+  linkTarget,
 }: {
   workout: WorkoutReview;
   completion?: Workout['completion'];
@@ -99,6 +103,7 @@ export function ReviewCard({
   onClick: () => void;
   onDragStart?: (event: DragEvent) => void;
   dropEdge?: 'before' | 'after';
+  linkTarget?: boolean;
 }) {
   const description = useId();
 
@@ -111,6 +116,7 @@ export function ReviewCard({
       data-status={workout.status}
       data-scheduled-workout={actual ? undefined : workout.id}
       data-drop-edge={dropEdge}
+      data-link-target={linkTarget || undefined}
       draggable={Boolean(onDragStart)}
       onDragStart={onDragStart}
       onClick={onClick}
@@ -179,6 +185,7 @@ function CalendarCard({
   label,
   onClick,
   children,
+  ...dragProps
 }: {
   tone: string;
   icon: ReactNode;
@@ -186,6 +193,10 @@ function CalendarCard({
   label: string;
   onClick: () => void;
   children: ReactNode;
+  draggable?: boolean;
+  onDragStart?: (event: DragEvent) => void;
+  'data-unlinked-activity'?: string;
+  'data-link-target'?: boolean;
 }) {
   const description = useId();
   return (
@@ -196,6 +207,7 @@ function CalendarCard({
       aria-label={label}
       aria-describedby={description}
       onClick={onClick}
+      {...dragProps}
     >
       <span className="calendar-fact-icon" aria-hidden="true">
         {icon}
@@ -262,10 +274,14 @@ export function ActivityCard({
   activity,
   units,
   onClick,
+  onPickup,
+  linkTarget,
 }: {
   activity: Activity;
   units?: string;
   onClick: () => void;
+  onPickup?: (event: DragEvent, activity: Activity) => void;
+  linkTarget?: boolean;
 }) {
   const source = activityProviderLabel(activity.provider);
   const title = activity.title || `${source} activity`;
@@ -276,6 +292,10 @@ export function ActivityCard({
       title={title}
       label={`Open activity ${title}`}
       onClick={onClick}
+      data-unlinked-activity={activity.id}
+      data-link-target={linkTarget || undefined}
+      draggable={Boolean(onPickup)}
+      onDragStart={onPickup ? (event) => onPickup(event, activity) : undefined}
     >
       <span>
         Recorded {time(activity.durationSeconds)} ·{' '}

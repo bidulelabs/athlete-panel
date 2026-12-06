@@ -157,8 +157,10 @@ describe('stretch of the course', () => {
     gpxOf(profile(10, 0.1, (km) => (km <= 5 ? 500 + 100 * km : 1000 - 100 * (km - 5)))),
   );
   const outAndBackClimb = climbAtEachPoint(outAndBack);
-  const sectionSeconds = outAndBack.sections.map(() => 1000);
-  const total = sectionSeconds.length * 1000;
+  const sectionSeconds = outAndBack.sections.map(
+    (section) => (section.toMeters - section.fromMeters) / 10,
+  );
+  const total = sectionSeconds.reduce((sum, seconds) => sum + seconds, 0);
   const estimate = {
     seconds: total,
     lowSeconds: total * 0.8,
@@ -202,9 +204,9 @@ describe('stretch of the course', () => {
     expect(outward.climb!.descendedMeters).toBeLessThan(outAndBack.descentMeters! * 0.05);
     expect(outward.averageSlopePercent).toBeGreaterThan(9);
     expect(outward.averageSlopePercent).toBeLessThan(11);
-    expect(outward.moving!.seconds).toBeCloseTo(1000, 0);
-    expect(outward.moving!.lowSeconds).toBeCloseTo(800, 0);
-    expect(outward.moving!.highSeconds).toBeCloseTo(1200, 0);
+    expect(outward.moving!.seconds).toBeCloseTo(500, 0);
+    expect(outward.moving!.lowSeconds).toBeCloseTo(400, 0);
+    expect(outward.moving!.highSeconds).toBeCloseTo(600, 0);
   });
 
   it('has a negative average slope on the way back', () => {

@@ -150,8 +150,12 @@ for (const theme of ['light', 'dark']) {
     await page.getByText('Section by section', { exact: true }).click();
     await expect(page.getByText(/Sections follow the terrain/)).toBeVisible();
     await expect(page.getByText(/^Climb · /).first()).toBeVisible();
-    await page.getByRole('button', { name: /^Select section 3/ }).click();
-    await expect(fact('Distance')).toHaveText('10.0 km');
+    const sectionThree = page.getByRole('button', { name: /^Select section 3/ });
+    const sectionThreeStart = (await sectionThree.textContent())!.match(
+      /^Select section 3(\d+\.\d km)–/,
+    )![1]!;
+    await sectionThree.click();
+    await expect(fact('Distance')).toHaveText(sectionThreeStart);
     await expect(fact('Section')).toHaveText(/^3 of \d+$/);
     await page.getByRole('combobox', { name: 'Section 1 terrain', exact: true }).selectOption('5');
     await expect(page.getByText('Preview · unsaved terrain')).toBeVisible();

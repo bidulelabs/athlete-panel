@@ -1,4 +1,5 @@
-import type { TrackAnalysis } from '@athlete-panel/contracts';
+import type { CourseEstimate, CourseSection, TrackAnalysis } from '@athlete-panel/contracts';
+import { movingSecondsBetween, movingTimeRange } from './race-day';
 
 function scaleToTotal(running: number[], total: number) {
   const last = running.at(-1)!;
@@ -19,5 +20,60 @@ export function climbAtEachPoint(track: TrackAnalysis) {
   return {
     climbed: scaleToTotal(climbed, track.ascentMeters),
     descended: scaleToTotal(descended, track.descentMeters),
+  };
+}
+export const sectionAt = (sections: readonly CourseSection[], distanceMeters: number) =>
+  sections.filter((section) => section.fromMeters <= distanceMeters).at(-1)!;
+
+export type Stretch = { fromIndex: number; toIndex: number };
+export const stretchBetween = (anchorIndex: number, otherIndex: number): Stretch | null =>
+  anchorIndex === otherIndex
+    ? null
+    : {
+        fromIndex: Math.min(anchorIndex, otherIndex),
+        toIndex: Math.max(anchorIndex, otherIndex),
+      };
+export const stretchWithin = (stretch: Stretch | null, lastIndex: number) =>
+  stretch !== null && stretch.toIndex <= lastIndex ? stretch : null;
+export function extendStretch(stretch: Stretch | null, selected: number, target: number) {
+  const anchor =
+    stretch === null
+      ? selected
+      : selected === stretch.toIndex
+        ? stretch.fromIndex
+        : selected === stretch.fromIndex
+          ? stretch.toIndex
+          : selected;
+  return stretchBetween(anchor, target);
+}
+export function stretchFigures(
+  track: TrackAnalysis,
+  climbAtPoints: ReturnType<typeof climbAtEachPoint>,
+  estimate: CourseEstimate | null,
+  stretch: Stretch,
+) {
+  const start = track.points[stretch.fromIndex]!,
+    end = track.points[stretch.toIndex]!;
+  const distanceMeters = end.distanceMeters - start.distanceMeters;
+  return {
+    fromMeters: start.distanceMeters,
+    toMeters: end.distanceMeters,
+    distanceMeters,
+    climb: climbAtPoints && {
+      climbedMeters:
+        climbAtPoints.climbed[stretch.toIndex]! - climbAtPoints.climbed[stretch.fromIndex]!,
+      descendedMeters:
+        climbAtPoints.descended[stretch.toIndex]! - climbAtPoints.descended[stretch.fromIndex]!,
+    },
+    averageSlopePercent:
+      start.elevationMeters === null || end.elevationMeters === null
+        ? null
+        : ((end.elevationMeters - start.elevationMeters) / distanceMeters) * 100,
+    moving:
+      estimate &&
+      movingTimeRange(
+        estimate,
+        movingSecondsBetween(estimate, track.sections, start.distanceMeters, end.distanceMeters)!,
+      ),
   };
 }

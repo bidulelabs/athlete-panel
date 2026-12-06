@@ -14,6 +14,24 @@ const sectionFraction = (section: CourseSection, fromMeters: number, toMeters: n
     (Math.min(toMeters, section.toMeters) - Math.max(fromMeters, section.fromMeters)) /
       (section.toMeters - section.fromMeters),
   );
+export const movingSecondsBetween = (
+  estimate: CourseEstimate | null,
+  sections: readonly CourseSection[],
+  fromMeters: number,
+  toMeters: number,
+) =>
+  estimate &&
+  sections.reduce(
+    (sum, section) =>
+      sum +
+      estimate.sectionSeconds[section.index]! * sectionFraction(section, fromMeters, toMeters),
+    0,
+  );
+export const movingTimeRange = (estimate: CourseEstimate, movingSecondsFromStart: number) => ({
+  seconds: movingSecondsFromStart,
+  lowSeconds: (movingSecondsFromStart * estimate.lowSeconds) / estimate.seconds,
+  highSeconds: (movingSecondsFromStart * estimate.highSeconds) / estimate.seconds,
+});
 const courseLength = (sections: readonly CourseSection[]) => sections.at(-1)?.toMeters ?? null;
 const isBeyondCourse = (station: Station, sections: readonly CourseSection[]) => {
   const courseMeters = courseLength(sections);
@@ -53,19 +71,15 @@ export function stationArrivals(
     );
   const startSeconds = startTime === null ? null : secondsAfterMidnight(startTime);
   const secondsBetween = (fromMeters: number, toMeters: number) =>
-    estimate &&
-    sections.reduce(
-      (sum, section) =>
-        sum +
-        estimate.sectionSeconds[section.index]! * sectionFraction(section, fromMeters, toMeters),
-      0,
-    );
-  const arrivalRange = (movingSecondsFromStart: number, offsetSeconds: number) => ({
-    seconds: offsetSeconds + movingSecondsFromStart,
-    lowSeconds: offsetSeconds + (movingSecondsFromStart * estimate!.lowSeconds) / estimate!.seconds,
-    highSeconds:
-      offsetSeconds + (movingSecondsFromStart * estimate!.highSeconds) / estimate!.seconds,
-  });
+    movingSecondsBetween(estimate, sections, fromMeters, toMeters);
+  const arrivalRange = (movingSecondsFromStart: number, offsetSeconds: number) => {
+    const range = movingTimeRange(estimate!, movingSecondsFromStart);
+    return {
+      seconds: offsetSeconds + range.seconds,
+      lowSeconds: offsetSeconds + range.lowSeconds,
+      highSeconds: offsetSeconds + range.highSeconds,
+    };
+  };
   const arrival = (movingSecondsFromStart: number | null, stopSeconds: number, cutoff: Cutoff) => {
     const timeOfDay =
       movingSecondsFromStart !== null && startSeconds !== null

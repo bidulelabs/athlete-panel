@@ -6,8 +6,10 @@ export type SectionDraft = { ends: SectionEnd[]; sectionTerrain: Record<string, 
 export const shortestEditedSectionMeters = 100;
 const roundingMeters = 10;
 
-export function withCumulativeElevation(points: RacePoint[]): RacePoint[] {
-  const complete = points.every((p) => p.elevationMeters !== null);
+export function withCumulativeElevation(
+  points: RacePoint[],
+  complete = points.every((p) => p.elevationMeters !== null),
+) {
   let ascent = 0,
     descent = 0;
   return points.map((p, i) => {

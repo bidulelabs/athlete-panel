@@ -122,6 +122,8 @@ for (const theme of ['light', 'dark']) {
     else await profile.click({ position: profilePosition });
     await expect(slider).not.toHaveValue(routePosition);
     await page.getByText('Section by section', { exact: true }).click();
+    await expect(page.getByText(/Sections follow the terrain/)).toBeVisible();
+    await expect(page.getByText(/^Climb · /).first()).toBeVisible();
     await page.getByRole('combobox', { name: 'Section 1 terrain', exact: true }).selectOption('5');
     await expect(page.getByText('Preview · unsaved terrain')).toBeVisible();
     await page.getByRole('button', { name: 'Save terrain', exact: true }).click();

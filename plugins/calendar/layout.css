@@ -67,8 +67,13 @@
   line-height: 1.4;
   color: var(--accent-ink);
 }
-.calendar-session[draggable='true'] {
+.calendar-session[draggable='true'],
+.calendar-fact-card[draggable='true'] {
   cursor: grab;
+}
+.calendar-workspace [data-link-target] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .calendar-workspace .calendar-day[data-drop-target] {
   outline: 2px solid var(--accent);

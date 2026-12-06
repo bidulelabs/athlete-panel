@@ -1,6 +1,6 @@
 import { type CSSProperties } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { dateLabel, duration } from '@athlete-panel/ui';
+import { calendarAddressForDate, dateLabel, duration } from '@athlete-panel/ui';
 import { targetRangeLabel } from '../training/public/shared';
 import { phaseSpans, raceCountdown, type RaceWeek } from './preparation-weeks';
 
@@ -91,7 +91,11 @@ export function RaceCountdown({
               <tbody>
                 {weeks.map((week) => (
                   <tr key={week.weekStart}>
-                    <th scope="row">{dateLabel(week.weekStart)}</th>
+                    <th scope="row">
+                      <a href={calendarAddressForDate(week.weekStart)}>
+                        {dateLabel(week.weekStart)}
+                      </a>
+                    </th>
                     <td>{week.phaseName ?? 'No phase'}</td>
                     <td>{targetRangeLabel(week.weeklyDurationTarget, duration)}</td>
                     <td>{plannedLabel(week)}</td>

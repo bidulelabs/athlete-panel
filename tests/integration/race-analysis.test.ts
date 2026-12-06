@@ -272,6 +272,25 @@ it('reads the moving time of a reference stored before it was kept, from the kep
   expect(reference!.durationSource).toBe('file');
   expect(Math.round(reference!.durationSeconds!)).toBe(3000);
 });
+it('reads a course stored before the climb at each point was kept, with no climb at its points', async () => {
+  await upload(file(), { ...input(), purpose: 'course' });
+  const { points } = (await load()).course!.analysis;
+  expect(points.every((point) => point.ascentSoFarMeters !== null)).toBe(true);
+  expect(points.at(-1)!.ascentSoFarMeters).toBe((await load()).course!.analysis.ascentMeters);
+  const sql = connection();
+  const [stored] = await sql`select analysis from race_analysis.assets`;
+  await sql`update race_analysis.assets set analysis = ${sql.json({
+    ...stored!.analysis,
+    points: stored!.analysis.points.map((point: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(point).filter(([key]) => !key.endsWith('SoFarMeters'))),
+    ),
+  })}`;
+  const readBack = (await load()).course!.analysis;
+  expect(readBack.points).toHaveLength(points.length);
+  expect(readBack.points.every((point) => point.ascentSoFarMeters === null)).toBe(true);
+  expect(readBack.points.every((point) => point.descentSoFarMeters === null)).toBe(true);
+  expect(readBack.ascentMeters).toBe(stored!.analysis.ascentMeters);
+});
 it('reads a course stored with 5 km sections as a fixed layout whose section overrides stay valid', async () => {
   await upload(file(), { ...input(), purpose: 'course' });
   expect((await load()).course!.analysis.sectionLayout).toBe('terrain');

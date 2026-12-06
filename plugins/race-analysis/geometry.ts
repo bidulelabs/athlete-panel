@@ -82,6 +82,21 @@ function sections(points: RacePoint[], limits: number[], complete: boolean): Cou
   });
   return output;
 }
+function climbSoFar(points: RacePoint[]) {
+  const ascent = [0],
+    descent = [0];
+  for (let index = 1; index < points.length; index++) {
+    const before = points[index - 1]!,
+      point = points[index]!;
+    const change =
+      before.segment === point.segment && point.distanceMeters > before.distanceMeters
+        ? point.elevationMeters! - before.elevationMeters!
+        : 0;
+    ascent.push(ascent[index - 1]! + Math.max(0, change));
+    descent.push(descent[index - 1]! + Math.max(0, -change));
+  }
+  return { ascent, descent };
+}
 export function analyzeTrack(track: ParsedTrack): TrackAnalysis {
   let distance = 0,
     rawAscent = 0,
@@ -142,14 +157,30 @@ export function analyzeTrack(track: ParsedTrack): TrackAnalysis {
     followsTerrain ? terrainSectionLimits(sampled) : fixedSectionLimits(distance),
     coverage === 1,
   );
+  const ascentMeters =
+    coverage === 1 ? sectionValues.reduce((sum, s) => sum + s.ascentMeters!, 0) : null;
+  const descentMeters =
+    coverage === 1 ? sectionValues.reduce((sum, s) => sum + s.descentMeters!, 0) : null;
+  const sampledClimb = coverage === 1 ? climbSoFar(sampled) : null;
   const stride = Math.max(1, Math.ceil(sampled.length / 1700));
-  const display = sampled.filter(
-    (p, i) =>
-      i % stride === 0 ||
-      i === sampled.length - 1 ||
-      sampled[i - 1]?.segment !== p.segment ||
-      sampled[i + 1]?.segment !== p.segment,
+  const display = sampled.flatMap((p, i) =>
+    i % stride === 0 ||
+    i === sampled.length - 1 ||
+    sampled[i - 1]?.segment !== p.segment ||
+    sampled[i + 1]?.segment !== p.segment
+      ? [
+          {
+            ...p,
+            ascentSoFarMeters: sampledClimb && Math.min(ascentMeters!, sampledClimb.ascent[i]!),
+            descentSoFarMeters: sampledClimb && Math.min(descentMeters!, sampledClimb.descent[i]!),
+          },
+        ]
+      : [],
   );
+  if (sampledClimb) {
+    display.at(-1)!.ascentSoFarMeters = ascentMeters;
+    display.at(-1)!.descentSoFarMeters = descentMeters;
+  }
   const warnings: string[] = [];
   if (coverage < 1)
     warnings.push(
@@ -163,10 +194,8 @@ export function analyzeTrack(track: ParsedTrack): TrackAnalysis {
     );
   return {
     distanceMeters: distance,
-    ascentMeters:
-      coverage === 1 ? sectionValues.reduce((sum, s) => sum + s.ascentMeters!, 0) : null,
-    descentMeters:
-      coverage === 1 ? sectionValues.reduce((sum, s) => sum + s.descentMeters!, 0) : null,
+    ascentMeters,
+    descentMeters,
     rawAscentMeters: coverage === 1 ? rawAscent : null,
     elevationCoverage: coverage,
     elapsedSeconds: track.elapsedSeconds,

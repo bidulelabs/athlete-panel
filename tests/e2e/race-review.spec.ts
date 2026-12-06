@@ -835,7 +835,7 @@ test('Use the watch times fills the start and the finish of the chosen activity'
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
-test('Use the watch times keeps the finish you typed when the activity has no duration', async ({
+test('"Use the watch times" keeps the finish you typed when the activity has no duration', async ({
   page,
   baseURL,
 }) => {

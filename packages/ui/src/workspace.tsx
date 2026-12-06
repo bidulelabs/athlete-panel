@@ -901,7 +901,7 @@ export function OperationalStatus() {
     : [];
   const timestamp = (value: unknown) =>
     typeof value === 'string' && Number.isFinite(Date.parse(value))
-      ? new Date(value).toLocaleString('en-GB')
+      ? new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
       : 'Not recorded';
   return (
     <section className="section-block">

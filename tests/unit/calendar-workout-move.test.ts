@@ -1,6 +1,14 @@
 import { expect, it } from 'vitest';
-import { emptyWorkspace, planSchema, workoutSchema } from '@athlete-panel/contracts';
 import {
+  activitySchema,
+  emptyWorkspace,
+  planSchema,
+  workoutSchema,
+  type CommandInput,
+  type Workout,
+} from '@athlete-panel/contracts';
+import {
+  linkActivityCommand,
   scheduledWorkouts,
   scheduleOnDate,
   workoutMoveCommands,
@@ -173,4 +181,105 @@ it('rejects a concurrent insertion into the destination without moving the sourc
   );
   expect(() => applyCommands(state, commands, { actor: 'owner' })).toThrow(/every workout/);
   expect(scheduledWorkouts(state, start)).toEqual([run]);
+});
+
+function runActivity() {
+  return activitySchema.parse({
+    id: calendarId(9),
+    revision: 1,
+    provider: 'garmin',
+    externalId: '555:9',
+    title: 'Morning run',
+    sport: 'running',
+    sportResolution: 'resolved',
+    startedAt: '2026-03-24T07:00:00Z',
+    localDate: '2026-03-24',
+    dateSource: 'provider',
+    durationSeconds: 1700,
+    distanceMeters: 5000,
+    elevationMeters: null,
+    averageHeartRateBpm: null,
+  });
+}
+
+function uncheckedLinkCommand(workout: Workout, activityId: string): CommandInput {
+  return { action: 'workout.link', id: workout.id, expectedRevision: workout.revision, activityId };
+}
+
+it('links a dropped activity to a planned workout of the same sport on another day', () => {
+  const { data, run } = scenario();
+  const activity = runActivity();
+  data.activities = [activity];
+  const linkCommand = linkActivityCommand(run, activity);
+  expect(linkCommand).toEqual(uncheckedLinkCommand(run, activity.id));
+  const linked = applyCommands(data, [linkCommand as CommandInput], { actor: 'owner' }).state;
+  expect(linked.workouts.find((item) => item.id === run.id)!.completion).toMatchObject({
+    activityId: activity.id,
+    linkMethod: 'manual',
+    performedDate: '2026-03-24',
+  });
+});
+
+it.each([
+  ['a different sport', ({ ride }: ReturnType<typeof scenario>) => ride],
+  ['a rest day', ({ rest }: ReturnType<typeof scenario>) => rest],
+  [
+    'a skipped workout',
+    ({ run }: ReturnType<typeof scenario>) =>
+      workoutSchema.parse({
+        ...run,
+        completion: {
+          status: 'skipped',
+          source: 'manual',
+          activityId: null,
+          performedDate: start,
+        },
+      }),
+  ],
+])('refuses a drop on %s with the same reason as the server', (_, pick) => {
+  const fixture = scenario();
+  const activity = runActivity();
+  fixture.data.activities = [activity];
+  const workout = pick(fixture) as Workout;
+  fixture.data.workouts = fixture.data.workouts.map((item) =>
+    item.id === workout.id ? workout : item,
+  );
+  const refusal = linkActivityCommand(workout, activity);
+  expect(typeof refusal).toBe('string');
+  expect(() =>
+    applyCommands(fixture.data, [uncheckedLinkCommand(workout, activity.id)], { actor: 'owner' }),
+  ).toThrow(refusal as string);
+});
+
+function linkedRunScenario() {
+  const { data, run } = scenario();
+  const activity = runActivity();
+  const other = { ...activity, id: calendarId(10), externalId: '555:10' };
+  data.activities = [activity, other];
+  const linked = applyCommands(data, [uncheckedLinkCommand(run, activity.id)], {
+    actor: 'owner',
+  }).state;
+  return { linked, run, activity, other };
+}
+
+it('refuses a drop on a workout that already has an activity', () => {
+  const { linked, run, other } = linkedRunScenario();
+  const linkedRun = linked.workouts.find((item) => item.id === run.id)!;
+  const refusal = linkActivityCommand(linkedRun, other);
+  expect(refusal).toBe('Unlink the current activity before linking another.');
+  expect(() =>
+    applyCommands(linked, [uncheckedLinkCommand(linkedRun, other.id)], { actor: 'owner' }),
+  ).toThrow(refusal as string);
+});
+
+it('lets the server refuse an activity already linked to another workout', () => {
+  const { linked, run, activity } = linkedRunScenario();
+  const secondRun = workoutSchema.parse({ ...run, id: calendarId(11), revision: 1 });
+  linked.workouts.push(secondRun);
+  expect(linkActivityCommand(secondRun, activity)).toEqual(
+    uncheckedLinkCommand(secondRun, activity.id),
+  );
+  expect(() =>
+    applyCommands(linked, [uncheckedLinkCommand(secondRun, activity.id)], { actor: 'owner' }),
+  ).toThrow('This activity is already linked to another workout.');
 });

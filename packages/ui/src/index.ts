@@ -3,6 +3,7 @@ export * from './workspace';
 export * from './workspace-draft';
 export * from './workspace-frame';
 export {
+  calendarAddressForDate,
   earliestAnchorDate,
   latestAnchorDate,
   orderedWeekdays,

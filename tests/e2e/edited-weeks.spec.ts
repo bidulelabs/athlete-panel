@@ -32,7 +32,6 @@ async function addFourWeekBuild(page: Page, plan: Locator, name: string, start: 
 
 async function expectChartsTargets(page: Page, start: string, targets: string[]) {
   await page.goto('/charts');
-  await page.getByRole('button', { name: /^Training hours/ }).click();
   await page.getByRole('combobox', { name: 'Period' }).selectOption('custom');
   await page.getByRole('textbox', { name: 'From' }).fill(start);
   await page.getByRole('textbox', { name: 'To' }).fill(addDays(start, 27));

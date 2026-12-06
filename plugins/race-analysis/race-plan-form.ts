@@ -110,7 +110,7 @@ export function raceDayCommand(
     : { action: 'racePlan.create', values: { eventId: raceId, ...values, courseId } };
 }
 
-const metersPerDistanceUnit = (units: string) => (units === 'imperial' ? 1609.344 : 1000);
+export const metersPerDistanceUnit = (units: string) => (units === 'imperial' ? 1609.344 : 1000);
 export const distanceFieldText = (meters: number, units: string) =>
   String(Number((meters / metersPerDistanceUnit(units)).toFixed(3)));
 

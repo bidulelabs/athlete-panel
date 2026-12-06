@@ -107,7 +107,9 @@ export function Preparation({
         The course or your target changed after this strategy was written. Check that it still
         holds.
       </NeedsReviewNotice>
-      {weeks.length > 0 && <RaceCountdown weeks={weeks} today={today} raceDate={race.date} />}
+      {weeks.length > 0 && (
+        <RaceCountdown weeks={weeks} today={today} raceDate={race.date} raceTitle={race.title} />
+      )}
       <form
         key={racePlan?.revision ?? 0}
         className="race-form race-preparation-form"

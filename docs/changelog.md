@@ -4,6 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **Preparation** in **Races** now offers **Create a plan for this race** while nothing is planned in the weeks to come. It opens **Create a training plan** with the title `Road to <race>` and the start of next week as the start date. No upgrade step. [Race preparation](features/race-preparation.md)
 - **Races** has an **Add a race** button, on the empty page and next to the race selector. It opens the **Add event** window with the type **Race** already chosen, and the race you add is the one shown afterwards. No upgrade step. [Race analysis](features/race-analysis.md)
 - **Edit result** and **Link activity** in the **Review** tab of **Races** have a **Use the watch times** button that fills the start and finish times from the chosen activity, in the race timezone. The times stay editable. No upgrade step. [Post-race review](features/race-preparation.md#post-race-review)
 - The last step of the welcome setup links to **Create a plan**, **Add a race** and **Set heart-rate zones**. A link shows only while the plugin that provides its page is enabled. These links and the **Settings** link finish the setup and open their page, instead of leaving the setup open to finish later. No upgrade step. [First-time onboarding](features/first-time-onboarding.md)

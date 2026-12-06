@@ -1,7 +1,11 @@
 import { expect, it } from 'vitest';
 import { emptyWorkspace, type CommandInput } from '@athlete-panel/contracts';
 import { applyCommands } from '../../plugins/training/engine';
-import { weeksUntilRace } from '../../plugins/race-analysis/preparation-weeks';
+import {
+  phaseSpans,
+  raceCountdown,
+  weeksUntilRace,
+} from '../../plugins/race-analysis/preparation-weeks';
 
 const hours = (value: number) => value * 3600;
 const buildPhaseAndLongRun: CommandInput[] = [
@@ -73,4 +77,22 @@ it('starts each week on the day the current week starts', () => {
   const [weekFromSunday, nextWeek] = weeksUntilRace(data, '2030-03-10', '2030-03-10', '2030-03-23');
   expect(weekFromSunday).toMatchObject({ weekStart: '2030-03-10', plannedSessions: 1 });
   expect(nextWeek).toMatchObject({ weekStart: '2030-03-17', plannedSessions: 0 });
+});
+
+it('counts whole weeks from fourteen days out, then days, then says race day', () => {
+  expect(raceCountdown('2030-03-01', '2030-06-01')).toEqual({ amount: '13', unit: 'weeks to go' });
+  expect(raceCountdown('2030-03-01', '2030-03-15')).toEqual({ amount: '2', unit: 'weeks to go' });
+  expect(raceCountdown('2030-03-01', '2030-03-21')).toEqual({ amount: '2', unit: 'weeks to go' });
+  expect(raceCountdown('2030-03-01', '2030-03-14')).toEqual({ amount: '13', unit: 'days to go' });
+  expect(raceCountdown('2030-03-01', '2030-03-02')).toEqual({ amount: '1', unit: 'day to go' });
+  expect(raceCountdown('2030-03-01', '2030-03-01')).toEqual({ amount: 'Race day', unit: null });
+});
+
+it('groups the weeks by phase and keeps a gap between two stretches of the same phase apart', () => {
+  const weeks = weeksUntilRace(data, '2030-03-04', '2030-03-04', '2030-03-31');
+  expect(phaseSpans(weeks)).toEqual([
+    { phaseName: null, firstWeek: 0, weekCount: 1 },
+    { phaseName: 'Build', firstWeek: 1, weekCount: 2 },
+    { phaseName: null, firstWeek: 3, weekCount: 1 },
+  ]);
 });

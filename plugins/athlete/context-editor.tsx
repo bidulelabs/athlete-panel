@@ -43,6 +43,7 @@ export function ContextEditor({
   );
   const action = useAction();
   const [key] = useState(requestId);
+  const [createdEventId] = useState(requestId);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -52,6 +53,7 @@ export function ContextEditor({
         ? { title: value('title'), body: value('body'), schedule }
         : kind === 'event'
           ? {
+              ...(record ? {} : { id: createdEventId }),
               title: value('title'),
               date: value('date'),
               kind: value('kind'),

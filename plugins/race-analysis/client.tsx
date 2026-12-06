@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Flag, Upload } from 'lucide-react';
 import {
   Button,
@@ -545,21 +545,7 @@ export default function RacePage(props: PluginPageProps) {
     races.find((race) => race.date >= localDate()) ??
     races.at(-1);
   const [addingRace, setAddingRace] = useState(false);
-  const raceIdsBeforeAdding = useRef<string[] | null>(null);
-  const raceSaved = useRef(false);
-  useEffect(() => {
-    const added = races.find((race) => !raceIdsBeforeAdding.current?.includes(race.id));
-    if (raceIdsBeforeAdding.current && added) {
-      raceIdsBeforeAdding.current = null;
-      setRaceId(added.id);
-      window.history.replaceState(null, '', `/races?race=${added.id}`);
-    }
-  }, [races]);
-  const addRace = () => {
-    raceIdsBeforeAdding.current = races.map((race) => race.id);
-    raceSaved.current = false;
-    setAddingRace(true);
-  };
+  const addRace = () => setAddingRace(true);
   return (
     <div>
       {races.length > 0 && (
@@ -608,12 +594,12 @@ export default function RacePage(props: PluginPageProps) {
           kind="event"
           defaultEventKind="race"
           onSaved={(values) => {
-            raceSaved.current = values.kind === 'race';
+            if (values.kind !== 'race') return;
+            const addedRaceId = String(values.id);
+            setRaceId(addedRaceId);
+            window.history.replaceState(null, '', `/races?race=${addedRaceId}`);
           }}
-          onClose={() => {
-            if (!raceSaved.current) raceIdsBeforeAdding.current = null;
-            setAddingRace(false);
-          }}
+          onClose={() => setAddingRace(false)}
         />
       )}
     </div>

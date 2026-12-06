@@ -18,6 +18,7 @@ import {
   courseRace,
   courseRaceId,
   syntheticGpx,
+  profileGpx,
   courseReferences,
 } from '../fixtures/race-analysis';
 
@@ -331,6 +332,46 @@ it('reads a course stored with 5 km sections as a fixed layout and works out its
       sectionTerrain: { [randomUUID()]: 5 },
     }),
   ).rejects.toThrow(/sections changed/);
+});
+it('keeps the short hills of a long course stored before sections could be edited', async () => {
+  await upload(
+    {
+      name: 'long-course.gpx',
+      bytes: Buffer.from(
+        profileGpx(
+          [
+            [0, 500],
+            [350, 500],
+          ],
+          {
+            noiseMeters: 0.2,
+            bumps: [{ fromKm: 100, toKm: 101, amplitudeMeters: 12, periodKm: 0.3 }],
+          },
+        ),
+      ),
+    },
+    { ...input(), purpose: 'course' },
+  );
+  const sql = connection();
+  const [stored] = await sql`select analysis from race_analysis.assets`;
+  const storedBeforeEditing = {
+    ...stored!.analysis,
+    points: stored!.analysis.points.map((point: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(point).filter(([key]) => !key.endsWith('SoFarMeters'))),
+    ),
+  };
+  await sql`update race_analysis.assets set analysis = ${sql.json(storedBeforeEditing)}`;
+  const { course, sections } = await load();
+  expect(course!.analysis.points.length).toBeLessThan(course!.analysis.pointCount / 5);
+  expect(course!.analysis.ascentMeters).toBeGreaterThan(100);
+  expect(sections.reduce((sum, section) => sum + section.ascentMeters!, 0)).toBeCloseTo(
+    course!.analysis.ascentMeters!,
+    1,
+  );
+  expect(sections.reduce((sum, section) => sum + section.descentMeters!, 0)).toBeCloseTo(
+    course!.analysis.descentMeters!,
+    1,
+  );
 });
 it('gives a course stored before sections could be edited the ends and terrain of its 5 km sections', async () => {
   await upload(file(), { ...input(), purpose: 'course' });

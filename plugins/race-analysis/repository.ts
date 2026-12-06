@@ -9,9 +9,11 @@ import {
 import { z } from 'zod';
 import type { Transaction } from '../../packages/host/src/db';
 import type { ReferenceFacts } from './estimate';
-import { movingSeconds } from './geometry';
+import { analyzeTrack, movingSeconds } from './geometry';
 import { parseTrack } from './parse';
 import { withCumulativeElevation } from './section-layout';
+
+const ascentToleranceMeters = 0.5;
 
 const referenceMeasurements = trackAnalysisSchema.pick({
   distanceMeters: true,
@@ -46,12 +48,24 @@ export async function readAsset(id: string, tx: Transaction): Promise<RaceAsset 
     analysis: { sectionLayout: 'fixed', ...row.analysis },
     importedAt: new Date(row.imported_at).toISOString(),
   });
-  return asset.analysis.points[0]?.ascentSoFarMeters === undefined
-    ? {
-        ...asset,
-        analysis: { ...asset.analysis, points: withCumulativeElevation(asset.analysis.points) },
-      }
-    : asset;
+  if (asset.analysis.points[0]?.ascentSoFarMeters !== undefined) return asset;
+  const thinnedPoints = withCumulativeElevation(asset.analysis.points);
+  const lastPoint = thinnedPoints.at(-1)!;
+  const { ascentMeters, descentMeters } = asset.analysis;
+  const lostShortHills =
+    ascentMeters !== null &&
+    descentMeters !== null &&
+    (ascentMeters - lastPoint.ascentSoFarMeters! > ascentToleranceMeters ||
+      descentMeters - lastPoint.descentSoFarMeters! > ascentToleranceMeters);
+  return {
+    ...asset,
+    analysis: {
+      ...asset.analysis,
+      points: lostShortHills
+        ? analyzeTrack(await parseKeptFile(id, 'course', tx)).points
+        : thinnedPoints,
+    },
+  };
 }
 export async function readReferences(raceId: string, tx: Transaction): Promise<ReferenceFacts[]> {
   const rows =
@@ -83,10 +97,10 @@ export async function readReferences(raceId: string, tx: Transaction): Promise<R
   }
   return references;
 }
-async function movingSecondsFromKeptFile(assetId: string, tx: Transaction) {
+async function parseKeptFile(assetId: string, purpose: 'course' | 'reference', tx: Transaction) {
   const [asset] = await tx`select format,source from race_analysis.assets where id=${assetId}`;
-  return movingSeconds(
-    parseTrack({ name: `kept.${asset!.format}`, bytes: asset!.source as Uint8Array }, 'reference')
-      .points,
-  );
+  return parseTrack({ name: `kept.${asset!.format}`, bytes: asset!.source as Uint8Array }, purpose);
+}
+async function movingSecondsFromKeptFile(assetId: string, tx: Transaction) {
+  return movingSeconds((await parseKeptFile(assetId, 'reference', tx)).points);
 }

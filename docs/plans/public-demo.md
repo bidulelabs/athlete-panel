@@ -17,6 +17,12 @@
 
 The public workflow is opt-in. The live Neon reset duration, GitHub release handoff, Vercel promotion, DNS and public-domain smoke require an activated deployment. Scheduled resets resolve the deployed tag and SHA through the production alias. Operators recover by rerunning a supported published tag.
 
+### Promotion follow-up for v0.8.0
+
+The [release run](https://github.com/bidulelabs/athlete-panel/actions/runs/47303342997/job/144947317721) staged the build and refreshed Neon. The CLI promotion returned `404 User not found`. After dashboard promotion, Vercel showed commit `40c400a` on the public domain and the visitor smoke check passed.
+
+The workflow fix uses the team and project IDs to promote the staged build and waits for the domain to serve its ID. Local checks passed (`pnpm check` with 1,237 unit tests, `pnpm build`, and the 141-test Python security suite with two skips). The release tests covered recovery from temporary lookup failures after a single promotion request, deadline expiry, and immediate failure on denied access or a wrong project. Removing each guard for unexpected HTTP 200, an unassigned domain during reset, or a malformed deployment ID made its regression test fail. A release run after merge is still needed to verify the API promotion with the Actions token.
+
 ## Changed files
 
 - `.github/workflows/demo-deploy.yml`

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
 import {
   Button,
   ErrorMessage,
@@ -11,7 +12,6 @@ import {
   Textarea,
   dateLabel,
   distance,
-  duration,
   startOfWeek,
   useAction,
   useWorkspace,
@@ -19,10 +19,40 @@ import {
 } from '@athlete-panel/ui';
 import type { RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
 import { mutate } from '../training/public/client';
-import { targetRangeLabel, todayInTimeZone } from '../training/public/shared';
+import { todayInTimeZone } from '../training/public/shared';
 import { weeksUntilRace } from './preparation-weeks';
 import { NeedsReviewNotice } from './needs-review-notice';
 import { pacingRows, racePlanCommand } from './race-plan-form';
+import { RaceCountdown } from './race-countdown';
+
+function Fold({
+  title,
+  meta,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  meta: string;
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <details
+      className="race-fold"
+      open={open}
+      onToggle={(event) => onToggle(event.currentTarget.open)}
+    >
+      <summary>
+        <span className="race-fold-title">{title}</span>
+        <span className="race-fold-meta">{meta}</span>
+        <ChevronDown aria-hidden="true" size={16} />
+      </summary>
+      <div className="race-fold-body">{children}</div>
+    </details>
+  );
+}
 
 export function Preparation({
   race,
@@ -38,6 +68,10 @@ export function Preparation({
   const racePlan = draft ? draft.racePlan : savedPlan;
   const courseId = course?.id ?? null;
   const rows = pacingRows(racePlan?.pacing ?? [], sections);
+  const [openFolds, setOpenFolds] = useState({ pacing: rows.length === 0, notes: false });
+  const writtenEfforts = rows.filter((row) => row.effort).length;
+  const assumptionCount = racePlan?.assumptions.length ?? 0;
+  const openQuestionCount = racePlan?.openQuestions.length ?? 0;
   const units = data.profile?.units ?? 'metric';
   const { envelope, weekStartsOn } = useWorkspace();
   const today = todayInTimeZone(data.profile?.timezone);
@@ -56,6 +90,13 @@ export function Preparation({
           month: 'long',
           year: 'numeric',
         })}
+        actions={
+          agentBridgeEnabled && (
+            <Button asChild variant="outline">
+              <a href="/agent">Open Agent workspace</a>
+            </Button>
+          )
+        }
       />
       <NeedsReviewNotice
         racePlan={savedPlan}
@@ -66,9 +107,10 @@ export function Preparation({
         The course or your target changed after this strategy was written. Check that it still
         holds.
       </NeedsReviewNotice>
+      {weeks.length > 0 && <RaceCountdown weeks={weeks} today={today} raceDate={race.date} />}
       <form
         key={racePlan?.revision ?? 0}
-        className="race-form"
+        className="race-form race-preparation-form"
         onChange={() => {
           setSaved(false);
           if (!draft) setDraft({ racePlan: savedPlan });
@@ -93,7 +135,7 @@ export function Preparation({
             );
         }}
       >
-        <Field label="Target" hint="What you want from this race. Only you set it.">
+        <Field label="Target" hint="Only you set it.">
           <Input
             name="target"
             readOnly={action.busy}
@@ -106,48 +148,73 @@ export function Preparation({
           <Textarea
             name="briefing"
             readOnly={action.busy}
-            rows={6}
+            rows={4}
             maxLength={4000}
             defaultValue={racePlan?.briefing ?? ''}
           />
         </Field>
-        <fieldset className="race-pacing">
-          <legend>Pacing by section</legend>
-          {rows.length === 0 && (
-            <p className="race-hint">
-              Upload the course GPX in the Course tab to plan your effort section by section.
-            </p>
-          )}
-          {rows.map((row) => (
-            <Field
-              key={row.fromMeters}
-              label={`${row.name ? `${row.name} · ` : ''}${distance(row.fromMeters, units)}–${distance(row.toMeters, units)}`}
-            >
-              <Input
-                name="effort"
+        <div className="race-folds">
+          <Fold
+            title="Pacing by section"
+            meta={
+              rows.length === 0
+                ? 'No course yet'
+                : `${rows.length} section${rows.length === 1 ? '' : 's'} · ${writtenEfforts === rows.length ? 'all written' : writtenEfforts === 0 ? 'none written' : `${writtenEfforts} written`}`
+            }
+            open={openFolds.pacing}
+            onToggle={(open) => setOpenFolds((folds) => ({ ...folds, pacing: open }))}
+          >
+            {rows.length === 0 ? (
+              <p className="race-hint">
+                Upload the course GPX in the Course tab to plan your effort section by section.
+              </p>
+            ) : (
+              <fieldset className="race-pacing">
+                <legend className="sr-only">Effort for each section</legend>
+                {rows.map((row) => (
+                  <Field
+                    key={row.fromMeters}
+                    label={`${row.name ? `${row.name} · ` : ''}${distance(row.fromMeters, units)}–${distance(row.toMeters, units)}`}
+                  >
+                    <Input
+                      name="effort"
+                      readOnly={action.busy}
+                      maxLength={120}
+                      defaultValue={row.effort}
+                    />
+                  </Field>
+                ))}
+              </fieldset>
+            )}
+          </Fold>
+          <Fold
+            title="Assumptions and open questions"
+            meta={
+              assumptionCount + openQuestionCount === 0
+                ? 'Nothing written'
+                : `${assumptionCount} assumption${assumptionCount === 1 ? '' : 's'} · ${openQuestionCount} open question${openQuestionCount === 1 ? '' : 's'}`
+            }
+            open={openFolds.notes}
+            onToggle={(open) => setOpenFolds((folds) => ({ ...folds, notes: open }))}
+          >
+            <Field label="Assumptions" hint="One per line.">
+              <Textarea
+                name="assumptions"
                 readOnly={action.busy}
-                maxLength={120}
-                defaultValue={row.effort}
+                rows={3}
+                defaultValue={racePlan?.assumptions.join('\n') ?? ''}
               />
             </Field>
-          ))}
-        </fieldset>
-        <Field label="Assumptions" hint="One per line.">
-          <Textarea
-            name="assumptions"
-            readOnly={action.busy}
-            rows={3}
-            defaultValue={racePlan?.assumptions.join('\n') ?? ''}
-          />
-        </Field>
-        <Field label="Open questions" hint="One per line.">
-          <Textarea
-            name="openQuestions"
-            readOnly={action.busy}
-            rows={3}
-            defaultValue={racePlan?.openQuestions.join('\n') ?? ''}
-          />
-        </Field>
+            <Field label="Open questions" hint="One per line.">
+              <Textarea
+                name="openQuestions"
+                readOnly={action.busy}
+                rows={3}
+                defaultValue={racePlan?.openQuestions.join('\n') ?? ''}
+              />
+            </Field>
+          </Fold>
+        </div>
         <ErrorMessage error={action.error} />
         <div className="race-save-bar">
           <span role="status">{saved ? 'Preparation saved.' : ''}</span>
@@ -173,53 +240,6 @@ export function Preparation({
           <SubmitButton busy={action.busy}>Save preparation</SubmitButton>
         </div>
       </form>
-      {agentBridgeEnabled && (
-        <section className="race-agent" aria-labelledby="race-agent-title">
-          <h2 id="race-agent-title">Prepare this race with an agent</h2>
-          <p className="race-hint">
-            Connect an agent to this race. It reads the course summary and proposes the race plan,
-            phases and workouts. Nothing changes until you review and apply its proposal.
-          </p>
-          <a href="/agent">Open Agent workspace</a>
-        </section>
-      )}
-      {weeks.length > 0 && (
-        <section aria-labelledby="race-weeks-title">
-          <h2 id="race-weeks-title">Weeks until race day</h2>
-          <div
-            className="race-weeks-scroll"
-            role="region"
-            aria-labelledby="race-weeks-title"
-            tabIndex={0}
-          >
-            <table className="race-weeks">
-              <thead>
-                <tr>
-                  <th scope="col">Week of</th>
-                  <th scope="col">Phase</th>
-                  <th scope="col">Target</th>
-                  <th scope="col">Planned</th>
-                </tr>
-              </thead>
-              <tbody>
-                {weeks.map((week) => (
-                  <tr key={week.weekStart}>
-                    <th scope="row">{dateLabel(week.weekStart)}</th>
-                    <td>{week.phaseName ?? 'No phase'}</td>
-                    <td>{targetRangeLabel(week.weeklyDurationTarget, duration)}</td>
-                    <td>
-                      {week.plannedSessions
-                        ? `${week.plannedSessions} session${week.plannedSessions === 1 ? '' : 's'} · ${duration(week.plannedDurationSeconds)}`
-                        : 'Nothing planned'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <a href="/calendar">Open calendar</a>
-        </section>
-      )}
     </div>
   );
 }

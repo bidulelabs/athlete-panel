@@ -377,6 +377,39 @@ describe('charts volume headline and phases', () => {
     expect(headline).toBe('Over these 3 weeks: 11h recorded, 17h 30m planned.');
   });
 
+  it('tells a past period of sessions without duration from an empty period, in the weeks and in the headline', () => {
+    const data = emptyWorkspace();
+    data.plans = [
+      planSchema.parse({
+        id: chartsId(600),
+        revision: 1,
+        title: 'Spring trail',
+        startDate: chartsFirstWeek,
+      }),
+    ];
+    data.workouts = [
+      workoutSchema.parse({
+        id: chartsId(601),
+        revision: 1,
+        title: 'Long run',
+        sport: 'running',
+        schedule: { kind: 'plan', planId: chartsId(600), day: 2 },
+      }),
+    ];
+    data.activities = [activity(602, addDays(chartsFirstWeek, 1), null)];
+    const weeks = weeksOf(data, 3);
+    expect(weeks[0]).toMatchObject({
+      recordedLabel: 'Duration missing',
+      plannedLabel: 'Duration missing',
+    });
+    expect(volumeHeadline(weeks)).toBe(
+      'Over these 3 weeks: recorded sessions without duration, planned sessions without duration.',
+    );
+    expect(volumeHeadline(weeksOf(emptyWorkspace(), 3))).toBe(
+      'Over these 3 weeks: no sessions recorded, no plan.',
+    );
+  });
+
   it('draws each phase over the weeks it holds, by their first day, with the range of its target', () => {
     const phase = (
       id: number,

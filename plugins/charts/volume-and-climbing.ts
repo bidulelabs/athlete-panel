@@ -21,6 +21,8 @@ export type VolumeWeek = {
   recordedHours: number | null;
   plannedHours: number | null;
   targetHours: [number, number] | null;
+  recordedSessionCount: number;
+  plannedSessionCount: number;
   hoursMark: WeekMark;
   recordedLabel: string;
   runningLabel: string;
@@ -128,6 +130,8 @@ export function volumeWeeks(
         bucket.targetSeconds.min / 3600,
         bucket.targetSeconds.max / 3600,
       ],
+      recordedSessionCount: upcoming ? 0 : sessionCount(bucket.recordedSeconds),
+      plannedSessionCount: sessionCount(planned),
       hoursMark: markOf(bucket.recordedSeconds, upcoming),
       recordedLabel: measureLabel(bucket.recordedSeconds, duration, 'Duration', upcoming),
       runningLabel: measureLabel(runningSeconds, duration, 'Duration', upcoming),
@@ -205,7 +209,19 @@ export function volumeHeadline(weeks: VolumeWeek[]) {
       : null;
   const recorded = known(weeks.map((week) => week.recordedHours));
   const planned = known(weeks.map((week) => week.plannedHours));
-  return `Over these ${weeks.length} weeks: ${recorded ? `${recorded} recorded` : 'no sessions recorded'}, ${planned ? `${planned} planned` : 'no plan'}.`;
+  const recordedSessionCount = weeks.reduce((sum, week) => sum + week.recordedSessionCount, 0);
+  const plannedSessionCount = weeks.reduce((sum, week) => sum + week.plannedSessionCount, 0);
+  const recordedText = recorded
+    ? `${recorded} recorded`
+    : recordedSessionCount
+      ? 'recorded sessions without duration'
+      : 'no sessions recorded';
+  const plannedText = planned
+    ? `${planned} planned`
+    : plannedSessionCount
+      ? 'planned sessions without duration'
+      : 'no plan';
+  return `Over these ${weeks.length} weeks: ${recordedText}, ${plannedText}.`;
 }
 
 export function volumePhases(periods: Period[], weeks: VolumeWeek[], buckets: ChartsBucket[]) {

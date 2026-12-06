@@ -97,7 +97,7 @@ export function ResultDialog({
       ? pickedActivityId
       : '';
   const [watchTimes, setWatchTimes] = useState<
-    (ReturnType<typeof watchClocks> & { appliedCount: number }) | null
+    (ReturnType<typeof watchClocks> & { appliedCount: number; finishAppliedCount: number }) | null
   >(null);
   const chosenActivity = (id: string) =>
     id === linked?.id
@@ -199,12 +199,19 @@ export function ResultDialog({
             type="button"
             variant="outline"
             disabled={action.busy}
-            onClick={() =>
+            onClick={() => {
+              const watchClock = watchClocks(
+                chosenActivity(activityId)!,
+                review.raceDate,
+                review.timezone,
+              );
               setWatchTimes({
-                ...watchClocks(chosenActivity(activityId)!, review.raceDate, review.timezone),
+                ...watchClock,
                 appliedCount: (watchTimes?.appliedCount ?? 0) + 1,
-              })
-            }
+                finishAppliedCount:
+                  (watchTimes?.finishAppliedCount ?? 0) + (watchClock.finishedAt ? 1 : 0),
+              });
+            }}
           >
             Use the watch times
           </Button>
@@ -226,7 +233,7 @@ export function ResultDialog({
               label="Finish"
               clock={watchTimes?.finishedAt ?? opened.finishedAt}
               readOnly={action.busy}
-              key={watchTimes?.appliedCount ?? 0}
+              key={watchTimes?.finishAppliedCount ?? 0}
             />
           </Field>
         )}

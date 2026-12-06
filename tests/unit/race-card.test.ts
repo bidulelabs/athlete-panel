@@ -17,6 +17,7 @@ const raceId = '00000000-0000-4000-8000-0000000000a2';
 const courseId = '00000000-0000-4000-8000-0000000000a3';
 const gelId = '00000000-0000-4000-8000-0000000000a4';
 const sections: CourseSection[] = [0, 1].map((index) => ({
+  id: `00000000-0000-4000-8000-00000000030${index}`,
   index,
   fromMeters: index * 10000,
   toMeters: (index + 1) * 10000,

@@ -554,6 +554,50 @@ describe('pure training engine', () => {
   });
 });
 
+describe('a workout created from an activity', () => {
+  const createAndLink = (
+    state: WorkspaceState,
+    linked: Activity,
+    planned: Partial<Activity> = {},
+  ) =>
+    run(state, [
+      {
+        action: 'workout.create',
+        values: {
+          id: id(20),
+          title: linked.title,
+          sport: linked.sport,
+          sportSubgroup: linked.sportSubgroup ?? null,
+          schedule: { kind: 'independent', date: linked.localDate },
+          durationSeconds: linked.durationSeconds,
+          distanceMeters: linked.distanceMeters,
+          ...planned,
+        },
+      },
+      { action: 'workout.link', id: id(20), expectedRevision: 1, activityId: linked.id },
+    ]);
+  it('is created and linked in one batch', () => {
+    const state = training();
+    state.activities.push(activity());
+    const created = createAndLink(state, activity()).state.workouts.find(
+      (workout) => workout.id === id(20),
+    );
+    expect(created).toMatchObject({
+      schedule: { kind: 'independent', date: '2026-10-24' },
+      completion: { activityId: id(9), durationSeconds: 4000, distanceMeters: 32000 },
+    });
+  });
+  it('fails whole when the activity is already linked, leaving no workout behind', () => {
+    const state = training();
+    state.activities.push(activity());
+    const linked = run(state, [
+      { action: 'workout.link', id: id(2), expectedRevision: 1, activityId: id(9) },
+    ]).state;
+    expect(() => createAndLink(linked, activity())).toThrow(DomainError);
+    expect(linked.workouts.find((workout) => workout.id === id(20))).toBeUndefined();
+  });
+});
+
 describe('profile.set', () => {
   const week = {
     monday: 3600,

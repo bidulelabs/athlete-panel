@@ -17,6 +17,7 @@ import type { UploadedFile } from '../../packages/plugin-sdk/src';
 import { applyOwnerCommands, findRaceEvent } from '../training/public/server';
 import { parseTrack } from './parse';
 import { analyzeTrack } from './geometry';
+import { sectionEndsProblem, sectionsFromEnds } from './section-layout';
 import { estimateCourse, referenceTimeProblem } from './estimate';
 import { readCourse, readAsset, readReferences } from './repository';
 
@@ -70,14 +71,16 @@ export async function analysis(body: unknown) {
       current = await readCourse(raceId, tx);
     const course = current.assetId ? await readAsset(current.assetId, tx) : null;
     const references = await readReferences(raceId, tx);
+    const sections = course ? sectionsFromEnds(course.analysis.points, current.sections) : [];
     return raceAnalysisSchema.parse({
       race,
       revision: current.revision,
       course,
       terrain: current.terrain,
       sectionTerrain: current.sectionTerrain,
+      sections,
       ...estimateCourse(
-        course?.analysis ?? null,
+        course && { ...course.analysis, sections },
         current.terrain,
         current.sectionTerrain,
         references,
@@ -127,9 +130,13 @@ export async function upload(file: UploadedFile, body: unknown) {
       const assetId = randomUUID(),
         revision = current.revision + 1;
       await tx`insert into race_analysis.assets(id,race_id,filename,format,source,sha256,analysis) values(${assetId},${input.raceId},${file.name},${parsed.format},${Buffer.from(file.bytes)},${fingerprint},${tx.json(track)})`;
-      await tx`insert into race_analysis.courses(race_id,revision,asset_id,terrain,section_terrain)
-      values(${input.raceId},${revision},${input.purpose === 'course' ? assetId : current.assetId},${current.terrain},${tx.json(input.purpose === 'course' ? {} : current.sectionTerrain)})
-      on conflict(race_id) do update set revision=excluded.revision,asset_id=excluded.asset_id,section_terrain=excluded.section_terrain,updated_at=now()`;
+      const replacesCourse = input.purpose === 'course';
+      const sectionEnds = replacesCourse
+        ? track.sections.map(({ toMeters }) => ({ id: randomUUID(), toMeters }))
+        : current.sections;
+      await tx`insert into race_analysis.courses(race_id,revision,asset_id,terrain,section_terrain,sections)
+      values(${input.raceId},${revision},${replacesCourse ? assetId : current.assetId},${current.terrain},${tx.json(replacesCourse ? {} : current.sectionTerrain)},${tx.json(sectionEnds)})
+      on conflict(race_id) do update set revision=excluded.revision,asset_id=excluded.asset_id,section_terrain=excluded.section_terrain,sections=excluded.sections,updated_at=now()`;
       if (input.purpose === 'reference')
         await addReference(input, assetId, track.movingSeconds ?? null, tx);
       return raceMutationResultSchema.parse({ revision, assetId });
@@ -154,14 +161,17 @@ export async function settings(body: unknown) {
   return writeCourse('settings', input, async (current, tx) => {
     assert(current.assetId, 'course_missing', 'Upload a course before setting its terrain.');
     const asset = await readAsset(current.assetId, tx);
-    const valid = new Set(asset?.analysis.sections.map((s) => String(s.index)));
+    const endsProblem = sectionEndsProblem(input.sections, asset!.analysis.distanceMeters);
+    assert(!endsProblem, 'invalid_sections', endsProblem ?? 'Check the sections.');
     assert(
-      Object.keys(input.sectionTerrain).every((key) => valid.has(key)),
+      Object.keys(input.sectionTerrain).every((id) =>
+        input.sections.some((section) => section.id === id),
+      ),
       'invalid_sections',
       'The sections changed. Reload the course before saving.',
     );
     const revision = current.revision + 1;
-    await tx`update race_analysis.courses set terrain=${input.terrain},section_terrain=${tx.json(input.sectionTerrain)},revision=${revision},updated_at=now() where race_id=${input.raceId}`;
+    await tx`update race_analysis.courses set terrain=${input.terrain},section_terrain=${tx.json(input.sectionTerrain)},sections=${tx.json(input.sections)},revision=${revision},updated_at=now() where race_id=${input.raceId}`;
     return { revision };
   });
 }

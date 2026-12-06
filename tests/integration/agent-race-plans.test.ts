@@ -19,7 +19,8 @@ import {
   undoChange,
 } from '../../plugins/agent-bridge/service';
 import { summarizeProposal } from '../../plugins/agent-bridge/proposal-weeks';
-import { settings, upload } from '../../plugins/race-analysis/service';
+import { analysis, settings, upload } from '../../plugins/race-analysis/service';
+import { endsOf } from '../../plugins/race-analysis/section-layout';
 import { syntheticGpx } from '../fixtures/race-analysis';
 
 const url = isolatedDatabaseUrl();
@@ -302,12 +303,14 @@ it('shares the course summary of the granted race without coordinates or file na
     terrain: 3,
     durationSeconds: null,
   });
+  const { sections } = await analysis({ raceId });
   await settings({
     raceId,
     expectedRevision: 2,
     idempotencyKey: randomUUID(),
     terrain: 3,
-    sectionTerrain: { '0': 5 },
+    sections: endsOf(sections),
+    sectionTerrain: { [sections[0]!.id]: 5 },
   });
   const { context } = await contextForToken((await grantWithRace()).token);
   expect(context.raceCourse).toMatchObject({
@@ -330,6 +333,7 @@ it('shares the course summary of the granted race without coordinates or file na
     'assetId',
   ])
     expect(shared).not.toContain(hidden);
+  for (const { id } of sections) expect(shared).not.toContain(id);
 });
 
 it('shares no course for a race without one, and no course key without a race', async () => {

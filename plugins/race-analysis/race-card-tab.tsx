@@ -25,10 +25,12 @@ function downloadHtml(filename: string, html: string) {
 export function RaceCard({
   race,
   course,
+  sections,
   estimate,
   data,
   request,
-}: Pick<PluginPageProps, 'data' | 'request'> & Pick<RaceAnalysis, 'race' | 'course' | 'estimate'>) {
+}: Pick<PluginPageProps, 'data' | 'request'> &
+  Pick<RaceAnalysis, 'race' | 'course' | 'sections' | 'estimate'>) {
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const units = data.profile?.units ?? 'metric';
   const dateText = dateLabel(race.date, longDate);
@@ -50,7 +52,7 @@ export function RaceCard({
         </EmptyState>
       </div>
     );
-  const raceDay = stationArrivals(estimate, course?.analysis.sections ?? [], racePlan);
+  const raceDay = stationArrivals(estimate, sections, racePlan);
   const products = data.profile?.nutrition?.products ?? [];
   const card = raceCardContent({
     racePlan,

@@ -58,6 +58,30 @@ test('private pages and workspace data reject unauthenticated access', async ({
   await expect(page.getByText('Please use made-up data.', { exact: false })).toHaveCount(0);
 });
 
+test('a private login persists and refreshes its browser cookie when the workspace opens', async ({
+  context,
+  page,
+}) => {
+  test.skip(process.env.E2E_PUBLIC_DEMO === 'true');
+  const origin = process.env.PLAYWRIGHT_BASE_URL!;
+  const result = await context.request.post('/api/auth/login', {
+    headers: { Origin: origin },
+    data: { password },
+  });
+  expect(result.ok()).toBe(true);
+  const sessionCookie = async () =>
+    (await context.cookies(origin)).find((cookie) => cookie.name === 'athlete_panel_session');
+  const cookie = (await sessionCookie())!;
+  const yearFromNow = Date.now() / 1000 + 365 * 86400;
+  expect(cookie.expires).toBeGreaterThan(yearFromNow);
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Strict', path: '/' });
+
+  await context.addCookies([{ ...cookie, expires: Math.floor(Date.now() / 1000) + 3600 }]);
+  await page.goto('/calendar');
+  await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
+  await expect.poll(async () => (await sessionCookie())?.expires).toBeGreaterThan(yearFromNow);
+});
+
 for (const theme of ['light', 'dark']) {
   test(`create, edit, log completion and reload a manual workout in ${theme}`, async ({
     page,

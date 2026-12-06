@@ -5,7 +5,13 @@ import { type CommandInput } from '@athlete-panel/contracts';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { digest } from '../../packages/host/src/crypto';
-import { bootstrapOwner, login, logout, requireSession } from '../../packages/host/src/auth';
+import {
+  bootstrapOwner,
+  findActiveSession,
+  login,
+  logout,
+  requireSession,
+} from '../../packages/host/src/auth';
 import { loadWorkspace } from '../../instance/services';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import { mutate, undoChange } from '../../plugins/training/service';
@@ -61,6 +67,30 @@ describe('transactional training and external-agent workflow', () => {
     expect(JSON.stringify(await connection()`select * from host.sessions`)).not.toContain(token);
     await logout(token);
     await expect(requireSession(token)).rejects.toMatchObject({ code: 'unauthorized' });
+  });
+
+  it('keeps new private sessions open and respects previously issued deadlines', async () => {
+    const sql = connection();
+    await bootstrapOwner('synthetic-original-password');
+    const token = await login('synthetic-original-password');
+    const [stored] =
+      await sql`select expires_at::text as expiry from host.sessions where token_hash=${digest(token)}`;
+    expect(stored.expiry).toBe('infinity');
+    const start = Date.now();
+    const session = await findActiveSession(token);
+    expect(session?.persistent).toBe(true);
+    const week = 7 * 86400000;
+    expect(session!.offlineUntil.getTime()).toBeGreaterThanOrEqual(start + week - 1000);
+    expect(session!.offlineUntil.getTime()).toBeLessThanOrEqual(Date.now() + week + 1000);
+
+    const [legacy] = await sql`insert into host.sessions (token_hash, expires_at)
+      values (${digest('legacy-session')}, now() + interval '1 hour') returning expires_at`;
+    expect(await findActiveSession('legacy-session')).toEqual({
+      persistent: false,
+      offlineUntil: legacy.expires_at,
+    });
+    await sql`update host.sessions set expires_at=now() where token_hash=${digest('legacy-session')}`;
+    await expect(requireSession('legacy-session')).rejects.toMatchObject({ code: 'unauthorized' });
   });
 
   it('console recovery invalidates every owner session and agent grant', async () => {

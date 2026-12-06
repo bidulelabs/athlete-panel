@@ -26,7 +26,7 @@ import { effectiveDate } from '../training/public/shared';
 import { weeklySummary, weekTargets } from '../training/public/shared';
 import { WeeklySummary } from './weekly-summary';
 import { weeklySleep, weeklyHrv } from './weekly-sleep';
-import { WorkoutEditor, WorkoutInspector } from '../training/public/client';
+import { LinkWorkoutDialog, WorkoutEditor, WorkoutInspector } from '../training/public/client';
 import { ContextEditor } from '../athlete/public/client';
 import {
   ActivityCard,
@@ -128,6 +128,11 @@ function Day({
     target && !unavailable && drag.active && !isCurrentSlot(workouts, drag.active.id, target)
       ? target
       : null;
+  const linkTarget = drag.linkTarget?.date === date ? drag.linkTarget : null;
+  const refusal =
+    linkTarget && typeof linkTarget.command === 'string' ? linkTarget.command : undefined;
+  const hoveredWorkout = !refusal && linkTarget?.hovered === 'workout' && linkTarget.workout.id;
+  const hoveredActivity = !refusal && linkTarget?.hovered === 'activity' && linkTarget.activity.id;
   const notes = data.notes.filter((note) => effectiveDate(note, data.plans) === date);
   const events = data.events.filter((event) => event.date === date);
   const injuries = injuriesOnDate(data.injuries, date, today);
@@ -160,8 +165,8 @@ function Day({
       selectedDate={selectedDate}
       onQuickAdd={onQuickAdd}
       drop={{
-        targeted: Boolean(target),
-        unavailable,
+        targeted: Boolean(target || refusal),
+        unavailable: refusal ?? (linkTarget ? undefined : unavailable),
         onDragOver: (event) => drag.over(event, date, Boolean(unavailable)),
         onDragLeave: (event) => drag.leave(event, date),
         onDrop: (event) => drag.drop(event, date),
@@ -177,6 +182,7 @@ function Day({
           onClick={() => onWorkout(workout.id)}
           onPickup={drag.enabled && !workout.completion ? drag.start : undefined}
           dropEdge={insertion?.anchorId === workout.id ? insertion.edge : undefined}
+          linkTarget={hoveredWorkout === workout.id}
         />
       ))}
       {insertion?.anchorId === null && <div className="calendar-drop-end" aria-hidden="true" />}
@@ -200,6 +206,8 @@ function Day({
             activity={activity}
             units={data.profile?.units}
             onClick={() => onCard({ kind: 'activity', id: activity.id })}
+            onPickup={drag.enabled ? drag.startActivity : undefined}
+            linkTarget={hoveredActivity === activity.id}
           />
         );
       })}
@@ -477,6 +485,13 @@ function OnlineCalendar({
         />
       )}
       {addingDate && <WorkoutEditor defaultDate={addingDate} onClose={() => setAddingDate(null)} />}
+      {drag.manualLogToReplace && (
+        <LinkWorkoutDialog
+          activity={drag.manualLogToReplace.activity}
+          workoutId={drag.manualLogToReplace.workout.id}
+          onClose={drag.keepManualLog}
+        />
+      )}
       {context && (
         <ContextEditor
           {...context}

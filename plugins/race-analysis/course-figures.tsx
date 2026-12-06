@@ -80,7 +80,7 @@ export function CourseRoute({ track, selected, onSelect }: FigureProps) {
           {baseMap.enabled ? 'Course route over a base map' : 'Course route without a base map'}
         </title>
         <BaseMapTiles baseMap={baseMap} />
-        {baseMap.shown ? <g className="race-route-casing">{segments}</g> : null}
+        {baseMap.mapShown ? <g className="race-route-casing">{segments}</g> : null}
         {segments}
         <circle
           cx={first.x}

@@ -41,6 +41,7 @@ export function useBaseMap(points: RacePoint[]) {
     tiles: [...tiles, ...reliefTiles],
     shown: statuses.includes('loaded'),
     reliefShown: reliefStatuses.includes('loaded'),
+    mapShown: statuses.includes('loaded') || reliefStatuses.includes('loaded'),
     withoutCoverage: tiles.length > 0 && statuses.every((status) => status === 'failed'),
     reliefWithoutCoverage:
       reliefTiles.length > 0 && reliefStatuses.every((status) => status === 'failed'),
@@ -78,7 +79,7 @@ export function BaseMapTiles({ baseMap }: { baseMap: BaseMap }) {
           onError={() => baseMap.recordTileStatus(tile.url, 'failed')}
         />
       ))}
-      {baseMap.shown ? (
+      {baseMap.mapShown ? (
         <text x="314" y="314" textAnchor="end" className="race-attribution">
           {baseMapLayer.attribution}
         </text>
@@ -89,6 +90,10 @@ export function BaseMapTiles({ baseMap }: { baseMap: BaseMap }) {
 
 export function BaseMapControl({ baseMap }: { baseMap: BaseMap }) {
   const privacyId = useId();
+  const shownLayerNames = [
+    baseMap.shown ? baseMapLayer.name : null,
+    baseMap.reliefShown ? reliefLayer.name : null,
+  ].filter((name) => name !== null);
   return (
     <div className="race-base-map">
       <label className="checkbox-row">
@@ -117,18 +122,19 @@ export function BaseMapControl({ baseMap }: { baseMap: BaseMap }) {
       </p>
       {baseMap.withoutCoverage ? (
         <p className="race-hint" role="status">
-          No map could be loaded from {baseMapHost} for this area, so only the route is shown.
+          {baseMap.reliefShown
+            ? `No ${baseMapLayer.name} map could be loaded from ${baseMapHost} for this area.`
+            : `No map could be loaded from ${baseMapHost} for this area, so only the route is shown.`}
         </p>
       ) : null}
-      {baseMap.reliefWithoutCoverage ? (
+      {baseMap.reliefWithoutCoverage && !baseMap.withoutCoverage ? (
         <p className="race-hint" role="status">
           No {reliefLayer.name} could be loaded from {baseMapHost} for this area.
         </p>
       ) : null}
-      {baseMap.shown ? (
+      {baseMap.mapShown ? (
         <p className="race-hint">
-          Map {baseMapLayer.attribution}, {baseMapLayer.name}
-          {baseMap.reliefShown ? ` with ${reliefLayer.name}` : ''},{' '}
+          Map {baseMapLayer.attribution}, {shownLayerNames.join(' with ')},{' '}
           <a href={baseMapLayer.licenceUrl} target="_blank" rel="noreferrer">
             {baseMapLayer.licenceName}
           </a>

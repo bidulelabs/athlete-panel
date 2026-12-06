@@ -303,3 +303,38 @@ test('a host with no relief for the course keeps the plan and says so', async ({
   await expect(page.locator('.race-base-map')).not.toContainText('with relief shading');
   await expect(page.getByTestId('route-selection')).toBeVisible();
 });
+
+test('relief shown without any plan tile still carries the IGN credit and does not claim a route-only view', async ({
+  page,
+  baseURL,
+}) => {
+  const requests = await stubTileHost(page, (tile) => (isRelief(tile) ? 200 : 404));
+  await openCourse(page, baseURL!, 'light');
+  await page.getByRole('checkbox', { name: checkboxName }).click();
+  await page.getByRole('checkbox', { name: reliefCheckboxName }).click();
+  await expect.poll(() => requests.filter(({ url }) => isRelief(url)).length).toBeGreaterThan(0);
+  await expect(statusLine(page)).toHaveText(
+    'No Plan IGN v2 map could be loaded from data.geopf.fr for this area.',
+  );
+  await expect(page.locator('.race-route svg .race-attribution')).toHaveText('© IGN');
+  await expect(page.locator('.race-base-map')).toContainText(
+    'Map © IGN, relief shading, Licence Ouverte.',
+  );
+  await expect(page.locator('.race-route-casing')).toHaveCount(1);
+});
+
+test('a host with nothing for the course gives one sentence even with relief ticked', async ({
+  page,
+  baseURL,
+}) => {
+  const requests = await stubTileHost(page, () => 404);
+  await openCourse(page, baseURL!, 'light');
+  await page.getByRole('checkbox', { name: checkboxName }).click();
+  await page.getByRole('checkbox', { name: reliefCheckboxName }).click();
+  await expect.poll(() => requests.filter(({ url }) => isRelief(url)).length).toBeGreaterThan(0);
+  await expect(statusLine(page)).toHaveText(
+    'No map could be loaded from data.geopf.fr for this area, so only the route is shown.',
+  );
+  await expect(page.locator('.race-route svg .race-attribution')).toHaveCount(0);
+  await expect(page.locator('.race-route-casing')).toHaveCount(0);
+});

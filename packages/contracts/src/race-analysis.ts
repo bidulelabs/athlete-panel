@@ -18,6 +18,10 @@ export const racePointSchema = z.object({
   slopePercent: z.number().finite().nullable(),
   segment: z.number().int().nonnegative(),
 });
+export const trackDisplayPointSchema = racePointSchema.extend({
+  ascentSoFarMeters: meters.nullable(),
+  descentSoFarMeters: meters.nullable(),
+});
 export const courseSectionSchema = z.object({
   index: z.number().int().nonnegative(),
   fromMeters: meters,
@@ -36,7 +40,8 @@ export const trackAnalysisSchema = z.object({
   pointCount: z.number().int().min(2).max(racePointLimit),
   hasGaps: z.boolean(),
   warnings: z.array(z.string()),
-  points: z.array(racePointSchema).max(2000),
+  points: z.array(trackDisplayPointSchema).max(2000),
+  sectionLayout: z.enum(['terrain', 'fixed']),
   sections: z.array(courseSectionSchema).max(200),
 });
 export const raceAssetSchema = z.object({

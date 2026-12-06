@@ -1,4 +1,5 @@
 import importlib.util
+import io
 import pathlib
 import unittest
 from unittest.mock import patch
@@ -63,6 +64,15 @@ class DemoRevision(unittest.TestCase):
                 with patch.object(demo, 'vercel', side_effect=[alias, build | changed]), self.assertRaises(ValueError):
                     demo.live_release()
 
+    def test_reset_stops_after_the_alias_lookup_if_the_domain_is_unassigned(self):
+        missing = demo.HTTPError('', 404, 'Not Found', {}, None)
+        with patch.dict(demo.os.environ, {'VERCEL_PROJECT_ID': 'project'}), \
+                patch.object(demo, 'vercel', side_effect=missing) as api, patch.object(demo, 'published_commit') as tag:
+            with self.assertRaisesRegex(ValueError, 'Public domain has no assigned deployment'):
+                demo.resolve(False, '')
+            api.assert_called_once_with(f'v4/aliases/{demo.DOMAIN}', timeout=20)
+            tag.assert_not_called()
+
     def test_only_a_successful_ready_staged_production_build_can_precede_reset(self):
         environment = {'VERCEL_TOKEN': 'synthetic', 'VERCEL_ORG_ID': 'team', 'VERCEL_PROJECT_ID': 'project'}
         ready = {'id': 'dpl_123', 'target': 'production', 'readyState': 'READY'}
@@ -79,3 +89,97 @@ class DemoRevision(unittest.TestCase):
             for payload in [ready, {'status': 'ok', 'deployment': ready}]:
                 command.return_value.stdout = demo.json.dumps(payload)
                 self.assertEqual(demo.stage('v1.0.0', 'a' * 40), 'dpl_123')
+
+    def test_promotes_the_staged_id_with_team_credentials_and_waits_for_the_domain(self):
+        project = 'prj_demo'
+        environment = {'VERCEL_TOKEN': 'synthetic', 'VERCEL_ORG_ID': 'team_demo', 'VERCEL_PROJECT_ID': project}
+        alias = {'alias': demo.DOMAIN, 'projectId': project, 'deploymentId': 'dpl_old'}
+        for status in (201, 202):
+            accepted = io.BytesIO()
+            accepted.status = status
+            missing = demo.HTTPError('', 404, 'Not Found', {}, None)
+            responses = [missing, accepted, io.BytesIO(demo.json.dumps(alias).encode()),
+                         io.BytesIO(demo.json.dumps(alias | {'deploymentId': 'dpl_new'}).encode())]
+            with self.subTest(status=status), patch.dict(demo.os.environ, environment), \
+                    patch.object(demo, 'urlopen', side_effect=responses) as http, patch.object(demo.time, 'sleep') as sleep:
+                demo.promote('dpl_new')
+                requests = [item.args[0] for item in http.call_args_list]
+                self.assertEqual([r.get_method() for r in requests], ['GET', 'POST', 'GET', 'GET'])
+                base = 'https://api.vercel.com/'
+                alias_url = f'{base}v4/aliases/{demo.DOMAIN}?teamId=team_demo'
+                promote_url = f'{base}v10/projects/{project}/promote/dpl_new?teamId=team_demo'
+                self.assertEqual([r.full_url for r in requests], [alias_url, promote_url, alias_url, alias_url])
+                self.assertEqual(requests[1].get_header('Authorization'), 'Bearer synthetic')
+                self.assertEqual(requests[1].data, b'{}')
+                sleep.assert_called_once_with(5)
+
+    def test_repeat_promotion_of_the_live_build_only_reads_the_alias(self):
+        alias = {'alias': demo.DOMAIN, 'projectId': 'project', 'deploymentId': 'dpl_new'}
+        with patch.dict(demo.os.environ, {'VERCEL_PROJECT_ID': 'project'}), \
+                patch.object(demo, 'vercel', return_value=alias) as api:
+            demo.promote('dpl_new')
+            api.assert_called_once_with(f'v4/aliases/{demo.DOMAIN}', timeout=20)
+
+    def test_promotion_rejects_an_unexpected_http_200_before_polling(self):
+        response = io.BytesIO()
+        response.status = 200
+        environment = {'VERCEL_TOKEN': 'synthetic', 'VERCEL_ORG_ID': 'team', 'VERCEL_PROJECT_ID': 'project'}
+        with patch.dict(demo.os.environ, environment), patch.object(demo, 'urlopen', return_value=response) as http, \
+                patch.object(demo, 'serving_deployment_id', return_value='dpl_old'), \
+                patch.object(demo, 'wait_for_promotion') as poll:
+            with self.assertRaisesRegex(ValueError, 'Unexpected promotion response: HTTP 200'):
+                demo.promote('dpl_new')
+            self.assertEqual(http.call_count, 1)
+            self.assertEqual(http.call_args.args[0].get_method(), 'POST')
+            poll.assert_not_called()
+
+    def test_empty_or_malformed_stage_output_stops_before_contacting_vercel(self):
+        with patch.object(demo, 'vercel') as api:
+            for deployment_id in ('', 'new', 'dpl_'):
+                with self.subTest(deployment_id=deployment_id), self.assertRaisesRegex(ValueError, 'staged deployment ID'):
+                    demo.promote(deployment_id)
+            api.assert_not_called()
+
+    def test_temporary_alias_read_failures_recover_without_repeating_the_promotion(self):
+        unavailable = demo.HTTPError('', 503, 'Unavailable', {}, None)
+        reads = ['dpl_old', unavailable, demo.URLError('connection refused'), TimeoutError(), 'dpl_new']
+        with patch.dict(demo.os.environ, {'VERCEL_PROJECT_ID': 'project'}), patch.object(demo, 'vercel') as api, \
+                patch.object(demo, 'serving_deployment_id', side_effect=reads), patch.object(demo.time, 'sleep') as sleep:
+            demo.promote('dpl_new')
+            self.assertEqual(sleep.call_count, 3)
+            api.assert_called_once_with('v10/projects/project/promote/dpl_new', method='POST')
+
+    def test_temporary_alias_failure_with_one_second_remaining_exhausts_the_deadline(self):
+        unavailable = demo.HTTPError('', 502, 'Bad Gateway', {}, None)
+        with patch.object(demo.time, 'monotonic', side_effect=[0, 119, 119, 120]), \
+                patch.object(demo, 'serving_deployment_id', side_effect=unavailable) as alias, \
+                patch.object(demo.time, 'sleep') as sleep, self.assertRaisesRegex(ValueError, 'Could not confirm') as failure:
+            demo.wait_for_promotion('dpl_new')
+        alias.assert_called_once_with(timeout=1)
+        sleep.assert_called_once_with(1)
+        self.assertIs(failure.exception.__cause__, unavailable)
+
+    def test_polling_fails_immediately_on_denied_access_or_a_wrong_project(self):
+        denied = demo.HTTPError('', 403, 'Forbidden', {}, None)
+        wrong_project = {'alias': demo.DOMAIN, 'projectId': 'other', 'deploymentId': 'dpl_new'}
+        for reply, error_type in [(denied, demo.HTTPError), (wrong_project, ValueError)]:
+            with self.subTest(reply=reply), patch.dict(demo.os.environ, {'VERCEL_PROJECT_ID': 'project'}), \
+                    patch.object(demo, 'vercel', side_effect=[reply]) as api, patch.object(demo.time, 'sleep') as sleep:
+                with self.assertRaises(error_type):
+                    demo.wait_for_promotion('dpl_new')
+                self.assertEqual(api.call_count, 1)
+                sleep.assert_not_called()
+
+    def test_promotion_fails_when_the_domain_stays_on_the_old_build_or_permission_is_denied(self):
+        alias = {'alias': demo.DOMAIN, 'projectId': 'project', 'deploymentId': 'dpl_old'}
+        with patch.dict(demo.os.environ, {'VERCEL_PROJECT_ID': 'project'}):
+            with patch.object(demo, 'vercel', side_effect=[alias, None, alias]), \
+                    patch.object(demo.time, 'monotonic', side_effect=[0, 0, 120, 120]), self.assertRaisesRegex(ValueError, 'Could not confirm'):
+                demo.promote('dpl_new')
+            denied = demo.HTTPError('', 403, 'Forbidden', {}, None)
+            with patch.object(demo, 'vercel', side_effect=[alias, denied]), self.assertRaises(demo.HTTPError):
+                demo.promote('dpl_new')
+            with patch.object(demo, 'vercel', return_value=alias | {'projectId': 'other'}) as api, \
+                    self.assertRaisesRegex(ValueError, 'configured project'):
+                demo.promote('dpl_new')
+            self.assertEqual(api.call_count, 1)

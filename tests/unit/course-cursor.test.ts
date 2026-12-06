@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { climbAtEachPoint } from '../../plugins/race-analysis/cursor-stats';
+import { climbAtPoint } from '../../plugins/race-analysis/cursor-stats';
 import { analyzeTrack } from '../../plugins/race-analysis/geometry';
 import { parseTrack } from '../../plugins/race-analysis/parse';
 import { slopeBandKey } from '../../plugins/race-analysis/presentation';
@@ -39,7 +39,13 @@ const randomWalkProfile = (kilometers: number, noiseMeters: number): ProfilePoin
 };
 const climbOf = (text: string) => {
   const track = analyze(text);
-  return { track, climb: climbAtEachPoint(track)! };
+  return {
+    track,
+    climb: {
+      climbed: track.points.map((point) => point.ascentSoFarMeters!),
+      descended: track.points.map((point) => point.descentSoFarMeters!),
+    },
+  };
 };
 const neverDecreases = (values: number[]) => values.every((v, i) => i === 0 || v >= values[i - 1]!);
 
@@ -102,8 +108,45 @@ describe('climb and descent so far at each point of the course', () => {
   });
 
   it('gives nothing when the file has no elevation or only some of it', () => {
-    expect(climbAtEachPoint(analyze(syntheticGpx({ elevation: 'none' })))).toBeNull();
-    expect(climbAtEachPoint(analyze(syntheticGpx({ elevation: 'partial' })))).toBeNull();
+    for (const elevation of ['none', 'partial'] as const) {
+      const track = analyze(syntheticGpx({ elevation }));
+      expect(track.points.every((point) => point.ascentSoFarMeters === null)).toBe(true);
+      expect(track.points.every((point) => point.descentSoFarMeters === null)).toBe(true);
+      expect(climbAtPoint(track, track.points[0]!)).toBeNull();
+    }
+  });
+
+  it('puts a short hill that falls between displayed points of a long course where it is, and the totals at the finish', () => {
+    const hillFrom = 60.01,
+      hillTo = 60.08;
+    const { track, climb } = climbOf(
+      gpxOf(
+        Array.from({ length: 15001 }, (_, i) => ({
+          km: i * 0.01,
+          elevation: i * 0.01 >= hillFrom && i * 0.01 <= hillTo ? 425 : 400,
+        })),
+      ),
+    );
+    expect(track.points.length).toBeLessThan(1700);
+    expect(track.ascentMeters!).toBeGreaterThan(24);
+    expect(track.descentMeters!).toBeGreaterThan(24);
+    const before = track.points.findIndex((p) => p.distanceMeters > 50000);
+    const after = track.points.findIndex((p) => p.distanceMeters > 70000);
+    expect(climb.climbed[before]).toBe(0);
+    expect(climb.descended[before]).toBe(0);
+    expect(climb.climbed[after]).toBeCloseTo(track.ascentMeters!, 6);
+    expect(climb.descended[after]).toBeCloseTo(track.descentMeters!, 6);
+    expect(climb.climbed.at(-1)).toBe(track.ascentMeters!);
+    expect(climb.descended.at(-1)).toBe(track.descentMeters!);
+  });
+
+  it('reads the climb and what is left to climb at a point', () => {
+    const { track } = climbOf(gpxOf(profile(10, 0.1, (km) => 500 + 100 * km)));
+    const middle = track.points[Math.floor(track.points.length / 2)]!;
+    const atMiddle = climbAtPoint(track, middle)!;
+    expect(atMiddle.climbedMeters).toBe(middle.ascentSoFarMeters);
+    expect(atMiddle.climbedMeters + atMiddle.toFinishMeters).toBeCloseTo(track.ascentMeters!, 6);
+    expect(climbAtPoint(track, track.points.at(-1)!)!.toFinishMeters).toBe(0);
   });
 });
 

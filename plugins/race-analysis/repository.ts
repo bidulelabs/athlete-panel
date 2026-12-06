@@ -40,7 +40,15 @@ export async function readAsset(id: string, tx: Transaction): Promise<RaceAsset 
         filename: row.filename,
         format: row.format,
         bytes: row.bytes,
-        analysis: row.analysis,
+        analysis: {
+          sectionLayout: 'fixed',
+          ...row.analysis,
+          points: row.analysis.points.map((point: object) => ({
+            ascentSoFarMeters: null,
+            descentSoFarMeters: null,
+            ...point,
+          })),
+        },
         importedAt: new Date(row.imported_at).toISOString(),
       })
     : null;

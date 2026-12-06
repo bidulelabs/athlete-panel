@@ -55,6 +55,7 @@ import { ExerciseEditor, ExerciseLoadFields } from './exercises';
 import { recordedExerciseResultsText, strengthLoadEdits, strengthSetEdits } from './strength-loads';
 import { storedFromUnitField, unitFieldText, unitFieldTextKeepingTyped } from './unit-field';
 import { SportFields } from './sport-fields';
+import { usualSport } from './usual-sport';
 
 export async function mutate(
   request: PluginPageProps['request'],
@@ -425,7 +426,10 @@ export function WorkoutEditor({
   );
   const [steps, setSteps] = useState<WorkoutStep[]>(workout?.steps ?? []);
   const [kind, setKind] = useState<'workout' | 'rest'>(workout?.kind ?? 'workout');
-  const [sport, setSport] = useState(workout?.sport ?? 'cycling');
+  const [sport, setSport] = useState(
+    workout?.sport ??
+      usualSport(data.workouts, data.plans, localDate(new Date(), data.profile?.timezone)),
+  );
   const [subgroup, setSubgroup] = useState(workout?.sportSubgroup ?? '');
   const [editedExercises, setExercises] = useState<Workout['exercises']>();
   const exercises =

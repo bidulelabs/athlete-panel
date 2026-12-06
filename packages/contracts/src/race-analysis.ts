@@ -37,6 +37,7 @@ export const trackAnalysisSchema = z.object({
   hasGaps: z.boolean(),
   warnings: z.array(z.string()),
   points: z.array(racePointSchema).max(2000),
+  sectionLayout: z.enum(['terrain', 'fixed']),
   sections: z.array(courseSectionSchema).max(200),
 });
 export const raceAssetSchema = z.object({

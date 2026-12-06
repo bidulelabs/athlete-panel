@@ -27,9 +27,11 @@ import { mutate } from './editors';
 
 export function LinkWorkoutDialog({
   activity,
+  workoutId = '',
   onClose,
 }: {
   activity: Activity;
+  workoutId?: string;
   onClose: () => void;
 }) {
   const { data, request, disconnected } = useWorkspace();
@@ -62,7 +64,7 @@ export function LinkWorkoutDialog({
       active = false;
     };
   }, [query, request, attempt]);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(workoutId);
   const [createdWorkoutId] = useState(requestId);
   const [createKey] = useState(requestId);
   const candidate = candidates?.find((workout) => workout.id === selected);

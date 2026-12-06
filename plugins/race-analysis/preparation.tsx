@@ -9,6 +9,7 @@ import {
   PageHeader,
   SubmitButton,
   Textarea,
+  calendarAddressForDate,
   dateLabel,
   distance,
   duration,
@@ -203,7 +204,11 @@ export function Preparation({
               <tbody>
                 {weeks.map((week) => (
                   <tr key={week.weekStart}>
-                    <th scope="row">{dateLabel(week.weekStart)}</th>
+                    <th scope="row">
+                      <a href={calendarAddressForDate(week.weekStart)}>
+                        {dateLabel(week.weekStart)}
+                      </a>
+                    </th>
                     <td>{week.phaseName ?? 'No phase'}</td>
                     <td>{targetRangeLabel(week.weeklyDurationTarget, duration)}</td>
                     <td>
@@ -216,7 +221,7 @@ export function Preparation({
               </tbody>
             </table>
           </div>
-          <a href="/calendar">Open calendar</a>
+          <a href={calendarAddressForDate(race.date)}>Open calendar</a>
         </section>
       )}
     </div>

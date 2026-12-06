@@ -5,10 +5,11 @@ import { clockTime } from '../../plugins/race-analysis/presentation';
 import { estimateCourse } from '../../plugins/race-analysis/estimate';
 import { analyzeTrack } from '../../plugins/race-analysis/geometry';
 import { parseTrack } from '../../plugins/race-analysis/parse';
-import { syntheticGpx } from '../fixtures/race-analysis';
+import { courseTrackOf, syntheticGpx } from '../fixtures/race-analysis';
 
 type Station = RacePlan['stations'][number];
 const section = (index: number, ascentMeters: number | null): CourseSection => ({
+  id: `00000000-0000-4000-8000-00000000030${index}`,
   index,
   fromMeters: index * 5000,
   toMeters: (index + 1) * 5000,
@@ -222,7 +223,7 @@ describe('pauses in the reference efforts', () => {
         hasGaps: effort.hasGaps,
       };
     });
-    const course = analyze(shape);
+    const course = courseTrackOf(analyze(shape));
     const day = stationArrivals(
       estimateCourse(course, 3, {}, references).estimate,
       course.sections,

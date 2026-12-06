@@ -244,7 +244,7 @@ export function RaceReviewTab({
   const review = data.raceReviews.find((candidate) => candidate.eventId === race.id);
   const raceDate = review?.raceDate ?? race.date;
   const activities = useRaceDayRead(raceDate, review !== undefined || raceHasRun);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<false | 'result' | 'activity'>(false);
   const currentCourseId = course?.id ?? null;
   const header = (
     <PageHeader
@@ -253,7 +253,7 @@ export function RaceReviewTab({
       description={dateLabel(raceDate, longDate)}
       actions={
         review && (
-          <Button variant="outline" onClick={() => setEditing(true)}>
+          <Button variant="outline" onClick={() => setEditing('result')}>
             Edit result
           </Button>
         )
@@ -358,7 +358,8 @@ export function RaceReviewTab({
         frozenOn={
           review.planned && dateLabel(localDate(new Date(review.planned.frozenAt), review.timezone))
         }
-        onEdit={() => setEditing(true)}
+        onEdit={() => setEditing('result')}
+        onLinkActivity={() => setEditing('activity')}
         onReload={() => void activities.reload()}
         onUseCurrentActivity={() =>
           send({
@@ -382,6 +383,7 @@ export function RaceReviewTab({
           activities={activities.state?.activities ?? []}
           units={data.profile?.units ?? 'metric'}
           refresh={refresh}
+          linkingActivity={editing === 'activity'}
           onSave={send}
           onClose={() => setEditing(false)}
         />

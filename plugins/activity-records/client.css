@@ -264,3 +264,8 @@
     width: 100%;
   }
 }
+
+.activity-linked-workout {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

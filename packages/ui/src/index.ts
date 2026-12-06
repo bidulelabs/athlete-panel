@@ -3,6 +3,7 @@ export * from './workspace';
 export * from './workspace-draft';
 export * from './workspace-frame';
 export {
+  calendarAddressForDate,
   earliestAnchorDate,
   latestAnchorDate,
   orderedWeekdays,
@@ -12,6 +13,7 @@ export {
 } from './calendar-dates';
 
 export { operationalHealth } from './operational-status';
+export { useTabInAddress } from './hooks/use-tab-in-address';
 
 export * from './components/button';
 export * from './components/input';

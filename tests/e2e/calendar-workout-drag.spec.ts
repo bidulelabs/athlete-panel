@@ -74,8 +74,19 @@ const test = base.extend<{ sessions: { plan: string; run: string; ride: string; 
   },
 });
 
+async function hideOfflineCalendarWarning(page: Page) {
+  await page.addInitScript(() => {
+    addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = '.offline-calendar-warning { display: none; }';
+      document.head.append(style);
+    });
+  });
+}
+
 async function openCalendar(page: Page, theme: string, run: string) {
   await page.addInitScript((name) => localStorage.setItem('athlete-panel-theme', name), theme);
+  await hideOfflineCalendarWarning(page);
   await page.goto('/calendar');
   await expect(card(day(page, start), run)).toBeVisible();
 }

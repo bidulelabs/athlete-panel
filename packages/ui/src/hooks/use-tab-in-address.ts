@@ -1,0 +1,30 @@
+'use client';
+
+import { useState } from 'react';
+
+export function tabFromSearch<Tab extends string>(tabs: readonly [Tab, ...Tab[]], search: string) {
+  const requested = new URLSearchParams(search).get('tab');
+  return tabs.find((tab) => tab === requested) ?? tabs[0];
+}
+
+export function addressWithTab<Tab extends string>(
+  address: string,
+  tabs: readonly [Tab, ...Tab[]],
+  tab: Tab,
+) {
+  const url = new URL(address);
+  if (tab === tabs[0]) url.searchParams.delete('tab');
+  else url.searchParams.set('tab', tab);
+  return url.pathname + url.search + url.hash;
+}
+
+export function useTabInAddress<Tab extends string>(tabs: readonly [Tab, ...Tab[]]) {
+  const [tab, setTab] = useState<Tab>(() =>
+    typeof window === 'undefined' ? tabs[0] : tabFromSearch(tabs, window.location.search),
+  );
+  const chooseTab = (next: Tab) => {
+    setTab(next);
+    window.history.replaceState(null, '', addressWithTab(window.location.href, tabs, next));
+  };
+  return [tab, chooseTab] as const;
+}

@@ -4,6 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **Plugins → Instance status** and the **Apple Health** page now write dates like the rest of the app (`5 Dec 2026, 15:24`) instead of `05/12/2026, 15:24:11` or a format that followed the browser language. No upgrade step.
 - **Link an activity** in the **Review** tab of **Races** now opens a window titled **Link activity**, and when the race day has exactly one activity it is already chosen. **Edit result** is unchanged. No upgrade step. [Post-race review](features/race-preparation.md#post-race-review)
 - The empty calendar now offers **Create a plan** next to **Add your first workout**, and an opened week with nothing planned says so with a **Create a plan** link that starts the plan on that week. Both open the **Create a training plan** window on the Training plans page. No upgrade step. [Training workspace](features/training-workspace.md)
 - **Add workout** opens on the sport you plan most (the sport of most workouts of the last eight weeks) instead of always on Cycling. It still opens on Cycling when there are none. No upgrade step. [Garmin sport planning](features/garmin-sport-planning.md)

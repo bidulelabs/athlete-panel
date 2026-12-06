@@ -1,8 +1,23 @@
-import type { RacePlan, RacePoint } from '@athlete-panel/contracts';
+import type { CourseSection, RacePlan, RacePoint } from '@athlete-panel/contracts';
 import { duration, elevation } from '@athlete-panel/ui';
 import type { StopArrival } from './race-day';
+import { terrainKind, type TerrainKind } from './terrain-sections';
 
 export const terrainNames = ['Smooth', 'Stony', 'Mountain', 'Rocky', 'Scrambling'];
+const terrainKindNames: Record<TerrainKind, string> = {
+  climb: 'Climb',
+  descent: 'Descent',
+  flat: 'Flat or rolling',
+};
+export const sectionKindName = ({
+  ascentMeters,
+  descentMeters,
+  fromMeters,
+  toMeters,
+}: CourseSection) =>
+  ascentMeters === null || descentMeters === null
+    ? null
+    : terrainKindNames[terrainKind(ascentMeters - descentMeters, toMeters - fromMeters)];
 export const slopeBands = [
   { key: 'down-steep', name: 'Steep downhill', range: 'below −10%' },
   { key: 'down', name: 'Downhill', range: '−10 to −3%' },

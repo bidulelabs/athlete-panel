@@ -74,3 +74,7 @@ export function isCalendarAnchor(date: string) {
     dateSchema.safeParse(date).success && date >= earliestAnchorDate && date <= latestAnchorDate
   );
 }
+
+export function calendarAddressForDate(date: string) {
+  return `/calendar?date=${date}`;
+}

@@ -472,6 +472,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
             request={props.request}
             reload={reload}
             onOpenCourse={() => setTab('course')}
+            onOpenTab={setTab}
           />
         ) : tab === 'nutrition' ? (
           <Nutrition
@@ -489,6 +490,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
             estimate={estimateWithEffortAndWeather}
             data={props.data}
             request={props.request}
+            onOpenTab={setTab}
           />
         ) : tab === 'review' ? (
           <RaceReviewTab
@@ -501,6 +503,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
             request={props.request}
             refresh={props.refresh}
             reloadAnalysis={reload}
+            onOpenTab={setTab}
           />
         ) : (
           <Preparation

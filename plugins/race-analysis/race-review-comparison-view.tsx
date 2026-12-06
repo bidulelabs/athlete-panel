@@ -270,6 +270,7 @@ function Notices({
   provider,
   courseChanged,
   onEdit,
+  onLinkActivity,
   onReload,
   onUseCurrentActivity,
 }: {
@@ -280,6 +281,7 @@ function Notices({
   provider: string | null;
   courseChanged: boolean;
   onEdit: () => void;
+  onLinkActivity: () => void;
   onReload: () => void;
   onUseCurrentActivity: () => Promise<unknown>;
 }) {
@@ -373,7 +375,7 @@ function Notices({
               ? 'The watch is unknown, which is not the same as no activity. Distance and climb stay unknown.'
               : 'An activity of that day may be missing, so the watch is not fully known. Distance and climb stay unknown until one is linked.'}
           </p>
-          <Button type="button" variant="outline" onClick={onEdit}>
+          <Button type="button" variant="outline" onClick={onLinkActivity}>
             Link an activity
           </Button>
         </Notice>
@@ -387,7 +389,7 @@ function Notices({
             on {date}, and none is linked. The review uses only the times you enter. Distance and
             climb stay unknown.
           </p>
-          <Button type="button" variant="outline" onClick={onEdit}>
+          <Button type="button" variant="outline" onClick={onLinkActivity}>
             Link an activity
           </Button>
         </Notice>
@@ -399,7 +401,7 @@ function Notices({
         !read.importCheckFailed && (
           <Notice title={`No watch activity on ${date}`}>
             <p>The review uses only the times you enter. Distance and climb stay unknown.</p>
-            <Button type="button" variant="outline" onClick={onEdit}>
+            <Button type="button" variant="outline" onClick={onLinkActivity}>
               Link an activity
             </Button>
           </Notice>
@@ -407,7 +409,7 @@ function Notices({
       {checkable && activity === 'removed' && (
         <Notice title="The linked activity no longer exists" danger>
           <p>Your entered times stay. Link another activity or keep the review without one.</p>
-          <Button type="button" variant="outline" onClick={onEdit}>
+          <Button type="button" variant="outline" onClick={onLinkActivity}>
             Link an activity
           </Button>
         </Notice>
@@ -459,6 +461,7 @@ export function ReviewComparisonView({
   courseChanged,
   frozenOn,
   onEdit,
+  onLinkActivity,
   onReload,
   onUseCurrentActivity,
 }: {
@@ -470,6 +473,7 @@ export function ReviewComparisonView({
   courseChanged: boolean;
   frozenOn: string | null;
   onEdit: () => void;
+  onLinkActivity: () => void;
   onReload: () => void;
   onUseCurrentActivity: () => Promise<unknown>;
 }) {
@@ -492,6 +496,7 @@ export function ReviewComparisonView({
         provider={activityProvider}
         courseChanged={courseChanged}
         onEdit={onEdit}
+        onLinkActivity={onLinkActivity}
         onReload={onReload}
         onUseCurrentActivity={onUseCurrentActivity}
       />

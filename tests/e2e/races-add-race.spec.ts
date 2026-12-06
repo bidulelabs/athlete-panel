@@ -44,7 +44,7 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
-test('Add a race selects the race saved by its own dialog, not one created meanwhile elsewhere', async ({
+test('Add a race selects the race it just saved, not one added at the same time elsewhere', async ({
   page,
   baseURL,
 }) => {

@@ -595,9 +595,9 @@ export default function RacePage(props: PluginPageProps) {
           defaultEventKind="race"
           onSaved={(values) => {
             if (values.kind !== 'race') return;
-            const addedRaceId = String(values.id);
-            setRaceId(addedRaceId);
-            window.history.replaceState(null, '', `/races?race=${addedRaceId}`);
+            const savedRaceId = String(values.id);
+            setRaceId(savedRaceId);
+            window.history.replaceState(null, '', `/races?race=${savedRaceId}`);
           }}
           onClose={() => setAddingRace(false)}
         />

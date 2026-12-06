@@ -1,5 +1,8 @@
 import {
+  canLinkSport,
+  isRest,
   scheduleSchema,
+  type Activity,
   type CommandInput,
   type Plan,
   type Schedule,
@@ -77,4 +80,19 @@ export function workoutMoveCommands(
     workouts: siblings.map(({ id, revision }) => ({ id, expectedRevision: revision })),
   });
   return commands;
+}
+
+export function linkActivityCommand(workout: Workout, activity: Activity): CommandInput | string {
+  if (isRest(workout)) return 'Rest days cannot have recorded completion.';
+  if (workout.completion?.activityId) return 'Unlink the current activity before linking another.';
+  if (workout.completion?.status === 'skipped')
+    return 'Clear skipped completion before linking an actual activity.';
+  if (!canLinkSport(workout, activity))
+    return 'Link an activity with the same sport group and the prescribed subgroup.';
+  return {
+    action: 'workout.link',
+    id: workout.id,
+    expectedRevision: workout.revision,
+    activityId: activity.id,
+  };
 }

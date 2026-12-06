@@ -315,7 +315,14 @@ function ActivityDetail({ activity, onClose }: { activity: ActivityRecord; onClo
         <div className="form-divider" />
         {linked ? (
           <>
-            <h3 style={{ fontSize: 13 }}>Linked to {linked.title}</h3>
+            <h3 style={{ fontSize: 13 }}>
+              <a
+                className="activity-linked-workout"
+                href={`/calendar?date=${effectiveDate(linked, data.plans) ?? activity.localDate}&workout=${linked.id}`}
+              >
+                Linked to {linked.title}
+              </a>
+            </h3>
             <p className="form-footnote">
               This activity is the workout’s actual result and is counted once in summaries.
             </p>

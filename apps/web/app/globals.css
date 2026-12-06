@@ -718,6 +718,10 @@ svg {
   color: var(--faint);
   font-size: 10px;
 }
+.calendar-footer a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .week-mobile-label {
   display: none;
 }

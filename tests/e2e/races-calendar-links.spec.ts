@@ -25,6 +25,7 @@ test('a week of the Preparation table opens that week in the calendar', async ({
 
   await page.goto(`/races?race=${raceId}`);
   await page.getByRole('tab', { name: 'Preparation', exact: true }).click();
+  await page.getByText('Week by week', { exact: true }).click();
   const weeks = page.getByRole('table').filter({ hasText: 'Week of' });
   await weeks.locator('tbody tr').last().getByRole('link').click();
   await expect(page).toHaveURL(new RegExp(`/calendar\\?date=${raceDay.slice(0, 4)}-`));

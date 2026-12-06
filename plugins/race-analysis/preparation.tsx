@@ -20,6 +20,7 @@ import {
 import type { RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
 import { mutate } from '../training/public/client';
 import { todayInTimeZone } from '../training/public/shared';
+import { LastRaceLessons } from './last-race-lessons';
 import { weeksUntilRace } from './preparation-weeks';
 import { NeedsReviewNotice } from './needs-review-notice';
 import { pacingRows, racePlanCommand } from './race-plan-form';
@@ -110,6 +111,7 @@ export function Preparation({
       {weeks.length > 0 && (
         <RaceCountdown weeks={weeks} today={today} raceDate={race.date} raceTitle={race.title} />
       )}
+      <LastRaceLessons data={data} race={race} />
       <form
         key={racePlan?.revision ?? 0}
         className="race-form race-preparation-form"

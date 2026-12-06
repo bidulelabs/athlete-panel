@@ -816,7 +816,7 @@ test('Use the watch times fills the start and the finish of the chosen activity'
       hourCycle: 'h23',
     }).format(instant);
   const startedAt = Date.parse(server.startedAt);
-  const finishedAt = clock(startedAt + server.durationSeconds * 1000);
+  const finishedAt = clock(startedAt + server.durationSeconds! * 1000);
   await expect(dialog.getByLabel('Start time', { exact: true })).toHaveValue(clock(startedAt));
   await expect(dialog.getByLabel('Finish time', { exact: true })).toHaveValue(finishedAt);
 

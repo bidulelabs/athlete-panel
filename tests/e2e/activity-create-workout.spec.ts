@@ -57,6 +57,11 @@ for (const theme of ['light', 'dark']) {
         .click();
       const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
       await expect(linking.getByText('No compatible unlinked workouts')).toBeVisible();
+      await expect(
+        linking.getByText(
+          /Schedule a workout with a matching sport group and subgroup before linking, or create one/,
+        ),
+      ).toBeVisible();
       await linking.screenshot({
         path: `.runtime/browser/create-workout-from-activity-${theme}.png`,
       });
@@ -243,6 +248,14 @@ test('an activity with an unresolved sport is not offered a created workout', as
     await expect(linking.getByText('No compatible unlinked workouts')).toBeVisible();
     await expect(
       linking.getByRole('button', { name: 'Create a workout from this activity' }),
+    ).toHaveCount(0);
+    await expect(
+      linking.getByText(/Choose it with Edit sport in the activity window/),
+    ).toBeVisible();
+    await expect(
+      linking.getByText(
+        /Schedule a workout with a matching sport group and subgroup before linking, or create one/,
+      ),
     ).toHaveCount(0);
   } finally {
     await upload({ eliminati: [watch.uuid] });

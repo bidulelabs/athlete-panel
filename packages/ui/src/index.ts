@@ -12,6 +12,7 @@ export {
 } from './calendar-dates';
 
 export { operationalHealth } from './operational-status';
+export { useTabInAddress } from './hooks/use-tab-in-address';
 
 export * from './components/button';
 export * from './components/input';

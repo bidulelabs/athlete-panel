@@ -4,6 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- The empty calendar now offers **Create a plan** next to **Add your first workout**, and an opened week with nothing planned says so with a **Create a plan** link that starts the plan on that week. Both open the **Create a training plan** window on the Training plans page. No upgrade step. [Training workspace](features/training-workspace.md)
 - **Add workout** opens on the sport you plan most (the sport of most workouts of the last eight weeks) instead of always on Cycling. It still opens on Cycling when there are none. No upgrade step. [Garmin sport planning](features/garmin-sport-planning.md)
 - On the calendar, the footer text "Set your timezone in profile" is now a link to Settings. [Training workspace](features/training-workspace.md)
 - In **Activities**, **Linked to <workout>** in a linked activity's window is now a link that opens the calendar on that workout's day with the workout open. No upgrade step. [Activity summary](features/activity-summary.md)

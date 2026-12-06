@@ -158,6 +158,11 @@
   font-size: 12px;
   padding: 4px 0;
 }
+.week-summary-legend a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .week-details-toggle {
   min-height: 44px !important;
   padding-left: 0 !important;

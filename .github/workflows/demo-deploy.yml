@@ -96,11 +96,10 @@ jobs:
           echo "Database refresh took ${SECONDS}s." >> "$GITHUB_STEP_SUMMARY"
       - name: Promote staged build
         if: env.REDEPLOY == 'true'
-        working-directory: source
         env:
           DEPLOYMENT_ID: ${{ steps.stage.outputs.id }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: npx --yes vercel@68.5.0 promote "$DEPLOYMENT_ID" --yes --token="$VERCEL_TOKEN"
+        run: python3 scripts/demo-release.py promote
       - name: Check health and enter the public calendar
         working-directory: source
         run: |

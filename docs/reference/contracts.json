@@ -39043,6 +39043,13 @@
                             "$ref": "#/$defs/__schema2"
                           }
                         },
+                        "sectionLayout": {
+                          "type": "string",
+                          "enum": [
+                            "terrain",
+                            "fixed"
+                          ]
+                        },
                         "sections": {
                           "maxItems": 200,
                           "type": "array",
@@ -39062,6 +39069,7 @@
                         "hasGaps",
                         "warnings",
                         "points",
+                        "sectionLayout",
                         "sections"
                       ],
                       "additionalProperties": false

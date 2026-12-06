@@ -14,9 +14,11 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  calendarAddressForDate,
   dateLabel,
   distance,
   localDate,
+  useTabInAddress,
   type PluginPageProps,
   type ExtensionSelection,
 } from '@athlete-panel/ui';
@@ -411,11 +413,18 @@ function AnalysisView({
     </div>
   );
 }
+const raceTabs = [
+  'course',
+  'preparation',
+  'race-day',
+  'scenarios',
+  'nutrition',
+  'race-card',
+  'review',
+] as const;
 function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }) {
   const { value, error, loading, reload } = useRaceAnalysis(raceId, props.request);
-  const [tab, setTab] = useState<
-    'course' | 'preparation' | 'race-day' | 'scenarios' | 'nutrition' | 'race-card' | 'review'
-  >('course');
+  const [tab, setTab] = useTabInAddress(raceTabs);
   if (!value)
     return (
       <div className="race-analysis">
@@ -554,7 +563,9 @@ export default function RacePage(props: PluginPageProps) {
             </NativeSelect>
           </Field>
           <Button asChild variant="ghost">
-            <a href="/calendar">Open calendar</a>
+            <a href={selected ? calendarAddressForDate(selected.date) : '/calendar'}>
+              Open calendar
+            </a>
           </Button>
         </div>
       )}

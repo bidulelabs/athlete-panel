@@ -24,12 +24,16 @@ export function ContextEditor({
   kind,
   record,
   defaultDate,
+  defaultEventKind,
+  onSaved,
   onInjurySaved,
   onClose,
 }: {
   kind: ContextKind;
   record?: any;
   defaultDate?: string;
+  defaultEventKind?: 'goal' | 'race' | 'other';
+  onSaved?: (values: Record<string, unknown>) => void;
   onInjurySaved?: (startDate: string, endDate: string | null) => void;
   onClose: () => void;
 }) {
@@ -39,6 +43,7 @@ export function ContextEditor({
   );
   const action = useAction();
   const [key] = useState(requestId);
+  const [createdEventId] = useState(requestId);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -48,6 +53,7 @@ export function ContextEditor({
         ? { title: value('title'), body: value('body'), schedule }
         : kind === 'event'
           ? {
+              ...(record ? {} : { id: createdEventId }),
               title: value('title'),
               date: value('date'),
               kind: value('kind'),
@@ -68,6 +74,7 @@ export function ContextEditor({
       () => mutate(request, [command as CommandInput], key),
       () => {
         if (values.startDate) onInjurySaved?.(values.startDate, values.endDate);
+        onSaved?.(values);
         onClose();
       },
     );
@@ -118,7 +125,7 @@ export function ContextEditor({
                 />
               </Field>
               <Field label="Event type">
-                <NativeSelect name="kind" defaultValue={record?.kind ?? 'goal'}>
+                <NativeSelect name="kind" defaultValue={record?.kind ?? defaultEventKind ?? 'goal'}>
                   <option value="goal">Goal</option>
                   <option value="race">Race</option>
                   <option value="other">Other</option>

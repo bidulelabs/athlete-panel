@@ -69,3 +69,22 @@ for (const theme of ['light', 'dark']) {
     });
   }
 }
+
+test('Instance status shows dates as day, short month, year and time', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Password', { exact: true }).fill(password!);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
+  await page.route('**/api/workspace?*', async (route) => {
+    const response = await route.fetch(),
+      body = await response.json();
+    body.operational = [
+      { key: 'worker', value: { state: 'healthy', lastSeen: '2026-12-05T14:24:11Z' } },
+    ];
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto('/plugins');
+  await expect(
+    page.locator('.operational-status dd').filter({ hasText: /^\d{1,2} Dec 2026, \d{2}:\d{2}$/ }),
+  ).toHaveCount(1);
+});

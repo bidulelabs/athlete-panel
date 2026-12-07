@@ -1237,11 +1237,6 @@ svg {
   font-size: 11px;
   margin-top: 5px;
 }
-.health-hero-detail {
-  margin-left: auto;
-  display: flex;
-  gap: 28px;
-}
 .chart-section {
   padding: 26px 0;
   border-bottom: 1px solid var(--line);
@@ -1740,12 +1735,6 @@ svg {
   .health-hero {
     gap: 20px;
   }
-  .health-hero-detail {
-    gap: 12px;
-  }
-  .health-hero-detail .stat {
-    min-width: 80px;
-  }
   .agent-intro {
     grid-template-columns: 1fr;
     gap: 25px;
@@ -2041,15 +2030,6 @@ svg {
   }
   .health-hero-value {
     font-size: 37px;
-  }
-  .health-hero-detail {
-    margin-left: 0;
-    width: 100%;
-    padding-top: 18px;
-    border-top: 1px solid var(--line);
-  }
-  .health-hero-detail .stat {
-    flex: 1;
   }
   .health-metrics {
     grid-template-columns: repeat(2, 1fr);

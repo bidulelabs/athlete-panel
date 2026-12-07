@@ -7,8 +7,19 @@ import {
   planSchema,
   workoutSchema,
 } from '@athlete-panel/contracts';
-import { nightRows } from '../../plugins/charts/resting-heart-rate-hrv';
-import { dailyLoads, sessionLoad } from '../../plugins/charts/training-load';
+import {
+  latestRecentNight,
+  nightRows,
+  nightState,
+} from '../../plugins/charts/resting-heart-rate-hrv';
+import {
+  dailyLoads,
+  endLabelsCrowd,
+  loadSentence,
+  sessionLoad,
+  withAverageGap,
+  type LoadDay,
+} from '../../plugins/charts/training-load';
 import { seasonStart } from '../../plugins/charts/season';
 import { chartsSummary } from '../../plugins/charts/summary';
 import {
@@ -536,6 +547,71 @@ describe('charts resting heart rate and HRV', () => {
     });
   });
 
+  describe('night state sentence', () => {
+    const usualNights = Array.from({ length: 60 }, (_, index) => (index % 2 ? 60 : 50));
+    const stateAfter = (values: (number | null)[]) => {
+      const data = emptyWorkspace();
+      data.health = hrvRecords(values, chartsToday);
+      return nightState(
+        nightRows(chartsSummary(data, selection), 'hrvMilliseconds', chartsToday),
+        'hrvMilliseconds',
+        chartsToday,
+      );
+    };
+
+    it('says the average is inside the usual range', () => {
+      expect(stateAfter([...usualNights, 55, 55, 55, 55, 55, 55, 55])).toEqual({
+        side: 'inside',
+        averageText: '55',
+        sentence: 'Last 7 nights average 55 ms, inside your usual range of 51 to 59 ms.',
+      });
+    });
+
+    it('counts the nights the average stayed below the usual range', () => {
+      const state = stateAfter([...usualNights, 40, 40, 40, 40, 40, 40, 40]);
+      expect(state.side).toBe('below');
+      expect(state.sentence).toBe(
+        'Last 7 nights average 40 ms, below your usual range of 49 to 58 ms for 5 nights.',
+      );
+    });
+
+    it('says the average is above the usual range', () => {
+      const state = stateAfter([...usualNights, 55, 55, 55, 55, 55, 55, 100, 100, 100, 100]);
+      expect(state.side).toBe('above');
+      expect(state.sentence).toMatch(/above your usual range of \d+ to \d+ ms/);
+    });
+
+    it('circles the latest night with a value among the last 7, not an empty tonight', () => {
+      const data = emptyWorkspace();
+      data.health = hrvRecords([60, 61, 62, null], chartsToday);
+      const rows = nightRows(chartsSummary(data, selection), 'hrvMilliseconds', chartsToday);
+      expect(latestRecentNight(rows, chartsToday)).toMatchObject({
+        date: addDays(chartsToday, -1),
+        value: 62,
+      });
+      data.health = hrvRecords([60], addDays(chartsToday, -8));
+      expect(
+        latestRecentNight(
+          nightRows(chartsSummary(data, selection), 'hrvMilliseconds', chartsToday),
+          chartsToday,
+        ),
+      ).toBeUndefined();
+    });
+
+    it('says what is missing instead of a side', () => {
+      expect(stateAfter([60, 60, 60])).toEqual({
+        side: null,
+        averageText: null,
+        sentence: 'Last 7 nights: not enough measured nights for an average.',
+      });
+      expect(stateAfter([60, 60, 60, 60, 60])).toEqual({
+        side: null,
+        averageText: '60',
+        sentence: 'Last 7 nights average 60 ms; there are not enough nights yet for a usual range.',
+      });
+    });
+  });
+
   it('marks a resting heart rate that Garmin may have taken as the daily minimum as a possible daily minimum', () => {
     const data = emptyWorkspace();
     data.health = [
@@ -712,5 +788,83 @@ describe('estimated training load', () => {
     const week = days(emptyWorkspace(), '2029-10-27');
     expect(week[5]!.loadLabel).toBe('No sessions recorded');
     expect(week[6]).toMatchObject({ load: null, loadLabel: 'Upcoming', shortAverage: null });
+  });
+});
+
+describe('training load sentence and average gap', () => {
+  const loadDay = (
+    date: string,
+    shortAverage: number | null,
+    longAverage: number | null,
+  ): LoadDay => ({
+    date,
+    load: null,
+    shortAverage,
+    longAverage,
+    hasSessionWithoutHeartRate: false,
+    hasSessionWithoutDuration: false,
+    loadLabel: '',
+    shortAverageLabel: '',
+    longAverageLabel: '',
+  });
+
+  it('compares the 7-day average of today with the 42-day average, in words and without a ratio', () => {
+    const today = chartsToday;
+    expect(loadSentence([loadDay(today, 120.4, 69.2)], today)).toBe(
+      'Last 7 days average 120 a day, above your 42-day average of 69.',
+    );
+    expect(loadSentence([loadDay(today, 40.2, 69.2)], today)).toBe(
+      'Last 7 days average 40 a day, below your 42-day average of 69.',
+    );
+    expect(loadSentence([loadDay(today, 100.4, 99.6)], today)).toBe(
+      'Last 7 days average 100 a day, the same as your 42-day average of 100.',
+    );
+  });
+
+  it('says what is missing when an average has too few days', () => {
+    const today = chartsToday;
+    expect(loadSentence([loadDay(today, 80, null)], today)).toBe(
+      'Last 7 days average 80 a day; there are not enough days yet for a 42-day average.',
+    );
+    expect(loadSentence([loadDay(today, null, null)], today)).toBe(
+      'Last 7 days: not enough days with a measured load for an average.',
+    );
+  });
+
+  it('reads the last day up to today, and says its date when the period ends earlier', () => {
+    const days = [
+      loadDay('2030-01-14', 90, 60),
+      loadDay('2030-01-15', 110, 60),
+      loadDay('2030-01-17', null, null),
+    ];
+    expect(loadSentence(days, '2030-01-16')).toBe(
+      '7 days to 15 Jan average 110 a day, above your 42-day average of 60.',
+    );
+    expect(loadSentence([loadDay('2030-01-20', null, null)], '2030-01-16')).toBeNull();
+  });
+
+  it('fills between the averages only on days that have both, above or below the long one', () => {
+    const [above, equal, below, short, long] = withAverageGap([
+      loadDay('2030-01-01', 120, 70),
+      loadDay('2030-01-02', 70, 70),
+      loadDay('2030-01-03', 40, 70),
+      loadDay('2030-01-04', 40, null),
+      loadDay('2030-01-05', null, 70),
+    ]);
+    expect(above).toMatchObject({
+      gainOverLongAverage: [70, 120],
+      shortfallUnderLongAverage: null,
+    });
+    expect(equal).toMatchObject({ gainOverLongAverage: [70, 70], shortfallUnderLongAverage: null });
+    expect(below).toMatchObject({ gainOverLongAverage: null, shortfallUnderLongAverage: [40, 70] });
+    for (const day of [short, long])
+      expect(day).toMatchObject({ gainOverLongAverage: null, shortfallUnderLongAverage: null });
+  });
+
+  it('moves the two end labels apart only when both averages exist and sit within 8% of the peak', () => {
+    expect(endLabelsCrowd(100, 105, 200)).toBe(true);
+    expect(endLabelsCrowd(100, 120, 200)).toBe(false);
+    expect(endLabelsCrowd(100, null, 200)).toBe(false);
+    expect(endLabelsCrowd(null, 100, 200)).toBe(false);
   });
 });

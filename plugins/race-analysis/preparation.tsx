@@ -170,7 +170,7 @@ export function Preparation({
                 {rows.map((row) => (
                   <Field
                     key={row.fromMeters}
-                    label={`${distance(row.fromMeters, units)}–${distance(row.toMeters, units)}`}
+                    label={`${row.name ? `${row.name} · ` : ''}${distance(row.fromMeters, units)}–${distance(row.toMeters, units)}`}
                   >
                     <Input
                       name="effort"

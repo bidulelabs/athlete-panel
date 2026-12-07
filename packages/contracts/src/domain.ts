@@ -548,6 +548,13 @@ const racePlanAgentFields = {
             .min(1)
             .max(120)
             .describe('Effort or run and walk guidance for this section.'),
+          name: z
+            .string()
+            .trim()
+            .min(1)
+            .max(60)
+            .describe('Short name for this section, such as "Long climb to the pass". Optional.')
+            .optional(),
         })
         .strict(),
     )

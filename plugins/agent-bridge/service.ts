@@ -230,7 +230,7 @@ async function withProposal<T>(
     grant: Awaited<ReturnType<typeof grantForToken>>,
     scope: NonNullable<ReturnType<typeof planningScope>>,
     input: Submission,
-    prepare: () => ReturnType<typeof simulateProposal>,
+    simulate: () => ReturnType<typeof simulateProposal>,
   ) => Promise<T>,
 ) {
   const candidate = await grantForToken(token, connection());
@@ -254,19 +254,19 @@ async function withProposal<T>(
   });
 }
 export async function preflightProposal(token: string, body: unknown) {
-  return withProposal(token, body, async (_tx, _grant, _scope, input, prepare) => {
-    await prepare();
+  return withProposal(token, body, async (_tx, _grant, _scope, input, simulate) => {
+    await simulate();
     return { status: 'checked', readyForZwift: input.requirements?.zwiftWorkoutIds ?? [] };
   });
 }
 export async function submitProposal(token: string, body: unknown) {
-  return withProposal(token, body, (tx, grant, scope, input, prepare) =>
+  return withProposal(token, body, (tx, grant, scope, input, simulate) =>
     idempotent(
       tx,
       input.idempotencyKey,
       { operation: 'propose', grantId: grant.id, ...input },
       async () => {
-        const { result, snapshot, commands } = await prepare();
+        const { result, snapshot, commands } = await simulate();
         const requirements = input.requirements ? { requirements: input.requirements } : {};
         const id = randomUUID();
         const proposalDigest = digest(

@@ -76,7 +76,18 @@ describe('agent CLI server errors', () => {
     }
   });
 
-  async function proposeWithServerError(error: unknown) {
+  const workoutId = '00000000-0000-4000-8000-000000000119';
+  const proposalBody = {
+    idempotencyKey: '00000000-0000-4000-8000-000000000120',
+    contextDigest: '0'.repeat(64),
+    summary: 'Rename the Zwift ride',
+    requirements: { zwiftWorkoutIds: [workoutId] },
+    commands: [
+      { action: 'workout.update', id: workoutId, expectedRevision: 1, values: { title: 'Tempo' } },
+    ],
+  };
+
+  async function proposeWithServerError(error: unknown, flags: string[] = []) {
     const directory = await mkdtemp(join(tmpdir(), 'athlete-panel-agent-'));
     const config = join(directory, 'agent.json');
     const proposal = join(directory, 'proposal.json');
@@ -84,14 +95,15 @@ describe('agent CLI server errors', () => {
       config,
       JSON.stringify({ url: 'http://127.0.0.1:3000', token: 'A'.repeat(43) }),
     );
-    await writeFile(proposal, '{}');
+    await writeFile(proposal, JSON.stringify(proposalBody));
     vi.stubEnv('ATHLETE_PANEL_AGENT_CONFIG', config);
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Response.json({ error }, { status: 400 })),
-    );
+    const fetch = vi.fn(async () => Response.json({ error }, { status: 400 }));
+    vi.stubGlobal('fetch', fetch);
     try {
-      return await runAgentCli(['propose', '--file', proposal]).catch((thrown: Error) => thrown);
+      const thrown = await runAgentCli(['propose', ...flags, '--file', proposal]).catch(
+        (err: Error) => err,
+      );
+      return { thrown, fetch };
     } finally {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
@@ -100,7 +112,7 @@ describe('agent CLI server errors', () => {
   }
 
   it('prints the path and message of each validation issue', async () => {
-    const thrown = await proposeWithServerError({
+    const { thrown } = await proposeWithServerError({
       code: 'validation',
       message: 'Check the submitted values.',
       details: [
@@ -114,8 +126,53 @@ describe('agent CLI server errors', () => {
     });
   });
 
+  it.each([
+    { flags: ['--check'], endpoint: 'propose-check' },
+    { flags: [], endpoint: 'propose' },
+  ])(
+    'posts only to $endpoint with a 60-second timeout and reports Zwift field errors',
+    async ({ flags, endpoint }) => {
+      const timeout = vi.spyOn(AbortSignal, 'timeout');
+      try {
+        const { thrown, fetch } = await proposeWithServerError(
+          {
+            code: 'zwift_incompatible',
+            message: 'Workout needs a timed ending.',
+            details: [
+              {
+                path: ['workouts', workoutId, 'steps', '1', 'steps', '0', 'endsOnLapButton'],
+                message: 'Choose a timed ending.',
+              },
+              { path: ['profile', 'ftpWatts'], message: 'Set your cycling FTP.' },
+            ],
+          },
+          flags,
+        );
+        expect(timeout).toHaveBeenCalledExactlyOnceWith(60_000);
+        expect(fetch).toHaveBeenCalledExactlyOnceWith(
+          'http://127.0.0.1:3000/api/agent/' + endpoint,
+          expect.objectContaining({
+            method: 'POST',
+            body: JSON.stringify(proposalBody),
+            signal: timeout.mock.results[0]!.value,
+          }),
+        );
+        expect(thrown).toMatchObject({
+          code: 'zwift_incompatible',
+          message: [
+            'Workout needs a timed ending.',
+            `  workouts.${workoutId}.steps.1.steps.0.endsOnLapButton: Choose a timed ending.`,
+            '  profile.ftpWatts: Set your cycling FTP.',
+          ].join('\n'),
+        });
+      } finally {
+        timeout.mockRestore();
+      }
+    },
+  );
+
   it('prints only the message for other errors', async () => {
-    const thrown = await proposeWithServerError({
+    const { thrown } = await proposeWithServerError({
       code: 'stale_context',
       message: 'The context changed.',
       details: { changed: ['plans'] },

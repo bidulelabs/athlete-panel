@@ -7,7 +7,7 @@ import {
 } from '@athlete-panel/contracts';
 
 const stepNames = { warmup: 'Warm-up', work: 'Work', recovery: 'Recovery', cooldown: 'Cool-down' };
-const percent = new Intl.NumberFormat('en', {
+const percentFormatter = new Intl.NumberFormat('en', {
   style: 'percent',
   maximumSignificantDigits: 8,
   useGrouping: false,
@@ -177,7 +177,7 @@ function prepareInterval(
   const cue = [stepNames[step.kind]];
   if (effort?.kind === 'band')
     cue.push(
-      `Ride at ${percent.format(effort.from).replace('%', '')}–${percent.format(effort.to)} FTP (${effort.label})`,
+      `Ride at ${percentFormatter.format(effort.from).replace('%', '')}–${percentFormatter.format(effort.to)} FTP (${effort.label})`,
     );
   if (step.notes) cue.push(step.notes);
   if (seconds !== null && positive(seconds))

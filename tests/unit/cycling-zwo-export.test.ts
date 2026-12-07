@@ -1,7 +1,11 @@
 import { expect, it, vi } from 'vitest';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import type { Workout, WorkoutStep } from '@athlete-panel/contracts';
-import { convertWorkout } from '../../personal-plugins/cycling-zwo-export/convert';
+import {
+  analyzeWorkout,
+  convertWorkout,
+  serializeRide,
+} from '../../personal-plugins/cycling-zwo-export/convert';
 import { fixedEffort, syntheticRide } from '../fixtures/cycling-zwo';
 
 function file(overrides: Partial<Workout> = {}, ftp = 250) {
@@ -82,6 +86,18 @@ it('accepts 250 expanded blocks and identifies the block that would exceed the l
   expect(parsed(file({ steps }).xml).workout.SteadyState).toHaveLength(250);
   expect(rejection({ steps: [...steps, fixedEffort] })).toMatch(/Step 4.*250/);
 });
+it('rounds fifteen 7.3-second repeats to 110 seconds in the preview and XML', () => {
+  const steps = [repeat(15, [{ ...fixedEffort, durationSeconds: 7.3 }])];
+  const result = analyzeWorkout({ ...syntheticRide, steps }, 250);
+  if (!result.ok) throw Error(result.issues[0]?.message);
+  const { ride } = result;
+  expect(ride.total).toBe(110);
+  expect(ride.segments.at(-1)).toMatchObject({ occurrence: 15, start: 102, duration: 8 });
+  const blocks: { Duration: string }[] = parsed(serializeRide(ride).xml).workout.SteadyState;
+  expect(blocks.map((block) => Number(block.Duration))).toEqual(
+    ride.segments.map((s) => s.duration),
+  );
+});
 it.each([null, 'virtual_ride', 'indoor_cycling', 'mountain_biking'])(
   'supports the cycling group and subgroup %s',
   (sportSubgroup) => {
@@ -116,7 +132,6 @@ it('identifies invalid targets and endings inside repeat children', () => {
       [0, 0],
     ].map(([min, max]) => ({ target: { kind: 'powerWatts', min, max } })),
     { durationSeconds: null, distanceMeters: 50 },
-    { durationSeconds: null, endsOnLapButton: true },
     { durationSeconds: null },
     { distanceMeters: 500 },
   ];
@@ -129,6 +144,14 @@ it('identifies invalid targets and endings inside repeat children', () => {
         ],
       }),
     ).toMatch(/Step 2, child 2/);
+});
+it('offers Change to time on the lap-button field of a repeated step', () => {
+  const lapStep = { ...fixedEffort, durationSeconds: null, endsOnLapButton: true };
+  const steps = [fixedEffort, repeat(2, [fixedEffort, lapStep])];
+  expect(analyzeWorkout({ ...syntheticRide, steps }, 250)).toMatchObject({
+    ok: false,
+    issues: [{ path: 'steps.1.steps.1.endsOnLapButton', fix: 'change-to-time' }],
+  });
 });
 it('rejects unsupported workouts and malformed repeats as a whole', () => {
   for (const workout of [
@@ -230,9 +253,7 @@ it('exports the same prescription from a linked, completed workout', () => {
   expect(linked).toEqual(before);
 });
 
-it('uses the same elapsed times, powers and cues in the preview and XML for both ramp directions', async () => {
-  const { analyzeWorkout, serializeRide } =
-    await import('../../personal-plugins/cycling-zwo-export/convert');
+it('uses the same elapsed times, powers and cues in the preview and XML for both ramp directions', () => {
   const ride = {
     ...syntheticRide,
     steps: [
@@ -307,7 +328,6 @@ it('uses the same elapsed times, powers and cues in the preview and XML for both
 });
 
 it('expands Zwift Tempo Trio into 25 minutes including the third recovery', async () => {
-  const { analyzeWorkout } = await import('../../personal-plugins/cycling-zwo-export/convert');
   const { tempoTrioSteps } = await import('../fixtures/cycling-zwo');
   const result = analyzeWorkout({ ...syntheticRide, steps: tempoTrioSteps }, 250);
   if (!result.ok) throw Error(result.issues[0]?.message);

@@ -42,3 +42,9 @@ The enabled lifecycle suite used its canonical candidate composition. A browser 
 On the issue #119 review branch, Training uses 2.21 and the public contracts package uses 2.28 to follow the versions already on main. The merged interval editor retains fractional minutes as typed.
 
 On 7 December 2026, the rebased branch passed 1,420 unit tests and 481 integration tests with the default composition. With Zwift enabled, all 27 focused proposal integration tests passed. The web and worker production builds passed in both compositions. Playwright passed 8 cases with the default composition and 20 with Zwift enabled, covering desktop and phone.
+
+### PR #262 review follow-up
+
+The merge with current main uses Agent Bridge 2.13 and public contracts 2.29. The review tests cover 15 repeats of 7.3 seconds (110 seconds after rounding), the exact lap-button field and correction inside a repeat, and both CLI proposal routes. In an isolated copy, removing the rounding compensation, lap-button check, preflight routing, Zwift error details, or 60-second proposal timeout each caused its corresponding test to fail.
+
+The numeric contract still accepts positive finite percentages and requires a safe whole-second total. A remaining in-game check is to import a steady effort whose power ratio is written in scientific notation and inspect the target Zwift displays. XML validation alone cannot establish that importer behavior.

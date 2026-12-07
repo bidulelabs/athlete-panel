@@ -89,6 +89,9 @@ async function request(
 ): Promise<unknown> {
   let response: Response;
   try {
+    const timeout = AbortSignal.timeout(
+      path.startsWith('history-') || path.startsWith('propose') ? 60_000 : 10_000,
+    );
     response = await fetch(`${origin}/api/agent/${path}`, {
       method: options.body === undefined ? 'GET' : 'POST',
       redirect: 'error',
@@ -97,16 +100,7 @@ async function request(
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
       },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      signal: options.signal
-        ? AbortSignal.any([
-            options.signal,
-            AbortSignal.timeout(
-              path.startsWith('history-') || path.startsWith('propose') ? 60000 : 10000,
-            ),
-          ])
-        : AbortSignal.timeout(
-            path.startsWith('history-') || path.startsWith('propose') ? 60000 : 10000,
-          ),
+      signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
     });
   } catch {
     if (options.signal?.aborted) throw new Error('Connection cancelled.');

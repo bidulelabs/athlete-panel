@@ -1,10 +1,27 @@
 'use client';
 
-import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from 'recharts';
+import {
+  Area,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ReferenceDot,
+  ReferenceLine,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import type { TooltipContentProps } from 'recharts';
+import { chartsLongLoadAverageDays } from '@athlete-panel/contracts';
 import { ChartContainer, ChartTooltip } from '@athlete-panel/ui/components/chart';
 import { dateLabel } from '@athlete-panel/ui';
-import type { LoadDay } from './training-load';
+import { useIsMobile } from '@athlete-panel/ui/hooks/use-mobile';
+import {
+  endLabelsCrowd,
+  shortAverageDays,
+  withAverageGap,
+  type LoadAverageGap,
+  type LoadDay,
+} from './training-load';
 
 function LoadTooltip({ active, payload }: Partial<TooltipContentProps<number, string>>) {
   const day = payload?.[0]?.payload as LoadDay | undefined;
@@ -15,8 +32,8 @@ function LoadTooltip({ active, payload }: Partial<TooltipContentProps<number, st
       <dl>
         {[
           ['Load', day.loadLabel],
-          ['7-day average', day.shortAverageLabel],
-          ['42-day average', day.longAverageLabel],
+          [`${shortAverageDays}-day average`, day.shortAverageLabel],
+          [`${chartsLongLoadAverageDays}-day average`, day.longAverageLabel],
         ].map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
@@ -28,60 +45,154 @@ function LoadTooltip({ active, payload }: Partial<TooltipContentProps<number, st
   );
 }
 
-export default function TrainingLoadChart({ days }: { days: LoadDay[] }) {
+function todayAverageDots(rows: LoadAverageGap[], today: string, narrow: boolean) {
+  const latest = rows.filter((row) => row.date <= today).at(-1);
+  if (!latest) return null;
+  const highest = Math.max(
+    ...rows.map((row) => Math.max(row.shortAverage ?? 0, row.longAverage ?? 0)),
+  );
+  const crowded = endLabelsCrowd(latest.shortAverage, latest.longAverage, highest);
+  const shortIsHigher = (latest.shortAverage ?? 0) >= (latest.longAverage ?? 0);
+  return [
+    {
+      average: latest.shortAverage,
+      name: `${shortAverageDays} days`,
+      color: 'var(--chart-load-short)',
+      isHigher: shortIsHigher,
+    },
+    {
+      average: latest.longAverage,
+      name: `${chartsLongLoadAverageDays} days`,
+      color: 'var(--chart-load-long)',
+      isHigher: !shortIsHigher,
+    },
+  ].map(({ average, name, color, isHigher }) =>
+    average === null ? null : (
+      <ReferenceDot
+        key={name}
+        x={latest.date}
+        y={average}
+        r={4}
+        fill={color}
+        stroke="var(--surface)"
+        strokeWidth={2}
+        ifOverflow="extendDomain"
+        label={{
+          value: narrow ? `${Math.round(average)}` : `${name} · ${Math.round(average)}`,
+          position: 'right',
+          offset: 10,
+          dy: crowded ? (isHigher ? -8 : 8) : 0,
+          className: 'charts-end-label',
+        }}
+      />
+    ),
+  );
+}
+
+export default function TrainingLoadChart({
+  days,
+  races,
+  today,
+}: {
+  days: LoadDay[];
+  races: { date: string; title: string }[];
+  today: string;
+}) {
+  const narrow = useIsMobile();
+  const rows = withAverageGap(days);
+  const dates = new Set(days.map((day) => day.date));
   return (
-    <ChartContainer config={{}} className="charts-plot">
-      <ComposedChart data={days} margin={{ top: 28, right: 8, bottom: 0, left: 0 }}>
-        <CartesianGrid vertical={false} stroke="var(--line)" />
-        <XAxis
-          dataKey="date"
-          tickFormatter={(date: string) => dateLabel(date)}
-          tickLine={false}
-          axisLine={{ stroke: 'var(--line)' }}
-          interval="preserveStartEnd"
-          minTickGap={24}
-        />
-        <YAxis
-          width="auto"
-          allowDecimals={false}
-          tickLine={false}
-          axisLine={false}
-          tickCount={5}
-          label={{ value: 'TRIMP', position: 'top', offset: 16 }}
-        />
-        <ChartTooltip cursor={{ fill: 'var(--line)', opacity: 0.4 }} content={<LoadTooltip />} />
-        <Bar
-          dataKey="load"
-          fill="var(--chart-load)"
-          radius={[4, 4, 0, 0]}
-          maxBarSize={14}
-          animationDuration={180}
-          animationEasing="ease"
-        />
-        <Line
-          dataKey="longAverage"
-          type="monotone"
-          stroke="var(--muted)"
-          strokeWidth={2}
-          strokeDasharray="6 4"
-          dot={false}
-          activeDot={false}
-          connectNulls={false}
-          animationDuration={180}
-          animationEasing="ease"
-        />
-        <Line
-          dataKey="shortAverage"
-          type="monotone"
-          stroke="var(--chart-recorded)"
-          strokeWidth={2}
-          dot={false}
-          activeDot={false}
-          connectNulls={false}
-          animationDuration={180}
-          animationEasing="ease"
-        />
-      </ComposedChart>
-    </ChartContainer>
+    <>
+      <span className="charts-panel-name">Average load per day</span>
+      <ChartContainer config={{}} className="charts-plot">
+        <ComposedChart
+          data={rows}
+          margin={{ top: 8, right: narrow ? 44 : 104, bottom: 0, left: 0 }}
+        >
+          <CartesianGrid vertical={false} stroke="var(--line)" />
+          <XAxis
+            dataKey="date"
+            tickFormatter={(date: string) => dateLabel(date)}
+            tickLine={false}
+            axisLine={{ stroke: 'var(--line)' }}
+            interval="preserveStartEnd"
+            minTickGap={24}
+          />
+          <YAxis
+            width={40}
+            allowDecimals={false}
+            tickLine={false}
+            axisLine={false}
+            tickCount={5}
+            interval={0}
+          />
+          <ChartTooltip
+            cursor={{ stroke: 'var(--muted)', strokeWidth: 1 }}
+            filterNull={false}
+            content={<LoadTooltip />}
+          />
+          {races
+            .filter((race) => dates.has(race.date))
+            .map((race) => (
+              <ReferenceLine
+                key={race.date + race.title}
+                x={race.date}
+                stroke="var(--chart-race)"
+                strokeWidth={1.5}
+                label={
+                  narrow
+                    ? undefined
+                    : {
+                        value: race.title,
+                        position: 'insideTopRight',
+                        className: 'charts-race-label',
+                      }
+                }
+              />
+            ))}
+          <Area
+            dataKey="gainOverLongAverage"
+            type="monotone"
+            stroke="none"
+            fill="var(--chart-load-gain)"
+            activeDot={false}
+            animationDuration={180}
+            animationEasing="ease"
+          />
+          <Area
+            dataKey="shortfallUnderLongAverage"
+            type="monotone"
+            stroke="none"
+            fill="var(--chart-load-shortfall)"
+            activeDot={false}
+            animationDuration={180}
+            animationEasing="ease"
+          />
+          <Line
+            dataKey="longAverage"
+            type="monotone"
+            stroke="var(--chart-load-long)"
+            strokeWidth={2}
+            dot={false}
+            activeDot={false}
+            connectNulls={false}
+            animationDuration={180}
+            animationEasing="ease"
+          />
+          <Line
+            dataKey="shortAverage"
+            type="monotone"
+            stroke="var(--chart-load-short)"
+            strokeWidth={2}
+            dot={false}
+            activeDot={false}
+            connectNulls={false}
+            animationDuration={180}
+            animationEasing="ease"
+          />
+          {todayAverageDots(rows, today, narrow)}
+        </ComposedChart>
+      </ChartContainer>
+    </>
   );
 }

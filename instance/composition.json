@@ -9,7 +9,7 @@
     {
       "path": "plugins/training",
       "enabled": true,
-      "version": "2.19.0"
+      "version": "2.20.0"
     },
     {
       "path": "plugins/activity-records",

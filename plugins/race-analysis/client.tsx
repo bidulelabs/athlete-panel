@@ -25,6 +25,7 @@ import {
 import type { RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
 import { ContextEditor } from '../athlete/public/client';
 import { CourseRoute, ElevationProfile } from './course-figures';
+import { stretchWithin, type Stretch } from './cursor-stats';
 import { useCoursePlayback } from './course-playback';
 import { UploadDialog } from './upload-dialog';
 import { ReferenceEfforts } from './reference-efforts';
@@ -84,6 +85,8 @@ function AnalysisView({
   const displayPace = (estimate?.paceSecondsPerKm ?? 0) * (units === 'imperial' ? 1.609344 : 1);
   const lastPointIndex = (track?.points.length ?? 1) - 1;
   const chosen = Math.min(selected, lastPointIndex);
+  const [stretch, setStretch] = useState<Stretch | null>(null);
+  const stretchOnCourse = stretchWithin(stretch, lastPointIndex);
   const playback = useCoursePlayback({
     lastIndex: lastPointIndex,
     selected: chosen,
@@ -100,6 +103,7 @@ function AnalysisView({
   const onSaved = async (fromRevision: number, toRevision: number) => {
     if (upload === 'course') {
       setDraft(null);
+      setStretch(null);
       selectByHand(0);
     }
     const saved = await reload();
@@ -224,7 +228,13 @@ function AnalysisView({
                 </p>
               </details>
             </section>
-            <CourseRoute track={track} selected={chosen} onSelect={selectByHand} units={units} />
+            <CourseRoute
+              track={track}
+              selected={chosen}
+              onSelect={selectByHand}
+              units={units}
+              stretch={stretchOnCourse}
+            />
           </div>
           {track.warnings.length > 0 && (
             <div className="race-data-notice" role="status">
@@ -241,6 +251,8 @@ function AnalysisView({
             playback={playback}
             estimate={estimate}
             sections={sections}
+            stretch={stretchOnCourse}
+            onStretch={setStretch}
           />
           <section className="race-terrain" aria-labelledby="race-terrain-title">
             <div>

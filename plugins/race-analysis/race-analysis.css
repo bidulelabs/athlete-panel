@@ -255,12 +255,25 @@
   font-weight: 400;
   letter-spacing: 0;
 }
+.race-stretch {
+  margin-top: 16px;
+}
+.race-stretch .race-cursor-heading h3 {
+  color: var(--text);
+}
+.race-stretch .race-cursor-facts {
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+}
 .race-analysis .race-elevation-chart {
   height: 280px;
   aspect-ratio: auto;
   width: 100%;
   min-width: 0;
   display: block;
+  user-select: none;
+}
+.race-analysis .race-elevation-chart g:focus {
+  outline: none;
 }
 .race-slope-strip {
   display: grid;

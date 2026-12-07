@@ -116,3 +116,27 @@ Rebased the month picker onto `6f2fb67`, including Apple Health workouts, the Ga
 The production build passed on retry after the existing Next.js dependency advisory. `pnpm check` passed both type checks and all 1,016 unit tests. All 396 integration tests passed on isolated PostgreSQL.
 
 Nine Chromium suites passed 119 desktop and phone scenarios with one existing mobile skip. These include slow initial loads, recovery after a failed first week, saving and dismissing future injury notices, Apple Health activity details, Garmin reminders and workout logging. Eight additional click and tap cases passed in WebKit. The desktop picker and selected-day areas matched the published screenshots, as did both phone captures. Logs are in `.runtime/month-picker/rebase-injury-*.log`.
+
+## Opening Calendar at today on phones — 2026-12-06
+
+[Issue #259](https://github.com/bidulelabs/athlete-panel/issues/259) changes entry into the phone day list. Plain Calendar visits resolve today in the athlete timezone. Dated links carry their requested day, including the first affected date on a proposal receipt. The online and saved grids use the measured toolbar and week heading to position the day. A manual date choice takes precedence over a pending opening request.
+
+A phone browser trace reproduced Back restoring an old scroll position after Calendar had already revealed today. Phone Calendar entries now handle their own scroll restoration. Repeated keyboard week steps update the visible week as soon as the destination is revealed. Nine repeated Chromium checks passed for Back after a failed initial week, keyboard week steps, and choosing a date during a pending load.
+
+On the final production build, six Playwright suites passed 134 checks across desktop Chromium, mobile Chromium and iPhone WebKit. Five phone-only checks skipped desktop and four public-demo checks skipped the private test instance. The runs covered empty and populated days, timezone and week-start differences, Garmin returns, proposal and workout links, logging, overnight foregrounding, and recovery during a workspace outage. Visual inspection confirmed today's heading below the sticky controls on phones and the week planner on desktop in both themes.
+
+`pnpm check` passed with 1,256 unit tests, all 466 integration tests passed on isolated PostgreSQL, and `pnpm build` passed. Logs and screenshots are under `.runtime/calendar-opening/`.
+
+After rebasing onto `9fc4ac7`, the proposal receipt uses the same dated Calendar address helper as Races. The production build and `pnpm check` passed with 1,324 unit tests. All 476 integration tests passed. A focused browser run passed 19 cases on desktop Chromium, mobile Chromium and iPhone WebKit, including links from Races, Preparation, Activities and proposal receipts. Five phone-only cases skipped desktop.
+
+Two mobile CI shards still expected a previously browsed week after returning from Health or Settings. The Health test now checks the phone's current day and the desktop's selected week on both menu and browser Back returns. The week-start test checks the phone's current day after saving the preference, then reopens the fixture date to verify the Sunday boundary and workout totals. All 14 Health history and week-start scenarios passed locally across mobile and desktop Chromium.
+
+The PR review identified a reconnect that turned a plain Calendar address into a dated link. The live workspace now keeps its successful refresh and restores the day and open workout in place. The standalone reader carries its selection into the live document for one load. A subsequent reload follows the original address. Unit tests cover absent, malformed, impossible, out-of-range and valid date parameters.
+
+After integrating `edc696c`, the production build and `pnpm check` passed, including 1,380 unit tests. All 479 integration tests passed on isolated PostgreSQL. Five browser suites passed 122 cases across desktop Chromium, mobile Chromium and iPhone WebKit, with nine phone-only or public-demo cases skipped where inapplicable. Both themes covered reconnecting with a workout open and reloading a plain or dated Calendar address. An initial iPhone assertion looked for a control behind the modal. The corrected test checks the live workout action inside the open dialog.
+
+A second review found that reconnect could briefly show the previous week. A delayed-response test reproduced the stale first request on `9ee70b7`. With the fix, the first request follows the date visible in the saved reader. The test switches weeks again while that request is pending and confirms that the saved workout stays open until the matching live week arrives. It passed on mobile Chromium and iPhone WebKit. New unit cases cover workout UUID parsing and which date and workout open when browser history and the link disagree.
+
+On the branch with `af8a043` integrated, the production build, `pnpm check` with 1,402 unit tests, and all 479 integration tests passed. The Calendar navigation, offline Calendar, workspace, week-start and Health history browser suites passed 122 cases. Nine cases were skipped for inapplicable device or public-demo configurations.
+
+The renamed `applySavedReview` reads the saved selection before the request and again when the response arrives. It returns true when the reviewed day requires a different week from the one requested. The production build and `pnpm check` passed, including 1,402 unit tests. All eight focused reconnect cases passed on mobile Chromium and iPhone WebKit.

@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import { addDays } from '../../packages/ui/src/calendar-dates';
+import { expectPhoneDayAtTop } from './calendar-picker';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Synthetic E2E_PASSWORD required.');
@@ -17,9 +19,10 @@ for (const theme of ['light', 'dark']) {
     await expect(
       page.getByRole('heading', { name: 'Training calendar', exact: true }),
     ).toBeVisible();
-    const date = await page.evaluate(() =>
+    const today = await page.evaluate(() =>
       new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date()),
     );
+    const date = addDays(today, 7);
     const owner = (operation: string, data: unknown) =>
       page.request.post(`/api/plugins/agent-bridge/${operation}`, {
         headers: { Origin: baseURL! },
@@ -222,6 +225,8 @@ for (const theme of ['light', 'dark']) {
       await expect(receipt).toContainText('Proposal undone');
       undone = true;
       await receipt.getByRole('button', { name: 'View calendar', exact: true }).click();
+      await expect(page).toHaveURL(new URL('/calendar?date=' + date, baseURL).href);
+      if (info.project.name === 'mobile') await expectPhoneDayAtTop(page, date);
       await expect(
         page.getByRole('button', { name: `Open event ${goalTitle}`, exact: true }),
       ).toHaveCount(0);

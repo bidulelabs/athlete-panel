@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { workspaceMobileQuery } from '@athlete-panel/ui';
 import {
   earliestAnchorDate,
   latestAnchorDate,
@@ -11,7 +12,29 @@ import { moveDays } from './month-dates';
 
 type NavigationAction = 'pick' | 'week' | 'today';
 
-/** Scroll only an explicitly requested date, after its range has loaded. */
+export interface PhoneCalendarPosition {
+  from: string;
+  date: string;
+  top: number;
+}
+
+/** Read the visible day when switching between the online and saved grids. */
+export function readPhoneCalendarPosition(
+  calendar: HTMLElement | null,
+): PhoneCalendarPosition | null {
+  if (!calendar || !window.matchMedia(workspaceMobileQuery).matches) return null;
+  const from = calendar.querySelector<HTMLElement>('[data-week-start]')?.dataset.weekStart;
+  if (!from) return null;
+  for (const day of calendar.querySelectorAll<HTMLElement>('[data-date], .calendar-unavailable')) {
+    const box = day.getBoundingClientRect();
+    const clearance = parseFloat(getComputedStyle(day).scrollMarginTop);
+    // At the scroll margin, a fraction of the preceding day can still be visible.
+    if (box.bottom > clearance + 1 && box.top < window.innerHeight)
+      return day.dataset.date ? { from, date: day.dataset.date, top: box.top } : null;
+  }
+  return null;
+}
+
 export function useCalendarNavigation({
   calendarRef,
   today,
@@ -20,6 +43,7 @@ export function useCalendarNavigation({
   setFrom,
   weekStartsOn,
   onNavigate,
+  phonePosition,
 }: {
   calendarRef: RefObject<HTMLElement | null>;
   today: string;
@@ -28,11 +52,13 @@ export function useCalendarNavigation({
   setFrom: (date: string) => boolean;
   weekStartsOn: WeekStartsOn;
   onNavigate?: () => void;
+  phonePosition?: RefObject<PhoneCalendarPosition | null>;
 }) {
   const navigationRef = useRef<HTMLDivElement>(null);
   const [target, setTarget] = useState<{ anchor: string; action: NavigationAction } | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [visibleWeek, setVisibleWeek] = useState(from);
+  const opening = useRef(true);
 
   useLayoutEffect(() => {
     const calendar = calendarRef.current;
@@ -78,9 +104,22 @@ export function useCalendarNavigation({
     };
   }, [calendarRef, from]);
 
-  useEffect(() => {
-    if (!target || startOfWeek(target.anchor, weekStartsOn) !== from) return;
-    const date = target.action === 'week' ? from : target.anchor;
+  useLayoutEffect(() => {
+    const calendar = calendarRef.current;
+    return () => {
+      if (phonePosition && !opening.current)
+        phonePosition.current = readPhoneCalendarPosition(calendar);
+    };
+  }, [calendarRef, phonePosition]);
+
+  useLayoutEffect(() => {
+    if (opening.current && !window.matchMedia(workspaceMobileQuery).matches)
+      opening.current = false;
+    const anchor = target?.anchor ?? (opening.current ? anchorDate : undefined);
+    if (!anchor || startOfWeek(anchor, weekStartsOn) !== from) return;
+    const saved = opening.current ? phonePosition?.current : null;
+    const restored = saved?.from === from ? saved : null;
+    const date = restored?.date ?? (target?.action === 'week' ? from : anchor);
     const calendar = calendarRef.current;
     const day =
       calendar?.querySelector<HTMLElement>('[data-date="' + date + '"]') ??
@@ -88,16 +127,21 @@ export function useCalendarNavigation({
         '[data-week-start="' + from + '"] .calendar-unavailable',
       );
     if (!day) return;
-    if (target.action === 'pick') {
+    opening.current = false;
+    if (target?.action === 'pick') {
       setSelectedDate(date);
       day.focus({ preventScroll: true });
     }
-    day.scrollIntoView({ block: 'start', behavior: 'instant' });
+    if (restored)
+      window.scrollBy({ top: day.getBoundingClientRect().top - restored.top, behavior: 'instant' });
+    else day.scrollIntoView({ block: 'start', behavior: 'instant' });
+    if (!restored) setVisibleWeek(from);
     setTarget(null);
-  }, [calendarRef, from, target, weekStartsOn]);
+  }, [anchorDate, calendarRef, from, phonePosition, target, weekStartsOn]);
 
   const navigate = (anchor: string, action: NavigationAction) => {
     if (setFrom(anchor)) {
+      opening.current = false;
       onNavigate?.();
       setTarget({ anchor, action });
     }

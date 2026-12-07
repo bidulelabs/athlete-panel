@@ -1,7 +1,12 @@
 'use client';
 
 import { Alert } from './index';
-import { WorkspaceFrame, NavigationIcon, useWorkspaceMobile } from './workspace-frame';
+import {
+  WorkspaceFrame,
+  NavigationIcon,
+  useWorkspaceMobile,
+  workspaceMobileQuery,
+} from './workspace-frame';
 import { readOwnerStatus } from './owner-status';
 import {
   openWorkspaceLogin,
@@ -33,6 +38,7 @@ import {
   useState,
   type ComponentType,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import type { GarminConnection } from '../../contracts/src/garmin-connection';
 import {
@@ -46,6 +52,7 @@ import {
   type AppleHealthConnection,
   type PluginRequest,
   type PluginInfo,
+  type WeekStartsOnPreference,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
 export type { PluginInfo, WorkspaceEnvelope } from '@athlete-panel/contracts';
@@ -74,6 +81,11 @@ import {
 } from './primitives';
 import { operationalHealth } from './operational-status';
 import { ReloadableRequestError } from './request-error';
+import {
+  calendarReviewFromSearch,
+  useCalendarOpening,
+  type CalendarReview,
+} from './hooks/use-calendar-opening';
 import {
   isCalendarAnchor,
   resolveWeekStartsOn,
@@ -144,6 +156,7 @@ interface WorkspaceContextValue extends PluginPageProps {
   slots: WorkspaceSlot[];
   envelope: ClientWorkspaceEnvelope;
   anchorDate: string | undefined;
+  initialWorkoutId: string | null;
   isMobile: boolean;
   from: string;
   to: string;
@@ -173,8 +186,17 @@ export function WorkspaceApp({
   initialPath?: string;
   onSessionEnd?: () => Promise<void>;
   loadErrorAction?: ReactNode;
-  offlineFallback?: ReactNode;
+  offlineFallback?:
+    | ReactNode
+    | ((props: {
+        readSavedReview: RefObject<(() => CalendarReview) | null>;
+        initialDate?: string;
+        initialWorkoutId: string | null;
+      }) => ReactNode);
 }) {
+  const readSavedReview = useRef<(() => CalendarReview) | null>(null);
+  const opening = useCalendarOpening();
+  const [initialWorkoutId, setInitialWorkoutId] = useState(opening.workoutId);
   const [disconnected, setDisconnected] = useState(false);
   useEffect(() => {
     const lost = () => setDisconnected(true);
@@ -183,14 +205,11 @@ export function WorkspaceApp({
     return () => window.removeEventListener('offline', lost);
   }, []);
   const [path, setPath] = useState(initialPath === '/' ? '/calendar' : initialPath);
+  const [calendarVisit, setCalendarVisit] = useState(0);
   // Keep the selected day, so changing week starts never moves the viewed week
   // repeatedly backwards as the owner switches preferences.
   const isMobile = useWorkspaceMobile();
-  const [anchorDate, setAnchorDate] = useState<string | undefined>(() => {
-    if (path !== '/calendar' || typeof window === 'undefined') return undefined;
-    const requested = new URLSearchParams(window.location.search).get('date');
-    return requested && isCalendarAnchor(requested) ? requested : undefined;
-  });
+  const [anchorDate, setAnchorDate] = useState(path === '/calendar' ? opening.date : undefined);
   const setFrom = useCallback((date: string) => {
     if (isCalendarAnchor(date)) {
       setAnchorDate(date);
@@ -201,7 +220,9 @@ export function WorkspaceApp({
   const [locale, setLocale] = useState<string>();
   const [loaded, setLoaded] = useState<LoadedWorkspace | null>(null);
   const envelope = loaded?.envelope ?? null;
-  const weekStartsOn = resolveWeekStartsOn(envelope?.state.profile?.weekStartsOnPreference, locale);
+  // A response can supply the live week preference before its range is ready to display.
+  const [weekPreference, setWeekPreference] = useState<WeekStartsOnPreference>();
+  const weekStartsOn = resolveWeekStartsOn(weekPreference, locale);
   const selectedDate = anchorDate ?? localDate(new Date(), envelope?.state.profile?.timezone);
   const from = startOfWeek(selectedDate, weekStartsOn);
   const to = addDays(from, 20);
@@ -237,11 +258,26 @@ export function WorkspaceApp({
     path === '/calendar' && !anchorDate && loadedRange?.from !== from && !error;
   const [refreshing, setRefreshing] = useState(false);
   const refreshSequence = useRef(0);
+  const profile = envelope?.state.profile;
+  const openLocation = useCallback(() => {
+    const next = window.location.pathname === '/' ? '/calendar' : window.location.pathname;
+    if (next === '/calendar') {
+      const { date: requested, workoutId } = calendarReviewFromSearch(window.location.search);
+      setInitialWorkoutId(workoutId);
+      if (requested || window.matchMedia(workspaceMobileQuery).matches) {
+        setAnchorDate(
+          requested ??
+            (profile === undefined ? undefined : localDate(new Date(), profile?.timezone)),
+        );
+        setCalendarVisit((visit) => visit + 1);
+      }
+    }
+    setPath(next);
+  }, [profile]);
   useEffect(() => {
-    const pop = () => setPath(window.location.pathname);
-    window.addEventListener('popstate', pop);
-    return () => window.removeEventListener('popstate', pop);
-  }, []);
+    window.addEventListener('popstate', openLocation);
+    return () => window.removeEventListener('popstate', openLocation);
+  }, [openLocation]);
   const endSession = useCallback(async () => {
     await onSessionEnd?.().catch(() => {});
     openWorkspaceLogin();
@@ -266,9 +302,24 @@ export function WorkspaceApp({
         return;
       }
       setRefreshing(true);
+      // Apply the saved selection even within the same week. Return true only if
+      // the saved day requires a different week from the one this refresh targets.
+      const applySavedReview = (firstDay: WeekStartsOn): boolean => {
+        if (!readSavedReview.current || !window.matchMedia(workspaceMobileQuery).matches)
+          return false;
+        const { date, workoutId } = readSavedReview.current();
+        setInitialWorkoutId(workoutId);
+        return date !== undefined && setFrom(date) && startOfWeek(date, firstDay) !== from;
+      };
       try {
+        // Changing the anchor starts the matching request and keeps the saved reader mounted.
+        if (applySavedReview(weekStartsOn)) return;
         const result = await readWorkspaceRange(from, to, workoutScope);
         if (sequence === refreshSequence.current) {
+          const preference = result.envelope.state.profile?.weekStartsOnPreference;
+          setWeekPreference(preference);
+          // The athlete may have browsed again while this request was in flight.
+          if (applySavedReview(resolveWeekStartsOn(preference, navigator.language))) return;
           if (workoutScope === 'calendar') lastCalendar.current = result;
           setLoaded(result);
           setDisconnected(!navigator.onLine);
@@ -296,7 +347,7 @@ export function WorkspaceApp({
         if (sequence === refreshSequence.current) setRefreshing(false);
       }
     },
-    [from, to, workoutScope, endSession],
+    [from, to, workoutScope, endSession, setFrom, weekStartsOn],
   );
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
@@ -412,12 +463,14 @@ export function WorkspaceApp({
     }),
     [reloadSavedData, endSession],
   );
-  const navigate = useCallback((nextPath: string) => {
-    setPath(nextPath);
-    window.history.pushState(null, '', nextPath);
-    window.scrollTo({ top: 0 });
-  }, []);
-  const profile = envelope?.state.profile;
+  const navigate = useCallback(
+    (nextPath: string) => {
+      window.history.pushState(null, '', nextPath);
+      openLocation();
+      window.scrollTo({ top: 0 });
+    },
+    [openLocation],
+  );
   return (
     <WorkspaceFrame
       pages={activePages.filter((page) => page.showInSidebar?.(envelope) ?? true)}
@@ -467,7 +520,11 @@ export function WorkspaceApp({
       path === '/calendar' &&
       loadedRange?.workoutScope !== workoutScope &&
       offlineFallback ? (
-        <div className="page-content">{offlineFallback}</div>
+        <div className="page-content" key={calendarVisit}>
+          {typeof offlineFallback === 'function'
+            ? offlineFallback({ readSavedReview, initialDate: anchorDate, initialWorkoutId })
+            : offlineFallback}
+        </div>
       ) : !loaded ||
         !envelope ||
         loadedRange?.workoutScope !== workoutScope ||
@@ -493,6 +550,7 @@ export function WorkspaceApp({
               reload: reloadSavedData,
             },
             anchorDate,
+            initialWorkoutId,
             isMobile,
             dateNavigationReady: anchorDate !== undefined,
             from: disconnected ? from : (loadedRange?.from ?? from),
@@ -504,7 +562,7 @@ export function WorkspaceApp({
             slots: slots.filter((slot) => activeIds.has(slot.pluginId)),
           }}
         >
-          <div className="page-content" key={path}>
+          <div className="page-content" key={path === '/calendar' ? path + calendarVisit : path}>
             {path === '/plugins' ? (
               <PluginsPage />
             ) : currentPage ? (

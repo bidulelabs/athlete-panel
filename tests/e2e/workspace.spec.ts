@@ -1,6 +1,7 @@
 import { checkPublicDemo } from '../../scripts/lib/check-public-demo';
 import { test, expect, type Page } from '@playwright/test';
 import { goToCalendarDate } from './calendar-picker';
+import { addDays } from '../../packages/ui/src/calendar-dates';
 import { syntheticGpx } from '../fixtures/race-analysis';
 
 const password = process.env.E2E_PASSWORD;
@@ -92,7 +93,8 @@ for (const theme of ['light', 'dark']) {
     const recordedDate = `${info.project.name === 'mobile' ? '2013' : '2014'}-${theme === 'light' ? '03' : '09'}-12`;
     await goToCalendarDate(page, recordedDate);
     const previousCount = Number.parseInt(await (await recordedSessionCount(page)).innerText(), 10);
-    await goToCalendarDate(page, await today(page));
+    const scheduledDate = addDays(recordedDate, 28);
+    await goToCalendarDate(page, scheduledDate);
     await page.getByRole('button', { name: 'Add workout', exact: true }).click();
     const create = page.getByRole('dialog');
     await create.getByLabel('Workout title').fill(title);
@@ -101,11 +103,13 @@ for (const theme of ['light', 'dark']) {
       .selectOption('running');
     await create.getByLabel('Duration · minutes', { exact: true }).fill('45');
     await create.getByLabel('Distance · km', { exact: true }).fill('8');
-    await create.getByLabel('Scheduled date').fill(await today(page));
+    await create.getByLabel('Scheduled date').fill(scheduledDate);
     await create.getByRole('button', { name: 'Add workout', exact: true }).click();
     await expect(create).not.toBeVisible();
     const trigger = page.getByRole('button', { name: title });
     await expect(trigger).toBeVisible();
+    await trigger.scrollIntoViewIfNeeded();
+    const position = await page.evaluate(() => scrollY);
     await trigger.click();
     const inspector = page.getByRole('complementary', { name: 'Workout details' });
     await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -123,8 +127,15 @@ for (const theme of ['light', 'dark']) {
     await completion.getByRole('button', { name: 'Save completion' }).click();
     await expect(completion).not.toBeVisible();
     await expect(inspector.getByText('Completed', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Close workout details' }).click();
+    if (info.project.name === 'mobile') {
+      await expect(trigger).toBeFocused();
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(position, 0);
+    }
+    const workoutId = await trigger.getAttribute('data-scheduled-workout');
+    await page.goto(`/calendar?date=${scheduledDate}&workout=${workoutId}`);
+    await expect(inspector.getByRole('heading', { name: title, exact: true })).toBeVisible();
     await page.reload();
-    await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
     await expect(inspector.getByText('Completed', { exact: true })).toBeVisible();
     await expect(inspector.getByText('42m', { exact: true })).toBeVisible();
     await expect(inspector.getByText('7.5 km', { exact: true })).toBeVisible();

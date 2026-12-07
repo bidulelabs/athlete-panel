@@ -254,9 +254,11 @@ export function RaceDay({
   data,
   request,
   onOpenCourse,
+  onOpenNutrition,
 }: Pick<PluginPageProps, 'data' | 'request'> &
   Pick<RaceAnalysis, 'race' | 'course' | 'sections' | 'estimate' | 'estimateReasons'> & {
     onOpenCourse: () => void;
+    onOpenNutrition: () => void;
   }) {
   const action = useAction();
   const confirm = useConfirm();
@@ -416,6 +418,7 @@ export function RaceDay({
           carry={carry}
           scheduled={(racePlan?.nutrition.schedule.length ?? 0) > 0}
           products={products}
+          onOpenNutrition={onOpenNutrition}
           placeName={(meters) =>
             meters === raceDay.finish.distanceMeters &&
             !stations.some((station) => station.distanceMeters === meters)

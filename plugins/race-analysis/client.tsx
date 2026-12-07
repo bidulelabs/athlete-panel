@@ -246,6 +246,8 @@ function AnalysisView({
             onSelect={selectByHand}
             units={units}
             playback={playback}
+            estimate={estimate}
+            sections={sections}
           />
           <section className="race-terrain" aria-labelledby="race-terrain-title">
             <div>
@@ -476,6 +478,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
             data={props.data}
             request={props.request}
             onOpenCourse={() => setTab('course')}
+            onOpenNutrition={() => setTab('nutrition')}
           />
         ) : tab === 'scenarios' ? (
           <Scenarios

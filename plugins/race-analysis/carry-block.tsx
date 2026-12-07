@@ -1,11 +1,14 @@
 'use client';
 
+import type { ReactNode } from 'react';
+import { Button } from '@athlete-panel/ui';
 import type { NutritionProduct, RacePlan } from '@athlete-panel/contracts';
 import { litres, type carryPlan } from './carry';
 
 type CarryPlan = NonNullable<ReturnType<typeof carryPlan>>;
 type CarryLeg = CarryPlan['legs'][number];
 type Station = RacePlan['stations'][number];
+type CarryFact = { key: string; text: ReactNode };
 
 function CapacityNotice({
   carry,
@@ -68,20 +71,38 @@ export function WhatToCarry({
   scheduled,
   products,
   placeName,
+  onOpenNutrition,
 }: {
   carry: CarryPlan;
   scheduled: boolean;
   products: readonly NutritionProduct[];
   placeName: (meters: number) => string;
+  onOpenNutrition: () => void;
 }) {
-  const unknowns = [
-    !scheduled && 'Add a food plan on Nutrition to see what to carry.',
-    carry.fluidPerHour === null &&
-      'Water need unknown: no fluid target and no fluid value in the food plan.',
+  const facts: Array<false | CarryFact> = [
+    !scheduled && {
+      key: 'no-food-plan',
+      text: (
+        <>
+          Add a food plan on{' '}
+          <Button variant="link" className="race-inline-link" onClick={onOpenNutrition}>
+            Nutrition
+          </Button>{' '}
+          to see what to carry.
+        </>
+      ),
+    },
+    carry.fluidPerHour === null && {
+      key: 'no-fluid',
+      text: 'Water need unknown: no fluid target and no fluid value in the food plan.',
+    },
     carry.fluidPerHour !== null &&
-      carry.carryCapacityMillilitres === null &&
-      'Carry capacity unknown: water is not checked against it.',
-  ].filter((fact): fact is string => !!fact);
+      carry.carryCapacityMillilitres === null && {
+        key: 'no-capacity',
+        text: 'Carry capacity unknown: water is not checked against it.',
+      },
+  ];
+  const unknowns = facts.filter((fact): fact is CarryFact => !!fact);
   const bagLegs = carry.legs.filter((leg) => !!leg.station && leg.station.dropBag.length > 0);
   return (
     <section className="race-carry" aria-labelledby="race-carry-title">
@@ -98,7 +119,7 @@ export function WhatToCarry({
       {unknowns.length > 0 && (
         <ul className="race-carry-facts">
           {unknowns.map((fact) => (
-            <li key={fact}>{fact}</li>
+            <li key={fact.key}>{fact.text}</li>
           ))}
         </ul>
       )}

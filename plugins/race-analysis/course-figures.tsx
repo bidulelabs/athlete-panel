@@ -14,10 +14,11 @@ import {
 import { ChartContainer } from '@athlete-panel/ui/components/chart';
 import { Pause, Play } from 'lucide-react';
 import { Button, Field, NativeSelect, distance, elevation } from '@athlete-panel/ui';
-import type { TrackAnalysis } from '@athlete-panel/contracts';
+import type { CourseEstimate, CourseSection, TrackAnalysis } from '@athlete-panel/contracts';
 import { CourseCursor } from './course-cursor';
 import { playbackSpeeds, type CoursePlayback } from './course-playback';
-import { climbAtPoint } from './cursor-stats';
+import { climbAtPoint, sectionAt } from './cursor-stats';
+import { movingSecondsBetween, movingTimeRange } from './race-day';
 import { elevationLabel, routeCoordinates, slopeBands, slopeColor } from './presentation';
 
 type FigureProps = {
@@ -123,7 +124,13 @@ export function ElevationProfile({
   onSelect,
   units,
   playback,
-}: FigureProps & { playback: CoursePlayback }) {
+  estimate,
+  sections,
+}: FigureProps & {
+  playback: CoursePlayback;
+  estimate: CourseEstimate | null;
+  sections: readonly CourseSection[];
+}) {
   const id = useId().replace(/:/g, '');
   const profilePoints = useMemo(
     () =>
@@ -136,6 +143,10 @@ export function ElevationProfile({
   );
   const point = track.points[selected] ?? track.points[0]!;
   const climb = climbAtPoint(track, point);
+  const movingTimeAtCursor =
+    estimate &&
+    movingTimeRange(estimate, movingSecondsBetween(estimate, sections, 0, point.distanceMeters)!);
+  const sectionAtCursor = sectionAt(sections, point.distanceMeters);
   const climbText = climb
     ? `, climbed ${elevation(climb.climbedMeters, units)}, descended ${elevation(climb.descendedMeters, units)}`
     : '';
@@ -187,6 +198,8 @@ export function ElevationProfile({
         point={point}
         distanceToFinishMeters={track.distanceMeters - point.distanceMeters}
         climb={climb}
+        moving={movingTimeAtCursor}
+        section={{ number: sectionAtCursor.index + 1, total: sections.length }}
         units={units}
       />
       {heights.length ? (

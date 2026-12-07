@@ -100,9 +100,13 @@ async function request(
       signal: options.signal
         ? AbortSignal.any([
             options.signal,
-            AbortSignal.timeout(path.startsWith('history-') || path === 'propose' ? 60000 : 10000),
+            AbortSignal.timeout(
+              path.startsWith('history-') || path.startsWith('propose') ? 60000 : 10000,
+            ),
           ])
-        : AbortSignal.timeout(path.startsWith('history-') || path === 'propose' ? 60000 : 10000),
+        : AbortSignal.timeout(
+            path.startsWith('history-') || path.startsWith('propose') ? 60000 : 10000,
+          ),
     });
   } catch {
     if (options.signal?.aborted) throw new Error('Connection cancelled.');
@@ -119,8 +123,12 @@ async function request(
         response.status,
         'invalid_grant',
       );
-    const issues: { path: (string | number)[]; message: string }[] =
-      body?.error?.code === 'validation' ? body.error.details : [];
+    const issues: { path: (string | number)[]; message: string }[] = [
+      'validation',
+      'zwift_incompatible',
+    ].includes(body?.error?.code)
+      ? body.error.details
+      : [];
     throw new RequestError(
       [
         body?.error?.message ?? `Athlete Panel returned HTTP ${response.status}.`,
@@ -308,6 +316,7 @@ export async function runAgentCli(args: string[]) {
       'review-file': { type: 'string' },
       'after-file': { type: 'string' },
       all: { type: 'boolean' },
+      check: { type: 'boolean' },
       page: { type: 'boolean' },
       restart: { type: 'boolean' },
     },
@@ -315,7 +324,7 @@ export async function runAgentCli(args: string[]) {
   const action = positionals[0];
   if (values.help || !action) {
     console.log(
-      'pnpm agent connect [--url <instance>] [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]\npnpm agent context --out <file>\npnpm agent propose --file <file>\nAdvanced: pnpm agent configure --url <instance> --token-stdin',
+      'pnpm agent connect [--url <instance>] [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]\npnpm agent context --out <file>\npnpm agent propose [--check] --file <file>\nAdvanced: pnpm agent configure --url <instance> --token-stdin',
     );
     console.log(
       'pnpm agent history --out <overview.json> (monthly overview, all pages; automatic review tracking)\npnpm agent history discover|summary|records|context [--from YYYY-MM-DD --to YYYY-MM-DD] [--period month|week] [--category activities|health|workouts|plans|notes|events|injuries|coverage] [--sport <group> --subgroup <type>] [--metric <metric>] [--review-file <file>] [--after-file <file>] [--limit 1..200] [--record-id <uuid> --section steps|exercises] [--page | --all] [--restart] [--out <file>]',
@@ -334,6 +343,7 @@ export async function runAgentCli(args: string[]) {
     (values['log-workout'] !== undefined || values['log-weights'] !== undefined)
   )
     throw new Error('Use --log-workout or --log-weights with pnpm agent connect.');
+  if (values.check && action !== 'propose') throw new Error('Use --check with propose.');
   const configPath = await agentConfigPath();
   if (action === 'configure') {
     if (!values['token-stdin'] || !values.url)
@@ -405,7 +415,10 @@ export async function runAgentCli(args: string[]) {
     throw new Error('Use pnpm agent propose --file <proposal.json>.');
   const payload =
     action === 'propose' ? JSON.parse(await readFile(resolve(values.file!), 'utf8')) : undefined;
-  const result = await request(config.url, action, { token: config.token, body: payload });
+  const result = await request(config.url, values.check ? 'propose-check' : action, {
+    token: config.token,
+    body: payload,
+  });
   const output = JSON.stringify(result, null, 2) + '\n';
   if (values.out) await savePrivateFile(resolve(values.out), output);
   else console.log(output);

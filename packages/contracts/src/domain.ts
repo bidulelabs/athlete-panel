@@ -166,7 +166,7 @@ export const profileSchema = profileValuesSchema.extend({
 });
 export type Profile = z.infer<typeof profileSchema>;
 
-export const targetSchema = z
+const boundedTargetSchema = z
   .object({
     kind: z
       .enum(['heartRateBpm', 'powerWatts', 'paceSecondsPerKilometer', 'rpe'])
@@ -189,6 +189,18 @@ export const targetSchema = z
         message: 'Heart rate must not exceed 300 bpm.',
       });
   });
+const ftpPercent = z.number().finite().positive().describe('Percentage of FTP, e.g. 85 for 85%.');
+export const targetSchema = z.discriminatedUnion('kind', [
+  boundedTargetSchema,
+  z.object({ kind: z.literal('powerPercentFtp'), percent: ftpPercent }).strict(),
+  z
+    .object({
+      kind: z.literal('powerRampPercentFtp'),
+      startPercent: ftpPercent,
+      endPercent: ftpPercent,
+    })
+    .strict(),
+]);
 export const intervalStepSchema = z
   .object({
     kind: z.enum(['warmup', 'work', 'recovery', 'cooldown']),
@@ -229,7 +241,7 @@ export const intervalStepSchema = z
       });
     }
   });
-export const workoutStepSchema = z.union([
+export const workoutStepSchema = z.discriminatedUnion('kind', [
   intervalStepSchema,
   z
     .object({
@@ -480,6 +492,21 @@ function validateWorkout(value: z.infer<typeof unrefinedWorkoutValues>, ctx: z.R
       path: ['exercises'],
       message: 'Each exercise needs a distinct row ID.',
     });
+  if (value.sport !== 'cycling') {
+    const checkTarget = (step: z.infer<typeof intervalStepSchema>, path: (number | string)[]) => {
+      if (step.target?.kind === 'powerPercentFtp' || step.target?.kind === 'powerRampPercentFtp')
+        ctx.addIssue({
+          code: 'custom',
+          path: [...path, 'target'],
+          message: 'Percentage FTP targets require a cycling workout.',
+        });
+    };
+    value.steps.forEach((step, i) =>
+      step.kind === 'repeat'
+        ? step.steps.forEach((child, j) => checkTarget(child, ['steps', i, 'steps', j]))
+        : checkTarget(step, ['steps', i]),
+    );
+  }
   if (isRest(value)) {
     if (
       value.sport !== null ||

@@ -97,6 +97,8 @@ const words: Record<string, string> = {
   repeat: 'Repeat group',
   heartRateBpm: 'Heart rate',
   powerWatts: 'Power',
+  powerPercentFtp: 'Fixed percentage of FTP',
+  powerRampPercentFtp: 'Power ramp (% FTP)',
   paceSecondsPerKilometer: 'Pace',
   rpe: 'Perceived effort (1–10)',
 };
@@ -120,6 +122,8 @@ function valueText(
   if (key === 'productId' && typeof value === 'string')
     return namesById[value] ?? missingProductName;
   if (typeof value === 'number') {
+    if (parent.kind === 'powerPercentFtp' || parent.kind === 'powerRampPercentFtp')
+      return `${value}% FTP`;
     if (unitsByField[key]) return `${value} ${unitsByField[key]}`;
     if (key.endsWith('Seconds')) {
       const hours = Math.floor(value / 3600),

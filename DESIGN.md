@@ -177,7 +177,7 @@ The compact header stays attached to its week. Keep dates/This week, five icon/v
 
 ### Workout inspector and dialogs
 
-Show an extension’s heading and divider only when it has content for the selected item.
+Place workout action contributions directly after Edit and Duplicate, before destructive actions. Allow whole buttons to wrap on phones. Preview timelines pair their visual shapes with a keyboard-accessible ordered segment list. Show an extension’s heading and divider only when it has content for the selected item.
 
 The inspector retains the selected session context and makes the next action easy to locate. Date, sport and prescribed totals lead to a prominent logging action. A linked workout shows its sport and completion status together. Below Edit completion, a tinted section names the linked source, such as **Garmin linked** or **Apple Health linked**. Stack full-width View imported activity and outlined Unlink activity controls there, with at least 44px per target. Recorded duration and distance lead the results, and More measurements expands the remaining fields. The unlink alert focuses Keep linked and uses a filled destructive button for confirmation. Read-only session steps retain repeat groups, time/distance lengths, targets and notes. On phones, detail content scrolls while close and logging controls remain reachable. Modal dialogs use a title, close action, Escape dismissal and focus restoration; overlay behavior must preserve coherent keyboard navigation.
 

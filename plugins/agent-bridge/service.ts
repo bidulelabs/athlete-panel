@@ -1,8 +1,9 @@
+import { validateZwiftRequirements, zwiftValidator } from './zwift-requirements';
 import { persistAndAudit } from '../../instance/commit';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
-  agentCommandsSchema,
+  proposalSubmissionSchema,
   grantScopeSchema,
   scopeFromGrant,
   planningScope,
@@ -81,6 +82,7 @@ export async function contextForToken(token: string) {
     const context = boundedContext(await loadWorkspace(tx, scope), scope);
     return {
       version: 1,
+      capabilities: { zwiftWorkouts: Boolean(zwiftValidator()) },
       scope,
       context: {
         ...context,
@@ -129,17 +131,110 @@ function assignIds(agentCommands: AgentCommand[]): Command[] {
       : command;
   });
 }
-export async function submitProposal(token: string, body: unknown) {
+type Submission = z.infer<typeof proposalSubmissionSchema>;
+async function simulateProposal(
+  tx: Transaction,
+  grantId: string,
+  scope: NonNullable<ReturnType<typeof planningScope>>,
+  input: Submission,
+) {
+  const before = await loadWorkspace(tx, scope),
+    context = boundedContext(before, scope);
+  const snapshot = await proposalBaseline(tx, grantId, input.contextDigest, context);
+  const commands = assignIds(input.commands);
+  assertReadableSources(commands, before, scope);
+  assertKnownProducts(commands, before);
+  const racePlanCommands = commands.filter(
+    (command) => command.action === 'racePlan.create' || command.action === 'racePlan.update',
+  );
+  if (racePlanCommands.length) {
+    const courseId = (await readRaceCourseIfEnabled(scope.raceId!, tx))?.courseId ?? null;
+    assert(
+      racePlanCommands.every((command) => command.values.courseId === courseId),
+      'stale_context',
+      'The race course changed. Read the training context again and review your race plan.',
+      409,
+    );
+  }
+  const result = applyCommands(before, commands, {
+    actor: 'agent',
+    preserveUnreportedEquipment: scope.allowWorkoutLogs === true,
+  });
+  if (!scope.includeNotes)
+    for (const command of commands) {
+      assert(
+        !(
+          'values' in command &&
+          'notes' in command.values &&
+          (command.action.endsWith('.update') || command.values.notes !== '')
+        ),
+        'forbidden',
+        'This grant does not allow reading or editing notes.',
+        403,
+      );
+      if (command.action === 'plan.update')
+        assert(
+          !('description' in command.values),
+          'forbidden',
+          'Editing plan notes requires notes access.',
+          403,
+        );
+      if (command.action === 'plan.create')
+        assert(
+          !command.values.description,
+          'forbidden',
+          'Creating plan notes requires notes access.',
+          403,
+        );
+      if (
+        (command.action === 'workout.create' || command.action === 'workout.update') &&
+        command.values.exercises
+      ) {
+        const source =
+          command.action === 'workout.update'
+            ? before.workouts.find((w) => w.id === command.id)
+            : undefined;
+        assert(
+          !hasExerciseInstructions(command.values.exercises) &&
+            !hasExerciseInstructions(source?.exercises),
+          'forbidden',
+          'Editing exercises with private instructions requires notes access.',
+          403,
+        );
+      }
+      if (
+        (command.action === 'workout.create' || command.action === 'workout.update') &&
+        command.values.steps
+      ) {
+        const source =
+          command.action === 'workout.update'
+            ? before.workouts.find((w) => w.id === command.id)
+            : undefined;
+        assert(
+          !hasStepNotes(command.values.steps) && (!source || !hasStepNotes(source.steps)),
+          'forbidden',
+          'Editing intervals with private notes requires notes access.',
+          403,
+        );
+      }
+    }
+  assertBounded(result.changes, before, result.state, scope, commands);
+  validateZwiftRequirements(input.requirements, commands, result.state);
+  return { result, snapshot, commands };
+}
+async function withProposal<T>(
+  token: string,
+  body: unknown,
+  run: (
+    tx: Transaction,
+    grant: Awaited<ReturnType<typeof grantForToken>>,
+    scope: NonNullable<ReturnType<typeof planningScope>>,
+    input: Submission,
+    prepare: () => ReturnType<typeof simulateProposal>,
+  ) => Promise<T>,
+) {
   const candidate = await grantForToken(token, connection());
-  const input = z
-    .object({
-      commands: agentCommandsSchema,
-      summary: z.string().min(1).max(500),
-      contextDigest: z.string().length(64),
-      idempotencyKey: z.uuid(),
-    })
-    .strict()
-    .parse(body);
+  const input = proposalSubmissionSchema.parse(body);
   return transaction(async (tx) => {
     const grant = await grantForToken(token, tx),
       scope = planningScope(grantScopeSchema.parse(grant.scope));
@@ -155,102 +250,35 @@ export async function submitProposal(token: string, body: unknown) {
       'This agent grant is expired or revoked.',
       401,
     );
-    return idempotent(
+    return run(tx, grant, scope, input, () => simulateProposal(tx, grant.id, scope, input));
+  });
+}
+export async function preflightProposal(token: string, body: unknown) {
+  return withProposal(token, body, async (_tx, _grant, _scope, input, prepare) => {
+    await prepare();
+    return { status: 'checked', readyForZwift: input.requirements?.zwiftWorkoutIds ?? [] };
+  });
+}
+export async function submitProposal(token: string, body: unknown) {
+  return withProposal(token, body, (tx, grant, scope, input, prepare) =>
+    idempotent(
       tx,
       input.idempotencyKey,
       { operation: 'propose', grantId: grant.id, ...input },
       async () => {
-        const before = await loadWorkspace(tx, scope),
-          context = boundedContext(before, scope);
-        const snapshot = await proposalBaseline(tx, grant.id, input.contextDigest, context);
-        const commands = assignIds(input.commands);
-        assertReadableSources(commands, before, scope);
-        assertKnownProducts(commands, before);
-        const racePlanCommands = commands.filter(
-          (command) => command.action === 'racePlan.create' || command.action === 'racePlan.update',
-        );
-        if (racePlanCommands.length) {
-          const courseId = (await readRaceCourseIfEnabled(scope.raceId!, tx))?.courseId ?? null;
-          assert(
-            racePlanCommands.every((command) => command.values.courseId === courseId),
-            'stale_context',
-            'The race course changed. Read the training context again and review your race plan.',
-            409,
-          );
-        }
-        const result = applyCommands(before, commands, {
-          actor: 'agent',
-          preserveUnreportedEquipment: scope.allowWorkoutLogs === true,
-        });
-        if (!scope.includeNotes)
-          for (const command of commands) {
-            assert(
-              !(
-                'values' in command &&
-                'notes' in command.values &&
-                (command.action.endsWith('.update') || command.values.notes !== '')
-              ),
-              'forbidden',
-              'This grant does not allow reading or editing notes.',
-              403,
-            );
-            if (command.action === 'plan.update')
-              assert(
-                !('description' in command.values),
-                'forbidden',
-                'Editing plan notes requires notes access.',
-                403,
-              );
-            if (command.action === 'plan.create')
-              assert(
-                !command.values.description,
-                'forbidden',
-                'Creating plan notes requires notes access.',
-                403,
-              );
-            if (
-              (command.action === 'workout.create' || command.action === 'workout.update') &&
-              command.values.exercises
-            ) {
-              const source =
-                command.action === 'workout.update'
-                  ? before.workouts.find((w) => w.id === command.id)
-                  : undefined;
-              assert(
-                !hasExerciseInstructions(command.values.exercises) &&
-                  !hasExerciseInstructions(source?.exercises),
-                'forbidden',
-                'Editing exercises with private instructions requires notes access.',
-                403,
-              );
-            }
-            if (
-              (command.action === 'workout.create' || command.action === 'workout.update') &&
-              command.values.steps
-            ) {
-              const source =
-                command.action === 'workout.update'
-                  ? before.workouts.find((w) => w.id === command.id)
-                  : undefined;
-              assert(
-                !hasStepNotes(command.values.steps) && (!source || !hasStepNotes(source.steps)),
-                'forbidden',
-                'Editing intervals with private notes requires notes access.',
-                403,
-              );
-            }
-          }
-        assertBounded(result.changes, before, result.state, scope, commands);
+        const { result, snapshot, commands } = await prepare();
+        const requirements = input.requirements ? { requirements: input.requirements } : {};
         const id = randomUUID();
         const proposalDigest = digest(
           canonical({
+            ...requirements,
             commands,
             changes: result.changes,
             contextDigest: input.contextDigest,
             summary: input.summary,
           }),
         );
-        await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json({ version: 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never)},${proposalDigest})`;
+        await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json({ ...requirements, version: input.requirements ? 4 : 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never)},${proposalDigest})`;
         return {
           id,
           digest: proposalDigest,
@@ -258,8 +286,8 @@ export async function submitProposal(token: string, body: unknown) {
           affected: result.changes.map((c) => ({ entity: c.entity, id: c.id })),
         };
       },
-    );
-  });
+    ),
+  );
 }
 export async function applyProposal(body: unknown) {
   const input = proposalApplyInputSchema.parse(body);

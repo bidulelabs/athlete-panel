@@ -96,7 +96,12 @@ function ProposalDialog({
   const [rejecting, setRejecting] = useState(false);
   const [filtered, setFiltered] = useState(false);
   const pending = proposal.status === 'pending';
-  const displayChanges = useMemo(() => withPlanScheduleDates(proposal.changes), [proposal.changes]);
+  const displayChanges = useMemo(() => {
+    const ready = new Set(review?.readyForZwift);
+    return withPlanScheduleDates(proposal.changes).map((change) =>
+      ready.has(change.id) ? { ...change, readyForZwift: true } : change,
+    );
+  }, [proposal.changes, review?.readyForZwift]);
   const overview = summarizeProposal(displayChanges);
   const canApply =
     pending && (review?.applicability === 'ready' || review?.applicability === 'review-required');
@@ -130,7 +135,7 @@ function ProposalDialog({
       active = false;
       controller.abort();
     };
-  }, [proposal.id, proposal.digest, pending, reviewVersion]);
+  }, [proposal.id, proposal.digest, pending, reviewVersion, data.profile?.ftpWatts]);
   return (
     <>
       <div

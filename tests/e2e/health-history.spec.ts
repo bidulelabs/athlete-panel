@@ -95,9 +95,17 @@ for (const theme of ['dark', 'light']) {
     await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
     await navigate(page, 'Health');
     await expect(page.locator('.health-history-range')).toHaveText('4 Oct – 2 Nov 2026');
-    await expect(page.locator('.mini-column')).toHaveCount(30);
+    await expect(page.locator('.health-history-values dl > div')).toHaveCount(30);
     await expect(page.locator('.health-hero-label')).toHaveText('26 of 30 nights recorded');
     await expect(page.locator('.health-hero-value')).toHaveText('7h 29m');
+    await expect(page.locator('.health-sleep-answer')).toHaveText(
+      /^Last night 7h( 0m)?, against a 30-night average of 7h 29m\.$/,
+    );
+    await expect(page.locator('.health-sleep-legend')).toHaveText(
+      /^Night\s*Average 7h 29m\s*Not recorded$/,
+    );
+    await expect(page.locator('.health-sleep-plot .recharts-bar-rectangle')).toHaveCount(26);
+    await expect(page.locator('.health-sleep-plot .recharts-line-dots circle')).toHaveCount(4);
     expect(requests).toContainEqual({ from: '2026-10-04', to: '2026-11-02' });
     await expect(page.getByRole('button', { name: 'Next period' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Today', exact: true })).toHaveCount(0);
@@ -118,16 +126,16 @@ for (const theme of ['dark', 'light']) {
     for (const days of [7, 90, 30]) {
       await page.getByRole('radio', { name: `${days} days`, exact: true }).click();
       await expect(page.getByRole('radio', { name: `${days} days`, exact: true })).toBeChecked();
-      await expect(page.locator('.mini-column')).toHaveCount(days);
+      await expect(page.locator('.health-history-values dl > div')).toHaveCount(days);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
     }
     const viewport = page.viewportSize()!;
     await page.setViewportSize({ width: info.project.name === 'mobile' ? 320 : 900, height: 900 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      .toBe(true);
     expect(
       await page.locator('.health-history-controls button').evaluateAll((buttons) =>
         buttons
@@ -142,7 +150,7 @@ for (const theme of ['dark', 'light']) {
     await page.setViewportSize(viewport);
     await page.getByRole('button', { name: 'Previous period' }).click();
     await expect(page.locator('.health-history-range')).toHaveText('4 Sept – 3 Oct 2026');
-    await expect(page.locator('.mini-column')).toHaveCount(30);
+    await expect(page.locator('.health-history-values dl > div')).toHaveCount(30);
     await expect(page.getByRole('button', { name: 'Today', exact: true })).toBeVisible();
     await chooseHistoryDate(page, '2026-10-30');
     await expect(page.locator('.health-history-range')).toHaveText('1 Oct – 30 Oct 2026');
@@ -159,9 +167,9 @@ for (const theme of ['dark', 'light']) {
     await expect(page.locator('.health-history-range')).toHaveText('3 Dec 2024 – 1 Jan 2025');
     if (info.project.name === 'mobile') {
       await page.setViewportSize({ width: 320, height: 900 });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-        true,
-      );
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+        .toBe(true);
       await page.setViewportSize(viewport);
     }
     await expect(
@@ -179,22 +187,22 @@ for (const theme of ['dark', 'light']) {
     await expectCalendarReturn();
     if (info.project.name === 'mobile') await goToCalendarDate(page, '2030-01-07');
     await navigate(page, 'Health');
-    await expect(page.locator('.mini-column')).toHaveCount(30);
+    await expect(page.locator('.health-history-values dl > div')).toHaveCount(30);
     await expect(page.locator('.health-history-range')).toHaveText('4 Oct – 2 Nov 2026');
     await page.getByRole('radio', { name: '90 days', exact: true }).click();
     await page.goBack();
     await expectCalendarReturn();
     await page.goForward();
-    await expect(page.locator('.mini-column')).toHaveCount(30);
+    await expect(page.locator('.health-history-values dl > div')).toHaveCount(30);
     await page.reload();
-    await expect(page.locator('.mini-column')).toHaveCount(30);
+    await expect(page.locator('.health-history-values dl > div')).toHaveCount(30);
   });
 }
 
 test('Health uses the athlete timezone independently of Sunday week starts', async ({ page }) => {
   const { requests } = await preview(page, 'America/Los_Angeles', 'sunday');
   await navigate(page, 'Health');
-  await expect(page.locator('.mini-column')).toHaveCount(30);
+  await expect(page.locator('.health-history-values dl > div')).toHaveCount(30);
   await expect(page.locator('.health-history-range')).toHaveText('3 Oct – 1 Nov 2026');
   expect(requests).toContainEqual({ from: '2026-10-03', to: '2026-11-01' });
   await chooseHistoryDate(page, '2026-03-09');
@@ -207,7 +215,7 @@ test('Health hides stale data during failed and overlapping range requests, then
 }) => {
   await preview(page);
   await navigate(page, 'Health');
-  await expect(page.locator('.mini-column')).toHaveCount(30);
+  await expect(page.locator('.health-history-values dl > div')).toHaveCount(30);
   await page.route('**/api/workspace?from=2026-10-27&to=2026-11-02', (route) =>
     route.fulfill({ status: 503, json: { error: { message: 'Synthetic outage' } } }),
   );
@@ -216,10 +224,10 @@ test('Health hides stale data during failed and overlapping range requests, then
     'Unable to load health history',
   );
   await expect(page.locator('.health-hero')).toHaveCount(0);
-  await expect(page.locator('.mini-chart')).toHaveCount(0);
+  await expect(page.locator('.mini-chart, .health-sleep-plot')).toHaveCount(0);
   await page.unroute('**/api/workspace?from=2026-10-27&to=2026-11-02');
   await page.getByRole('button', { name: 'Try again', exact: true }).click();
-  await expect(page.locator('.mini-column')).toHaveCount(7);
+  await expect(page.locator('.health-history-values dl > div')).toHaveCount(7);
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
@@ -232,8 +240,8 @@ test('Health hides stale data during failed and overlapping range requests, then
   await expect(page.getByRole('status')).toContainText('Loading health history');
   await expect(page.locator('.health-hero')).toHaveCount(0);
   await page.getByRole('radio', { name: '90 days', exact: true }).click();
-  await expect(page.locator('.mini-column')).toHaveCount(90);
+  await expect(page.locator('.health-history-values dl > div')).toHaveCount(90);
   release();
   await expect(page.locator('.health-history-range')).toHaveText('5 Aug – 2 Nov 2026');
-  await expect(page.locator('.mini-column')).toHaveCount(90);
+  await expect(page.locator('.health-history-values dl > div')).toHaveCount(90);
 });

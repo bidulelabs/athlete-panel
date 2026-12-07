@@ -34,7 +34,7 @@
     {
       "path": "plugins/health",
       "enabled": true,
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "path": "plugins/race-analysis",
@@ -44,7 +44,7 @@
     {
       "path": "plugins/charts",
       "enabled": true,
-      "version": "2.1.0"
+      "version": "2.2.0"
     },
     {
       "path": "plugins/agent-bridge",

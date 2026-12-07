@@ -23,6 +23,7 @@ import {
   type ExtensionSelection,
 } from '@athlete-panel/ui';
 import type { RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
+import { ContextEditor } from '../athlete/public/client';
 import { CourseRoute, ElevationProfile } from './course-figures';
 import { UploadDialog } from './upload-dialog';
 import { ReferenceEfforts } from './reference-efforts';
@@ -471,6 +472,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
             request={props.request}
             reload={reload}
             onOpenCourse={() => setTab('course')}
+            onOpenTab={setTab}
           />
         ) : tab === 'nutrition' ? (
           <Nutrition
@@ -488,6 +490,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
             estimate={estimateWithEffortAndWeather}
             data={props.data}
             request={props.request}
+            onOpenTab={setTab}
           />
         ) : tab === 'review' ? (
           <RaceReviewTab
@@ -500,6 +503,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
             request={props.request}
             refresh={props.refresh}
             reloadAnalysis={reload}
+            onOpenTab={setTab}
           />
         ) : (
           <Preparation
@@ -525,6 +529,8 @@ export default function RacePage(props: PluginPageProps) {
     races.find((race) => race.id === raceId) ??
     races.find((race) => race.date >= localDate()) ??
     races.at(-1);
+  const [addingRace, setAddingRace] = useState(false);
+  const addRace = () => setAddingRace(true);
   return (
     <div>
       {races.length > 0 && (
@@ -544,6 +550,9 @@ export default function RacePage(props: PluginPageProps) {
               ))}
             </NativeSelect>
           </Field>
+          <Button variant="outline" onClick={addRace}>
+            Add a race
+          </Button>
           <Button asChild variant="ghost">
             <a href={selected ? calendarAddressForDate(selected.date) : '/calendar'}>
               Open calendar
@@ -559,16 +568,24 @@ export default function RacePage(props: PluginPageProps) {
           <EmptyState
             icon={<Flag size={26} />}
             title="Add a race to your calendar"
-            action={
-              <Button asChild>
-                <a href="/calendar">Open calendar</a>
-              </Button>
-            }
+            action={<Button onClick={addRace}>Add a race</Button>}
           >
-            Create an event with type Race in the calendar. It will appear here, ready for a GPX
-            course.
+            Give it a title and a date. It will appear here, ready for a GPX course.
           </EmptyState>
         </>
+      )}
+      {addingRace && (
+        <ContextEditor
+          kind="event"
+          defaultEventKind="race"
+          onSaved={(values) => {
+            if (values.kind !== 'race') return;
+            const savedRaceId = String(values.id);
+            setRaceId(savedRaceId);
+            window.history.replaceState(null, '', `/races?race=${savedRaceId}`);
+          }}
+          onClose={() => setAddingRace(false)}
+        />
       )}
     </div>
   );

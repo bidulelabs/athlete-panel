@@ -174,6 +174,59 @@ test('shows the weeks to go and the phase of each week', async ({ page, baseURL 
   }
 });
 
+test('offers a plan for the race while nothing is planned and links each week to the calendar', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  const plannedDate = new Date(Date.parse(courseRace().date) - 7 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  let plannedWorkouts: unknown[] = [];
+  await page.route('**/api/workspace?**', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.state.workouts = plannedWorkouts;
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(`/races?race=${raceId}`);
+  await openPreparation(page);
+  const createPlan = page.getByRole('link', { name: 'Create a plan for this race', exact: true });
+  await expect(createPlan).toHaveAttribute(
+    'href',
+    /^\/plans\?create=1&startDate=\d{4}-\d{2}-\d{2}&title=Road\+to\+/,
+  );
+  await page.getByText('Week by week', { exact: true }).click();
+  const weekLinks = page.getByRole('table').filter({ hasText: 'Week of' }).locator('tbody th a');
+  await expect(weekLinks.first()).toHaveAttribute('href', /^\/calendar\?date=\d{4}-\d{2}-\d{2}$/);
+  expect(await weekLinks.count()).toBeGreaterThan(1);
+
+  plannedWorkouts = [
+    {
+      id: randomUUID(),
+      revision: 1,
+      title: 'Long run for the plan check',
+      sport: 'running',
+      kind: 'workout',
+      schedule: { kind: 'independent', date: plannedDate },
+    },
+  ];
+  await page.reload();
+  await openPreparation(page);
+  await expect(page.getByText('Week by week', { exact: true })).toBeVisible();
+  await expect(createPlan).toHaveCount(0);
+
+  plannedWorkouts = [];
+  await page.reload();
+  await openPreparation(page);
+  await createPlan.click();
+  const dialog = page.getByRole('dialog', { name: 'Create a training plan' });
+  await expect(dialog.getByLabel('Plan title')).toHaveValue(`Road to ${courseRace().title}`);
+  await expect(dialog.getByLabel('Start date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('says race day and draws no strip when the race is today', async ({ page, baseURL }) => {
   await signIn(page, 'light');
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());

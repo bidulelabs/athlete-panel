@@ -38672,7 +38672,9 @@
                 "longitude",
                 "elevationMeters",
                 "slopePercent",
-                "segment"
+                "segment",
+                "ascentSoFarMeters",
+                "descentSoFarMeters"
               ],
               "additionalProperties": false
             },

@@ -92,7 +92,7 @@ export function analyzeTrack(track: ParsedTrack): TrackAnalysis {
     'Tracks longer than 1,000 km are not supported. Check for GPS jumps.',
   );
   const coverage = track.points.filter((p) => p.elevation !== null).length / track.points.length;
-  const sampled = withCumulativeElevation(smoothTrackElevation(points));
+  const sampled = withCumulativeElevation(smoothTrackElevation(points), coverage === 1);
   sampled.forEach((p, i) => {
     const a = sampled[Math.max(0, i - 1)],
       b = sampled[Math.min(sampled.length - 1, i + 1)];
@@ -136,10 +136,8 @@ export function analyzeTrack(track: ParsedTrack): TrackAnalysis {
     );
   return {
     distanceMeters: distance,
-    ascentMeters:
-      coverage === 1 ? sectionValues.reduce((sum, s) => sum + s.ascentMeters!, 0) : null,
-    descentMeters:
-      coverage === 1 ? sectionValues.reduce((sum, s) => sum + s.descentMeters!, 0) : null,
+    ascentMeters: sampled.at(-1)!.ascentSoFarMeters,
+    descentMeters: sampled.at(-1)!.descentSoFarMeters,
     rawAscentMeters: coverage === 1 ? rawAscent : null,
     elevationCoverage: coverage,
     elapsedSeconds: track.elapsedSeconds,

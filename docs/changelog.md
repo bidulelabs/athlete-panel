@@ -4,6 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **Charts** ends with one line, `Sleep duration, Body Battery, steps and stress are in Health.`, and an **Open Health** button, shown only when the Health plugin is enabled. Resting heart rate and HRV stay on Charts, under their usual range. Nothing is stored and nothing needs upgrading. [Charts](features/charts.md)
 ## v0.9.0 (2026-12-07)
 
 ### Race course analysis

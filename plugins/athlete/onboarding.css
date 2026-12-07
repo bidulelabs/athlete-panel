@@ -101,6 +101,19 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.onboarding-next-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.onboarding-next-steps .text-button,
+.onboarding-next-steps + p .text-button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .onboarding-resume {
   display: flex;
   align-items: center;

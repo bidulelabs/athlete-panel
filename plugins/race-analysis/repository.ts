@@ -1,5 +1,6 @@
 import {
   raceAssetSchema,
+  racePointSchema,
   sectionEndSchema,
   trackAnalysisSchema,
   terrainLevelSchema,
@@ -40,32 +41,28 @@ export async function readAsset(id: string, tx: Transaction): Promise<RaceAsset 
   const [row] =
     await tx`select id,filename,format,octet_length(source) as bytes,analysis,imported_at from race_analysis.assets where id=${id}`;
   if (!row) return null;
-  const asset = raceAssetSchema.parse({
+  const analysis = { sectionLayout: 'fixed', ...row.analysis };
+  if (analysis.points[0]?.ascentSoFarMeters === undefined) {
+    const storedPoints = z.array(racePointSchema).min(2).max(2000).parse(analysis.points);
+    const complete = analysis.ascentMeters !== null && analysis.descentMeters !== null;
+    const thinned = withCumulativeElevation(storedPoints, complete);
+    const last = thinned.at(-1)!;
+    const lostShortHills =
+      complete &&
+      (analysis.ascentMeters - last.ascentSoFarMeters! > ascentToleranceMeters ||
+        analysis.descentMeters - last.descentSoFarMeters! > ascentToleranceMeters);
+    analysis.points = lostShortHills
+      ? analyzeTrack(await parseKeptFile(id, 'course', tx)).points
+      : thinned;
+  }
+  return raceAssetSchema.parse({
     id: row.id,
     filename: row.filename,
     format: row.format,
     bytes: row.bytes,
-    analysis: { sectionLayout: 'fixed', ...row.analysis },
+    analysis,
     importedAt: new Date(row.imported_at).toISOString(),
   });
-  if (asset.analysis.points[0]?.ascentSoFarMeters !== undefined) return asset;
-  const thinnedPoints = withCumulativeElevation(asset.analysis.points);
-  const lastPoint = thinnedPoints.at(-1)!;
-  const { ascentMeters, descentMeters } = asset.analysis;
-  const lostShortHills =
-    ascentMeters !== null &&
-    descentMeters !== null &&
-    (ascentMeters - lastPoint.ascentSoFarMeters! > ascentToleranceMeters ||
-      descentMeters - lastPoint.descentSoFarMeters! > ascentToleranceMeters);
-  return {
-    ...asset,
-    analysis: {
-      ...asset.analysis,
-      points: lostShortHills
-        ? analyzeTrack(await parseKeptFile(id, 'course', tx)).points
-        : thinnedPoints,
-    },
-  };
 }
 export async function readReferences(raceId: string, tx: Transaction): Promise<ReferenceFacts[]> {
   const rows =

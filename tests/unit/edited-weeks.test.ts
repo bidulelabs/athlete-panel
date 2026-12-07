@@ -65,7 +65,7 @@ describe('edited weeks in a phase', () => {
       [11, 13],
     ]);
     const charts = chartsSummary(state, {
-      template: 'training-hours',
+      template: 'volume-and-climbing',
       weekStart: '2030-03-04',
       weeks: 4,
     } as ChartsSummaryInput);

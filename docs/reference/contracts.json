@@ -3177,6 +3177,12 @@
               "minLength": 1,
               "maxLength": 120,
               "description": "Effort or run and walk guidance for this section."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
             }
           },
           "required": [
@@ -7611,6 +7617,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -10805,6 +10817,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -14415,6 +14433,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -18045,6 +18069,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -23450,6 +23480,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -28174,6 +28210,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -31828,6 +31870,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -35455,6 +35503,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -41872,6 +41926,12 @@
                   "minLength": 1,
                   "maxLength": 120,
                   "description": "Effort or run and walk guidance for this section."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
                 }
               },
               "required": [
@@ -46337,6 +46397,12 @@
             "minLength": 1,
             "maxLength": 120,
             "description": "Effort or run and walk guidance for this section."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
           }
         },
         "required": [
@@ -49006,6 +49072,12 @@
             "minLength": 1,
             "maxLength": 120,
             "description": "Effort or run and walk guidance for this section."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
           }
         },
         "required": [
@@ -51543,6 +51615,12 @@
             "minLength": 1,
             "maxLength": 120,
             "description": "Effort or run and walk guidance for this section."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
           }
         },
         "required": [

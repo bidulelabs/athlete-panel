@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.19.0",
+    "version": "2.20.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.19.0",
+      "version": "2.20.0",
       "hostApi": "^1.3.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -392,12 +392,12 @@ export const registry = [
   {
     "path": "plugins/charts",
     "enabled": true,
-    "version": "2.0.0",
+    "version": "2.1.0",
     "manifest": {
       "id": "charts",
       "name": "Charts",
       "description": "Volume, training load and recovery over one period",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "hostApi": "^1.3.0",
       "dependencies": {
         "training": "^2.3.0"

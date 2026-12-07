@@ -300,14 +300,22 @@ test('resting heart rate and HRV show an empty state without nights', async ({ p
 });
 
 for (const theme of ['dark', 'light'] as const)
-  test(`estimated training load shows daily load and its averages (${theme})`, async ({
+  test(`estimated training load shows its averages as lines with the last values (${theme})`, async ({
     page,
   }, info) => {
     await openCharts(page, theme, trainingLoadWorkspace());
     const figure = figureTitled(page, 'Estimated training load');
     await expect(figure.getByRole('list', { name: 'Legend' })).toHaveText(
-      /^Daily load\s*7-day average\s*42-day average$/,
+      /^7-day average\s*42-day average\s*Race$/,
     );
+    await expect(figure).toContainText(
+      /Last 7 days average \d+ a day, (above|below|the same as) your 42-day average of \d+\./,
+    );
+    await expect(figure.locator('.recharts-line')).toHaveCount(2);
+    await expect(figure.locator('.charts-end-label')).toHaveText(
+      info.project.name === 'mobile' ? [/^\d+$/, /^\d+$/] : [/^7 days · \d+$/, /^42 days · \d+$/],
+    );
+    await expect(figure.locator('.recharts-bar-rectangle')).toHaveCount(0);
     await expect(figure).toContainText('An estimate, not a measurement');
     await expect(figure).toContainText('between your resting 47 and maximum 196 bpm');
     await figure.getByText('View values', { exact: true }).click();

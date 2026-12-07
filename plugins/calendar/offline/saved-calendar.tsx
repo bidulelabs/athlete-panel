@@ -1,57 +1,58 @@
 'use client';
 
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { WifiOff } from 'lucide-react';
-import { addDays, localDate, workspaceMobileQuery } from '@athlete-panel/ui';
-import {
-  calendarDateFromSearch,
-  isCalendarAnchor,
-  startOfWeek,
-} from '@athlete-panel/ui/calendar-dates';
+import { addDays, localDate, workspaceMobileQuery, type CalendarReview } from '@athlete-panel/ui';
+import { isCalendarAnchor, startOfWeek } from '@athlete-panel/ui/calendar-dates';
 import { WorkoutReviewPanel } from '../../training/public/client';
 import { ReviewCard } from '../cards';
 import { CalendarDayCell, CalendarGrid } from '../grid';
-import { phoneCalendarPosition, type PhoneCalendarPosition } from '../navigation';
+import { readPhoneCalendarPosition, type PhoneCalendarPosition } from '../navigation';
 import { SavedWeekSummary } from '../weekly-summary';
 import { OfflineCalendarDetails } from './details';
 import { useSavedCalendar } from './use-saved-calendar';
 
 export function SavedCalendar({
   initialDate,
+  initialWorkoutId = null,
   phonePosition,
   selectedId: controlledId,
   onSelect: changeSelection,
   onDateChange,
   standalone = false,
-  resume,
+  readSavedReview,
 }: {
   initialDate?: string;
+  initialWorkoutId?: string | null;
   phonePosition?: RefObject<PhoneCalendarPosition | null>;
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
   onDateChange?: (date: string) => void;
   standalone?: boolean;
-  resume?: RefObject<(() => void) | null>;
+  readSavedReview?: RefObject<(() => CalendarReview) | null>;
 }) {
-  const [localId, setLocalId] = useState<string | null>(() =>
-    !changeSelection && typeof location !== 'undefined'
-      ? new URLSearchParams(location.search).get('workout')
-      : null,
-  );
+  const [localId, setLocalId] = useState(initialWorkoutId);
   const selectedId = changeSelection ? (controlledId ?? null) : localId;
   const onSelect = changeSelection ?? setLocalId;
-  const [date, setDate] = useState(
-    () =>
-      initialDate ??
-      (typeof location === 'undefined' ? undefined : calendarDateFromSearch(location.search)),
-  );
+  const [date, setDate] = useState(initialDate);
   const calendarRef = useRef<HTMLElement>(null);
-  const { calendar, remove } = useSavedCalendar(
-    standalone,
-    () => phoneCalendarPosition(calendarRef.current)?.date ?? date,
-    selectedId,
-    resume,
-  );
+  const { calendar, remove } = useSavedCalendar(standalone, readReview);
+  function readReview(): CalendarReview {
+    const workoutDate = window.matchMedia(workspaceMobileQuery).matches
+      ? calendar?.workouts.find((workout) => workout.id === selectedId)?.date
+      : undefined;
+    return {
+      date: workoutDate ?? readPhoneCalendarPosition(calendarRef.current)?.date ?? date,
+      workoutId: selectedId,
+    };
+  }
+  useLayoutEffect(() => {
+    if (!readSavedReview) return;
+    readSavedReview.current = readReview;
+    return () => {
+      readSavedReview.current = null;
+    };
+  });
   useEffect(() => {
     if (calendar && !date && window.matchMedia(workspaceMobileQuery).matches)
       setDate(localDate(new Date(), calendar.timezone));

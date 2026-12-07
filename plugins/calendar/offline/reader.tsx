@@ -4,6 +4,7 @@ import { useState } from 'react';
 import {
   UiProvider,
   WorkspaceFrame,
+  useCalendarOpening,
   workspaceMobileQuery,
   type NavigationPage,
 } from '@athlete-panel/ui';
@@ -11,6 +12,7 @@ import { SavedCalendar } from './saved-calendar';
 
 export function OfflineCalendarApp({ pages }: { pages: readonly NavigationPage[] }) {
   const [visit, setVisit] = useState(0);
+  const opening = useCalendarOpening();
   return (
     <UiProvider>
       <WorkspaceFrame
@@ -25,7 +27,12 @@ export function OfflineCalendarApp({ pages }: { pages: readonly NavigationPage[]
         }}
       >
         <div className="page-content">
-          <SavedCalendar key={visit} standalone />
+          <SavedCalendar
+            key={visit}
+            standalone
+            initialDate={visit === 0 ? opening.date : undefined}
+            initialWorkoutId={visit === 0 ? opening.workoutId : null}
+          />
         </div>
       </WorkspaceFrame>
     </UiProvider>

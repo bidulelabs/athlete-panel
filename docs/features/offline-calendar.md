@@ -14,7 +14,7 @@ Saving runs silently during normal online use. Once the reader and every workout
 
 The installed app can reopen in airplane mode and show full descriptions, interval groups, targets, strength exercises and completion status for previously unopened workouts. Mark uncovered dates **Unavailable offline**. Refresh the copy after authenticated reconnection. Signing out or removing offline data clears it. After manual removal, the next signed-in online launch resumes automatic saving.
 
-Opening the saved calendar on a phone shows today's date in the athlete's saved timezone. A dated link opens its requested day. When the phone reconnects, the live calendar opens to the day or workout the athlete was reviewing. [Calendar navigation](training-workspace.md#persistent-calendar-navigation-and-day-creation)
+Opening the saved calendar on a phone shows today's date in the athlete's saved timezone. A dated link opens its requested day. When the phone reconnects, the live calendar opens to the day or workout the athlete was reviewing. A later reload uses the original Calendar address. A plain address opens today and a dated link opens its requested day. [Calendar navigation](training-workspace.md#persistent-calendar-navigation-and-day-creation)
 
 ## Acceptance scenarios
 

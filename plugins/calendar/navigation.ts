@@ -18,8 +18,10 @@ export interface PhoneCalendarPosition {
   top: number;
 }
 
-/** Save the visible day when switching between the online and saved grids. */
-export function phoneCalendarPosition(calendar: HTMLElement | null): PhoneCalendarPosition | null {
+/** Read the visible day when switching between the online and saved grids. */
+export function readPhoneCalendarPosition(
+  calendar: HTMLElement | null,
+): PhoneCalendarPosition | null {
   if (!calendar || !window.matchMedia(workspaceMobileQuery).matches) return null;
   const from = calendar.querySelector<HTMLElement>('[data-week-start]')?.dataset.weekStart;
   if (!from) return null;
@@ -106,7 +108,7 @@ export function useCalendarNavigation({
     const calendar = calendarRef.current;
     return () => {
       if (phonePosition && !opening.current)
-        phonePosition.current = phoneCalendarPosition(calendar);
+        phonePosition.current = readPhoneCalendarPosition(calendar);
     };
   }, [calendarRef, phonePosition]);
 

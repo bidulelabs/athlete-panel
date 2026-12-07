@@ -81,7 +81,11 @@ import {
 import { operationalHealth } from './operational-status';
 import { ReloadableRequestError } from './request-error';
 import {
-  calendarDateFromSearch,
+  calendarReviewFromSearch,
+  useCalendarOpening,
+  type CalendarReview,
+} from './hooks/use-calendar-opening';
+import {
   isCalendarAnchor,
   resolveWeekStartsOn,
   startOfWeek,
@@ -151,6 +155,7 @@ interface WorkspaceContextValue extends PluginPageProps {
   slots: WorkspaceSlot[];
   envelope: ClientWorkspaceEnvelope;
   anchorDate: string | undefined;
+  initialWorkoutId: string | null;
   isMobile: boolean;
   from: string;
   to: string;
@@ -180,9 +185,17 @@ export function WorkspaceApp({
   initialPath?: string;
   onSessionEnd?: () => Promise<void>;
   loadErrorAction?: ReactNode;
-  offlineFallback?: ReactNode | ((resume: RefObject<(() => void) | null>) => ReactNode);
+  offlineFallback?:
+    | ReactNode
+    | ((props: {
+        readSavedReview: RefObject<(() => CalendarReview) | null>;
+        initialDate?: string;
+        initialWorkoutId: string | null;
+      }) => ReactNode);
 }) {
-  const resumeOfflineFallback = useRef<(() => void) | null>(null);
+  const readSavedReview = useRef<(() => CalendarReview) | null>(null);
+  const opening = useCalendarOpening();
+  const [initialWorkoutId, setInitialWorkoutId] = useState(opening.workoutId);
   const [disconnected, setDisconnected] = useState(false);
   useEffect(() => {
     const lost = () => setDisconnected(true);
@@ -195,10 +208,7 @@ export function WorkspaceApp({
   // Keep the selected day, so changing week starts never moves the viewed week
   // repeatedly backwards as the owner switches preferences.
   const isMobile = useWorkspaceMobile();
-  const [anchorDate, setAnchorDate] = useState<string | undefined>(() => {
-    if (path !== '/calendar' || typeof window === 'undefined') return undefined;
-    return calendarDateFromSearch(window.location.search);
-  });
+  const [anchorDate, setAnchorDate] = useState(path === '/calendar' ? opening.date : undefined);
   const setFrom = useCallback((date: string) => {
     if (isCalendarAnchor(date)) {
       setAnchorDate(date);
@@ -249,7 +259,8 @@ export function WorkspaceApp({
   const openLocation = useCallback(() => {
     const next = window.location.pathname === '/' ? '/calendar' : window.location.pathname;
     if (next === '/calendar') {
-      const requested = calendarDateFromSearch(window.location.search);
+      const { date: requested, workoutId } = calendarReviewFromSearch(window.location.search);
+      setInitialWorkoutId(workoutId);
       if (requested || window.matchMedia(workspaceMobileQuery).matches) {
         setAnchorDate(
           requested ??
@@ -291,9 +302,10 @@ export function WorkspaceApp({
       try {
         const result = await readWorkspaceRange(from, to, workoutScope);
         if (sequence === refreshSequence.current) {
-          if (resumeOfflineFallback.current) {
-            resumeOfflineFallback.current();
-            return;
+          if (readSavedReview.current && window.matchMedia(workspaceMobileQuery).matches) {
+            const review = readSavedReview.current();
+            if (review.date && isCalendarAnchor(review.date)) setAnchorDate(review.date);
+            setInitialWorkoutId(review.workoutId);
           }
           if (workoutScope === 'calendar') lastCalendar.current = result;
           setLoaded(result);
@@ -497,7 +509,7 @@ export function WorkspaceApp({
       offlineFallback ? (
         <div className="page-content" key={calendarVisit}>
           {typeof offlineFallback === 'function'
-            ? offlineFallback(resumeOfflineFallback)
+            ? offlineFallback({ readSavedReview, initialDate: anchorDate, initialWorkoutId })
             : offlineFallback}
         </div>
       ) : !loaded ||
@@ -525,6 +537,7 @@ export function WorkspaceApp({
               reload: reloadSavedData,
             },
             anchorDate,
+            initialWorkoutId,
             isMobile,
             dateNavigationReady: anchorDate !== undefined,
             from: disconnected ? from : (loadedRange?.from ?? from),

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { profileSchema, profileValuesSchema } from '@athlete-panel/contracts';
 import {
   addDays,
+  calendarDateFromSearch,
   localDate,
   orderedWeekdays,
   resolveWeekStartsOn,
@@ -10,6 +11,23 @@ import {
 } from '../../packages/ui/src/calendar-dates';
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('calendar date links', () => {
+  it.each<[string, string | undefined]>([
+    ['', undefined],
+    ['?workout=only', undefined],
+    ['?date=', undefined],
+    ['?date=tomorrow', undefined],
+    ['?date=2026-02-29', undefined],
+    ['?date=0001-01-06', undefined],
+    ['?date=9999-12-12', undefined],
+    ['?date=0001-01-07', '0001-01-07'],
+    ['?date=9999-12-11', '9999-12-11'],
+    ['?other=value&date=2028-02-29', '2028-02-29'],
+  ])('reads the supported date from %j', (search, expected) => {
+    expect(calendarDateFromSearch(search)).toBe(expected);
+  });
+});
 
 describe('calendar week preferences', () => {
   it('loads older profiles as Automatic and validates explicit choices', () => {

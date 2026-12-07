@@ -3,7 +3,6 @@
 import { Button } from '@athlete-panel/ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
-  idSchema,
   type Injury,
   type Note,
   type TrainingEvent,
@@ -315,13 +314,9 @@ function CardDetails({
 }
 
 export default function CalendarPage({ data }: PluginPageProps) {
-  const { from, anchorDate, setFrom } = useWorkspace();
+  const { from, anchorDate, setFrom, initialWorkoutId } = useWorkspace();
   const phonePosition = useRef<PhoneCalendarPosition | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(() => {
-    const id =
-      typeof location !== 'undefined' ? new URLSearchParams(location.search).get('workout') : null;
-    return idSchema.safeParse(id).data ?? null;
-  });
+  const [selectedId, setSelectedId] = useState(initialWorkoutId);
   return (
     <WorkspaceDraftBoundary
       offlineView={

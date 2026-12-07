@@ -342,12 +342,12 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.17.0",
+    "version": "1.18.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.17.0",
+      "version": "1.18.0",
       "hostApi": "^1.4.0",
       "dependencies": {
         "activity-records": "^2.2.0",
@@ -378,7 +378,8 @@ export const registry = [
       ],
       "schema": "race_analysis",
       "migrations": [
-        "migrations/001-initial.sql"
+        "migrations/001-initial.sql",
+        "migrations/002-section-ends.sql"
       ],
       "services": [],
       "jobs": [],
@@ -499,4 +500,4 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="e85beada6becbec3f584dafd3c2b5613feca8b10e1b107be04943f53129b52a5";
+export const schemaSignature="da2c56839e8c96767923469251f4737f354972e938fb703aa640d650b7152262";

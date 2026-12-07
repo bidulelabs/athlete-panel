@@ -1,19 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { CourseEstimate, CourseSection, RacePlan } from '@athlete-panel/contracts';
-import {
-  adjustedEstimate,
-  movingSecondsBetween,
-  movingTimeRange,
-  stationArrivals,
-} from '../../plugins/race-analysis/race-day';
+import { adjustedEstimate, stationArrivals } from '../../plugins/race-analysis/race-day';
 import { clockTime } from '../../plugins/race-analysis/presentation';
 import { estimateCourse } from '../../plugins/race-analysis/estimate';
 import { analyzeTrack } from '../../plugins/race-analysis/geometry';
 import { parseTrack } from '../../plugins/race-analysis/parse';
-import { syntheticGpx } from '../fixtures/race-analysis';
+import { courseTrackOf, syntheticGpx } from '../fixtures/race-analysis';
 
 type Station = RacePlan['stations'][number];
 const section = (index: number, ascentMeters: number | null): CourseSection => ({
+  id: `00000000-0000-4000-8000-00000000030${index}`,
   index,
   fromMeters: index * 5000,
   toMeters: (index + 1) * 5000,
@@ -227,7 +223,7 @@ describe('pauses in the reference efforts', () => {
         hasGaps: effort.hasGaps,
       };
     });
-    const course = analyze(shape);
+    const course = courseTrackOf(analyze(shape));
     const day = stationArrivals(
       estimateCourse(course, 3, {}, references).estimate,
       course.sections,
@@ -239,49 +235,6 @@ describe('pauses in the reference efforts', () => {
     );
     expect(Math.round(day.finish.fromStart!.seconds)).toBe(4800);
     expect(clockTime(day.finish.timeOfDay!.seconds)).toBe('08:20');
-  });
-});
-
-describe('moving time at a distance', () => {
-  it('equals the arrival at each station minus the stops before it, and the estimate at the finish', () => {
-    const day = stationArrivals(estimate, sections, { ...raceDay, stations });
-    day.stations.slice(0, 2).forEach((arrived, index) => {
-      const stopsBefore = stations
-        .slice(0, index)
-        .reduce((sum, earlier) => sum + earlier.stopSeconds, 0);
-      expect(
-        movingSecondsBetween(estimate, sections, 0, stations[index]!.distanceMeters),
-      ).toBeCloseTo(arrived.fromStart!.seconds - stopsBefore, 6);
-    });
-    expect(movingSecondsBetween(estimate, sections, 0, 15000)).toBe(estimate.seconds);
-  });
-
-  it('is zero at the start and null without an estimate', () => {
-    expect(movingSecondsBetween(estimate, sections, 0, 0)).toBe(0);
-    expect(movingSecondsBetween(null, sections, 0, 7500)).toBeNull();
-  });
-
-  it('changes only after the section whose time changed', () => {
-    const slowerSecondSection = {
-      ...estimate,
-      sectionSeconds: [1000, 2600, 3000],
-    } as CourseEstimate;
-    expect(movingSecondsBetween(slowerSecondSection, sections, 0, 5000)).toBe(1000);
-    expect(movingSecondsBetween(slowerSecondSection, sections, 0, 7500)).toBe(2300);
-    expect(movingSecondsBetween(slowerSecondSection, sections, 0, 15000)).toBe(6600);
-  });
-
-  it('scales the range with the share of the moving time already done', () => {
-    expect(movingTimeRange(estimate, 3000)).toEqual({
-      seconds: 3000,
-      lowSeconds: 2400,
-      highSeconds: 3600,
-    });
-    expect(movingTimeRange(estimate, 6000)).toEqual({
-      seconds: 6000,
-      lowSeconds: 4800,
-      highSeconds: 7200,
-    });
   });
 });
 

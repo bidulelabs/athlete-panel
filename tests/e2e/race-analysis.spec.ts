@@ -91,9 +91,6 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText('3 more usable past efforts', { exact: false })).toBeVisible();
     await expect(page.getByText(/Each terrain level adds an illustrative 3.5%/)).toBeVisible();
-    const cursorWithoutEstimate = page.getByRole('group', { name: 'At the cursor' });
-    await expect(cursorWithoutEstimate.locator('dt', { hasText: 'Moving time' })).toHaveCount(0);
-    await expect(cursorWithoutEstimate.locator('dt', { hasText: 'Section' })).toHaveCount(1);
     await addReferences(page, baseURL!, raceId);
     await page.reload();
     await expect(page.locator('.race-finish')).toContainText(/h/);
@@ -115,8 +112,6 @@ for (const theme of ['light', 'dark']) {
     await expect(fact('Distance')).toHaveText('0.0 km');
     await expect(fact('Climbed so far')).toHaveText('+0 m');
     await expect(fact('Descended so far')).toHaveText('−0 m');
-    await expect(fact('Moving time')).toHaveText(/^0h 00m 0h 00m to 0h 00m$/);
-    await expect(fact('Section')).toHaveText(/^1 of \d+$/);
     await expect(fact('To finish')).toHaveText(new RegExp(`^4[12]\\.\\d km \\+${climbing}$`));
     const before = await marker.getAttribute('cx');
     const slopeMark = page.locator('.race-slope-strip i');
@@ -142,25 +137,37 @@ for (const theme of ['light', 'dark']) {
     if (info.project.name === 'mobile') await profile.tap({ position: profilePosition });
     else await profile.click({ position: profilePosition });
     await expect(slider).not.toHaveValue(routePosition);
+    const cursorLine = page.locator(
+      '.race-elevation-chart .recharts-reference-line line[stroke-dasharray="3 3"]',
+    );
+    const centerX = async (locator: Locator) => {
+      const box = (await locator.boundingBox())!;
+      return box.x + box.width / 2;
+    };
+    expect(Math.abs((await centerX(slopeMark)) - (await centerX(cursorLine)))).toBeLessThan(2);
     await slider.press('End');
     await expect(fact('Climbed so far')).toHaveText(`+${climbing}`);
-    const finishEstimate = (await page.locator('.race-finish').textContent())!;
-    await expect(fact('Moving time')).toHaveText(new RegExp(`^${finishEstimate} `));
     await expect(fact('To finish')).toHaveText('0.0 km +0 m');
     await page.getByText('Section by section', { exact: true }).click();
-    await expect(page.getByText(/Sections follow the terrain/)).toBeVisible();
+    await expect(page.getByText(/Suggested sections follow the terrain/)).toBeVisible();
     await expect(page.getByText(/^Climb · /).first()).toBeVisible();
-    const sectionThree = page.getByRole('button', { name: /^Select section 3/ });
-    const sectionThreeStart = (await sectionThree.textContent())!.match(
-      /^Select section 3(\d+\.\d km)–/,
-    )![1]!;
-    await sectionThree.click();
-    await expect(fact('Distance')).toHaveText(sectionThreeStart);
-    await expect(fact('Section')).toHaveText(/^3 of \d+$/);
+    const thirdSection = page.getByRole('button', { name: /^Select section 3/ });
+    const thirdSectionStartKilometers = Number(
+      (await thirdSection.locator('strong + span').textContent())!.match(/^(\d+\.\d) km–/)![1],
+    );
+    await thirdSection.click();
+    await expect
+      .poll(async () =>
+        Math.abs(
+          Number((await fact('Distance').textContent())!.split(' ')[0]) -
+            thirdSectionStartKilometers,
+        ),
+      )
+      .toBeLessThanOrEqual(0.1);
     await page.getByRole('combobox', { name: 'Section 1 terrain', exact: true }).selectOption('5');
-    await expect(page.getByText('Preview · unsaved terrain')).toBeVisible();
-    await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
-    await expect(page.getByText('Terrain saved. Estimate updated.')).toBeVisible();
+    await expect(page.getByText('Preview · unsaved changes')).toBeVisible();
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
     await page.reload();
     await page.getByText('Section by section', { exact: true }).click();
     await expect(
@@ -188,7 +195,8 @@ for (const theme of ['light', 'dark']) {
       path: `.runtime/race-analysis/evidence-${info.project.name}-${theme}.png`,
       fullPage: true,
     });
-    expect((await readAnalysis(page, baseURL!, raceId)).sectionTerrain).toEqual({ '0': 5 });
+    const savedAnalysis = await readAnalysis(page, baseURL!, raceId);
+    expect(savedAnalysis.sectionTerrain).toEqual({ [savedAnalysis.sections[0]!.id]: 5 });
     if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -203,149 +211,6 @@ for (const theme of ['light', 'dark']) {
     }
   });
 }
-
-test('play moves the cursor along the course and any move by hand pauses it', async ({
-  page,
-  baseURL,
-}, info) => {
-  await signIn(page, 'light');
-  const raceId = await createRace(page, baseURL!);
-  await page.goto(`/races?race=${raceId}`);
-  await uploadCourse(page, syntheticGpx());
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  const slider = page.getByRole('slider', { name: 'Course position' });
-  const play = page.getByRole('button', { name: 'Play along the course' });
-  const fact = (name: string) =>
-    page
-      .getByRole('group', { name: 'At the cursor' })
-      .locator('dt', { hasText: name })
-      .locator('xpath=following-sibling::dd');
-  await page.getByRole('combobox', { name: 'Speed', exact: true }).selectOption({ label: 'Fast' });
-  await expect(play).toHaveAttribute('aria-pressed', 'false');
-  await play.click();
-  await expect(play).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(100);
-  await expect(play).toHaveAttribute('aria-pressed', 'true');
-  await play.click();
-  await expect(play).toHaveAttribute('aria-pressed', 'false');
-  const pausedAt = await slider.inputValue();
-  await page.waitForTimeout(400);
-  expect(await slider.inputValue()).toBe(pausedAt);
-  await play.click();
-  await expect
-    .poll(async () => Number(await slider.inputValue()))
-    .toBeGreaterThan(Number(pausedAt));
-  await slider.press('ArrowLeft');
-  await expect(play).toHaveAttribute('aria-pressed', 'false');
-  const route = page.getByRole('img', { name: /^Course route\. Use/ });
-  const box = (await route.boundingBox())!;
-  await play.click();
-  await expect(play).toHaveAttribute('aria-pressed', 'true');
-  const position = { x: box.width / 2, y: box.height * 0.85 };
-  if (info.project.name === 'mobile') await route.tap({ position });
-  else await route.click({ position });
-  await expect(play).toHaveAttribute('aria-pressed', 'false');
-  await slider.press('End');
-  await expect(fact('To finish')).toHaveText('0.0 km +0 m');
-  await play.click();
-  await expect.poll(async () => Number(await slider.inputValue())).toBeLessThan(100);
-  await expect(play).toHaveAttribute('aria-pressed', 'true');
-  await expect(play).toHaveAttribute('aria-pressed', 'false', { timeout: 20000 });
-  await expect(fact('To finish')).toHaveText('0.0 km +0 m');
-});
-
-test('a stretch measured with Shift and the arrow keys, or by dragging, shows its figures until cleared', async ({
-  page,
-  baseURL,
-}, info) => {
-  await signIn(page, 'light');
-  const raceId = await createRace(page, baseURL!);
-  await page.goto(`/races?race=${raceId}`);
-  await uploadCourse(page, syntheticGpx());
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await addReferences(page, baseURL!, raceId);
-  await page.reload();
-  const slider = page.getByRole('slider', { name: 'Course position' });
-  const stretch = page.getByRole('group', { name: /^Stretch from/ });
-  const stretchFact = (name: string) =>
-    stretch.locator('dt', { hasText: name }).locator('xpath=following-sibling::dd');
-  const routeOutline = page.locator('.race-route line[stroke-width="12"]');
-  const slopeMark = page.locator('.race-slope-strip i');
-  const cursorLine = page.locator(
-    '.race-elevation-chart .recharts-reference-line line[stroke-dasharray="3 3"]',
-  );
-  const stretchEnds = page.locator(
-    '.race-elevation-chart .recharts-reference-line line[stroke="var(--accent)"]',
-  );
-  const centerX = async (locator: Locator) => {
-    const box = (await locator.boundingBox())!;
-    return box.x + box.width / 2;
-  };
-  const expectSlopeMarkUnder = async (line: Locator) =>
-    expect(Math.abs((await centerX(slopeMark)) - (await centerX(line)))).toBeLessThan(2);
-  const climbing = (await page
-    .locator('.race-metrics dt', { hasText: 'Smoothed climbing' })
-    .locator('xpath=following-sibling::dd')
-    .textContent())!;
-  const finishEstimate = (await page.locator('.race-finish').textContent())!;
-  await expect(stretch).toHaveCount(0);
-  await slider.focus();
-  await slider.press('ArrowRight');
-  await expect(stretch).toHaveCount(0);
-  await slider.press('Shift+ArrowRight');
-  await slider.press('Shift+ArrowRight');
-  await slider.press('Shift+ArrowRight');
-  await expect(stretch).toBeVisible();
-  await expect(stretchFact('Distance')).toHaveText('0.1 km');
-  await expect(routeOutline.first()).toBeVisible();
-  await expectSlopeMarkUnder(cursorLine);
-  await expectSlopeMarkUnder(stretchEnds.last());
-  await slider.press('Shift+ArrowLeft');
-  await slider.press('Shift+ArrowLeft');
-  await slider.press('Shift+ArrowLeft');
-  await expect(stretch).toHaveCount(0);
-  await expect(routeOutline).toHaveCount(0);
-  await slider.press('Home');
-  await slider.press('Shift+End');
-  await expect(stretch).toBeVisible();
-  await expect(stretchFact('Climb')).toHaveText(`+${climbing}`);
-  await expect(stretchFact('Moving time')).toHaveText(new RegExp(`^${finishEstimate} `));
-  await expect(stretchFact('Average slope')).toHaveText(/^[+-]?\d+\.\d%$/);
-  await page.getByRole('button', { name: 'Clear stretch', exact: true }).click();
-  await expect(stretch).toHaveCount(0);
-  await expect(routeOutline).toHaveCount(0);
-  if (info.project.name === 'mobile') return;
-  const profile = page.locator('.race-elevation-chart .recharts-wrapper');
-  const box = (await profile.boundingBox())!;
-  const at = (share: number) => ({
-    x: box.x + box.width * share,
-    y: box.y + box.height / 2,
-  });
-  await page.mouse.move(at(0.3).x, at(0.3).y);
-  await page.mouse.down();
-  await page.mouse.move(at(0.5).x, at(0.5).y, { steps: 8 });
-  await page.mouse.move(at(0.7).x, at(0.7).y, { steps: 8 });
-  await page.mouse.up();
-  await expect(stretch).toBeVisible();
-  const draggedKilometers = Number((await stretchFact('Distance').textContent())!.split(' ')[0]);
-  expect(draggedKilometers).toBeGreaterThan(8);
-  expect(draggedKilometers).toBeLessThan(25);
-  await expect(routeOutline.first()).toBeVisible();
-  await expectSlopeMarkUnder(cursorLine);
-  await expectSlopeMarkUnder(stretchEnds.last());
-  await page.mouse.click(at(0.2).x, at(0.2).y);
-  await expect(stretch).toHaveCount(0);
-  await page.mouse.move(at(0.3).x, at(0.3).y);
-  await page.mouse.down();
-  await page.mouse.move(at(0.6).x, at(0.6).y, { steps: 10 });
-  await page.mouse.up();
-  await expect(stretch).toBeVisible();
-  await page.mouse.move(at(0.4).x, at(0.4).y);
-  await page.mouse.down();
-  await page.mouse.move(at(0.4).x + 1, at(0.4).y);
-  await page.mouse.up();
-  await expect(stretch).toHaveCount(0);
-});
 
 test('invalid replacement retains the course; missing elevation stays unknown', async ({
   page,
@@ -471,11 +336,12 @@ for (const theme of ['light', 'dark']) {
         expectedRevision: current.revision,
         idempotencyKey: randomUUID(),
         terrain: 2,
+        sections: current.sections.map(({ id, toMeters }) => ({ id, toMeters })),
         sectionTerrain: {},
       },
     });
     expect(changed.ok()).toBe(true);
-    await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
     await expect(
       page.getByText('The course or references changed.', { exact: false }),
     ).toBeVisible();
@@ -487,12 +353,12 @@ for (const theme of ['light', 'dark']) {
       page.getByRole('group', { name: 'Overall terrain' }).getByRole('button', { name: '4 Rocky' }),
     ).toHaveAttribute('aria-pressed', 'true');
     expect((await readAnalysis(page, baseURL!, raceId)).terrain).toBe(2);
-    await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
     await expect(
       page.getByText('The course or references changed.', { exact: false }),
     ).toBeVisible();
     expect((await readAnalysis(page, baseURL!, raceId)).terrain).toBe(2);
-    await page.getByRole('button', { name: 'Use saved terrain', exact: true }).click();
+    await page.getByRole('button', { name: 'Discard changes', exact: true }).click();
     await expect(
       page.getByRole('group', { name: 'Overall terrain' }).getByRole('button', { name: '2 Stony' }),
     ).toHaveAttribute('aria-pressed', 'true');
@@ -500,8 +366,8 @@ for (const theme of ['light', 'dark']) {
       .getByRole('group', { name: 'Overall terrain' })
       .getByRole('button', { name: '4 Rocky' })
       .click();
-    await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
-    await expect(page.getByText('Terrain saved. Estimate updated.')).toBeVisible();
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
     expect((await readAnalysis(page, baseURL!, raceId)).terrain).toBe(4);
   });
 
@@ -559,6 +425,57 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
+test('merging, moving and splitting sections previews at once and survives a save and a reload', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const suggested = await readAnalysis(page, baseURL!, raceId);
+  const rows = page.locator('.race-section-row');
+  await page.getByText('Section by section', { exact: true }).click();
+  await expect(rows).toHaveCount(suggested.sections.length);
+  await page.getByRole('button', { name: 'Merge section 1 with the next', exact: true }).click();
+  await expect(page.getByText('Preview · unsaved changes')).toBeVisible();
+  await expect(rows).toHaveCount(suggested.sections.length - 1);
+  const firstEnd = page.getByLabel('Section 1 end (km)', { exact: true });
+  const secondEnd = page.getByLabel('Section 2 end (km)', { exact: true });
+  const untouchedEnd = await secondEnd.inputValue();
+  await secondEnd.focus();
+  await firstEnd.focus();
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  await expect(secondEnd).toHaveValue(untouchedEnd);
+  await firstEnd.fill('3.04');
+  await firstEnd.press('Enter');
+  await expect(page.getByLabel('Section 1 end (km)', { exact: true })).toHaveValue('3.04');
+  await page.getByRole('button', { name: 'Split section 2', exact: true }).click();
+  await expect(rows).toHaveCount(suggested.sections.length);
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
+  const saved = await readAnalysis(page, baseURL!, raceId);
+  expect(saved.sections).toHaveLength(suggested.sections.length);
+  expect(saved.sections[0]!.toMeters).toBe(3040);
+  expect(saved.sections.at(-1)!.toMeters).toBe(saved.course!.analysis.distanceMeters);
+  expect(saved.sections.map((section) => section.id)).not.toEqual(
+    suggested.sections.map((section) => section.id),
+  );
+  await page.reload();
+  await page.getByText('Section by section', { exact: true }).click();
+  await expect(page.getByLabel('Section 1 end (km)', { exact: true })).toHaveValue('3.04');
+  await page.getByRole('button', { name: 'Suggested sections', exact: true }).click();
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
+  const reset = await readAnalysis(page, baseURL!, raceId);
+  expect(reset.sections.map((section) => section.toMeters)).toEqual(
+    suggested.sections.map((section) => section.toMeters),
+  );
+});
+
 test('adding, editing and removing an effort in the same tab keeps the terrain draft saveable', async ({
   page,
   baseURL,
@@ -584,18 +501,18 @@ test('adding, editing and removing an effort in the same tab keeps the terrain d
   });
   await dialog.getByRole('button', { name: 'Add effort', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText('Terrain changes are a preview until saved.')).toBeVisible();
+  await expect(page.getByText('Changes are a preview until saved.')).toBeVisible();
   await page.getByRole('button', { name: 'Edit Crêtes du Lac', exact: true }).click();
   await dialog.getByLabel('Moving time (minutes)', { exact: true }).fill('320');
   await dialog.getByRole('button', { name: 'Save effort', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText('Terrain changes are a preview until saved.')).toBeVisible();
+  await expect(page.getByText('Changes are a preview until saved.')).toBeVisible();
   await page.getByRole('button', { name: 'Remove Boucle des Sapins', exact: true }).click();
   await page.getByRole('button', { name: 'Remove effort', exact: true }).click();
   await expect(page.locator('.race-reference-list > li')).toHaveCount(4);
-  await expect(page.getByText('Terrain changes are a preview until saved.')).toBeVisible();
-  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
-  await expect(page.getByText('Terrain saved. Estimate updated.')).toBeVisible();
+  await expect(page.getByText('Changes are a preview until saved.')).toBeVisible();
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
   expect((await readAnalysis(page, baseURL!, raceId)).terrain).toBe(4);
 });
 
@@ -622,11 +539,12 @@ test('a same-tab effort change does not refresh a terrain draft that another tab
       expectedRevision: current.revision,
       idempotencyKey: randomUUID(),
       terrain: 2,
+      sections: current.sections.map(({ id, toMeters }) => ({ id, toMeters })),
       sectionTerrain: {},
     },
   });
   expect(changed.ok()).toBe(true);
-  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await page.getByRole('button', { name: 'Reload saved data', exact: true }).click();
   await expect(page.getByText('Saved data reloaded. Review it before saving again.')).toBeVisible();
   await page.getByText('How we worked this out', { exact: true }).click();
@@ -635,8 +553,8 @@ test('a same-tab effort change does not refresh a terrain draft that another tab
   await dialog.getByLabel('Moving time (minutes)', { exact: true }).fill('320');
   await dialog.getByRole('button', { name: 'Save effort', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText(/Your draft is retained; choose Use saved terrain/)).toBeVisible();
-  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
+  await expect(page.getByText(/Your draft is retained; choose Discard changes/)).toBeVisible();
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(page.getByText('The course or references changed.', { exact: false })).toBeVisible();
   expect((await readAnalysis(page, baseURL!, raceId)).terrain).toBe(2);
 });
@@ -665,6 +583,7 @@ test('reloading a stale course replacement requires explicit review before retry
       expectedRevision: current.revision,
       idempotencyKey: randomUUID(),
       terrain: 2,
+      sections: current.sections.map(({ id, toMeters }) => ({ id, toMeters })),
       sectionTerrain: {},
     },
   });

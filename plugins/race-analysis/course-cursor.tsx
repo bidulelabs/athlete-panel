@@ -1,23 +1,14 @@
 import { distance, elevation } from '@athlete-panel/ui';
 import type { RacePoint } from '@athlete-panel/contracts';
-import { elevationLabel, finishTime, slopeBandKey, slopeBands, slopeColor } from './presentation';
+import { elevationLabel, slopeBandKey, slopeBands, slopeColor } from './presentation';
 
 type CourseCursorProps = {
   point: RacePoint;
   distanceToFinishMeters: number;
   climb: { climbedMeters: number; descendedMeters: number; toFinishMeters: number } | null;
-  moving: { seconds: number; lowSeconds: number; highSeconds: number } | null;
-  section: { number: number; total: number };
   units: string;
 };
-export function CourseCursor({
-  point,
-  distanceToFinishMeters,
-  climb,
-  moving,
-  section,
-  units,
-}: CourseCursorProps) {
+export function CourseCursor({ point, distanceToFinishMeters, climb, units }: CourseCursorProps) {
   const band = slopeBands.find((candidate) => candidate.key === slopeBandKey(point.slopePercent));
   return (
     <div className="race-cursor" role="group" aria-labelledby="race-cursor-title">
@@ -59,24 +50,6 @@ export function CourseCursor({
             </div>
           </>
         )}
-        {moving && (
-          <div>
-            <dt>Moving time</dt>
-            <dd>
-              {finishTime(moving.seconds)}
-              <small>
-                {' '}
-                {finishTime(moving.lowSeconds)} to {finishTime(moving.highSeconds)}
-              </small>
-            </dd>
-          </div>
-        )}
-        <div>
-          <dt>Section</dt>
-          <dd>
-            {section.number} <small>of {section.total}</small>
-          </dd>
-        </div>
         <div>
           <dt>To finish</dt>
           <dd>

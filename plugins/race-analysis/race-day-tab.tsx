@@ -250,13 +250,14 @@ function StationRow({
 export function RaceDay({
   race,
   course,
+  sections,
   estimate,
   estimateReasons,
   data,
   request,
   onOpenCourse,
 }: Pick<PluginPageProps, 'data' | 'request'> &
-  Pick<RaceAnalysis, 'race' | 'course' | 'estimate' | 'estimateReasons'> & {
+  Pick<RaceAnalysis, 'race' | 'course' | 'sections' | 'estimate' | 'estimateReasons'> & {
     onOpenCourse: () => void;
   }) {
   const action = useAction();
@@ -267,7 +268,7 @@ export function RaceDay({
   const units = data.profile?.units ?? 'metric';
   const timezone = data.profile?.timezone;
   const stations = racePlan?.stations ?? [];
-  const raceDay = stationArrivals(estimate, course?.analysis.sections ?? [], {
+  const raceDay = stationArrivals(estimate, sections, {
     startTime: racePlan?.startTime ?? null,
     finishCutoff: racePlan?.finishCutoff ?? null,
     stations,

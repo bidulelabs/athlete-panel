@@ -304,6 +304,30 @@ test('folds a long briefing behind More and Less', async ({ page, baseURL }) => 
   expect((await brief.boundingBox())!.height).toBe(foldedHeight);
 });
 
+test('keeps an aid station inside an elevation gap on the profile without a height dot', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx({ elevation: 'partial' }));
+  await ownerCommand(page, baseURL!, {
+    action: 'racePlan.create',
+    values: {
+      eventId: raceId,
+      target: 'Finish comfortably',
+      stations: [station('Les Pins', 9000), station('La Combe', 21000)],
+    },
+  });
+  await page.goto(`/races?race=${raceId}`);
+  await openRaceCard(page);
+  const profile = page.getByRole('img', { name: /^Course profile, 42\.0 km/ });
+  await expect(profile.locator('.race-card-pin')).toHaveText(['S', '1', '2', 'F']);
+  await expect(profile.locator('.race-card-vline')).toHaveCount(4);
+  await expect(profile.locator('.race-card-dot')).toHaveCount(3);
+});
+
 test('shows the assumption chip and the note when the weather changes the plan', async ({
   page,
   baseURL,

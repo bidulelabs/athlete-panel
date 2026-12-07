@@ -132,10 +132,15 @@ const RailNote = ({ title, text }: { title: string; text: string }) => (
 export function RaceCard({
   race,
   course,
+  sections,
   estimate,
   data,
   request,
-}: Pick<PluginPageProps, 'data' | 'request'> & Pick<RaceAnalysis, 'race' | 'course' | 'estimate'>) {
+  onOpenTab,
+}: Pick<PluginPageProps, 'data' | 'request'> &
+  Pick<RaceAnalysis, 'race' | 'course' | 'sections' | 'estimate'> & {
+    onOpenTab: (tab: 'race-day' | 'nutrition') => void;
+  }) {
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const units = data.profile?.units ?? 'metric';
   const dateText = dateLabel(race.date, longDate);
@@ -151,13 +156,24 @@ export function RaceCard({
     return (
       <div className="race-analysis race-card">
         {header()}
-        <EmptyState icon={<Flag size={25} />} title="No race card yet">
+        <EmptyState
+          icon={<Flag size={25} />}
+          title="No race card yet"
+          action={
+            <div className="race-empty-actions">
+              <Button onClick={() => onOpenTab('race-day')}>Open Race day</Button>
+              <Button variant="outline" onClick={() => onOpenTab('nutrition')}>
+                Open Nutrition
+              </Button>
+            </div>
+          }
+        >
           The card is built from the aid stations on Race day and the food plan on Nutrition. Add
           either one to see it here.
         </EmptyState>
       </div>
     );
-  const raceDay = stationArrivals(estimate, course?.analysis.sections ?? [], racePlan);
+  const raceDay = stationArrivals(estimate, sections, racePlan);
   const products = data.profile?.nutrition?.products ?? [];
   const card = raceCardContent({
     racePlan,

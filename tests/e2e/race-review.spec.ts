@@ -93,7 +93,7 @@ async function serveRaceDay(page: Page) {
     warmUp: false,
     provider: 'garmin',
     startedAt: `${raceDate}T07:01:00Z`,
-    durationSeconds: 24720,
+    durationSeconds: 24720 as number | null,
     distanceMeters: 42600,
     pendingProposals: 0,
     failing: false,
@@ -785,6 +785,85 @@ test('Link an activity names its window and chooses the only activity of the day
   await page.getByRole('button', { name: 'Link an activity' }).click();
   await expect(watchChoice).not.toHaveValue(watchActivityId);
   await expect(watchChoice).not.toHaveValue('');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('Use the watch times fills the start and the finish of the chosen activity', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const server = await serveRaceDay(page);
+  const raceId = await pastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Edit result', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit result', exact: true });
+  const watchTimes = dialog.getByRole('button', { name: 'Use the watch times' });
+  await expect(watchTimes).toHaveCount(0);
+
+  await dialog.locator('select[name="activity"]').selectOption(watchActivityId);
+  await expect(dialog.getByLabel('Start time', { exact: true })).toHaveValue('');
+  await watchTimes.click();
+  await dialog.getByRole('radio', { name: 'Finished' }).check();
+
+  const [review] = await savedReviews(page, raceId);
+  const clock = (instant: number) =>
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: review.timezone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(instant);
+  const startedAt = Date.parse(server.startedAt);
+  const finishedAt = clock(startedAt + server.durationSeconds! * 1000);
+  await expect(dialog.getByLabel('Start time', { exact: true })).toHaveValue(clock(startedAt));
+  await expect(dialog.getByLabel('Finish time', { exact: true })).toHaveValue(finishedAt);
+
+  await dialog.getByLabel('Start time', { exact: true }).fill('07:05');
+  await watchTimes.click();
+  await expect(dialog.getByLabel('Start time', { exact: true })).toHaveValue(clock(startedAt));
+  await dialog.getByLabel('Start time', { exact: true }).fill('07:05');
+  await dialog.getByRole('button', { name: 'Save result' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const [saved] = await savedReviews(page, raceId);
+  expect(saved).toMatchObject({
+    startedAt: '07:05',
+    finishedAt: { dayOffset: 0, time: finishedAt },
+    outcome: 'finished',
+  });
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('"Use the watch times" keeps the finish you typed when the activity has no duration', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const server = await serveRaceDay(page);
+  server.durationSeconds = null;
+  const raceId = await pastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Edit result', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit result', exact: true });
+  await dialog.getByRole('radio', { name: 'Finished' }).check();
+  await dialog.getByLabel('Finish time', { exact: true }).fill('11:00');
+  await dialog.getByRole('button', { name: 'Save result' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Edit result', exact: true }).click();
+  const reopened = page.getByRole('dialog', { name: 'Edit result', exact: true });
+  await reopened.getByLabel('Finish time', { exact: true }).fill('12:00');
+  await reopened.locator('select[name="activity"]').selectOption(watchActivityId);
+  await reopened.getByRole('button', { name: 'Use the watch times' }).click();
+  await expect(reopened.getByLabel('Start time', { exact: true })).not.toHaveValue('');
+  await expect(reopened.getByLabel('Finish time', { exact: true })).toHaveValue('12:00');
+  await reopened.getByRole('button', { name: 'Save result' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect((await savedReviews(page, raceId))[0]).toMatchObject({
+    finishedAt: { dayOffset: 0, time: '12:00' },
+  });
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 

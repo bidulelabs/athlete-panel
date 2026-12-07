@@ -137,7 +137,7 @@ function NutritionPreferences({ preferences }: { preferences: string }) {
       <div className="race-disclosure-body">
         <p className="race-nutrition-text">{preferences || 'No preferences in Settings yet.'}</p>
         <p className="race-hint">
-          To change them, <a href="/settings">open Settings</a>, then Nutrition.
+          To change them, <a href="/settings?tab=nutrition">open Nutrition settings</a>.
         </p>
       </div>
     </details>

@@ -57,6 +57,60 @@ describe('course profile', () => {
     ]);
   });
 
+  it('puts a station between two measured points on the line', () => {
+    const profile = profileOf(climb, { stations: [{ label: '1', distanceMeters: 5050 }] })!;
+    expect(profile.pins[1]).toEqual({
+      label: '1',
+      leftPercent: 50.5,
+      topPercent: 49.5,
+      filled: false,
+    });
+  });
+
+  it('keeps the distance of a station inside an elevation gap and gives it no height', () => {
+    const gap = ramp(11, 100, (index) => ({
+      elevationMeters: index >= 4 && index <= 6 ? null : 1000 + index * 10,
+    }));
+    const profile = profileOf(gap, {
+      stations: [
+        { label: '1', distanceMeters: 350 },
+        { label: '2', distanceMeters: 500 },
+        { label: '3', distanceMeters: 800 },
+      ],
+    })!;
+    expect(
+      profile.pins.map((pin) => [pin.label, pin.leftPercent, pin.topPercent === null]),
+    ).toEqual([
+      ['S', 0, false],
+      ['1', 35, true],
+      ['2', 50, true],
+      ['3', 80, false],
+      ['F', 100, false],
+    ]);
+  });
+
+  it('gives a station no height where the course changes segment', () => {
+    const split = ramp(11, 100, (index) => ({
+      elevationMeters: 1000 + index * 10,
+      segment: index < 5 ? 0 : 1,
+    }));
+    const profile = profileOf(split, { stations: [{ label: '1', distanceMeters: 450 }] })!;
+    expect(profile.pins[1]).toEqual({
+      label: '1',
+      leftPercent: 45,
+      topPercent: null,
+      filled: false,
+    });
+  });
+
+  it('gives the start no height when the course starts without elevation', () => {
+    const late = ramp(11, 100, (index) => ({
+      elevationMeters: index < 3 ? null : 1000 + index * 10,
+    }));
+    const profile = profileOf(late)!;
+    expect(profile.pins.map((pin) => pin.topPercent === null)).toEqual([true, false]);
+  });
+
   it('leaves out a station beyond the end of the course', () => {
     const profile = profileOf(climb, { stations: [{ label: '1', distanceMeters: 90000 }] })!;
     expect(profile.pins.map((pin) => pin.label)).toEqual(['S', 'F']);

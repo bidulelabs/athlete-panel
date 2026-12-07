@@ -26,19 +26,22 @@ export const slopeBands = [
   { key: 'up-steep', name: 'Steep uphill', range: 'above 10%' },
 ];
 export type SlopeBandKey = 'down-steep' | 'down' | 'flat' | 'up' | 'up-steep';
-export function slopeBandKey(slope: number): SlopeBandKey {
-  return slope < -10
-    ? 'down-steep'
-    : slope < -3
-      ? 'down'
-      : slope <= 3
-        ? 'flat'
-        : slope <= 10
-          ? 'up'
-          : 'up-steep';
+export function slopeBandKey(slope: number): SlopeBandKey;
+export function slopeBandKey(slope: number | null): SlopeBandKey | 'unknown';
+export function slopeBandKey(slope: number | null) {
+  return slope === null
+    ? 'unknown'
+    : slope < -10
+      ? 'down-steep'
+      : slope < -3
+        ? 'down'
+        : slope <= 3
+          ? 'flat'
+          : slope <= 10
+            ? 'up'
+            : 'up-steep';
 }
-export const slopeColor = (slope: number | null) =>
-  `var(--race-${slope === null ? 'unknown' : slopeBandKey(slope)})`;
+export const slopeColor = (slope: number | null) => `var(--race-${slopeBandKey(slope)})`;
 export function finishTime(seconds: number | null | undefined) {
   if (seconds === null || seconds === undefined) return 'Not available';
   const minutes = Math.round(seconds / 60);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { climbAtPoint } from '../../plugins/race-analysis/cursor-stats';
+import { climbAtPoint, sectionAt } from '../../plugins/race-analysis/cursor-stats';
 import { analyzeTrack } from '../../plugins/race-analysis/geometry';
 import { parseTrack } from '../../plugins/race-analysis/parse';
 import { slopeBandKey } from '../../plugins/race-analysis/presentation';
@@ -163,5 +163,27 @@ describe('slope bands', () => {
       'up-steep',
     ]);
     expect(slopeBandKey(null)).toBe('unknown');
+  });
+});
+
+describe('section at a distance', () => {
+  const sectionsOf3 = [0, 1, 2].map((index) => ({
+    id: `00000000-0000-4000-8000-00000000000${index}`,
+    index,
+    fromMeters: index * 5000,
+    toMeters: (index + 1) * 5000,
+    ascentMeters: 0,
+    descentMeters: 0,
+  }));
+
+  it('finds the section containing the distance, starting a new one on its boundary', () => {
+    expect(sectionAt(sectionsOf3, 0).index).toBe(0);
+    expect(sectionAt(sectionsOf3, 4999).index).toBe(0);
+    expect(sectionAt(sectionsOf3, 5000).index).toBe(1);
+    expect(sectionAt(sectionsOf3, 12000).index).toBe(2);
+  });
+
+  it('stays on the last section at the finish', () => {
+    expect(sectionAt(sectionsOf3, 15000).index).toBe(2);
   });
 });

@@ -61,6 +61,75 @@
 .health-history-error {
   padding: 24px 0;
 }
+
+:root {
+  --health-sleep: light-dark(#6a77c4, #8490e0);
+}
+.health-sleep-answer {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+.health-sleep-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+.health-sleep-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.health-sleep-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+}
+.health-sleep-key-night {
+  border-radius: 2px;
+  background: var(--health-sleep);
+}
+.health-sleep-key-average {
+  width: 16px;
+  height: 0;
+  border-top: 2px solid var(--text);
+}
+.health-sleep-key-not-recorded {
+  box-sizing: border-box;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+}
+.health-sleep-axis-name {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.health-sleep-plot {
+  width: 100%;
+  height: 240px;
+  aspect-ratio: auto;
+  font-variant-numeric: tabular-nums;
+}
+.health-sleep-plot .recharts-cartesian-axis-tick text {
+  fill: var(--muted);
+  font-size: 12px;
+}
+.health-sleep-tooltip {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  box-shadow: var(--shadow);
+}
 .health-history-chart .mini-chart {
   gap: 3px;
   padding: 0;

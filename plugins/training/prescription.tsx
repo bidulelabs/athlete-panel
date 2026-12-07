@@ -31,6 +31,9 @@ function endLabel(step: Interval, units: 'metric' | 'imperial') {
     : distance(step.distanceMeters, units);
 }
 function targetLabel(target: NonNullable<Interval['target']>, units: 'metric' | 'imperial') {
+  if (target.kind === 'powerPercentFtp') return `${target.percent}% FTP`;
+  if (target.kind === 'powerRampPercentFtp')
+    return `${target.startPercent}% → ${target.endPercent}% FTP`;
   const range = (format: (value: number) => string) =>
     target.min === target.max ? format(target.min) : `${format(target.min)}–${format(target.max)}`;
   if (target.kind === 'paceSecondsPerKilometer') {

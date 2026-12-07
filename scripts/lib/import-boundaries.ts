@@ -55,6 +55,7 @@ export function checkBoundaries(root: string): string[] {
   );
   for (const plugin of plugins)
     for (const entry of [
+      plugin.manifest.workoutValidator,
       plugin.manifest.client,
       plugin.manifest.server,
       ...Object.values(plugin.manifest.public),
@@ -185,6 +186,7 @@ export function checkBoundaries(root: string): string[] {
   for (const plugin of plugins)
     for (const entry of [
       plugin.manifest.client,
+      plugin.manifest.workoutValidator,
       plugin.manifest.public.client,
       plugin.manifest.public.shared,
     ])

@@ -1,3 +1,4 @@
+import { validateZwiftRequirements } from './zwift-requirements';
 import {
   grantScopeSchema,
   planningScope,
@@ -141,6 +142,7 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
   assert(
     digest(
       canonical({
+        ...('requirements' in context ? { requirements: context.requirements } : {}),
         commands: proposal.commands,
         changes: proposal.changes,
         contextDigest: context.digest,
@@ -200,6 +202,15 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       `${error.message} Request a replacement proposal.`,
       error.status,
     );
+  }
+  if ('requirements' in context) {
+    try {
+      validateZwiftRequirements(context.requirements, commands, result.state);
+      review.readyForZwift = context.requirements.zwiftWorkoutIds;
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      return blocked('conflict', error.code, error.message, error.status);
+    }
   }
   if (changed && !('snapshot' in context))
     return blocked(

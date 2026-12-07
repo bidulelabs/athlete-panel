@@ -4,6 +4,24 @@ export function firstCalendarWeek(page: Page) {
   return page.locator('[data-week-start]').first();
 }
 
+export async function expectPhoneDayAtTop(page: Page, date?: string) {
+  const day = page.locator(date ? `[data-date="${date}"]` : '.calendar-day[aria-current="date"]');
+  await expect(day).toBeInViewport();
+  await expect
+    .poll(() =>
+      day.evaluate((element) => {
+        const heading = element.closest('.calendar-week')!.querySelector('.week-summary-heading')!;
+        const toolbar = document.querySelector('.calendar-sticky')!;
+        const bottom = Math.max(
+          heading.getBoundingClientRect().bottom,
+          toolbar.getBoundingClientRect().bottom,
+        );
+        return element.getBoundingClientRect().top - bottom;
+      }),
+    )
+    .toBeCloseTo(8, -1);
+}
+
 export async function calendarDateOption(page: Page, date: string) {
   await page.getByRole('button', { name: 'Go to date', exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Go to date', exact: true });

@@ -2,6 +2,7 @@ export * from './primitives';
 export * from './workspace';
 export * from './workspace-draft';
 export * from './workspace-frame';
+export * from './hooks/use-calendar-opening';
 export {
   calendarAddressForDate,
   earliestAnchorDate,

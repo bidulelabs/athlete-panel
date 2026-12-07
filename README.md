@@ -328,6 +328,7 @@ Workout libraries, advanced training-load/recovery calculations, automatic Garmi
 | [Race course analysis](docs/features/race-analysis.md) | GPX route/profile, terrain and personal finish estimates from uploaded efforts |
 | [Reviewed agent training](docs/features/agent-training.md)      | History reads, planning permissions, owner review, apply and undo                                              |
 | [Printable training week](docs/features/printable-training-week.md) | Optional read-only weekly print preview and browser PDF export, disabled by default |
+| [Cycling ZWO export](docs/features/cycling-zwo-export.md) | Zwift ride preview, download and proposal checks for fixed power, FTP ramps and rider-controlled watt ranges |
 | [Plugins and skills](docs/features/plugins.md)                  | Source extensions, templates, compatibility and agent workflows                                      |
 | [Runtime contract reference](docs/reference/contracts.json)     | Generated command and data schemas                                                                   |
 | [Execution record](docs/plans/mvp-execution.md)                 | Implementation progress, actual verification and deployment gates                                    |

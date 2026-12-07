@@ -223,6 +223,7 @@ export function ReviewChange({
   const dateChanged = change.before && change.after && dates.before !== dates.after;
   const performedDateChanged = isPerformedDateChange(change);
   const summaryFacts = [
+    change.readyForZwift && 'Ready for Zwift',
     date && `${performedDateChanged ? 'Performed ' : ''}${dateLabel(date, proposalDateOptions)}`,
     dateChanged &&
       !performedDateChanged &&

@@ -6,7 +6,7 @@ import { Plus } from 'lucide-react';
 import { useRef, type DragEventHandler, type ReactNode, type RefObject } from 'react';
 import { CalendarNavigation } from './month-picker';
 import { formatWeekRange } from './month-dates';
-import { useCalendarNavigation } from './navigation';
+import { useCalendarNavigation, type PhoneCalendarPosition } from './navigation';
 import './layout.css';
 
 export function CalendarDayCell({
@@ -94,6 +94,7 @@ export function CalendarGrid({
   anchorDate,
   dateNavigationReady = true,
   calendarRef: externalRef,
+  phonePosition,
   onNavigate,
   navigationStatus,
   onDragEnd,
@@ -115,6 +116,7 @@ export function CalendarGrid({
   anchorDate?: string;
   dateNavigationReady?: boolean;
   calendarRef?: RefObject<HTMLElement | null>;
+  phonePosition?: RefObject<PhoneCalendarPosition | null>;
   onNavigate?: () => void;
   navigationStatus?: ReactNode;
   onDragEnd?: DragEventHandler<HTMLDivElement>;
@@ -138,11 +140,12 @@ export function CalendarGrid({
   const { navigationRef, selectedDate, ...navigation } = useCalendarNavigation({
     calendarRef,
     from,
-    anchorDate,
+    anchorDate: dateNavigationReady ? anchorDate : undefined,
     today,
     weekStartsOn,
     setFrom: setDate,
     onNavigate,
+    phonePosition,
   });
   const layout = `calendar-layout ${inspector ? '' : 'no-inspector'}`;
   return (

@@ -30,11 +30,29 @@ it('omits disabled optional contributions from generated imports without changin
     execFileSync(
       process.execPath,
       ['--import', import.meta.resolve('tsx'), resolve('scripts/registry.ts')],
-      { cwd: root, stdio: 'pipe' },
+      {
+        cwd: root,
+        stdio: 'pipe',
+        env: { ...process.env, ATHLETE_PANEL_INSTANCE_PATH: 'instance/composition.json' },
+      },
     );
     return readFileSync(join(root, 'instance/registry.client.ts'), 'utf8');
   };
   const enabled = generate();
+  const exporter = composition.plugins.find(
+    (entry: { path: string }) => entry.path === 'personal-plugins/cycling-zwo-export',
+  );
+  expect(exporter.enabled).toBe(false);
+  expect(enabled).not.toContain('cycling-zwo-export');
+  const validators = () =>
+    readFileSync(join(root, 'instance/registry.workout-validators.ts'), 'utf8');
+  expect(validators()).not.toContain('cycling-zwo-export');
+  exporter.enabled = true;
+  const withExporter = generate();
+  expect(validators()).toContain('../personal-plugins/cycling-zwo-export/validator');
+  expect(withExporter).toContain('../personal-plugins/cycling-zwo-export/client');
+  expect(withExporter).toContain('"kind":"workout-actions","title":"Zwift workout"');
+  exporter.enabled = false;
   expect(
     composition.plugins.some((entry: { path: string }) => entry.path.includes('cycling-sleep')),
   ).toBe(false);

@@ -10,6 +10,7 @@ import {
   type Schedule,
   type Workout,
   type WorkoutStep,
+  type WorkoutIssue,
 } from '@athlete-panel/contracts';
 import {
   Button,
@@ -38,7 +39,7 @@ import {
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import { ArrowDown, ArrowUp, Copy, Edit3, Link2, Plus, Repeat2, Trash2, X } from 'lucide-react';
-import { useContext, useRef, useState, type FormEvent } from 'react';
+import { useContext, useMemo, useRef, useState, type FormEvent } from 'react';
 import { effectiveDate } from './dates';
 import { workoutDeleteQuestion } from './delete-questions';
 import { matchingDate } from './activity-matching';
@@ -53,9 +54,11 @@ import {
 } from './linked-activity';
 import { ExerciseEditor, ExerciseLoadFields } from './exercises';
 import { recordedExerciseResultsText, strengthLoadEdits, strengthSetEdits } from './strength-loads';
-import { storedFromUnitField, unitFieldText, unitFieldTextKeepingTyped } from './unit-field';
+import { storedFromUnitField, unitFieldText } from './unit-field';
 import { SportFields } from './sport-fields';
 import { usualSport } from './usual-sport';
+import { workoutValidators } from '../../instance/registry.workout-validators';
+import { IntervalRow, CheckedField, IssueText } from './interval-fields';
 
 export async function mutate(
   request: PluginPageProps['request'],
@@ -70,157 +73,21 @@ const importPages = {
   'apple-health': { path: '/apple-health', label: 'Open Apple Health' },
 };
 
-const blankStep = (): WorkoutStep => ({
+const blankStep = (): Exclude<WorkoutStep, { kind: 'repeat' }> => ({
   kind: 'work',
   durationSeconds: 300,
   distanceMeters: null,
   target: null,
   notes: '',
 });
-function IntervalRow({
-  step,
-  onChange,
-  onRemove,
-}: {
-  step: any;
-  onChange: (step: any) => void;
-  onRemove: () => void;
-}) {
-  const [typedMinutes, setTypedMinutes] = useState('');
-  const measure = step.endsOnLapButton
-    ? 'lapButton'
-    : step.distanceMeters !== null
-      ? 'distance'
-      : 'time';
-  return (
-    <div className="interval-editor-row">
-      <Field label="Phase">
-        <NativeSelect
-          value={step.kind}
-          onChange={(event) => onChange({ ...step, kind: event.target.value })}
-        >
-          <option value="warmup">Warm up</option>
-          <option value="work">Work</option>
-          <option value="recovery">Recovery</option>
-          <option value="cooldown">Cool down</option>
-        </NativeSelect>
-      </Field>
-      {measure === 'lapButton' ? (
-        <div />
-      ) : (
-        <Field label={measure === 'distance' ? 'Distance · meters' : 'Duration · minutes'}>
-          <Input
-            required
-            type="number"
-            min="0.01"
-            step="any"
-            value={
-              measure === 'distance'
-                ? (step.distanceMeters ?? '')
-                : unitFieldTextKeepingTyped(typedMinutes, step.durationSeconds, 60)
-            }
-            onChange={(event) => {
-              if (measure !== 'distance') setTypedMinutes(event.target.value);
-              onChange({
-                ...step,
-                ...(measure === 'distance'
-                  ? { distanceMeters: Number(event.target.value) }
-                  : { durationSeconds: Number(event.target.value) * 60 }),
-              });
-            }}
-          />
-        </Field>
-      )}
-      <Field label="Measure">
-        <NativeSelect
-          value={measure}
-          onChange={(event) =>
-            onChange({
-              ...step,
-              durationSeconds: event.target.value === 'time' ? 300 : null,
-              distanceMeters: event.target.value === 'distance' ? 1000 : null,
-              endsOnLapButton: event.target.value === 'lapButton' || undefined,
-            })
-          }
-        >
-          <option value="time">Time</option>
-          <option value="distance">Distance</option>
-          <option value="lapButton">Lap button</option>
-        </NativeSelect>
-      </Field>
-      <Button
-        variant="ghost"
-        size="icon"
-        type="button"
-        className="icon-button"
-        aria-label="Remove interval"
-        onClick={onRemove}
-      >
-        <X size={15} />
-      </Button>
-      <div className="interval-target">
-        <Field label="Effort target">
-          <NativeSelect
-            value={step.target?.kind ?? ''}
-            onChange={(event) =>
-              onChange({
-                ...step,
-                target: event.target.value
-                  ? { kind: event.target.value, min: NaN, max: NaN }
-                  : null,
-              })
-            }
-          >
-            <option value="">No target</option>
-            <option value="heartRateBpm">Heart rate · bpm</option>
-            <option value="powerWatts">Power · watts</option>
-            <option value="paceSecondsPerKilometer">Pace · sec/km</option>
-            <option value="rpe">RPE · 1–10</option>
-          </NativeSelect>
-        </Field>
-        {step.target && (
-          <>
-            <Field label="Minimum">
-              <Input
-                required
-                type="number"
-                step="any"
-                min="1"
-                value={Number.isNaN(step.target.min) ? '' : step.target.min}
-                onChange={(event) =>
-                  onChange({
-                    ...step,
-                    target: { ...step.target, min: event.target.valueAsNumber },
-                  })
-                }
-              />
-            </Field>
-            <Field label="Maximum">
-              <Input
-                required
-                type="number"
-                step="any"
-                min="1"
-                value={Number.isNaN(step.target.max) ? '' : step.target.max}
-                onChange={(event) =>
-                  onChange({
-                    ...step,
-                    target: { ...step.target, max: event.target.valueAsNumber },
-                  })
-                }
-              />
-            </Field>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function IntervalEditor({
   steps,
   setSteps,
+  issues,
+  cycling,
 }: {
+  issues: WorkoutIssue[];
+  cycling: boolean;
   steps: WorkoutStep[];
   setSteps: (steps: WorkoutStep[]) => void;
 }) {
@@ -257,9 +124,15 @@ function IntervalEditor({
                 <X size={15} />
               </Button>
             </div>
+            <IssueText issues={issues} path={`steps.${index}.times`} />
+            <IssueText issues={issues} path={`steps.${index}.steps`} />
+            <IssueText issues={issues} path={`steps.${index}`} />
             {step.steps.map((child, childIndex) => (
               <IntervalRow
                 key={childIndex}
+                issues={issues}
+                cycling={cycling}
+                path={`steps.${index}.steps.${childIndex}`}
                 step={child}
                 onChange={(next) =>
                   replace(index, {
@@ -276,9 +149,7 @@ function IntervalEditor({
               variant="link"
               type="button"
               className="text-button"
-              onClick={() =>
-                replace(index, { ...step, steps: [...step.steps, blankStep() as any] })
-              }
+              onClick={() => replace(index, { ...step, steps: [...step.steps, blankStep()] })}
             >
               <Plus size={13} />
               Add repeated step
@@ -287,6 +158,9 @@ function IntervalEditor({
         ) : (
           <IntervalRow
             key={index}
+            issues={issues}
+            cycling={cycling}
+            path={`steps.${index}`}
             step={step}
             onChange={(next) => replace(index, next)}
             onRemove={() => setSteps(steps.filter((_, i) => i !== index))}
@@ -316,7 +190,7 @@ function IntervalEditor({
                 kind: 'repeat',
                 times: 4,
                 steps: [
-                  blankStep() as any,
+                  blankStep(),
                   {
                     kind: 'recovery',
                     durationSeconds: 120,
@@ -439,6 +313,41 @@ export function WorkoutEditor({
         ? { ...exercise, id: strengthExerciseId(exercise, index) }
         : exercise,
     );
+  const [title, setTitle] = useState(workout?.title ?? '');
+  const [notes, setNotes] = useState(workout?.notes ?? '');
+  const feedback = useMemo(() => {
+    const draft = {
+      title,
+      notes,
+      kind,
+      sport,
+      sportSubgroup: subgroup || null,
+      steps,
+      exercises: editedExercises ?? workout?.exercises,
+    };
+    return Object.values(workoutValidators).flatMap((validator) =>
+      validator?.applies(draft)
+        ? [
+            {
+              readyLabel: validator.readyLabel,
+              blockedLabel: validator.blockedLabel,
+              issues: validator.issues(draft, data.profile?.ftpWatts),
+            },
+          ]
+        : [],
+    );
+  }, [
+    title,
+    notes,
+    kind,
+    sport,
+    subgroup,
+    steps,
+    editedExercises,
+    workout,
+    data.profile?.ftpWatts,
+  ]);
+  const issues = feedback.flatMap((item) => item.issues);
   const rest = kind === 'rest';
   const imperial = data.profile?.units === 'imperial';
   const [showStructure, setShowStructure] = useState(Boolean(workout?.steps.length));
@@ -504,16 +413,17 @@ export function WorkoutEditor({
       wide
     >
       <WorkspaceDraftForm className="dialog-body" onSubmit={submit}>
-        <Field label="Workout title">
+        <CheckedField label="Workout title" path="title" issues={issues}>
           <Input
             required
             autoFocus
             name="title"
             maxLength={255}
-            defaultValue={workout?.title ?? ''}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g. Endurance ride"
           />
-        </Field>
+        </CheckedField>
         <Field label="Planning kind">
           <NativeSelect
             value={kind}
@@ -590,19 +500,40 @@ export function WorkoutEditor({
                 {showStructure ? 'Collapse' : 'Add intervals'}
               </Button>
             </div>
-            {showStructure && <IntervalEditor steps={steps} setSteps={setSteps} />}
+            {showStructure && (
+              <IntervalEditor
+                steps={steps}
+                setSteps={setSteps}
+                cycling={sport === 'cycling'}
+                issues={issues}
+              />
+            )}
+            <IssueText issues={issues} path="steps" />
+            <IssueText issues={issues} path="profile.ftpWatts" />
+            {feedback.map((item) => (
+              <p role="status" key={item.readyLabel}>
+                {item.issues.length ? item.blockedLabel : item.readyLabel}
+              </p>
+            ))}
+            <IssueText issues={issues} path="exercises" />
             <ExerciseEditor exercises={exercises} onChange={setExercises} imperial={imperial} />
           </>
         )}
-        <Field label="Workout description" hint="Markdown supported">
+        <CheckedField
+          label="Workout description"
+          hint="Markdown supported"
+          path="notes"
+          issues={issues}
+        >
           <Textarea
             name="notes"
             rows={3}
             maxLength={20000}
-            defaultValue={workout?.notes ?? ''}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
             placeholder="Effort, route, or anything to remember…"
           />
-        </Field>
+        </CheckedField>
         <ErrorMessage error={action.error} />
         <div className="dialog-actions">
           <Button variant="outline" type="button" className="button" onClick={onClose}>
@@ -1029,6 +960,7 @@ export function WorkoutInspector({
             <Copy size={14} />
             Duplicate
           </Button>
+          <ExtensionSlot kind="workout-actions" selection={{ kind: 'workout', id: workout.id }} />
         </div>
         <div className="inspector-actions">
           {!isRest(workout) && !linkedProvider && (

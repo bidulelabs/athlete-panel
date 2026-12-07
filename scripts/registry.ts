@@ -45,7 +45,20 @@ const migrationHashes = await Promise.all(
   })),
 );
 const schemaSignature = createHash('sha256').update(JSON.stringify(migrationHashes)).digest('hex');
+const validators = selected.filter((e) => e.manifest.workoutValidator);
 const outputs: Record<string, string> = {
+  'instance/registry.workout-validators.ts':
+    banner +
+    "import type { WorkoutValidator } from '../packages/contracts/src';\n" +
+    validators
+      .map(
+        (e, i) =>
+          `import validator${i} from '../${e.path}/${e.manifest.workoutValidator!.replace(/\.tsx?$/, '')}';`,
+      )
+      .join('\n') +
+    '\nexport const workoutValidators: Readonly<Record<string, WorkoutValidator | undefined>> = {\n' +
+    validators.map((e, i) => `${JSON.stringify(e.manifest.id)}: validator${i}`).join(',\n') +
+    '\n};\n',
   'instance/registry.client.ts':
     banner +
     "'use client';\n" +

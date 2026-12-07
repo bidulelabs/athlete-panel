@@ -72,6 +72,10 @@ it('keeps unknown and zero distinct and prints precise prescribed units and targ
     '8:03 / mi',
   );
   expect(printTarget({ kind: 'heartRateBpm', min: 120, max: 140 }, 'metric')).toBe('120–140 bpm');
+  expect(
+    printTarget({ kind: 'powerRampPercentFtp', startPercent: 115, endPercent: 85 }, 'imperial'),
+  ).toBe('115% → 85% FTP');
+  expect(printTarget({ kind: 'powerPercentFtp', percent: 85 }, 'metric')).toBe('85% FTP');
   expect(printTarget({ kind: 'powerWatts', min: 200, max: 200 }, 'metric')).toBe('200 W');
   expect(printTarget({ kind: 'rpe', min: 4, max: 6 }, 'metric')).toBe('RPE 4–6 / 10');
   expect(

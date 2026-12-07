@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import semver from 'semver';
 
-export const HOST_API_VERSION = '1.7.0';
+export const HOST_API_VERSION = '1.8.0';
 const localPath = z
   .string()
   .regex(/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+$/)
@@ -20,6 +20,7 @@ export const manifestSchema = z
     optionalDependencies: z.record(z.string(), z.string()).default({}),
     required: z.boolean().default(false),
     activation: z.enum(['deployment', 'live']).default('deployment'),
+    workoutValidator: localPath.optional(),
     client: localPath.optional(),
     server: localPath.optional(),
     public: z
@@ -47,6 +48,7 @@ export const manifestSchema = z
             'calendar',
             'calendar-header',
             'inspector',
+            'workout-actions',
             'dashboard',
             'workspace',
             'onboarding',
@@ -74,6 +76,7 @@ export const manifestSchema = z
       (!!m.client &&
         m.routes.length > 0 &&
         !m.required &&
+        !m.workoutValidator &&
         !m.server &&
         !m.schema &&
         !m.migrations.length &&

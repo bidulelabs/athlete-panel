@@ -3,7 +3,11 @@
   --chart-race: #cf8f2e;
   --chart-running: #26ab88;
   --chart-other-sports: #6f7882;
-  --chart-load: color-mix(in srgb, var(--chart-recorded) 45%, transparent);
+  --chart-load-short: var(--chart-running);
+  --chart-load-long: var(--chart-other-sports);
+  --chart-load-gain: color-mix(in srgb, var(--chart-load-short) 18%, transparent);
+  --chart-load-shortfall: color-mix(in srgb, var(--chart-load-long) 22%, transparent);
+  --chart-night: #8490e0;
   --chart-target: color-mix(in srgb, var(--text) 8%, transparent);
 }
 :root[data-theme='light'] {
@@ -11,6 +15,8 @@
   --chart-race: #b9740f;
   --chart-running: #1f8f74;
   --chart-other-sports: #8b959e;
+  --chart-night: #6a77c4;
+  --chart-load-long: #6f7882;
 }
 .charts-filters {
   display: flex;
@@ -87,26 +93,27 @@
 }
 .charts-key-night {
   border-radius: 50%;
-  background: var(--muted);
+  background: var(--chart-night);
 }
 .charts-key-average {
   width: 16px;
   height: 0;
-  border-top: 2px solid var(--chart-recorded);
+  border-top: 2px solid var(--chart-night);
   border-radius: 0;
 }
-.charts-key-load {
-  background: var(--chart-load);
-}
+.charts-key-short-average,
 .charts-key-long-average {
   width: 16px;
   height: 0;
-  border-top: 2px dashed var(--muted);
+  border-top: 2px solid var(--chart-load-short);
   border-radius: 0;
+}
+.charts-key-long-average {
+  border-top-color: var(--chart-load-long);
 }
 .charts-key-usual-range {
   width: 16px;
-  background: color-mix(in srgb, var(--chart-recorded) 14%, transparent);
+  background: color-mix(in srgb, var(--chart-night) 16%, transparent);
 }
 .charts-plot-hours,
 .charts-plot-climbing {
@@ -137,8 +144,38 @@
   border-bottom: 0;
 }
 .charts-answer {
+  display: block;
   color: var(--text);
   font-size: 15px;
+}
+.charts-big-number {
+  display: block;
+  color: var(--text);
+  font-size: 32px;
+  line-height: 1.1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.charts-big-number span {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+.charts-answer svg {
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+.charts-answer + .charts-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+}
+.charts-plot .charts-end-label {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 600;
 }
 .charts-phases {
   display: grid;
@@ -203,6 +240,9 @@
   height: 260px;
   aspect-ratio: auto;
   font-variant-numeric: tabular-nums;
+}
+.charts-plot.charts-plot-nights {
+  height: 180px;
 }
 .charts-plot .recharts-cartesian-axis-tick text,
 .charts-plot .recharts-label,

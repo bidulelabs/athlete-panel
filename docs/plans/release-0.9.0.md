@@ -1,0 +1,15 @@
+# Release 0.9.0
+
+The December 7, 2026 release includes terrain-based and editable race course sections with migration `002-section-ends.sql`, redesigned race elevation profiles with cursor details, playback, stretch measurement, optional Plan IGN v2 base map and relief shading, Apple Health activity selection for past efforts, redesigned Race preparation and Race card views, Settings and Races hourly nutrition targets, one-page Charts and Health sleep duration bars, optional Cycling ZWO export with FTP/ramp prescriptions and Zwift proposal validation, desktop Calendar drag-and-drop activity linking, phone Calendar opening on today, persistent private owner sessions, welcome-setup shortcuts, and verified Vercel public-demo promotion merged since v0.8.0. The release branch started at `3654f29` on `main`.
+
+## Release notes and verification
+
+- The [v0.9.0 changelog](../changelog.md#v090-2026-12-07) covers the upgrade from v0.8.0, including the Race analysis migration (`002-section-ends.sql`), updated plugin composition recording, optional Plan IGN v2 `Caddyfile`/CSP guidance, persistent private login re-sign-in, optional Cycling ZWO export activation, agent CLI compatibility and rollback from the matching backup. Its repository links point to the tagged documentation. All 34 links in the v0.9.0 entry (32 tagged repository documentation links and the 2 release/documentation footer links) were verified against local files, headings or intended destinations, and earlier changelog entries remain byte-for-byte identical to `main`.
+- `pnpm check` passed, including formatting, lint, generated-file freshness, import boundaries, both TypeScript checks, all 1,484 unit tests across 97 files, and documentation validation across 109 files.
+- `pnpm test:integration` passed all 482 tests across 35 files on a disposable local PostgreSQL 17 container (`compose.test.yml`).
+- The Python security suite passed 140 tests on macOS (2 Linux-only skipped), including the release-tag and public-demo release tests, and `scripts/release-ci.py` parsed the committed v0.9.0 changelog entry cleanly.
+- The production web and worker build (`pnpm build`) passed.
+- Local browser, container and history-security suites were not run locally; all required CI gates (`verify`, `publication-security` and `container-installation`) run on the release PR before merge and again on the `v0.9.0` tag before publication.
+- `pnpm audit --prod` reported one moderate advisory on direct production dependency `fast-xml-parser` 5.12.0 (`GHSA-7cfw-w2rf-f3jc`, fixed in `>=5.12.1`) and zero high/critical advisories. [Advisory](https://github.com/advisories/GHSA-7cfw-w2rf-f3jc)
+
+The [release procedure](../development.md#preparing-a-release-image-and-bundle) governs publication from the merged commit. The [v0.9.0 verification report](https://github.com/bidulelabs/athlete-panel/releases/download/v0.9.0/verification.json) records the published image digest and the installation, upgrade and recovery rehearsals for that image once published.

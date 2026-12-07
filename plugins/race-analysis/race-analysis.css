@@ -155,6 +155,27 @@
   stroke: var(--surface-raised);
   stroke-width: 3px;
 }
+.race-route .race-attribution {
+  font-weight: 400;
+}
+.race-route-casing {
+  opacity: 0.75;
+}
+.race-route-casing line {
+  stroke: var(--surface);
+  stroke-width: 8;
+}
+.race-base-map {
+  margin-top: 10px;
+}
+.race-base-map .checkbox-row {
+  margin: 0 0 6px;
+}
+.race-base-map .race-hint {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 4px 0 0;
+}
 .race-profile {
   padding: 24px;
   margin: 24px 0;

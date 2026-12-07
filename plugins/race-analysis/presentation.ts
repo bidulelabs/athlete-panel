@@ -70,21 +70,33 @@ export function finishTime(seconds: number | null | undefined) {
 }
 export const elevationLabel = (meters: number | null, units: string) =>
   meters === null ? 'Unknown' : elevation(meters, units);
-export function routeCoordinates(points: RacePoint[]) {
-  const meanLatitude = points.reduce((n, p) => n + p.latitude, 0) / points.length;
+export const routeViewSize = 320;
+const routeDrawingSize = 260;
+export function mercatorY(latitude: number) {
+  return (Math.asinh(Math.tan((latitude * Math.PI) / 180)) * 180) / Math.PI;
+}
+export function projectRoute(points: RacePoint[]) {
   let longitude = points[0]?.longitude ?? 0;
   const projected = points.map((p, i) => {
     if (i) longitude += ((p.longitude - points[i - 1]!.longitude + 540) % 360) - 180;
-    return { x: longitude * Math.cos((meanLatitude * Math.PI) / 180), y: -p.latitude };
+    return { x: longitude, y: -mercatorY(p.latitude) };
   });
   const minX = Math.min(...projected.map((p) => p.x)),
     maxX = Math.max(...projected.map((p) => p.x));
   const minY = Math.min(...projected.map((p) => p.y)),
     maxY = Math.max(...projected.map((p) => p.y));
-  const scale = 260 / Math.max(maxX - minX, maxY - minY, 0.000001);
+  return {
+    projected,
+    centerX: (minX + maxX) / 2,
+    centerY: (minY + maxY) / 2,
+    scale: routeDrawingSize / Math.max(maxX - minX, maxY - minY, 0.000001),
+  };
+}
+export function routeCoordinates(points: RacePoint[]) {
+  const { projected, centerX, centerY, scale } = projectRoute(points);
   return projected.map((p) => ({
-    x: 160 + (p.x - (minX + maxX) / 2) * scale,
-    y: 160 + (p.y - (minY + maxY) / 2) * scale,
+    x: routeViewSize / 2 + (p.x - centerX) * scale,
+    y: routeViewSize / 2 + (p.y - centerY) * scale,
   }));
 }
 export function clockTime(secondsAfterRaceDayMidnight: number) {

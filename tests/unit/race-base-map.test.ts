@@ -5,7 +5,9 @@ import {
   baseMapHost,
   baseMapLayer,
   baseMapTiles,
+  maximumTileZoom,
   maximumTilesPerSide,
+  reliefLayer,
   tilePixels,
   tileUrl,
 } from '../../plugins/race-analysis/base-map';
@@ -166,6 +168,16 @@ describe('base map tiles', () => {
       'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX=12&TILEROW=1470&TILECOL=2113',
     );
     expect(baseMapHost).toBe('data.geopf.fr');
+  });
+  it('fills a tile address into the relief shading URL on the same host', () => {
+    const url = tileUrl(reliefLayer, { zoom: 12, column: 2113, row: 1470, x: 0, y: 0, size: 1 });
+    expect(url).toBe(
+      'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ELEVATION.ELEVATIONGRIDCOVERAGE.SHADOW&STYLE=estompage_grayscale&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX=12&TILEROW=1470&TILECOL=2113',
+    );
+    expect(new URL(url).host).toBe(baseMapHost);
+  });
+  it('never asks the relief layer for a zoom above the 15 it publishes', () => {
+    expect(maximumTileZoom).toBeLessThanOrEqual(15);
   });
 });
 

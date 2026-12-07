@@ -10,6 +10,12 @@ export const baseMapLayer = {
   licenceUrl: 'https://cartes.gouv.fr/rechercher-une-donnee/dataset/IGNF_PLAN-IGN',
 };
 export const baseMapHost = new URL(baseMapLayer.tileUrl).host;
+export const reliefLayer = {
+  name: 'relief shading',
+  tileUrl:
+    'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ELEVATION.ELEVATIONGRIDCOVERAGE.SHADOW&STYLE=estompage_grayscale&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
+  opacity: 0.6,
+};
 
 export const maximumTileZoom = 13;
 export const maximumTilesPerSide = 4;

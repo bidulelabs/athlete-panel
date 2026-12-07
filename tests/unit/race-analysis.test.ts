@@ -11,7 +11,12 @@ import { parseTrack } from '../../plugins/race-analysis/parse';
 import { analyzeTrack, groundDistance } from '../../plugins/race-analysis/geometry';
 import { estimateCourse, type ReferenceFacts } from '../../plugins/race-analysis/estimate';
 import { elevationLabel, routeCoordinates } from '../../plugins/race-analysis/presentation';
-import { courseReferences, courseRace, syntheticGpx } from '../fixtures/race-analysis';
+import {
+  courseReferences,
+  courseRace,
+  courseTrackOf,
+  syntheticGpx,
+} from '../fixtures/race-analysis';
 
 const file = (text: string, name = 'course.gpx') => ({ name, bytes: Buffer.from(text) });
 const analyze = (text: string) => analyzeTrack(parseTrack(file(text), 'course'));
@@ -50,7 +55,7 @@ describe('file validation and factual measurements', () => {
       expect(track.rawAscentMeters).toBeNull();
       expect(track.elapsedSeconds).toBeNull();
       expect(track.warnings.join()).toMatch(/elevation/);
-      expect(estimateCourse(track, 3, {}, references()).estimate).toBeNull();
+      expect(estimateCourse(courseTrackOf(track), 3, {}, references()).estimate).toBeNull();
     }
     const flat = analyze(syntheticGpx({ ascent: 0 }));
     expect(flat.ascentMeters).toBe(0);
@@ -243,7 +248,7 @@ describe('file validation and factual measurements', () => {
   });
 });
 describe('personal estimate and honest uncertainty', () => {
-  const track = analyze(syntheticGpx());
+  const track = courseTrackOf(analyze(syntheticGpx()));
   it('requires three usable references and never fits unknown times', () => {
     const two = references().slice(0, 2);
     const unknown = { ...references()[2]!, durationSeconds: null };
@@ -253,7 +258,7 @@ describe('personal estimate and honest uncertainty', () => {
   });
   it('adds sections exactly to elapsed time and previews terrain monotonically', () => {
     const lower = estimateCourse(track, 2, {}, references()).estimate!;
-    const upper = estimateCourse(track, 3, { '0': 5 }, references()).estimate!;
+    const upper = estimateCourse(track, 3, { [track.sections[0]!.id]: 5 }, references()).estimate!;
     expect(upper.seconds).toBeGreaterThan(lower.seconds);
     expect(upper.sectionSeconds.reduce((sum, value) => sum + value, 0)).toBeCloseTo(upper.seconds);
     expect(upper.lowSeconds).toBeLessThan(upper.seconds);
@@ -264,6 +269,7 @@ describe('personal estimate and honest uncertainty', () => {
         race: courseRace(),
         revision: 1,
         course: null,
+        sections: track.sections,
         terrain: 3,
         sectionTerrain: {},
         ...estimateCourse(track, 3, {}, references()),

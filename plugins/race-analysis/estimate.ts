@@ -1,4 +1,11 @@
-import type { CourseEstimate, ReferenceEffort, TrackAnalysis } from '@athlete-panel/contracts';
+import type {
+  CourseEstimate,
+  CourseSection,
+  ReferenceEffort,
+  TrackAnalysis,
+} from '@athlete-panel/contracts';
+
+export type CourseTrack = Omit<TrackAnalysis, 'sections'> & { sections: CourseSection[] };
 
 type Evidence = Pick<
   ReferenceEffort,
@@ -85,7 +92,7 @@ function fit(refs: Evidence[]): Model {
   return best;
 }
 function sectionTimes(
-  track: TrackAnalysis,
+  track: CourseTrack,
   terrain: number,
   overrides: Record<string, number>,
   model: Model,
@@ -96,12 +103,12 @@ function sectionTimes(
     baseSoFar +=
       (((section.toMeters - section.fromMeters) / 1000) * model.pace +
         ((section.ascentMeters ?? 0) / 100) * model.climb) *
-      terrainFactor(overrides[String(section.index)] ?? terrain);
+      terrainFactor(overrides[section.id] ?? terrain);
     return totalTime(baseSoFar, model.fatigue) - previous;
   });
 }
 export function estimateCourse(
-  track: TrackAnalysis | null,
+  track: CourseTrack | null,
   terrain: number,
   sectionTerrain: Record<string, number>,
   references: ReferenceFacts[],
@@ -211,7 +218,7 @@ export function estimateCourse(
       fatiguePerHour: model.fatigue,
       referenceCount: evidence.length,
       harderTerrainSeconds: track.sections.some(
-        (section) => (sectionTerrain[String(section.index)] ?? terrain) < 5,
+        (section) => (sectionTerrain[section.id] ?? terrain) < 5,
       )
         ? Math.max(0, harder - seconds)
         : null,

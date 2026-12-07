@@ -858,10 +858,10 @@ for (const theme of ['light', 'dark']) {
       await interval.click();
       await mutate(request, [{ action: 'workout.delete', id: strengthId, expectedRevision: 1 }]);
       await context.setOffline(false);
-      await expect(cold).toHaveURL(origin + address);
       await expect(
         cold.getByRole('button', { name: 'Edit completion', exact: true }),
       ).toBeVisible();
+      await expect(cold).toHaveURL(origin + address);
       await expect(run.getByRole('heading', { name: title, exact: true })).toBeVisible();
       await context.setOffline(true);
       await expect(
@@ -880,9 +880,9 @@ for (const theme of ['light', 'dark']) {
       await cold.getByRole('button', { name: 'Close workout details' }).click();
 
       await cold.reload();
+      await expect(savedDates(cold)).toBeAttached();
       await expect(cold.locator('.inspector')).toHaveCount(0);
       if (test.info().project.name !== 'desktop') await expectPhoneDayAtTop(cold, linkedDate);
-      await expect(savedDates(cold)).toBeAttached();
       await context.setOffline(true);
       await cold.reload();
       await goToCalendarDate(cold, range.from);

@@ -13,6 +13,31 @@ import time
 import uuid
 
 
+RESTORE_ACCESS_CHECK = (
+    "import {readFileSync} from 'node:fs';"
+    "JSON.parse(readFileSync('/app/package.json','utf8'));"
+    "JSON.parse(readFileSync('/app/.athlete-panel-release.json','utf8'));"
+    "const mod=await import('./scripts/restore.ts');"
+    "if(typeof mod.restoreBackup!=='function')throw Error('Restore entry point missing');"
+)
+
+
+def check_restore_access(instance, image):
+    """Fail fast before backup/rehearsal if the restore user cannot read app files."""
+    from hosted import OperationError
+    result = instance.run([
+        'docker', 'run', '--rm', '--network', 'none',
+        '--user', f'{os.getuid()}:{os.getgid()}',
+        '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+        image, 'node', '--import', 'tsx', '--input-type=module', '-e', RESTORE_ACCESS_CHECK,
+    ], check=False, timeout=60)
+    if result.returncode:
+        raise OperationError(
+            'Candidate image failed the restricted restore-access check (cannot read /app/package.json, release metadata or load scripts/restore.ts as the operator account without capabilities). '
+            'Rebuild the image with readable file permissions; live services and data were unchanged.'
+        )
+
+
 def cleanup(instance, identity):
     from hosted import OperationError
     if not re.fullmatch('[a-f0-9]{32}', identity):
@@ -88,6 +113,7 @@ def rehearse(instance, archive, candidate=None):
         write_json(compose_file, config)
         def compose(*args, **kwargs):
             return instance.run(['docker', 'compose', '-p', config['name'], '-f', str(compose_file), *args], **kwargs)
+        phase('verify restore container access', lambda: check_restore_access(instance, tools['image']))
         # Download infrastructure before the isolated network exists; no image pulls in the guest.
         if instance.run(['docker', 'image', 'inspect', 'postgres:17-bookworm'], check=False).returncode:
             instance.run(['docker', 'pull', 'postgres:17-bookworm'])

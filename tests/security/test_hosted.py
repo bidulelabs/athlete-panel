@@ -138,12 +138,13 @@ class HostedSafety(unittest.TestCase):
     def test_custom_build_cannot_silently_become_a_registry_release(self):
         with tempfile.TemporaryDirectory() as root:
             instance=hosted.Hosted(root)
-            instance.pending={'previous':{'image':'old'},'candidate':{'origin':{'kind':'registry','requested':'ghcr.io/example/app:v1'}}}
-            with patch.object(instance,'console') as console:
+            instance.pending={'previous':{'image':'old'},'candidate':{'image':'sha256:'+'a'*64,'origin':{'kind':'registry','requested':'ghcr.io/example/app:v1'}}}
+            with patch.object(instance,'console') as console, patch.object(instance,'verify_restore_access') as access:
                 with self.assertRaises(hosted.OperationError):instance.validate_upgrade()
-                console.assert_not_called()
+                console.assert_not_called(); access.assert_not_called()
                 instance.pending['acceptCustomChanges']=True;instance.validate_upgrade()
                 self.assertEqual(console.call_args.args[-1],'--accept-plugin-removals')
+                access.assert_called_once_with(instance.pending['candidate'])
 
     def test_resume_does_not_pull_a_moved_tag_again(self):
         with tempfile.TemporaryDirectory() as root:

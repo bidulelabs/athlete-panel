@@ -30,7 +30,8 @@ COPY tsconfig.json tsconfig.strict.json eslint.config.mjs .prettierrc.json .pret
 RUN pnpm build && ATHLETE_PANEL_COMMIT="$ATHLETE_PANEL_COMMIT" node --import tsx scripts/release-metadata.ts
 
 # Operational commands use tsx at runtime; compilers/test runners stay in the build stage.
-RUN CI=true pnpm install --prod --frozen-lockfile --offline
+RUN CI=true pnpm install --prod --frozen-lockfile --offline && \
+    find /app ! -type l -exec chmod a+rX,go-w {} +
 # Keep the native-addon builder and its tar library out of the runtime pnpm installation.
 RUN cd /opt/pnpm/lib/node_modules/pnpm/dist && \
     rm -rf node-gyp-bin node_modules/.bin/node-gyp node_modules/node-gyp node_modules/tar

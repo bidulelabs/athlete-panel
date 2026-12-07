@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import {
+  Button,
   Field,
   Input,
   Modal,
@@ -15,7 +16,7 @@ import {
 import type { Activity, CommandInput, RaceReview } from '@athlete-panel/contracts';
 import { DialogActions } from './race-day-dialogs';
 import { changedResult, resultFromForm } from './race-review-form';
-import { outcomeLabels, reachableStations, reviewActivity } from './race-review';
+import { outcomeLabels, reachableStations, reviewActivity, watchClocks } from './race-review';
 
 const outcomeChoices: Array<[string, string]> = [['', 'Not set'], ...Object.entries(outcomeLabels)];
 
@@ -89,6 +90,15 @@ export function ResultDialog({
   const linkedIsListed = linked && activities.some((activity) => activity.id === linked.id);
   const preselectedActivityId =
     linkingActivity && activities.length === 1 ? activities[0]!.id : (linked?.id ?? '');
+  const [pickedActivityId, setPickedActivityId] = useState(preselectedActivityId);
+  const activityId =
+    pickedActivityId === linked?.id ||
+    activities.some((activity) => activity.id === pickedActivityId)
+      ? pickedActivityId
+      : '';
+  const [watchTimes, setWatchTimes] = useState<
+    (ReturnType<typeof watchClocks> & { appliedCount: number; finishAppliedCount: number }) | null
+  >(null);
   const chosenActivity = (id: string) =>
     id === linked?.id
       ? linked
@@ -102,7 +112,7 @@ export function ResultDialog({
       title={linkingActivity ? 'Link activity' : 'Edit result'}
       description={
         linkingActivity
-          ? 'Choose the watch activity of the race. The times you entered stay as they are.'
+          ? 'Choose the watch activity of the race. The times you entered stay as they are unless you use the watch times.'
           : 'Leave a field empty when you do not know it. It stays unknown.'
       }
       className="race-dialog"
@@ -163,7 +173,12 @@ export function ResultDialog({
           </Field>
         )}
         <Field label="Watch activity">
-          <NativeSelect name="activity" defaultValue={preselectedActivityId} disabled={action.busy}>
+          <NativeSelect
+            name="activity"
+            value={activityId}
+            onChange={(event) => setPickedActivityId(event.target.value)}
+            disabled={action.busy}
+          >
             <option value="">No activity</option>
             {linked && !linkedIsListed && (
               <option value={linked.id}>
@@ -179,12 +194,35 @@ export function ResultDialog({
             ))}
           </NativeSelect>
         </Field>
+        {chosenActivity(activityId) && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={action.busy}
+            onClick={() => {
+              const watchClock = watchClocks(
+                chosenActivity(activityId)!,
+                review.raceDate,
+                review.timezone,
+              );
+              setWatchTimes({
+                ...watchClock,
+                appliedCount: (watchTimes?.appliedCount ?? 0) + 1,
+                finishAppliedCount:
+                  (watchTimes?.finishAppliedCount ?? 0) + (watchClock.finishedAt ? 1 : 0),
+              });
+            }}
+          >
+            Use the watch times
+          </Button>
+        )}
         <Field label="Start time" hint="The time you actually started. Empty stays unknown.">
           <Input
+            key={watchTimes?.appliedCount ?? 0}
             type="time"
             name="startedAt"
             placeholder={planned?.startTime ?? undefined}
-            defaultValue={opened.startedAt ?? ''}
+            defaultValue={watchTimes?.startedAt ?? opened.startedAt ?? ''}
             readOnly={action.busy}
           />
         </Field>
@@ -193,8 +231,9 @@ export function ResultDialog({
             <ClockFields
               name="finishedAt"
               label="Finish"
-              clock={opened.finishedAt}
+              clock={watchTimes?.finishedAt ?? opened.finishedAt}
               readOnly={action.busy}
+              key={watchTimes?.finishAppliedCount ?? 0}
             />
           </Field>
         )}

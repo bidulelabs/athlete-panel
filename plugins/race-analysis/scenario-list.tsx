@@ -38,6 +38,7 @@ export function Scenarios({
   race,
   revision,
   course,
+  sections,
   estimate,
   estimateReasons,
   data,
@@ -46,7 +47,10 @@ export function Scenarios({
   onOpenCourse,
   onOpenTab,
 }: Pick<PluginPageProps, 'data' | 'request'> &
-  Pick<RaceAnalysis, 'race' | 'revision' | 'course' | 'estimate' | 'estimateReasons'> & {
+  Pick<
+    RaceAnalysis,
+    'race' | 'revision' | 'course' | 'sections' | 'estimate' | 'estimateReasons'
+  > & {
     reload: () => Promise<RaceAnalysis | null>;
     onOpenCourse: () => void;
     onOpenTab: (tab: 'preparation' | 'race-day') => void;
@@ -64,18 +68,12 @@ export function Scenarios({
   const atLimit = scenarios.length >= RACE_SCENARIO_LIMIT;
   const outcomeOf = (
     scenario: Parameters<typeof scenarioOutcome>[3],
-    analysis: Pick<RaceAnalysis, 'estimate' | 'course'> = { estimate, course },
+    analysis: Pick<RaceAnalysis, 'estimate' | 'sections'> = { estimate, sections },
   ) =>
-    scenarioOutcome(
-      analysis.estimate,
-      analysis.course?.analysis.sections ?? [],
-      racePlan!,
-      scenario,
-      {
-        products: data.profile?.nutrition?.products ?? [],
-        carryCapacityMillilitres: data.profile?.nutrition?.carryCapacityMillilitres ?? null,
-      },
-    );
+    scenarioOutcome(analysis.estimate, analysis.sections, racePlan!, scenario, {
+      products: data.profile?.nutrition?.products ?? [],
+      carryCapacityMillilitres: data.profile?.nutrition?.carryCapacityMillilitres ?? null,
+    });
   const planOutcome = racePlan && outcomeOf(null);
   const columns: ScenarioColumn[] = racePlan
     ? scenarios.map((scenario) => {

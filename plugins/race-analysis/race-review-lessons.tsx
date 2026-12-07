@@ -17,7 +17,7 @@ import type { CommandInput, RaceReview } from '@athlete-panel/contracts';
 import { DialogActions } from './race-day-dialogs';
 import { changedLessons, type Lesson } from './race-review-form';
 
-const kindLabels = { repeat: 'Repeat', change: 'Change' } as const;
+export const kindLabels = { repeat: 'Repeat', change: 'Change' } as const;
 const lessonLimit = 20;
 
 type LessonDialogState = { openedLessons: Lesson[]; lesson: Lesson | null };

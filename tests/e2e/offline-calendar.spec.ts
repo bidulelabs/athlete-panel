@@ -97,13 +97,19 @@ test('a phone that opens the saved calendar during a workspace outage resumes th
     await expect(savedDates(page)).toBeAttached();
     await page.addInitScript(() => {
       const fetch = window.fetch.bind(window);
-      window.fetch = (input, init) => {
-        const { pathname } = new URL(input instanceof Request ? input.url : input, location.origin);
+      window.fetch = async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input, location.origin);
         if (
           sessionStorage.getItem('workspace-outage') &&
-          ['/api/workspace', '/api/auth/status'].includes(pathname)
+          ['/api/workspace', '/api/auth/status'].includes(url.pathname)
         )
-          return Promise.resolve(new Response(null, { status: 503 }));
+          return new Response(null, { status: 503 });
+        if (url.pathname === '/api/workspace' && sessionStorage.getItem('hold-recovery')) {
+          sessionStorage.setItem('requested-week', url.searchParams.get('from')!);
+          await new Promise<void>((resolve) =>
+            window.addEventListener('release-recovery', () => resolve(), { once: true }),
+          );
+        }
         return fetch(input, init);
       };
     });
@@ -111,12 +117,31 @@ test('a phone that opens the saved calendar during a workspace outage resumes th
     await page.reload();
     await expect(page.getByText('Saved workouts are read-only.')).toBeAttached();
     await expectPhoneDayAtTop(page);
-    await goToCalendarDate(page, reviewed);
-    await page.getByRole('button', { name: 'Open ' + title, exact: true }).click();
+    const firstDate = addDays(reviewed, 16);
+    await goToCalendarDate(page, firstDate);
+    const firstWeek = await firstCalendarWeek(page).getAttribute('data-week-start');
     const documentStart = await page.evaluate(() => performance.timeOrigin);
     await page.evaluate(() => {
       sessionStorage.removeItem('workspace-outage');
+      sessionStorage.setItem('hold-recovery', '1');
       window.dispatchEvent(new Event('online'));
+    });
+    const requestedWeek = () => page.evaluate(() => sessionStorage.getItem('requested-week'));
+    await expect.poll(requestedWeek).toBe(firstWeek);
+    await expectPhoneDayAtTop(page, firstDate);
+
+    // Browse again before the first live response arrives.
+    await goToCalendarDate(page, reviewed);
+    const reviewedWeek = await firstCalendarWeek(page).getAttribute('data-week-start');
+    await page.getByRole('button', { name: 'Open ' + title, exact: true }).click();
+    await page.evaluate(() => window.dispatchEvent(new Event('release-recovery')));
+    await expect.poll(requestedWeek).toBe(reviewedWeek);
+    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', reviewedWeek!);
+    await expect(page.getByText('Saved workouts are read-only.')).toBeAttached();
+    await expect(page.locator('.inspector').getByRole('heading', { name: title })).toBeVisible();
+    await page.evaluate(() => {
+      sessionStorage.removeItem('hold-recovery');
+      window.dispatchEvent(new Event('release-recovery'));
     });
     await expect(page.getByRole('button', { name: 'Log workout', exact: true })).toBeVisible();
     await expect(

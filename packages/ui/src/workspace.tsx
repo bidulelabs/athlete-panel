@@ -52,6 +52,7 @@ import {
   type AppleHealthConnection,
   type PluginRequest,
   type PluginInfo,
+  type WeekStartsOnPreference,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
 export type { PluginInfo, WorkspaceEnvelope } from '@athlete-panel/contracts';
@@ -219,7 +220,9 @@ export function WorkspaceApp({
   const [locale, setLocale] = useState<string>();
   const [loaded, setLoaded] = useState<LoadedWorkspace | null>(null);
   const envelope = loaded?.envelope ?? null;
-  const weekStartsOn = resolveWeekStartsOn(envelope?.state.profile?.weekStartsOnPreference, locale);
+  // A response can supply the live week preference before its range is ready to display.
+  const [weekPreference, setWeekPreference] = useState<WeekStartsOnPreference>();
+  const weekStartsOn = resolveWeekStartsOn(weekPreference, locale);
   const selectedDate = anchorDate ?? localDate(new Date(), envelope?.state.profile?.timezone);
   const from = startOfWeek(selectedDate, weekStartsOn);
   const to = addDays(from, 20);
@@ -299,14 +302,22 @@ export function WorkspaceApp({
         return;
       }
       setRefreshing(true);
+      const needsAnotherWeek = (firstDay: WeekStartsOn) => {
+        if (!readSavedReview.current || !window.matchMedia(workspaceMobileQuery).matches)
+          return false;
+        const { date, workoutId } = readSavedReview.current();
+        setInitialWorkoutId(workoutId);
+        return date !== undefined && setFrom(date) && startOfWeek(date, firstDay) !== from;
+      };
       try {
+        // Changing the anchor starts the matching request and keeps the saved reader mounted.
+        if (needsAnotherWeek(weekStartsOn)) return;
         const result = await readWorkspaceRange(from, to, workoutScope);
         if (sequence === refreshSequence.current) {
-          if (readSavedReview.current && window.matchMedia(workspaceMobileQuery).matches) {
-            const review = readSavedReview.current();
-            if (review.date && isCalendarAnchor(review.date)) setAnchorDate(review.date);
-            setInitialWorkoutId(review.workoutId);
-          }
+          const preference = result.envelope.state.profile?.weekStartsOnPreference;
+          setWeekPreference(preference);
+          // The athlete may have browsed again while this request was in flight.
+          if (needsAnotherWeek(resolveWeekStartsOn(preference, navigator.language))) return;
           if (workoutScope === 'calendar') lastCalendar.current = result;
           setLoaded(result);
           setDisconnected(!navigator.onLine);
@@ -334,7 +345,7 @@ export function WorkspaceApp({
         if (sequence === refreshSequence.current) setRefreshing(false);
       }
     },
-    [from, to, workoutScope, endSession],
+    [from, to, workoutScope, endSession, setFrom, weekStartsOn],
   );
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;

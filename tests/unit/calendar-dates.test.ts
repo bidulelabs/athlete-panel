@@ -1,6 +1,12 @@
 import { monthWeeks, moveDays, moveMonth } from '../../plugins/calendar/month-dates';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { profileSchema, profileValuesSchema } from '@athlete-panel/contracts';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  calendarReviewFromSearch,
+  useCalendarOpening,
+} from '../../packages/ui/src/hooks/use-calendar-opening';
 import {
   addDays,
   calendarDateFromSearch,
@@ -26,6 +32,40 @@ describe('calendar date links', () => {
     ['?other=value&date=2028-02-29', '2028-02-29'],
   ])('reads the supported date from %j', (search, expected) => {
     expect(calendarDateFromSearch(search)).toBe(expected);
+  });
+});
+
+describe('opening a calendar review', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const link = '?date=2026-12-07&workout=' + id;
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each<[string, string | null]>([
+    ['', null],
+    ['?workout=', null],
+    ['?workout=invalid', null],
+    ['?workout=' + id, id],
+  ])('reads the workout ID from %j', (search, expected) => {
+    expect(calendarReviewFromSearch(search)).toEqual({ date: undefined, workoutId: expected });
+  });
+
+  it.each<[unknown, string | undefined, string | null]>([
+    [undefined, '2026-12-07', id],
+    [null, '2026-12-07', id],
+    [{ date: '2026-12-08' }, '2026-12-07', id],
+    ['date=2026-12-08', '2026-12-08', null],
+    ['workout=' + id, undefined, id],
+    ['', undefined, null],
+  ])('uses the saved review when it is a string (%j)', (saved, date, workoutId) => {
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('location', new URL(link, 'https://example.test/calendar'));
+    vi.stubGlobal('history', { state: { savedCalendarReview: saved } });
+    function Opening() {
+      const review = useCalendarOpening();
+      return [review.date, review.workoutId].join('/');
+    }
+    expect(renderToStaticMarkup(createElement(Opening))).toBe([date, workoutId].join('/'));
   });
 });
 

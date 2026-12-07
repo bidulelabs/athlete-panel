@@ -12,9 +12,11 @@ import {
   YAxis,
 } from 'recharts';
 import { ChartContainer } from '@athlete-panel/ui/components/chart';
-import { distance, elevation } from '@athlete-panel/ui';
+import { Pause, Play } from 'lucide-react';
+import { Button, Field, NativeSelect, distance, elevation } from '@athlete-panel/ui';
 import type { TrackAnalysis } from '@athlete-panel/contracts';
 import { CourseCursor } from './course-cursor';
+import { playbackSpeeds, type CoursePlayback } from './course-playback';
 import { climbAtPoint } from './cursor-stats';
 import {
   elevationLabel,
@@ -124,7 +126,13 @@ export function CourseRoute({ track, selected, onSelect }: FigureProps) {
 const profileAxisWidth = 65;
 const profileMargin = { top: 10, right: 12, bottom: 0, left: 0 };
 
-export function ElevationProfile({ track, selected, onSelect, units }: FigureProps) {
+export function ElevationProfile({
+  track,
+  selected,
+  onSelect,
+  units,
+  playback,
+}: FigureProps & { playback: CoursePlayback }) {
   const profilePoints = useMemo(
     () =>
       track.points.flatMap((point, index) =>
@@ -246,18 +254,41 @@ export function ElevationProfile({ track, selected, onSelect, units }: FigurePro
           </div>
         </div>
       )}
-      <label className="race-position">
-        <span>Course position</span>
-        <input
-          aria-label="Course position"
-          aria-valuetext={`${distance(point.distanceMeters, units)}, elevation ${elevationLabel(point.elevationMeters, units)}${climbText}`}
-          type="range"
-          min="0"
-          max={track.points.length - 1}
-          value={selected}
-          onChange={(event) => onSelect(Number(event.target.value))}
-        />
-      </label>
+      <div className="race-position">
+        <Button
+          variant="outline"
+          className="race-play"
+          aria-label="Play along the course"
+          aria-pressed={playback.playing}
+          onClick={playback.toggle}
+        >
+          {playback.playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+        </Button>
+        <label>
+          <span>Course position</span>
+          <input
+            aria-label="Course position"
+            aria-valuetext={`${distance(point.distanceMeters, units)}, elevation ${elevationLabel(point.elevationMeters, units)}${climbText}`}
+            type="range"
+            min="0"
+            max={track.points.length - 1}
+            value={selected}
+            onChange={(event) => onSelect(Number(event.target.value))}
+          />
+        </label>
+        <Field label="Speed" className="race-play-speed">
+          <NativeSelect
+            value={playback.courseSeconds}
+            onChange={(event) => playback.setCourseSeconds(Number(event.target.value))}
+          >
+            {playbackSpeeds.map((speed) => (
+              <option key={speed.courseSeconds} value={speed.courseSeconds}>
+                {speed.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      </div>
       <ul className="race-slope-legend" aria-label="Slope bands">
         {slopeBands.map((band) => (
           <li key={band.key}>

@@ -4,7 +4,7 @@ import {
   login,
   loginClient,
   requireOrigin,
-  SESSION_COOKIE,
+  sessionCookie,
 } from '../../../../../../packages/host/src/auth';
 import { failure, json, readJson } from '../../../../../../packages/host/src/http';
 export async function POST(request: Request) {
@@ -15,13 +15,7 @@ export async function POST(request: Request) {
       .strict()
       .parse(await readJson(request));
     const token = await login(password, loginClient(request));
-    (await cookies()).set(SESSION_COOKIE, token, {
-      httpOnly: true,
-      secure: process.env.COOKIE_SECURE !== 'false',
-      sameSite: 'strict',
-      path: '/',
-      maxAge: 604800,
-    });
+    (await cookies()).set(sessionCookie(token));
     return json({ ok: true });
   } catch (e) {
     return failure(e);

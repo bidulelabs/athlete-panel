@@ -417,7 +417,7 @@ export function ConnectionAccess({
                   <br />
                   Race preparation:{' '}
                   {raceToPrepare
-                    ? `${raceToPrepare.title}, with its fueling rehearsals${includeRaceLessons ? ', your lessons from past race reviews (with the titles and dates of your other races)' : ''} and your nutrition profile (products, carry capacity, preferences)`
+                    ? `${raceToPrepare.title}, with its fueling rehearsals${includeRaceLessons ? ', your lessons from past race reviews (with the titles and dates of your other races)' : ''} and your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for)`
                     : 'not permitted'}
                   <br />
                   Can also read profile, goals, availability, zones, training, events, injuries,

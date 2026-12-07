@@ -237,7 +237,7 @@ export function RaceReviewTab({
 }: Pick<PluginPageProps, 'data' | 'request' | 'refresh'> &
   Pick<RaceAnalysis, 'race' | 'course' | 'sections' | 'estimate' | 'revision'> & {
     reloadAnalysis: () => Promise<unknown>;
-    onOpenTab: (tab: 'race-day' | 'scenarios') => void;
+    onOpenTab: (tab: 'preparation' | 'race-day' | 'scenarios') => void;
   }) {
   const timezone = data.profile?.timezone;
   const raceHasRun = race.date <= localDate(new Date(), timezone);
@@ -249,8 +249,7 @@ export function RaceReviewTab({
   const currentCourseId = course?.id ?? null;
   const header = (
     <PageHeader
-      eyebrow="Race / Review"
-      title={race.title}
+      title="Review"
       description={dateLabel(raceDate, longDate)}
       actions={
         review && (
@@ -320,6 +319,7 @@ export function RaceReviewTab({
     return message(
       'Plan written for an earlier course',
       'The saved plan was written for a different course than the one on this race. Review the plan in Preparation first, then start the review.',
+      <Button onClick={() => onOpenTab('preparation')}>Open Preparation</Button>,
     );
   if (!review)
     return (

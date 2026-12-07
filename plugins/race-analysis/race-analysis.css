@@ -5,6 +5,7 @@
   --race-up: #b79b24;
   --race-up-steep: #b6385c;
   --race-unknown: var(--faint);
+  --race-profile-fill: color-mix(in srgb, var(--text) 9%, transparent);
   max-width: 1180px;
   margin: 0 auto;
   font-variant-numeric: tabular-nums;
@@ -249,6 +250,30 @@
   min-width: 0;
   display: block;
   user-select: none;
+}
+.race-slope-strip {
+  display: grid;
+  align-items: center;
+  margin: 4px 0 8px;
+}
+.race-slope-strip span {
+  padding-right: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: right;
+}
+.race-slope-strip div {
+  position: relative;
+  height: 10px;
+  border-radius: 2px;
+}
+.race-slope-strip i {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
 }
 .race-position {
   display: flex;

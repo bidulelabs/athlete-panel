@@ -324,7 +324,7 @@ Workout libraries, advanced training-load/recovery calculations, automatic Garmi
 | [Apple Health workout import](docs/features/apple-health-import.md) | iPhone pairing, workout sync, source selection and GPX download |
 | [Activity summary and details](docs/features/activity-summary.md) | Correct a recording’s sport, review recorded duration/distance and see filtered totals |
 | [Health history](docs/features/health-history.md) | Recent health review, date presets and independent Calendar navigation |
-| [Charts](docs/features/charts.md) | Chart templates, weekly planned and recorded hours, races and exact values |
+| [Charts](docs/features/charts.md) | Volume and climbing against the plan, training load and recovery over one period, with exact values |
 | [Race course analysis](docs/features/race-analysis.md) | GPX route/profile, terrain and personal finish estimates from uploaded efforts |
 | [Reviewed agent training](docs/features/agent-training.md)      | History reads, planning permissions, owner review, apply and undo                                              |
 | [Printable training week](docs/features/printable-training-week.md) | Optional read-only weekly print preview and browser PDF export, disabled by default |

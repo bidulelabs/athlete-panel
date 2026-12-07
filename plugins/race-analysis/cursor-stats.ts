@@ -1,14 +1,23 @@
 import type { CourseEstimate, CourseSection, TrackAnalysis } from '@athlete-panel/contracts';
 import { movingSecondsBetween, movingTimeRange } from './race-day';
 
-export const climbAtPoint = (track: TrackAnalysis, point: TrackAnalysis['points'][number]) =>
-  point.ascentSoFarMeters === null
-    ? null
-    : {
-        climbedMeters: point.ascentSoFarMeters,
-        descendedMeters: point.descentSoFarMeters!,
-        toFinishMeters: track.ascentMeters! - point.ascentSoFarMeters,
-      };
+export function climbAtPoint(track: TrackAnalysis, point: TrackAnalysis['points'][number]) {
+  const { ascentMeters, descentMeters } = track;
+  if (
+    ascentMeters === null ||
+    descentMeters === null ||
+    point.ascentSoFarMeters === null ||
+    point.descentSoFarMeters === null
+  )
+    return null;
+  const atFinish = point.distanceMeters === track.distanceMeters;
+  const climbedMeters = atFinish ? ascentMeters : Math.min(ascentMeters, point.ascentSoFarMeters);
+  return {
+    climbedMeters,
+    descendedMeters: atFinish ? descentMeters : Math.min(descentMeters, point.descentSoFarMeters),
+    toFinishMeters: ascentMeters - climbedMeters,
+  };
+}
 export const sectionAt = (sections: readonly CourseSection[], distanceMeters: number) =>
   sections.filter((section) => section.fromMeters <= distanceMeters).at(-1)!;
 
@@ -35,23 +44,24 @@ export function extendStretch(stretch: Stretch | null, selected: number, target:
 }
 export function stretchFigures(
   track: TrackAnalysis,
+  sections: readonly CourseSection[],
   estimate: CourseEstimate | null,
   stretch: Stretch,
 ) {
   const start = track.points[stretch.fromIndex]!,
     end = track.points[stretch.toIndex]!;
   const distanceMeters = end.distanceMeters - start.distanceMeters;
+  const climbAtStart = climbAtPoint(track, start),
+    climbAtEnd = climbAtPoint(track, end);
   return {
     fromMeters: start.distanceMeters,
     toMeters: end.distanceMeters,
     distanceMeters,
-    climb:
-      start.ascentSoFarMeters === null
-        ? null
-        : {
-            climbedMeters: end.ascentSoFarMeters! - start.ascentSoFarMeters,
-            descendedMeters: end.descentSoFarMeters! - start.descentSoFarMeters!,
-          },
+    climb: climbAtStart &&
+      climbAtEnd && {
+        climbedMeters: climbAtEnd.climbedMeters - climbAtStart.climbedMeters,
+        descendedMeters: climbAtEnd.descendedMeters - climbAtStart.descendedMeters,
+      },
     averageSlopePercent:
       start.segment !== end.segment ||
       start.elevationMeters === null ||
@@ -62,7 +72,7 @@ export function stretchFigures(
       estimate &&
       movingTimeRange(
         estimate,
-        movingSecondsBetween(estimate, track.sections, start.distanceMeters, end.distanceMeters)!,
+        movingSecondsBetween(estimate, sections, start.distanceMeters, end.distanceMeters)!,
       ),
   };
 }

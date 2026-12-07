@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CourseEstimate } from '@athlete-panel/contracts';
+import type { CourseEstimate, TrackAnalysis } from '@athlete-panel/contracts';
 import {
   climbAtPoint,
   extendStretch,
@@ -27,6 +27,11 @@ const gpxOf = (...segments: ProfilePoint[][]) =>
           .join('')}</trkseg>`,
     )
     .join('')}</trk></gpx>`;
+const sectionsWithIds = (track: TrackAnalysis) =>
+  track.sections.map((section) => ({
+    ...section,
+    id: `00000000-0000-4000-8000-${String(section.index).padStart(12, '0')}`,
+  }));
 const analyze = (text: string) =>
   analyzeTrack(parseTrack({ name: 'course.gpx', bytes: Buffer.from(text) }, 'course'));
 const profile = (kilometers: number, stepKm: number, elevationAt: (km: number) => number) =>
@@ -176,6 +181,7 @@ describe('slope bands', () => {
 
 describe('section at a distance', () => {
   const sectionsOf3 = [0, 1, 2].map((index) => ({
+    id: `00000000-0000-4000-8000-00000000000${index}`,
     index,
     fromMeters: index * 5000,
     toMeters: (index + 1) * 5000,
@@ -210,7 +216,7 @@ describe('stretch of the course', () => {
   const lastIndex = outAndBack.points.length - 1;
   const turnaround = outAndBack.points.findIndex((p) => p.distanceMeters >= 5000);
   const figures = (fromIndex: number, toIndex: number, withEstimate: CourseEstimate | null) =>
-    stretchFigures(outAndBack, withEstimate, { fromIndex, toIndex });
+    stretchFigures(outAndBack, sectionsWithIds(outAndBack), withEstimate, { fromIndex, toIndex });
 
   it('orders the two ends and is empty when they are the same point', () => {
     expect(stretchBetween(40, 10)).toEqual({ fromIndex: 10, toIndex: 40 });
@@ -287,7 +293,7 @@ describe('stretch of the course', () => {
     );
 
     it('has no slope between the last point of a segment and the first of the next', () => {
-      const atBreak = stretchFigures(withBreak, null, {
+      const atBreak = stretchFigures(withBreak, sectionsWithIds(withBreak), null, {
         fromIndex: firstOfSecondSegment - 1,
         toIndex: firstOfSecondSegment,
       });
@@ -298,7 +304,7 @@ describe('stretch of the course', () => {
     });
 
     it('has no slope for a stretch that crosses the break, and does not count its height jump', () => {
-      const across = stretchFigures(withBreak, null, {
+      const across = stretchFigures(withBreak, sectionsWithIds(withBreak), null, {
         fromIndex: firstOfSecondSegment - 10,
         toIndex: firstOfSecondSegment + 10,
       });
@@ -308,7 +314,7 @@ describe('stretch of the course', () => {
     });
 
     it('still gives the slope of a stretch inside one segment', () => {
-      const inside = stretchFigures(withBreak, null, {
+      const inside = stretchFigures(withBreak, sectionsWithIds(withBreak), null, {
         fromIndex: firstOfSecondSegment + 5,
         toIndex: firstOfSecondSegment + 25,
       });
@@ -323,7 +329,7 @@ describe('stretch of the course', () => {
 
   it('leaves out climb, descent and slope for a file without elevation', () => {
     const flat = analyze(syntheticGpx({ elevation: 'none' }));
-    const noElevation = stretchFigures(flat, null, {
+    const noElevation = stretchFigures(flat, sectionsWithIds(flat), null, {
       fromIndex: 0,
       toIndex: 5,
     });

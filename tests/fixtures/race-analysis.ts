@@ -1,4 +1,5 @@
-import type { TrainingEvent } from '@athlete-panel/contracts';
+import type { TrackAnalysis, TrainingEvent } from '@athlete-panel/contracts';
+import type { CourseTrack } from '../../plugins/race-analysis/estimate';
 
 export const courseRaceId = '11300000-0000-4000-8000-000000000001';
 export function courseRace(): TrainingEvent {
@@ -11,6 +12,13 @@ export function courseRace(): TrainingEvent {
     notes: 'Synthetic trail race for course-analysis verification.',
   };
 }
+export const courseTrackOf = (analysis: TrackAnalysis): CourseTrack => ({
+  ...analysis,
+  sections: analysis.sections.map((section, index) => ({
+    ...section,
+    id: `11300000-0000-4000-8000-${String(index + 100).padStart(12, '0')}`,
+  })),
+});
 export function syntheticGpx(
   options: {
     km?: number;

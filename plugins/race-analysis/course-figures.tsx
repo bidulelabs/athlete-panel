@@ -15,7 +15,7 @@ import {
 import { ChartContainer } from '@athlete-panel/ui/components/chart';
 import { Pause, Play } from 'lucide-react';
 import { Button, Field, NativeSelect, distance, elevation } from '@athlete-panel/ui';
-import type { CourseEstimate, TrackAnalysis } from '@athlete-panel/contracts';
+import type { CourseEstimate, CourseSection, TrackAnalysis } from '@athlete-panel/contracts';
 import { CourseCursor } from './course-cursor';
 import { CourseStretch } from './course-stretch';
 import { playbackSpeeds, type CoursePlayback } from './course-playback';
@@ -159,11 +159,13 @@ export function ElevationProfile({
   units,
   playback,
   estimate,
+  sections,
   stretch,
   onStretch,
 }: FigureProps & {
   playback: CoursePlayback;
   estimate: CourseEstimate | null;
+  sections: readonly CourseSection[];
   stretch: Stretch | null;
   onStretch: (stretch: Stretch | null) => void;
 }) {
@@ -181,12 +183,9 @@ export function ElevationProfile({
   const climb = climbAtPoint(track, point);
   const movingTimeAtCursor =
     estimate &&
-    movingTimeRange(
-      estimate,
-      movingSecondsBetween(estimate, track.sections, 0, point.distanceMeters)!,
-    );
-  const sectionAtCursor = sectionAt(track.sections, point.distanceMeters);
-  const stretchMeasured = stretch && stretchFigures(track, estimate, stretch);
+    movingTimeRange(estimate, movingSecondsBetween(estimate, sections, 0, point.distanceMeters)!);
+  const sectionAtCursor = sectionAt(sections, point.distanceMeters);
+  const stretchMeasured = stretch && stretchFigures(track, sections, estimate, stretch);
   const dragStart = useRef<{ index: number; clientX: number } | null>(null);
   const draggedAcrossPoints = useRef(false);
   const climbText = climb
@@ -256,7 +255,7 @@ export function ElevationProfile({
         distanceToFinishMeters={track.distanceMeters - point.distanceMeters}
         climb={climb}
         moving={movingTimeAtCursor}
-        section={{ number: sectionAtCursor.index + 1, total: track.sections.length }}
+        section={{ number: sectionAtCursor.index + 1, total: sections.length }}
         units={units}
       />
       {heights.length ? (

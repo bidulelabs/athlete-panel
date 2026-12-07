@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, type PointerEvent } from 'react';
+import { useMemo, type PointerEvent } from 'react';
 import {
   Area,
   AreaChart,
@@ -19,7 +19,13 @@ import { CourseCursor } from './course-cursor';
 import { playbackSpeeds, type CoursePlayback } from './course-playback';
 import { climbAtPoint, sectionAt } from './cursor-stats';
 import { movingSecondsBetween, movingTimeRange } from './race-day';
-import { elevationLabel, routeCoordinates, slopeBands, slopeColor } from './presentation';
+import {
+  elevationLabel,
+  routeCoordinates,
+  slopeBands,
+  slopeColor,
+  slopeStripGradient,
+} from './presentation';
 
 type FigureProps = {
   track: TrackAnalysis;
@@ -118,6 +124,10 @@ export function CourseRoute({ track, selected, onSelect }: FigureProps) {
     </figure>
   );
 }
+
+const profileAxisWidth = 65;
+const profileMargin = { top: 10, right: 12, bottom: 0, left: 0 };
+
 export function ElevationProfile({
   track,
   selected,
@@ -131,7 +141,6 @@ export function ElevationProfile({
   estimate: CourseEstimate | null;
   sections: readonly CourseSection[];
 }) {
-  const id = useId().replace(/:/g, '');
   const profilePoints = useMemo(
     () =>
       track.points.flatMap((point, index) =>
@@ -154,29 +163,7 @@ export function ElevationProfile({
     () => track.points.flatMap((p) => (p.elevationMeters === null ? [] : [p.elevationMeters])),
     [track.points],
   );
-  const gradientStops = useMemo(
-    () =>
-      track.points.flatMap((p, i) => {
-        const start = i ? (track.points[i - 1]!.distanceMeters + p.distanceMeters) / 2 : 0;
-        const end =
-          i < track.points.length - 1
-            ? (track.points[i + 1]!.distanceMeters + p.distanceMeters) / 2
-            : track.distanceMeters;
-        return [
-          <stop
-            key={`${i}a`}
-            offset={`${(start / track.distanceMeters) * 100}%`}
-            stopColor={slopeColor(p.slopePercent)}
-          />,
-          <stop
-            key={`${i}b`}
-            offset={`${(end / track.distanceMeters) * 100}%`}
-            stopColor={slopeColor(p.slopePercent)}
-          />,
-        ];
-      }),
-    [track.points, track.distanceMeters],
-  );
+  const slopeStrip = useMemo(() => slopeStripGradient(track.points, track.distanceMeters), [track]);
   const minimum = heights.length ? Math.floor(Math.min(...heights) / 100) * 100 : 0;
   const maximum = heights.length
     ? Math.max(minimum + 100, Math.ceil(Math.max(...heights) / 100) * 100)
@@ -210,7 +197,7 @@ export function ElevationProfile({
           <AreaChart
             data={profilePoints}
             accessibilityLayer={false}
-            margin={{ top: 10, right: 12, bottom: 0, left: 0 }}
+            margin={profileMargin}
             onMouseMove={(event) => {
               if (event.activeLabel !== undefined) nearest(Number(event.activeLabel));
             }}
@@ -218,11 +205,6 @@ export function ElevationProfile({
               if (event.activeLabel !== undefined) nearest(Number(event.activeLabel));
             }}
           >
-            <defs>
-              <linearGradient id={`race-gradient-${id}`} x1="0" y1="0" x2="1" y2="0">
-                {gradientStops}
-              </linearGradient>
-            </defs>
             <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="2 5" />
             <XAxis
               dataKey="distanceMeters"
@@ -237,7 +219,7 @@ export function ElevationProfile({
             />
             <YAxis
               domain={[minimum, maximum]}
-              width={65}
+              width={profileAxisWidth}
               tickFormatter={(value) => elevationLabel(Number(value), units)}
               axisLine={false}
               tickLine={false}
@@ -248,14 +230,10 @@ export function ElevationProfile({
               dataKey="elevationMeters"
               type="linear"
               baseValue={minimum}
-              stroke={
-                heights.every((height) => height === heights[0])
-                  ? 'var(--race-flat)'
-                  : `url(#race-gradient-${id})`
-              }
+              stroke="var(--text)"
               strokeWidth={1.5}
-              fill={`url(#race-gradient-${id})`}
-              fillOpacity={0.94}
+              fill="var(--race-profile-fill)"
+              fillOpacity={1}
               connectNulls={false}
               isAnimationActive={false}
             />
@@ -275,6 +253,20 @@ export function ElevationProfile({
         <p className="race-missing-profile">
           No elevation in this file. Upload a course with elevation to see its profile.
         </p>
+      )}
+      {heights.length > 0 && slopeStrip && (
+        <div
+          className="race-slope-strip"
+          aria-hidden="true"
+          style={{
+            gridTemplateColumns: `${profileAxisWidth}px minmax(0, 1fr) ${profileMargin.right}px`,
+          }}
+        >
+          <span>Slope</span>
+          <div style={{ background: slopeStrip }}>
+            <i style={{ left: `${(point.distanceMeters / track.distanceMeters) * 100}%` }} />
+          </div>
+        </div>
       )}
       <div className="race-position">
         <Button
@@ -323,8 +315,8 @@ export function ElevationProfile({
         ))}
       </ul>
       <p className="race-hint">
-        Move over the route or profile, or use the slider with the arrow keys. Colour shows slope,
-        not trail difficulty.
+        Move over the route or profile, or use the slider with the arrow keys. The band under the
+        profile shows slope, not trail difficulty.
       </p>
     </section>
   );

@@ -211,6 +211,26 @@ describe('race plan command', () => {
     });
   });
 
+  it('keeps the name of a planned section when its effort changes', () => {
+    const named = racePlan({
+      pacing: [{ fromMeters: 0, toMeters: 5000, effort: 'Easy', name: 'Long climb' }],
+    });
+    const namedRows = pacingRows(named.pacing, courseSections);
+    expect(
+      racePlanCommand(savedForm({}, ['Easy', '', '']), namedRows, named, raceId, courseId),
+    ).toBeNull();
+    expect(
+      racePlanCommand(savedForm({}, ['Steady', '', '']), namedRows, named, raceId, courseId),
+    ).toMatchObject({
+      values: { pacing: [{ fromMeters: 0, toMeters: 5000, effort: 'Steady', name: 'Long climb' }] },
+    });
+  });
+
+  it('gives a course section without a planned section no name', () => {
+    const [unplanned] = pacingRows([], courseSections);
+    expect(unplanned).not.toHaveProperty('name');
+  });
+
   it('sends nothing when the form matches the saved plan', () => {
     expect(racePlanCommand(savedForm(), rows, racePlan(), raceId, courseId)).toBeNull();
   });

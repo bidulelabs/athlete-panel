@@ -124,7 +124,7 @@ export function CourseRoute({
           {baseMap.enabled ? 'Course route over a base map' : 'Course route without a base map'}
         </title>
         <BaseMapTiles baseMap={baseMap} />
-        {baseMap.shown ? <g className="race-route-casing">{segments}</g> : null}
+        {baseMap.mapShown ? <g className="race-route-casing">{segments}</g> : null}
         {stretchOutline}
         {segments}
         <circle

@@ -26,7 +26,7 @@ export function useBaseMap(points: RacePoint[]) {
     enabled,
     tiles,
     shown: statuses.includes('loaded'),
-    withoutCoverage: tiles.length > 0 && statuses.every((status) => status === 'failed'),
+    withoutCoverage: enabled && statuses.every((status) => status === 'failed'),
     setEnabled(next: boolean) {
       if (next) localStorage.setItem(baseMapStorageKey, 'on');
       else localStorage.removeItem(baseMapStorageKey);

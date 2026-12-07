@@ -23,11 +23,16 @@ async function stubTileHost(page: Page, statusOf: (tile: URL) => number = () => 
   });
   return requests;
 }
-async function openCourse(page: Page, baseURL: string, theme: string) {
+async function openCourse(
+  page: Page,
+  baseURL: string,
+  theme: string,
+  gpx: string = syntheticGpx(),
+) {
   await signIn(page, theme);
   const raceId = await createRace(page, baseURL);
   await page.goto(`/races?race=${raceId}`);
-  await uploadCourse(page, syntheticGpx());
+  await uploadCourse(page, gpx);
   await expect(page.getByTestId('route-selection')).toBeVisible();
   await expect(page.getByRole('checkbox', { name: checkboxName })).toBeVisible();
 }
@@ -143,6 +148,24 @@ test('a map host that has no tile for the course leaves the route as it was', as
   await expect(page.locator('.race-route svg .race-attribution')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Licence Ouverte' })).toHaveCount(0);
   await expect(page.locator('.race-route .race-route-casing')).toHaveCount(0);
+  await expect(page.getByTestId('route-selection')).toBeVisible();
+  await moveAlongRoute(page);
+});
+
+test('a course outside the tile grid requests nothing and says no map could be loaded', async ({
+  page,
+  baseURL,
+}) => {
+  const requests = await stubTileHost(page);
+  await openCourse(page, baseURL!, 'light', syntheticGpx({ km: 5, latitude: 86 }));
+  await page.getByRole('checkbox', { name: checkboxName }).click();
+  await expect(page.getByRole('checkbox', { name: checkboxName })).toBeChecked();
+  await expect(statusLine(page)).toHaveText(
+    'No map could be loaded from data.geopf.fr for this area, so only the route is shown.',
+  );
+  await page.waitForLoadState('networkidle');
+  expect(requests).toHaveLength(0);
+  await expect(page.locator('.race-route image')).toHaveCount(0);
   await expect(page.getByTestId('route-selection')).toBeVisible();
   await moveAlongRoute(page);
 });

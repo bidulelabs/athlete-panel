@@ -249,8 +249,7 @@ export function RaceReviewTab({
   const currentCourseId = course?.id ?? null;
   const header = (
     <PageHeader
-      eyebrow="Race / Review"
-      title={race.title}
+      title="Review"
       description={dateLabel(raceDate, longDate)}
       actions={
         review && (

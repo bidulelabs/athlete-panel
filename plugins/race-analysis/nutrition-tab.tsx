@@ -11,7 +11,6 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-  dateLabel,
   useAction,
   type PluginPageProps,
 } from '@athlete-panel/ui';
@@ -231,16 +230,7 @@ export function Nutrition({
     ]);
   return (
     <div className="race-analysis race-nutrition" aria-busy={action.busy}>
-      <PageHeader
-        eyebrow="Race / Nutrition"
-        title={race.title}
-        description={dateLabel(race.date, {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-        })}
-      />
+      <PageHeader title="Nutrition" />
       <NeedsReviewNotice racePlan={racePlan} courseId={courseId} request={request}>
         The course or your target changed after this plan was written. Check that the nutrition plan
         still holds.

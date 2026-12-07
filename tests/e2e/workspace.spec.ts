@@ -286,6 +286,14 @@ test('agent grants cannot apply changes and owner mutations reject foreign origi
   expect(revokedContext.status()).toBe(401);
 });
 
+test('public demo workspace reads do not renew the session cookie', async ({ page }) => {
+  test.skip(process.env.E2E_PUBLIC_DEMO !== 'true');
+  await login(page);
+  const workspace = await page.request.get('/api/workspace?from=2026-10-19&to=2026-10-25');
+  expect(workspace.status()).toBe(200);
+  expect('set-cookie' in workspace.headers()).toBe(false);
+});
+
 test('public demo smoke check reads this week and catches failed sign-in with healthy schema', async ({
   page,
   baseURL,

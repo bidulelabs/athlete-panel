@@ -3,6 +3,7 @@ import {
   type ChartsLoadSession,
   type ChartsSummary,
 } from '@athlete-panel/contracts';
+import { dateLabel } from '@athlete-panel/ui';
 import { addDays } from '../training/public/shared';
 import { mean } from './resting-heart-rate-hrv';
 
@@ -152,3 +153,51 @@ export function dailyLoads(
     };
   });
 }
+
+export type LoadAverageGap = LoadDay & {
+  gainOverLongAverage: [number, number] | null;
+  shortfallUnderLongAverage: [number, number] | null;
+};
+
+export function withAverageGap(days: LoadDay[]): LoadAverageGap[] {
+  return days.map((day) => {
+    const { shortAverage, longAverage } = day;
+    const hasBoth = shortAverage !== null && longAverage !== null;
+    return {
+      ...day,
+      gainOverLongAverage:
+        hasBoth && shortAverage >= longAverage ? [longAverage, shortAverage] : null,
+      shortfallUnderLongAverage:
+        hasBoth && shortAverage < longAverage ? [shortAverage, longAverage] : null,
+    };
+  });
+}
+
+export function loadSentence(days: LoadDay[], today: string) {
+  const latest = days.filter((day) => day.date <= today).at(-1);
+  if (!latest) return null;
+  const opening = latest.date === today ? 'Last 7 days' : `7 days to ${dateLabel(latest.date)}`;
+  const { shortAverage, longAverage } = latest;
+  if (shortAverage === null)
+    return `${opening}: not enough days with a measured load for an average.`;
+  if (longAverage === null)
+    return `${opening} average ${Math.round(shortAverage)} a day; there are not enough days yet for a ${chartsLongLoadAverageDays}-day average.`;
+  const comparison =
+    Math.round(shortAverage) === Math.round(longAverage)
+      ? 'the same as'
+      : shortAverage > longAverage
+        ? 'above'
+        : 'below';
+  return `${opening} average ${Math.round(shortAverage)} a day, ${comparison} your ${chartsLongLoadAverageDays}-day average of ${Math.round(longAverage)}.`;
+}
+
+const endLabelCrowdingShare = 0.08;
+
+export const endLabelsCrowd = (
+  shortAverage: number | null,
+  longAverage: number | null,
+  highestAverage: number,
+) =>
+  shortAverage !== null &&
+  longAverage !== null &&
+  Math.abs(shortAverage - longAverage) < highestAverage * endLabelCrowdingShare;

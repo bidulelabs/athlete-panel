@@ -100,20 +100,31 @@ for (const theme of ['light', 'dark']) {
     );
     const slider = page.getByRole('slider', { name: 'Course position' });
     const marker = page.getByTestId('route-selection');
+    const cursor = page.getByRole('group', { name: 'At the cursor' });
+    const fact = (name: string) =>
+      cursor.locator('dt', { hasText: name }).locator('xpath=following-sibling::dd');
+    const climbing = (await page
+      .locator('.race-metrics dt', { hasText: 'Smoothed climbing' })
+      .locator('xpath=following-sibling::dd')
+      .textContent())!;
+    await expect(fact('Distance')).toHaveText('0.0 km');
+    await expect(fact('Climbed so far')).toHaveText('+0 m');
+    await expect(fact('Descended so far')).toHaveText('−0 m');
+    await expect(fact('To finish')).toHaveText(new RegExp(`^4[12]\\.\\d km \\+${climbing}$`));
     const before = await marker.getAttribute('cx');
     await slider.focus();
     await slider.press('ArrowRight');
     await expect(slider).toHaveValue('1');
     expect(await marker.getAttribute('cx')).not.toBe(before);
-    await expect(page.getByTestId('profile-selection')).not.toHaveText(/^0 km/);
-    await expect(page.getByTestId('profile-selection')).toHaveAttribute('aria-live', 'off');
+    await expect(slider).toHaveAttribute('aria-valuetext', /, climbed 0 m, descended \d+ m$/);
     const route = page.getByRole('img', { name: /^Course route\. Use/ });
     const box = (await route.boundingBox())!;
     const position = { x: box.width / 2, y: box.height * 0.85 };
     if (info.project.name === 'mobile') await route.tap({ position });
     else await route.click({ position });
     expect(Number(await slider.inputValue())).toBeGreaterThan(100);
-    await expect(page.getByTestId('profile-selection')).not.toHaveText(/^0\.0 km/);
+    await expect(fact('Distance')).not.toHaveText('0.0 km');
+    await expect(fact('Climbed so far')).not.toHaveText('+0 m');
     const routePosition = await slider.inputValue();
     const profile = page.locator('.race-elevation-chart .recharts-wrapper');
     const profileBox = (await profile.boundingBox())!;
@@ -121,13 +132,29 @@ for (const theme of ['light', 'dark']) {
     if (info.project.name === 'mobile') await profile.tap({ position: profilePosition });
     else await profile.click({ position: profilePosition });
     await expect(slider).not.toHaveValue(routePosition);
+    await slider.press('End');
+    await expect(fact('Climbed so far')).toHaveText(`+${climbing}`);
+    await expect(fact('To finish')).toHaveText('0.0 km +0 m');
     await page.getByText('Section by section', { exact: true }).click();
-    await expect(page.getByText(/Sections follow the terrain/)).toBeVisible();
+    await expect(page.getByText(/Suggested sections follow the terrain/)).toBeVisible();
     await expect(page.getByText(/^Climb · /).first()).toBeVisible();
+    const thirdSection = page.getByRole('button', { name: /^Select section 3/ });
+    const thirdSectionStartKilometers = Number(
+      (await thirdSection.locator('strong + span').textContent())!.match(/^(\d+\.\d) km–/)![1],
+    );
+    await thirdSection.click();
+    await expect
+      .poll(async () =>
+        Math.abs(
+          Number((await fact('Distance').textContent())!.split(' ')[0]) -
+            thirdSectionStartKilometers,
+        ),
+      )
+      .toBeLessThanOrEqual(0.1);
     await page.getByRole('combobox', { name: 'Section 1 terrain', exact: true }).selectOption('5');
-    await expect(page.getByText('Preview · unsaved terrain')).toBeVisible();
-    await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
-    await expect(page.getByText('Terrain saved. Estimate updated.')).toBeVisible();
+    await expect(page.getByText('Preview · unsaved changes')).toBeVisible();
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
     await page.reload();
     await page.getByText('Section by section', { exact: true }).click();
     await expect(
@@ -155,7 +182,8 @@ for (const theme of ['light', 'dark']) {
       path: `.runtime/race-analysis/evidence-${info.project.name}-${theme}.png`,
       fullPage: true,
     });
-    expect((await readAnalysis(page, baseURL!, raceId)).sectionTerrain).toEqual({ '0': 5 });
+    const savedAnalysis = await readAnalysis(page, baseURL!, raceId);
+    expect(savedAnalysis.sectionTerrain).toEqual({ [savedAnalysis.sections[0]!.id]: 5 });
     if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -191,10 +219,21 @@ test('invalid replacement retains the course; missing elevation stays unknown', 
   await expect(page.getByText(/No elevation in this file/)).toBeVisible();
   await expect(page.locator('.race-metrics')).toContainText('Unknown');
   await expect(page.locator('.race-finish')).toHaveCount(0);
+  const cursor = page.getByRole('group', { name: 'At the cursor' });
+  const slider = page.getByRole('slider', { name: 'Course position' });
+  await expect(cursor.locator('dt', { hasText: 'Altitude' })).toHaveCount(1);
+  await expect(cursor.locator('dt', { hasText: 'Climbed so far' })).toHaveCount(0);
+  await expect(cursor.locator('dt', { hasText: 'Descended so far' })).toHaveCount(0);
   await uploadCourse(page, syntheticGpx({ ascent: 0 }), true);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText(/No elevation in this file/)).toHaveCount(0);
   await expect(page.locator('.race-metrics')).toContainText('0 m');
+  await slider.press('End');
+  await expect(cursor).not.toContainText('NaN');
+  await expect(cursor.locator('dt', { hasText: 'Climbed so far' })).toHaveCount(1);
+  await expect(
+    cursor.locator('dt', { hasText: 'Climbed so far' }).locator('xpath=following-sibling::dd'),
+  ).toHaveText('+0 m');
   await page
     .locator('.race-profile')
     .screenshot({ path: `.runtime/race-analysis/flat-${info.project.name}.png`, scale: 'css' });
@@ -284,11 +323,12 @@ for (const theme of ['light', 'dark']) {
         expectedRevision: current.revision,
         idempotencyKey: randomUUID(),
         terrain: 2,
+        sections: current.sections.map(({ id, toMeters }) => ({ id, toMeters })),
         sectionTerrain: {},
       },
     });
     expect(changed.ok()).toBe(true);
-    await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
     await expect(
       page.getByText('The course or references changed.', { exact: false }),
     ).toBeVisible();
@@ -300,12 +340,12 @@ for (const theme of ['light', 'dark']) {
       page.getByRole('group', { name: 'Overall terrain' }).getByRole('button', { name: '4 Rocky' }),
     ).toHaveAttribute('aria-pressed', 'true');
     expect((await readAnalysis(page, baseURL!, raceId)).terrain).toBe(2);
-    await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
     await expect(
       page.getByText('The course or references changed.', { exact: false }),
     ).toBeVisible();
     expect((await readAnalysis(page, baseURL!, raceId)).terrain).toBe(2);
-    await page.getByRole('button', { name: 'Use saved terrain', exact: true }).click();
+    await page.getByRole('button', { name: 'Discard changes', exact: true }).click();
     await expect(
       page.getByRole('group', { name: 'Overall terrain' }).getByRole('button', { name: '2 Stony' }),
     ).toHaveAttribute('aria-pressed', 'true');
@@ -313,8 +353,8 @@ for (const theme of ['light', 'dark']) {
       .getByRole('group', { name: 'Overall terrain' })
       .getByRole('button', { name: '4 Rocky' })
       .click();
-    await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
-    await expect(page.getByText('Terrain saved. Estimate updated.')).toBeVisible();
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
     expect((await readAnalysis(page, baseURL!, raceId)).terrain).toBe(4);
   });
 
@@ -372,6 +412,57 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
+test('merging, moving and splitting sections previews at once and survives a save and a reload', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const suggested = await readAnalysis(page, baseURL!, raceId);
+  const rows = page.locator('.race-section-row');
+  await page.getByText('Section by section', { exact: true }).click();
+  await expect(rows).toHaveCount(suggested.sections.length);
+  await page.getByRole('button', { name: 'Merge section 1 with the next', exact: true }).click();
+  await expect(page.getByText('Preview · unsaved changes')).toBeVisible();
+  await expect(rows).toHaveCount(suggested.sections.length - 1);
+  const firstEnd = page.getByLabel('Section 1 end (km)', { exact: true });
+  const secondEnd = page.getByLabel('Section 2 end (km)', { exact: true });
+  const untouchedEnd = await secondEnd.inputValue();
+  await secondEnd.focus();
+  await firstEnd.focus();
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  await expect(secondEnd).toHaveValue(untouchedEnd);
+  await firstEnd.fill('3.04');
+  await firstEnd.press('Enter');
+  await expect(page.getByLabel('Section 1 end (km)', { exact: true })).toHaveValue('3.04');
+  await page.getByRole('button', { name: 'Split section 2', exact: true }).click();
+  await expect(rows).toHaveCount(suggested.sections.length);
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
+  const saved = await readAnalysis(page, baseURL!, raceId);
+  expect(saved.sections).toHaveLength(suggested.sections.length);
+  expect(saved.sections[0]!.toMeters).toBe(3040);
+  expect(saved.sections.at(-1)!.toMeters).toBe(saved.course!.analysis.distanceMeters);
+  expect(saved.sections.map((section) => section.id)).not.toEqual(
+    suggested.sections.map((section) => section.id),
+  );
+  await page.reload();
+  await page.getByText('Section by section', { exact: true }).click();
+  await expect(page.getByLabel('Section 1 end (km)', { exact: true })).toHaveValue('3.04');
+  await page.getByRole('button', { name: 'Suggested sections', exact: true }).click();
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
+  const reset = await readAnalysis(page, baseURL!, raceId);
+  expect(reset.sections.map((section) => section.toMeters)).toEqual(
+    suggested.sections.map((section) => section.toMeters),
+  );
+});
+
 test('adding, editing and removing an effort in the same tab keeps the terrain draft saveable', async ({
   page,
   baseURL,
@@ -397,18 +488,18 @@ test('adding, editing and removing an effort in the same tab keeps the terrain d
   });
   await dialog.getByRole('button', { name: 'Add effort', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText('Terrain changes are a preview until saved.')).toBeVisible();
+  await expect(page.getByText('Changes are a preview until saved.')).toBeVisible();
   await page.getByRole('button', { name: 'Edit Crêtes du Lac', exact: true }).click();
   await dialog.getByLabel('Moving time (minutes)', { exact: true }).fill('320');
   await dialog.getByRole('button', { name: 'Save effort', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText('Terrain changes are a preview until saved.')).toBeVisible();
+  await expect(page.getByText('Changes are a preview until saved.')).toBeVisible();
   await page.getByRole('button', { name: 'Remove Boucle des Sapins', exact: true }).click();
   await page.getByRole('button', { name: 'Remove effort', exact: true }).click();
   await expect(page.locator('.race-reference-list > li')).toHaveCount(4);
-  await expect(page.getByText('Terrain changes are a preview until saved.')).toBeVisible();
-  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
-  await expect(page.getByText('Terrain saved. Estimate updated.')).toBeVisible();
+  await expect(page.getByText('Changes are a preview until saved.')).toBeVisible();
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
   expect((await readAnalysis(page, baseURL!, raceId)).terrain).toBe(4);
 });
 
@@ -435,11 +526,12 @@ test('a same-tab effort change does not refresh a terrain draft that another tab
       expectedRevision: current.revision,
       idempotencyKey: randomUUID(),
       terrain: 2,
+      sections: current.sections.map(({ id, toMeters }) => ({ id, toMeters })),
       sectionTerrain: {},
     },
   });
   expect(changed.ok()).toBe(true);
-  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await page.getByRole('button', { name: 'Reload saved data', exact: true }).click();
   await expect(page.getByText('Saved data reloaded. Review it before saving again.')).toBeVisible();
   await page.getByText('How we worked this out', { exact: true }).click();
@@ -448,8 +540,8 @@ test('a same-tab effort change does not refresh a terrain draft that another tab
   await dialog.getByLabel('Moving time (minutes)', { exact: true }).fill('320');
   await dialog.getByRole('button', { name: 'Save effort', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText(/Your draft is retained; choose Use saved terrain/)).toBeVisible();
-  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
+  await expect(page.getByText(/Your draft is retained; choose Discard changes/)).toBeVisible();
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(page.getByText('The course or references changed.', { exact: false })).toBeVisible();
   expect((await readAnalysis(page, baseURL!, raceId)).terrain).toBe(2);
 });
@@ -478,6 +570,7 @@ test('reloading a stale course replacement requires explicit review before retry
       expectedRevision: current.revision,
       idempotencyKey: randomUUID(),
       terrain: 2,
+      sections: current.sections.map(({ id, toMeters }) => ({ id, toMeters })),
       sectionTerrain: {},
     },
   });

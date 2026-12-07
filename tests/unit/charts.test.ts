@@ -7,7 +7,11 @@ import {
   planSchema,
   workoutSchema,
 } from '@athlete-panel/contracts';
-import { nightRows } from '../../plugins/charts/resting-heart-rate-hrv';
+import {
+  latestRecentNight,
+  nightRows,
+  nightState,
+} from '../../plugins/charts/resting-heart-rate-hrv';
 import {
   dailyLoads,
   endLabelsCrowd,
@@ -540,6 +544,71 @@ describe('charts resting heart rate and HRV', () => {
     ).toMatchObject({
       usualRange: null,
       usualRangeLabel: 'Not enough nights',
+    });
+  });
+
+  describe('night state sentence', () => {
+    const usualNights = Array.from({ length: 60 }, (_, index) => (index % 2 ? 60 : 50));
+    const stateAfter = (values: (number | null)[]) => {
+      const data = emptyWorkspace();
+      data.health = hrvRecords(values, chartsToday);
+      return nightState(
+        nightRows(chartsSummary(data, selection), 'hrvMilliseconds', chartsToday),
+        'hrvMilliseconds',
+        chartsToday,
+      );
+    };
+
+    it('says the average is inside the usual range', () => {
+      expect(stateAfter([...usualNights, 55, 55, 55, 55, 55, 55, 55])).toEqual({
+        side: 'inside',
+        averageText: '55',
+        sentence: 'Last 7 nights average 55 ms, inside your usual range of 51 to 59 ms.',
+      });
+    });
+
+    it('counts the nights the average stayed below the usual range', () => {
+      const state = stateAfter([...usualNights, 40, 40, 40, 40, 40, 40, 40]);
+      expect(state.side).toBe('below');
+      expect(state.sentence).toBe(
+        'Last 7 nights average 40 ms, below your usual range of 49 to 58 ms for 5 nights.',
+      );
+    });
+
+    it('says the average is above the usual range', () => {
+      const state = stateAfter([...usualNights, 55, 55, 55, 55, 55, 55, 100, 100, 100, 100]);
+      expect(state.side).toBe('above');
+      expect(state.sentence).toMatch(/above your usual range of \d+ to \d+ ms/);
+    });
+
+    it('circles the latest night with a value among the last 7, not an empty tonight', () => {
+      const data = emptyWorkspace();
+      data.health = hrvRecords([60, 61, 62, null], chartsToday);
+      const rows = nightRows(chartsSummary(data, selection), 'hrvMilliseconds', chartsToday);
+      expect(latestRecentNight(rows, chartsToday)).toMatchObject({
+        date: addDays(chartsToday, -1),
+        value: 62,
+      });
+      data.health = hrvRecords([60], addDays(chartsToday, -8));
+      expect(
+        latestRecentNight(
+          nightRows(chartsSummary(data, selection), 'hrvMilliseconds', chartsToday),
+          chartsToday,
+        ),
+      ).toBeUndefined();
+    });
+
+    it('says what is missing instead of a side', () => {
+      expect(stateAfter([60, 60, 60])).toEqual({
+        side: null,
+        averageText: null,
+        sentence: 'Last 7 nights: not enough measured nights for an average.',
+      });
+      expect(stateAfter([60, 60, 60, 60, 60])).toEqual({
+        side: null,
+        averageText: '60',
+        sentence: 'Last 7 nights average 60 ms; there are not enough nights yet for a usual range.',
+      });
     });
   });
 

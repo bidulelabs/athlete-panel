@@ -242,8 +242,16 @@ for (const theme of ['dark', 'light'] as const)
     const resting = figureTitled(page, 'Resting heart rate');
     const hrv = figureTitled(page, 'Heart rate variability (HRV)');
     await expect(resting.getByRole('list', { name: 'Legend' })).toHaveText(
-      /^Night\s*7-day average\s*Usual range$/,
+      /^Last 7 nights\s*7-night average\s*Usual range$/,
     );
+    await expect(resting.locator('.charts-answer')).toHaveText(
+      /^Last 7 nights average \d+ bpm, (inside|below|above) your usual range of \d+ to \d+ bpm/,
+    );
+    await expect(hrv.locator('.charts-big-number')).toHaveText(/^\d+ms$/);
+    const recentNightDots = resting.locator('.recharts-line-dots circle');
+    await expect(recentNightDots.first()).toBeVisible();
+    expect(await recentNightDots.count()).toBeLessThanOrEqual(7);
+    await expect(resting.locator('.recharts-reference-dot')).toHaveCount(1);
     await expect(resting).toContainText(
       /On \d+ nights the resting heart rate is a possible daily minimum/,
     );

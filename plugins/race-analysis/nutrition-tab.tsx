@@ -16,12 +16,13 @@ import {
 } from '@athlete-panel/ui';
 import {
   emptyRaceNutrition,
+  type NutritionPerHour,
   type NutritionProduct,
   type RaceAnalysis,
   type RacePlan,
 } from '@athlete-panel/contracts';
 import { mutate } from '../training/public/client';
-import { hourlyIntake, nutrients, plannedText } from './nutrition';
+import { hourlyIntake, nutrients, plannedText, profileAmountsText } from './nutrition';
 import { PhaseTextDialog, SchedulePlanDialog, TargetsDialog } from './nutrition-dialogs';
 import { DuringRaceCard } from './nutrition-schedule';
 import { NeedsReviewNotice } from './needs-review-notice';
@@ -77,11 +78,15 @@ function PhaseCard({
 
 function TargetsCard({
   targets,
+  usual,
+  goal,
   planned,
   busy,
   onEdit,
 }: {
   targets: RaceNutrition['targets'];
+  usual: NutritionPerHour | undefined;
+  goal: NutritionPerHour | undefined;
   planned: Intake['perHour'] | null;
   busy: boolean;
   onEdit: () => void;
@@ -107,20 +112,32 @@ function TargetsCard({
             </Button>
           }
         >
-          Carbohydrate, fluid and sodium per hour, as you agreed and tested them.
+          Carbohydrate, fluid and sodium per hour, as you agreed and tested them.{' '}
+          {usual || goal ? (
+            <>Set targets can start from what you take now or what you aim for.</>
+          ) : (
+            <>
+              <a href="/settings">Open Settings</a>, then Nutrition, to say what you take now and
+              what you aim for, and start from it.
+            </>
+          )}
         </EmptyState>
       ) : (
         <dl className="race-nutrition-targets">
-          {nutrients.map(({ amount, target, label, unit }) => (
-            <div key={target}>
-              <dt>{label}</dt>
-              <dd>{targets[target] === null ? 'unknown' : `${targets[target]} ${unit}`}</dd>
-              <dd>
-                {target === 'carbohydrateGramsPerHour' ? 'per hour moving' : 'per hour'}
-                {planned && `, ${plannedText(planned[amount], targets[target], unit)}`}
-              </dd>
-            </div>
-          ))}
+          {nutrients.map(({ amount, target, label, unit }) => {
+            const profileAmounts = profileAmountsText(usual?.[amount], goal?.[amount], unit);
+            return (
+              <div key={target}>
+                <dt>{label}</dt>
+                <dd>{targets[target] === null ? 'unknown' : `${targets[target]} ${unit}`}</dd>
+                <dd>
+                  {target === 'carbohydrateGramsPerHour' ? 'per hour moving' : 'per hour'}
+                  {planned && `, ${plannedText(planned[amount], targets[target], unit)}`}
+                </dd>
+                {profileAmounts && <dd>{profileAmounts}</dd>}
+              </div>
+            );
+          })}
         </dl>
       )}
     </section>
@@ -148,12 +165,16 @@ function NutritionDialog({
   editing,
   nutrition,
   products,
+  usual,
+  goal,
   onSave,
   onClose,
 }: {
   editing: Editing | null;
   nutrition: RaceNutrition;
   products: readonly NutritionProduct[];
+  usual: NutritionPerHour | undefined;
+  goal: NutritionPerHour | undefined;
   onSave: (changes: Partial<RaceNutrition>) => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -163,6 +184,8 @@ function NutritionDialog({
       {editing === 'targets' && (
         <TargetsDialog
           targets={nutrition.targets}
+          usual={usual}
+          goal={goal}
           onSave={(targets) => onSave({ targets })}
           onClose={onClose}
         />
@@ -199,7 +222,7 @@ export function Nutrition({
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const courseId = course?.id ?? null;
   const nutrition = racePlan?.nutrition ?? emptyRaceNutrition;
-  const products = data.profile?.nutrition?.products ?? [];
+  const { products = [], usualPerHour: usual, goalPerHour: goal } = data.profile?.nutrition ?? {};
   const intake = hourlyIntake(nutrition.schedule, products);
   const saveNutrition = (changes: Partial<RaceNutrition>) =>
     mutate(request, [
@@ -237,6 +260,8 @@ export function Nutrition({
           </div>
           <TargetsCard
             targets={nutrition.targets}
+            usual={usual}
+            goal={goal}
             planned={nutrition.schedule.length > 0 ? intake.perHour : null}
             busy={action.busy}
             onEdit={() => setEditing('targets')}
@@ -257,6 +282,8 @@ export function Nutrition({
         editing={editing}
         nutrition={nutrition}
         products={products}
+        usual={usual}
+        goal={goal}
         onSave={saveNutrition}
         onClose={() => setEditing(null)}
       />

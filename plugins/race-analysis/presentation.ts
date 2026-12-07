@@ -25,6 +25,9 @@ export const slopeBands = [
   { key: 'up', name: 'Uphill', range: '3 to 10%' },
   { key: 'up-steep', name: 'Steep uphill', range: 'above 10%' },
 ];
+export type SlopeBandKey = 'down-steep' | 'down' | 'flat' | 'up' | 'up-steep';
+export function slopeBandKey(slope: number): SlopeBandKey;
+export function slopeBandKey(slope: number | null): SlopeBandKey | 'unknown';
 export function slopeBandKey(slope: number | null) {
   return slope === null
     ? 'unknown'
@@ -69,18 +72,26 @@ export function clockTime(secondsAfterRaceDayMidnight: number) {
   const time = `${String(Math.floor((minutes % 1440) / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
   return days ? `${time} +${days} day${days === 1 ? '' : 's'}` : time;
 }
-export function arrivalRangeLabel(arrival: StopArrival) {
+export function arrivalBounds(arrival: StopArrival) {
   if (arrival.timeOfDay)
     return {
-      range: `${clockTime(arrival.timeOfDay.lowSeconds)}–${clockTime(arrival.timeOfDay.highSeconds)}`,
-      aim: `aim ${clockTime(arrival.timeOfDay.seconds)}`,
+      low: clockTime(arrival.timeOfDay.lowSeconds),
+      high: clockTime(arrival.timeOfDay.highSeconds),
     };
   if (arrival.fromStart)
     return {
-      range: `${finishTime(arrival.fromStart.lowSeconds)}–${finishTime(arrival.fromStart.highSeconds)}`,
-      aim: 'after the start',
+      low: finishTime(arrival.fromStart.lowSeconds),
+      high: finishTime(arrival.fromStart.highSeconds),
     };
   return null;
+}
+export function arrivalRangeLabel(arrival: StopArrival) {
+  const bounds = arrivalBounds(arrival);
+  if (!bounds) return null;
+  return {
+    range: `${bounds.low}–${bounds.high}`,
+    aim: arrival.timeOfDay ? `aim ${clockTime(arrival.timeOfDay.seconds)}` : 'after the start',
+  };
 }
 export function cutoffMarginText(arrival: Pick<StopArrival, 'cutoffMarginSeconds'>) {
   const margin = arrival.cutoffMarginSeconds;

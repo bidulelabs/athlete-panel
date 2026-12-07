@@ -125,9 +125,17 @@ export function DuringRaceCard({
         </Button>
       </div>
       {!planned && products.length === 0 ? (
-        <EmptyState icon={<Utensils size={25} />} title="Add the products you use">
+        <EmptyState
+          icon={<Utensils size={25} />}
+          title="Add the products you use"
+          action={
+            <Button asChild>
+              <a href="/settings?tab=nutrition">Open Nutrition settings</a>
+            </Button>
+          }
+        >
           Gels, drinks and food live in Settings so every race can reuse them. Targets work without
-          them. <a href="/settings">Open Settings</a>, then Nutrition.
+          them.
         </EmptyState>
       ) : !planned ? (
         <p className="race-hint">Nothing planned during the race yet.</p>

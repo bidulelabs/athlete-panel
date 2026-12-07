@@ -23,7 +23,7 @@ Requirement source: [issue #97](https://github.com/bidulelabs/athlete-panel/issu
 - A scheduled plan shows one block for each phase that overlaps it: from the plan's first day to the day before the next scheduled plan starts, or every later phase when no plan starts later. The block's header shows the name, role, dates, focus and targets, with **Edit** and **Delete**; the written weeks whose first day falls in the phase sit inside the block, on a shared border and background. Weeks outside every phase stay outside any block, and a phase past the last written week shows as a block without weeks. An unscheduled plan shows no phase.
 - **Add phase** in a scheduled plan opens the editor with the first day after the last phase shown, or the plan's first day. Every target is off until the owner ticks it; unticking removes the target. Targets are entered in hours, in kilometres or miles, and in metres or feet following the profile units.
 - Deleting a phase leaves workouts as they are.
-- **Charts** draws the hours target behind Training hours and Training by sport, and the climbing target behind Weekly climbing, into future weeks, only for weeks with that target, edited weeks included; **Plan phases** in Period shows every phase. Details in [Charts](charts.md).
+- **Charts** draws the hours and climbing targets behind the bars of Volume and climbing, into future weeks, only for weeks with that target, edited weeks included, and names each phase under the weeks; **Plan phases** in Period shows every phase. Details in [Charts](charts.md).
 - **Calendar:** a week inside a phase with an hours target shows Target, Planned and Recorded hours side by side; Planned always comes from workouts, and with no workouts the target takes the place of **No plan**. Details in [Training workspace](training-workspace.md).
 - Agents read the phases that touch their planning dates as context, focus included. With the **Allow proposals to change plan phases** permission, they propose phase changes within their proposal dates through the usual owner review, in the same proposal as the workouts. Details in [Agent training](agent-training.md#plan-phase-proposals).
 
@@ -55,7 +55,7 @@ Requirement source: [issue #97](https://github.com/bidulelabs/athlete-panel/issu
 | Workspace read for any date range | Every phase is returned, focus included | `tests/integration/plan-phases.test.ts` |
 | Week inside a phase, first week of a phase not aligned with the week start, one-week phase | Target interpolated by week; the week takes the phase holding its first day; first week target | `tests/unit/phase-targets.test.ts` |
 | Calendar week with planned workouts, without workouts, outside every phase | `Target 8–9 h · Planned 9 h · Recorded 7 h`; `Target 10–11 h` in the header and band; **No plan** | `tests/unit/week-hours.test.ts`, `tests/e2e/weekly-summary.spec.ts` |
-| Charts by month, by day, or with a sport selection | Month adds up its days; no target by day or with a sport selection | `tests/unit/phase-targets.test.ts`, `tests/e2e/charts-volume.spec.ts` |
+| Charts over a period holding the phase | Each week takes the target of the phase holding its first day; the phase is named under its weeks | `tests/unit/phase-targets.test.ts`, `tests/e2e/charts-volume.spec.ts` |
 
 ## Observed implementation
 

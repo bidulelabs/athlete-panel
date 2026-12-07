@@ -6,6 +6,7 @@ import type {
   RacePlan,
   RaceReview,
 } from '@athlete-panel/contracts';
+import { addDays, localDate } from '@athlete-panel/ui';
 import { adjustedEstimate, stationArrivals } from './race-day';
 import { plannedItems } from './rehearsal';
 
@@ -17,6 +18,35 @@ export const outcomeLabels = {
   missedCutoff: 'Missed a cutoff',
   didNotStart: 'Did not start',
 } as const;
+
+const clockInZone = (instant: Date, timezone: string) =>
+  new Intl.DateTimeFormat('en-GB', {
+    timeZone: timezone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(instant);
+
+export function watchClocks(
+  activity: Pick<NonNullable<RaceReview['activity']>, 'startedAt' | 'durationSeconds'>,
+  raceDate: string,
+  timezone: string,
+) {
+  const started = new Date(activity.startedAt);
+  const finished =
+    activity.durationSeconds === null
+      ? null
+      : new Date(started.getTime() + activity.durationSeconds * 1000);
+  const finishedDate = finished && localDate(finished, timezone);
+  const dayOffset = [0, 1, 2, 3, 4, 5, 6].find((days) => addDays(raceDate, days) === finishedDate);
+  return {
+    startedAt: clockInZone(started, timezone),
+    finishedAt:
+      finished && dayOffset !== undefined
+        ? { dayOffset, time: clockInZone(finished, timezone) }
+        : null,
+  };
+}
 
 export const reachableStations = (planned: PlannedRace) =>
   planned.stations.filter((station) => !station.beyondCourse);

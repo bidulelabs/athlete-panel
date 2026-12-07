@@ -168,6 +168,7 @@ describe('slope bands', () => {
 
 describe('section at a distance', () => {
   const sectionsOf3 = [0, 1, 2].map((index) => ({
+    id: `00000000-0000-4000-8000-00000000000${index}`,
     index,
     fromMeters: index * 5000,
     toMeters: (index + 1) * 5000,

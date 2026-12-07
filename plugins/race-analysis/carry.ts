@@ -182,10 +182,21 @@ export function carryPlan(
 
 export const litres = (millilitres: number) => `${Number((millilitres / 1000).toFixed(2))} L`;
 
-export function carriedText(leg: NonNullable<ReturnType<typeof carryPlan>>['legs'][number]) {
-  const carried = [
-    ...(leg.waterMillilitres === null ? [] : [`${litres(leg.waterMillilitres)} water`]),
-    ...leg.products.map(({ product, servings }) => `${servings} × ${product.name}`),
+export function carriedItems(leg: NonNullable<ReturnType<typeof carryPlan>>['legs'][number]) {
+  return [
+    ...(leg.waterMillilitres === null
+      ? []
+      : [{ amount: litres(leg.waterMillilitres), name: 'water' }]),
+    ...leg.products.map(({ product, servings }) => ({
+      amount: String(servings),
+      name: product.name,
+    })),
   ];
+}
+
+export function carriedText(leg: NonNullable<ReturnType<typeof carryPlan>>['legs'][number]) {
+  const carried = carriedItems(leg).map(({ amount, name }) =>
+    name === 'water' ? `${amount} water` : `${amount} × ${name}`,
+  );
   return carried.length ? carried.join(', ') : null;
 }

@@ -376,3 +376,90 @@ it('points an agent to the missing percentage inside a repeated prescription', a
       'percent',
     ]);
 });
+
+it('picks the best saved cycling workout target for the Plugins guide', async () => {
+  const { findCyclingWorkoutTarget } =
+    await import('../../personal-plugins/cycling-zwo-export/guide');
+  const { emptyWorkspace, profileSchema } = await import('@athlete-panel/contracts');
+  const base = emptyWorkspace();
+  expect(findCyclingWorkoutTarget(base, '2030-01-09')).toBeNull();
+  const planId = '00000000-0000-4000-8000-000000000201';
+  const datedPlanId = '00000000-0000-4000-8000-000000000202';
+  const state = {
+    ...base,
+    profile: profileSchema.parse({
+      id: 'owner',
+      revision: 1,
+      displayName: 'Alex',
+      timezone: 'UTC',
+      ftpWatts: 250,
+    }),
+    plans: [
+      {
+        id: planId,
+        revision: 1,
+        title: 'Undated cycling',
+        description: '',
+        startDate: null,
+        phases: [],
+      },
+      {
+        id: datedPlanId,
+        revision: 1,
+        title: 'Spring block',
+        description: '',
+        startDate: '2030-01-08',
+        phases: [],
+      },
+    ],
+    workouts: [
+      {
+        ...syntheticRide,
+        id: '00000000-0000-4000-8000-000000000301',
+        title: 'Run',
+        sport: 'running' as const,
+      },
+      {
+        ...syntheticRide,
+        id: '00000000-0000-4000-8000-000000000302',
+        title: 'Past ready ride',
+        schedule: { kind: 'independent' as const, date: '2030-01-07' },
+      },
+      {
+        ...syntheticRide,
+        id: '00000000-0000-4000-8000-000000000303',
+        title: 'Upcoming plan ride',
+        schedule: { kind: 'plan' as const, planId: datedPlanId, day: 3 },
+      },
+      {
+        ...syntheticRide,
+        id: '00000000-0000-4000-8000-000000000304',
+        title: 'Upcoming incompatible ride',
+        schedule: { kind: 'independent' as const, date: '2030-01-09' },
+        steps: [],
+      },
+      {
+        ...syntheticRide,
+        id: '00000000-0000-4000-8000-000000000305',
+        title: 'Undated ride',
+        schedule: { kind: 'plan' as const, planId, day: 1 },
+      },
+    ],
+  };
+  expect(findCyclingWorkoutTarget(state, '2030-01-09')).toEqual({
+    id: '00000000-0000-4000-8000-000000000303',
+    title: 'Upcoming plan ride',
+    href: '/calendar?date=2030-01-10&workout=00000000-0000-4000-8000-000000000303',
+    date: '2030-01-10',
+    ready: true,
+  });
+  expect(
+    findCyclingWorkoutTarget({ ...state, workouts: [state.workouts[4]!] }, '2030-01-09'),
+  ).toEqual({
+    id: '00000000-0000-4000-8000-000000000305',
+    title: 'Undated ride',
+    href: `/plans?plan=${planId}`,
+    date: null,
+    ready: true,
+  });
+});

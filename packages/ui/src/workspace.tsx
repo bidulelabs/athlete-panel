@@ -654,6 +654,18 @@ function pluginStatusLabel(plugin: PluginInfo) {
   return active;
 }
 
+function pluginNextStep(plugin: PluginInfo) {
+  if (plugin.required || !plugin.pending) return null;
+  if (plugin.activation === 'live')
+    return 'Request carried over from an earlier release. Apply it now or withdraw it.';
+  if (plugin.stagedEnabled !== null) {
+    return plugin.stagedEnabled === plugin.desiredEnabled
+      ? 'Staged for the next build. Waiting for the server operator to deploy it.'
+      : 'Revised request saved. Waiting for the server operator to restage and deploy it.';
+  }
+  return 'Request saved. Waiting for the server operator to deploy it.';
+}
+
 function PluginActivationControl({
   plugin,
   busy,
@@ -749,42 +761,46 @@ function PluginsPage() {
           <span>Version</span>
           <span />
         </div>
-        {plugins.map((plugin) => (
-          <div className="plugin-row" key={plugin.id}>
-            <div className="plugin-name">
-              <span className="plugin-symbol">
-                <NavigationIcon name={plugin.id} />
-              </span>
-              <div>
-                <strong>{plugin.name}</strong>
-                <p>{plugin.description}</p>
-                {plugin.dependencies.length > 0 && (
-                  <small>
-                    Requires{' '}
-                    {plugin.dependencies
-                      .map((id) => envelope.plugins.find((p) => p.id === id)?.name ?? id)
-                      .join(', ')}
-                  </small>
-                )}
-                <ExtensionSlot kind="plugin-settings" pluginId={plugin.id} />
+        {plugins.map((plugin) => {
+          const nextStep = pluginNextStep(plugin);
+          return (
+            <div className="plugin-row" key={plugin.id}>
+              <div className="plugin-name">
+                <span className="plugin-symbol">
+                  <NavigationIcon name={plugin.id} />
+                </span>
+                <div>
+                  <strong>{plugin.name}</strong>
+                  <p>{plugin.description}</p>
+                  {nextStep && <p className="plugin-next-step">{nextStep}</p>}
+                  {plugin.dependencies.length > 0 && (
+                    <small>
+                      Requires{' '}
+                      {plugin.dependencies
+                        .map((id) => envelope.plugins.find((p) => p.id === id)?.name ?? id)
+                        .join(', ')}
+                    </small>
+                  )}
+                  <ExtensionSlot kind="plugin-settings" pluginId={plugin.id} />
+                </div>
+              </div>
+              <div className={`plugin-status ${plugin.pending ? 'pending' : ''}`}>
+                <span className={`status-dot ${plugin.enabled ? '' : 'muted'}`} />
+                {pluginStatusLabel(plugin)}
+              </div>
+              <span className="version-label">{plugin.version}</span>
+              <div className="plugin-actions">
+                <PluginActivationControl
+                  plugin={plugin}
+                  busy={action.busy}
+                  change={(enabled) =>
+                    action.run(() => request('host', 'plugins', { id: plugin.id, enabled }))
+                  }
+                />
               </div>
             </div>
-            <div className={`plugin-status ${plugin.pending ? 'pending' : ''}`}>
-              <span className={`status-dot ${plugin.enabled ? '' : 'muted'}`} />
-              {pluginStatusLabel(plugin)}
-            </div>
-            <span className="version-label">{plugin.version}</span>
-            <div className="plugin-actions">
-              <PluginActivationControl
-                plugin={plugin}
-                busy={action.busy}
-                change={(enabled) =>
-                  action.run(() => request('host', 'plugins', { id: plugin.id, enabled }))
-                }
-              />
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       {plugins.length === 0 && (
         <EmptyState title="No matching plugins">Try another search.</EmptyState>

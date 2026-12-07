@@ -82,7 +82,7 @@ export async function contextForToken(token: string) {
     const context = boundedContext(await loadWorkspace(tx, scope), scope);
     return {
       version: 1,
-      capabilities: { zwiftWorkouts: Boolean(zwiftValidator()) },
+      capabilities: { zwiftWorkouts: Boolean(await zwiftValidator(tx)) },
       scope,
       context: {
         ...context,
@@ -219,7 +219,7 @@ async function simulateProposal(
       }
     }
   assertBounded(result.changes, before, result.state, scope, commands);
-  validateZwiftRequirements(input.requirements, commands, result.state);
+  await validateZwiftRequirements(input.requirements, commands, result.state, tx);
   return { result, snapshot, commands };
 }
 async function withProposal<T>(

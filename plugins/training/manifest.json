@@ -2,8 +2,8 @@
   "id": "training",
   "name": "Training",
   "description": "Plans, workouts and recorded completion",
-  "version": "2.21.0",
-  "hostApi": "^1.8.0",
+  "version": "2.22.0",
+  "hostApi": "^1.9.0",
   "dependencies": {},
   "required": true,
   "routes": [

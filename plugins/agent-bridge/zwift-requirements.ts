@@ -5,20 +5,30 @@ import type {
   ProposalRequirements,
   WorkspaceState,
 } from '@athlete-panel/contracts';
+import type { Transaction } from '../../packages/host/src/db';
 import { assert, AppError } from '../../packages/host/src/errors';
+import { pluginActive } from '../../packages/host/src/plugins';
 
-export const zwiftValidator = () => workoutValidators['cycling-zwo-export'];
-export function validateZwiftRequirements(
+export async function zwiftValidator(sql?: Transaction) {
+  const validator = workoutValidators['cycling-zwo-export'];
+  if (!validator) return undefined;
+  return (await pluginActive('cycling-zwo-export', sql)) ? validator : undefined;
+}
+export async function validateZwiftRequirements(
   requirements: ProposalRequirements | undefined,
   commands: readonly (Command | AgentCommand)[],
   state: WorkspaceState,
+  sql?: Transaction,
 ) {
   if (!requirements) return;
-  const validator = zwiftValidator();
+  const installed = Boolean(workoutValidators['cycling-zwo-export']);
+  const validator = installed ? await zwiftValidator(sql) : undefined;
   assert(
     validator,
     'zwift_unavailable',
-    'The Cycling ZWO export plugin must be enabled for this proposal.',
+    installed
+      ? 'Cycling ZWO export is off. Enable it in Plugins to review or apply this proposal.'
+      : 'The Cycling ZWO export plugin must be installed and enabled for this proposal.',
     409,
   );
   const touched = new Set(

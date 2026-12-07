@@ -18,6 +18,18 @@ export function pluginEnabled(id: string) {
   );
 }
 
+/** Effective runtime activation for both deployment-activated and live-activated plugins. */
+export async function pluginActive(
+  id: string,
+  sql: Transaction | ReturnType<typeof connection> = connection(),
+) {
+  const entry = entries.find((e) => e.manifest.id === id);
+  if (!entry) return false;
+  if (entry.manifest.activation !== 'live') return entry.enabled;
+  const { live } = await activationSettings(sql);
+  return live[id] ?? entry.enabled;
+}
+
 async function activationSettings(sql: Transaction | ReturnType<typeof connection>) {
   const rows = await sql<
     { key: string; value: Flags }[]

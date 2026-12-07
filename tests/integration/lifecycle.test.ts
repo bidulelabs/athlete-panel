@@ -16,7 +16,7 @@ import { closeDatabase, connection } from '../../packages/host/src/db';
 import { claimJob } from '../../packages/host/src/jobs';
 import { migrate } from '../../packages/host/src/migrations';
 import { checkSchema } from '../../packages/host/src/schema';
-import { pluginStatus, setPluginActivation } from '../../packages/host/src/plugins';
+import { pluginActive, pluginStatus, setPluginActivation } from '../../packages/host/src/plugins';
 import { hostMigrationFiles } from '../../packages/host/src/migration-files';
 import { createGrant, contextForToken, reviewProposal } from '../../plugins/agent-bridge/service';
 import { readHistory } from '../../plugins/agent-bridge/history';
@@ -97,15 +97,19 @@ describe('transactional migration and source lifecycle', () => {
     await expect(checkSchema()).resolves.toBeUndefined();
   });
 
-  it.each([false, true])(
-    'carries forward the deployed Printable week state %s and its outstanding request',
-    async (deployed) => {
-      const id = 'printable-training-week';
+  it.each([
+    ['printable-training-week', '1.0.0', '1.1.0', false],
+    ['printable-training-week', '1.0.0', '1.1.0', true],
+    ['cycling-zwo-export', '0.1.0', '0.2.0', false],
+    ['cycling-zwo-export', '0.1.0', '0.2.0', true],
+  ] as const)(
+    'carries forward deployed %s state %s and its outstanding request',
+    async (id, previousVersion, currentVersion, deployed) => {
       await migrate(root);
       const sql = connection();
       const legacy = registry.map((e) => ({
         id: e.manifest.id,
-        version: e.manifest.id === id ? '1.0.0' : e.manifest.version,
+        version: e.manifest.id === id ? previousVersion : e.manifest.version,
         enabled: e.manifest.id === id ? deployed : e.enabled,
       }));
       await sql`update host.settings set value=${sql.json(legacy)} where key='composition'`;
@@ -118,12 +122,13 @@ describe('transactional migration and source lifecycle', () => {
         desiredEnabled: !deployed,
         pending: true,
       });
+      expect(await pluginActive(id)).toBe(deployed);
       const [artifact] = await sql`select value from host.settings where key='composition'`;
       expect(artifact.value).toContainEqual({
         id,
         enabled: true,
         defaultEnabled: false,
-        version: '1.1.0',
+        version: currentVersion,
       });
       // Applying or withdrawing the legacy request is an explicit choice.
       await setPluginActivation({ id, enabled: false });
@@ -132,11 +137,14 @@ describe('transactional migration and source lifecycle', () => {
         desiredEnabled: false,
         pending: false,
       });
+      expect(await pluginActive(id)).toBe(false);
       await setPluginActivation({ id, enabled: true });
+      expect(await pluginActive(id)).toBe(true);
       await closeDatabase();
       await checkSchema();
       await migrate(root);
       expect(await status()).toMatchObject({ enabled: true, pending: false });
+      expect(await pluginActive(id)).toBe(true);
       expect((await pluginStatus()).find((p) => p.id === 'garmin')).toMatchObject({
         enabled: true,
         desiredEnabled: false,

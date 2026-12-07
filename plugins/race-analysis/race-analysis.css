@@ -251,6 +251,9 @@
   display: block;
   user-select: none;
 }
+.race-analysis .race-elevation-chart g:focus {
+  outline: none;
+}
 .race-slope-strip {
   display: grid;
   align-items: center;

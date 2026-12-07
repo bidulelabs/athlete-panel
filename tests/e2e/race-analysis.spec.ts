@@ -333,6 +333,13 @@ test('a stretch measured with Shift and the arrow keys, or by dragging, shows it
   await page.mouse.move(at(0.7).x, at(0.7).y, { steps: 8 });
   await page.mouse.up();
   await expect(stretch).toBeVisible();
+  const outlinedInProfile = await profile
+    .locator('*')
+    .evaluateAll(
+      (elements) =>
+        elements.filter((element) => getComputedStyle(element).outlineStyle !== 'none').length,
+    );
+  expect(outlinedInProfile).toBe(0);
   const draggedKilometers = Number((await stretchFact('Distance').textContent())!.split(' ')[0]);
   expect(draggedKilometers).toBeGreaterThan(8);
   expect(draggedKilometers).toBeLessThan(25);

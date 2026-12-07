@@ -5,7 +5,7 @@ import postgres from 'postgres';
 import { expect, it, vi } from 'vitest';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
-import { login, sessionExpiry } from '../../packages/host/src/auth';
+import { findActiveSession, login } from '../../packages/host/src/auth';
 import { PUBLIC_DEMO_PASSWORD } from '../../packages/host/src/public-demo';
 import { mutate } from '../../plugins/training/service';
 
@@ -17,6 +17,7 @@ it('rebuilds the whole demo and invalidates the previous visitor session', async
     await admin`create database ${admin.identifier(name)}`;
     source.pathname = '/' + name;
     vi.stubEnv('DATABASE_URL', source.href);
+    vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       ATHLETE_PANEL_DEMO: 'true',
@@ -52,7 +53,7 @@ it('rebuilds the whole demo and invalidates the previous visitor session', async
       ],
     });
     await connection()`create schema "visitor.sentinel"`;
-    expect(await sessionExpiry(token)).not.toBeNull();
+    expect(await findActiveSession(token)).toMatchObject({ persistent: false });
     await refresh();
     const after = await fixtures();
     expect(after.length).toBeGreaterThan(0);
@@ -61,8 +62,10 @@ it('rebuilds the whole demo and invalidates the previous visitor session', async
     expect(
       await connection()`select 1 from pg_namespace where nspname='visitor.sentinel'`,
     ).toHaveLength(0);
-    expect(await sessionExpiry(token)).toBeNull();
-    expect(await sessionExpiry(await login(PUBLIC_DEMO_PASSWORD))).not.toBeNull();
+    expect(await findActiveSession(token)).toBeNull();
+    expect(await findActiveSession(await login(PUBLIC_DEMO_PASSWORD))).toMatchObject({
+      persistent: false,
+    });
   } finally {
     await closeDatabase();
     vi.unstubAllEnvs();

@@ -621,6 +621,10 @@
   line-height: 1.2;
   margin: 0;
 }
+.race-day-target {
+  font-size: 14px;
+  margin: 0 0 8px;
+}
 .race-day-moving {
   font-size: 18px;
   font-weight: 600;
@@ -1351,6 +1355,15 @@
 }
 .race-empty-actions .button {
   margin-top: 0;
+}
+.race-carry-facts .race-inline-link {
+  display: inline;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .race-weeks-scroll {
   overflow-x: auto;

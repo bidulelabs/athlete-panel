@@ -18,6 +18,15 @@
 .inspector-frame .prescription-step p {
   font-size: 13px;
 }
+.inspector-frame .inspector-plan {
+  font-size: 13px;
+  margin-top: 6px;
+}
+.inspector-frame .inspector-plan a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .inspector-frame .inspector-section h3 {
   font-size: 13px;
 }

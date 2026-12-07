@@ -85,7 +85,7 @@ for (const theme of ['light', 'dark']) {
     expect(await weeks.locator('tbody tr').count()).toBeGreaterThan(1);
     await expect(
       page.getByRole('link', { name: 'Open Agent workspace', exact: true }),
-    ).toHaveAttribute('href', '/agent');
+    ).toHaveAttribute('href', `/agent?race=${raceId}`);
     await page.getByLabel('Target', { exact: true }).fill('Finish comfortably');
     await save(page);
     await expect(page.getByText('Preparation saved.')).toBeVisible();
@@ -225,6 +225,44 @@ test('offers a plan for the race while nothing is planned and links each week to
   await expect(dialog.getByLabel('Plan title')).toHaveValue(`Road to ${courseRace().title}`);
   await expect(dialog.getByLabel('Start date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('the agent link opens the connect window and names the race to choose', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await openPreparation(page);
+  await page.getByRole('link', { name: 'Open Agent workspace', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Connect your agent' });
+  await expect(dialog).toContainText(
+    `To prepare ${courseRace().title}, choose it under Race to prepare.`,
+  );
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.goto('/agent');
+  await expect(page.getByRole('heading', { name: 'Agent workspace', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goto(`/agent?race=${randomUUID()}`);
+  await expect(page.getByRole('dialog', { name: 'Connect your agent' })).not.toContainText(
+    'Race to prepare',
+  );
+});
+
+test('Race day starts with the target written on Preparation', async ({ page, baseURL }) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await page.getByRole('tab', { name: 'Race day', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Race day timing' })).toBeVisible();
+  await expect(page.locator('.race-day-target')).toHaveCount(0);
+  await openPreparation(page);
+  await page.getByLabel('Target', { exact: true }).fill('Finish in under 8 hours');
+  await save(page);
+  await expect(page.getByText('Preparation saved.')).toBeVisible();
+  await page.getByRole('tab', { name: 'Race day', exact: true }).click();
+  await expect(page.locator('.race-day-target')).toHaveText('Target Finish in under 8 hours');
 });
 
 test('says race day and draws no strip when the race is today', async ({ page, baseURL }) => {

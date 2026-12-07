@@ -16,4 +16,6 @@ The service worker keeps a self-contained public build of the calendar, and Inde
 
 ## Consequences
 
+[ADR 033](033-private-owner-sessions.md) supersedes the source of the offline deadline for new private sessions. The server now grants seven days of offline access on each authenticated workspace read.
+
 The athlete gets full details of unvisited workouts without managing downloads. The device holds private workout descriptions until removal, replacement or expiry. The calendar displays its last update so a disconnected athlete can identify the age of a plan. Offline logging would require its own decisions about retries and conflicting edits. [Feature specification](../features/offline-calendar.md) · [Verification](../plans/offline-calendar.md)

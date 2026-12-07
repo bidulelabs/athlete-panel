@@ -831,6 +831,11 @@ export function WorkoutInspector({
   const [linking, setLinking] = useState(false);
   const action = useAction();
   const date = effectiveDate(workout, data.plans);
+  const { schedule } = workout;
+  const plan =
+    schedule.kind === 'plan'
+      ? data.plans.find((candidate) => candidate.id === schedule.planId)
+      : undefined;
   const completion = workout.completion;
   const linkedProvider = completion && completion.source !== 'manual' ? completion.source : null;
   const activityId = completion?.activityId;
@@ -883,6 +888,7 @@ export function WorkoutInspector({
         deferResize={editing || completing || linking || !!viewedActivity || unlinkReview !== null}
         alwaysOverlay={alwaysOverlay}
         completion={completion}
+        plan={plan && { title: plan.title, href: `/plans?plan=${plan.id}` }}
         completionSection={
           <>
             {!isRest(workout) && (

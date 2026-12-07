@@ -1,12 +1,18 @@
 import { cookies } from 'next/headers';
 import { readWorkspaceResponse } from '../../../../../instance/workspace-response';
 import { dateSchema, workspaceWorkoutScopeSchema } from '../../../../../packages/contracts/src';
-import { requireSessionExpiry, SESSION_COOKIE } from '../../../../../packages/host/src/auth';
+import {
+  requireActiveSession,
+  SESSION_COOKIE,
+  sessionCookie,
+} from '../../../../../packages/host/src/auth';
 import { assert } from '../../../../../packages/host/src/errors';
 import { failure, json } from '../../../../../packages/host/src/http';
 export async function GET(request: Request) {
   try {
-    const expiresAt = await requireSessionExpiry((await cookies()).get(SESSION_COOKIE)?.value);
+    const jar = await cookies();
+    const token = jar.get(SESSION_COOKIE)?.value;
+    const session = await requireActiveSession(token);
     const url = new URL(request.url);
     const from = dateSchema.parse(url.searchParams.get('from')),
       to = dateSchema.parse(url.searchParams.get('to'));
@@ -19,7 +25,8 @@ export async function GET(request: Request) {
       url.searchParams.get('workouts') ?? undefined,
     );
     const response = json(await readWorkspaceResponse({ from, to }, workoutScope));
-    response.headers.set('X-Athlete-Session-Expires', expiresAt.toISOString());
+    if (session.persistent && token) jar.set(sessionCookie(token));
+    response.headers.set('X-Athlete-Session-Expires', session.offlineUntil.toISOString());
     return response;
   } catch (e) {
     return failure(e);

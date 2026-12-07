@@ -125,14 +125,7 @@ function AnalysisView({
   return (
     <div className="race-analysis" aria-busy={loading || busy}>
       <PageHeader
-        eyebrow="Race / Course analysis"
-        title={value.race.title}
-        description={dateLabel(value.race.date, {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-        })}
+        title="Course"
         actions={
           <Button
             variant={value.course ? 'outline' : 'default'}
@@ -478,6 +471,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
             data={props.data}
             request={props.request}
             onOpenCourse={() => setTab('course')}
+            onOpenNutrition={() => setTab('nutrition')}
           />
         ) : tab === 'scenarios' ? (
           <Scenarios

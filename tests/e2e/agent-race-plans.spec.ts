@@ -76,7 +76,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     await raceToPrepare.selectOption(raceId);
     await expect(page.locator('input[name="to"]')).toHaveValue(raceDate);
     await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-      `Race preparation: ${raceTitle}, with its fueling rehearsals and your nutrition profile (products, carry capacity, preferences)`,
+      `Race preparation: ${raceTitle}, with its fueling rehearsals and your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for)`,
     );
     const lessonsBox = page.getByRole('checkbox', { name: 'Lessons from past race reviews' });
     await expect(lessonsBox).not.toBeChecked();

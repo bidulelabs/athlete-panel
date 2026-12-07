@@ -9,6 +9,7 @@ import {
 import {
   AddButton,
   Button,
+  calendarAddressForDate,
   dateLabel,
   duration,
   distance,
@@ -302,13 +303,13 @@ function PlanWeek({
           <h5 className="plans-day-label">
             <span>Day {day}</span>
             {plan.startDate && (
-              <span>
+              <a href={calendarAddressForDate(addDays(plan.startDate, day - 1))}>
                 {dateLabel(addDays(plan.startDate, day - 1), {
                   weekday: 'short',
                   day: 'numeric',
                   month: 'short',
                 })}
-              </span>
+              </a>
             )}
           </h5>
           <div className="plans-day-sessions">
@@ -536,7 +537,9 @@ export default function TrainingPage({ data }: PluginPageProps) {
       : null;
   });
   const [editing, setEditing] = useState<Plan | 'new' | null>(newPlanFromAddress ? 'new' : null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('plan'),
+  );
   const selected = data.plans.find((plan) => plan.id === selectedId);
   return (
     <div className="plans-page">
@@ -606,7 +609,11 @@ export default function TrainingPage({ data }: PluginPageProps) {
         <PlanDetails
           key={selected.id}
           plan={selected}
-          onClose={() => setSelectedId(null)}
+          onClose={() => {
+            if (window.location.search)
+              window.history.replaceState(null, '', window.location.pathname);
+            setSelectedId(null);
+          }}
           onEdit={() => setEditing(selected)}
         />
       )}

@@ -42,6 +42,27 @@ export function slopeBandKey(slope: number | null) {
             : 'up-steep';
 }
 export const slopeColor = (slope: number | null) => `var(--race-${slopeBandKey(slope)})`;
+export function slopeStripGradient(
+  points: { distanceMeters: number; slopePercent: number | null }[],
+  totalMeters: number,
+) {
+  if (!points.length || totalMeters <= 0) return null;
+  const runs: { color: string; end: number }[] = [];
+  points.forEach((point, index) => {
+    const end =
+      index < points.length - 1
+        ? (point.distanceMeters + points[index + 1]!.distanceMeters) / 2
+        : totalMeters;
+    const color = slopeColor(point.slopePercent);
+    if (runs.at(-1)?.color === color) runs.at(-1)!.end = end;
+    else runs.push({ color, end });
+  });
+  const stops = runs.map(({ color, end }, index) => {
+    const start = index ? runs[index - 1]!.end : 0;
+    return `${color} ${(start / totalMeters) * 100}%, ${color} ${(end / totalMeters) * 100}%`;
+  });
+  return `linear-gradient(to right, ${stops.join(', ')})`;
+}
 export function finishTime(seconds: number | null | undefined) {
   if (seconds === null || seconds === undefined) return 'Not available';
   const minutes = Math.round(seconds / 60);

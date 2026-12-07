@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { emptyWorkspace, type RaceAnalysis } from '@athlete-panel/contracts';
 import { courseRace, courseReferences, syntheticGpx } from '../fixtures/race-analysis';
 
@@ -91,6 +91,9 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText('3 more usable past efforts', { exact: false })).toBeVisible();
     await expect(page.getByText(/Each terrain level adds an illustrative 3.5%/)).toBeVisible();
+    const cursorWithoutEstimate = page.getByRole('group', { name: 'At the cursor' });
+    await expect(cursorWithoutEstimate.locator('dt', { hasText: 'Moving time' })).toHaveCount(0);
+    await expect(cursorWithoutEstimate.locator('dt', { hasText: 'Section' })).toHaveCount(1);
     await addReferences(page, baseURL!, raceId);
     await page.reload();
     await expect(page.locator('.race-finish')).toContainText(/h/);
@@ -98,6 +101,8 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByRole('list', { name: 'Slope bands' }).getByRole('listitem')).toHaveCount(
       5,
     );
+    await expect(page.locator('.race-slope-strip')).toBeVisible();
+    await expect(page.locator('.race-elevation-chart linearGradient')).toHaveCount(0);
     const slider = page.getByRole('slider', { name: 'Course position' });
     const marker = page.getByTestId('route-selection');
     const cursor = page.getByRole('group', { name: 'At the cursor' });
@@ -110,11 +115,16 @@ for (const theme of ['light', 'dark']) {
     await expect(fact('Distance')).toHaveText('0.0 km');
     await expect(fact('Climbed so far')).toHaveText('+0 m');
     await expect(fact('Descended so far')).toHaveText('−0 m');
+    await expect(fact('Moving time')).toHaveText(/^0h 00m 0h 00m to 0h 00m$/);
+    await expect(fact('Section')).toHaveText(/^1 of \d+$/);
     await expect(fact('To finish')).toHaveText(new RegExp(`^4[12]\\.\\d km \\+${climbing}$`));
     const before = await marker.getAttribute('cx');
+    const slopeMark = page.locator('.race-slope-strip i');
+    await expect(slopeMark).toHaveAttribute('style', 'left: 0%;');
     await slider.focus();
     await slider.press('ArrowRight');
     await expect(slider).toHaveValue('1');
+    await expect(slopeMark).not.toHaveAttribute('style', 'left: 0%;');
     expect(await marker.getAttribute('cx')).not.toBe(before);
     await expect(slider).toHaveAttribute('aria-valuetext', /, climbed 0 m, descended \d+ m$/);
     const route = page.getByRole('img', { name: /^Course route\. Use/ });
@@ -132,8 +142,18 @@ for (const theme of ['light', 'dark']) {
     if (info.project.name === 'mobile') await profile.tap({ position: profilePosition });
     else await profile.click({ position: profilePosition });
     await expect(slider).not.toHaveValue(routePosition);
+    const cursorLine = page.locator(
+      '.race-elevation-chart .recharts-reference-line line[stroke-dasharray="3 3"]',
+    );
+    const centerX = async (locator: Locator) => {
+      const box = (await locator.boundingBox())!;
+      return box.x + box.width / 2;
+    };
+    expect(Math.abs((await centerX(slopeMark)) - (await centerX(cursorLine)))).toBeLessThan(2);
     await slider.press('End');
     await expect(fact('Climbed so far')).toHaveText(`+${climbing}`);
+    const finishEstimate = (await page.locator('.race-finish').textContent())!;
+    await expect(fact('Moving time')).toHaveText(new RegExp(`^${finishEstimate} `));
     await expect(fact('To finish')).toHaveText('0.0 km +0 m');
     await page.getByText('Section by section', { exact: true }).click();
     await expect(page.getByText(/Suggested sections follow the terrain/)).toBeVisible();
@@ -151,6 +171,7 @@ for (const theme of ['light', 'dark']) {
         ),
       )
       .toBeLessThanOrEqual(0.1);
+    await expect(fact('Section')).toHaveText(/^3 of \d+$/);
     await page.getByRole('combobox', { name: 'Section 1 terrain', exact: true }).selectOption('5');
     await expect(page.getByText('Preview · unsaved changes')).toBeVisible();
     await page.getByRole('button', { name: 'Save changes', exact: true }).click();
@@ -224,8 +245,12 @@ test('play moves the cursor along the course and any move by hand pauses it', as
   await play.click();
   await expect(play).toHaveAttribute('aria-pressed', 'false');
   const pausedAt = await slider.inputValue();
+  const slopeMark = page.locator('.race-slope-strip i');
+  const pausedMark = await slopeMark.getAttribute('style');
+  await expect(slopeMark).not.toHaveAttribute('style', 'left: 0%;');
   await page.waitForTimeout(400);
   expect(await slider.inputValue()).toBe(pausedAt);
+  expect(await slopeMark.getAttribute('style')).toBe(pausedMark);
   await play.click();
   await expect
     .poll(async () => Number(await slider.inputValue()))
@@ -246,6 +271,7 @@ test('play moves the cursor along the course and any move by hand pauses it', as
   await expect.poll(async () => Number(await slider.inputValue())).toBeLessThan(100);
   await expect(play).toHaveAttribute('aria-pressed', 'true');
   await expect(play).toHaveAttribute('aria-pressed', 'false', { timeout: 20000 });
+  await expect(slopeMark).toHaveAttribute('style', 'left: 100%;');
   await expect(fact('To finish')).toHaveText('0.0 km +0 m');
 });
 

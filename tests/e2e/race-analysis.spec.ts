@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { emptyWorkspace, type RaceAnalysis } from '@athlete-panel/contracts';
 import { courseRace, courseReferences, syntheticGpx } from '../fixtures/race-analysis';
 
@@ -137,6 +137,14 @@ for (const theme of ['light', 'dark']) {
     if (info.project.name === 'mobile') await profile.tap({ position: profilePosition });
     else await profile.click({ position: profilePosition });
     await expect(slider).not.toHaveValue(routePosition);
+    const cursorLine = page.locator(
+      '.race-elevation-chart .recharts-reference-line line[stroke-dasharray="3 3"]',
+    );
+    const centerX = async (locator: Locator) => {
+      const box = (await locator.boundingBox())!;
+      return box.x + box.width / 2;
+    };
+    expect(Math.abs((await centerX(slopeMark)) - (await centerX(cursorLine)))).toBeLessThan(2);
     await slider.press('End');
     await expect(fact('Climbed so far')).toHaveText(`+${climbing}`);
     await expect(fact('To finish')).toHaveText('0.0 km +0 m');

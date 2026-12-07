@@ -6,7 +6,9 @@ import {
   hourlyIntake,
   nutrients,
   plannedText,
+  profileAmountsText,
   targetGapPercent,
+  withKnownAmounts,
 } from '../../plugins/race-analysis/nutrition';
 
 const id = (number: number) => `00000000-0000-4000-8000-${number.toString().padStart(12, '0')}`;
@@ -139,5 +141,72 @@ describe('carbohydrate over the moving time', () => {
   it('gives nothing without a course estimate or a known intake', () => {
     expect(carbohydrateOverMovingTimeText(60, null)).toBeNull();
     expect(carbohydrateOverMovingTimeText(null, 3600)).toBeNull();
+  });
+});
+
+describe('amounts from Settings next to a target', () => {
+  it('says what the athlete takes and aims for, with the gap to the aim', () => {
+    expect(profileAmountsText(40, 70, 'g')).toBe(
+      'You take 40 g now · you aim for 70 g, 43% below your aim',
+    );
+    expect(profileAmountsText(80, 70, 'g')).toBe(
+      'You take 80 g now · you aim for 70 g, 14% above your aim',
+    );
+    expect(profileAmountsText(70, 70, 'g')).toBe(
+      'You take 70 g now · you aim for 70 g, on your aim',
+    );
+  });
+
+  it('names only the amount that is known, and nothing when none is', () => {
+    expect(profileAmountsText(40, null, 'g')).toBe('You take 40 g now');
+    expect(profileAmountsText(undefined, 70, 'g')).toBe('You aim for 70 g');
+    expect(profileAmountsText(null, undefined, 'g')).toBeNull();
+    expect(profileAmountsText(undefined, undefined, 'g')).toBeNull();
+  });
+
+  it('keeps a known zero and gives no gap against an aim of zero', () => {
+    expect(profileAmountsText(0, 70, 'mg')).toBe(
+      'You take 0 mg now · you aim for 70 mg, 100% below your aim',
+    );
+    expect(profileAmountsText(40, 0, 'mg')).toBe('You take 40 mg now · you aim for 0 mg');
+  });
+});
+
+describe('starting the targets from Settings', () => {
+  const typed = {
+    carbohydrateGramsPerHour: '55',
+    fluidMillilitresPerHour: '',
+    sodiumMilligramsPerHour: '300',
+  };
+
+  it('fills each known amount and keeps what was typed for an unknown one', () => {
+    expect(
+      withKnownAmounts(typed, {
+        carbohydrateGrams: 40,
+        fluidMillilitres: 500,
+        sodiumMilligrams: null,
+      }),
+    ).toEqual({
+      carbohydrateGramsPerHour: '40',
+      fluidMillilitresPerHour: '500',
+      sodiumMilligramsPerHour: '300',
+    });
+  });
+
+  it('fills a known zero and changes nothing when every amount is unknown', () => {
+    expect(
+      withKnownAmounts(typed, {
+        carbohydrateGrams: null,
+        fluidMillilitres: 0,
+        sodiumMilligrams: null,
+      }),
+    ).toEqual({ ...typed, fluidMillilitresPerHour: '0' });
+    expect(
+      withKnownAmounts(typed, {
+        carbohydrateGrams: null,
+        fluidMillilitres: null,
+        sodiumMilligrams: null,
+      }),
+    ).toEqual(typed);
   });
 });

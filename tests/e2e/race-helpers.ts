@@ -82,10 +82,14 @@ export async function setNutrition(
     products = [],
     preferences = '',
     carryCapacityMillilitres = null,
+    usualPerHour,
+    goalPerHour,
   }: {
     products?: Record<string, unknown>[];
     preferences?: string;
     carryCapacityMillilitres?: number | null;
+    usualPerHour?: Record<string, number | null>;
+    goalPerHour?: Record<string, number | null>;
   },
 ) {
   const workspace = await page.request.get('/api/workspace?from=2030-01-01&to=2030-01-07');
@@ -93,6 +97,8 @@ export async function setNutrition(
   await ownerCommand(page, baseURL, {
     action: 'profile.set',
     expectedRevision: profile?.revision ?? null,
-    values: { nutrition: { products, carryCapacityMillilitres, preferences } },
+    values: {
+      nutrition: { products, carryCapacityMillilitres, preferences, usualPerHour, goalPerHour },
+    },
   });
 }

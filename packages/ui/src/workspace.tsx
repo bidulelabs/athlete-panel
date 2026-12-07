@@ -302,7 +302,9 @@ export function WorkspaceApp({
         return;
       }
       setRefreshing(true);
-      const needsAnotherWeek = (firstDay: WeekStartsOn) => {
+      // Apply the saved selection even within the same week. Return true only if
+      // the saved day requires a different week from the one this refresh targets.
+      const applySavedReview = (firstDay: WeekStartsOn): boolean => {
         if (!readSavedReview.current || !window.matchMedia(workspaceMobileQuery).matches)
           return false;
         const { date, workoutId } = readSavedReview.current();
@@ -311,13 +313,13 @@ export function WorkspaceApp({
       };
       try {
         // Changing the anchor starts the matching request and keeps the saved reader mounted.
-        if (needsAnotherWeek(weekStartsOn)) return;
+        if (applySavedReview(weekStartsOn)) return;
         const result = await readWorkspaceRange(from, to, workoutScope);
         if (sequence === refreshSequence.current) {
           const preference = result.envelope.state.profile?.weekStartsOnPreference;
           setWeekPreference(preference);
           // The athlete may have browsed again while this request was in flight.
-          if (needsAnotherWeek(resolveWeekStartsOn(preference, navigator.language))) return;
+          if (applySavedReview(resolveWeekStartsOn(preference, navigator.language))) return;
           if (workoutScope === 'calendar') lastCalendar.current = result;
           setLoaded(result);
           setDisconnected(!navigator.onLine);

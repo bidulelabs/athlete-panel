@@ -1,4 +1,4 @@
-import { firstCalendarWeek, goToCalendarDate } from './calendar-picker';
+import { expectPhoneDayAtTop, firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { emptyWorkspace, profileSchema } from '@athlete-panel/contracts';
 import { health } from '../fixtures/calendar';
@@ -171,14 +171,19 @@ for (const theme of ['dark', 'light']) {
     await page.getByRole('button', { name: 'Today', exact: true }).click();
     await expect(rangeButton).toBeFocused();
     await page.getByRole('radio', { name: '7 days', exact: true }).click();
+    const expectCalendarReturn = async () => {
+      if (info.project.name === 'mobile') await expectPhoneDayAtTop(page, '2026-11-02');
+      else await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
+    };
     await navigate(page, 'Calendar');
-    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
+    await expectCalendarReturn();
+    if (info.project.name === 'mobile') await goToCalendarDate(page, '2030-01-07');
     await navigate(page, 'Health');
     await expect(page.locator('.mini-column')).toHaveCount(30);
     await expect(page.locator('.health-history-range')).toHaveText('4 Oct – 2 Nov 2026');
     await page.getByRole('radio', { name: '90 days', exact: true }).click();
     await page.goBack();
-    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
+    await expectCalendarReturn();
     await page.goForward();
     await expect(page.locator('.mini-column')).toHaveCount(30);
     await page.reload();

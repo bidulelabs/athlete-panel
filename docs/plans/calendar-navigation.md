@@ -128,3 +128,5 @@ On the final production build, six Playwright suites passed 134 checks across de
 `pnpm check` passed with 1,256 unit tests, all 466 integration tests passed on isolated PostgreSQL, and `pnpm build` passed. Logs and screenshots are under `.runtime/calendar-opening/`.
 
 After rebasing onto `9fc4ac7`, the proposal receipt uses the same dated Calendar address helper as Races. The production build and `pnpm check` passed with 1,324 unit tests. All 476 integration tests passed. A focused browser run passed 19 cases on desktop Chromium, mobile Chromium and iPhone WebKit, including links from Races, Preparation, Activities and proposal receipts. Five phone-only cases skipped desktop.
+
+Two mobile CI shards still expected a previously browsed week after returning from Health or Settings. The Health test now checks the phone's current day and the desktop's selected week on both menu and browser Back returns. The week-start test checks the phone's current day after saving the preference, then reopens the fixture date to verify the Sunday boundary and workout totals. All 14 Health history and week-start scenarios passed locally across mobile and desktop Chromium.

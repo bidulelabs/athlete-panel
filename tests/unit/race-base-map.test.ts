@@ -143,6 +143,16 @@ describe('base map tiles', () => {
       expect(tile.column).toBeLessThan(2 ** tile.zoom);
     }
   });
+  it('has no tile for a course north of the map grid', () => {
+    expect(
+      baseMapTiles(
+        pointsAt([
+          [86, 6],
+          [86.01, 6.1],
+        ]),
+      ),
+    ).toEqual([]);
+  });
   it('keeps tiles square and edge to edge', () => {
     const tiles = baseMapTiles(loop(13.4));
     const left = tiles.find(

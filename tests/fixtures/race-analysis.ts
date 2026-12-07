@@ -22,6 +22,7 @@ export const courseTrackOf = (analysis: TrackAnalysis): CourseTrack => ({
 export function syntheticGpx(
   options: {
     km?: number;
+    latitude?: number;
     ascent?: number;
     seconds?: number;
     count?: number;
@@ -33,6 +34,7 @@ export function syntheticGpx(
 ) {
   const {
     km = 42,
+    latitude = 45,
     ascent = 2324,
     seconds,
     count = 841,
@@ -47,8 +49,8 @@ export function syntheticGpx(
   const pointAt = (i: number, pausedSeconds: number) => {
     const t = i / (count - 1),
       angle = 2 * Math.PI * t;
-    const lat = 45 + radius * Math.cos(angle),
-      lon = 6 + (radius * Math.sin(angle)) / Math.cos((45 * Math.PI) / 180);
+    const lat = latitude + radius * Math.cos(angle),
+      lon = 6 + (radius * Math.sin(angle)) / Math.cos((latitude * Math.PI) / 180);
     const ele = 900 + (ascent / 4) * (1 - Math.cos(4 * Math.PI * t));
     const height =
       elevation === 'none' || (elevation === 'partial' && i === Math.floor(count / 2))

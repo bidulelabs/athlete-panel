@@ -42,7 +42,7 @@ export function useBaseMap(points: RacePoint[]) {
     shown: statuses.includes('loaded'),
     reliefShown: reliefStatuses.includes('loaded'),
     mapShown: statuses.includes('loaded') || reliefStatuses.includes('loaded'),
-    withoutCoverage: tiles.length > 0 && statuses.every((status) => status === 'failed'),
+    withoutCoverage: enabled && statuses.every((status) => status === 'failed'),
     reliefWithoutCoverage:
       reliefTiles.length > 0 && reliefStatuses.every((status) => status === 'failed'),
     setEnabled(next: boolean) {

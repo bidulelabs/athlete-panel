@@ -1,14 +1,16 @@
-import { distance, duration } from '@athlete-panel/ui';
+import { distance } from '@athlete-panel/ui';
 import type { NutritionProduct, RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
-import { carriedText, type carryPlan } from './carry';
+import { carriedItems, type carryPlan } from './carry';
+import { courseProfile } from './course-profile';
 import { everyMinutesText, findProduct, nutrients } from './nutrition';
 import {
+  arrivalBounds,
   arrivalRangeLabel,
   clockTime,
   cutoffMarginText,
-  effortAndWeatherText,
   elevationLabel,
   finishTime,
+  signedPercent,
 } from './presentation';
 import { nutritionIsWritten } from './race-plan-form';
 import type { RaceDayTiming, StopArrival } from './race-day';
@@ -17,14 +19,16 @@ type Carry = ReturnType<typeof carryPlan>;
 
 export type RaceCardStop = {
   marker: string;
-  title: string;
+  name: string;
+  distanceLabel: string | null;
   time: string | null;
   action: string;
-  leaveWith: string;
+  notices: string[];
+  carried: { amount: string; name: string }[];
   overCapacity: boolean;
-  cutoff: string | null;
+  cutoff: { time: string; margin: string | null } | null;
   cutoffMissed: boolean;
-  details: string;
+  nextLeg: string | null;
 };
 
 const joinNonEmpty = (parts: readonly (string | null | false)[], separator: string) =>
@@ -33,13 +37,10 @@ const joinNonEmpty = (parts: readonly (string | null | false)[], separator: stri
 export const raceCardHasContent = (racePlan: RacePlan) =>
   racePlan.stations.length > 0 || nutritionIsWritten(racePlan.nutrition);
 
-function cutoffLine(arrival: StopArrival) {
-  if (arrival.cutoffSeconds === null) return null;
-  return joinNonEmpty(
-    [`Cutoff ${clockTime(arrival.cutoffSeconds)}`, cutoffMarginText(arrival)],
-    ' · ',
-  );
-}
+const cutoffOf = (arrival: StopArrival) =>
+  arrival.cutoffSeconds === null
+    ? null
+    : { time: clockTime(arrival.cutoffSeconds), margin: cutoffMarginText(arrival) };
 
 function writtenForText(racePlan: RacePlan, course: RaceAnalysis['course']) {
   const { courseId, target } = racePlan.writtenFor;
@@ -52,16 +53,31 @@ function writtenForText(racePlan: RacePlan, course: RaceAnalysis['course']) {
   return joinNonEmpty([`Written for ${courseText}`, target && `target ${target}`], ' · ');
 }
 
-function foodText(nutrition: RacePlan['nutrition'], products: readonly NutritionProduct[]) {
-  const targets = nutrients.flatMap(({ target, name, unit }) => {
+function foodRates(nutrition: RacePlan['nutrition']) {
+  return nutrients.flatMap(({ target, label, unit }) => {
     const value = nutrition.targets[target];
-    return value === null ? [] : [`${value} ${unit} ${name} per hour`];
+    return value === null ? [] : [{ label, value: `${value} ${unit}` }];
   });
-  const scheduled = nutrition.schedule.map(
-    (item) =>
-      `${item.servings} × ${findProduct(products, item.productId)?.name ?? 'Removed product'}, ${everyMinutesText(item.everyMinutes).toLowerCase()}`,
-  );
-  return joinNonEmpty([targets.join(', '), scheduled.join('; ')], ': ');
+}
+
+function foodSchedule(nutrition: RacePlan['nutrition'], products: readonly NutritionProduct[]) {
+  return nutrition.schedule.map((item) => ({
+    name: findProduct(products, item.productId)?.name ?? 'Removed product',
+    rate: `${item.servings} × ${everyMinutesText(item.everyMinutes).toLowerCase()}`,
+  }));
+}
+
+function assumptionOf(racePlan: RacePlan) {
+  const chips = [
+    ...(racePlan.weatherPercent === 0 ? [] : [`Weather ${signedPercent(racePlan.weatherPercent)}`]),
+    ...(racePlan.effortPercent === 0 ? [] : [`Effort ${signedPercent(racePlan.effortPercent)}`]),
+  ];
+  return chips.length === 0
+    ? null
+    : {
+        chips,
+        note: racePlan.weatherNote ? `Your assumption: ${racePlan.weatherNote}` : 'Your assumption',
+      };
 }
 
 function cardWarning(hasEstimate: boolean, carry: Carry, scheduled: boolean) {
@@ -96,89 +112,91 @@ export function raceCardContent({
     if (!leg) return null;
     const ascent =
       leg.ascentMeters === null ? [] : [`${elevationLabel(leg.ascentMeters, units)} up`];
-    const moving =
-      leg.movingSeconds === null ? [] : [`about ${duration(leg.movingSeconds)} moving`];
-    return `next ${[distance(leg.toMeters - leg.fromMeters, units), ...ascent, ...moving].join(' · ')}`;
+    return [distance(leg.toMeters - leg.fromMeters, units), ...ascent].join(' · ');
   };
-  const leaveWith = (meters: number) => {
+  const carriedAt = (meters: number) => {
     const legCarry = carry?.legs.find((candidate) => candidate.fromMeters === meters);
-    const carried = legCarry && carriedText(legCarry);
-    const overCapacity = !!legCarry?.waterOverCapacity;
     return {
-      text: carried ? `Leave with ${carried}${overCapacity ? ', over capacity' : ''}` : '',
-      overCapacity: !!carried && overCapacity,
+      carried: legCarry ? carriedItems(legCarry) : [],
+      overCapacity: !!legCarry?.waterOverCapacity,
     };
   };
   const cutoffFields = (arrival: StopArrival) => ({
-    cutoff: cutoffLine(arrival),
+    cutoff: cutoffOf(arrival),
     cutoffMissed: arrival.cutoffMarginSeconds !== null && arrival.cutoffMarginSeconds < 0,
   });
-  const atStart = leaveWith(0);
   const startStop: RaceCardStop = {
     marker: 'S',
-    title: racePlan.startTime ? `Start · ${racePlan.startTime}` : 'Start',
-    time: null,
+    name: 'Start',
+    distanceLabel: null,
+    time: racePlan.startTime || null,
     action: '',
-    leaveWith: atStart.text,
-    overCapacity: atStart.overCapacity,
+    notices: [],
+    ...carriedAt(0),
     cutoff: null,
     cutoffMissed: false,
-    details: nextLegText(0) ?? '',
+    nextLeg: nextLegText(0),
   };
   const stationStops = raceDay.stations.map(
-    ({ station, beyondCourse, ...arrival }, index): RaceCardStop => {
-      const carried = beyondCourse
-        ? { text: '', overCapacity: false }
-        : leaveWith(station.distanceMeters);
-      return {
-        marker: String(index + 1),
-        title: `${station.name} · ${distance(station.distanceMeters, units)}`,
-        time: beyondCourse ? null : (arrivalRangeLabel(arrival)?.range ?? null),
-        action: station.action,
-        leaveWith: carried.text,
-        overCapacity: carried.overCapacity,
-        ...cutoffFields(arrival),
-        details: joinNonEmpty(
-          [
-            station.stopSeconds > 0 && `stop ${duration(station.stopSeconds)}`,
-            !beyondCourse && nextLegText(station.distanceMeters),
-            beyondCourse && 'beyond the course',
-            !station.verified && 'not confirmed',
-          ],
-          ' · ',
-        ),
-      };
-    },
+    ({ station, beyondCourse, ...arrival }, index): RaceCardStop => ({
+      marker: String(index + 1),
+      name: station.name,
+      distanceLabel: distance(station.distanceMeters, units),
+      time: beyondCourse ? null : (arrivalRangeLabel(arrival)?.range ?? null),
+      action: station.action,
+      notices: [
+        ...(station.verified ? [] : ['Not confirmed']),
+        ...(beyondCourse ? ['Beyond the course'] : []),
+      ],
+      ...(beyondCourse ? { carried: [], overCapacity: false } : carriedAt(station.distanceMeters)),
+      ...cutoffFields(arrival),
+      nextLeg: beyondCourse ? null : nextLegText(station.distanceMeters),
+    }),
   );
   const finishStop: RaceCardStop = {
     marker: 'F',
-    title: `Finish · ${distance(finish.distanceMeters, units)}`,
+    name: 'Finish',
+    distanceLabel: finish.distanceMeters === null ? null : distance(finish.distanceMeters, units),
     time: null,
     action: '',
-    leaveWith: '',
+    notices: [],
+    carried: [],
     overCapacity: false,
     ...cutoffFields(finish),
-    details: '',
+    nextLeg: null,
   };
-  const finishRange = arrivalRangeLabel(finish);
   return {
     revision: racePlan.revision,
     writtenFor: writtenForText(racePlan, course),
-    effortAndWeather: effortAndWeatherText(racePlan),
-    weatherNote: racePlan.weatherNote,
+    startTime: racePlan.startTime || null,
     expectedFinish: finish.timeOfDay
       ? clockTime(finish.timeOfDay.seconds)
       : finish.fromStart
         ? finishTime(finish.fromStart.seconds)
         : null,
-    finishRange: finishRange?.range ?? null,
+    finishLikely: arrivalBounds(finish),
     timesFromStart: !!finish.fromStart && !finish.timeOfDay,
+    assumption: assumptionOf(racePlan),
     warning: cardWarning(!!finish.fromStart, carry, racePlan.nutrition.schedule.length > 0),
+    profile: course
+      ? courseProfile({
+          points: course.analysis.points,
+          totalMeters: course.analysis.distanceMeters,
+          ascentMeters: course.analysis.ascentMeters,
+          stations: raceDay.stations.flatMap(({ station, beyondCourse }, index) =>
+            beyondCourse
+              ? []
+              : [{ label: String(index + 1), distanceMeters: station.distanceMeters }],
+          ),
+          units,
+        })
+      : null,
     briefing: racePlan.briefing.trim(),
     breakfast: racePlan.nutrition.breakfast.trim(),
     stops: [startStop, ...stationStops, finishStop],
     cues: racePlan.nutrition.cues,
-    food: foodText(racePlan.nutrition, products),
+    foodRates: foodRates(racePlan.nutrition),
+    foodSchedule: foodSchedule(racePlan.nutrition, products),
     recovery: racePlan.nutrition.recovery.trim(),
   };
 }

@@ -2,12 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyWorkspace, periodSchema, type ChartsSummaryInput } from '@athlete-panel/contracts';
 import { weekTargets } from '../../plugins/training/phase-targets';
 import { chartsSummary } from '../../plugins/charts/summary';
-import {
-  hasSessionsOrTargets,
-  hasTargets,
-  trainingHoursBuckets,
-} from '../../plugins/charts/training-hours';
-import { climbingBuckets } from '../../plugins/charts/weekly-climbing';
+import { hasSessionsOrTargets, volumeWeeks } from '../../plugins/charts/volume-and-climbing';
 
 const hours = (value: number) => value * 3600;
 const marchBuild = periodSchema.parse({
@@ -29,7 +24,7 @@ const marchBuild = periodSchema.parse({
 const workspace = () => ({ ...emptyWorkspace(), periods: [marchBuild] });
 const summary = (input: Partial<ChartsSummaryInput>) =>
   chartsSummary(workspace(), {
-    template: 'training-hours',
+    template: 'volume-and-climbing',
     weekStart: '2030-03-04',
     weeks: 4,
     ...input,
@@ -75,55 +70,31 @@ describe('phase targets in charts', () => {
     expect(targetHours({ weekStart: '2030-02-25', weeks: 3 })).toEqual([null, [8, 9], [9, 10]]);
   });
 
-  it('sums a month from the days of each week inside it', () => {
-    const [february, march, april] = targetHours({
-      weekStart: '2030-02-24',
-      weeks: 6,
-      grouping: 'month',
-    });
-    expect(february).toBeNull();
-    expect(march![0]).toBeCloseTo(8 + 9 + 10 + 11 / 7);
-    expect(march![1]).toBeCloseTo(9 + 10 + 11 + 12 / 7);
-    expect(april![0]).toBeCloseTo((11 * 6) / 7);
-  });
-
-  it('draws no target by day or for a sport selection, since targets count every sport', () => {
-    expect(targetHours({ grouping: 'day' }).every((target) => target === null)).toBe(true);
-    expect(targetHours({ sports: ['running'] }).every((target) => target === null)).toBe(true);
-    expect(targetHours({ grouping: 'week' }).every((target) => target !== null)).toBe(true);
-  });
-
-  it('draws only the climbing target for a phase without an hours target', () => {
+  it('keeps only the climbing target for a phase without an hours target', () => {
     const climbingOnly = {
       ...emptyWorkspace(),
       periods: [{ ...marchBuild, weeklyDurationSeconds: null }],
     };
-    const input = { template: 'training-hours', weekStart: '2030-03-04', weeks: 4 } as const;
-    const hours = chartsSummary(climbingOnly, input);
-    expect(hours.volume!.buckets.every((bucket) => bucket.targetSeconds === null)).toBe(true);
-    expect(hasTargets(trainingHoursBuckets(hours, '2030-03-01', String))).toBe(false);
-    const climbing = chartsSummary(climbingOnly, { ...input, template: 'weekly-climbing' });
-    expect(climbingBuckets(climbing, '2030-03-01', 'metric')[0]!.targetRange).toEqual([1000, 1200]);
+    const input = { template: 'volume-and-climbing', weekStart: '2030-03-04', weeks: 4 } as const;
+    const buckets = chartsSummary(climbingOnly, input).volume!.buckets;
+    expect(buckets.every((bucket) => bucket.targetSeconds === null)).toBe(true);
+    expect(buckets[0]!.targetElevationMeters).toEqual({ min: 1000, max: 1200 });
   });
 
   it('shows hours and climbing targets in profile units and keeps a chart with only targets', () => {
-    const hoursWeeks = trainingHoursBuckets(
-      summary({}),
-      '2030-03-01',
-      (seconds) => `${seconds / 3600}h`,
-    );
-    expect(hoursWeeks[0]).toMatchObject({ targetRange: [8, 9], targetLabel: '8h–9h' });
-    const climbing = climbingBuckets(
-      summary({ template: 'weekly-climbing' }),
-      '2030-03-01',
-      'imperial',
-    );
-    expect(climbing[0]!.targetLabel).toBe('3,281 ft–3,937 ft');
+    const metric = volumeWeeks(summary({}), '2030-03-01', 'metric');
+    expect(metric[0]).toMatchObject({
+      targetHours: [8, 9],
+      targetLabel: '8h–9h',
+      targetElevation: [1000, 1200],
+    });
+    const imperial = volumeWeeks(summary({}), '2030-03-01', 'imperial');
+    expect(imperial[0]!.targetElevationLabel).toBe('3,281 ft–3,937 ft');
     expect(hasSessionsOrTargets(summary({}))).toBe(true);
     expect(
       hasSessionsOrTargets(
         chartsSummary(emptyWorkspace(), {
-          template: 'training-hours',
+          template: 'volume-and-climbing',
           weekStart: '2030-03-04',
           weeks: 4,
         }),

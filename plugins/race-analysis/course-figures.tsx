@@ -15,7 +15,7 @@ import { ChartContainer } from '@athlete-panel/ui/components/chart';
 import { distance, elevation } from '@athlete-panel/ui';
 import type { TrackAnalysis } from '@athlete-panel/contracts';
 import { CourseCursor } from './course-cursor';
-import { climbAtEachPoint } from './cursor-stats';
+import { climbAtPoint } from './cursor-stats';
 import { elevationLabel, routeCoordinates, slopeBands, slopeColor } from './presentation';
 
 type FigureProps = {
@@ -127,12 +127,7 @@ export function ElevationProfile({ track, selected, onSelect, units }: FigurePro
     [track.points],
   );
   const point = track.points[selected] ?? track.points[0]!;
-  const climbAtPoints = useMemo(() => climbAtEachPoint(track), [track]);
-  const climb = climbAtPoints && {
-    climbedMeters: climbAtPoints.climbed[selected]!,
-    descendedMeters: climbAtPoints.descended[selected]!,
-    toFinishMeters: track.ascentMeters! - climbAtPoints.climbed[selected]!,
-  };
+  const climb = climbAtPoint(track, point);
   const climbText = climb
     ? `, climbed ${elevation(climb.climbedMeters, units)}, descended ${elevation(climb.descendedMeters, units)}`
     : '';

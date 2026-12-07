@@ -816,6 +816,11 @@
   font-size: 12px;
   font-weight: 400;
 }
+.race-target-starts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .race-nutrition-schedule {
   margin-top: 16px;
 }

@@ -120,7 +120,7 @@ export function OfflineCalendarSync({ data, refresh }: PluginPageProps) {
     const expiry = Number.isFinite(read.expiresAt)
       ? window.setTimeout(
           () => {
-            publish({ warning: 'Sign in online to renew the offline calendar.' });
+            publish({ warning: 'Open Calendar online to refresh offline access.' });
             void readOfflineCalendar().catch(() => {});
           },
           Math.max(0, read.expiresAt - Date.now()),

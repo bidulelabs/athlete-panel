@@ -1,4 +1,4 @@
-import type { NutritionProduct, RacePlan } from '@athlete-panel/contracts';
+import type { NutritionPerHour, NutritionProduct, RacePlan } from '@athlete-panel/contracts';
 import { finishTime } from './presentation';
 
 type Schedule = RacePlan['nutrition']['schedule'];
@@ -81,6 +81,34 @@ export function plannedText(perHour: number | null, target: number | null, unit:
     ? `${planned}, on target`
     : `${planned}, ${Math.abs(gap)}% ${gap < 0 ? 'below' : 'above'}`;
 }
+
+export function profileAmountsText(
+  usual: number | null | undefined,
+  goal: number | null | undefined,
+  unit: string,
+) {
+  const usualKnown = usual !== undefined && usual !== null;
+  const goalKnown = goal !== undefined && goal !== null;
+  if (!usualKnown && !goalKnown) return null;
+  const parts = [
+    ...(usualKnown ? [`You take ${usual} ${unit} now`] : []),
+    ...(goalKnown ? [`${usualKnown ? 'you' : 'You'} aim for ${goal} ${unit}`] : []),
+  ];
+  const gap = usualKnown && goalKnown ? targetGapPercent(usual, goal) : null;
+  if (gap === null) return parts.join(' · ');
+  return `${parts.join(' · ')}, ${gap === 0 ? 'on your aim' : `${Math.abs(gap)}% ${gap < 0 ? 'below' : 'above'} your aim`}`;
+}
+
+export const withKnownAmounts = (
+  fields: Record<Nutrient['target'], string>,
+  amounts: NutritionPerHour,
+) =>
+  Object.fromEntries(
+    nutrients.map(({ amount, target }) => [
+      target,
+      amounts[amount] === null ? fields[target] : String(amounts[amount]),
+    ]),
+  ) as Record<Nutrient['target'], string>;
 
 export const everyMinutesText = (minutes: number) =>
   minutes < 60

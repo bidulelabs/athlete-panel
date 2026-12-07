@@ -15,6 +15,19 @@ import { AppError, assert } from './errors';
 import { checkSchema } from './schema';
 
 export const SESSION_COOKIE = 'athlete_panel_session';
+
+export function sessionCookie(token: string) {
+  return {
+    name: SESSION_COOKIE,
+    value: token,
+    httpOnly: true,
+    secure: process.env.COOKIE_SECURE !== 'false',
+    sameSite: 'strict' as const,
+    path: '/',
+    maxAge: (isPublicDemo() ? 7 : 400) * 86400,
+  };
+}
+
 export async function ownerConfigured() {
   return (await connection()`select id from host.owner limit 1`).length > 0;
 }
@@ -145,7 +158,9 @@ async function createVerifiedSession(password: string, attemptKey: string): Prom
       const token = randomToken();
       await tx`delete from host.login_attempts where key=${attemptKey}`;
       await tx`delete from host.sessions where expires_at<now()`;
-      await tx`insert into host.sessions (token_hash,expires_at) values (${digest(token)},now()+interval '7 days')`;
+      await tx`insert into host.sessions (token_hash,expires_at)
+        values (${digest(token)}, case when ${isPublicDemo()} then now() + interval '7 days'
+                                   else 'infinity'::timestamptz end)`;
       return token;
     });
     if (token) return token;
@@ -154,21 +169,23 @@ async function createVerifiedSession(password: string, attemptKey: string): Prom
 }
 
 export async function requireSession(token?: string | null) {
-  await requireSessionExpiry(token);
+  await requireActiveSession(token);
 }
-export async function requireSessionExpiry(token?: string | null) {
+export async function requireActiveSession(token?: string | null) {
   assert(token, 'unauthorized', 'Sign in to continue.', 401);
-  const expiry = await sessionExpiry(token);
-  assert(expiry, 'unauthorized', 'Your session has expired. Sign in again.', 401);
-  return expiry;
+  const session = await findActiveSession(token);
+  assert(session, 'unauthorized', 'Your session has ended. Sign in again.', 401);
+  return session;
 }
-export async function sessionExpiry(token?: string | null) {
+export async function findActiveSession(token?: string | null) {
   if (!token) return null;
   await checkSchema();
   const rows = await connection()<
-    { expires_at: Date }[]
-  >`select expires_at from host.sessions where token_hash=${digest(token)} and expires_at>now()`;
-  return rows[0]?.expires_at ?? null;
+    { persistent: boolean; offlineUntil: Date }[]
+  >`select not isfinite(expires_at) as persistent,
+           least(expires_at, now() + interval '7 days') as "offlineUntil"
+    from host.sessions where token_hash=${digest(token)} and expires_at>now()`;
+  return rows[0] ?? null;
 }
 export async function logout(token?: string | null) {
   if (token) await connection()`delete from host.sessions where token_hash=${digest(token)}`;

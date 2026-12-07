@@ -1,8 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { demoDatabaseTarget } from '../../scripts/lib/demo-database';
-import { loginClient } from '../../packages/host/src/auth';
+import { loginClient, sessionCookie } from '../../packages/host/src/auth';
 
 afterEach(() => vi.unstubAllEnvs());
+
+it.each([
+  { mode: 'public demo', flag: 'true', days: 7 },
+  { mode: 'private', flag: 'false', days: 400 },
+])('sets the $mode login cookie lifetime to $days days', ({ flag, days }) => {
+  vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', flag);
+  expect(sessionCookie('synthetic-session').maxAge).toBe(days * 86400);
+});
 
 describe('demo database safety', () => {
   function optIn(url = 'postgresql://owner@example.neon.tech/athlete_panel_demo?sslmode=require') {

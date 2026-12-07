@@ -479,7 +479,7 @@ test('removal survives browsing and sign-out clears a saved calendar in another 
   await expect(other.getByText(/No saved calendar available/)).toBeVisible();
 });
 
-test('an offline editor closes at the verified session deadline', async ({ page, context }) => {
+test('an offline editor closes at the offline access deadline', async ({ page, context }) => {
   await page.clock.install();
   await signIn(context.request);
   await page.goto('/calendar');
@@ -494,7 +494,7 @@ test('an offline editor closes at the verified session deadline', async ({ page,
   await expect(page.getByText(/No saved calendar available/)).toBeVisible();
 });
 
-test('a saved workout cannot outlive the verified login', async ({ page, context }) => {
+test('a saved workout expires after seven days offline', async ({ page, context }) => {
   await signIn(context.request);
   await page.goto('/calendar');
   await expect(savedDates(page)).toBeAttached();
@@ -506,7 +506,9 @@ test('a saved workout cannot outlive the verified login', async ({ page, context
   await cold.goto('/calendar');
   await expect(cold.getByText(/No saved calendar available/)).toBeVisible();
   await context.setOffline(false);
-  const renewal = cold.getByText('Sign in online to renew the offline calendar.', { exact: true });
+  const renewal = cold.getByText('Open Calendar online to refresh offline access.', {
+    exact: true,
+  });
   await expect(renewal).toBeVisible();
   await goToCalendarDate(cold, addDays(localDate(afterExpiry), 7));
   await onlineDetails(cold).click();

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { goToCalendarDate } from './calendar-picker';
+import { expectPhoneDayAtTop, goToCalendarDate } from './calendar-picker';
 
 // The synthetic athlete uses Europe/Paris. Make the browser's calendar day different.
 test.use({ timezoneId: 'America/Los_Angeles' });
@@ -90,7 +90,8 @@ for (const theme of ['light', 'dark']) {
         .getByRole('navigation', { name: 'Main navigation' })
         .getByRole('link', { name: 'Calendar', exact: true })
         .click();
-      await expect(selectedDay).toBeAttached();
+      if (info.project.name === 'mobile') await expectPhoneDayAtTop(page, '2027-05-08');
+      else await expect(selectedDay).toBeAttached();
       await expect(reminder).toContainText('Expires today (8 May 2027)');
       await page.clock.fastForward(86_400_000);
       await expect(reminder).toContainText('Recorded expiry date has passed (8 May 2027)');

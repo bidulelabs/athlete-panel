@@ -31,7 +31,7 @@ Implementation choices within this scope: range and metric selection are page-lo
 | Open the range picker using the keyboard | Focus enters the date field; future dates cannot be applied; Escape leaves the current range unchanged and returns focus to the trigger | Browser checks |
 | Browser and athlete dates differ; Sunday/Monday preference | Athlete-local today controls the interval; week preference has no effect | Browser and date checks |
 | Leap day, DST, year boundaries and earliest supported date | Inclusive floating-date arithmetic produces the correct number of days | Date checks |
-| Change Health dates after selecting a future Calendar week | Returning to Calendar retains that planning position; reentering Health resets to 30 days | Browser checks |
+| Change Health dates after selecting a future Calendar week | Returning to Calendar through the menu or browser Back shows today on phones and the selected week on desktop. Reentering Health resets to 30 days. | Browser checks |
 | Sleep duration: last night recorded, not recorded, period ending before today, no night recorded | Sentence with the last night and the average; `not recorded` with the average; `Night of` and the date; the empty message, no chart | [Unit tests](../../tests/unit/health-sleep.test.ts), browser checks |
 | Missing measurements, known zero or an empty period | Unknown values remain unknown, zero remains measured, empty state describes these dates | Browser checks |
 | Failed or overlapping requests | Old values disappear, failure offers retry, newest selected interval wins | Browser checks |

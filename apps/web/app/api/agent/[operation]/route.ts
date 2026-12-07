@@ -1,5 +1,9 @@
 import { readHistory } from '../../../../../../plugins/agent-bridge/history';
-import { contextForToken, submitProposal } from '../../../../../../plugins/agent-bridge/service';
+import {
+  contextForToken,
+  preflightProposal,
+  submitProposal,
+} from '../../../../../../plugins/agent-bridge/service';
 import { pluginEnabled } from '../../../../../../packages/host/src/plugins';
 import { failure, json, readJson } from '../../../../../../packages/host/src/http';
 import { assert } from '../../../../../../packages/host/src/errors';
@@ -67,6 +71,8 @@ async function dispatch(request: Request, operation: string) {
       );
     if (operation === 'context' && request.method === 'GET')
       return json(await contextForToken(token));
+    if (operation === 'propose-check' && request.method === 'POST')
+      return json(await preflightProposal(token, await readJson(request, AGENT_PROPOSAL_BYTES)));
     if (operation === 'propose' && request.method === 'POST')
       return json(await submitProposal(token, await readJson(request, AGENT_PROPOSAL_BYTES)));
     return json(

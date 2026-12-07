@@ -78,3 +78,8 @@ export function isCalendarAnchor(date: string) {
 export function calendarAddressForDate(date: string) {
   return `/calendar?date=${date}`;
 }
+
+export function calendarDateFromSearch(search: string) {
+  const date = new URLSearchParams(search).get('date');
+  return date && isCalendarAnchor(date) ? date : undefined;
+}

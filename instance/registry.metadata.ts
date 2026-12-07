@@ -55,13 +55,13 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.20.0",
+    "version": "2.21.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.20.0",
-      "hostApi": "^1.3.0",
+      "version": "2.21.0",
+      "hostApi": "^1.8.0",
       "dependencies": {},
       "optionalDependencies": {},
       "required": true,
@@ -426,15 +426,15 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.12.0",
+    "version": "2.13.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.12.0",
-      "hostApi": "^1.3.0",
+      "version": "2.13.0",
+      "hostApi": "^1.8.0",
       "dependencies": {
-        "training": "^2.19.0",
+        "training": "^2.21.0",
         "athlete": "^1.3.0",
         "activity-records": "^2.1.0"
       },
@@ -492,6 +492,41 @@ export const registry = [
         }
       ],
       "slots": [],
+      "migrations": [],
+      "services": [],
+      "jobs": [],
+      "capabilities": [],
+      "configuration": {}
+    }
+  },
+  {
+    "path": "personal-plugins/cycling-zwo-export",
+    "enabled": false,
+    "version": "0.1.0",
+    "manifest": {
+      "id": "cycling-zwo-export",
+      "name": "Cycling ZWO export",
+      "description": "Download a saved cycling prescription for Zwift",
+      "version": "0.1.0",
+      "hostApi": "^1.8.0",
+      "dependencies": {
+        "training": "^2.21.0",
+        "athlete": "^1.7.0"
+      },
+      "optionalDependencies": {},
+      "required": false,
+      "activation": "deployment",
+      "workoutValidator": "validator.ts",
+      "client": "client.tsx",
+      "public": {},
+      "routes": [],
+      "slots": [
+        {
+          "id": "zwo-download",
+          "kind": "workout-actions",
+          "title": "Zwift workout"
+        }
+      ],
       "migrations": [],
       "services": [],
       "jobs": [],

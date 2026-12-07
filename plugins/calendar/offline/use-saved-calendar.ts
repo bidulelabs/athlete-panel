@@ -2,21 +2,13 @@
 
 import { useEffect, useEffectEvent, useState } from 'react';
 import { readOwnerStatus } from '@athlete-panel/ui/owner-status';
+import { reopenLiveCalendar, type CalendarReview } from '@athlete-panel/ui';
 import { clearOfflineCalendar, readOfflineCalendar, subscribeToCalendarRemoval } from './storage';
 import type { OfflineCalendar } from './snapshot';
 
-export function useSavedCalendar(
-  standalone: boolean,
-  date: string | undefined,
-  workoutId: string | null,
-) {
+export function useSavedCalendar(standalone: boolean, readReview: () => CalendarReview) {
   const [calendar, setCalendar] = useState<OfflineCalendar | null>();
-  const returnToCalendar = useEffectEvent(() => {
-    const params = new URLSearchParams();
-    if (date) params.set('date', date);
-    if (workoutId) params.set('workout', workoutId);
-    location.replace(params.size ? '/calendar?' + params : '/calendar');
-  });
+  const returnToCalendar = useEffectEvent(() => reopenLiveCalendar(readReview()));
   useEffect(() => {
     let active = true;
     const read = async () => {

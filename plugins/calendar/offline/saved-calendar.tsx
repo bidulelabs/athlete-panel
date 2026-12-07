@@ -1,39 +1,62 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { WifiOff } from 'lucide-react';
-import { addDays, localDate } from '@athlete-panel/ui';
+import { addDays, localDate, workspaceMobileQuery, type CalendarReview } from '@athlete-panel/ui';
 import { isCalendarAnchor, startOfWeek } from '@athlete-panel/ui/calendar-dates';
 import { WorkoutReviewPanel } from '../../training/public/client';
 import { ReviewCard } from '../cards';
 import { CalendarDayCell, CalendarGrid } from '../grid';
+import { readPhoneCalendarPosition, type PhoneCalendarPosition } from '../navigation';
 import { SavedWeekSummary } from '../weekly-summary';
 import { OfflineCalendarDetails } from './details';
 import { useSavedCalendar } from './use-saved-calendar';
 
 export function SavedCalendar({
   initialDate,
+  initialWorkoutId = null,
+  phonePosition,
   selectedId: controlledId,
   onSelect: changeSelection,
   onDateChange,
   standalone = false,
+  readSavedReview,
 }: {
   initialDate?: string;
+  initialWorkoutId?: string | null;
+  phonePosition?: RefObject<PhoneCalendarPosition | null>;
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
   onDateChange?: (date: string) => void;
   standalone?: boolean;
+  readSavedReview?: RefObject<(() => CalendarReview) | null>;
 }) {
-  const [localId, setLocalId] = useState<string | null>(() =>
-    standalone ? new URLSearchParams(location.search).get('workout') : null,
-  );
+  const [localId, setLocalId] = useState(initialWorkoutId);
   const selectedId = changeSelection ? (controlledId ?? null) : localId;
   const onSelect = changeSelection ?? setLocalId;
-  const [date, setDate] = useState(() => {
-    const requested = standalone ? new URLSearchParams(location.search).get('date') : null;
-    return requested && isCalendarAnchor(requested) ? requested : initialDate;
+  const [date, setDate] = useState(initialDate);
+  const calendarRef = useRef<HTMLElement>(null);
+  const { calendar, remove } = useSavedCalendar(standalone, readReview);
+  function readReview(): CalendarReview {
+    const workoutDate = window.matchMedia(workspaceMobileQuery).matches
+      ? calendar?.workouts.find((workout) => workout.id === selectedId)?.date
+      : undefined;
+    return {
+      date: workoutDate ?? readPhoneCalendarPosition(calendarRef.current)?.date ?? date,
+      workoutId: selectedId,
+    };
+  }
+  useLayoutEffect(() => {
+    if (!readSavedReview) return;
+    readSavedReview.current = readReview;
+    return () => {
+      readSavedReview.current = null;
+    };
   });
-  const { calendar, remove } = useSavedCalendar(standalone, date, selectedId);
+  useEffect(() => {
+    if (calendar && !date && window.matchMedia(workspaceMobileQuery).matches)
+      setDate(localDate(new Date(), calendar.timezone));
+  }, [calendar, date]);
   const preview = standalone && location.pathname === '/offline-calendar.html' && navigator.onLine;
   const banner = (
     <div className="offline-calendar-banner">
@@ -74,6 +97,8 @@ export function SavedCalendar({
   const selected = workouts.find((w) => w.id === selectedId);
   return (
     <CalendarGrid
+      calendarRef={calendarRef}
+      phonePosition={phonePosition}
       from={from}
       anchorDate={date ?? today}
       weekStartsOn={weekStartsOn}

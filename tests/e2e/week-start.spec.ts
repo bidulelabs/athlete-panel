@@ -1,4 +1,4 @@
-import { firstCalendarWeek, goToCalendarDate } from './calendar-picker';
+import { expectPhoneDayAtTop, firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 
@@ -43,6 +43,7 @@ test('saved week starts align headings, navigation and totals without moving wor
   page,
 }, info) => {
   await login(page);
+  await page.clock.setFixedTime(new Date('2026-11-04T12:00:00Z'));
   const original = { weekStartsOnPreference: 'auto', ...(await state(page)).profile };
   const ids = [randomUUID(), randomUUID(), randomUUID()];
   try {
@@ -75,6 +76,10 @@ test('saved week starts align headings, navigation and totals without moving wor
       'sunday',
     );
     await navigate(page, 'Calendar');
+    if (info.project.name === 'mobile') {
+      await expectPhoneDayAtTop(page, '2026-11-04');
+      await goToCalendarDate(page, '2030-01-06');
+    }
     await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-06');
     await expect(page.locator('.calendar-weekdays span')).toHaveText([
       'Sun',

@@ -74,3 +74,5 @@ The owner describes a feature to their coding agent in a local checkout. The age
 Training proposals use the separate scoped CLI/API workflow: an agent can read permitted context and submit pending changes, while the owner reviews/applies the exact validated proposal in the app. Source-code access does not grant production database access or broaden the training grant.
 
 Commands, prerequisites, preview and activation/rollback procedures are canonical in [development](../development.md). Documentation updates follow the [feature template](../templates/Feature-Template.md); code/behavior/deployment evidence must remain distinct.
+
+Host API 1.8 adds the inline `workout-actions` contribution and optional `workoutValidator` entry point. A validator implements the shared `WorkoutValidator` contract and must be safe in browser and server code. Only validators installed by the enabled deployment composition are registered. [Architecture decision](../decisions/034-workout-validation.md)

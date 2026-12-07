@@ -1,0 +1,22 @@
+{
+  "id": "cycling-zwo-export",
+  "name": "Cycling ZWO export",
+  "description": "Download a saved cycling prescription for Zwift",
+  "version": "0.1.0",
+  "hostApi": "^1.8.0",
+  "dependencies": {
+    "training": "^2.21.0",
+    "athlete": "^1.7.0"
+  },
+  "required": false,
+  "routes": [],
+  "slots": [
+    {
+      "id": "zwo-download",
+      "kind": "workout-actions",
+      "title": "Zwift workout"
+    }
+  ],
+  "client": "client.tsx",
+  "workoutValidator": "validator.ts"
+}

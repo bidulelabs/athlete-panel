@@ -8,7 +8,7 @@ An athlete can open the phone app at a trailhead, pick a day and read the workou
 
 Approved for implementation through [issue 159](https://github.com/bidulelabs/athlete-panel/issues/159). A signed-in online visit automatically prepares the two previous calendar weeks, the athlete’s current week and the two following weeks. Use the athlete’s timezone, units and preferred week start. Browsing another range keeps these five weeks available. An active online app advances the window when a new week starts.
 
-On connection loss the regular Calendar keeps its date controls, week grid, workout cards and detail panel. A **You’re offline** banner identifies the saved data. Opening the app again in airplane mode shows the same layout and theme. Workout edits and completion logging require a connection. If reception drops with a Calendar editor open, its unsaved fields stay in that tab and a notice tells the athlete to reconnect to save. Closing the editor while disconnected returns to the saved calendar. Reconnecting enables the athlete to submit the draft. Reloading the tab or reaching the session deadline discards the in-memory draft.
+On connection loss the regular Calendar keeps its date controls, week grid, workout cards and detail panel. A **You’re offline** banner identifies the saved data. Opening the app again in airplane mode shows the same layout and theme. Workout edits and completion logging require a connection. If reception drops with a Calendar editor open, its unsaved fields stay in that tab and a notice tells the athlete to reconnect to save. Closing the editor while disconnected returns to the saved calendar. Reconnecting enables the athlete to submit the draft. Reloading the tab or reaching the offline access deadline discards the in-memory draft.
 
 Saving runs silently during normal online use. Once the reader and every workout detail are saved, **Offline details** in the Calendar footer shows the covered dates and update time on request. If saving fails, Calendar shows a notice near the title. An interrupted refresh preserves the last complete copy and its update time.
 
@@ -34,11 +34,11 @@ The Calendar workspace slot builds an allowlisted, date-bounded [snapshot](../..
 
 A single IndexedDB transaction replaces the complete copy. A removal marker prevents an earlier tab or an in-flight write from recreating cleared data.
 
-The [service worker](../../apps/web/pwa/service-worker.js) serves the self-contained public reader when the calendar cannot reach the server. Data on each device expires with the authenticated session that supplied it. **Offline details** shows that deadline in the online Calendar footer and in the offline banner. On reconnect the app recognizes its own unauthorized workspace response or a confirmed signed-out status from the instance. A gateway challenge leaves the saved copy available until its original deadline. If the browser clears its storage, open the installed app online again to prepare a new copy.
+The [service worker](../../apps/web/pwa/service-worker.js) serves the self-contained public reader when the calendar cannot reach the server. A private login grants up to seven days of offline access from the last successful authenticated refresh. Older sessions and public demo sessions can expire sooner. An expired offline copy can be refreshed by opening Calendar online with a valid login. **Offline details** shows that deadline in the online Calendar footer and in the offline banner. On reconnect the app recognizes its own unauthorized workspace response or a confirmed signed-out status from the instance. A gateway challenge leaves the saved copy available until its original deadline. If the browser clears its storage, open the installed app online again to prepare a new copy.
 
 ## Contracts and constraints
 
-The workspace response carries the verified login deadline in its `X-Athlete-Session-Expires` header. The existing owner status endpoint adds `authenticated` alongside `configured` so the reader can verify this browser’s session on reconnect. Both responses use `Cache-Control: no-store`. [Response contracts](../../packages/contracts/src/responses.ts)
+The workspace response carries the offline access deadline in its `X-Athlete-Session-Expires` header. The existing owner status endpoint adds `authenticated` alongside `configured` so the reader can verify this browser’s session on reconnect. Both responses use `Cache-Control: no-store`. [Response contracts](../../packages/contracts/src/responses.ts)
 
 ## Activation and verification
 

@@ -32,7 +32,7 @@ The packaged worker enables Docker's init process as PID 1 to forward signals an
 | Athlete/training | Profile, constraints, prescriptions, dates/order, completion and audit                     | [Athlete](../plugins/athlete), [training](../plugins/training)                |
 | Activity imports   | Normalized facts and private GPX, Garmin Personal API, Apple Health uploads                     | [Records](../plugins/activity-records), [Garmin](../plugins/garmin), [Apple Health](../plugins/apple-health) |
 | Calendar/health  | Workspace and factual daily projections                                                    | [Calendar](../plugins/calendar), [health](../plugins/health)                  |
-| Charts           | Chart templates over Calendar range totals with sport filters and grouping                               | [Charts](../plugins/charts)                                                   |
+| Charts           | Volume and climbing, load and recovery charts over Calendar week totals                                   | [Charts](../plugins/charts)                                                   |
 | Agent bridge     | Browser-approved CLI pairing, scoped exports, immutable proposal review, atomic apply/undo | [Bridge](../plugins/agent-bridge/service.ts)                                  |
 | Owner extension  | Optional printable planned week (disabled by default)                                      | [Personal plugin](../personal-plugins/printable-training-week)                          |
 
@@ -161,7 +161,7 @@ The final pre-release schema adds four owning-plugin history migrations directly
 
 ## Chart volume selections
 
-Charts owns transient sport/grouping selection, clipped display buckets and presentation. Its read-only summary reuses Training's public `summarizeRange`/`weeklySummary` rules for planned chronology and deduplicated recorded sessions. Contracts 2.2 adds optional volume selection inputs and a `volume` projection alongside the existing weekly data; three health/session/load templates retain their prior views. The response remains one consistent read-only database snapshot. No persisted summary, migration, host training policy or new public Training service is needed. See the [Charts specification](features/charts.md) and [execution record](plans/charts-sport-grouping.md).
+Charts owns the period selection, the week rows it draws and their presentation. Its read-only summary reuses Training's public `weeklySummary` rules for planned chronology and deduplicated recorded sessions, and the phase targets of each week. Contracts 2.25 removes the sport and grouping inputs and the heart-rate session list, and returns one bucket per week for Volume and climbing; the load and night templates retain their prior views. The response remains one consistent read-only database snapshot. No persisted summary, migration, host training policy or new public Training service is needed. See the [Charts specification](features/charts.md) and [execution record](plans/charts-sport-grouping.md).
 
 ## Automatic activity matching
 

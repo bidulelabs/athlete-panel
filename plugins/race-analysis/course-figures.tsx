@@ -12,9 +12,11 @@ import {
   YAxis,
 } from 'recharts';
 import { ChartContainer } from '@athlete-panel/ui/components/chart';
-import { distance } from '@athlete-panel/ui';
+import { distance, elevation } from '@athlete-panel/ui';
 import type { TrackAnalysis } from '@athlete-panel/contracts';
 import { BaseMapControl, BaseMapTiles, useBaseMap } from './base-map-view';
+import { CourseCursor } from './course-cursor';
+import { climbAtPoint } from './cursor-stats';
 import { elevationLabel, routeCoordinates, slopeBands, slopeColor } from './presentation';
 
 type FigureProps = {
@@ -131,6 +133,10 @@ export function ElevationProfile({ track, selected, onSelect, units }: FigurePro
     [track.points],
   );
   const point = track.points[selected] ?? track.points[0]!;
+  const climb = climbAtPoint(track, point);
+  const climbText = climb
+    ? `, climbed ${elevation(climb.climbedMeters, units)}, descended ${elevation(climb.descendedMeters, units)}`
+    : '';
   const heights = useMemo(
     () => track.points.flatMap((p) => (p.elevationMeters === null ? [] : [p.elevationMeters])),
     [track.points],
@@ -174,13 +180,13 @@ export function ElevationProfile({ track, selected, onSelect, units }: FigurePro
     <section className="race-profile" aria-labelledby="race-profile-heading">
       <div className="race-section-heading">
         <h2 id="race-profile-heading">Elevation profile</h2>
-        <output data-testid="profile-selection" aria-live="off">
-          {distance(point.distanceMeters, units)} · {elevationLabel(point.elevationMeters, units)} ·{' '}
-          {point.slopePercent === null
-            ? 'Slope unknown'
-            : `${point.slopePercent > 0 ? '+' : ''}${point.slopePercent.toFixed(1)}%`}
-        </output>
       </div>
+      <CourseCursor
+        point={point}
+        distanceToFinishMeters={track.distanceMeters - point.distanceMeters}
+        climb={climb}
+        units={units}
+      />
       {heights.length ? (
         <ChartContainer
           config={{ elevationMeters: { label: 'Elevation', color: 'var(--race-flat)' } }}
@@ -259,7 +265,7 @@ export function ElevationProfile({ track, selected, onSelect, units }: FigurePro
         <span>Course position</span>
         <input
           aria-label="Course position"
-          aria-valuetext={`${distance(point.distanceMeters, units)}, elevation ${elevationLabel(point.elevationMeters, units)}`}
+          aria-valuetext={`${distance(point.distanceMeters, units)}, elevation ${elevationLabel(point.elevationMeters, units)}${climbText}`}
           type="range"
           min="0"
           max={track.points.length - 1}

@@ -142,6 +142,21 @@ describe('race plan commands', () => {
     });
   });
 
+  it('stores a section name trimmed and no name key for a section without one', () => {
+    const owned = run(workspaceWithRaces(), [createRacePlan({ target: 'Under 8 hours' })]).state;
+    const pacing = [
+      { fromMeters: 0, toMeters: 5000, effort: 'Easy', name: '  Long climb to the pass ' },
+      { fromMeters: 5000, toMeters: 12000, effort: 'Steady' },
+    ];
+    const [racePlan] = run(owned, [updateRacePlan({ ...agentWrites, pacing })], 'agent').state
+      .racePlans;
+    expect(racePlan!.pacing).toEqual([
+      { fromMeters: 0, toMeters: 5000, effort: 'Easy', name: 'Long climb to the pass' },
+      { fromMeters: 5000, toMeters: 12000, effort: 'Steady' },
+    ]);
+    expect(racePlan!.pacing[1]).not.toHaveProperty('name');
+  });
+
   describe('a plan that needs review after the owner changed the target', () => {
     const writtenForOldTarget = { courseId, target: 'Under 8 hours' };
     const needsReview = () => {
@@ -236,6 +251,14 @@ describe('race plan field limits', () => {
     expect(accepts({ pacing: [section(0, 5000), section(5000, 9000)] })).toBe(true);
   });
 
+  it('accepts a section with a name and one without', () => {
+    expect(
+      accepts({
+        pacing: [{ ...section(0, 5000), name: 'Long climb to the pass' }, section(5000, 9000)],
+      }),
+    ).toBe(true);
+  });
+
   it.each([
     ['a null section', { pacing: [null] }],
     ['an effort blank after trim', { pacing: [section(0, 5000, '   ')] }],
@@ -244,6 +267,12 @@ describe('race plan field limits', () => {
     ['overlapping sections', { pacing: [section(0, 5000), section(4000, 9000)] }],
     ['sections out of course order', { pacing: [section(5000, 9000), section(0, 5000)] }],
     ['a negative distance', { pacing: [section(-1, 5000)] }],
+    ['a section name blank after trim', { pacing: [{ ...section(0, 5000), name: '   ' }] }],
+    [
+      'a section name of 61 characters',
+      { pacing: [{ ...section(0, 5000), name: 'a'.repeat(61) }] },
+    ],
+    ['a null section name', { pacing: [{ ...section(0, 5000), name: null }] }],
     [
       '201 sections',
       { pacing: Array.from({ length: 201 }, (_unused, index) => section(index, index + 1)) },

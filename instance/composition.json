@@ -9,7 +9,7 @@
     {
       "path": "plugins/training",
       "enabled": true,
-      "version": "2.19.0"
+      "version": "2.20.0"
     },
     {
       "path": "plugins/activity-records",
@@ -39,12 +39,12 @@
     {
       "path": "plugins/race-analysis",
       "enabled": true,
-      "version": "1.18.0"
+      "version": "1.19.0"
     },
     {
       "path": "plugins/charts",
       "enabled": true,
-      "version": "1.2.0"
+      "version": "2.2.0"
     },
     {
       "path": "plugins/agent-bridge",

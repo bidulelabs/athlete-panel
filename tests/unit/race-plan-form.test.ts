@@ -19,6 +19,7 @@ const racePlanId = '00000000-0000-4000-8000-000000000010';
 const courseId = '00000000-0000-4000-8000-000000000020';
 const replacedCourseId = '00000000-0000-4000-8000-000000000021';
 const section = (index: number): CourseSection => ({
+  id: `00000000-0000-4000-8000-00000000030${index}`,
   index,
   fromMeters: index * 5000,
   toMeters: (index + 1) * 5000,
@@ -208,6 +209,26 @@ describe('race plan command', () => {
       action: 'racePlan.create',
       values: { eventId: raceId, target: 'Finish comfortably', ...unwritten, courseId: null },
     });
+  });
+
+  it('keeps the name of a planned section when its effort changes', () => {
+    const named = racePlan({
+      pacing: [{ fromMeters: 0, toMeters: 5000, effort: 'Easy', name: 'Long climb' }],
+    });
+    const namedRows = pacingRows(named.pacing, courseSections);
+    expect(
+      racePlanCommand(savedForm({}, ['Easy', '', '']), namedRows, named, raceId, courseId),
+    ).toBeNull();
+    expect(
+      racePlanCommand(savedForm({}, ['Steady', '', '']), namedRows, named, raceId, courseId),
+    ).toMatchObject({
+      values: { pacing: [{ fromMeters: 0, toMeters: 5000, effort: 'Steady', name: 'Long climb' }] },
+    });
+  });
+
+  it('gives a course section without a planned section no name', () => {
+    const [unplanned] = pacingRows([], courseSections);
+    expect(unplanned).not.toHaveProperty('name');
   });
 
   it('sends nothing when the form matches the saved plan', () => {

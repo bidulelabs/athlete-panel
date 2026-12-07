@@ -239,6 +239,8 @@ function AnalysisView({
             onSelect={selectByHand}
             units={units}
             playback={playback}
+            estimate={estimate}
+            sections={sections}
           />
           <section className="race-terrain" aria-labelledby="race-terrain-title">
             <div>

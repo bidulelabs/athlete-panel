@@ -5,6 +5,7 @@
   --race-up: #b79b24;
   --race-up-steep: #b6385c;
   --race-unknown: var(--faint);
+  --race-profile-fill: color-mix(in srgb, var(--text) 9%, transparent);
   max-width: 1180px;
   margin: 0 auto;
   font-variant-numeric: tabular-nums;
@@ -205,7 +206,7 @@
 }
 .race-cursor-facts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px 20px;
   margin: 12px 0 0;
 }
@@ -239,6 +240,30 @@
   width: 100%;
   min-width: 0;
   display: block;
+}
+.race-slope-strip {
+  display: grid;
+  align-items: center;
+  margin: 4px 0 8px;
+}
+.race-slope-strip span {
+  padding-right: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: right;
+}
+.race-slope-strip div {
+  position: relative;
+  height: 10px;
+  border-radius: 2px;
+}
+.race-slope-strip i {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
 }
 .race-position {
   display: flex;
@@ -947,6 +972,7 @@
     width: 108px;
   }
   .race-cursor-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
   }
   .race-cursor-facts dd {
@@ -954,6 +980,7 @@
   }
   .race-cursor-facts dd small {
     display: block;
+    white-space: normal;
   }
   .race-analysis .race-elevation-chart {
     height: 220px;

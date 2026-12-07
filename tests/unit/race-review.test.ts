@@ -11,6 +11,7 @@ import { adjustedEstimate, stationArrivals } from '../../plugins/race-analysis/r
 import {
   activityImportFailedOn,
   freezePlan,
+  watchClocks,
   writtenForEarlierCourse,
 } from '../../plugins/race-analysis/race-review';
 
@@ -19,6 +20,7 @@ const gelId = '00000000-0000-4000-8000-0000000000a4';
 const drinkId = '00000000-0000-4000-8000-0000000000a5';
 const now = new Date('2026-08-30T08:00:00.000Z');
 const sections: CourseSection[] = [0, 1, 2].map((index) => ({
+  id: `00000000-0000-4000-8000-00000000030${index}`,
   index,
   fromMeters: index * 5000,
   toMeters: (index + 1) * 5000,
@@ -212,5 +214,34 @@ describe('failed Garmin import windows', () => {
       activityImportFailedOn([window('sleep', '2026-08-29', '2026-08-31')], '2026-08-30'),
       activityImportFailedOn([], '2026-08-30'),
     ]).toEqual([true, true, false, false, false, false]);
+  });
+});
+
+describe('watch times of a race', () => {
+  const clocks = (startedAt: string, durationSeconds: number | null) =>
+    watchClocks({ startedAt, durationSeconds }, '2026-08-30', 'Europe/Paris');
+  it('are the start and finish clocks of the race timezone', () => {
+    expect(clocks('2026-08-30T06:01:00.000Z', 11520)).toEqual({
+      startedAt: '08:01',
+      finishedAt: { dayOffset: 0, time: '11:13' },
+    });
+  });
+  it('count a finish after midnight as the next day', () => {
+    expect(clocks('2026-08-30T20:00:00.000Z', 36000)).toEqual({
+      startedAt: '22:00',
+      finishedAt: { dayOffset: 1, time: '08:00' },
+    });
+  });
+  it('leave the finish empty when it is more than six days after the race day', () => {
+    expect(clocks('2026-08-30T06:00:00.000Z', 7 * 86400).finishedAt).toBeNull();
+  });
+  it('leave the finish empty when the activity has no duration', () => {
+    expect(clocks('2026-08-30T06:00:00.000Z', null)).toEqual({
+      startedAt: '08:00',
+      finishedAt: null,
+    });
+  });
+  it('read midnight as 00:00', () => {
+    expect(clocks('2026-08-29T22:00:00.000Z', 3600).startedAt).toBe('00:00');
   });
 });

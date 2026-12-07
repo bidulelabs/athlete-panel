@@ -168,11 +168,14 @@
 .plans-day-label > span {
   display: block;
 }
-.plans-day-label > span + span {
+.plans-day-label > a {
+  display: block;
   margin-top: 4px;
   font-size: 12px;
   font-weight: 400;
   color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .plans-day-sessions {
   min-width: 0;
@@ -305,7 +308,7 @@
     gap: 8px;
     padding: 16px 0 0;
   }
-  .plans-day-label > span + span {
+  .plans-day-label > a {
     margin: 0;
   }
   .plans-session-open {

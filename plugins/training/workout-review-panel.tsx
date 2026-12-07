@@ -27,6 +27,7 @@ export function WorkoutReviewPanel({
   deferResize,
   completion,
   completionSection,
+  plan,
   children,
 }: {
   workout: WorkoutReview;
@@ -38,6 +39,7 @@ export function WorkoutReviewPanel({
   deferResize?: boolean;
   completion?: Completion | null;
   completionSection?: ReactNode;
+  plan?: { title: string; href: string };
   children?: ReactNode;
 }) {
   return (
@@ -77,6 +79,11 @@ export function WorkoutReviewPanel({
         {!activityLinked && workout.status !== 'rest' && ` · ${workout.sport}`}
         {workout.distanceMeters != null ? ` · ${distance(workout.distanceMeters, units)}` : ''}
       </div>
+      {plan && (
+        <p className="inspector-plan">
+          Part of <a href={plan.href}>{plan.title}</a>
+        </p>
+      )}
       {workout.elevationMeters != null && (
         <p>
           Elevation gain ·{' '}

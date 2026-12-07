@@ -5,6 +5,7 @@ Use the documentation link for the version you installed. Each release page incl
 ## Unreleased
 
 - **Health** no longer repeats what **Charts** draws, or shows what cannot be imported. The latest resting heart rate, HRV and sleep score at the top, the **Resting heart rate** and **Heart-rate variability** tiles and metric entries, and the **Active energy**, **Total energy**, **Respiration** and **Pulse oxygen** tiles and entries (Garmin import does not read them, so they always said `No measurement available`) are gone. The sleep score, Body Battery, steps and stress tiles stay. When **Charts** is enabled, a card opens it, where **Recovery** compares resting heart rate and HRV with their usual overnight range and every night is in **View values**. The plugin is now called **Health history**. Nothing is stored and nothing needs upgrading. [Health history](features/health-history.md)
+
 ## v0.9.0 (2026-12-07)
 
 ### Race course analysis

@@ -128,6 +128,7 @@ export type WorkspaceSlot = {
         | 'calendar'
         | 'calendar-header'
         | 'inspector'
+        | 'workout-actions'
         | 'dashboard'
         | 'workspace'
         | 'onboarding'
@@ -917,9 +918,13 @@ export function ExtensionSlot({
             slot.kind === kind && (!pluginId || slot.pluginId === pluginId),
         )
         .map((slot) =>
-          kind === 'workspace' || kind === 'calendar-header' || kind === 'plugin-settings' ? (
+          kind === 'workspace' ||
+          kind === 'calendar-header' ||
+          kind === 'plugin-settings' ||
+          kind === 'workout-actions' ? (
             <slot.component
               key={`${slot.pluginId}:${slot.id}`}
+              selection={selection}
               data={data}
               refresh={refresh}
               request={request}

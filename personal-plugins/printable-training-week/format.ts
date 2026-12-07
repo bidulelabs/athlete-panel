@@ -24,6 +24,9 @@ export function printDistance(meters: number, units: Units): string {
 }
 
 export function printTarget(target: NonNullable<Interval['target']>, units: Units): string {
+  if (target.kind === 'powerPercentFtp') return `${target.percent}% FTP`;
+  if (target.kind === 'powerRampPercentFtp')
+    return `${target.startPercent}% → ${target.endPercent}% FTP`;
   const pace = (seconds: number) => {
     const rounded = Math.round(seconds * (units === 'imperial' ? 1.609344 : 1));
     return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, '0')}`;

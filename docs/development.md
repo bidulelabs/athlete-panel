@@ -197,6 +197,7 @@ Ask your agent to read the [training skill](../.agents/skills/athlete-panel-trai
 
 ```sh
 pnpm agent context --out /secure/training-context.json
+pnpm agent propose --check --file /secure/proposal.json
 pnpm agent propose --file /secure/proposal.json
 ```
 

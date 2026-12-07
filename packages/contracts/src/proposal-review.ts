@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  agentCommandsSchema,
   agentScopeSchema,
   planningScopeSchema,
   raceLessonSchema,
@@ -15,8 +16,36 @@ const contextSnapshotSchema = workspaceStateSchema.extend({
   workouts: z.array(sharedWorkoutSchema),
   raceLessons: z.array(raceLessonSchema).optional(),
 });
+export const proposalRequirementsSchema = z
+  .object({
+    zwiftWorkoutIds: z
+      .array(z.uuid())
+      .min(1)
+      .max(1500)
+      .refine((ids) => new Set(ids).size === ids.length, 'Mark each workout once.'),
+  })
+  .strict();
+export type ProposalRequirements = z.infer<typeof proposalRequirementsSchema>;
+export const proposalSubmissionSchema = z
+  .object({
+    commands: agentCommandsSchema,
+    summary: z.string().min(1).max(500),
+    contextDigest: z.string().length(64),
+    idempotencyKey: z.uuid(),
+    requirements: proposalRequirementsSchema.optional(),
+  })
+  .strict();
 const legacyContext = z.object({ scope: agentScopeSchema, digest: z.string().length(64) }).strict();
 export const proposalContextSchema = z.union([
+  z
+    .object({
+      version: z.literal(4),
+      scope: z.union([planningScopeSchema, agentScopeSchema]),
+      digest: z.string().length(64),
+      snapshot: contextSnapshotSchema,
+      requirements: proposalRequirementsSchema,
+    })
+    .strict(),
   z
     .object({
       version: z.literal(3),
@@ -51,6 +80,7 @@ export const proposalReviewSchema = z.object({
   ]),
   currentContextDigest: z.string().length(64).nullable(),
   contextChanges: z.array(contextChangeSchema),
+  readyForZwift: z.array(z.uuid()).optional(),
   changedLessonRaces: z.array(z.object({ eventId: z.string(), raceTitle: z.string() })).optional(),
   conflicts: z.array(z.object({ code: z.string(), message: z.string(), status: z.number().int() })),
 });

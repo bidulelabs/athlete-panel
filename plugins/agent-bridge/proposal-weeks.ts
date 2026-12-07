@@ -4,6 +4,7 @@ import { scheduleDate } from '../training/public/shared';
 
 type ReviewDates = { before: string | null; after: string | null };
 export type ReviewEntityChange<T extends EntityChange = EntityChange> = T & {
+  readyForZwift?: boolean;
   scheduledDates?: ReviewDates;
 };
 

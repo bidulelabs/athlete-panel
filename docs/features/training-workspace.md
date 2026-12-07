@@ -243,6 +243,10 @@ A successful mutation and its follow-up read are separate outcomes. If saving su
 
 A stale save or uncertain save response offers **Reload saved data** beside the form error without requiring an earlier workspace-load failure. This read-only recovery stays reachable inside an open editor, retains the draft and its original revision, and reports a failed reload locally so it can be retried. A reload never resubmits a mutation. The owner reviews the saved state and explicitly chooses whether to replace or discard the draft; profile recovery retains **Load saved profile**. Synthetic browser checks include a committed write followed by a proxy error and failed/retried reads in both themes on desktop and phone.
 
+### Cycling power prescriptions
+
+Cycling intervals support a fixed percentage of FTP and a ramp with directional start and end percentages. Calendar, Training plans, print and proposal review retain the prescribed units. Watt ranges remain a separate choice. An enabled export validator can add field-specific guidance to the draft. [Zwift authoring and preview](cycling-zwo-export.md)
+
 ### Links between plans and the calendar
 
 The workout inspector names the plan of a plan session ("Part of <plan title>"), as a link that opens the Training plans page on that plan's window (`/plans?plan=<plan id>`; closing the window removes the parameter). In a plan's window the date of each day links to that date in the calendar.

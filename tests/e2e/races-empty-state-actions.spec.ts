@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
-import { createRace, signIn } from './race-helpers';
+import { syntheticGpx } from '../fixtures/race-analysis';
+import { addReferences, createRace, signIn, uploadCourse } from './race-helpers';
 
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -57,4 +58,18 @@ test('Nutrition without products links to the Nutrition tab of Settings', async 
     page.getByRole('link', { name: 'open Nutrition settings', exact: true }),
   ).toHaveAttribute('href', '/settings?tab=nutrition');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('What to carry without a food plan links to the Nutrition tab', async ({ page, baseURL }) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await addReferences(page, baseURL!, raceId);
+  await page.reload();
+  await tab(page, 'Race day').click();
+  const carry = page.getByRole('region', { name: 'What to carry' });
+  await expect(carry.getByText('Add a food plan on', { exact: false })).toBeVisible();
+  await carry.getByRole('button', { name: 'Nutrition', exact: true }).click();
+  await expect(tab(page, 'Nutrition')).toHaveAttribute('aria-selected', 'true');
 });

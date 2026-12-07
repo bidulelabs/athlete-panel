@@ -1,4 +1,4 @@
-import type { TrackAnalysis } from '@athlete-panel/contracts';
+import type { CourseSection, TrackAnalysis } from '@athlete-panel/contracts';
 
 export function climbAtPoint(track: TrackAnalysis, point: TrackAnalysis['points'][number]) {
   const { ascentMeters, descentMeters } = track;
@@ -17,3 +17,5 @@ export function climbAtPoint(track: TrackAnalysis, point: TrackAnalysis['points'
     toFinishMeters: ascentMeters - climbedMeters,
   };
 }
+export const sectionAt = (sections: readonly CourseSection[], distanceMeters: number) =>
+  sections.filter((section) => section.fromMeters <= distanceMeters).at(-1)!;

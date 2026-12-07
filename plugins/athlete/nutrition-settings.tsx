@@ -2,6 +2,7 @@
 
 import {
   nutritionAmountMaximums,
+  type NutritionPerHour,
   type NutritionProduct,
   type NutritionProfile,
 } from '@athlete-panel/contracts';
@@ -47,6 +48,12 @@ const amountFields = [
   ['fluidMillilitres', 'Fluid', 'ml'],
   ['sodiumMilligrams', 'Sodium', 'mg'],
   ['caffeineMilligrams', 'Caffeine', 'mg'],
+] as const;
+
+const perHourFields = [
+  ['carbohydrateGrams', 'Carbohydrate', 'g'],
+  ['fluidMillilitres', 'Fluid', 'ml'],
+  ['sodiumMilligrams', 'Sodium', 'mg'],
 ] as const;
 
 const amountText = (value: number | null, unit: string) =>
@@ -229,13 +236,59 @@ function ProductTable({
   );
 }
 
+const perHourFromForm = (form: FormData, prefix: string): NutritionPerHour | undefined => {
+  const amounts = {
+    carbohydrateGrams: numeric(form.get(`${prefix}-carbohydrateGrams`)),
+    fluidMillilitres: numeric(form.get(`${prefix}-fluidMillilitres`)),
+    sodiumMilligrams: numeric(form.get(`${prefix}-sodiumMilligrams`)),
+  };
+  return Object.values(amounts).some((amount) => amount !== null) ? amounts : undefined;
+};
+
+const samePerHour = (first?: NutritionPerHour, second?: NutritionPerHour) =>
+  perHourFields.every(([name]) => (first?.[name] ?? null) === (second?.[name] ?? null));
+
+function PerHourFields({
+  prefix,
+  title,
+  description,
+  values,
+}: {
+  prefix: string;
+  title: string;
+  description: string;
+  values?: NutritionPerHour;
+}) {
+  return (
+    <section className="profile-form-section" aria-labelledby={`${prefix}-per-hour-title`}>
+      <h2 id={`${prefix}-per-hour-title`}>{title}</h2>
+      <p>{description}</p>
+      <div className="form-grid three">
+        {perHourFields.map(([name, label, unit]) => (
+          <Field key={name} label={`${label} · ${unit} per hour`}>
+            <Input
+              type="number"
+              min="0"
+              max={nutritionAmountMaximums[name]}
+              step="any"
+              name={`${prefix}-${name}`}
+              placeholder="Unknown"
+              defaultValue={values?.[name] ?? ''}
+            />
+          </Field>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 const saveNutrition = (
   request: PluginPageProps['request'],
   nutrition: NutritionProfile,
   expectedRevision: number | null,
 ) => mutate(request, [{ action: 'profile.set', expectedRevision, values: { nutrition } }]);
 
-function CarryCapacityAndPreferencesForm({
+function HourlyAmountsCapacityAndPreferencesForm({
   nutrition,
   revision,
   request,
@@ -251,7 +304,9 @@ function CarryCapacityAndPreferencesForm({
   const changedElsewhere =
     !action.busy &&
     (loadedNutrition.carryCapacityMillilitres !== nutrition.carryCapacityMillilitres ||
-      loadedNutrition.preferences !== nutrition.preferences);
+      loadedNutrition.preferences !== nutrition.preferences ||
+      !samePerHour(loadedNutrition.usualPerHour, nutrition.usualPerHour) ||
+      !samePerHour(loadedNutrition.goalPerHour, nutrition.goalPerHour));
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaved(false);
@@ -260,6 +315,8 @@ function CarryCapacityAndPreferencesForm({
       ...nutrition,
       carryCapacityMillilitres: numeric(form.get('carryCapacityMillilitres')),
       preferences: String(form.get('preferences')),
+      usualPerHour: perHourFromForm(form, 'usual'),
+      goalPerHour: perHourFromForm(form, 'goal'),
     };
     await action.run(async () => {
       await saveNutrition(request, next, revision);
@@ -291,6 +348,18 @@ function CarryCapacityAndPreferencesForm({
           </Button>
         </Alert>
       )}
+      <PerHourFields
+        prefix="usual"
+        title="What you take now"
+        description="Your usual amounts per hour in a long session. Shared with an assistant only when you allow it for a race."
+        values={loadedNutrition.usualPerHour}
+      />
+      <PerHourFields
+        prefix="goal"
+        title="What you aim for"
+        description="The amounts per hour you want to reach in a race. Shared with an assistant only when you allow it for a race."
+        values={loadedNutrition.goalPerHour}
+      />
       <section className="profile-form-section">
         <h2>What you can carry</h2>
         <p>Used to check each leg between stations.</p>
@@ -322,10 +391,10 @@ function CarryCapacityAndPreferencesForm({
       {saved && (
         <div className="success-message" role="status">
           <Check size={15} />
-          Capacity and preferences saved.
+          Nutrition settings saved.
         </div>
       )}
-      <SubmitButton busy={action.busy}>Save capacity and preferences</SubmitButton>
+      <SubmitButton busy={action.busy}>Save nutrition settings</SubmitButton>
     </form>
   );
 }
@@ -381,7 +450,7 @@ export function NutritionSettings({
           </EmptyState>
         )}
       </section>
-      <CarryCapacityAndPreferencesForm
+      <HourlyAmountsCapacityAndPreferencesForm
         nutrition={nutrition}
         revision={revision}
         request={request}

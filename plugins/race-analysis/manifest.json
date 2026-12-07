@@ -25,7 +25,7 @@
     }
   ],
   "schema": "race_analysis",
-  "migrations": ["migrations/001-initial.sql"],
+  "migrations": ["migrations/001-initial.sql", "migrations/002-section-ends.sql"],
   "services": [],
   "jobs": [],
   "capabilities": ["owner-file-upload"],

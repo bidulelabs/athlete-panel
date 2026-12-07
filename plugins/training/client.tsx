@@ -100,10 +100,12 @@ function PhasesOnMove({ plan, startDate }: { plan: Plan; startDate: string }) {
 function PlanEditor({
   plan,
   defaultStartDate = '',
+  defaultTitle = '',
   onClose,
 }: {
   plan?: Plan;
   defaultStartDate?: string;
+  defaultTitle?: string;
   onClose: () => void;
 }) {
   const { data, request } = useWorkspace();
@@ -163,7 +165,7 @@ function PlanEditor({
             required
             name="title"
             maxLength={255}
-            defaultValue={plan?.title ?? ''}
+            defaultValue={plan?.title ?? defaultTitle}
             placeholder="e.g. Autumn endurance block"
           />
         </Field>
@@ -526,7 +528,12 @@ export default function TrainingPage({ data }: PluginPageProps) {
   const [newPlanFromAddress, setNewPlanFromAddress] = useState(() => {
     const address =
       typeof window === 'undefined' ? null : new URLSearchParams(window.location.search);
-    return address?.has('create') ? { startDate: address.get('startDate') ?? undefined } : null;
+    return address?.has('create')
+      ? {
+          startDate: address.get('startDate') ?? undefined,
+          title: address.get('title') ?? undefined,
+        }
+      : null;
   });
   const [editing, setEditing] = useState<Plan | 'new' | null>(newPlanFromAddress ? 'new' : null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -607,6 +614,7 @@ export default function TrainingPage({ data }: PluginPageProps) {
         <PlanEditor
           plan={editing === 'new' ? undefined : editing}
           defaultStartDate={newPlanFromAddress?.startDate}
+          defaultTitle={newPlanFromAddress?.title}
           onClose={() => {
             if (newPlanFromAddress) window.history.replaceState(null, '', window.location.pathname);
             setNewPlanFromAddress(null);

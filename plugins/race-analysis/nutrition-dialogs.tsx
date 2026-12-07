@@ -1,13 +1,15 @@
 'use client';
 
+import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button, Field, Input, Modal, Textarea, useAction } from '@athlete-panel/ui';
 import {
   raceNutritionMaximums,
+  type NutritionPerHour,
   type NutritionProduct,
   type RacePlan,
 } from '@athlete-panel/contracts';
-import { nutrients } from './nutrition';
+import { nutrients, withKnownAmounts, type Nutrient } from './nutrition';
 import { DialogActions } from './race-day-dialogs';
 import { ProductField, RemovableRow, useEditorRows, type EditorRow } from './editor-rows';
 import { nutritionScheduleFromForm, nutritionTargetsFromForm } from './race-plan-form';
@@ -17,14 +19,24 @@ type RaceNutrition = RacePlan['nutrition'];
 
 export function TargetsDialog({
   targets,
+  usual,
+  goal,
   onSave,
   onClose,
 }: {
   targets: Targets;
+  usual: NutritionPerHour | undefined;
+  goal: NutritionPerHour | undefined;
   onSave: (targets: Targets) => Promise<unknown>;
   onClose: () => void;
 }) {
   const action = useAction();
+  const [fields, setFields] = useState(
+    () =>
+      Object.fromEntries(
+        nutrients.map(({ target }) => [target, String(targets[target] ?? '')]),
+      ) as Record<Nutrient['target'], string>,
+  );
   return (
     <Modal
       open
@@ -41,6 +53,30 @@ export function TargetsDialog({
           void action.run(() => onSave(nutritionTargetsFromForm(form)), onClose);
         }}
       >
+        {(usual || goal) && (
+          <div className="race-target-starts">
+            {usual && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={action.busy}
+                onClick={() => setFields((current) => withKnownAmounts(current, usual))}
+              >
+                Use what I take now
+              </Button>
+            )}
+            {goal && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={action.busy}
+                onClick={() => setFields((current) => withKnownAmounts(current, goal))}
+              >
+                Use what I aim for
+              </Button>
+            )}
+          </div>
+        )}
         {nutrients.map(({ target, label, unit }) => (
           <Field key={target} label={`${label} · ${unit} per hour`}>
             <Input
@@ -50,7 +86,11 @@ export function TargetsDialog({
               max={raceNutritionMaximums[target]}
               step="any"
               placeholder="Unknown"
-              defaultValue={targets[target] ?? ''}
+              value={fields[target]}
+              onChange={(event) => {
+                const { value } = event.target;
+                setFields((current) => ({ ...current, [target]: value }));
+              }}
               readOnly={action.busy}
             />
           </Field>

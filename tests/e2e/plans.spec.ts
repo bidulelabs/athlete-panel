@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { calendarId } from '../fixtures/calendar';
 import { plansFixture } from '../fixtures/plans';
 import { trainingHistoryFixture } from '../fixtures/training-history';
 import { auditTitle } from '../../plugins/training/history-title';
@@ -531,4 +532,27 @@ test('recent-change detail failures can be retried without refreshing or saving 
   expect(detailReads).toBe(2);
   expect(workspaceReads).toBe(0);
   expect(writes()).toBe(0);
+});
+
+test('plan days link to the calendar, a workout names its plan and a plan opens from its address', async ({
+  page,
+}) => {
+  await preview(page);
+  await page.getByRole('button', { name: 'Open Autumn endurance block', exact: true }).click();
+  const dayLink = page.getByRole('link', { name: 'Mon 21 Oct', exact: true });
+  await expect(dayLink).toHaveAttribute('href', '/calendar?date=2030-10-21');
+  await page.getByRole('button', { name: 'Close training plan', exact: true }).click();
+
+  await page.goto(`/plans?plan=${calendarId(500)}`);
+  const planWindow = page.getByRole('dialog', { name: 'Autumn endurance block' });
+  await expect(planWindow).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(planWindow).toHaveCount(0);
+  expect(new URL(page.url()).search).toBe('');
+
+  await page.goto(`/calendar?date=2030-10-21&workout=${calendarId(510)}`);
+  const partOf = page.getByRole('link', { name: 'Autumn endurance block', exact: true });
+  await expect(partOf).toHaveAttribute('href', `/plans?plan=${calendarId(500)}`);
+  await partOf.click();
+  await expect(page.getByRole('dialog', { name: 'Autumn endurance block' })).toBeVisible();
 });

@@ -23,8 +23,10 @@ for (const theme of ['light', 'dark']) {
       await dialog.getByRole('button', { name: 'Add event', exact: true }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
 
-      await expect(page.getByRole('combobox', { name: 'Race', exact: true })).toContainText(title);
+      const selector = page.getByRole('combobox', { name: 'Race', exact: true });
+      await expect(selector.locator('option:checked')).toContainText(title);
       await expect(page).toHaveURL(/\/races\?race=/);
+      await page.getByRole('tab', { name: 'Race card', exact: true }).click();
       await expect(page.getByRole('heading', { name: title, exact: true }).first()).toBeVisible();
     } finally {
       for (const day of [date, courseRace().date]) {
@@ -69,6 +71,7 @@ test('Add a race selects the race it just saved, not one added at the same time 
     const selector = page.getByRole('combobox', { name: 'Race', exact: true });
     await expect(selector).toContainText(elsewhereTitle);
     await expect(selector.locator('option:checked')).toContainText(savedTitle);
+    await page.getByRole('tab', { name: 'Race card', exact: true }).click();
     await expect(
       page.getByRole('heading', { name: savedTitle, exact: true }).first(),
     ).toBeVisible();

@@ -63,6 +63,7 @@ function ProposalRow({ item, onReview }: { item: ProposalSummary; onReview: () =
 
 export default function AgentBridgePage(_: PluginPageProps) {
   const { envelope, request } = useWorkspace();
+  const [raceId, setRaceId] = useState<string | null>(null);
   const [tab, setTab] = useState('proposals');
   const connectedAgentsTab = useRef<HTMLButtonElement>(null);
   const [connectOpen, setConnectOpen] = useState(false);
@@ -70,7 +71,11 @@ export default function AgentBridgePage(_: PluginPageProps) {
   const [proposalId, setProposalId] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<ProposalReceipt | null>(null);
   useEffect(() => {
-    setConnectionId(new URLSearchParams(window.location.search).get('connect'));
+    const address = new URLSearchParams(window.location.search);
+    setConnectionId(address.get('connect'));
+    const race = address.get('race');
+    setRaceId(race);
+    if (race) setConnectOpen(true);
   }, []);
   const pending = useAgentList(
     envelope.proposals.filter((item) => item.status === 'pending'),
@@ -152,7 +157,7 @@ export default function AgentBridgePage(_: PluginPageProps) {
           that provider’s privacy practices.
         </p>
       </details>
-      {connectOpen && <ConnectAgentDialog onClose={() => setConnectOpen(false)} />}
+      {connectOpen && <ConnectAgentDialog raceId={raceId} onClose={() => setConnectOpen(false)} />}
       {proposalId && (
         <ProposalLoader
           key={proposalId}

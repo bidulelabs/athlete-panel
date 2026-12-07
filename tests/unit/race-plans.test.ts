@@ -803,10 +803,10 @@ describe('race plan scope', () => {
     const access = (planning: Record<string, unknown>) =>
       describeAgentAccess(grantScopeSchema.parse({ version: 2, history: null, planning }));
     expect(access({ ...scope, raceId, includeRehearsals: true })).toContain(
-      'Race preparation: course summary and race plan of the selected race, its fueling rehearsals, your nutrition profile (products, carry capacity, preferences) shared, race plan proposals permitted.',
+      'Race preparation: course summary and race plan of the selected race, its fueling rehearsals, your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for) shared, race plan proposals permitted.',
     );
     expect(access({ ...scope, raceId })).toContain(
-      'Race preparation: course summary and race plan of the selected race, your nutrition profile (products, carry capacity, preferences) shared, race plan proposals permitted.',
+      'Race preparation: course summary and race plan of the selected race, your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for) shared, race plan proposals permitted.',
     );
     expect(access(scope)).toContain('Race preparation: not permitted.');
   });
@@ -815,7 +815,7 @@ describe('race plan scope', () => {
     const access = (planning: Record<string, unknown>) =>
       describeAgentAccess(grantScopeSchema.parse({ version: 2, history: null, planning }));
     expect(access({ ...scope, raceId, includeRaceLessons: true })).toContain(
-      'Race preparation: course summary and race plan of the selected race, your lessons from past race reviews (with the titles and dates of your other races), your nutrition profile (products, carry capacity, preferences) shared, race plan proposals permitted.',
+      'Race preparation: course summary and race plan of the selected race, your lessons from past race reviews (with the titles and dates of your other races), your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for) shared, race plan proposals permitted.',
     );
     expect(access({ ...scope, raceId }).join(' ')).not.toContain('lessons');
   });

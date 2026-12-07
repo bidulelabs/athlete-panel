@@ -323,6 +323,25 @@ describe('stretch of the course', () => {
     });
   });
 
+  it('has no slope for two points at the same place in one segment', () => {
+    const standingStill = analyze(
+      gpxOf(
+        [
+          { km: 0, elevation: 100 },
+          { km: 0, elevation: 101 },
+        ],
+        profile(2, 0.1, (km) => 120 + 10 * km).map((p) => ({ ...p, km: p.km + 0.1 })),
+      ),
+    );
+    expect(standingStill.points[0]!.segment).toBe(standingStill.points[1]!.segment);
+    const noDistance = stretchFigures(standingStill, sectionsWithIds(standingStill), null, {
+      fromIndex: 0,
+      toIndex: 1,
+    });
+    expect(noDistance.distanceMeters).toBe(0);
+    expect(noDistance.averageSlopePercent).toBeNull();
+  });
+
   it('leaves out the time without an estimate', () => {
     expect(figures(0, turnaround, null).moving).toBeNull();
   });

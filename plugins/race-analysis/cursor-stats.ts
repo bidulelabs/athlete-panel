@@ -63,6 +63,7 @@ export function stretchFigures(
         descendedMeters: climbAtEnd.descendedMeters - climbAtStart.descendedMeters,
       },
     averageSlopePercent:
+      distanceMeters <= 0 ||
       start.segment !== end.segment ||
       start.elevationMeters === null ||
       end.elevationMeters === null

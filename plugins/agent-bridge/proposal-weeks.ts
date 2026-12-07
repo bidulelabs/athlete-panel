@@ -1,4 +1,4 @@
-import type { EntityChange, Plan, ProposalDetails } from '@athlete-panel/contracts';
+import type { EntityChange, Plan, ProposalDetails, Profile } from '@athlete-panel/contracts';
 import { startOfWeek, type WeekStartsOn } from '../../packages/ui/src/calendar-dates';
 import { scheduleDate } from '../training/public/shared';
 
@@ -114,6 +114,8 @@ export function namesById(
   },
   changes: readonly EntityChange[],
 ): Record<string, string> {
+  const proposedProfile = changes.find((change) => change.entity === 'profile')?.after as
+    Profile | null | undefined;
   const titles = planTitlesById(workspace.plans, changes);
   for (const record of [...workspace.events, ...workspace.workouts])
     titles[record.id] = record.title;
@@ -121,7 +123,10 @@ export function namesById(
     const record = change.entity === 'event' ? (change.after ?? change.before) : null;
     if (record && 'title' in record) titles[record.id] = record.title;
   }
-  Object.assign(titles, productNamesById(workspace.profile?.nutrition?.products ?? []));
+  Object.assign(
+    titles,
+    productNamesById((proposedProfile ?? workspace.profile)?.nutrition?.products ?? []),
+  );
   return titles;
 }
 

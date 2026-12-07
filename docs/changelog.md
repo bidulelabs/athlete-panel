@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- An assistant connected for a race can propose changes to your **nutrition settings**: products, carry capacity, preferences and the hourly amounts you take now and aim for. The approval screen has a new box, **Allow proposals to add or change nutrition settings**, shown once a race is chosen and unchecked by default; a connection approved before this cannot change nutrition until it is approved again. The review shows one row per changed field, nothing is written until you apply the proposal, and an assistant cannot remove a product. A race plan in the same proposal can use a product the proposal adds. Upgrade the application and CLI together; no SQL migration. [Nutrition proposals](features/agent-training.md#nutrition-proposals)
+
 ## v0.9.0 (2026-12-07)
 
 ### Race course analysis

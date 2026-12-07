@@ -26,6 +26,7 @@ import {
   editedWeekFacts,
   typeLabels,
   proposalDateOptions,
+  undatedGroupTitle,
 } from './proposal-presentation';
 import {
   calendarDate,
@@ -173,9 +174,7 @@ function ProposalWeek({
   const [expanded, setExpanded] = useState(!collapsed);
   const title = week.weekStart
     ? `Week of ${dateLabel(week.weekStart, { day: 'numeric', month: 'short', year: 'numeric' })}`
-    : week.changes.every((change) => change.entity === 'racePlan')
-      ? 'Race plan'
-      : 'Plans';
+    : undatedGroupTitle(week.changes);
   return (
     <section className="proposal-week" aria-label={title}>
       <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>

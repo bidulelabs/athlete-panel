@@ -3,7 +3,11 @@ import { emptyRaceNutrition, emptyWorkspace, type CommandInput } from '@athlete-
 import { applyCommands } from '../../plugins/training/engine';
 import { namesById } from '../../plugins/agent-bridge/proposal-weeks';
 import { proposalRows } from '../../plugins/agent-bridge/proposal-diff';
-import { changeTitle, typeLabels } from '../../plugins/agent-bridge/proposal-presentation';
+import {
+  changeTitle,
+  typeLabels,
+  undatedGroupTitle,
+} from '../../plugins/agent-bridge/proposal-presentation';
 
 const id = (number: number) => `00000000-0000-4000-8000-${number.toString().padStart(12, '0')}`;
 const raceId = id(1);
@@ -204,5 +208,187 @@ describe('review of a schedule swapping two products with the same name', () => 
         after: 'Orchard gel (45 g carbs)',
       },
     ]);
+  });
+});
+
+describe('review rows of a nutrition change', () => {
+  const gel = {
+    id: id(41),
+    name: 'Synthetic citrus gel',
+    kind: 'gel' as const,
+    carbohydrateGrams: 30,
+    fluidMillilitres: null,
+    sodiumMilligrams: 50,
+    caffeineMilligrams: 0,
+    source: 'label' as const,
+    tolerance: 'comfortable' as const,
+  };
+  const drink = {
+    ...gel,
+    id: id(42),
+    name: 'Synthetic drink mix',
+    kind: 'drink' as const,
+    carbohydrateGrams: 40,
+    fluidMillilitres: 500,
+  };
+  const usual = { carbohydrateGrams: 40, fluidMillilitres: 600, sodiumMilligrams: 0 };
+  const saved = applyCommands(
+    emptyWorkspace(),
+    [
+      {
+        action: 'profile.set',
+        expectedRevision: null,
+        values: {
+          displayName: 'Synthetic owner',
+          nutrition: {
+            products: [gel, drink],
+            carryCapacityMillilitres: 1000,
+            preferences: 'Vegan.',
+            usualPerHour: usual,
+          },
+        },
+      },
+    ],
+    { actor: 'owner' },
+  ).state;
+  const changeOf = (values: Record<string, unknown>) =>
+    applyCommands(
+      saved,
+      [{ action: 'nutrition.update', expectedRevision: 1, values }] as CommandInput[],
+      { actor: 'agent' },
+    ).changes[0]!;
+  const rows = (values: Record<string, unknown>) =>
+    proposalRows(changeOf(values)).map((row) => [row.field, row.before, row.after]);
+
+  it('names the changed product and gives each amount its unit', () => {
+    expect(rows({ products: [{ ...drink, carbohydrateGrams: 45 }] })).toEqual([
+      ['Nutrition · Products · Product 2 (Synthetic drink mix) · Carbohydrate', '40 g', '45 g'],
+    ]);
+  });
+
+  it('shows a new product field by field, with no id and no row for an unknown amount', () => {
+    const bar = { ...gel, id: id(43), name: 'Synthetic rice bar', kind: 'food' as const };
+    const added = proposalRows(changeOf({ products: [bar] }));
+    expect(added.map((row) => [row.field, row.before, row.after])).toEqual([
+      ['Nutrition · Products · Product 3 (Synthetic rice bar) · Name', 'Not present', bar.name],
+      ['Nutrition · Products · Product 3 (Synthetic rice bar) · Type', 'Not present', 'Food'],
+      [
+        'Nutrition · Products · Product 3 (Synthetic rice bar) · Carbohydrate',
+        'Not present',
+        '30 g',
+      ],
+      ['Nutrition · Products · Product 3 (Synthetic rice bar) · Sodium', 'Not present', '50 mg'],
+      ['Nutrition · Products · Product 3 (Synthetic rice bar) · Caffeine', 'Not present', '0 mg'],
+      ['Nutrition · Products · Product 3 (Synthetic rice bar) · Source', 'Not present', 'label'],
+      [
+        'Nutrition · Products · Product 3 (Synthetic rice bar) · Tolerance',
+        'Not present',
+        'comfortable',
+      ],
+    ]);
+    expect(JSON.stringify(added)).not.toContain(bar.id);
+  });
+
+  it('keeps the name of each product when two change in one proposal', () => {
+    expect(
+      rows({
+        products: [
+          { ...gel, tolerance: 'poor' },
+          { ...drink, fluidMillilitres: null },
+        ],
+      }),
+    ).toEqual([
+      [
+        'Nutrition · Products · Product 1 (Synthetic citrus gel) · Tolerance',
+        'comfortable',
+        'poor',
+      ],
+      ['Nutrition · Products · Product 2 (Synthetic drink mix) · Fluid', '500 ml', 'Unknown'],
+    ]);
+  });
+
+  it('shows the carry capacity, unknown included, and the preferences', () => {
+    expect(rows({ carryCapacityMillilitres: 1500, preferences: 'No dairy.' })).toEqual([
+      ['Nutrition · Carry capacity', '1000 ml', '1500 ml'],
+      ['Nutrition · Preferences', 'Vegan.', 'No dairy.'],
+    ]);
+    expect(rows({ carryCapacityMillilitres: null })).toEqual([
+      ['Nutrition · Carry capacity', '1000 ml', 'Unknown'],
+    ]);
+    expect(rows({ preferences: '' })).toEqual([['Nutrition · Preferences', 'Vegan.', 'Empty']]);
+  });
+
+  it('shows the hourly amounts per hour, a known zero as a zero, and a usual or goal block that was not there before', () => {
+    expect(
+      rows({
+        usualPerHour: { carbohydrateGrams: 50, fluidMillilitres: null, sodiumMilligrams: 0 },
+      }),
+    ).toEqual([
+      ['Nutrition · Usual per hour · Carbohydrate', '40 g per hour', '50 g per hour'],
+      ['Nutrition · Usual per hour · Fluid', '600 ml per hour', 'Unknown'],
+    ]);
+    expect(
+      rows({ goalPerHour: { carbohydrateGrams: 70, fluidMillilitres: null, sodiumMilligrams: 0 } }),
+    ).toEqual([
+      ['Nutrition · Goal per hour · Carbohydrate', 'Not present', '70 g per hour'],
+      ['Nutrition · Goal per hour · Sodium', 'Not present', '0 mg per hour'],
+    ]);
+  });
+
+  it('shows nothing for the profile fields it did not change, and no id or revision', () => {
+    const shown = rows({ preferences: 'No dairy.' }).map(([field]) => field);
+    expect(shown).toEqual(['Nutrition · Preferences']);
+  });
+
+  it('is titled Nutrition settings, and Profile when other fields changed too', () => {
+    expect(changeTitle(changeOf({ preferences: 'No dairy.' }))).toBe('Nutrition settings');
+    const alsoTimezone = applyCommands(
+      saved,
+      [{ action: 'profile.set', expectedRevision: 1, values: { timezone: 'Europe/London' } }],
+      { actor: 'owner' },
+    ).changes[0]!;
+    expect(changeTitle(alsoTimezone)).toBe('Profile');
+  });
+});
+
+describe('group title of changes with no date', () => {
+  const change = (entity: string) => ({ entity, id: id(1), before: null, after: null }) as never;
+  it('names the race plan, the nutrition settings or both, and Plans for anything else', () => {
+    expect(undatedGroupTitle([change('racePlan')])).toBe('Race plan');
+    expect(undatedGroupTitle([change('profile')])).toBe('Nutrition settings');
+    expect(undatedGroupTitle([change('racePlan'), change('profile'), change('racePlan')])).toBe(
+      'Race plan · Nutrition settings',
+    );
+    expect(undatedGroupTitle([change('plan')])).toBe('Plans');
+    expect(undatedGroupTitle([change('profile'), change('plan')])).toBe('Plans');
+  });
+});
+
+describe('product names in a proposal that adds products', () => {
+  const bar = {
+    id: id(43),
+    name: 'Synthetic rice bar',
+    kind: 'food',
+    carbohydrateGrams: 30,
+  };
+  const workspace = (products: (typeof bar)[]) => ({
+    plans: [],
+    events: [],
+    workouts: [],
+    profile: { nutrition: { products } },
+  });
+  const profileChange = (products: (typeof bar)[]) =>
+    ({ entity: 'profile', id: 'owner', before: null, after: { nutrition: { products } } }) as never;
+
+  it('names a product the proposal adds, so a race plan row does not call it missing', () => {
+    expect(namesById(workspace([]), [profileChange([bar])])[bar.id]).toBe('Synthetic rice bar');
+    expect(namesById(workspace([]), [])[bar.id]).toBeUndefined();
+  });
+
+  it('keeps naming the saved products the proposal does not touch', () => {
+    const saved = { ...bar, id: id(44), name: 'Synthetic citrus gel' };
+    const names = namesById(workspace([saved]), [profileChange([saved, bar])]);
+    expect(names[saved.id]).toBe('Synthetic citrus gel');
+    expect(names[bar.id]).toBe('Synthetic rice bar');
   });
 });

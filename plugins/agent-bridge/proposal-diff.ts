@@ -1,4 +1,4 @@
-import type { Workout } from '@athlete-panel/contracts';
+import type { Profile, Workout } from '@athlete-panel/contracts';
 import { strengthLoadChanges } from '../training/public/shared';
 import { isPerformedDateChange, type ReviewEntityChange } from './proposal-weeks';
 
@@ -58,6 +58,13 @@ const labels: Record<string, string> = {
   sodiumMilligramsPerHour: 'Sodium',
   productId: 'Product',
   daysBefore: 'Days before',
+  carbohydrateGrams: 'Carbohydrate',
+  fluidMillilitres: 'Fluid',
+  sodiumMilligrams: 'Sodium',
+  caffeineMilligrams: 'Caffeine',
+  carryCapacityMillilitres: 'Carry capacity',
+  usualPerHour: 'Usual per hour',
+  goalPerHour: 'Goal per hour',
 };
 const listItemLabels: Record<string, string> = {
   exercises: 'Exercise',
@@ -68,12 +75,20 @@ const listItemLabels: Record<string, string> = {
   dropBag: 'Item',
   schedule: 'Row',
   cues: 'Cue',
+  products: 'Product',
 };
 const unitsByField: Record<string, string> = {
   carbohydrateGramsPerHour: 'g per hour',
   fluidMillilitresPerHour: 'ml per hour',
   sodiumMilligramsPerHour: 'mg per hour',
   everyMinutes: 'min',
+};
+const nutritionAmountUnits: Record<string, string> = {
+  carbohydrateGrams: 'g',
+  fluidMillilitres: 'ml',
+  sodiumMilligrams: 'mg',
+  caffeineMilligrams: 'mg',
+  carryCapacityMillilitres: 'ml',
 };
 const readable = (key: string) =>
   labels[key] ??
@@ -86,6 +101,9 @@ const words: Record<string, string> = {
   peak: 'Peak',
   taper: 'Taper',
   other: 'Other',
+  gel: 'Gel',
+  drink: 'Drink',
+  food: 'Food',
   rest: 'Rest day',
   workout: 'Training session',
   independent: 'Independent workout',
@@ -114,6 +132,7 @@ function valueText(
   const weeklyField = path.find((part) => part.startsWith('weekly'));
   const key = weeklyField && ['min', 'max'].includes(leafKey) ? weeklyField : leafKey;
   if (value === undefined) return 'Not present';
+  if (value === null && nutritionAmountUnits[key]) return 'Unknown';
   if (value === null) return key.toLowerCase().includes('date') ? 'Unscheduled' : 'Not set';
   if (value === '') return 'Empty';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
@@ -125,6 +144,8 @@ function valueText(
     if (parent.kind === 'powerPercentFtp' || parent.kind === 'powerRampPercentFtp')
       return `${value}% FTP`;
     if (unitsByField[key]) return `${value} ${unitsByField[key]}`;
+    if (nutritionAmountUnits[key])
+      return `${value} ${nutritionAmountUnits[key]}${path.some((part) => part === 'usualPerHour' || part === 'goalPerHour') ? ' per hour' : ''}`;
     if (key.endsWith('Seconds')) {
       const hours = Math.floor(value / 3600),
         minutes = Math.floor((value % 3600) / 60),
@@ -162,6 +183,10 @@ export function proposalRows(
   missingProductName = 'Product no longer in your profile',
 ): ReviewRow[] {
   const rows: ReviewRow[] = [];
+  const productNameAt = (index: number) =>
+    [change.after, change.before]
+      .map((profile) => (profile as Profile | null)?.nutrition?.products[index]?.name)
+      .find(Boolean);
   const visit = (
     before: unknown,
     after: unknown,
@@ -188,6 +213,7 @@ export function proposalRows(
     }
     if (path.length === 1 && ['id', 'revision'].includes(key)) return;
     if ((path[0] === 'stations' || path[0] === 'exercises') && key === 'id') return;
+    if (path[1] === 'products' && key === 'id') return;
     if (
       before === undefined &&
       (after === null || after === '' || (Array.isArray(after) && !after.length))
@@ -208,7 +234,7 @@ export function proposalRows(
       field: path
         .map((part, index) =>
           /^\d+$/.test(part)
-            ? `${listItemLabels[path[index - 1]!] ?? 'Step'} ${Number(part) + 1}`
+            ? `${listItemLabels[path[index - 1]!] ?? 'Step'} ${Number(part) + 1}${path[index - 1] === 'products' ? ` (${productNameAt(Number(part))})` : ''}`
             : path.length === 1 && part === 'notes' && change.entity === 'workout'
               ? 'Workout description'
               : part === 'schedule' && path[0] === 'nutrition'

@@ -268,11 +268,34 @@
   color: var(--muted);
   font-size: 12px;
 }
+.race-position > label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
 .race-position input {
   flex: 1;
   min-width: 0;
   height: 44px;
   accent-color: var(--accent);
+}
+.race-position .race-play {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.race-position .race-play[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--surface);
+}
+.race-position .race-play-speed {
+  flex-shrink: 0;
+  width: 112px;
+  margin: 0;
 }
 .race-position input:focus-visible,
 .race-analysis summary:focus-visible {
@@ -930,6 +953,15 @@
     align-items: start;
     flex-wrap: wrap;
     gap: 8px;
+  }
+  .race-position > label span {
+    display: none;
+  }
+  .race-position {
+    gap: 10px;
+  }
+  .race-position .race-play-speed {
+    width: 108px;
   }
   .race-cursor-facts {
     gap: 10px;

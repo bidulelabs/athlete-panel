@@ -23,9 +23,23 @@ import { racesUpToOneYearAhead } from './connection-periods';
 import { PermissionReceipt } from './permission-receipt';
 import { planningStyles } from './planning-styles';
 
-export function ConnectAgentDialog({ onClose }: { onClose: () => void }) {
+export function ConnectAgentDialog({
+  raceId,
+  onClose,
+}: {
+  raceId: string | null;
+  onClose: () => void;
+}) {
   const [copied, setCopied] = useState(false);
   const action = useAction();
+  const { data, envelope } = useWorkspace();
+  const raceToPrepare =
+    raceId && envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled)
+      ? racesUpToOneYearAhead(
+          data.events,
+          localDate(new Date(), data.profile?.timezone ?? 'Europe/Paris'),
+        ).find((race) => race.id === raceId)
+      : undefined;
   const origin = typeof window === 'undefined' ? 'http://127.0.0.1:3000' : window.location.origin;
   const command =
     origin === 'http://127.0.0.1:3000'
@@ -68,6 +82,8 @@ export function ConnectAgentDialog({ onClose }: { onClose: () => void }) {
           <li>
             Choose how much history to share and whether your assistant can suggest changes. Review
             the separate dates, shared data and expiry before approving.
+            {raceToPrepare &&
+              ` To prepare ${raceToPrepare.title}, choose it under Race to prepare.`}
           </li>
           <li>
             Ask your agent to read the training-planning skill linked in AGENTS.md and propose your

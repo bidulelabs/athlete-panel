@@ -1,4 +1,4 @@
-import type { WorkspaceState } from '@athlete-panel/contracts';
+import type { TrainingEvent, WorkspaceState } from '@athlete-panel/contracts';
 import { addDays, daysFrom, weekTargets, weeklySummary } from '../training/public/shared';
 
 export function weeksUntilRace(
@@ -25,6 +25,26 @@ export function weeksUntilRace(
 }
 
 export type RaceWeek = ReturnType<typeof weeksUntilRace>[number];
+
+export function racesOnTheWay(
+  events: TrainingEvent[],
+  race: Pick<TrainingEvent, 'id' | 'date'>,
+  today: string,
+) {
+  return events
+    .filter(
+      (event) =>
+        event.kind === 'race' &&
+        event.id !== race.id &&
+        today <= event.date &&
+        event.date <= race.date,
+    )
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function racesInWeek(races: TrainingEvent[], weekStart: string) {
+  return races.filter((race) => weekStart <= race.date && race.date < addDays(weekStart, 7));
+}
 
 export function raceCountdown(today: string, raceDate: string) {
   const days = daysFrom(today, raceDate);

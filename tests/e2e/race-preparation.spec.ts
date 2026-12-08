@@ -81,7 +81,9 @@ for (const theme of ['light', 'dark']) {
       'Phase',
       'Target',
       'Planned',
+      'Races',
     ]);
+    await expect(weeks).toContainText('Autumn 10 km');
     expect(await weeks.locator('tbody tr').count()).toBeGreaterThan(1);
     await expect(
       page.getByRole('link', { name: 'Open Agent workspace', exact: true }),

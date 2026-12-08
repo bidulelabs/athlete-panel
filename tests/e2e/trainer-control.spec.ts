@@ -91,13 +91,15 @@ async function setupCyclingRide(page: Page) {
   return { date, id, title, planTitle };
 }
 
-async function installMockKickr(page: Page) {
-  await page.addInitScript(() => {
+async function installMockKickr(page: Page, options: { targetFeatures?: number } = {}) {
+  const targetFeatures = options.targetFeatures ?? (1 << 2) | (1 << 3) | (1 << 13);
+  await page.addInitScript((configuredTargetFeatures) => {
     const events: string[] = [];
     const writes: number[][] = [];
     const charListeners = new Map<number, Set<(e: Event) => void>>();
     const deviceListeners = new Set<(e: Event) => void>();
     let rejectNextRelease = false;
+    let rejectNextPower = false;
     let failConnect = false;
 
     const emitChar = (uuid: number, bytes: number[]) => {
@@ -122,8 +124,14 @@ async function installMockKickr(page: Page) {
         if (uuid === 0x2ad9) {
           const opcode = arr[0] ?? 0;
           const isZeroRelease = opcode === 0x11 && arr[3] === 0 && arr[4] === 0;
-          const resultCode = rejectNextRelease && isZeroRelease ? 0x04 : 0x01;
-          if (rejectNextRelease && isZeroRelease) rejectNextRelease = false;
+          let resultCode = 0x01;
+          if (rejectNextRelease && isZeroRelease) {
+            resultCode = 0x04;
+            rejectNextRelease = false;
+          } else if (rejectNextPower && opcode === 0x05) {
+            resultCode = 0x04;
+            rejectNextPower = false;
+          }
           queueMicrotask(() => emitChar(0x2ad9, [0x80, opcode, resultCode]));
         }
       },
@@ -142,11 +150,11 @@ async function installMockKickr(page: Page) {
       },
     });
 
-    // Feature bits: cadence + power + resistance + target power + simulation
+    // Feature bits: cadence + power + configurable target settings
     const featureBuf = new Uint8Array(8);
     const fv = new DataView(featureBuf.buffer);
     fv.setUint32(0, (1 << 1) | (1 << 14), true);
-    fv.setUint32(4, (1 << 2) | (1 << 3) | (1 << 13), true);
+    fv.setUint32(4, configuredTargetFeatures, true);
 
     const powerRangeBuf = new Uint8Array(6);
     const pv = new DataView(powerRangeBuf.buffer);
@@ -231,6 +239,9 @@ async function installMockKickr(page: Page) {
       rejectNextRelease() {
         rejectNextRelease = true;
       },
+      rejectNextPower() {
+        rejectNextPower = true;
+      },
       setFailConnect(shouldFail: boolean) {
         failConnect = shouldFail;
       },
@@ -241,7 +252,7 @@ async function installMockKickr(page: Page) {
         for (const cb of deviceListeners) cb(evt);
       },
     };
-  });
+  }, targetFeatures);
 }
 
 async function readMockLog(page: Page): Promise<MockBluetoothLog> {
@@ -737,6 +748,90 @@ test.describe('installed live smart trainer control', () => {
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Connect trainer' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Connect trainer' })).toBeEnabled();
+  });
+
+  test('offers Retry target on rejected ERG writes and pauses honestly during control-lost', async ({
+    page,
+  }) => {
+    await installMockKickr(page);
+    await login(page);
+    await setTrainerActivation(page, true);
+
+    await page.goto('/trainer');
+    await page.getByRole('button', { name: 'Connect trainer' }).click();
+    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start ride' }).click();
+    const initialTarget = await page.getByTestId('trainer-target-value').textContent();
+    const initialWatts = Number(initialTarget?.replace(/\D/g, ''));
+    const nextWatts = initialWatts + 10;
+
+    // Rejected active target write exposes a Retry target button that resends the exact target
+    await page.evaluate(() => {
+      (
+        window as unknown as { __mockKickr: { rejectNextPower(): void } }
+      ).__mockKickr.rejectNextPower();
+    });
+    await page.getByRole('button', { name: '+10 W' }).click();
+    await expect(page.getByRole('button', { name: 'Retry target' })).toBeVisible();
+    await page.getByRole('button', { name: 'Retry target' }).click();
+    await expect(page.getByRole('button', { name: 'Retry target' })).toHaveCount(0);
+    await expect
+      .poll(
+        async () =>
+          (await readMockLog(page)).writes.filter(
+            (w) =>
+              w[0] === 0x05 && w[1] === (nextWatts & 0xff) && w[2] === ((nextWatts >> 8) & 0xff),
+          ).length,
+      )
+      .toBe(2);
+
+    // Pausing during control-lost must NOT claim releasing flywheel load; reclaiming then releases
+    await page.evaluate(() => {
+      (
+        window as unknown as { __mockKickr: { emitControlLost(): void } }
+      ).__mockKickr.emitControlLost();
+    });
+    await expect(page.getByText('Trainer control permission lost')).toBeVisible();
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await expect(page.getByText('Paused · reclaim control to release load')).toBeVisible();
+    await expect(
+      page.getByText('Trainer control lost · reclaim control or disconnect to release load'),
+    ).toBeVisible();
+    await expect(page.getByText(/releasing flywheel load/i)).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Reclaim control' }).click();
+    await expect(page.getByText('Paused · flywheel load released')).toBeVisible();
+    await expect
+      .poll(async () => (await readMockLog(page)).writes.at(-1))
+      .toEqual([0x11, 0x00, 0x00, 0x00, 0x00, 40, 51]);
+  });
+
+  test('disables ERG and switches to Slope on simulation-only trainers', async ({ page }) => {
+    await installMockKickr(page, { targetFeatures: 1 << 13 });
+    await login(page);
+    await setTrainerActivation(page, true);
+
+    await page.goto('/trainer');
+    await page.getByRole('button', { name: 'Connect trainer' }).click();
+    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+    await expect(
+      page.getByText(/does not advertise FTMS ERG power control/i).first(),
+    ).toBeVisible();
+
+    const ergBtn = page.getByRole('button', { name: /ERG · Auto-Watts/ });
+    const slopeBtn = page.getByRole('button', { name: /Slope · Virtual Grade/ });
+    await expect(ergBtn).toBeDisabled();
+    await expect(slopeBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Pressing E must not re-enable ERG; starting the ride sends simulation grade and never 0x05
+    await page.keyboard.press('e');
+    await expect(slopeBtn).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Start ride' }).click();
+    await expect
+      .poll(async () => (await readMockLog(page)).writes)
+      .toContainEqual([0x11, 0x00, 0x00, 50, 0x00, 40, 51]);
+    expect((await readMockLog(page)).writes.some((w) => w[0] === 0x05)).toBe(false);
   });
 
   test('shows clear Chromium guidance and read-only preview when navigator.bluetooth is absent', async ({

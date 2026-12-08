@@ -143,6 +143,7 @@ export function ErgSlopeExplainer() {
 export function ResistanceModeCard({
   activeMode,
   ergAvailable,
+  ergUnavailableReason,
   status,
   slopePercent,
   preferErgForBands,
@@ -154,6 +155,7 @@ export function ResistanceModeCard({
 }: {
   activeMode: 'erg' | 'slope';
   ergAvailable: boolean;
+  ergUnavailableReason?: string;
   status: TrainerSessionState['status'];
   slopePercent: number;
   preferErgForBands: boolean;
@@ -209,7 +211,7 @@ export function ResistanceModeCard({
           <span className="trainer-mode-btn-sub">
             {ergAvailable
               ? 'Trainer holds watts · no shifting needed'
-              : 'No watt target on this free-ride step'}
+              : (ergUnavailableReason ?? 'No watt target on this free-ride step')}
           </span>
         </button>
 
@@ -251,6 +253,7 @@ export type LoadReleaseState = 'idle' | 'releasing' | 'released' | 'failed';
 export function PowerTargetGauge({
   status,
   connected,
+  controlLost,
   loadReleaseState,
   command,
   segment,
@@ -259,6 +262,7 @@ export function PowerTargetGauge({
 }: {
   status: TrainerSessionState['status'];
   connected: boolean;
+  controlLost: boolean;
   loadReleaseState: LoadReleaseState;
   command: TrainerTargetCommand | null;
   segment: TrainerSegment | null;
@@ -268,11 +272,15 @@ export function PowerTargetGauge({
   if (status === 'paused') {
     const note = !connected
       ? 'Session paused · connect a trainer to control resistance'
-      : loadReleaseState === 'released'
-        ? 'Flywheel load released · coasting freely at 0.0% grade'
-        : loadReleaseState === 'failed'
-          ? 'Trainer did not confirm load release · resistance may still be held'
-          : 'Releasing flywheel load…';
+      : controlLost
+        ? 'Trainer control lost · reclaim control or disconnect to release load'
+        : loadReleaseState === 'released'
+          ? 'Flywheel load released · coasting freely at 0.0% grade'
+          : loadReleaseState === 'releasing'
+            ? 'Releasing flywheel load…'
+            : loadReleaseState === 'failed'
+              ? 'Trainer did not confirm load release · resistance may still be held'
+              : 'Load release not confirmed · disconnect if resistance is still held';
     return <div className="trainer-gauge-note">{note}</div>;
   }
   if (!command) return null;

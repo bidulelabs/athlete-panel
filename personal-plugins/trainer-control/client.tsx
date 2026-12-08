@@ -124,20 +124,28 @@ function buildRiderHint(
   session: TrainerSessionState,
   previewCommand: ReturnType<typeof resolveActiveCommand>,
   connected: boolean,
+  controlLost: boolean,
   loadReleaseState: LoadReleaseState,
+  powerControlSupported: boolean,
   slopeControlSupported: boolean,
 ): string {
   if (session.status === 'paused') {
     if (!connected) {
       return 'Paused — timer stopped. Connect a trainer to drive live resistance.';
     }
+    if (controlLost) {
+      return 'Paused — trainer control was taken by another app. Reclaim control or disconnect to release flywheel load.';
+    }
     if (loadReleaseState === 'released') {
       return 'Paused — flywheel load released to 0.0% so you can coast freely.';
+    }
+    if (loadReleaseState === 'releasing') {
+      return 'Paused — releasing flywheel load…';
     }
     if (loadReleaseState === 'failed') {
       return 'Paused — trainer did not confirm load release. Resistance may still be held; retry release or disconnect.';
     }
-    return 'Paused — releasing flywheel load…';
+    return 'Paused — flywheel load release has not been confirmed yet. Disconnect if resistance is still held.';
   }
   const seg = currentSegment(session);
   const scale = session.biasPercent / 100;
@@ -162,7 +170,15 @@ function buildRiderHint(
   const grade = previewCommand?.gradePercent ?? session.slopePercent;
   const feel = gradeFeelLabel(grade).toLowerCase();
   if (connected && !slopeControlSupported) {
-    return 'This trainer does not advertise FTMS simulation or resistance control — ERG load is released so you can spin freely, or switch back to ERG.';
+    return powerControlSupported
+      ? 'This trainer does not advertise FTMS simulation or resistance control — ERG load is released so you can spin freely, or switch back to ERG.'
+      : 'This trainer does not advertise FTMS ERG, simulation, or resistance control — live telemetry only.';
+  }
+  if (connected && !powerControlSupported) {
+    if (band) {
+      return `Trainer supports Slope mode only — simulating ${formatGrade(grade)} (${feel}). Pace yourself inside ${band.min}–${band.max} W.`;
+    }
+    return `Trainer supports Slope mode only — simulating ${formatGrade(grade)} (${feel}). Shift gears or tap grade presets below.`;
   }
   if (session.bailoutToSlope) {
     return `ERG paused — riding Slope at ${formatGrade(grade)} (${feel}). Tap a flatter preset or shift down to recover, then return to ERG.`;
@@ -286,6 +302,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
   const [muted, setMuted] = useState(false);
   const [dispatchNonce, setDispatchNonce] = useState(0);
   const [loadReleaseState, setLoadReleaseState] = useState<LoadReleaseState>('idle');
+  const [targetWriteFailed, setTargetWriteFailed] = useState(false);
   const dispatchGenRef = useRef(0);
   const [telemetry, setTelemetry] = useState<TrainerTelemetry & { power3sWatts: number | null }>({
     powerWatts: null,
@@ -315,6 +332,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
       const transport = transportRef.current;
       if (!transport || connectionState !== 'connected') return;
       const gen = ++dispatchGenRef.current;
+      setTargetWriteFailed(false);
       if (!command) {
         setLoadReleaseState('releasing');
         void transport
@@ -347,14 +365,20 @@ export default function TrainerPage({ data }: PluginPageProps) {
         command.mode === 'erg'
           ? transport.setTargetPower(command.watts)
           : transport.setSimulationGrade(command.gradePercent);
-      void promise.catch((err: unknown) => {
-        if (dispatchGenRef.current !== gen) return;
-        lastDispatchedSignatureRef.current = null;
-        setNotice({
-          tone: 'warning',
-          text: err instanceof Error ? err.message : 'Unable to send target to trainer.',
+      void promise
+        .then(() => {
+          if (dispatchGenRef.current !== gen) return;
+          setTargetWriteFailed(false);
+        })
+        .catch((err: unknown) => {
+          if (dispatchGenRef.current !== gen) return;
+          lastDispatchedSignatureRef.current = null;
+          setTargetWriteFailed(true);
+          setNotice({
+            tone: 'warning',
+            text: err instanceof Error ? err.message : 'Unable to send target to trainer.',
+          });
         });
-      });
     },
     [connectionState],
   );
@@ -369,10 +393,24 @@ export default function TrainerPage({ data }: PluginPageProps) {
         setDevice(event.device);
         setControlLost(false);
         setLoadReleaseState('idle');
-        setNotice(null);
+        setTargetWriteFailed(false);
+        if (!event.device.powerTargetSupported) {
+          setSession((prev) =>
+            prev.plan.kind === 'quick'
+              ? setQuickMode(prev, 'slope')
+              : selectResistanceMode(prev, 'slope'),
+          );
+          setNotice({
+            tone: 'info',
+            text: `${event.device.name} does not advertise FTMS ERG power control — switched to Slope mode.`,
+          });
+        } else {
+          setNotice(null);
+        }
       } else if (event.type === 'reconnecting') {
         setConnectionState('reconnecting');
         setLoadReleaseState('idle');
+        setTargetWriteFailed(false);
         setReconnectInfo({ attempt: event.attempt, maxAttempts: event.maxAttempts });
       } else if (event.type === 'reconnected') {
         setConnectionState('connected');
@@ -380,11 +418,21 @@ export default function TrainerPage({ data }: PluginPageProps) {
         setDevice(event.device);
         setControlLost(false);
         setLoadReleaseState('idle');
+        setTargetWriteFailed(false);
         lastDispatchedSignatureRef.current = null;
         setDispatchNonce((n) => n + 1);
+        if (!event.device.powerTargetSupported) {
+          setSession((prev) =>
+            prev.plan.kind === 'quick'
+              ? setQuickMode(prev, 'slope')
+              : selectResistanceMode(prev, 'slope'),
+          );
+        }
         setNotice({
           tone: 'info',
-          text: `Reconnected to ${event.device.name}. Press Resume when ready.`,
+          text: event.device.powerTargetSupported
+            ? `Reconnected to ${event.device.name}. Press Resume when ready.`
+            : `Reconnected to ${event.device.name} (Slope mode only). Press Resume when ready.`,
         });
       } else if (event.type === 'reconnect-failed') {
         setConnectionState('disconnected');
@@ -392,11 +440,13 @@ export default function TrainerPage({ data }: PluginPageProps) {
         setDevice(null);
         setControlLost(false);
         setLoadReleaseState('idle');
+        setTargetWriteFailed(false);
         setNotice({ tone: 'danger', text: event.reason });
       } else if (event.type === 'disconnected') {
         setConnectionState('disconnected');
         setControlLost(false);
         setLoadReleaseState('idle');
+        setTargetWriteFailed(false);
         powerSmootherRef.current.clear();
         setTelemetry((prev) => ({
           ...prev,
@@ -443,6 +493,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
       } else if (event.type === 'control-lost') {
         setControlLost(true);
         setLoadReleaseState('idle');
+        setTargetWriteFailed(false);
       } else if (event.type === 'error') {
         setNotice({ tone: 'danger', text: event.message });
       }
@@ -487,7 +538,12 @@ export default function TrainerPage({ data }: PluginPageProps) {
   }, [getAudio, session.status]);
 
   // Keep trainer synchronized with active command (ERG watts, ramps, slope, or load release).
-  const resolvedCommand = activePlan ? resolveActiveCommand(session) : null;
+  const powerControlSupported = !device || device.powerTargetSupported;
+  const rawResolvedCommand = activePlan ? resolveActiveCommand(session) : null;
+  const resolvedCommand =
+    rawResolvedCommand?.mode === 'erg' && !powerControlSupported
+      ? { mode: 'slope' as const, gradePercent: session.slopePercent }
+      : rawResolvedCommand;
   const commandSignature = resolvedCommand
     ? resolvedCommand.mode === 'erg'
       ? `erg:${resolvedCommand.watts}`
@@ -711,6 +767,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
         event.preventDefault();
         handleTogglePlay();
       } else if (event.key === 'e' || event.key === 'E') {
+        if (!powerControlSupported) return;
         event.preventDefault();
         setSession((prev) => {
           const seg = currentSegment(prev);
@@ -726,7 +783,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
         event.preventDefault();
         setSession((prev) =>
           prev.plan.kind === 'quick'
-            ? prev.quickMode === 'erg'
+            ? prev.quickMode === 'erg' && powerControlSupported
               ? adjustQuickWatts(prev, 5)
               : adjustSlope(prev, 0.5)
             : adjustBias(prev, 5),
@@ -735,7 +792,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
         event.preventDefault();
         setSession((prev) =>
           prev.plan.kind === 'quick'
-            ? prev.quickMode === 'erg'
+            ? prev.quickMode === 'erg' && powerControlSupported
               ? adjustQuickWatts(prev, -5)
               : adjustSlope(prev, -0.5)
             : adjustBias(prev, -5),
@@ -753,7 +810,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activePlan, handleTogglePlay]);
+  }, [activePlan, handleTogglePlay, powerControlSupported]);
 
   const openRoute = (href: string) => (event: ReactMouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
@@ -767,22 +824,25 @@ export default function TrainerPage({ data }: PluginPageProps) {
   const previewCommand = useMemo(() => {
     if (activeCommand) return activeCommand;
     if (!segment) return null;
-    if (session.plan.kind === 'quick') {
-      if (session.quickMode === 'slope' || session.bailoutToSlope) {
-        return { mode: 'slope' as const, gradePercent: session.slopePercent };
-      }
-      return {
-        mode: 'erg' as const,
-        watts: Math.max(1, Math.round(session.quickWatts * (session.biasPercent / 100))),
-      };
+    const rawPreview =
+      session.plan.kind === 'quick'
+        ? session.quickMode === 'slope' || session.bailoutToSlope
+          ? { mode: 'slope' as const, gradePercent: session.slopePercent }
+          : {
+              mode: 'erg' as const,
+              watts: Math.max(1, Math.round(session.quickWatts * (session.biasPercent / 100))),
+            }
+        : resolveSegmentTarget(segment, session.segmentElapsedMs / 1000, {
+            biasPercent: session.biasPercent,
+            bailoutToSlope: session.bailoutToSlope,
+            bandUseErg: session.bandUseErg,
+            slopePercent: session.slopePercent,
+          });
+    if (rawPreview?.mode === 'erg' && !powerControlSupported) {
+      return { mode: 'slope' as const, gradePercent: session.slopePercent };
     }
-    return resolveSegmentTarget(segment, session.segmentElapsedMs / 1000, {
-      biasPercent: session.biasPercent,
-      bailoutToSlope: session.bailoutToSlope,
-      bandUseErg: session.bandUseErg,
-      slopePercent: session.slopePercent,
-    });
-  }, [activeCommand, segment, session]);
+    return rawPreview;
+  }, [activeCommand, powerControlSupported, segment, session]);
 
   const intervalDisplay = useMemo(() => {
     if (!segment) return { value: '00:00', sub: 'No segment' };
@@ -813,7 +873,11 @@ export default function TrainerPage({ data }: PluginPageProps) {
   }, [segment, session]);
 
   const activeMode: 'erg' | 'slope' = previewCommand?.mode === 'slope' ? 'slope' : 'erg';
-  const ergAvailable = session.plan.kind === 'quick' || segment?.effort.kind !== 'free';
+  const ergAvailable =
+    powerControlSupported && (session.plan.kind === 'quick' || segment?.effort.kind !== 'free');
+  const ergUnavailableReason = !powerControlSupported
+    ? 'Trainer does not advertise FTMS ERG power control'
+    : undefined;
   const bandEffort = segment?.effort.kind === 'band' ? segment.effort : null;
   const backToWorkoutHref = selectedWorkout ? workoutCalendarHref(selectedWorkout, data) : null;
   const isConnected = connectionState === 'connected';
@@ -823,11 +887,14 @@ export default function TrainerPage({ data }: PluginPageProps) {
     session,
     previewCommand,
     isConnected,
+    controlLost,
     loadReleaseState,
+    powerControlSupported,
     slopeControlSupported,
   );
-  const handleRetryRelease = useCallback(() => {
+  const handleRetryDispatch = useCallback(() => {
     setNotice(null);
+    setTargetWriteFailed(false);
     lastDispatchedSignatureRef.current = null;
     setDispatchNonce((n) => n + 1);
   }, []);
@@ -924,9 +991,14 @@ export default function TrainerPage({ data }: PluginPageProps) {
             <p className="trainer-banner-text">{notice.text}</p>
           </div>
           <div className="trainer-control-group">
-            {isConnected && loadReleaseState === 'failed' && !activeCommand && (
-              <Button type="button" size="sm" onClick={handleRetryRelease}>
+            {isConnected && !controlLost && loadReleaseState === 'failed' && !activeCommand && (
+              <Button type="button" size="sm" onClick={handleRetryDispatch}>
                 Retry release
+              </Button>
+            )}
+            {isConnected && !controlLost && targetWriteFailed && activeCommand && (
+              <Button type="button" size="sm" onClick={handleRetryDispatch}>
+                Retry target
               </Button>
             )}
             <Button type="button" variant="outline" size="sm" onClick={() => setNotice(null)}>
@@ -1026,11 +1098,15 @@ export default function TrainerPage({ data }: PluginPageProps) {
                 <p className="trainer-banner-text">
                   {!isConnected
                     ? 'Nothing was auto-logged by Athlete Panel.'
-                    : loadReleaseState === 'released'
-                      ? 'Trainer resistance has been released to 0% grade. Nothing was auto-logged by Athlete Panel.'
-                      : loadReleaseState === 'failed'
-                        ? 'Trainer did not confirm load release — use Retry release or Disconnect before stepping off. Nothing was auto-logged by Athlete Panel.'
-                        : 'Releasing trainer resistance… Nothing was auto-logged by Athlete Panel.'}
+                    : controlLost
+                      ? 'Trainer control was lost — reclaim control or Disconnect to release flywheel load. Nothing was auto-logged by Athlete Panel.'
+                      : loadReleaseState === 'released'
+                        ? 'Trainer resistance has been released to 0% grade. Nothing was auto-logged by Athlete Panel.'
+                        : loadReleaseState === 'releasing'
+                          ? 'Releasing trainer resistance… Nothing was auto-logged by Athlete Panel.'
+                          : loadReleaseState === 'failed'
+                            ? 'Trainer did not confirm load release — use Retry release or Disconnect before stepping off. Nothing was auto-logged by Athlete Panel.'
+                            : 'Trainer load release has not been confirmed — Disconnect before stepping off if resistance is still held. Nothing was auto-logged by Athlete Panel.'}
                 </p>
               </div>
               <div className="trainer-control-group">
@@ -1054,12 +1130,16 @@ export default function TrainerPage({ data }: PluginPageProps) {
           <ResistanceModeCard
             activeMode={activeMode}
             ergAvailable={ergAvailable}
+            ergUnavailableReason={ergUnavailableReason}
             status={session.status}
             slopePercent={session.slopePercent}
             preferErgForBands={preferErgForBands}
             riderHint={riderHint}
             showExplainer={showExplainer}
-            onSelectMode={(mode) => setSession((prev) => selectResistanceMode(prev, mode))}
+            onSelectMode={(mode) => {
+              if (mode === 'erg' && !powerControlSupported) return;
+              setSession((prev) => selectResistanceMode(prev, mode));
+            }}
             onToggleErgPref={handleToggleErgPref}
             onToggleExplainer={() => setShowExplainer((open) => !open)}
           />
@@ -1109,11 +1189,15 @@ export default function TrainerPage({ data }: PluginPageProps) {
                   {session.status === 'paused'
                     ? !isConnected
                       ? 'Paused · timer stopped'
-                      : loadReleaseState === 'released'
-                        ? 'Paused · flywheel load released'
-                        : loadReleaseState === 'failed'
-                          ? 'Paused · load release failed'
-                          : 'Paused · releasing flywheel load…'
+                      : controlLost
+                        ? 'Paused · reclaim control to release load'
+                        : loadReleaseState === 'released'
+                          ? 'Paused · flywheel load released'
+                          : loadReleaseState === 'releasing'
+                            ? 'Paused · releasing flywheel load…'
+                            : loadReleaseState === 'failed'
+                              ? 'Paused · load release failed'
+                              : 'Paused · load release unconfirmed'
                     : session.status === 'idle'
                       ? previewCommand?.mode === 'erg'
                         ? bandEffort
@@ -1169,6 +1253,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
             <PowerTargetGauge
               status={session.status}
               connected={isConnected}
+              controlLost={controlLost}
               loadReleaseState={loadReleaseState}
               command={previewCommand}
               segment={segment}

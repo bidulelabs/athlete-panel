@@ -899,6 +899,129 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
     expect(failedEvent).toMatchObject({ type: 'reconnect-failed', attempts: 4 });
     expect(mock.deviceListeners.size).toBe(0);
   });
+
+  it('honors powerTargetSupported and releases load safely instead of sending unsupported 0x05', async () => {
+    // Simulation-only trainer (bit 13 only, no bit 3 power target)
+    const simOnly = createMockFtmsDevice({
+      id: 'sim-only-trainer',
+      name: 'Simulation-Only Trainer',
+      targetFeatures: 1 << 13,
+    });
+    const simTransport = new WebBluetoothTrainerTransport(() => simOnly.bluetooth);
+    const simInfo = await simTransport.connect();
+    expect(simInfo.powerTargetSupported).toBe(false);
+    expect(simInfo.simulationSupported).toBe(true);
+
+    simOnly.writes.length = 0;
+    await simTransport.setSimulationGrade(6);
+    await simTransport.setTargetPower(150);
+    expect(simOnly.writes.some((w) => w[0] === 0x05)).toBe(false);
+    expect(simOnly.writes).toEqual([
+      [0x11, 0x00, 0x00, 88, 2, 40, 51],
+      [0x11, 0x00, 0x00, 0x00, 0x00, 40, 51],
+    ]);
+    await simTransport.disconnect();
+
+    // Resistance-only trainer (bit 2 only, no bit 3 power target, no bit 13 simulation)
+    const resOnly = createMockFtmsDevice({
+      id: 'res-only-trainer',
+      name: 'Resistance-Only Trainer',
+      targetFeatures: 1 << 2,
+      resistanceRange: [0, 100, 0.5],
+    });
+    const resTransport = new WebBluetoothTrainerTransport(() => resOnly.bluetooth);
+    const resInfo = await resTransport.connect();
+    expect(resInfo.powerTargetSupported).toBe(false);
+    expect(resInfo.simulationSupported).toBe(false);
+
+    resOnly.writes.length = 0;
+    await resTransport.setSimulationGrade(5);
+    await resTransport.setTargetPower(150);
+    expect(resOnly.writes.some((w) => w[0] === 0x05)).toBe(false);
+    expect(resOnly.writes).toEqual([
+      [0x04, 0xf4, 0x01],
+      [0x04, 0x00, 0x00],
+    ]);
+    await resTransport.disconnect();
+  });
+
+  it('isolates cancelled reconnect attempts so a late settle cannot disrupt a replacement session', async () => {
+    const trainerA = createMockFtmsDevice({
+      id: 'trainer-a',
+      name: 'Trainer A',
+      targetFeatures: (1 << 3) | (1 << 13),
+    });
+    const trainerB = createMockFtmsDevice({
+      id: 'trainer-b',
+      name: 'Trainer B',
+      targetFeatures: (1 << 3) | (1 << 13),
+    });
+    const queueDevices = [trainerA.device, trainerB.device];
+    const bluetooth: BluetoothLike = {
+      async requestDevice() {
+        const next = queueDevices.shift();
+        if (!next) throw new Error('No more devices');
+        return next;
+      },
+    };
+
+    const transport = new WebBluetoothTrainerTransport(() => bluetooth, 250, [5, 5, 5, 5]);
+    const events: TrainerTransportEvent[] = [];
+    transport.subscribe((event) => events.push(event));
+
+    // Pair Trainer A and stall its upcoming reconnect inside gatt.connect()
+    await transport.connect();
+    let reconnectStarted = false;
+    const reconnectResolvers: Array<() => void> = [];
+    trainerA.device.gatt!.connect = () => {
+      reconnectStarted = true;
+      return new Promise((resolve) => {
+        reconnectResolvers.push(() => {
+          trainerA.device.gatt!.connected = true;
+          resolve(trainerA.device.gatt!);
+        });
+      });
+    };
+
+    // Drop Trainer A so auto-reconnect starts awaiting gatt.connect()
+    trainerA.device.gatt!.connected = false;
+    for (const cb of [...trainerA.deviceListeners]) cb(new Event('gattserverdisconnected'));
+    await vi.waitFor(() => {
+      expect(reconnectStarted).toBe(true);
+    });
+
+    // User cancels via Disconnect and pairs Trainer B before Trainer A's reconnect resolves
+    await transport.disconnect();
+    const infoB = await transport.connect();
+    expect(infoB.id).toBe('trainer-b');
+    trainerA.writes.length = 0;
+    trainerB.writes.length = 0;
+
+    await transport.setTargetPower(180);
+    expect(trainerB.writes).toEqual([[0x05, 180, 0]]);
+
+    // Now Trainer A's stale gatt.connect() finally resolves
+    reconnectResolvers.shift()?.();
+    await vi.waitFor(() => {
+      expect(trainerA.device.gatt?.connected).toBe(false);
+    });
+
+    // Trainer B must stay healthy, connected, and controllable
+    expect(trainerB.device.gatt?.connected).toBe(true);
+    expect(trainerA.writes).toEqual([]);
+    expect(trainerA.charListeners.get(FTMS_CONTROL_POINT_UUID)?.size ?? 0).toBe(0);
+    expect(events.some((e) => e.type === 'reconnected')).toBe(false);
+
+    await transport.setTargetPower(220);
+    expect(await transport.releaseLoad()).toBe(true);
+    expect(trainerB.writes).toEqual([
+      [0x05, 180, 0],
+      [0x05, 220, 0],
+      [0x11, 0x00, 0x00, 0x00, 0x00, 40, 51],
+    ]);
+
+    await transport.disconnect();
+  });
 });
 
 describe('Workout timeline expansion (timeline.ts)', () => {

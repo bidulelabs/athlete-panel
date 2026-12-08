@@ -20,7 +20,7 @@ Use the documentation link for the version you installed. Each release page incl
 ### Upgrade steps
 
 - Upgrade through the normal coordinated upgrade procedure (or local update procedure) to record Host API `1.9.0`, Training `2.22.0`, Agent Bridge `2.14.0` and live-activated Cycling ZWO export `0.2.0`; no new SQL migration is added. Installations that ran a custom ZWO-enabled `v0.9.0` build can return to the standard release image (with `--accept-custom-changes` when switching from a local/source build back to the registry image) and keep Cycling ZWO export enabled automatically.
-- Upgrade through the same procedure to also record Athlete `1.9.0`, Training `2.23.0` and Agent Bridge `2.15.0` for race priority; no new SQL migration is added, and the application and CLI are upgraded together.
+- Race priority bumps Athlete to `1.9.0`, Training to `2.23.0` and Agent Bridge to `2.15.0`: upgrade the application and CLI together through the normal coordinated upgrade procedure (or local update procedure), which runs `pnpm db:migrate` to record these versions in the stored composition; no new SQL migration is added.
 
 ## v0.9.0 (2026-12-07)
 

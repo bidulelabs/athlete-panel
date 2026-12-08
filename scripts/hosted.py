@@ -421,6 +421,10 @@ class Hosted:
         self.prepare_image(self.pending.get('source'), key=key, supplied=self.pending.get('suppliedImage'),
                            remote=self.pending.get('imageRef'), local=self.pending.get('localImage'))
 
+    def verify_restore_access(self, release):
+        from hosted_rehearsal import check_restore_access
+        check_restore_access(self, release['image'])
+
     def validate_upgrade(self):
         previous, candidate = self.pending['previous'], self.pending['candidate']
         accepted = self.pending.get('acceptCustomChanges', False)
@@ -430,6 +434,7 @@ class Hosted:
                 raise OperationError('This would replace a custom/older build or change image publishers. Preserve your code/plugins in a custom image, or explicitly review and use --accept-custom-changes. No maintenance or migration started.')
         arguments = ['--accept-plugin-removals'] if accepted else []
         self.console(candidate, 'web', 'scripts/hosted-console.ts', 'upgrade-check', *arguments)
+        self.verify_restore_access(candidate)
 
     def recovery_tools(self):
         if self.pending.get('source') or self.pending.get('imageRef') or self.pending.get('localImage') or self.pending.get('suppliedImage'):

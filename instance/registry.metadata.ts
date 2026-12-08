@@ -11,7 +11,7 @@ export const registry = [
       "version": "1.9.0",
       "hostApi": "^1.1.0",
       "dependencies": {
-        "training": "^2.22.0"
+        "training": "^2.23.0"
       },
       "optionalDependencies": {
         "garmin": "^2.0.0",
@@ -55,13 +55,13 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.22.0",
+    "version": "2.23.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.22.0",
-      "hostApi": "^1.8.0",
+      "version": "2.23.0",
+      "hostApi": "^1.9.0",
       "dependencies": {},
       "optionalDependencies": {},
       "required": true,
@@ -426,15 +426,15 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.14.0",
+    "version": "2.15.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.14.0",
-      "hostApi": "^1.8.0",
+      "version": "2.15.0",
+      "hostApi": "^1.9.0",
       "dependencies": {
-        "training": "^2.22.0",
+        "training": "^2.23.0",
         "athlete": "^1.3.0",
         "activity-records": "^2.1.0"
       },
@@ -502,20 +502,20 @@ export const registry = [
   {
     "path": "personal-plugins/cycling-zwo-export",
     "enabled": false,
-    "version": "0.1.0",
+    "version": "0.2.0",
     "manifest": {
       "id": "cycling-zwo-export",
       "name": "Cycling ZWO export",
       "description": "Download a saved cycling prescription for Zwift",
-      "version": "0.1.0",
-      "hostApi": "^1.8.0",
+      "version": "0.2.0",
+      "hostApi": "^1.9.0",
       "dependencies": {
-        "training": "^2.21.0",
+        "training": "^2.22.0",
         "athlete": "^1.7.0"
       },
       "optionalDependencies": {},
       "required": false,
-      "activation": "deployment",
+      "activation": "live",
       "workoutValidator": "validator.ts",
       "client": "client.tsx",
       "public": {},
@@ -525,6 +525,11 @@ export const registry = [
           "id": "zwo-download",
           "kind": "workout-actions",
           "title": "Zwift workout"
+        },
+        {
+          "id": "zwo-guide",
+          "kind": "plugin-settings",
+          "title": "Zwift export guide"
         }
       ],
       "migrations": [],

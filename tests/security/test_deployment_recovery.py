@@ -245,6 +245,65 @@ class DeploymentRecovery(unittest.TestCase):
                 with self.assertRaises(hosted.OperationError): rehearsal.cleanup(instance, '../../owner')
                 run.assert_not_called()
 
+    def test_restore_access_check_uses_restricted_operator_user_and_fails_fast(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(sys.modules, {'hosted': hosted}):
+            instance = hosted.Hosted(root)
+            calls = []
+            def run(args, **kwargs):
+                calls.append((args, kwargs))
+                return subprocess.CompletedProcess(
+                    args,
+                    1,
+                    '',
+                    "Error: EACCES: permission denied, open '/app/package.json'\nsecret-token=should-not-leak\nNode.js v22.22.0\n",
+                )
+            with patch.object(instance, 'run', side_effect=run):
+                with self.assertRaises(hosted.OperationError) as caught:
+                    rehearsal.check_restore_access(instance, IMAGE)
+            self.assertIn('EACCES on /app/package.json', str(caught.exception))
+            self.assertNotIn('secret-token', str(caught.exception))
+            self.assertEqual(len(calls), 1)
+            args, kwargs = calls[0]
+            self.assertEqual(args[:5], ['docker', 'run', '--rm', '--network', 'none'])
+            self.assertIn('--cap-drop', args); self.assertIn('ALL', args)
+            self.assertIn('no-new-privileges:true', args)
+            self.assertIn(f'{rehearsal.os.getuid()}:{rehearsal.os.getgid()}', args)
+            self.assertIn('/app/package.json', args[-1])
+            self.assertIn('/app/.athlete-panel-release.json', args[-1])
+            self.assertIn('./scripts/restore.ts', args[-1])
+            self.assertFalse(kwargs['check'])
+
+    def test_restore_access_check_reports_marker_and_converts_timeout_to_operation_error(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(sys.modules, {'hosted': hosted}):
+            instance = hosted.Hosted(root)
+            marker_result = subprocess.CompletedProcess(
+                ['docker'], 1, '', 'RESTORE_ACCESS_ERROR:./scripts/restore.ts:ERR_MODULE_NOT_FOUND\n'
+            )
+            with patch.object(instance, 'run', return_value=marker_result):
+                with self.assertRaisesRegex(hosted.OperationError, r'ERR_MODULE_NOT_FOUND on \./scripts/restore\.ts'):
+                    rehearsal.check_restore_access(instance, IMAGE)
+            with patch.object(instance, 'run', side_effect=subprocess.TimeoutExpired(['docker'], 60)):
+                with self.assertRaisesRegex(hosted.OperationError, 'timed out after 60s'):
+                    rehearsal.check_restore_access(instance, IMAGE)
+
+    def test_rehearse_runs_restore_access_check_before_pulling_or_starting_database(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(sys.modules, {'hosted': hosted}):
+            instance = hosted.Hosted(root)
+            instance.record = {'backupDirectory': root}
+            instance.begin('restore-test', previous={'image': IMAGE})
+            archive = Path(root) / 'backup.fgr'; archive.write_text('synthetic')
+            key = Path(root) / 'key'; key.write_text('synthetic')
+            with patch.object(instance, 'configuration', return_value={'ENCRYPTION_KEY': 'k'}), \
+                 patch.object(instance, 'backup_key', return_value=key), \
+                 patch.object(rehearsal, 'check_restore_access', side_effect=hosted.OperationError('unreadable metadata')) as check_access, \
+                 patch.object(rehearsal, 'cleanup') as cleanup, \
+                 patch.object(instance, 'run') as run:
+                with self.assertRaisesRegex(hosted.OperationError, 'unreadable metadata'):
+                    rehearsal.rehearse(instance, archive, candidate={'image': IMAGE})
+            check_access.assert_called_once_with(instance, IMAGE)
+            run.assert_not_called()
+            cleanup.assert_called_once()
+
 
 IDENTITY = {'format': 1, 'os': 'linux', 'architecture': 'amd64', 'variant': '', 'configDigest': IMAGE}
 

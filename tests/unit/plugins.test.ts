@@ -62,22 +62,45 @@ describe('trusted plugin composition contract', () => {
     ).toThrow(/Unsatisfied dependency/);
   });
 
-  it('limits live activation to optional client pages', () => {
+  it('limits live activation to optional client pages and workout actions without server services', () => {
     const page = {
       activation: 'live' as const,
       client: 'client.tsx',
       routes: [{ path: '/print', title: 'Print' }],
     };
     expect(plugin('print', page).activation).toBe('live');
+    const exporter = {
+      activation: 'live' as const,
+      client: 'client.tsx',
+      workoutValidator: 'validator.ts',
+      slots: [
+        { id: 'zwo-download', kind: 'workout-actions' as const, title: 'Zwift workout' },
+        { id: 'zwo-guide', kind: 'plugin-settings' as const, title: 'Zwift guide' },
+      ],
+    };
+    expect(plugin('zwo', exporter).activation).toBe('live');
     for (const extra of [
       { required: true },
       { server: 'server.ts' },
+      { schema: 'print' },
       { jobs: ['import'] },
+      { services: ['sync'] },
+      { capabilities: ['network'] },
       { migrations: ['001.sql'] },
       { public: { server: 'service.ts' } },
+      { slots: [{ id: 'cal', kind: 'calendar' as const, title: 'Calendar' }] },
+      { slots: [{ id: 'ws', kind: 'workspace' as const, title: 'Workspace' }] },
+      { slots: [{ id: 'ins', kind: 'inspector' as const, title: 'Inspector' }] },
     ]) {
       expect(() => plugin('print', { ...page, ...extra })).toThrow(/optional client page/);
     }
+    expect(() =>
+      plugin('guide-only', {
+        activation: 'live',
+        client: 'client.tsx',
+        slots: [{ id: 'guide', kind: 'plugin-settings', title: 'Guide' }],
+      }),
+    ).toThrow(/optional client page/);
   });
 
   it('explains which dependency an installed, switched-off page needs in the build', () => {

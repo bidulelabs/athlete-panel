@@ -1,14 +1,17 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type MouseEvent } from 'react';
 import {
   Button,
   ErrorMessage,
   Modal,
+  localDate,
+  useWorkspace,
   type ExtensionSelection,
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import { analyzeWorkout, isCyclingWorkout, serializeRide, type Ride } from './convert';
 import { downloadZwo } from './download';
+import { findCyclingWorkoutTarget } from './guide';
 import './ride.css';
 
 const clock = (seconds: number) =>
@@ -134,4 +137,50 @@ export default function CyclingExport({
   );
 }
 
-export const contributions = { 'zwo-download': CyclingExport };
+function ZwoPluginGuide() {
+  const { data, envelope, navigate } = useWorkspace();
+  const today = localDate(new Date(), data.profile?.timezone);
+  const target = useMemo(() => findCyclingWorkoutTarget(data, today), [data, today]);
+  const open = (href: string) => (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
+      return;
+    event.preventDefault();
+    navigate(href);
+  };
+  return (
+    <div className="zwo-plugin-guide">
+      <p>
+        Open a cycling workout in Calendar or Training plans, then use <strong>Preview ride</strong>{' '}
+        or <strong>Download ZWO</strong> beside <strong>Duplicate</strong>.
+      </p>
+      {target ? (
+        <div className="zwo-plugin-links">
+          <a className="text-button" href={target.href} onClick={open(target.href)}>
+            Open “{target.title}”
+          </a>
+        </div>
+      ) : (
+        <>
+          <p>
+            {envelope.hasWorkouts
+              ? 'No cycling workout appears in the loaded calendar weeks. Open or create a cycling workout in Calendar or Training plans.'
+              : 'No cycling workouts are saved yet. Create a cycling workout in Calendar or Training plans to preview and export it.'}
+          </p>
+          <div className="zwo-plugin-links">
+            <a className="text-button" href="/calendar" onClick={open('/calendar')}>
+              Open Calendar
+            </a>
+            <a className="text-button" href="/plans" onClick={open('/plans')}>
+              Open Training plans
+            </a>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export const contributions = {
+  'zwo-download': CyclingExport,
+  'zwo-guide': ZwoPluginGuide,
+};

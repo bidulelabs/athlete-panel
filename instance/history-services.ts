@@ -1,7 +1,7 @@
 /** Composition only: every query and date/projection rule belongs to its owning plugin. */
 import type { HistoryScope, HistorySelection } from '../packages/contracts/src';
 import type { Transaction } from '../packages/host/src/db';
-import { pluginEnabled } from '../packages/host/src/plugins';
+import { isDeployedPluginEnabled } from '../packages/host/src/plugins';
 import {
   readRecordsHistory,
   recordsHistoryVersion,
@@ -41,7 +41,7 @@ export async function historicalAvailability(
     return recordsHistoryAvailability(tx, q);
   if (q.category === 'injuries') return athleteHistoryAvailability(tx, q);
   if (q.category === 'coverage')
-    return pluginEnabled('garmin')
+    return isDeployedPluginEnabled('garmin')
       ? garminHistoryAvailability(tx, q, coverageStreams(scope))
       : { category: 'coverage' as const, count: 0, from: null, to: null };
   return trainingHistoryAvailability(tx, q);
@@ -50,7 +50,9 @@ export async function historyVersions(tx: Transaction, scope: HistoryScope) {
   const versions: Record<string, string> = {};
   if (scope.categories.some((c) => c === 'activities' || c === 'health')) {
     versions.records = await recordsHistoryVersion(tx);
-    versions.coverage = pluginEnabled('garmin') ? await garminHistoryVersion(tx) : 'disabled';
+    versions.coverage = isDeployedPluginEnabled('garmin')
+      ? await garminHistoryVersion(tx)
+      : 'disabled';
   }
   // Pages in the same historical review must use the same Apple activity identifiers.
   if (scope.categories.includes('activities')) versions.activityIdentifiers = 'panel-v1';
@@ -63,7 +65,7 @@ export async function historicalRecords(tx: Transaction, q: HistorySelection, sc
   if (q.category === 'activities' || q.category === 'health') return readRecordsHistory(tx, q);
   if (q.category === 'injuries') return readAthleteHistory(tx, q);
   if (q.category === 'coverage') {
-    if (!pluginEnabled('garmin')) return [];
+    if (!isDeployedPluginEnabled('garmin')) return [];
     return readHistoryCoverage(tx, q, coverageStreams(scope));
   }
   return readTrainingHistory(tx, q);

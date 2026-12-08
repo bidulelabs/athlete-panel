@@ -21,6 +21,13 @@ def main():
             if path.exists(): raise RuntimeError('Packaging fixture collision: ' + name)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('synthetic-packaging-fixture-only\n')
+            if name in FIXTURES['included']:
+                # Simulate a restrictive umask 077 checkout so container builds must normalize modes.
+                path.chmod(0o600)
+                current = path.parent
+                while current != args.root and current.name in {'deep', 'packaging-fixture'}:
+                    current.chmod(0o700)
+                    current = current.parent
     else:
         if not args.image: parser.error('verify requires --image')
         script = """const fs=require('node:fs'), f=JSON.parse(process.argv[1]);
@@ -28,6 +35,24 @@ for(const p of f.excluded) if(fs.existsSync('/app/'+p)) throw Error('Private fil
 for(const p of [...f.included,...f.required]) if(!fs.existsSync('/app/'+p)) throw Error('Required file missing: '+p);
 console.log('Synthetic private files excluded; required source retained.');"""
         subprocess.run(['docker', 'run', '--rm', args.image, 'node', '-e', script, json.dumps(FIXTURES)], check=True)
+        restore_check = (
+            "import {readFileSync,realpathSync,statSync} from 'node:fs';"
+            "const f=JSON.parse(process.argv[1]);"
+            "JSON.parse(readFileSync('/app/package.json','utf8'));"
+            "JSON.parse(readFileSync('/app/.athlete-panel-release.json','utf8'));"
+            "for(const p of f.included) readFileSync('/app/'+p,'utf8');"
+            "const pkgMode=statSync('/app/package.json').mode;"
+            "if((pkgMode&0o022)!==0||(pkgMode&0o111)!==0)throw Error('Unexpected package.json mode: '+pkgMode.toString(8));"
+            "const tsxMode=statSync(realpathSync('/app/node_modules/.bin/tsx')).mode;"
+            "if((tsxMode&0o111)!==0o111)throw Error('Expected executable mode on tsx: '+tsxMode.toString(8));"
+            "const mod=await import('./scripts/restore.ts');"
+            "if(typeof mod.restoreBackup!=='function')throw Error('Restore entry point missing');"
+        )
+        subprocess.run([
+            'docker', 'run', '--rm', '--network', 'none',
+            '--user', '65534:65534', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+            args.image, 'node', '--import', 'tsx', '--input-type=module', '-e', restore_check, json.dumps(FIXTURES),
+        ], check=True)
 
 
 if __name__ == '__main__':

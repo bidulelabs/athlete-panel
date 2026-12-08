@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { emptyRaceNutrition, emptyWorkspace, type CommandInput } from '@athlete-panel/contracts';
 import { applyCommands } from '../../plugins/training/engine';
-import { namesById } from '../../plugins/agent-bridge/proposal-weeks';
+import {
+  namesById,
+  noProposalNames,
+  type ProposalNames,
+} from '../../plugins/agent-bridge/proposal-weeks';
 import { proposalRows } from '../../plugins/agent-bridge/proposal-diff';
 import {
   changeTitle,
@@ -43,7 +47,7 @@ const proposeRacePlan = (values: Record<string, unknown>) =>
     ] as CommandInput[],
     { actor: 'agent' },
   ).changes[0]!;
-const rowsOf = (values: Record<string, unknown>, names: Record<string, string> = {}) =>
+const rowsOf = (values: Record<string, unknown>, names: ProposalNames = noProposalNames) =>
   proposalRows(proposeRacePlan(values), 'metric', names);
 
 describe('review rows of a new race plan', () => {
@@ -77,7 +81,7 @@ describe('review rows of a new race plan', () => {
           schedule: [{ productId, servings: 1, everyMinutes: 30 }],
         },
       },
-      { [productId]: 'Synthetic gel' },
+      { ...noProposalNames, productsAfter: { [productId]: 'Synthetic gel' } },
     );
     const text = rows.map((row) => `${row.field}: ${row.after}`);
     expect(text).toContain('Nutrition · Targets · Carbohydrate: 60 g per hour');
@@ -101,7 +105,10 @@ describe('review rows of a new race plan', () => {
   });
 
   it('shows the race and session titles instead of their ids', () => {
-    const racePlanRows = rowsOf({}, { [raceId]: 'Synthetic race' });
+    const racePlanRows = rowsOf(
+      {},
+      { ...noProposalNames, records: { [raceId]: 'Synthetic race' } },
+    );
     expect(racePlanRows).toContainEqual(
       expect.objectContaining({ field: 'Race', after: 'Synthetic race' }),
     );
@@ -113,7 +120,7 @@ describe('review rows of a new race plan', () => {
         after: { id: id(60), eventId: raceId, workoutId: id(61) },
       } as never,
       'metric',
-      { [raceId]: 'Synthetic race', [id(61)]: 'Long trail' },
+      { ...noProposalNames, records: { [raceId]: 'Synthetic race', [id(61)]: 'Long trail' } },
     );
     expect(rehearsalRows).toEqual([]);
     const changedSession = proposalRows(
@@ -124,7 +131,7 @@ describe('review rows of a new race plan', () => {
         after: { id: id(60), eventId: raceId, workoutId: id(62) },
       } as never,
       'metric',
-      { [id(61)]: 'Long trail', [id(62)]: 'Short trail' },
+      { ...noProposalNames, records: { [id(61)]: 'Long trail', [id(62)]: 'Short trail' } },
     );
     expect(changedSession).toEqual([
       { field: 'Session', before: 'Long trail', after: 'Short trail' },
@@ -165,7 +172,7 @@ describe('review of a product when the profile was not shared', () => {
         schedule: [{ productId, servings: 1, everyMinutes: 30 }],
       },
     });
-    const rows = proposalRows(change, 'metric', {}, 'Unknown product');
+    const rows = proposalRows(change, 'metric', noProposalNames, 'Unknown product');
     expect(rows.map((row) => row.after)).toContain('Unknown product');
     expect(rows.map((row) => row.after)).not.toContain('Product no longer in your profile');
   });
@@ -403,14 +410,90 @@ describe('product names in a proposal that adds products', () => {
     ({ entity: 'profile', id: 'owner', before: null, after: { nutrition: { products } } }) as never;
 
   it('names a product the proposal adds, so a race plan row does not call it missing', () => {
-    expect(namesById(workspace([]), [profileChange([bar])])[bar.id]).toBe('Synthetic rice bar');
-    expect(namesById(workspace([]), [])[bar.id]).toBeUndefined();
+    expect(namesById(workspace([]), [profileChange([bar])]).productsAfter[bar.id]).toBe(
+      'Synthetic rice bar',
+    );
+    expect(namesById(workspace([]), []).productsAfter[bar.id]).toBeUndefined();
   });
 
   it('keeps naming the saved products the proposal does not touch', () => {
     const saved = { ...bar, id: id(44), name: 'Synthetic citrus gel' };
     const names = namesById(workspace([saved]), [profileChange([saved, bar])]);
-    expect(names[saved.id]).toBe('Synthetic citrus gel');
-    expect(names[bar.id]).toBe('Synthetic rice bar');
+    expect(names.productsBefore[saved.id]).toBe('Synthetic citrus gel');
+    expect(names.productsBefore[bar.id]).toBeUndefined();
+    expect(names.productsAfter[saved.id]).toBe('Synthetic citrus gel');
+    expect(names.productsAfter[bar.id]).toBe('Synthetic rice bar');
+  });
+
+  it('keeps a product id that equals a plan id from replacing the title of that plan', () => {
+    const planId = id(50);
+    const workoutMove = {
+      entity: 'workout',
+      id: id(51),
+      before: { id: id(51), schedule: { kind: 'plan', planId: id(52), day: 1 } },
+      after: { id: id(51), schedule: { kind: 'plan', planId, day: 1 } },
+    } as never;
+    const sharingPlanId = { ...bar, id: planId };
+    const names = namesById(
+      {
+        ...workspace([]),
+        plans: [
+          { id: planId, title: 'Base block' },
+          { id: id(52), title: 'Other block' },
+        ],
+      },
+      [profileChange([sharingPlanId])],
+    );
+    expect(names.records[planId]).toBe('Base block');
+    expect(names.productsAfter[planId]).toBe('Synthetic rice bar');
+    const rows = proposalRows(workoutMove, 'metric', names);
+    expect(rows.map((row) => row.after)).not.toContain('Synthetic rice bar');
+    expect(rows).toContainEqual({
+      field: 'Schedule · Plan',
+      before: 'Other block',
+      after: 'Base block',
+    });
+  });
+
+  it('shows the name a product has now in Before and the name it gets in After', () => {
+    const saved = { ...bar, id: id(44), name: 'Synthetic citrus gel' };
+    const renamed = { ...saved, name: 'Synthetic lemon gel' };
+    const names = namesById(workspace([saved]), [
+      {
+        entity: 'profile',
+        id: 'owner',
+        before: { nutrition: { products: [saved] } },
+        after: { nutrition: { products: [renamed, bar] } },
+      } as never,
+    ]);
+    const schedule = (productId: string) => ({ productId, servings: 1, everyMinutes: 30 });
+    const rows = proposalRows(
+      {
+        entity: 'racePlan',
+        id: id(10),
+        before: { id: id(10), nutrition: { schedule: [schedule(saved.id)] } },
+        after: { id: id(10), nutrition: { schedule: [schedule(bar.id)] } },
+      } as never,
+      'metric',
+      names,
+    );
+    expect(rows).toEqual([
+      {
+        field: 'Nutrition · Food schedule · Row 1 · Product',
+        before: 'Synthetic citrus gel',
+        after: 'Synthetic rice bar',
+      },
+    ]);
+    const sameProductRenamed = proposalRows(
+      {
+        entity: 'racePlan',
+        id: id(10),
+        before: { id: id(10), nutrition: { schedule: [schedule(saved.id)] } },
+        after: { id: id(10), nutrition: { schedule: [{ ...schedule(saved.id), servings: 2 }] } },
+      } as never,
+      'metric',
+      names,
+    ).map((row) => row.after);
+    expect(sameProductRenamed).not.toContain('Synthetic citrus gel');
   });
 });

@@ -1,6 +1,11 @@
 import type { Profile, Workout } from '@athlete-panel/contracts';
 import { strengthLoadChanges } from '../training/public/shared';
-import { isPerformedDateChange, type ReviewEntityChange } from './proposal-weeks';
+import {
+  isPerformedDateChange,
+  noProposalNames,
+  type ProposalNames,
+  type ReviewEntityChange,
+} from './proposal-weeks';
 
 export interface ReviewRow {
   field: string;
@@ -125,7 +130,8 @@ function valueText(
   leafKey: string,
   parent: Record<string, unknown>,
   units: 'metric' | 'imperial',
-  namesById: Record<string, string>,
+  names: ProposalNames,
+  side: 'before' | 'after',
   missingProductName: string,
   path: string[],
 ) {
@@ -137,9 +143,11 @@ function valueText(
   if (value === '') return 'Empty';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (['planId', 'eventId', 'workoutId'].includes(key) && typeof value === 'string')
-    return namesById[value] ?? value;
+    return names.records[value] ?? value;
   if (key === 'productId' && typeof value === 'string')
-    return namesById[value] ?? missingProductName;
+    return (
+      (side === 'before' ? names.productsBefore : names.productsAfter)[value] ?? missingProductName
+    );
   if (typeof value === 'number') {
     if (parent.kind === 'powerPercentFtp' || parent.kind === 'powerRampPercentFtp')
       return `${value}% FTP`;
@@ -179,7 +187,7 @@ function valueText(
 export function proposalRows(
   change: ReviewEntityChange,
   units: 'metric' | 'imperial' = 'metric',
-  namesById: Record<string, string> = {},
+  names: ProposalNames = noProposalNames,
   missingProductName = 'Product no longer in your profile',
 ): ReviewRow[] {
   const rows: ReviewRow[] = [];
@@ -244,8 +252,17 @@ export function proposalRows(
                   : readable(part),
         )
         .join(' · '),
-      before: valueText(before, key, beforeParent, units, namesById, missingProductName, path),
-      after: valueText(after, key, afterParent, units, namesById, missingProductName, path),
+      before: valueText(
+        before,
+        key,
+        beforeParent,
+        units,
+        names,
+        'before',
+        missingProductName,
+        path,
+      ),
+      after: valueText(after, key, afterParent, units, names, 'after', missingProductName, path),
     });
   };
   visit(change.before ?? {}, change.after ?? {}, []);

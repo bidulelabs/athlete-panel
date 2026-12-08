@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **Preparation** gains **Copy from another race**: pick another race that has a food plan or a briefing, choose the food plan (checked) and the briefing with its assumptions and open questions (unchecked), and **Copy to this race** saves it at once. The window names a food plan or briefing it would replace, and **Undo** right after the copy restores the plan as it was. Course, aid stations, pacing, start time, finish cutoff, target, effort and weather are never copied. No upgrade steps. [Copy from another race](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/race-preparation.md#copy-from-another-race)
+
 ## v0.9.0 (2026-12-07)
 
 ### Race course analysis

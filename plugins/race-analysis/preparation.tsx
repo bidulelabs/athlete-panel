@@ -16,13 +16,15 @@ import {
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import type { RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
+import type { CommandInput, RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
 import { mutate } from '../training/public/client';
 import { todayInTimeZone } from '../training/public/shared';
+import { CopyFromRaceDialog } from './copy-from-race-dialog';
 import { LastRaceLessons } from './last-race-lessons';
 import { weeksUntilRace } from './preparation-weeks';
 import { NeedsReviewNotice } from './needs-review-notice';
 import { pacingRows, racePlanCommand } from './race-plan-form';
+import { racesToCopyFrom, type RaceCopyParts, type RaceToCopyFrom } from './race-copy';
 import { RaceCountdown } from './race-countdown';
 
 function Fold({
@@ -64,6 +66,11 @@ export function Preparation({
   const action = useAction();
   const [saved, setSaved] = useState(false);
   const [draft, setDraft] = useState<{ racePlan: RacePlan | undefined } | null>(null);
+  const [copying, setCopying] = useState(false);
+  const [copyNotice, setCopyNotice] = useState<{ text: string; undoId: string | null } | null>(
+    null,
+  );
+  const undoing = useAction();
   const savedPlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const racePlan = draft ? draft.racePlan : savedPlan;
   const courseId = course?.id ?? null;
@@ -79,18 +86,72 @@ export function Preparation({
   const agentBridgeEnabled = envelope.plugins.some(
     (plugin) => plugin.id === 'agent-bridge' && plugin.enabled,
   );
+  const undoId = copyNotice?.undoId;
+  const undoCopy = (changeId: string) =>
+    undoing.run(
+      () => request('training', 'undo', { id: changeId, idempotencyKey: crypto.randomUUID() }),
+      () => setCopyNotice({ text: 'Copy undone.', undoId: null }),
+    );
+  const copyFromRace = async (
+    command: CommandInput,
+    source: RaceToCopyFrom,
+    parts: RaceCopyParts,
+  ) => {
+    const { id: changeId } = await mutate(request, [command]);
+    const copiedParts = [parts.foodPlan && 'the food plan', parts.briefing && 'the briefing'];
+    setCopyNotice({
+      text: `Copied ${copiedParts.filter(Boolean).join(' and ')} from ${source.race.title}.`,
+      undoId: changeId,
+    });
+  };
   return (
     <div className="race-analysis" aria-busy={action.busy}>
       <PageHeader
         title="Preparation"
         actions={
-          agentBridgeEnabled && (
-            <Button asChild variant="outline">
-              <a href={`/agent?race=${race.id}`}>Open Agent workspace</a>
+          <>
+            <Button
+              variant="outline"
+              disabled={action.busy || draft !== null}
+              title={draft ? 'Save your changes first' : undefined}
+              onClick={() => setCopying(true)}
+            >
+              Copy from another race
             </Button>
-          )
+            {agentBridgeEnabled && (
+              <Button asChild variant="outline">
+                <a href={`/agent?race=${race.id}`}>Open Agent workspace</a>
+              </Button>
+            )}
+          </>
         }
       />
+      {copyNotice && (
+        <div className="race-notice race-copy-notice" role="status">
+          <span>{copyNotice.text}</span>
+          {undoId && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={undoing.busy}
+              onClick={() => void undoCopy(undoId)}
+            >
+              Undo
+            </Button>
+          )}
+        </div>
+      )}
+      <ErrorMessage error={undoing.error} />
+      {copying && (
+        <CopyFromRaceDialog
+          race={race}
+          racePlan={savedPlan}
+          courseId={courseId}
+          sources={racesToCopyFrom(data.events, data.racePlans, race)}
+          onCopy={copyFromRace}
+          onClose={() => setCopying(false)}
+        />
+      )}
       <NeedsReviewNotice
         racePlan={savedPlan}
         courseId={courseId}
@@ -127,6 +188,7 @@ export function Preparation({
               () => {
                 setSaved(true);
                 setDraft(null);
+                setCopyNotice(null);
               },
             );
         }}

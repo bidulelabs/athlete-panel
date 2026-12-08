@@ -4,7 +4,7 @@ import {
   preflightProposal,
   submitProposal,
 } from '../../../../../../plugins/agent-bridge/service';
-import { pluginEnabled } from '../../../../../../packages/host/src/plugins';
+import { isDeployedPluginEnabled } from '../../../../../../packages/host/src/plugins';
 import { failure, json, readJson } from '../../../../../../packages/host/src/http';
 import { assert } from '../../../../../../packages/host/src/errors';
 import { checkSchema } from '../../../../../../packages/host/src/schema';
@@ -18,7 +18,12 @@ import {
 import { AGENT_PROPOSAL_BYTES } from '../../../../../../packages/contracts/src';
 async function dispatch(request: Request, operation: string) {
   try {
-    assert(pluginEnabled('agent-bridge'), 'plugin_disabled', 'Agent access is disabled.', 404);
+    assert(
+      isDeployedPluginEnabled('agent-bridge'),
+      'plugin_disabled',
+      'Agent access is disabled.',
+      404,
+    );
     const enrolling = operation === 'connect' && request.method === 'POST';
     if (enrolling)
       assert(

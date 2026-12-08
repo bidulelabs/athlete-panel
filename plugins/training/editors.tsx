@@ -290,7 +290,7 @@ export function WorkoutEditor({
   defaultPlan?: Plan;
   onClose: () => void;
 }) {
-  const { data, request, disconnected } = useWorkspace();
+  const { data, envelope, request, disconnected } = useWorkspace();
   const [workout] = useState(initialWorkout);
   const [schedule, setSchedule] = useState<Schedule>(
     workout?.schedule ??
@@ -325,8 +325,11 @@ export function WorkoutEditor({
       steps,
       exercises: editedExercises ?? workout?.exercises,
     };
-    return Object.values(workoutValidators).flatMap((validator) =>
-      validator?.applies(draft)
+    const activePlugins = new Set(
+      envelope.plugins.filter((plugin) => plugin.enabled).map((plugin) => plugin.id),
+    );
+    return Object.entries(workoutValidators).flatMap(([pluginId, validator]) =>
+      activePlugins.has(pluginId) && validator?.applies(draft)
         ? [
             {
               readyLabel: validator.readyLabel,
@@ -346,6 +349,7 @@ export function WorkoutEditor({
     editedExercises,
     workout,
     data.profile?.ftpWatts,
+    envelope.plugins,
   ]);
   const issues = feedback.flatMap((item) => item.issues);
   const rest = kind === 'rest';

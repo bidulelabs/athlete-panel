@@ -98,6 +98,7 @@ async function installMockKickr(page: Page) {
     const charListeners = new Map<number, Set<(e: Event) => void>>();
     const deviceListeners = new Set<(e: Event) => void>();
     let rejectNextRelease = false;
+    let failConnect = false;
 
     const emitChar = (uuid: number, bytes: number[]) => {
       const buf = new Uint8Array(bytes);
@@ -164,6 +165,10 @@ async function installMockKickr(page: Page) {
     const gatt = {
       connected: false,
       async connect() {
+        if (failConnect) {
+          events.push('gatt:connect-failed');
+          throw new Error('Trainer unreachable');
+        }
         this.connected = true;
         events.push('gatt:connect');
         return this;
@@ -225,6 +230,9 @@ async function installMockKickr(page: Page) {
       },
       rejectNextRelease() {
         rejectNextRelease = true;
+      },
+      setFailConnect(shouldFail: boolean) {
+        failConnect = shouldFail;
       },
       dropConnection() {
         gatt.connected = false;
@@ -413,15 +421,23 @@ test.describe('installed live smart trainer control', () => {
       await page.getByRole('button', { name: /ERG · Auto-Watts/ }).click();
       await expect(page.getByTestId('trainer-target-value')).toHaveText('252W');
 
-      // Control Permission Lost (0xFF) -> Reclaim control
+      // Control Permission Lost (0xFF) pauses target writes until Reclaim control
       await page.evaluate(() => {
         (
           window as unknown as { __mockKickr: { emitControlLost(): void } }
         ).__mockKickr.emitControlLost();
       });
       await expect(page.getByText('Trainer control permission lost')).toBeVisible();
+      const writesDuringControlLost = (await readMockLog(page)).writes.length;
+      await page.getByRole('button', { name: 'Increase intensity 5%' }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('264W');
+      await page.waitForTimeout(600);
+      expect((await readMockLog(page)).writes.length).toBe(writesDuringControlLost);
       await page.getByRole('button', { name: 'Reclaim control' }).click();
       await expect(page.getByText('Trainer control reclaimed.')).toBeVisible();
+      await expect
+        .poll(async () => (await readMockLog(page)).writes.at(-1))
+        .toEqual([0x05, 264 & 0xff, (264 >> 8) & 0xff]);
 
       // Pause load-release failure stays honest until Retry release succeeds
       await page.evaluate(() => {
@@ -627,6 +643,100 @@ test.describe('installed live smart trainer control', () => {
         ),
       )
       .toBe(1);
+  });
+
+  test('handles telemetry ticks, visibilitychange catch-up, pagehide release, and terminal reconnect-failed state', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const realNow = Date.now.bind(Date);
+      let clockOffsetMs = 0;
+      Date.now = () => realNow() + clockOffsetMs;
+
+      // Suppress the 250 ms foreground ticker so only telemetry & visibilitychange can advance elapsed time
+      const realSetInterval = window.setInterval.bind(window);
+      window.setInterval = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+        if (timeout === 250) return 0;
+        return realSetInterval(handler, timeout, ...args);
+      }) as typeof window.setInterval;
+
+      // Compress 1s/2s/4s/8s reconnect backoff timers so exhausting 4 reconnects runs quickly
+      const realSetTimeout = window.setTimeout.bind(window);
+      window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+        const effective = typeof timeout === 'number' && timeout >= 1000 ? 25 : timeout;
+        return realSetTimeout(handler, effective, ...args);
+      }) as typeof window.setTimeout;
+
+      (window as unknown as Record<string, unknown>).__clockMock = {
+        advance(ms: number) {
+          clockOffsetMs += ms;
+        },
+      };
+    });
+    await installMockKickr(page);
+    await login(page);
+    await setTrainerActivation(page, true);
+
+    await page.goto('/trainer');
+    await page.getByRole('button', { name: 'Connect trainer' }).click();
+    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start ride' }).click();
+    await expect(page.getByTestId('trainer-timer-value')).toHaveText('00:00');
+
+    // 1. Live telemetry notification advances wall-clock session even when setInterval is throttled
+    await page.evaluate(() => {
+      (window as unknown as { __clockMock: { advance(ms: number): void } }).__clockMock.advance(
+        4000,
+      );
+      (
+        window as unknown as { __mockKickr: { emitTelemetry(p: number, c: number): void } }
+      ).__mockKickr.emitTelemetry(185, 88);
+    });
+    await expect(page.getByTestId('trainer-timer-value')).toHaveText('00:04');
+
+    // 2. visibilitychange catch-up advances elapsed time immediately when returning to the tab
+    await page.evaluate(() => {
+      (window as unknown as { __clockMock: { advance(ms: number): void } }).__clockMock.advance(
+        6000,
+      );
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'visible',
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await expect(page.getByTestId('trainer-timer-value')).toHaveText('00:10');
+
+    // 3. pagehide triggers best-effort load release and GATT disconnect
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide'));
+    });
+    await expect
+      .poll(async () => (await readMockLog(page)).writes.at(-1))
+      .toEqual([0x11, 0x00, 0x00, 0x00, 0x00, 40, 51]);
+    await expect
+      .poll(async () => (await readMockLog(page)).events.includes('gatt:disconnect'))
+      .toBe(true);
+    await expect(page.getByText('Not connected')).toBeVisible();
+
+    // 4. Exhausting all 4 reconnect attempts exits Reconnecting cleanly and restores Connect trainer
+    await page.getByRole('button', { name: 'Connect trainer' }).click();
+    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+    await page.evaluate(() => {
+      const mock = (
+        window as unknown as {
+          __mockKickr: { setFailConnect(fail: boolean): void; dropConnection(): void };
+        }
+      ).__mockKickr;
+      mock.setFailConnect(true);
+      mock.dropConnection();
+    });
+    await expect(
+      page.getByText(/Could not reconnect to the trainer after 4 attempts/),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connect trainer' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connect trainer' })).toBeEnabled();
   });
 
   test('shows clear Chromium guidance and read-only preview when navigator.bluetooth is absent', async ({

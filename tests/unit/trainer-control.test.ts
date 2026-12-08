@@ -763,6 +763,8 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
     });
 
     const transport = new WebBluetoothTrainerTransport(() => mock.bluetooth);
+    // releaseLoad() must report false when disconnected rather than falsely claiming acknowledgement
+    expect(await transport.releaseLoad()).toBe(false);
     await transport.connect();
     mock.writes.length = 0;
     mock.log.length = 0;
@@ -775,7 +777,13 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
     const pDuplicateDisconnect = transport.disconnect();
 
     heldAcks.shift()?.();
-    await Promise.all([p300, pExternalRelease, pDisconnect, pDuplicateDisconnect]);
+    const [, externalReleaseAcked] = await Promise.all([
+      p300,
+      pExternalRelease,
+      pDisconnect,
+      pDuplicateDisconnect,
+    ]);
+    expect(externalReleaseAcked).toBe(false);
 
     expect(mock.writes).toEqual([
       [0x05, 44, 1],
@@ -793,9 +801,11 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
     mock.writes.length = 0;
     mock.log.length = 0;
     await transport.setTargetPower(300);
+    expect(await transport.releaseLoad()).toBe(true);
     await transport.disconnect();
     expect(mock.writes).toEqual([
       [0x05, 44, 1],
+      [0x11, 0, 0, 0, 0, 40, 51],
       [0x11, 0, 0, 0, 0, 40, 51],
     ]);
     expect(mock.device.gatt?.connected).toBe(false);

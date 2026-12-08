@@ -319,9 +319,13 @@ export default function TrainerPage({ data }: PluginPageProps) {
         setLoadReleaseState('releasing');
         void transport
           .releaseLoad()
-          .then(() => {
-            if (dispatchGenRef.current === gen) {
+          .then((acknowledged) => {
+            if (dispatchGenRef.current !== gen) return;
+            if (acknowledged) {
               setLoadReleaseState('released');
+            } else {
+              lastDispatchedSignatureRef.current = null;
+              setLoadReleaseState('idle');
             }
           })
           .catch((err: unknown) => {
@@ -483,26 +487,37 @@ export default function TrainerPage({ data }: PluginPageProps) {
   }, [getAudio, session.status]);
 
   // Keep trainer synchronized with active command (ERG watts, ramps, slope, or load release).
-  const activeCommand = useMemo(
-    () => (activePlan ? resolveActiveCommand(session) : null),
-    [activePlan, session],
-  );
-  const commandSignature = activeCommand
-    ? activeCommand.mode === 'erg'
-      ? `erg:${activeCommand.watts}`
-      : `slope:${activeCommand.gradePercent.toFixed(1)}`
+  const resolvedCommand = activePlan ? resolveActiveCommand(session) : null;
+  const commandSignature = resolvedCommand
+    ? resolvedCommand.mode === 'erg'
+      ? `erg:${resolvedCommand.watts}`
+      : `slope:${resolvedCommand.gradePercent.toFixed(1)}`
     : 'release';
+  const activeCommand = useMemo<ReturnType<typeof resolveActiveCommand>>(() => {
+    if (commandSignature === 'release') return null;
+    if (commandSignature.startsWith('erg:')) {
+      return { mode: 'erg', watts: Number(commandSignature.slice(4)) };
+    }
+    return { mode: 'slope', gradePercent: Number(commandSignature.slice(6)) };
+  }, [commandSignature]);
   const lastDispatchedSignatureRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (connectionState !== 'connected') {
+    if (connectionState !== 'connected' || controlLost) {
       lastDispatchedSignatureRef.current = null;
       return;
     }
     if (lastDispatchedSignatureRef.current === commandSignature) return;
     lastDispatchedSignatureRef.current = commandSignature;
     pushCommandToTrainer(activeCommand);
-  }, [activeCommand, commandSignature, connectionState, dispatchNonce, pushCommandToTrainer]);
+  }, [
+    activeCommand,
+    commandSignature,
+    connectionState,
+    controlLost,
+    dispatchNonce,
+    pushCommandToTrainer,
+  ]);
 
   // Screen Wake Lock while actively riding.
   useEffect(() => {

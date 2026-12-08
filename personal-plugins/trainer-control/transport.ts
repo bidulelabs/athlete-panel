@@ -102,7 +102,8 @@ export interface TrainerTransport {
   reclaimControl(): Promise<void>;
   setTargetPower(watts: number): Promise<void>;
   setSimulationGrade(gradePercent: number): Promise<void>;
-  releaseLoad(): Promise<void>;
+  /** Returns true only when a load-release command was written and acknowledged by the trainer. */
+  releaseLoad(): Promise<boolean>;
   subscribe(listener: (event: TrainerTransportEvent) => void): () => void;
 }
 
@@ -550,8 +551,8 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
     });
   }
 
-  async releaseLoad(): Promise<void> {
-    await this.enqueueTargetWrite(null, () => this.writeReleaseLoad());
+  async releaseLoad(): Promise<boolean> {
+    return this.enqueueTargetWrite(null, () => this.writeReleaseLoad());
   }
 
   private async writeReleaseLoad(): Promise<void> {
@@ -750,14 +751,15 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
     sig: string | null,
     writeTarget: () => Promise<void>,
     options: { allowDuringDisconnect?: boolean } = {},
-  ): Promise<void> {
-    if (!this.controlPoint || !this.device?.gatt?.connected) return;
-    if (this.intentionalDisconnect && !options.allowDuringDisconnect) return;
+  ): Promise<boolean> {
+    if (!this.controlPoint || !this.device?.gatt?.connected) return false;
+    if (this.intentionalDisconnect && !options.allowDuringDisconnect) return false;
     const effectiveSig = this.pendingTargetSignature ?? this.appliedTargetSignature;
-    if (sig !== null && sig === effectiveSig && !this.pausedByRelease) return;
+    if (sig !== null && sig === effectiveSig && !this.pausedByRelease) return false;
 
     const token = ++this.targetToken;
     this.pendingTargetSignature = sig ?? '__release__';
+    let executedWrite = false;
     try {
       const outcome = await this.queue.enqueue(async () => {
         if (sig !== null && sig === this.appliedTargetSignature && !this.pausedByRelease) {
@@ -768,11 +770,13 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
           this.pausedByRelease = false;
         }
         await writeTarget();
+        executedWrite = true;
         this.appliedTargetSignature = sig;
       }, 'target');
       if (outcome === 'executed' && this.targetToken === token) {
         this.pendingTargetSignature = null;
       }
+      return outcome === 'executed' && executedWrite;
     } catch (err) {
       if (this.targetToken === token) {
         this.pendingTargetSignature = null;
@@ -989,9 +993,10 @@ export class FakeTrainerTransport implements TrainerTransport {
     this.commands.push({ type: 'slope', gradePercent: Math.round(gradePercent * 10) / 10 });
   }
 
-  async releaseLoad(): Promise<void> {
-    if (!this.connected) return;
+  async releaseLoad(): Promise<boolean> {
+    if (!this.connected) return false;
     this.commands.push({ type: 'release' });
+    return true;
   }
 
   simulateTelemetry(data: Partial<TrainerTelemetry>): void {

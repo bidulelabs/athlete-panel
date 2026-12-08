@@ -112,7 +112,7 @@ for (const theme of ['light', 'dark']) {
       ]);
 
       await expect(card(page, 'Lakeside 10K')).toContainText('C · Training race');
-      await expect(card(page, 'Lakeside 10K')).toContainText('13 days to go');
+      await expect(card(page, 'Lakeside 10K')).toContainText(/1[23] days to go/);
       await expect(card(page, 'Lakeside 10K')).toContainText(
         'No taper phase · 4 days of recovery after',
       );

@@ -1,0 +1,504 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+import type { CommandInput } from '@athlete-panel/contracts';
+
+const omitted = process.env.TRAINER_CONTROL_OMITTED === 'true';
+const activationUrl = '/api/plugins/host/plugins';
+const pluginId = 'trainer-control';
+
+type MockBluetoothLog = {
+  events: string[];
+  writes: number[][];
+};
+
+async function login(page: Page) {
+  await page.goto('/login');
+  await page.getByLabel('Password', { exact: true }).fill(process.env.E2E_PASSWORD!);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
+}
+
+async function setTrainerActivation(page: Page, active: boolean) {
+  const response = await page.request.post(activationUrl, {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { id: pluginId, enabled: active },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+async function mutate(page: Page, commands: CommandInput[]) {
+  const response = await page.request.post('/api/plugins/training/mutate', {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { commands, idempotencyKey: randomUUID() },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+async function setupCyclingRide(page: Page) {
+  const date = await page.evaluate(() =>
+    new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date()),
+  );
+  const id = randomUUID();
+  const planId = randomUUID();
+  const title = `Trainer ride ${id.slice(0, 8)}`;
+  const planTitle = `Trainer plan ${id.slice(0, 8)}`;
+  const steps = [
+    {
+      kind: 'warmup' as const,
+      durationSeconds: 300,
+      notes: 'Spin smoothly in range.',
+      target: { kind: 'powerWatts' as const, min: 180, max: 220 },
+    },
+    {
+      kind: 'work' as const,
+      durationSeconds: 240,
+      notes: 'Steady ERG block.',
+      target: { kind: 'powerWatts' as const, min: 240, max: 240 },
+    },
+    {
+      kind: 'cooldown' as const,
+      durationSeconds: 180,
+      notes: 'Easy spin.',
+      target: { kind: 'powerWatts' as const, min: 120, max: 120 },
+    },
+  ];
+  await mutate(page, [
+    { action: 'plan.create', values: { id: planId, title: planTitle, startDate: null } },
+    {
+      action: 'workout.create',
+      values: {
+        id,
+        title,
+        sport: 'cycling',
+        sportSubgroup: 'virtual_ride',
+        notes: 'Synthetic trainer control test ride.',
+        schedule: { kind: 'independent', date },
+        steps,
+      },
+    },
+    {
+      action: 'workout.create',
+      values: {
+        title,
+        sport: 'cycling',
+        sportSubgroup: 'virtual_ride',
+        notes: 'Synthetic undated plan ride.',
+        schedule: { kind: 'plan', planId, day: 1 },
+        steps,
+      },
+    },
+  ]);
+  return { date, id, title, planTitle };
+}
+
+async function installMockKickr(page: Page) {
+  await page.addInitScript(() => {
+    const events: string[] = [];
+    const writes: number[][] = [];
+    const charListeners = new Map<number, Set<(e: Event) => void>>();
+    const deviceListeners = new Set<(e: Event) => void>();
+
+    const emitChar = (uuid: number, bytes: number[]) => {
+      const buf = new Uint8Array(bytes);
+      const view = new DataView(buf.buffer);
+      const evt = { target: { value: view } } as unknown as Event;
+      for (const cb of charListeners.get(uuid) ?? []) cb(evt);
+    };
+
+    const makeChar = (uuid: number, readBytes?: number[]) => ({
+      async readValue() {
+        return new DataView(new Uint8Array(readBytes ?? []).buffer);
+      },
+      async startNotifications() {
+        events.push(`notify:0x${uuid.toString(16)}`);
+        return this;
+      },
+      async writeValueWithResponse(value: Uint8Array) {
+        const arr = Array.from(value);
+        writes.push(arr);
+        events.push(`write:0x${uuid.toString(16)}:${arr.join(',')}`);
+        if (uuid === 0x2ad9) {
+          const opcode = arr[0] ?? 0;
+          queueMicrotask(() => emitChar(0x2ad9, [0x80, opcode, 0x01]));
+        }
+      },
+      addEventListener(type: string, cb: (e: Event) => void) {
+        if (type !== 'characteristicvaluechanged') return;
+        let set = charListeners.get(uuid);
+        if (!set) {
+          set = new Set();
+          charListeners.set(uuid, set);
+        }
+        set.add(cb);
+      },
+      removeEventListener(type: string, cb: (e: Event) => void) {
+        if (type !== 'characteristicvaluechanged') return;
+        charListeners.get(uuid)?.delete(cb);
+      },
+    });
+
+    // Feature bits: cadence + power + resistance + target power + simulation
+    const featureBuf = new Uint8Array(8);
+    const fv = new DataView(featureBuf.buffer);
+    fv.setUint32(0, (1 << 1) | (1 << 14), true);
+    fv.setUint32(4, (1 << 2) | (1 << 3) | (1 << 13), true);
+
+    const powerRangeBuf = new Uint8Array(6);
+    const pv = new DataView(powerRangeBuf.buffer);
+    pv.setInt16(0, 0, true);
+    pv.setInt16(2, 1800, true);
+    pv.setUint16(4, 1, true);
+
+    const chars = new Map<number, ReturnType<typeof makeChar>>([
+      [0x2acc, makeChar(0x2acc, Array.from(featureBuf))],
+      [0x2ad8, makeChar(0x2ad8, Array.from(powerRangeBuf))],
+      [0x2ad2, makeChar(0x2ad2)],
+      [0x2ada, makeChar(0x2ada)],
+      [0x2ad9, makeChar(0x2ad9)],
+    ]);
+
+    const gatt = {
+      connected: false,
+      async connect() {
+        this.connected = true;
+        events.push('gatt:connect');
+        return this;
+      },
+      disconnect() {
+        this.connected = false;
+        events.push('gatt:disconnect');
+      },
+      async getPrimaryService(uuid: number) {
+        if (uuid !== 0x1826) throw new Error('Optional service absent');
+        return {
+          async getCharacteristic(charUuid: number) {
+            const c = chars.get(charUuid);
+            if (!c) throw new Error(`Missing char ${charUuid}`);
+            return c;
+          },
+        };
+      },
+    };
+
+    const device = {
+      id: 'kickr-core-synthetic',
+      name: 'KICKR CORE 5B2A',
+      gatt,
+      addEventListener(type: string, cb: (e: Event) => void) {
+        if (type === 'gattserverdisconnected') deviceListeners.add(cb);
+      },
+      removeEventListener(type: string, cb: (e: Event) => void) {
+        if (type === 'gattserverdisconnected') deviceListeners.delete(cb);
+      },
+    };
+
+    Object.defineProperty(navigator, 'bluetooth', {
+      configurable: true,
+      value: {
+        async requestDevice() {
+          events.push('bluetooth:requestDevice');
+          return device;
+        },
+      },
+    });
+
+    (window as unknown as Record<string, unknown>).__mockKickr = {
+      log: (): MockBluetoothLog => ({ events: [...events], writes: writes.map((w) => [...w]) }),
+      emitTelemetry(powerWatts: number, cadenceRpm: number, heartRateBpm?: number) {
+        const hasHr = typeof heartRateBpm === 'number';
+        const flags = 0x0044 | (hasHr ? 0x0200 : 0);
+        const bytes = new Uint8Array(hasHr ? 9 : 8);
+        const dv = new DataView(bytes.buffer);
+        dv.setUint16(0, flags, true);
+        dv.setUint16(2, 3100, true); // 31.0 km/h
+        dv.setUint16(4, Math.round(cadenceRpm * 2), true);
+        dv.setInt16(6, powerWatts, true);
+        if (hasHr) dv.setUint8(8, heartRateBpm);
+        emitChar(0x2ad2, Array.from(bytes));
+      },
+      emitControlLost() {
+        emitChar(0x2ada, [0xff]);
+      },
+      dropConnection() {
+        gatt.connected = false;
+        events.push('gatt:dropped');
+        const evt = new Event('gattserverdisconnected');
+        for (const cb of deviceListeners) cb(evt);
+      },
+    };
+  });
+}
+
+async function readMockLog(page: Page): Promise<MockBluetoothLog> {
+  return page.evaluate(() =>
+    (window as unknown as { __mockKickr: { log(): MockBluetoothLog } }).__mockKickr.log(),
+  );
+}
+
+test('disabled or omitted plugin hides Trainer route and Ride on trainer button', async ({
+  page,
+  baseURL,
+}) => {
+  await login(page);
+  const { date, title } = await setupCyclingRide(page);
+  await page.goto('/trainer');
+  await expect(
+    page.getByRole('heading', { name: 'This workspace is not available' }),
+  ).toBeVisible();
+  expect(await page.locator('a[href="/trainer"]').count()).toBe(0);
+
+  await page.goto(`/calendar?date=${date}`);
+  await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ride on trainer' })).toHaveCount(0);
+
+  if (omitted) {
+    await page.goto('/plugins');
+    await expect(page.getByText('Smart trainer control', { exact: true })).toHaveCount(0);
+    const response = await page.request.post(activationUrl, {
+      headers: { Origin: new URL(baseURL!).origin },
+      data: { id: pluginId, enabled: true },
+    });
+    expect(response.status()).toBe(404);
+  }
+});
+
+test.describe('installed live smart trainer control', () => {
+  test.skip(omitted, 'This build omits Smart trainer control.');
+
+  test.afterEach(async ({ page, baseURL }) => {
+    const response = await page.request.post(activationUrl, {
+      headers: { Origin: new URL(baseURL!).origin },
+      data: { id: pluginId, enabled: false },
+    });
+    expect(response.ok()).toBe(true);
+  });
+
+  for (const theme of ['light', 'dark']) {
+    test(`activates live, launches from Calendar and Plans, and drives FTMS ERG/slope with zero API writes in ${theme}`, async ({
+      page,
+    }, info) => {
+      await page.addInitScript(
+        (value) => localStorage.setItem('athlete-panel-theme', value),
+        theme,
+      );
+      await installMockKickr(page);
+      await login(page);
+      const { date, title, planTitle } = await setupCyclingRide(page);
+
+      // Live activation on /plugins
+      await page.goto('/plugins');
+      const row = page.locator('.plugin-row').filter({ hasText: 'Smart trainer control' });
+      await expect(row).toContainText('Off now');
+      await row.getByRole('switch', { name: 'Enable Smart trainer control' }).click();
+      await expect(
+        row.getByRole('switch', { name: 'Disable Smart trainer control' }),
+      ).toBeChecked();
+      await expect(row).toContainText('Chrome, Edge, Brave, or Opera');
+      await expect(row.getByRole('link', { name: 'Open Smart trainer' })).toBeVisible();
+
+      // Launch from Calendar inspector
+      await page.goto(`/calendar?date=${date}`);
+      await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+      const rideBtn = page.getByRole('button', { name: 'Ride on trainer' });
+      await expect(rideBtn).toBeVisible();
+      await rideBtn.click();
+      await expect(page).toHaveURL(/\/trainer\?workout=/);
+      await expect(page.getByRole('heading', { name: 'Smart trainer', exact: true })).toBeVisible();
+
+      // Track any unintended backend writes during the entire trainer session
+      const writes: string[] = [];
+      page.on('request', (req) => {
+        if (req.method() !== 'GET' && req.url().includes('/api/')) writes.push(req.url());
+      });
+
+      // Connect mocked KICKR CORE and verify indication-before-control handshake
+      await page.getByRole('button', { name: 'Connect trainer' }).click();
+      await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+      const afterConnect = await readMockLog(page);
+      const notifyIdx = afterConnect.events.indexOf('notify:0x2ad9');
+      const reqIdx = afterConnect.events.indexOf('write:0x2ad9:0');
+      const startIdx = afterConnect.events.indexOf('write:0x2ad9:7');
+      expect(notifyIdx).toBeGreaterThanOrEqual(0);
+      expect(reqIdx).toBeGreaterThan(notifyIdx);
+      expect(startIdx).toBeGreaterThan(reqIdx);
+
+      // Start ride on Segment 1 (watt range 180-220 W -> defaults to Slope +0.5%)
+      await page.getByRole('button', { name: 'Start ride' }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('+0.5%');
+      await expect
+        .poll(async () => (await readMockLog(page)).writes)
+        .toContainEqual([0x11, 0x00, 0x00, 50, 0x00, 40, 51]);
+
+      // Toggle watt-range block to ERG midpoint (200 W)
+      await page.getByRole('button', { name: 'ERG midpoint (200 W)' }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('200W');
+      await expect
+        .poll(async () => (await readMockLog(page)).writes)
+        .toContainEqual([0x05, 200, 0]);
+
+      // Emit synthetic FTMS telemetry (power + cadence + passive HR)
+      await page.evaluate(() => {
+        (
+          window as unknown as {
+            __mockKickr: { emitTelemetry(p: number, c: number, hr?: number): void };
+          }
+        ).__mockKickr.emitTelemetry(198, 91, 144);
+      });
+      await expect(page.getByTestId('trainer-power-value')).toHaveText('198W');
+      await expect(page.getByTestId('trainer-cadence-value')).toHaveText('91rpm');
+      await expect(page.getByText('HR 144 bpm (trainer)')).toBeVisible();
+
+      // Skip to Segment 2 (240 W ERG), apply +5% bias -> 252 W
+      await page.getByRole('button', { name: 'Next interval' }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('240W');
+      await page.getByRole('button', { name: 'Increase intensity 5%' }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('252W');
+      await expect
+        .poll(async () => (await readMockLog(page)).writes)
+        .toContainEqual([0x05, 252, 0]);
+
+      // Visual check + zero horizontal overflow (including viewport width on mobile)
+      const layout = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+        innerWidth: window.innerWidth,
+      }));
+      expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
+      expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth);
+      if (info.project.name === 'mobile') {
+        expect(layout.scrollWidth).toBeLessThanOrEqual(420);
+      }
+      await page.screenshot({
+        path: `.runtime/trainer-control-review/cockpit-${info.project.name}-${theme}.png`,
+        fullPage: true,
+        animations: 'disabled',
+      });
+
+      // Slope bailout and resume ERG
+      await page.getByRole('button', { name: 'Slope bailout' }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('+0.5%');
+      await page.getByRole('button', { name: 'Resume ERG' }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('252W');
+
+      // Control Permission Lost (0xFF) -> Reclaim control
+      await page.evaluate(() => {
+        (
+          window as unknown as { __mockKickr: { emitControlLost(): void } }
+        ).__mockKickr.emitControlLost();
+      });
+      await expect(page.getByText('Trainer control permission lost')).toBeVisible();
+      await page.getByRole('button', { name: 'Reclaim control' }).click();
+      await expect(page.getByText('Trainer control reclaimed.')).toBeVisible();
+
+      // Pause releases flywheel load (0x11 at 0.0% grade)
+      await page.getByRole('button', { name: 'Pause' }).click();
+      await expect(page.getByText('Paused · flywheel load released')).toBeVisible();
+      await expect
+        .poll(async () => (await readMockLog(page)).writes.at(-1))
+        .toEqual([0x11, 0x00, 0x00, 0x00, 0x00, 40, 51]);
+
+      // Resume then drop connection -> auto-pause + automatic reconnect
+      await page.getByRole('button', { name: 'Resume' }).click();
+      await page.evaluate(() => {
+        (
+          window as unknown as { __mockKickr: { dropConnection(): void } }
+        ).__mockKickr.dropConnection();
+      });
+      await expect(page.getByText(/Session paused automatically/)).toBeVisible();
+      await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible({ timeout: 5000 });
+
+      await page.getByRole('button', { name: 'Disconnect' }).click();
+      await expect(page.getByText('Not connected')).toBeVisible();
+
+      // Verify undated Training plan launch as well
+      await page.goto('/plans');
+      await page.getByRole('button', { name: `Open ${planTitle}`, exact: true }).click();
+      await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
+      await page.getByRole('button', { name: 'Ride on trainer' }).click();
+      await expect(page).toHaveURL(/\/trainer\?workout=/);
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+
+      expect(writes).toEqual([]);
+    });
+  }
+
+  test('runs Quick ERG / Slope mode without selecting a workout', async ({ page }) => {
+    await installMockKickr(page);
+    await login(page);
+    await setTrainerActivation(page, true);
+
+    await page.goto('/trainer');
+    await expect(page.getByRole('heading', { name: 'Smart trainer', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Connect trainer' }).click();
+    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start ride' }).click();
+    const initialTarget = await page.getByTestId('trainer-target-value').textContent();
+    const initialWatts = Number(initialTarget?.replace(/\D/g, ''));
+    expect(initialWatts).toBeGreaterThanOrEqual(60);
+
+    await page.getByRole('button', { name: '+10 W' }).click();
+    const nextWatts = initialWatts + 10;
+    await expect(page.getByTestId('trainer-target-value')).toHaveText(`${nextWatts}W`);
+    await expect
+      .poll(async () => (await readMockLog(page)).writes)
+      .toContainEqual([0x05, nextWatts & 0xff, (nextWatts >> 8) & 0xff]);
+
+    await page.getByRole('button', { name: 'Slope', exact: true }).click();
+    await page.getByRole('button', { name: '+0.5%' }).click();
+    await expect(page.getByTestId('trainer-target-value')).toHaveText('+1.0%');
+    await expect
+      .poll(async () => (await readMockLog(page)).writes)
+      .toContainEqual([0x11, 0x00, 0x00, 100, 0x00, 40, 51]);
+  });
+
+  test('shows clear Chromium guidance and read-only preview when navigator.bluetooth is absent', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: undefined });
+    });
+    await login(page);
+    await setTrainerActivation(page, true);
+    const { id, title } = await setupCyclingRide(page);
+
+    await page.goto(`/trainer?workout=${encodeURIComponent(id)}`);
+    await expect(page.getByText('Web Bluetooth is unavailable in this browser')).toBeVisible();
+    await expect(page.getByText(/Chrome, Edge, Brave, or Opera/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connect trainer' })).toBeDisabled();
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  });
+
+  test('hides Ride on trainer on rest days and non-cycling workouts', async ({ page }) => {
+    await login(page);
+    await setTrainerActivation(page, true);
+    const date = await page.evaluate(() =>
+      new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date()),
+    );
+    const suffix = randomUUID().slice(0, 8);
+    const titles = [`Rest ${suffix}`, `Run ${suffix}`];
+    await mutate(page, [
+      {
+        action: 'workout.create',
+        values: {
+          title: titles[0],
+          kind: 'rest',
+          sport: null,
+          schedule: { kind: 'independent', date },
+        },
+      },
+      {
+        action: 'workout.create',
+        values: { title: titles[1], sport: 'running', schedule: { kind: 'independent', date } },
+      },
+    ]);
+    for (const title of titles) {
+      await page.goto('/calendar');
+      await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Ride on trainer' })).toHaveCount(0);
+    }
+  });
+});

@@ -4,6 +4,14 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Smart trainer control
+
+- Added the optional **Smart trainer control** personal plugin (`personal-plugins/trainer-control`, disabled by default, instant live activation from **Plugins**) to drive Bluetooth FTMS (`0x1826`) smart trainers such as the Wahoo KICKR CORE directly from Chromium browsers (Chrome, Edge, Brave, Opera) on macOS, Windows, Linux, ChromeOS, and Android. Launch saved cycling workouts from Calendar or Training plans via **Ride on trainer** or ride directly in **Quick ERG / Slope** mode on `/trainer` with live 3-second power, cadence, passive trainer HR, slope-by-default watt-range blocks with 1-tap ERG midpoint toggle, `±5%` bias, slope bailout, load release on pause, and automatic pause/reconnect on BLE drops. Control-only: Athlete Panel never records FIT files or auto-logs completion so Garmin (ANT+) or watch recordings stay duplicate-free. [Smart trainer control](features/trainer-control.md)
+
+### Upgrade steps
+
+- Upgrade through the normal coordinated upgrade procedure (or local update procedure) to register the optional live-activated Smart trainer control `0.1.0` plugin (disabled by default); no new SQL migration is added.
+
 ## v0.10.0 (2026-12-08)
 
 ### Plugins and Cycling ZWO export

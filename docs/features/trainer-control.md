@@ -1,0 +1,72 @@
+# Smart trainer control (Web Bluetooth FTMS)
+
+## Purpose and scope
+
+The owner can control an indoor smart trainer that implements Bluetooth Low Energy Fitness Machine Service (**FTMS `0x1826`**)—such as a Wahoo KICKR CORE—directly from the authenticated Athlete Panel workspace in Chromium browsers (**Chrome, Edge, Brave, Opera**) on **macOS, Windows, Linux, ChromeOS, and Android**. The optional personal source plugin ships bundled in the standard release, disabled by default, and supports instant live activation from **Plugins**. [Issue #273](https://github.com/bidulelabs/athlete-panel/issues/273)
+
+**Control-only boundary:** Athlete Panel drives live trainer resistance (ERG watts, directional ramps, and virtual slope) and displays live trainer telemetry (power, cadence, and passive heart rate when broadcast by the trainer in `0x2AD2`). It does **not** record FIT/TCX files, store time-series telemetry in PostgreSQL, connect a separate BLE heart-rate strap (`0x180D`), or auto-log workout completion—keeping a Garmin watch/head unit (over ANT+) or Apple Watch as the single source of truth without duplicate activity imports.
+
+## Intended behavior
+
+Approved for implementation under [Issue #273](https://github.com/bidulelabs/athlete-panel/issues/273).
+
+### Entry points and activation
+
+- Bundled in `instance/composition.json` at `personal-plugins/trainer-control` (`enabled: false`, `activation: "live"`, Host API `^1.9.0`).
+- When disabled (or omitted from a custom composition), the `/trainer` route returns the standard unavailable view, the **Trainer** sidebar item is hidden, and **Ride on trainer** is hidden from workout inspectors.
+- Enabling it on **Plugins** immediately activates:
+  1. The `/trainer` cockpit route (sidebar icon `Bike`), supporting both saved cycling workouts (from Calendar and undated Training plans) and **Quick ERG / Slope** mode without selecting a workout.
+  2. The **Ride on trainer** action (`workout-actions` slot) beside **Duplicate** in Calendar and Training plans inspectors for cycling workouts (hidden on rest days and other sports).
+  3. Plugins-row guidance (`plugin-settings` slot) explaining Chromium browser requirements, control-only watch coexistence, and direct launch links.
+
+### Browser platform matrix and fallback
+
+- Requires a secure context (`https://` or `localhost`) and Web Bluetooth (`navigator.bluetooth`).
+- Supported browsers: **Chrome, Edge, Brave, and Opera** on **macOS, Windows, Linux, ChromeOS, and Android**.
+- Unsupported browsers (**Safari** on macOS/iOS, all **iOS/iPadOS** browsers, and **Firefox**) display an informational banner naming the supported Chromium browsers (and noting **Download ZWO** when [Cycling ZWO export](cycling-zwo-export.md) is enabled) with **Connect trainer** disabled, while keeping read-only workout profile preview usable.
+
+### Prescription expansion and control modes
+
+- **Fixed watts (`powerWatts`, `min === max`):** Runs in ERG mode directly without requiring a saved profile FTP.
+- **Watt ranges (`powerWatts`, `min < max`, e.g., `180–220 W`):** Runs without requiring FTP. Defaults to **Slope / Free-ride** (`+0.5%` virtual grade, adjustable in `±0.5%` steps) with a 1-tap toggle to **ERG midpoint** (e.g., `200 W`).
+- **Percentage of FTP (`powerPercentFtp`) and directional ramps (`powerRampPercentFtp`):** Require a saved cycling FTP (`1–3,000 W`) and otherwise link to **Settings → Profile & zones**. Ramps interpolate linearly every second in ERG mode, writing to Bluetooth only when the rounded watt target changes.
+- **Non-power targets (`heartRateBpm`, `rpe`, `paceSecondsPerKilometer`, or unset):** Run in Slope / Free-ride mode with the target shown as a cue.
+- **Lap-button (`endsOnLapButton`) and distance steps:** Run as open segments counting elapsed time until the rider advances with **Next / Lap**.
+- **Repeats:** Single-level repeats expand with compensated whole-second rounding (up to 2,000 expanded segments).
+- **Quick ERG / Slope:** Always available on `/trainer` without selecting a saved workout; defaults to 65% of saved FTP (or `150 W` when FTP is unset) with `±5 W` / `±10 W` ERG steppers and `±0.5%` slope steppers.
+
+### FTMS protocol and safety behavior
+
+- Connects via `navigator.bluetooth.requestDevice({ filters: [{ services: [0x1826] }], optionalServices: [0x1818] })`.
+- Reads `0x2ACC` (Fitness Machine Feature), `0x2AD8` (Supported Power Range), and optional `0x2AD6` (Supported Resistance Range) to clamp ERG watts to trainer limits and detect simulation vs. resistance fallback.
+- Subscribes to `0x2AD9` (Fitness Machine Control Point) indications **before** sending `0x00` (Request Control) and waiting for `[0x80, 0x00, 0x01]`, followed by `0x07` (Start/Resume) and `[0x80, 0x07, 0x01]`.
+- Serializes all GATT writes single-flight with latest-wins coalescing for target updates (`0x05` Set Target Power, `0x11` Set Indoor Bike Simulation, fallback `0x04` Set Target Resistance) and a 2.5 s per-write timeout.
+- Parses `0x2AD2` (Indoor Bike Data, respecting inverted Bit 0 `More Data`, `0.5 rpm` cadence, `int16` power, 5-byte Expended Energy skip, and optional passive `uint8` HR in Bit 9), with optional `0x1818` / `0x2A63` Cycling Power Service fallback when `0x2AD2` omits power or cadence.
+- Watches `0x2ADA` (Fitness Machine Status) for `0xFF` (Control Permission Lost) and surfaces a **Reclaim control** button.
+- Releases flywheel load (`0x11` at `0.0%` grade, or resistance `0` / pause fallback) whenever the rider pauses, finishes, switches workout, disconnects, or leaves `/trainer`.
+- Uses wall-clock elapsed deltas (`Date.now()`), 3-second rolling power smoothing, Screen Wake Lock (`navigator.wakeLock`), muteable Web Audio 3-2-1 countdown tones, a `beforeunload` confirmation during active rides, and automatic pause + exponential-backoff reconnect (`1s, 2s, 4s, 8s`) on unexpected Bluetooth drops.
+- Makes zero write requests to Athlete Panel's API during connection, riding, or completion; after completion, links back to the workout on Calendar or Training plans for optional manual logging.
+
+## Acceptance scenarios
+
+| Prescription or action | Observable result |
+| --- | --- |
+| Plugin disabled (default) or omitted from composition | `/trainer` shows unavailable, **Trainer** nav is absent, and **Ride on trainer** is hidden in inspectors; omitted build rejects activation with `404` |
+| Enabled live on Plugins | Plugins row shows Chromium browser guidance and **Open Smart trainer**; `/trainer` and **Ride on trainer** appear immediately without rebuild/restart |
+| Cycling workout with `180–220 W` band and `240 W` fixed block, no FTP set | Loads without FTP; band starts in Slope (`+0.5%`, `0x11`) with a 1-tap **ERG midpoint (200 W)** button (`0x05`), then transitions to `240 W` ERG |
+| `% FTP` or ramp workout with profile FTP missing | Displays actionable issue linking to **Settings → Profile & zones** and offers **Switch to Quick ERG / Slope** |
+| Connect FTMS trainer (KICKR CORE mock) | Enables `0x2AD9` indications before `0x00` Request Control and `0x07` Start/Resume; clamps target power to `0x2AD8` range; renders live 3 s power, cadence, and passive `0x2AD2` HR |
+| Live ride adjustments (`+5%` bias, Slope bailout, skip, pause, control lost, BLE drop) | Coalesced GATT writes update target accurately; `0xFF` offers **Reclaim control**; Pause releases load (`0x11` `0.0%`); BLE drop auto-pauses and attempts reconnect; zero `/api/` writes occur |
+| Quick ERG / Slope mode | Runs directly on `/trainer` without selecting a workout; `±10 W`, `±5 W`, and `±0.5%` update FTMS commands live |
+| Unsupported browser (`navigator.bluetooth` absent) | Shows Chromium browser guidance banner, disables **Connect trainer**, and keeps read-only workout preview usable |
+| Rest day or non-cycling workout | **Ride on trainer** is absent from the workout inspector |
+
+## Observed implementation
+
+The [personal plugin](../../personal-plugins/trainer-control) owns the FTMS binary codec (`ftms.ts`), self-contained workout timeline expander (`timeline.ts`), serialized Web Bluetooth transport (`transport.ts`), pure wall-clock session engine (`engine.ts`), Web Audio countdown synthesizer (`audio.ts`), and responsive light/dark cockpit + slots (`client.tsx`, `trainer.css`). It depends only on public workspace contracts (`@athlete-panel/contracts`), shared UI primitives (`@athlete-panel/ui`), and Training's public shared date helper (`effectiveDate`).
+
+Verification distinguishes automated checks from live hardware checks:
+
+- **Automated unit tests ([`tests/unit/trainer-control.test.ts`](../../tests/unit/trainer-control.test.ts)):** Verify FTMS packet encoding/decoding (including KICKR CORE `0x2AD2` inverted bit 0, 5-byte expended energy, and `0x2AD8` clamping), single-flight coalescing GATT queue behavior, indication-before-control handshake ordering, timeline expansion, and session engine state transitions.
+- **Automated browser E2E tests ([`tests/e2e/trainer-control.spec.ts`](../../tests/e2e/trainer-control.spec.ts)):** Verify live activation, Calendar and undated Training plan launch, Quick ERG mode, mocked KICKR CORE FTMS control/telemetry/bias/bailout/control-lost/pause-release/disconnect-reconnect with zero API writes, unsupported-browser fallback, and zero horizontal overflow on desktop and mobile in both light and dark themes.
+- **Manual hardware verification (separate owner check):** Real BLE pairing, ANT+ head-unit coexistence, and erg/slope feel on a physical Wahoo KICKR CORE over HTTPS remain to be confirmed by the athlete on their target Chromium device.

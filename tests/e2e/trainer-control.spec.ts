@@ -306,6 +306,13 @@ test.describe('installed live smart trainer control', () => {
       await rideBtn.click();
       await expect(page).toHaveURL(/\/trainer\?workout=/);
       await expect(page.getByRole('heading', { name: 'Smart trainer', exact: true })).toBeVisible();
+      if (info.project.name === 'desktop') {
+        const navLabels = await page
+          .getByRole('navigation', { name: 'Main navigation' })
+          .locator('a.nav-link')
+          .allTextContents();
+        expect(navLabels.indexOf('Trainer')).toBe(navLabels.indexOf('Health') + 1);
+      }
 
       // Track any unintended backend writes during the entire trainer session
       const writes: string[] = [];

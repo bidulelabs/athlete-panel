@@ -6,8 +6,9 @@ const planningSkillPath = '.agents/skills/athlete-panel-training-planning/SKILL.
 
 async function readTaperSection(): Promise<string> {
   const skill = await readFile(coachingSkillPath, 'utf8');
-  const [, afterHeading] = skill.split('## Taper and recovery by race priority\n');
-  return afterHeading.split('\n## ')[0];
+  const heading = '## Taper and recovery by race priority\n';
+  expect(skill).toContain(heading);
+  return skill.split(heading)[1].split('\n## ')[0];
 }
 
 describe('taper and recovery by race priority', () => {
@@ -24,7 +25,7 @@ describe('taper and recovery by race priority', () => {
 
   it('asks for a missing priority instead of guessing it', async () => {
     const section = await readTaperSection();
-    expect(section).toContain('do not guess one. Ask which priority the race has');
+    expect(section).toContain('do not guess one. Ask once which priority each of those races has');
     expect(section).toContain('cannot change the priority of an existing race');
   });
 

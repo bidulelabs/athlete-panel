@@ -134,8 +134,8 @@ Requirement source: [issue #267](https://github.com/bidulelabs/athlete-panel/iss
 
 - **A race:** a taper of one to two weeks, then a full recovery week. **B race:** a taper of two to seven days (up to ten to fourteen for a long race), then a few days off or easy; about two weeks after a 30 km trail before the next key session, less after a 10 km. **C race:** no taper and no recovery phase.
 - A race with no priority is not guessed: the assistant asks, places no taper or recovery around it until the owner answers, and uses the answer for that proposal only, because assistants cannot update an existing race.
-- The taper and the recovery are `taper` and `recovery` phases proposed through the usual review, inside the proposal dates and with the phase permission; without that permission the same shape goes into the workouts.
-- With several races, A races shape the plan, the hardest training sits between a B race and the A race that follows, and the race of higher priority keeps its full length when two would overlap.
+- The taper and the recovery are `taper` and `recovery` phases proposed through the usual review (the taper ends on the race day, the recovery starts the day after), inside the proposal dates and with the phase permission; without that permission the same shape goes into the workouts.
+- With several races, A races shape the plan, the hardest training sits between a B race and the A race that follows, and the race of higher priority keeps its full length when two would overlap, and the owner is asked when priorities are equal.
 
 The ranges are in the skill text, not in the application: no command, field or setting is added, and the application does not move a phase.
 

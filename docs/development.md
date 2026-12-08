@@ -257,6 +257,10 @@ Training gains the `raceReview` record (the post-race review of a race, with a f
 
 A planning scope gains the optional `includeRaceLessons`, refused without `raceId`, and a context approved with it gains `raceLessons`, released in Agent Bridge 2.10.0 and Race analysis 1.15.0 with contracts 2.23. Upgrade the application and CLI together, no SQL migration. A grant approved before the upgrade has no flag, so its context and digest do not change and a proposal waiting before the upgrade stays valid; approve the connection again to share lessons. Older parsers reject a stored proposal or a scope holding the new fields, so roll back only with the matching pre-upgrade backup.
 
+#### Race priority upgrade
+
+Events of kind race gain the optional `priority` (`A`, `B` or `C`), set by the owner in the event window or by an assistant in `event.create`, released in Training 2.22, Athlete 1.9 and Agent Bridge 2.14 with contracts 2.30. Upgrade the application and CLI together, no SQL migration. Stored events are read with no priority. A planning context carries events as stored, so setting a priority on a race inside a grant's dates changes that context and its digest, and the agent reads it again; contexts of events without a priority and proposals waiting before the upgrade are unchanged. Grants keep their scopes: no new permission. Older parsers reject an event holding a priority, so roll back only with the matching pre-upgrade backup.
+
 #### Race scenario upgrade
 
 Training gains the `raceScenario` record and the owner commands `raceScenario.create`, `raceScenario.update` and `raceScenario.delete`, released in Training 2.11 with contracts 2.12. Upgrade the application and CLI together, no SQL migration. Agents cannot write scenarios and no planning context holds them, so no context digest changes. Older releases ignore stored scenarios but cannot read a change history that holds one, so roll back only with the matching pre-upgrade backup.

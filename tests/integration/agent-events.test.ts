@@ -167,10 +167,54 @@ it('rejects unsupported kinds and owner-only actions before storing a proposal',
   for (const command of [
     event({ kind: 'other' }),
     { action: 'event.update', id: randomUUID(), expectedRevision: 1, values: { title: 'No' } },
+    { action: 'event.update', id: randomUUID(), expectedRevision: 1, values: { priority: 'A' } },
     { action: 'event.delete', id: randomUUID(), expectedRevision: 1 },
   ])
     await expect(draft(token, [command])).rejects.toThrow();
   expect(await connection()`select id from host.proposals`).toHaveLength(0);
+});
+
+it('reviews, applies and undoes a race created with a priority, and shows it to the assistant', async () => {
+  const { token } = await access();
+  const { submitted } = await draft(token, [event({ priority: 'B' })]);
+  expect((await proposalDetails({ id: submitted.id })).changes[0]?.after).toMatchObject({
+    priority: 'B',
+  });
+  const applied = await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).events[0]).toMatchObject({ kind: 'race', priority: 'B' });
+  expect((await contextForToken(token)).context.events[0]?.priority).toBe('B');
+  await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).events).toHaveLength(0);
+});
+
+it('stores and shows no priority for a race created without one', async () => {
+  const { token } = await access();
+  const { submitted } = await draft(token, [event()]);
+  await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).events[0]).not.toHaveProperty('priority');
+  expect((await contextForToken(token)).context.events[0]).not.toHaveProperty('priority');
+});
+
+it('rejects a priority on a goal before storing a proposal', async () => {
+  const { token } = await access();
+  await expect(draft(token, [event({ kind: 'goal', priority: 'A' })])).rejects.toThrow();
+  expect(await connection()`select id from host.proposals`).toHaveLength(0);
+});
+
+it('lets the owner turn a race into a goal, which clears its priority, and undo brings it back', async () => {
+  await owner([event({ priority: 'A' }) as CommandInput]);
+  const [race] = (await loadWorkspace()).events;
+  const turned = await owner([
+    {
+      action: 'event.update',
+      id: race!.id,
+      expectedRevision: race!.revision,
+      values: { kind: 'goal' },
+    },
+  ]);
+  expect((await loadWorkspace()).events[0]).not.toHaveProperty('priority');
+  await undoChange({ id: turned.id, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).events[0]).toMatchObject({ kind: 'race', priority: 'A' });
 });
 
 it('blocks normalized duplicates across kinds and within the same batch', async () => {

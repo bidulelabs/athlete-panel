@@ -1,4 +1,4 @@
-import type { Workout } from '@athlete-panel/contracts';
+import { racePriorityLabels, type RacePriority, type Workout } from '@athlete-panel/contracts';
 import { strengthLoadChanges } from '../training/public/shared';
 import { isPerformedDateChange, type ReviewEntityChange } from './proposal-weeks';
 
@@ -151,6 +151,7 @@ function valueText(
     }
   }
   if (Array.isArray(value)) return value.length ? String(value) : 'None';
+  if (key === 'priority') return racePriorityLabels[value as RacePriority] ?? String(value);
   return key === 'kind' || key === 'role' ? (words[String(value)] ?? String(value)) : String(value);
 }
 

@@ -22,7 +22,7 @@ import {
   type PluginPageProps,
   type ExtensionSelection,
 } from '@athlete-panel/ui';
-import type { RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
+import { racePriorityLabels, type RaceAnalysis, type RacePlan } from '@athlete-panel/contracts';
 import { ContextEditor } from '../athlete/public/client';
 import { CourseRoute, ElevationProfile } from './course-figures';
 import { stretchWithin, type Stretch } from './cursor-stats';
@@ -569,8 +569,17 @@ export default function RacePage(props: PluginPageProps) {
               }}
             >
               {races.map((race) => (
-                <option key={race.id} value={race.id}>
+                <option
+                  key={race.id}
+                  value={race.id}
+                  aria-label={
+                    race.priority
+                      ? `${race.title} · ${dateLabel(race.date)} · ${racePriorityLabels[race.priority]}`
+                      : undefined
+                  }
+                >
                   {race.title} · {dateLabel(race.date)}
+                  {race.priority && ` · ${race.priority}`}
                 </option>
               ))}
             </NativeSelect>

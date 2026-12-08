@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Races
+
+- A race can now have a **Priority**: **A · Main goal**, **B · Important race** or **C · Training race**, optional and shared by as many races as you like. Choose it in **Add event** (from **Calendar** or **Races**) when the type is **Race**; the **Races** selector then adds the letter after the date. Turning a race into a goal or another kind clears its priority. A connected assistant sees the priority in its planning context, and can set it on a race it proposes to create; only you change it afterwards. No upgrade step beyond updating the application and CLI together. [Race preparation](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/race-preparation.md#race-priority) · [Race priority upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#race-priority-upgrade)
+
 ## v0.9.0 (2026-12-07)
 
 ### Race course analysis

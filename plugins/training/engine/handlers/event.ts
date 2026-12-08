@@ -17,7 +17,12 @@ export function handleEvent(
       break;
     }
     case 'event.update': {
-      Object.assign(get(state.events, command.id, command.expectedRevision), command.values);
+      const { priority, ...otherValues } = command.values;
+      const event = get(state.events, command.id, command.expectedRevision);
+      Object.assign(event, otherValues);
+      if (priority === null || (priority === undefined && event.kind !== 'race'))
+        delete event.priority;
+      else if (priority !== undefined) event.priority = priority;
       break;
     }
     case 'event.delete': {

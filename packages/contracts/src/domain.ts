@@ -555,15 +555,35 @@ export const noteValuesSchema = z
   .strict();
 export const noteSchema = noteValuesSchema.extend(base);
 export type Note = z.infer<typeof noteSchema>;
+export const racePriorities = ['A', 'B', 'C'] as const;
+export type RacePriority = (typeof racePriorities)[number];
+export const racePriorityLabels: Record<RacePriority, string> = {
+  A: 'A · Main goal',
+  B: 'B · Important race',
+  C: 'C · Training race',
+};
+export const racePrioritySchema = z
+  .enum(racePriorities)
+  .describe(
+    'How much the race matters: A main goal (full taper and rest), B important race (short taper, then recover), C training race (train through it).',
+  );
+const onlyRaceHasPriority = (event: { kind: string; priority?: RacePriority }) =>
+  event.priority === undefined || event.kind === 'race';
+const onlyRaceHasPriorityIssue = {
+  path: ['priority'],
+  message: 'Only a race has a priority.',
+};
 export const eventValuesSchema = z
   .object({
     title: text,
     date: dateSchema,
     kind: z.enum(['race', 'goal', 'other']).default('goal'),
     notes: notes.default(''),
+    priority: racePrioritySchema.optional(),
   })
-  .strict();
-export const eventSchema = eventValuesSchema.extend(base);
+  .strict()
+  .refine(onlyRaceHasPriority, onlyRaceHasPriorityIssue);
+export const eventSchema = eventValuesSchema.safeExtend(base);
 export type TrainingEvent = z.infer<typeof eventSchema>;
 const racePlanLine = z.string().trim().min(1).max(300);
 const racePlanTarget = z
@@ -1306,7 +1326,13 @@ const profilePatchSchema = z
   .partial();
 const eventPatchSchema = nonemptyPatch(
   z
-    .object({ title: text, date: dateSchema, kind: z.enum(['race', 'goal', 'other']), notes })
+    .object({
+      title: text,
+      date: dateSchema,
+      kind: z.enum(['race', 'goal', 'other']),
+      notes,
+      priority: racePrioritySchema.nullable(),
+    })
     .strict(),
 );
 const periodPatchSchema = nonemptyPatch(z.object(periodFieldsWithoutDefaults).strict());
@@ -1378,7 +1404,7 @@ const noteDeleteCommand = z.object({ action: z.literal('note.delete'), ...existi
 const agentEventCreateCommand = z
   .object({
     action: z.literal('event.create'),
-    values: eventValuesSchema.extend({ ...createId, kind: z.enum(['race', 'goal']) }),
+    values: eventValuesSchema.safeExtend({ ...createId, kind: z.enum(['race', 'goal']) }),
   })
   .strict();
 const periodCreateCommand = z
@@ -1521,7 +1547,7 @@ export const commandSchema = z.discriminatedUnion('action', [
   noteUpdateCommand,
   noteDeleteCommand,
   z
-    .object({ action: z.literal('event.create'), values: eventValuesSchema.extend(createId) })
+    .object({ action: z.literal('event.create'), values: eventValuesSchema.safeExtend(createId) })
     .strict(),
   z.object({ action: z.literal('event.update'), ...existing, values: eventPatchSchema }).strict(),
   z.object({ action: z.literal('event.delete'), ...existing }).strict(),

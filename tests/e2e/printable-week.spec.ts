@@ -199,10 +199,16 @@ test.describe('installed printable example', () => {
       const garmin = page.locator('.plugin-row').filter({ hasText: 'Garmin import' });
       await garmin.getByRole('button', { name: 'Disable on next deployment' }).click();
       await expect(garmin).toContainText('On now · Disable requested');
+      await expect(garmin).toContainText(
+        'Request saved. Waiting for the server operator to deploy it.',
+      );
       await garmin.getByRole('button', { name: 'Withdraw request' }).click();
       await expect(
         garmin.getByRole('button', { name: 'Disable on next deployment' }),
       ).toBeVisible();
+      await expect(garmin).not.toContainText(
+        'Request saved. Waiting for the server operator to deploy it.',
+      );
       await expect(
         page.locator('.plugin-row').filter({ hasText: 'Training calendar' }),
       ).toContainText('Required');

@@ -6,7 +6,7 @@ import {
 } from '@athlete-panel/contracts';
 import { connection, transaction, type Transaction } from '../packages/host/src/db';
 import { assert } from '../packages/host/src/errors';
-import { pluginEnabled } from '../packages/host/src/plugins';
+import { isDeployedPluginEnabled } from '../packages/host/src/plugins';
 
 async function savedSourceChoices(sql: Transaction | ReturnType<typeof connection> = connection()) {
   const [row] = await sql<{ value: unknown }[]>`
@@ -15,7 +15,12 @@ async function savedSourceChoices(sql: Transaction | ReturnType<typeof connectio
 }
 
 export async function chooseActivitySource(source: ActivityProvider) {
-  assert(pluginEnabled(source), 'plugin_disabled', 'This activity source is disabled.', 404);
+  assert(
+    isDeployedPluginEnabled(source),
+    'plugin_disabled',
+    'This activity source is disabled.',
+    404,
+  );
   return transaction(async (tx) => {
     const selected = await savedSourceChoices(tx);
     if (!selected.includes(source)) {
@@ -27,7 +32,7 @@ export async function chooseActivitySource(source: ActivityProvider) {
 }
 
 async function readAppleHealth(tx?: Transaction) {
-  if (!pluginEnabled('apple-health')) return null;
+  if (!isDeployedPluginEnabled('apple-health')) return null;
   const { readAppleHealthConnection } = await import('../plugins/apple-health/public/server');
   return readAppleHealthConnection(tx);
 }
@@ -42,7 +47,7 @@ export async function readActivitySources(
   if (appleHealth?.connected) selected.add('apple-health');
   return {
     selected: activityProviderSchema.options.filter(
-      (source) => selected.has(source) && pluginEnabled(source),
+      (source) => selected.has(source) && isDeployedPluginEnabled(source),
     ),
     appleHealth,
   };

@@ -100,3 +100,5 @@ Limits: the general `GET /api/workspace` keeps its 121-day limit. Training load 
 ## Verification and release details
 
 Contracts 2.25.0 and Charts 2.1.0 are coordinated with the composition and generated registry. This adds no migration or stored athlete data. The `charts.summary` input no longer accepts `sports` and `grouping`, and `template` loses four names, so activate with the documented matched build/restart and composition validation procedure and reload open browser tabs to use the matching request and response schema. Local implementation and actual verification are tracked in the [execution record](../plans/charts-sport-grouping.md).
+
+Charts 2.3.0 adds the line to Health and no migration or stored data change. Upgrade the application through the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record Charts `2.3.0` in the stored composition. Until it is recorded, the web readiness check returns 503 and the worker does not start.

@@ -196,6 +196,29 @@ test('races saved without a priority show a dashed No priority chip and ask for 
   }
 });
 
+test('a race title without spaces stays inside its card next to the priority', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const longTitle = `Ultra${'x'.repeat(70)}`;
+  const longRace = race(longTitle, 13, 'A');
+  const races = [longRace, race('Valley Trail 30', 40, 'B')];
+  try {
+    await createSeason(page, baseURL!, races);
+    await page.goto(`/races?race=${races[1]!.id}`);
+    const longCard = card(page, longTitle).locator('.race-season-race');
+    const cardBox = (await longCard.boundingBox())!;
+    const chipBox = (await longCard.locator('.race-priority-chip').boundingBox())!;
+    expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+    expect(await longCard.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    );
+  } finally {
+    await deleteSeason(page, baseURL!, races, []);
+  }
+});
+
 test('the Season block leaves out races that are past or over a year away', async ({
   page,
   baseURL,

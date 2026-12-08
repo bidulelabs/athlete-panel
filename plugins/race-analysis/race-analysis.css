@@ -215,9 +215,11 @@
   gap: 8px;
 }
 .race-season-race h3 {
+  min-width: 0;
   margin: 0;
   font-size: 15px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .race-season-race h3 button {
   padding: 0;
@@ -226,6 +228,7 @@
   color: var(--text);
   font: inherit;
   text-align: left;
+  white-space: normal;
   cursor: pointer;
 }
 .race-season-race h3 button::after {

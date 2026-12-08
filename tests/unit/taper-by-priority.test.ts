@@ -34,6 +34,20 @@ describe('taper and recovery by race priority', () => {
     expect(section).toContain('hardest training between a B race and the A race that follows it');
   });
 
+  it('leaves out a recovery when the grant ends on race day', async () => {
+    const section = await readTaperSection();
+    expect(section).toContain('cut each phase to those dates and leave it out when no day remains');
+    expect(section).toContain('ends on race day by default, which leaves no day for the recovery');
+  });
+
+  it('lowers the week target of the phase holding the first day of a short taper week', async () => {
+    const section = await readTaperSection();
+    expect(section).toContain('In an outline of the season');
+    expect(section).toContain(
+      "Lower that week's target with `editedWeeks` on the phase that holds the week's first day",
+    );
+  });
+
   it('is linked from the training-planning skill', async () => {
     const skill = await readFile(planningSkillPath, 'utf8');
     expect(skill).toContain(

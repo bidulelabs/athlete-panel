@@ -42,7 +42,9 @@ Place taper and recovery around each race from its `priority`, read on the event
 - **C race:** no taper and no recovery phase. Train through it: the race is a hard session of its week.
 - **No priority:** do not guess one. Ask once which priority each of those races has and place no taper or recovery around it until the owner answers. The answer applies to this proposal only, because an assistant cannot change the priority of an existing race: tell the owner it can be set on the race in the application. For a race you propose to create, send the priority the owner gave.
 
-Write the taper as a `taper` phase ending on the race day and the recovery as a `recovery` phase starting the day after it, naming the race in each `focus` (such as "Taper for Valley Trail 30"). Phases cannot overlap and must lie inside the proposal dates: when the proposal ends before a recovery would, end it on the last proposal day and say so in the summary. Without the permission to change phases, write the same shape into the workouts and say that no phase was proposed.
+Write the taper as a `taper` phase ending on the race day and the recovery as a `recovery` phase starting the day after it, naming the race in each `focus` (such as "Taper for Valley Trail 30"). Phases cannot overlap and must lie inside the proposal dates, so cut each phase to those dates and leave it out when no day remains. A connection made with a **Race to prepare** ends on race day by default, which leaves no day for the recovery: leave it out, say so in the summary and tell the owner that a longer connection would let you plan it. Without the permission to change phases, write the same shape into the workouts and say that no phase was proposed.
+
+In an outline of the season, the weekly target of the phase that holds a week's first day is what the owner sees for that week, and a taper or recovery of a few days that starts later in the week does not hold it. Lower that week's target with `editedWeeks` on the phase that holds the week's first day as well, and keep the short phase for the owner's review.
 
 With several races in the planning dates:
 

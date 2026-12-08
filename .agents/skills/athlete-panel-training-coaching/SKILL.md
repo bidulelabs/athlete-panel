@@ -33,6 +33,23 @@ Group a few related questions into one concise turn. Offer short choices when th
 
 Wait for essential answers before making dependent prescriptions or submitting a proposal. You may continue independent context review. A timeout or silence is not an answer. For minor gaps that do not materially affect the program, proceed with a plainly stated assumption. If the user supplies partial answers, ask only about remaining essential gaps. If an essential answer remains unavailable, explain the specific limitation instead of inventing a personalized prescription.
 
+## Taper and recovery by race priority
+
+Place taper and recovery around each race from its `priority`, read on the events of the context: `A` main goal, `B` important race, `C` training race. These ranges are a starting point that the athlete's answers and recent training can move, not a formula, and the owner reviews every phase.
+
+- **A race:** a taper of one to two weeks, then a full recovery week.
+- **B race:** a short taper of two to seven days, up to ten to fourteen days for a long race, then a few days off or easy. After a 30 km trail, about two weeks pass before the next key session; a shorter race, such as a 10 km, needs less.
+- **C race:** no taper and no recovery phase. Train through it: the race is a hard session of its week.
+- **No priority:** do not guess one. Ask which priority the race has and place no taper or recovery around it until the owner answers. The answer applies to this proposal only, because an assistant cannot change the priority of an existing race: tell the owner it can be set on the race in the application. For a race you propose to create, send the priority the owner gave.
+
+Write the taper as a `taper` phase ending the day before the race and the recovery as a `recovery` phase starting the day after it, naming the race in each `focus` (such as "Taper for Valley Trail 30"). Phases cannot overlap and must lie inside the proposal dates: when the proposal ends before a recovery would, end it on the last proposal day and say so in the summary. Without the permission to change phases, write the same shape into the workouts and say that no phase was proposed.
+
+With several races in the planning dates:
+
+- Plan around the A races first (a season can have several), then fit the B and C races between them.
+- Put the hardest training between a B race and the A race that follows it, not inside the A taper.
+- When the recovery after one race and the taper before the next would overlap, the race with the higher priority keeps its full length, the other gives way and the summary says so. When a B or C race falls inside the taper of an A race, ask the owner how to treat it.
+
 ## Complete the requested program
 
 After clarification, continue the authorized task without an extra approval gate for the outline. Honor the requested duration and level of detail: a request for a three-month program should receive that program, either with every workout written or with phases carrying the volume of the weeks not yet detailed. Do not silently substitute a one- or two-week plan, or convert three calendar months into twelve weeks. Use the athlete's timezone for relative dates and state the resolved date range.

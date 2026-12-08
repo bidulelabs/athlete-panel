@@ -125,6 +125,7 @@ function buildRiderHint(
   previewCommand: ReturnType<typeof resolveActiveCommand>,
   connected: boolean,
   loadReleaseState: LoadReleaseState,
+  slopeControlSupported: boolean,
 ): string {
   if (session.status === 'paused') {
     if (!connected) {
@@ -160,6 +161,9 @@ function buildRiderHint(
 
   const grade = previewCommand?.gradePercent ?? session.slopePercent;
   const feel = gradeFeelLabel(grade).toLowerCase();
+  if (connected && !slopeControlSupported) {
+    return 'This trainer does not advertise FTMS simulation or resistance control — ERG load is released so you can spin freely, or switch back to ERG.';
+  }
   if (session.bailoutToSlope) {
     return `ERG paused — riding Slope at ${formatGrade(grade)} (${feel}). Tap a flatter preset or shift down to recover, then return to ERG.`;
   }
@@ -771,7 +775,15 @@ export default function TrainerPage({ data }: PluginPageProps) {
   const bandEffort = segment?.effort.kind === 'band' ? segment.effort : null;
   const backToWorkoutHref = selectedWorkout ? workoutCalendarHref(selectedWorkout, data) : null;
   const isConnected = connectionState === 'connected';
-  const riderHint = buildRiderHint(session, previewCommand, isConnected, loadReleaseState);
+  const slopeControlSupported =
+    !device || device.simulationSupported || Boolean(device.features?.resistanceTargetSupported);
+  const riderHint = buildRiderHint(
+    session,
+    previewCommand,
+    isConnected,
+    loadReleaseState,
+    slopeControlSupported,
+  );
   const handleRetryRelease = useCallback(() => {
     setNotice(null);
     lastDispatchedSignatureRef.current = null;

@@ -375,6 +375,7 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
     this.queue.dispose();
     this.detachCharacteristics();
     this.resetTargetState();
+    this.resetTelemetryState();
     const intentional = this.intentionalDisconnect;
     this.emit({
       type: 'disconnected',
@@ -474,6 +475,7 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
     }
     this.deviceInfo = null;
     this.resetTargetState();
+    this.resetTelemetryState();
     this.emit({ type: 'disconnected', intentional: true });
   }
 
@@ -498,10 +500,23 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
   }
 
   async setSimulationGrade(gradePercent: number): Promise<void> {
+    const useSim = this.deviceInfo?.simulationSupported ?? true;
+    const useResistance = !useSim && Boolean(this.deviceInfo?.features?.resistanceTargetSupported);
+    if (!useSim && !useResistance) {
+      // ERG-only trainer: neither simulation nor resistance control is supported, so safely
+      // release any active ERG load via Pause rather than sending unsupported opcode 0x04.
+      await this.enqueueTargetWrite(null, async () => {
+        if (!this.pausedByRelease) {
+          await this.writeControlPoint(encodeStopOrPause('pause'), FTMS_OPCODE.stopOrPause);
+          this.pausedByRelease = true;
+        }
+      });
+      return;
+    }
+
     const rounded = Math.round(gradePercent * 10) / 10;
     const sig = `slope:${rounded.toFixed(1)}`;
     await this.enqueueTargetWrite(sig, async () => {
-      const useSim = this.deviceInfo?.simulationSupported ?? true;
       if (useSim) {
         await this.writeControlPoint(
           encodeIndoorBikeSimulation({ gradePercent: rounded }),
@@ -556,6 +571,19 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
     this.targetToken += 1;
   }
 
+  private resetTelemetryState(): void {
+    this.ftmsSawPower = false;
+    this.ftmsSawCadence = false;
+    this.lastCrankSample = null;
+    this.latestTelemetry = {
+      powerWatts: null,
+      cadenceRpm: null,
+      speedKph: null,
+      heartRateBpm: null,
+      timestampMs: 0,
+    };
+  }
+
   private handleQueueTimeout(timedOutQueue: GattWriteQueue, error: GattWriteTimeoutError): void {
     if (this.queue !== timedOutQueue || !this.sessionEstablished || this.intentionalDisconnect) {
       return;
@@ -564,6 +592,7 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
     this.detachCharacteristics(error.message);
     this.deviceInfo = null;
     this.resetTargetState();
+    this.resetTelemetryState();
     if (this.device?.gatt?.connected) {
       try {
         this.device.gatt.disconnect();
@@ -586,6 +615,7 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
     this.detachCharacteristics();
     this.deviceInfo = null;
     this.resetTargetState();
+    this.resetTelemetryState();
     if (device.gatt?.connected) {
       try {
         device.gatt.disconnect();
@@ -620,9 +650,7 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
         parseSupportedResistanceRange,
       );
 
-      this.ftmsSawPower = false;
-      this.ftmsSawCadence = false;
-      this.lastCrankSample = null;
+      this.resetTelemetryState();
       this.resetTargetState();
 
       // Subscribe to Indoor Bike Data (0x2AD2)

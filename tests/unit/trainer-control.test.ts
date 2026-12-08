@@ -643,6 +643,21 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
     ergOnly.writes.length = 0;
     await transport.setTargetPower(220);
     expect(ergOnly.writes).toEqual([[0x05, 220, 0]]);
+
+    // Switching ERG -> Slope on an ERG-only trainer must release ERG via 0x08 0x02 instead of sending unsupported 0x04
+    ergOnly.writes.length = 0;
+    await transport.setSimulationGrade(1.5);
+    expect(ergOnly.writes).toEqual([[0x08, 0x02]]);
+
+    // Additional slope nudges while already released must not bounce Start/Resume or send 0x04
+    ergOnly.writes.length = 0;
+    await transport.setSimulationGrade(2.5);
+    expect(ergOnly.writes).toEqual([]);
+
+    // Switching back to ERG resumes with 0x07 before setting 300 W
+    ergOnly.writes.length = 0;
+    await transport.setTargetPower(300);
+    expect(ergOnly.writes).toEqual([[0x07], [0x05, 44, 1]]);
     await transport.disconnect();
 
     // Resistance-fallback trainer encodes SINT16 for both slope (> 25.5) and zero-resistance release
@@ -662,6 +677,67 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
       [0x04, 0x00, 0x00],
     ]);
     await resTransport.disconnect();
+  });
+
+  it('clears cached telemetry across disconnect/reconnect while preserving packet merging within a session', async () => {
+    const mock = createMockFtmsDevice({
+      id: 'telemetry-trainer',
+      name: 'Telemetry Trainer',
+      targetFeatures: (1 << 3) | (1 << 13),
+    });
+    const transport = new WebBluetoothTrainerTransport(() => mock.bluetooth);
+    const telemetryEvents: Array<{
+      powerWatts: number | null;
+      cadenceRpm: number | null;
+      speedKph: number | null;
+      heartRateBpm: number | null;
+    }> = [];
+    transport.subscribe((event) => {
+      if (event.type === 'telemetry') {
+        telemetryEvents.push({
+          powerWatts: event.data.powerWatts,
+          cadenceRpm: event.data.cadenceRpm,
+          speedKph: event.data.speedKph,
+          heartRateBpm: event.data.heartRateBpm,
+        });
+      }
+    });
+
+    const fullPacket = new Uint8Array(9);
+    const fv = new DataView(fullPacket.buffer);
+    fv.setUint16(0, 0x0044 | 0x0200, true); // speed (bit 0 = 0), cadence, power, HR
+    fv.setUint16(2, 3000, true); // 30.0 km/h
+    fv.setUint16(4, 180, true); // 90 rpm
+    fv.setInt16(6, 200, true); // 200 W
+    fv.setUint8(8, 148); // 148 bpm
+
+    const speedOnlyPacket = (speedCentikph: number) => {
+      const buf = new Uint8Array(4);
+      const dv = new DataView(buf.buffer);
+      dv.setUint16(0, 0x0000, true); // speed only (bit 0 = 0, no power/cadence/HR)
+      dv.setUint16(2, speedCentikph, true);
+      return buf;
+    };
+
+    await transport.connect();
+    mock.emitChar(FTMS_INDOOR_BIKE_DATA_UUID, fullPacket);
+    // Within the same session, omitting power/cadence/HR preserves prior fields
+    mock.emitChar(FTMS_INDOOR_BIKE_DATA_UUID, speedOnlyPacket(3100));
+    expect(telemetryEvents).toEqual([
+      { speedKph: 30, cadenceRpm: 90, powerWatts: 200, heartRateBpm: 148 },
+      { speedKph: 31, cadenceRpm: 90, powerWatts: 200, heartRateBpm: 148 },
+    ]);
+
+    // Disconnect and start a new GATT session: omitted fields must stay null, never stale
+    await transport.disconnect();
+    telemetryEvents.length = 0;
+    await transport.connect();
+    mock.emitChar(FTMS_INDOOR_BIKE_DATA_UUID, speedOnlyPacket(2800));
+    expect(telemetryEvents).toEqual([
+      { speedKph: 28, cadenceRpm: null, powerWatts: null, heartRateBpm: null },
+    ]);
+
+    await transport.disconnect();
   });
 
   it('closes GATT and detaches listeners without auto-reconnecting when initial handshake fails', async () => {

@@ -8,7 +8,7 @@ vi.mock('../../packages/host/src/auth', () => ({
   requireSession: vi.fn(),
   SESSION_COOKIE: 'session',
 }));
-vi.mock('../../packages/host/src/plugins', () => ({ pluginEnabled: enabled }));
+vi.mock('../../packages/host/src/plugins', () => ({ isDeployedPluginEnabled: enabled }));
 vi.mock('../../instance/registry.server', () => ({
   servers: { 'race-analysis': { operations: {}, uploads: { track: { maxBytes: 32, handle } } } },
 }));

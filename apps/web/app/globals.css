@@ -968,6 +968,10 @@ svg {
   color: var(--muted);
   margin-top: 4px;
 }
+.plugin-name .plugin-next-step {
+  color: var(--accent-ink);
+  font-weight: 500;
+}
 .plugin-name small {
   display: block;
   color: var(--faint);
@@ -1959,6 +1963,10 @@ svg {
   .plugin-name p {
     font-size: 11px;
     max-width: 220px;
+  }
+  .plugin-name .plugin-next-step {
+    font-size: 12px;
+    max-width: none;
   }
   .plugin-status {
     grid-column: 1;

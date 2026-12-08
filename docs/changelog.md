@@ -4,7 +4,22 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- **Health** no longer repeats what **Charts** draws, or shows what cannot be imported. The latest resting heart rate, HRV and sleep score at the top, the **Resting heart rate** and **Heart-rate variability** tiles and metric entries, and the **Active energy**, **Total energy**, **Respiration** and **Pulse oxygen** tiles and entries (Garmin import does not read them, so they always said `No measurement available`) are gone. The sleep score, Body Battery, steps and stress tiles stay. When **Charts** is enabled, a card opens it, where **Recovery** compares resting heart rate and HRV with their usual overnight range and every night is in **View values**. The plugin is now called **Health history**. Nothing is stored and nothing needs upgrading. [Health history](features/health-history.md)
+### Plugins and Cycling ZWO export
+
+- Turn **Cycling ZWO export** on or off immediately from **Plugins** on the standard release image without rebuilding or restarting (disabled by default for new installations; installations upgrading from a custom ZWO-enabled build keep it enabled, and outstanding `v0.9.0` requests can be applied immediately or withdrawn). Turning it on or off updates the Calendar and Training plans inspectors, workout editor Zwift diagnostics, and Agent Bridge Zwift proposal checks together; disabling it while a Zwift-marked proposal is pending blocks review cleanly with an **Open Plugins** link. When active, the Cycling ZWO export row in **Plugins** explains where to find **Preview ride** and **Download ZWO** and links directly to a saved cycling workout (or to Calendar and Training plans). [Cycling workout export](features/cycling-zwo-export.md) · [Plugins](features/plugins.md)
+- Pending deployment-based plugin changes on **Plugins** now explain plainly on the row what happens next (`Request saved. Waiting for the server operator to deploy it.`) while keeping **Withdraw request**.
+
+### Health
+
+- **Health** no longer repeats what **Charts** draws, or shows what cannot be imported. The latest resting heart rate, HRV and sleep score at the top, the **Resting heart rate** and **Heart-rate variability** tiles and metric entries, and the **Active energy**, **Total energy**, **Respiration** and **Pulse oxygen** tiles and entries (Garmin import does not read them, so they always said `No measurement available`) are gone. The sleep score, Body Battery, steps and stress tiles stay. When **Charts** is enabled, a card opens it, where **Resting heart rate** and **Heart rate variability (HRV)** compare them with their usual range and every night is in **View values**. The plugin is now called **Health history**. [Health history](features/health-history.md)
+
+### Operations
+
+- Docker builds normalize read/traverse file modes under `/app` (`a+rX,go-w`) before switching to `node:node`, preventing restrictive host umasks such as `077` from breaking restricted backup/restore containers while preserving executable bits. `scripts/hosted.py` and `scripts/hosted_rehearsal.py` now verify restricted restore-container access to `/app/package.json`, release metadata and `scripts/restore.ts` before starting a backup or isolated rehearsal database. [Hosted operations](features/hosted-operations.md)
+
+### Upgrade steps
+
+- Upgrade through the normal coordinated upgrade procedure (or local update procedure) to record Host API `1.9.0`, Training `2.22.0`, Agent Bridge `2.14.0`, Health history `1.3.0` and live-activated Cycling ZWO export `0.2.0`; no new SQL migration is added, and the web readiness check and the worker refuse to start until the new composition is recorded. Installations that ran a custom ZWO-enabled `v0.9.0` build can return to the standard release image (with `--accept-custom-changes` when switching from a local/source build back to the registry image) and keep Cycling ZWO export enabled automatically.
 
 ## v0.9.0 (2026-12-07)
 

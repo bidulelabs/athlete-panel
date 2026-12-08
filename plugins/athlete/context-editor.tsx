@@ -47,6 +47,7 @@ export function ContextEditor({
     record?.schedule ?? { kind: 'independent', date: defaultDate ?? localDate() },
   );
   const [eventKind, setEventKind] = useState(record?.kind ?? defaultEventKind ?? 'goal');
+  const [racePriority, setRacePriority] = useState(record?.priority ?? '');
   const action = useAction();
   const [key] = useState(requestId);
   const [createdEventId] = useState(requestId);
@@ -150,7 +151,11 @@ export function ContextEditor({
                 label="Priority"
                 hint="A: you taper and rest fully. B: a short taper, then recover. C: you train through it. Optional."
               >
-                <NativeSelect name="priority" defaultValue={record?.priority ?? ''}>
+                <NativeSelect
+                  name="priority"
+                  value={racePriority}
+                  onChange={(event) => setRacePriority(event.target.value as typeof racePriority)}
+                >
                   <option value="">Not set</option>
                   {racePriorities.map((priority) => (
                     <option key={priority} value={priority}>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   emptyWorkspace,
+  eventSchema,
   racePriorityLabels,
   type CommandInput,
   type WorkspaceState,
@@ -158,9 +159,16 @@ describe('race priority when the owner updates an event', () => {
 });
 
 describe('stored events from before race priority', () => {
-  it('still pass validation without a priority', () => {
-    const state = stateWithRace();
-    expect(() => run(state, [updateEvent({ title: 'Same race, new title' })])).not.toThrow();
+  it('are read without a priority and keep that shape', () => {
+    const stored = {
+      id: raceId,
+      title: 'Synthetic race',
+      date: '2027-06-20',
+      kind: 'race',
+      notes: '',
+      revision: 1,
+    };
+    expect(eventSchema.parse(stored)).toEqual(stored);
   });
 });
 

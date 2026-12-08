@@ -29,10 +29,11 @@ for (const theme of ['light', 'dark']) {
         'C · Training race',
       ]);
 
+      await priority.selectOption('A');
       await dialog.getByLabel('Event type').selectOption('goal');
       await expect(priority).toHaveCount(0);
       await dialog.getByLabel('Event type').selectOption('race');
-      await expect(priority).toHaveValue('');
+      await expect(priority).toHaveValue('A');
 
       await dialog.getByLabel('Title').fill(prioritizedTitle);
       await dialog.getByLabel('Date').fill('2031-04-04');

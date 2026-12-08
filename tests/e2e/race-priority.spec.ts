@@ -89,10 +89,11 @@ test('the Calendar event window sets, changes and clears the priority of an exis
   const title = `Ridge Sky ${suffix}`;
   const date = '2031-05-02';
   const id = randomUUID();
-  const storedPriority = async () => {
+  const storedEvent = async () => {
     const response = await page.request.get(`/api/workspace?from=${date}&to=${date}`);
     const { events } = (await response.json()).state;
-    return events.find((event: { id: string }) => event.id === id)?.priority;
+    const event = events.find((candidate: { id: string }) => candidate.id === id);
+    return event && { kind: event.kind, priority: event.priority };
   };
   const dialog = page.getByRole('dialog').last();
   const saveWith = async (priority: string) => {
@@ -115,20 +116,20 @@ test('the Calendar event window sets, changes and clears the priority of an exis
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await saveWith('A');
-    await expect.poll(storedPriority).toBe('A');
+    await expect.poll(storedEvent).toEqual({ kind: 'race', priority: 'A' });
     await saveWith('C');
-    await expect.poll(storedPriority).toBe('C');
+    await expect.poll(storedEvent).toEqual({ kind: 'race', priority: 'C' });
     await saveWith('');
-    await expect.poll(storedPriority).toBeUndefined();
+    await expect.poll(storedEvent).toEqual({ kind: 'race' });
 
     await saveWith('B');
-    await expect.poll(storedPriority).toBe('B');
+    await expect.poll(storedEvent).toEqual({ kind: 'race', priority: 'B' });
     await page.getByRole('button', { name: `Open event ${title}`, exact: true }).click();
     await dialog.getByRole('button', { name: 'Edit', exact: true }).click();
     await dialog.getByLabel('Event type').selectOption('goal');
     await dialog.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect.poll(storedPriority).toBeUndefined();
+    await expect.poll(storedEvent).toEqual({ kind: 'goal' });
   } finally {
     const response = await page.request.get(`/api/workspace?from=${date}&to=${date}`);
     const { events } = (await response.json()).state;

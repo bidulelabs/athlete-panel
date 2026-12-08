@@ -6,7 +6,21 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Races
 
-- A race can now have a **Priority**: **A · Main goal**, **B · Important race** or **C · Training race**, optional and shared by as many races as you like. Choose it in **Add event** (from **Calendar** or **Races**) when the type is **Race**; the **Races** selector then adds the letter after the date. Turning a race into a goal or another kind clears its priority. A connected assistant sees the priority in its planning context, and can set it on a race it proposes to create; only you change it afterwards. No upgrade step beyond updating the application and CLI together. [Race preparation](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/race-preparation.md#race-priority) · [Race priority upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#race-priority-upgrade)
+- A race can now have a **Priority**: **A · Main goal**, **B · Important race** or **C · Training race**, optional and shared by as many races as you like. Choose it in **Add event** (from **Calendar** or **Races**) when the type is **Race**; the **Races** selector then adds the letter after the date. Turning a race into a goal or another kind clears its priority. A connected assistant sees the priority in its planning context, and can set it on a race it proposes to create; only you change it afterwards. [Race preparation](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/race-preparation.md#race-priority) · [Race priority upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#race-priority-upgrade)
+
+### Plugins and Cycling ZWO export
+
+- Turn **Cycling ZWO export** on or off immediately from **Plugins** on the standard release image without rebuilding or restarting (disabled by default for new installations; installations upgrading from a custom ZWO-enabled build keep it enabled, and outstanding `v0.9.0` requests can be applied immediately or withdrawn). Turning it on or off updates the Calendar and Training plans inspectors, workout editor Zwift diagnostics, and Agent Bridge Zwift proposal checks together; disabling it while a Zwift-marked proposal is pending blocks review cleanly with an **Open Plugins** link. When active, the Cycling ZWO export row in **Plugins** explains where to find **Preview ride** and **Download ZWO** and links directly to a saved cycling workout (or to Calendar and Training plans). [Cycling workout export](features/cycling-zwo-export.md) · [Plugins](features/plugins.md)
+- Pending deployment-based plugin changes on **Plugins** now explain plainly on the row what happens next (`Request saved. Waiting for the server operator to deploy it.`) while keeping **Withdraw request**.
+
+### Operations
+
+- Docker builds normalize read/traverse file modes under `/app` (`a+rX,go-w`) before switching to `node:node`, preventing restrictive host umasks such as `077` from breaking restricted backup/restore containers while preserving executable bits. `scripts/hosted.py` and `scripts/hosted_rehearsal.py` now verify restricted restore-container access to `/app/package.json`, release metadata and `scripts/restore.ts` before starting a backup or isolated rehearsal database. [Hosted operations](features/hosted-operations.md)
+
+### Upgrade steps
+
+- Upgrade through the normal coordinated upgrade procedure (or local update procedure) to record Host API `1.9.0`, Training `2.22.0`, Agent Bridge `2.14.0` and live-activated Cycling ZWO export `0.2.0`; no new SQL migration is added. Installations that ran a custom ZWO-enabled `v0.9.0` build can return to the standard release image (with `--accept-custom-changes` when switching from a local/source build back to the registry image) and keep Cycling ZWO export enabled automatically.
+- Upgrade through the same procedure to also record Athlete `1.9.0`, Training `2.23.0` and Agent Bridge `2.15.0` for race priority; no new SQL migration is added, and the application and CLI are upgraded together.
 
 ## v0.9.0 (2026-12-07)
 

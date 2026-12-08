@@ -64,7 +64,7 @@ flowchart LR
   Records --> DB
 ```
 
-The plugin registry identifies the reviewed code in each release. The host records the running preference for installed live pages in PostgreSQL and includes it in the authenticated workspace response. The workspace uses the same active pages for navigation and direct routes. Server plugins and workers continue to use their deployed registries. [Live plugin pages](decisions/029-live-plugin-pages.md)
+The plugin registry identifies the reviewed code in each release. The host records the running preference for installed live-activated client plugins in PostgreSQL (`host.settings.livePlugins`) and includes it in the authenticated workspace response. The workspace uses the same active state for navigation, direct routes, client extension slots and draft workout validators, while Agent Bridge checks `readRuntimePluginEnabled()` inside its existing database transactions. Deployment-activated server plugins and workers continue to use their deployed registries. [Live plugin pages](decisions/029-live-plugin-pages.md) · [Live workout actions](decisions/035-live-workout-actions.md)
 
 ## Significant interfaces and constraints
 
@@ -173,4 +173,4 @@ Garmin stages only newly inserted activity IDs in its own schema, transactionall
 
 The optional [Race analysis plugin](features/race-analysis.md) owns GPX/FIT interpretation, original binary files, bounded geometry, terrain/reference settings and finish estimates in `race_analysis`. Training retains race identity and exposes a minimal public race lookup. The calendar's generic inspector slot carries the enabled plugin's course link. Host API 1.4 adds authenticated bounded multipart dispatch, with no course or training rules; Contracts 2.4 owns the input/result DTOs. Writes use the existing maintenance/domain lock and idempotency mechanism, while analysis reads use a consistent database snapshot. No new agent grant or Garmin ingestion path exists. See [ADR 022](decisions/022-race-course-analysis.md) and [execution evidence](plans/race-course-analysis.md).
 
-The generated workout-validator registry composes pure prescription checks into Training’s draft editor and Agent Bridge’s bounded proposal simulation. The personal Zwift plugin owns the rules, elapsed segment timeline and XML projection. Training owns stored power targets. [Workout validation decision](decisions/034-workout-validation.md)
+The generated workout-validator registry composes pure prescription checks into Training’s draft editor and Agent Bridge’s bounded proposal simulation. Bundled live-activated validators follow the installation's runtime plugin state rather than requiring a rebuild. The personal Zwift plugin owns the rules, elapsed segment timeline, XML projection and Plugins-row guidance. Training owns stored power targets. [Workout validation decision](decisions/034-workout-validation.md) · [Live workout actions decision](decisions/035-live-workout-actions.md)

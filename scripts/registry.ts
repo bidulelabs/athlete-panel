@@ -63,10 +63,13 @@ const outputs: Record<string, string> = {
     banner +
     "'use client';\n" +
     client
-      .map(
-        (e, i) =>
-          `import Page${i}${e.manifest.slots.length ? `, { contributions as Contributions${i} }` : ''} from '../${e.path}/${e.manifest.client!.replace(/\.tsx?$/, '')}';`,
-      )
+      .map((e, i) => {
+        const bindings = [
+          ...(e.manifest.routes.length ? [`Page${i}`] : []),
+          ...(e.manifest.slots.length ? [`{ contributions as Contributions${i} }`] : []),
+        ];
+        return `import ${bindings.join(', ')} from '../${e.path}/${e.manifest.client!.replace(/\.tsx?$/, '')}';`;
+      })
       .join('\n') +
     '\nexport const pages = [\n' +
     client

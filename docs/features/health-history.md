@@ -55,4 +55,4 @@ The [existing workspace endpoint](../../apps/web/app/api/workspace/route.ts) req
 
 ## Verification and release details
 
-Follow [development and verification](../development.md#verification). Rebuild/restart activates this client change; no migration or stored-data conversion is required. Rollback uses the previous code. Deployment is separate from local verification.
+Follow [development and verification](../development.md#verification). Upgrade the application through the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record Health history `1.3.0` in the stored composition; no new SQL migration or stored-data conversion is added. Until the composition is recorded, the web readiness check returns 503 and the worker does not start. Rollback uses the previous code and records its composition the same way. Deployment is separate from local verification.

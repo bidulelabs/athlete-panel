@@ -1,6 +1,7 @@
 import { expectPhoneDayAtTop, firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
-import { emptyWorkspace, profileSchema } from '@athlete-panel/contracts';
+import { chartsSummaryInputSchema, emptyWorkspace, profileSchema } from '@athlete-panel/contracts';
+import { chartsSummary } from '../../plugins/charts/summary';
 import { health } from '../fixtures/calendar';
 import { addDays } from '../../packages/ui/src/calendar-dates';
 
@@ -240,13 +241,37 @@ for (const theme of ['dark', 'light']) {
 test('Health points to Charts for resting heart rate and HRV when Charts is enabled', async ({
   page,
 }) => {
-  await preview(page);
+  const { state } = await preview(page);
+  await page.route('**/api/plugins/charts/summary', async (route) => {
+    const selection = chartsSummaryInputSchema.parse(route.request().postDataJSON());
+    await route.fulfill({ json: chartsSummary(state, selection) });
+  });
   await navigate(page, 'Health');
   const pointer = page.getByRole('region', { name: 'Resting heart rate and HRV' });
-  await expect(pointer).toContainText('usual overnight range');
+  await expect(pointer).toContainText('usual range');
   await expect(pointer).not.toContainText(/sleep duration/i);
   await pointer.getByRole('button', { name: 'Open Charts' }).click();
   await expect(page.getByRole('heading', { name: 'Charts', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Resting heart rate', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Heart rate variability (HRV)', exact: true }),
+  ).toBeVisible();
+});
+
+test('Health shows the pointer to Charts when the selected period has no records', async ({
+  page,
+}) => {
+  await preview(page);
+  await navigate(page, 'Health');
+  await chooseHistoryDate(page, '2026-01-15');
+  await expect(page.getByText('No health records for these dates')).toBeVisible();
+  await expect(
+    page
+      .getByRole('region', { name: 'Resting heart rate and HRV' })
+      .getByRole('button', { name: 'Open Charts' }),
+  ).toBeVisible();
 });
 
 test('Health shows no pointer to Charts when Charts is disabled', async ({ page }) => {

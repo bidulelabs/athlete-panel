@@ -198,21 +198,22 @@ export default function HealthPage({ data }: PluginPageProps) {
                 );
               })}
           </div>
-          {chartsEnabled && (
-            <section className="health-recovery-pointer" aria-labelledby="health-recovery-pointer">
-              <div>
-                <h2 id="health-recovery-pointer">Resting heart rate and HRV</h2>
-                <p>
-                  Last night’s resting heart rate and HRV, against their usual overnight range, are
-                  on Charts under Recovery. Every night is in its View values table.
-                </p>
-              </div>
-              <Button variant="outline" className="button" onClick={() => navigate('/charts')}>
-                Open Charts <ArrowUpRight size={15} />
-              </Button>
-            </section>
-          )}
         </>
+      )}
+      {chartsEnabled && (
+        <section className="health-recovery-pointer" aria-labelledby="health-recovery-pointer">
+          <div>
+            <h2 id="health-recovery-pointer">Resting heart rate and HRV</h2>
+            <p>
+              Last night’s resting heart rate and HRV, against their usual range, are on Charts
+              under Resting heart rate and Heart rate variability (HRV). Every night is in its View
+              values table.
+            </p>
+          </div>
+          <Button variant="outline" className="button" onClick={() => navigate('/charts')}>
+            Open Charts <ArrowUpRight size={15} />
+          </Button>
+        </section>
       )}
     </>
   );

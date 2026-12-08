@@ -6,7 +6,7 @@ import {
 } from '../packages/contracts/src';
 import { readSnapshot, type Transaction } from '../packages/host/src/db';
 import { contractValue } from '../packages/host/src/http';
-import { pluginStatus, pluginEnabled } from '../packages/host/src/plugins';
+import { pluginStatus, isDeployedPluginEnabled } from '../packages/host/src/plugins';
 import { readOnboarding } from '../packages/host/src/onboarding';
 import { status } from '../plugins/garmin/public/server';
 import { readAgentWorkspaceLists } from '../plugins/agent-bridge/public/server';
@@ -58,7 +58,7 @@ async function workspaceSnapshot(
   const [state, plugins, garmin, agentLists, changes, jobs, operational] = await Promise.all([
     loadWorkspace(sql, range, { trainingSelection }),
     pluginStatus(sql),
-    pluginEnabled('garmin')
+    isDeployedPluginEnabled('garmin')
       ? status(true, sql)
       : Promise.resolve({
           connected: false,

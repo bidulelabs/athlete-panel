@@ -7,28 +7,34 @@ import type {
 } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
 import { assert, AppError } from '../../packages/host/src/errors';
-import { pluginActive } from '../../packages/host/src/plugins';
+import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
+
+export type ZwiftRequirementActor = 'agent' | 'owner';
 
 export async function zwiftValidator(sql?: Transaction) {
   const validator = workoutValidators['cycling-zwo-export'];
   if (!validator) return undefined;
-  return (await pluginActive('cycling-zwo-export', sql)) ? validator : undefined;
+  return (await readRuntimePluginEnabled('cycling-zwo-export', sql)) ? validator : undefined;
 }
 export async function validateZwiftRequirements(
   requirements: ProposalRequirements | undefined,
   commands: readonly (Command | AgentCommand)[],
   state: WorkspaceState,
-  sql?: Transaction,
+  options: { actor: ZwiftRequirementActor; sql?: Transaction },
 ) {
   if (!requirements) return;
   const installed = Boolean(workoutValidators['cycling-zwo-export']);
-  const validator = installed ? await zwiftValidator(sql) : undefined;
+  const validator = installed ? await zwiftValidator(options.sql) : undefined;
   assert(
     validator,
     'zwift_unavailable',
     installed
-      ? 'Cycling ZWO export is off. Enable it in Plugins to review or apply this proposal.'
-      : 'The Cycling ZWO export plugin must be installed and enabled for this proposal.',
+      ? options.actor === 'owner'
+        ? 'Cycling ZWO export is off. Enable it in Plugins to review or apply this proposal.'
+        : 'Cycling ZWO export is off on this instance. Ask the owner to enable it in Plugins before checking or submitting Zwift-required proposals.'
+      : options.actor === 'owner'
+        ? 'Cycling ZWO export is not installed in this release. Ask the server operator to deploy a release that includes it.'
+        : 'Cycling ZWO export is not installed on this instance. Ask the owner or server operator to deploy a release that includes it.',
     409,
   );
   const touched = new Set(

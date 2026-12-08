@@ -447,11 +447,21 @@ it('picks the best saved cycling workout target for the Plugins guide', async ()
     ],
   };
   expect(findCyclingWorkoutTarget(state, '2030-01-09')).toEqual({
+    id: '00000000-0000-4000-8000-000000000304',
+    title: 'Upcoming incompatible ride',
+    href: '/calendar?date=2030-01-09&workout=00000000-0000-4000-8000-000000000304',
+    date: '2030-01-09',
+  });
+  expect(
+    findCyclingWorkoutTarget(
+      { ...state, workouts: [state.workouts[0]!, state.workouts[1]!, state.workouts[2]!] },
+      '2030-01-09',
+    ),
+  ).toEqual({
     id: '00000000-0000-4000-8000-000000000303',
     title: 'Upcoming plan ride',
     href: '/calendar?date=2030-01-10&workout=00000000-0000-4000-8000-000000000303',
     date: '2030-01-10',
-    ready: true,
   });
   expect(
     findCyclingWorkoutTarget({ ...state, workouts: [state.workouts[4]!] }, '2030-01-09'),
@@ -460,6 +470,5 @@ it('picks the best saved cycling workout target for the Plugins guide', async ()
     title: 'Undated ride',
     href: `/plans?plan=${planId}`,
     date: null,
-    ready: true,
   });
 });

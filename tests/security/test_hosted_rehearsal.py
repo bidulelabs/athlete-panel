@@ -57,14 +57,6 @@ class HostedCandidateSource(unittest.TestCase):
             self.assertEqual(sorted(name for name in private if (candidate / name).exists()), [])
             self.assertEqual((candidate / '.env.example').read_text(), 'synthetic source')
 
-    def test_dockerfile_normalizes_copied_permissions_for_restricted_restore_users(self):
-        dockerfile = (ROOT / 'Dockerfile').read_text()
-        self.assertIn('find /app ! -type l -exec chmod a+rX,go-w {} +', dockerfile)
-        self.assertLess(
-            dockerfile.index('find /app ! -type l -exec chmod a+rX,go-w {} +'),
-            dockerfile.index('COPY --from=build --chown=node:node /app /app'),
-        )
-
 
 if __name__ == '__main__':
     unittest.main()

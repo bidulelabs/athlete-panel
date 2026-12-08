@@ -16,7 +16,11 @@ import { closeDatabase, connection } from '../../packages/host/src/db';
 import { claimJob } from '../../packages/host/src/jobs';
 import { migrate } from '../../packages/host/src/migrations';
 import { checkSchema } from '../../packages/host/src/schema';
-import { pluginActive, pluginStatus, setPluginActivation } from '../../packages/host/src/plugins';
+import {
+  readRuntimePluginEnabled,
+  pluginStatus,
+  setPluginActivation,
+} from '../../packages/host/src/plugins';
 import { hostMigrationFiles } from '../../packages/host/src/migration-files';
 import { createGrant, contextForToken, reviewProposal } from '../../plugins/agent-bridge/service';
 import { readHistory } from '../../plugins/agent-bridge/history';
@@ -122,7 +126,7 @@ describe('transactional migration and source lifecycle', () => {
         desiredEnabled: !deployed,
         pending: true,
       });
-      expect(await pluginActive(id)).toBe(deployed);
+      expect(await readRuntimePluginEnabled(id)).toBe(deployed);
       const [artifact] = await sql`select value from host.settings where key='composition'`;
       expect(artifact.value).toContainEqual({
         id,
@@ -137,14 +141,14 @@ describe('transactional migration and source lifecycle', () => {
         desiredEnabled: false,
         pending: false,
       });
-      expect(await pluginActive(id)).toBe(false);
+      expect(await readRuntimePluginEnabled(id)).toBe(false);
       await setPluginActivation({ id, enabled: true });
-      expect(await pluginActive(id)).toBe(true);
+      expect(await readRuntimePluginEnabled(id)).toBe(true);
       await closeDatabase();
       await checkSchema();
       await migrate(root);
       expect(await status()).toMatchObject({ enabled: true, pending: false });
-      expect(await pluginActive(id)).toBe(true);
+      expect(await readRuntimePluginEnabled(id)).toBe(true);
       expect((await pluginStatus()).find((p) => p.id === 'garmin')).toMatchObject({
         enabled: true,
         desiredEnabled: false,

@@ -20,7 +20,7 @@ Cycling ZWO export `0.2.0` uses `activation: "live"` and ships bundled in the st
 
 - `ExtensionSlot` filtering in the workspace shell (`workout-actions` and `plugin-settings`);
 - draft validation in Training's workout editor (`envelope.plugins`); and
-- Agent Bridge context capabilities, preflight, submission, proposal review and application through `pluginActive()` inside the owning database transaction.
+- Agent Bridge context capabilities, preflight, submission, proposal review and application through `readRuntimePluginEnabled()` inside the owning database transaction.
 
 Upgrading an installation that previously ran a custom ZWO-enabled build initializes `livePlugins["cycling-zwo-export"]` to `true` via `initializePluginActivation`. An outstanding `v0.9.0` enable request remains visible in Plugins with **Apply request now** and **Withdraw request**.
 

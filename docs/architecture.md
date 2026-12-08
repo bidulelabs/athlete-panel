@@ -64,7 +64,7 @@ flowchart LR
   Records --> DB
 ```
 
-The plugin registry identifies the reviewed code in each release. The host records the running preference for installed live-activated client plugins in PostgreSQL (`host.settings.livePlugins`) and includes it in the authenticated workspace response. The workspace uses the same active state for navigation, direct routes, client extension slots and draft workout validators, while Agent Bridge checks `pluginActive()` inside its existing database transactions. Deployment-activated server plugins and workers continue to use their deployed registries. [Live plugin pages](decisions/029-live-plugin-pages.md) · [Live workout actions](decisions/035-live-workout-actions.md)
+The plugin registry identifies the reviewed code in each release. The host records the running preference for installed live-activated client plugins in PostgreSQL (`host.settings.livePlugins`) and includes it in the authenticated workspace response. The workspace uses the same active state for navigation, direct routes, client extension slots and draft workout validators, while Agent Bridge checks `readRuntimePluginEnabled()` inside its existing database transactions. Deployment-activated server plugins and workers continue to use their deployed registries. [Live plugin pages](decisions/029-live-plugin-pages.md) · [Live workout actions](decisions/035-live-workout-actions.md)
 
 ## Significant interfaces and constraints
 

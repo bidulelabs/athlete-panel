@@ -219,7 +219,10 @@ async function simulateProposal(
       }
     }
   assertBounded(result.changes, before, result.state, scope, commands);
-  await validateZwiftRequirements(input.requirements, commands, result.state, tx);
+  await validateZwiftRequirements(input.requirements, commands, result.state, {
+    actor: 'agent',
+    sql: tx,
+  });
   return { result, snapshot, commands };
 }
 async function withProposal<T>(

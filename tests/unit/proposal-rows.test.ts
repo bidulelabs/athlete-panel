@@ -406,8 +406,13 @@ describe('product names in a proposal that adds products', () => {
     workouts: [],
     profile: { nutrition: { products } },
   });
-  const profileChange = (products: (typeof bar)[]) =>
-    ({ entity: 'profile', id: 'owner', before: null, after: { nutrition: { products } } }) as never;
+  const profileChange = (products: (typeof bar)[], savedProducts: (typeof bar)[] | null = null) =>
+    ({
+      entity: 'profile',
+      id: 'owner',
+      before: savedProducts && { nutrition: { products: savedProducts } },
+      after: { nutrition: { products } },
+    }) as never;
 
   it('names a product the proposal adds, so a race plan row does not call it missing', () => {
     expect(namesById(workspace([]), [profileChange([bar])]).productsAfter[bar.id]).toBe(
@@ -418,7 +423,7 @@ describe('product names in a proposal that adds products', () => {
 
   it('keeps naming the saved products the proposal does not touch', () => {
     const saved = { ...bar, id: id(44), name: 'Synthetic citrus gel' };
-    const names = namesById(workspace([saved]), [profileChange([saved, bar])]);
+    const names = namesById(workspace([saved]), [profileChange([saved, bar], [saved])]);
     expect(names.productsBefore[saved.id]).toBe('Synthetic citrus gel');
     expect(names.productsBefore[bar.id]).toBeUndefined();
     expect(names.productsAfter[saved.id]).toBe('Synthetic citrus gel');
@@ -495,5 +500,41 @@ describe('product names in a proposal that adds products', () => {
       names,
     ).map((row) => row.after);
     expect(sameProductRenamed).not.toContain('Synthetic citrus gel');
+  });
+
+  it('keeps the name a product had before the proposal after the proposal is applied', () => {
+    const saved = { ...bar, id: id(44), name: 'Synthetic citrus gel' };
+    const renamed = { ...saved, name: 'Synthetic lemon gel' };
+    const appliedWorkspace = workspace([renamed, bar]);
+    const names = namesById(appliedWorkspace, [profileChange([renamed, bar], [saved])]);
+    expect(names.productsBefore[saved.id]).toBe('Synthetic citrus gel');
+    expect(names.productsBefore[bar.id]).toBeUndefined();
+    expect(names.productsAfter[saved.id]).toBe('Synthetic lemon gel');
+    expect(names.productsAfter[bar.id]).toBe('Synthetic rice bar');
+    const schedule = (productId: string) => ({ productId, servings: 1, everyMinutes: 30 });
+    expect(
+      proposalRows(
+        {
+          entity: 'racePlan',
+          id: id(10),
+          before: { id: id(10), nutrition: { schedule: [schedule(saved.id)] } },
+          after: { id: id(10), nutrition: { schedule: [schedule(bar.id)] } },
+        } as never,
+        'metric',
+        names,
+      ),
+    ).toEqual([
+      {
+        field: 'Nutrition · Food schedule · Row 1 · Product',
+        before: 'Synthetic citrus gel',
+        after: 'Synthetic rice bar',
+      },
+    ]);
+  });
+
+  it('names no saved product in Before when the proposal creates the profile', () => {
+    const names = namesById(workspace([bar]), [profileChange([bar])]);
+    expect(names.productsBefore).toEqual({});
+    expect(names.productsAfter[bar.id]).toBe('Synthetic rice bar');
   });
 });

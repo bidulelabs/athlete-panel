@@ -125,7 +125,10 @@ export function namesById(
   },
   changes: readonly EntityChange[],
 ): ProposalNames {
-  const proposedProfile = changes.find((change) => change.entity === 'profile')?.after as
+  const profileChange = changes.find((change) => change.entity === 'profile');
+  const profileBefore = (profileChange ? profileChange.before : workspace.profile) as
+    Profile | null | undefined;
+  const profileAfter = (profileChange ? profileChange.after : workspace.profile) as
     Profile | null | undefined;
   const titles = planTitlesById(workspace.plans, changes);
   for (const record of [...workspace.events, ...workspace.workouts])
@@ -136,10 +139,8 @@ export function namesById(
   }
   return {
     records: titles,
-    productsBefore: productNamesById(workspace.profile?.nutrition?.products ?? []),
-    productsAfter: productNamesById(
-      (proposedProfile ?? workspace.profile)?.nutrition?.products ?? [],
-    ),
+    productsBefore: productNamesById(profileBefore?.nutrition?.products ?? []),
+    productsAfter: productNamesById(profileAfter?.nutrition?.products ?? []),
   };
 }
 

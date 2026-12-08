@@ -336,19 +336,18 @@ test('a copy over a plan changed elsewhere keeps the window open', async ({ page
   expect((await savedRacePlan(page, raceId)).nutrition).toEqual(foodPlan('My oats', 50));
 });
 
-test('a copied briefing keeps the review warning of a plan written for another course', async ({
-  page,
-  baseURL,
-}) => {
+const briefingBeforeTheCourse = 'Written before the course existed';
+
+async function copyBriefingIntoPlanWrittenForAnotherCourse(page: Page, baseURL: string) {
   await signIn(page, 'light');
   const suffix = randomUUID().slice(0, 8);
   const sourceTitle = `Lakeside 10K ${suffix}`;
   const raceTitle = `Valley Trail 30 ${suffix}`;
-  const sourceId = await createRaceWithPlan(page, baseURL!, sourceTitle, '2027-03-07', {
+  const sourceId = await createRaceWithPlan(page, baseURL, sourceTitle, '2027-03-07', {
     ...sourceBriefing,
   });
-  const raceId = await createRaceWithPlan(page, baseURL!, raceTitle, '2027-04-04', {
-    briefing: 'Written before the course existed',
+  const raceId = await createRaceWithPlan(page, baseURL, raceTitle, '2027-04-04', {
+    briefing: briefingBeforeTheCourse,
   });
   await page.goto(`/races?race=${raceId}&tab=course`);
   await uploadCourse(page, syntheticGpx({ km: 30, salt: suffix }));
@@ -365,9 +364,45 @@ test('a copied briefing keeps the review warning of a plan written for another c
   ).toBeVisible();
   await expect(page.getByLabel(/^Briefing/)).toHaveValue(sourceBriefing.briefing);
   await expect(review).toBeVisible();
+  return { raceId, review };
+}
+
+test('a copied briefing keeps the review warning of a plan written for another course', async ({
+  page,
+  baseURL,
+}) => {
+  const { raceId } = await copyBriefingIntoPlanWrittenForAnotherCourse(page, baseURL!);
   const copied = await savedRacePlan(page, raceId);
   expect(copied.briefing).toBe(sourceBriefing.briefing);
   expect(copied.writtenFor.courseId).toBeNull();
+});
+
+test('Mark as reviewed waits while Undo runs, then Undo restores the plan and its warning', async ({
+  page,
+  baseURL,
+}) => {
+  const { raceId, review } = await copyBriefingIntoPlanWrittenForAnotherCourse(page, baseURL!);
+  let finishUndo!: () => void;
+  const undoMayFinish = new Promise<void>((resolve) => {
+    finishUndo = resolve;
+  });
+  await page.route('**/api/plugins/training/undo', async (route) => {
+    await undoMayFinish;
+    await route.continue();
+  });
+  const markAsReviewed = page.getByRole('button', { name: 'Mark as reviewed', exact: true });
+  await expect(markAsReviewed).toBeEnabled();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(markAsReviewed).toBeDisabled();
+
+  finishUndo();
+  await expect(page.getByText('Copy undone.', { exact: true })).toBeVisible();
+  await expect(page.getByLabel(/^Briefing/)).toHaveValue(briefingBeforeTheCourse);
+  await expect(review).toBeVisible();
+  await expect(markAsReviewed).toBeEnabled();
+  const restored = await savedRacePlan(page, raceId);
+  expect(restored.briefing).toBe(briefingBeforeTheCourse);
+  expect(restored.writtenFor.courseId).toBeNull();
 });
 
 test('the form and the buttons wait while Undo runs', async ({ page, baseURL }) => {

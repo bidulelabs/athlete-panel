@@ -156,6 +156,7 @@ export function Preparation({
         courseId={courseId}
         request={request}
         hasUnsavedChanges={draft !== null}
+        busy={undoing.busy}
       >
         The course or your target changed after this strategy was written. Check that it still
         holds.

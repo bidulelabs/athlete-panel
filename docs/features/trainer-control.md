@@ -28,12 +28,13 @@ Approved for implementation under [Issue #273](https://github.com/bidulelabs/ath
 ### Prescription expansion and control modes
 
 - **Fixed watts (`powerWatts`, `min === max`):** Runs in ERG mode directly without requiring a saved profile FTP.
-- **Watt ranges (`powerWatts`, `min < max`, e.g., `180–220 W`):** Runs without requiring FTP. Defaults to **Slope / Free-ride** (`+0.5%` virtual grade, adjustable in `±0.5%` steps) with a 1-tap toggle to **ERG midpoint** (e.g., `200 W`).
+- **Watt ranges (`powerWatts`, `min < max`, e.g., `180–220 W`):** Runs without requiring FTP. Defaults **ERG-first** to the **ERG midpoint** (e.g., `200 W`, ideal for single-speed **Zwift Cog** setups where no rear shifting is available), controlled by a persisted browser preference (**Zwift Cog / ERG-first: On/Off**), with a 1-tap switch to **Slope · Virtual Grade** (`+0.5%` default, `±0.5%` / `±1%` steppers, and 1-tap virtual resistance presets: `Easy 0%`, `Flat +1.5%`, `Tempo +3.5%`, `Climb +6%`).
 - **Percentage of FTP (`powerPercentFtp`) and directional ramps (`powerRampPercentFtp`):** Require a saved cycling FTP (`1–3,000 W`) and otherwise link to **Settings → Profile & zones**. Ramps interpolate linearly every second in ERG mode, writing to Bluetooth only when the rounded watt target changes.
 - **Non-power targets (`heartRateBpm`, `rpe`, `paceSecondsPerKilometer`, or unset):** Run in Slope / Free-ride mode with the target shown as a cue.
 - **Lap-button (`endsOnLapButton`) and distance steps:** Run as open segments counting elapsed time until the rider advances with **Next / Lap**.
 - **Repeats:** Single-level repeats expand with compensated whole-second rounding (up to 2,000 expanded segments).
-- **Quick ERG / Slope:** Always available on `/trainer` without selecting a saved workout; defaults to 65% of saved FTP (or `150 W` when FTP is unset) with `±5 W` / `±10 W` ERG steppers and `±0.5%` slope steppers.
+- **Quick ERG / Slope:** Always available on `/trainer` without selecting a saved workout; defaults to **ERG · Auto-Watts** at 65% of saved FTP (or `150 W` when FTP is unset) with `±5 W` / `±10 W` ERG steppers, or **Slope · Virtual Grade** with `±0.5%` / `±1%` steppers and 1-tap virtual resistance presets.
+- **Mode-First Split Cockpit & grounded profile:** Displays an explicit **ERG · Auto-Watts** vs. **Slope · Virtual Grade** switcher with a plain-language live rider cue, an inline **How ERG & Slope work** guide, a horizontal **Power-vs-Target** gauge bar, and a grounded SVG workout profile (Y-axis watt ticks, faint base columns beneath watt-range target bands, ERG midpoint lock line, and native hover tooltips).
 
 ### FTMS protocol and safety behavior
 
@@ -53,7 +54,7 @@ Approved for implementation under [Issue #273](https://github.com/bidulelabs/ath
 | --- | --- |
 | Plugin disabled (default) or omitted from composition | `/trainer` shows unavailable, **Trainer** nav is absent, and **Ride on trainer** is hidden in inspectors; omitted build rejects activation with `404` |
 | Enabled live on Plugins | Plugins row shows Chromium browser guidance and **Open Smart trainer**; `/trainer` and **Ride on trainer** appear immediately without rebuild/restart |
-| Cycling workout with `180–220 W` band and `240 W` fixed block, no FTP set | Loads without FTP; band starts in Slope (`+0.5%`, `0x11`) with a 1-tap **ERG midpoint (200 W)** button (`0x05`), then transitions to `240 W` ERG |
+| Cycling workout with `180–220 W` band and `240 W` fixed block, no FTP set | Loads without FTP; band starts **ERG-first** at `200 W` midpoint (`0x05`) with a 1-tap switch to **Slope · Virtual Grade** (`+0.5%`, `0x11`, plus `±0.5%`/`±1%` and virtual resistance presets) and persisted **Zwift Cog / ERG-first** toggle |
 | `% FTP` or ramp workout with profile FTP missing | Displays actionable issue linking to **Settings → Profile & zones** and offers **Switch to Quick ERG / Slope** |
 | Connect FTMS trainer (KICKR CORE mock) | Enables `0x2AD9` indications before `0x00` Request Control and `0x07` Start/Resume; clamps target power to `0x2AD8` range; renders live 3 s power, cadence, and passive `0x2AD2` HR |
 | Live ride adjustments (`+5%` bias, Slope bailout, skip, pause, control lost, BLE drop) | Coalesced GATT writes update target accurately; `0xFF` offers **Reclaim control**; Pause releases load (`0x11` `0.0%`); BLE drop auto-pauses and attempts reconnect; zero `/api/` writes occur |

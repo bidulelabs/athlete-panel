@@ -324,19 +324,35 @@ test.describe('installed live smart trainer control', () => {
       expect(reqIdx).toBeGreaterThan(notifyIdx);
       expect(startIdx).toBeGreaterThan(reqIdx);
 
-      // Start ride on Segment 1 (watt range 180-220 W -> defaults to Slope +0.5%)
+      // Start ride on Segment 1 (watt range 180-220 W -> ERG-first midpoint 200 W, Zwift Cog ready)
       await page.getByRole('button', { name: 'Start ride' }).click();
-      await expect(page.getByTestId('trainer-target-value')).toHaveText('+0.5%');
-      await expect
-        .poll(async () => (await readMockLog(page)).writes)
-        .toContainEqual([0x11, 0x00, 0x00, 50, 0x00, 40, 51]);
-
-      // Toggle watt-range block to ERG midpoint (200 W)
-      await page.getByRole('button', { name: 'ERG midpoint (200 W)' }).click();
       await expect(page.getByTestId('trainer-target-value')).toHaveText('200W');
       await expect
         .poll(async () => (await readMockLog(page)).writes)
         .toContainEqual([0x05, 200, 0]);
+
+      // Open inline ERG vs. Slope explainer and verify plain-language guide
+      await page.getByRole('button', { name: /How ERG & Slope work/ }).click();
+      await expect(
+        page.getByRole('region', { name: 'How ERG and Slope modes work' }),
+      ).toBeVisible();
+      await page.getByRole('button', { name: /How ERG & Slope work/ }).click();
+
+      // Switch to Slope · Virtual Grade and test virtual resistance preset (Flat +1.5%)
+      await page.getByRole('button', { name: /Slope · Virtual Grade/ }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('+0.5%');
+      await expect
+        .poll(async () => (await readMockLog(page)).writes)
+        .toContainEqual([0x11, 0x00, 0x00, 50, 0x00, 40, 51]);
+      await page.getByRole('button', { name: 'Flat +1.5%', exact: true }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('+1.5%');
+      await expect
+        .poll(async () => (await readMockLog(page)).writes)
+        .toContainEqual([0x11, 0x00, 0x00, 150, 0x00, 40, 51]);
+
+      // Switch back to ERG · Auto-Watts (200 W midpoint)
+      await page.getByRole('button', { name: /ERG · Auto-Watts/ }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('200W');
 
       // Emit synthetic FTMS telemetry (power + cadence + passive HR)
       await page.evaluate(() => {
@@ -349,6 +365,7 @@ test.describe('installed live smart trainer control', () => {
       await expect(page.getByTestId('trainer-power-value')).toHaveText('198W');
       await expect(page.getByTestId('trainer-cadence-value')).toHaveText('91rpm');
       await expect(page.getByText('HR 144 bpm (trainer)')).toBeVisible();
+      await expect(page.getByText(/-2 W · On target/)).toBeVisible();
 
       // Skip to Segment 2 (240 W ERG), apply +5% bias -> 252 W
       await page.getByRole('button', { name: 'Next interval' }).click();
@@ -376,10 +393,10 @@ test.describe('installed live smart trainer control', () => {
         animations: 'disabled',
       });
 
-      // Slope bailout and resume ERG
-      await page.getByRole('button', { name: 'Slope bailout' }).click();
-      await expect(page.getByTestId('trainer-target-value')).toHaveText('+0.5%');
-      await page.getByRole('button', { name: 'Resume ERG' }).click();
+      // Slope bailout via mode switcher and resume ERG
+      await page.getByRole('button', { name: /Slope · Virtual Grade/ }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('+1.5%');
+      await page.getByRole('button', { name: /ERG · Auto-Watts/ }).click();
       await expect(page.getByTestId('trainer-target-value')).toHaveText('252W');
 
       // Control Permission Lost (0xFF) -> Reclaim control
@@ -446,12 +463,17 @@ test.describe('installed live smart trainer control', () => {
       .poll(async () => (await readMockLog(page)).writes)
       .toContainEqual([0x05, nextWatts & 0xff, (nextWatts >> 8) & 0xff]);
 
-    await page.getByRole('button', { name: 'Slope', exact: true }).click();
-    await page.getByRole('button', { name: '+0.5%' }).click();
+    await page.getByRole('button', { name: /Slope · Virtual Grade/ }).click();
+    await page.getByRole('button', { name: 'Increase slope 0.5%' }).click();
     await expect(page.getByTestId('trainer-target-value')).toHaveText('+1.0%');
     await expect
       .poll(async () => (await readMockLog(page)).writes)
       .toContainEqual([0x11, 0x00, 0x00, 100, 0x00, 40, 51]);
+    await page.getByRole('button', { name: 'Tempo +3.5%', exact: true }).click();
+    await expect(page.getByTestId('trainer-target-value')).toHaveText('+3.5%');
+    await expect
+      .poll(async () => (await readMockLog(page)).writes)
+      .toContainEqual([0x11, 0x00, 0x00, 350 & 0xff, (350 >> 8) & 0xff, 40, 51]);
   });
 
   test('shows clear Chromium guidance and read-only preview when navigator.bluetooth is absent', async ({

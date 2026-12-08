@@ -7,7 +7,9 @@ Control-only Web Bluetooth **FTMS (`0x1826`)** smart trainer controller for Athl
 - **Supported:** Chrome, Edge, Brave, and Opera over HTTPS (or `localhost`) on **macOS, Windows, Linux, ChromeOS, and Android**.
 - **Unsupported:** Safari (macOS/iOS), all iOS/iPadOS browsers, and Firefox do not expose Web Bluetooth. On those browsers, `/trainer` shows an informational notice and read-only workout preview.
 
-## Control-only & ANT+ watch coexistence
+## Control-only, Zwift Cog & ANT+ watch coexistence
+
+This plugin is **ERG-first** (watt-range blocks default to the ERG midpoint with a persisted **Zwift Cog / ERG-first** toggle), so single-speed **Zwift Cog** riders never need physical rear shifting. Switching to **Slope · Virtual Grade** reveals `±0.5%` / `±1%` steppers and 1-tap virtual resistance presets (`Easy 0%`, `Flat +1.5%`, `Tempo +3.5%`, `Climb +6%`).
 
 This plugin intentionally does **not** record FIT files, write telemetry to PostgreSQL, or auto-log workout completion. Pair your Garmin watch/head unit via **ANT+** (or record on Apple Watch) while Athlete Panel controls trainer resistance over **Bluetooth FTMS** so your normal Garmin/Apple Health import remains the single source of truth with zero duplicate rides.
 

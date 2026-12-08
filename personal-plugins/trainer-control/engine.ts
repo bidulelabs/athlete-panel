@@ -20,7 +20,7 @@ export type TrainerSessionState = {
   lastTickMs: number | null;
   biasPercent: number;
   bailoutToSlope: boolean;
-  /** Default false so watt-range blocks run in Slope / Free-ride until toggled to ERG midpoint. */
+  /** Default true (ERG-first / Zwift Cog friendly) so watt-range blocks hold ERG midpoint unless switched to Slope. */
   bandUseErg: boolean;
   slopePercent: number;
   quickMode: 'erg' | 'slope';
@@ -37,7 +37,7 @@ export const MAX_QUICK_WATTS = 2000;
 
 export function createSessionState(
   plan: TrainerPlan,
-  options: { quickWatts?: number; quickMode?: 'erg' | 'slope' } = {},
+  options: { quickWatts?: number; quickMode?: 'erg' | 'slope'; bandUseErg?: boolean } = {},
 ): TrainerSessionState {
   const quickWatts = clampInt(
     options.quickWatts ?? DEFAULT_QUICK_ERG_WATTS,
@@ -45,6 +45,7 @@ export function createSessionState(
     MAX_QUICK_WATTS,
   );
   const quickMode = options.quickMode ?? 'erg';
+  const bandUseErg = options.bandUseErg ?? true;
   return {
     plan,
     status: 'idle',
@@ -54,7 +55,7 @@ export function createSessionState(
     lastTickMs: null,
     biasPercent: 100,
     bailoutToSlope: false,
-    bandUseErg: false,
+    bandUseErg,
     slopePercent: DEFAULT_SLOPE_PERCENT,
     quickMode,
     quickWatts,
@@ -283,12 +284,49 @@ export function toggleBailout(state: TrainerSessionState): TrainerSessionState {
   return { ...state, bailoutToSlope: !state.bailoutToSlope };
 }
 
+export function setBailout(state: TrainerSessionState, bailout: boolean): TrainerSessionState {
+  return { ...state, bailoutToSlope: bailout };
+}
+
 export function toggleBandErg(state: TrainerSessionState): TrainerSessionState {
   return { ...state, bandUseErg: !state.bandUseErg };
 }
 
+export function setBandUseErg(state: TrainerSessionState, useErg: boolean): TrainerSessionState {
+  return { ...state, bandUseErg: useErg, bailoutToSlope: useErg ? false : state.bailoutToSlope };
+}
+
 export function adjustSlope(state: TrainerSessionState, deltaPercent: number): TrainerSessionState {
   return { ...state, slopePercent: clampSlope(state.slopePercent + deltaPercent) };
+}
+
+export function setSlope(state: TrainerSessionState, gradePercent: number): TrainerSessionState {
+  return { ...state, slopePercent: clampSlope(gradePercent) };
+}
+
+/** Switch the active resistance mode explicitly for the Mode-First ERG / Slope switcher. */
+export function selectResistanceMode(
+  state: TrainerSessionState,
+  mode: 'erg' | 'slope',
+): TrainerSessionState {
+  if (state.plan.kind === 'quick') {
+    return setQuickMode(state, mode);
+  }
+  const seg = currentSegment(state);
+  if (seg?.effort.kind === 'band') {
+    return {
+      ...state,
+      bandUseErg: mode === 'erg',
+      bailoutToSlope: false,
+    };
+  }
+  if (seg?.effort.kind === 'free') {
+    return state;
+  }
+  return {
+    ...state,
+    bailoutToSlope: mode === 'slope',
+  };
 }
 
 export function setQuickMode(

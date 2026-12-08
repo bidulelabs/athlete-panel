@@ -340,7 +340,7 @@ export function buildTrainerPlan(
         cueParts.push('Open lap · press Next when ready');
       }
       if (effort?.kind === 'band') {
-        cueParts.push(`Aim ${effort.label} (Slope mode or tap ERG midpoint)`);
+        cueParts.push(`Range ${effort.label} · ERG midpoint ${effort.midpointWatts} W (or Slope)`);
       }
       if (child.notes.trim()) {
         cueParts.push(child.notes.trim());
@@ -440,7 +440,7 @@ export function createQuickErgPlan(
   const effort: TrainerEffort =
     mode === 'erg'
       ? { kind: 'erg', fromWatts: safeWatts, toWatts: safeWatts, label: `${safeWatts} W` }
-      : { kind: 'free', label: 'Manual slope' };
+      : { kind: 'free', label: 'Virtual road grade' };
   return {
     kind: 'quick',
     workoutId: null,
@@ -452,15 +452,15 @@ export function createQuickErgPlan(
         path: 'quick',
         occurrence: 1,
         stepKind: 'work',
-        stepLabel: mode === 'erg' ? 'Quick ERG' : 'Manual slope',
+        stepLabel: mode === 'erg' ? 'Quick ERG' : 'Quick Slope',
         startSeconds: 0,
         durationSeconds: null,
         endsOnLapButton: true,
         effort,
         cue:
           mode === 'erg'
-            ? 'Adjust watts live with ±5 W / ±10 W or switch to Slope mode.'
-            : 'Adjust virtual grade live with ±0.5% or switch to ERG mode.',
+            ? 'Trainer holds target watts automatically. Nudge live with ±5 W / ±10 W.'
+            : 'Simulates a virtual road grade. Shift gears—or tap the grade steppers/presets below.',
         notes: '',
       },
     ],

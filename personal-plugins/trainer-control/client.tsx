@@ -32,6 +32,15 @@ import {
 } from '@athlete-panel/ui';
 import { TrainerCueAudio } from './audio';
 import {
+  PowerTargetGauge,
+  ResistanceModeCard,
+  SLOPE_PRESETS,
+  WorkoutProfileChart,
+  formatClock,
+  formatGrade,
+  gradeFeelLabel,
+} from './cockpit-parts';
+import {
   MAX_BIAS_PERCENT,
   MIN_BIAS_PERCENT,
   RollingPowerWindow,
@@ -50,7 +59,10 @@ import {
   resetSession,
   resolveActiveCommand,
   resumeSession,
+  selectResistanceMode,
+  setBandUseErg,
   setQuickMode,
+  setSlope,
   tickSession,
   toggleBailout,
   toggleBandErg,
@@ -63,10 +75,8 @@ import {
   isCyclingWorkout,
   listCyclingWorkouts,
   normalizeFtp,
-  planPeakWatts,
   resolveSegmentTarget,
   workoutCalendarHref,
-  type TrainerPlan,
 } from './timeline';
 import {
   WebBluetoothTrainerTransport,
@@ -78,6 +88,7 @@ import {
 import './trainer.css';
 
 const QUICK_SELECTION = '__quick__';
+const ERG_FIRST_STORAGE_KEY = 'athlete-panel-trainer-erg-first';
 
 type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 
@@ -86,26 +97,20 @@ interface WakeLockSentinelLike {
   release(): Promise<void>;
 }
 
-function formatClock(totalSeconds: number): string {
-  const clamped = Math.max(0, Math.floor(totalSeconds));
-  const hours = Math.floor(clamped / 3600);
-  const minutes = Math.floor((clamped % 3600) / 60);
-  const seconds = clamped % 60;
-  if (hours > 0) {
-    return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-  }
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-}
-
-function formatGrade(gradePercent: number): string {
-  const fixed = gradePercent.toFixed(1);
-  return gradePercent > 0 ? `+${fixed}%` : `${fixed}%`;
-}
-
 function readWorkoutQueryParam(): string | null {
   if (typeof window === 'undefined') return null;
   const value = new URLSearchParams(window.location.search).get('workout');
   return value && value.trim() ? value.trim() : null;
+}
+
+function readStoredErgFirstPref(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const saved = window.localStorage.getItem(ERG_FIRST_STORAGE_KEY);
+    return saved === null ? true : saved !== 'false';
+  } catch {
+    return true;
+  }
 }
 
 function defaultQuickWattsForFtp(ftp: number | null | undefined): number {
@@ -114,81 +119,42 @@ function defaultQuickWattsForFtp(ftp: number | null | undefined): number {
   return Math.max(60, Math.round((valid * 0.65) / 5) * 5);
 }
 
-function WorkoutProfileChart({
-  plan,
-  session,
-  onSelectSegment,
-}: {
-  plan: TrainerPlan;
-  session: TrainerSessionState;
-  onSelectSegment: (index: number) => void;
-}) {
-  const timedSegments = plan.segments
-    .map((segment, index) => ({ segment, index }))
-    .filter(({ segment }) => segment.durationSeconds !== null);
-  if (plan.timedTotalSeconds <= 0 || timedSegments.length === 0) return null;
-
-  const peak = planPeakWatts(plan, session.biasPercent);
+function buildRiderHint(
+  session: TrainerSessionState,
+  previewCommand: ReturnType<typeof resolveActiveCommand>,
+): string {
+  if (session.status === 'paused') {
+    return 'Paused — flywheel load released to 0.0% so you can coast freely.';
+  }
+  const seg = currentSegment(session);
   const scale = session.biasPercent / 100;
-  const y = (watts: number) => 94 - (Math.min(peak, watts) / peak) * 84;
-  const cursorX = (plannedCursorSeconds(session) / plan.timedTotalSeconds) * 1000;
-
-  return (
-    <svg
-      className="trainer-profile-svg"
-      viewBox="0 0 1000 100"
-      preserveAspectRatio="none"
-      role="img"
-      aria-label="Structured workout power profile"
-    >
-      {timedSegments.map(({ segment, index }) => {
-        const start = segment.startSeconds;
-        const duration = segment.durationSeconds ?? 0;
-        const x1 = (start / plan.timedTotalSeconds) * 1000;
-        const x2 = ((start + duration) / plan.timedTotalSeconds) * 1000;
-        const active = index === session.segmentIndex;
-        const effort = segment.effort;
-
-        if (effort.kind === 'band') {
-          const top = y(effort.maxWatts * scale);
-          const bottom = Math.max(y(effort.minWatts * scale), top + 3);
-          return (
-            <polygon
-              key={segment.id}
-              className="trainer-seg-band"
-              data-active={active}
-              points={`${x1},${top} ${x2},${top} ${x2},${bottom} ${x1},${bottom}`}
-              onClick={() => onSelectSegment(index)}
-            />
-          );
+  const band =
+    seg?.effort.kind === 'band'
+      ? {
+          min: Math.max(1, Math.round(seg.effort.minWatts * scale)),
+          max: Math.max(1, Math.round(seg.effort.maxWatts * scale)),
         }
-        if (effort.kind === 'free') {
-          const top = y(peak * 0.35);
-          return (
-            <polygon
-              key={segment.id}
-              className="trainer-seg-free"
-              data-active={active}
-              points={`${x1},${top} ${x2},${top} ${x2},95 ${x1},95`}
-              onClick={() => onSelectSegment(index)}
-            />
-          );
-        }
-        const yStart = y(effort.fromWatts * scale);
-        const yEnd = y(effort.toWatts * scale);
-        return (
-          <polygon
-            key={segment.id}
-            className="trainer-seg-block"
-            data-active={active}
-            points={`${x1},${yStart} ${x2},${yEnd} ${x2},95 ${x1},95`}
-            onClick={() => onSelectSegment(index)}
-          />
-        );
-      })}
-      <line className="trainer-cursor" x1={cursorX} y1={4} x2={cursorX} y2={98} />
-    </svg>
-  );
+      : null;
+
+  if (previewCommand?.mode === 'erg') {
+    if (session.plan.kind === 'quick') {
+      return `ERG holds ${previewCommand.watts} W automatically. Stay in one gear (Zwift Cog ready) and nudge watts with ±5 W / ±10 W.`;
+    }
+    if (band) {
+      return `ERG holds ${previewCommand.watts} W (midpoint of ${band.min}–${band.max} W). No shifting needed — use ±5% to nudge within range.`;
+    }
+    return `ERG holds ${previewCommand.watts} W automatically regardless of gear. Keep cadence steady; switch to Slope anytime if legs fade.`;
+  }
+
+  const grade = previewCommand?.gradePercent ?? session.slopePercent;
+  const feel = gradeFeelLabel(grade).toLowerCase();
+  if (session.bailoutToSlope) {
+    return `ERG paused — riding Slope at ${formatGrade(grade)} (${feel}). Tap a flatter preset or shift down to recover, then return to ERG.`;
+  }
+  if (band) {
+    return `Simulating ${formatGrade(grade)} (${feel}). Shift gears or tap grade buttons to pace yourself inside ${band.min}–${band.max} W.`;
+  }
+  return `Simulating ${formatGrade(grade)} (${feel}). Shift gears—or tap the grade buttons/presets below if using a Zwift Cog.`;
 }
 
 export default function TrainerPage({ data }: PluginPageProps) {
@@ -201,8 +167,14 @@ export default function TrainerPage({ data }: PluginPageProps) {
   );
 
   const [bluetoothSupported, setBluetoothSupported] = useState(true);
+  const [preferErgForBands, setPreferErgForBands] = useState(true);
+  const [showExplainer, setShowExplainer] = useState(false);
+
   useEffect(() => {
     setBluetoothSupported(isWebBluetoothSupported());
+    const storedPref = readStoredErgFirstPref();
+    setPreferErgForBands(storedPref);
+    setSession((prev) => setBandUseErg(prev, storedPref));
   }, []);
 
   const [selectionId, setSelectionId] = useState<string>(() => {
@@ -255,6 +227,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
   const [session, setSession] = useState<TrainerSessionState>(() =>
     createSessionState(activePlan ?? createQuickErgPlan(defaultQuickWattsForFtp(ftp), 'erg'), {
       quickWatts: defaultQuickWattsForFtp(ftp),
+      bandUseErg: true,
     }),
   );
 
@@ -266,9 +239,14 @@ export default function TrainerPage({ data }: PluginPageProps) {
     if (nextKey === loadedPlanKeyRef.current) return;
     loadedPlanKeyRef.current = nextKey;
     if (activePlan) {
-      setSession(createSessionState(activePlan, { quickWatts: defaultQuickWattsForFtp(ftp) }));
+      setSession(
+        createSessionState(activePlan, {
+          quickWatts: defaultQuickWattsForFtp(ftp),
+          bandUseErg: preferErgForBands,
+        }),
+      );
     }
-  }, [activePlan, ftp, selectedWorkout?.revision, selectionId]);
+  }, [activePlan, ftp, preferErgForBands, selectedWorkout?.revision, selectionId]);
 
   const transportRef = useRef<TrainerTransport | null>(null);
   const audioRef = useRef<TrainerCueAudio | null>(null);
@@ -507,6 +485,19 @@ export default function TrainerPage({ data }: PluginPageProps) {
     window.history.replaceState(null, '', nextUrl);
   }, []);
 
+  const handleToggleErgPref = useCallback(() => {
+    setPreferErgForBands((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(ERG_FIRST_STORAGE_KEY, String(next));
+      } catch {
+        // Storage may be unavailable in private windows.
+      }
+      setSession((current) => setBandUseErg(current, next));
+      return next;
+    });
+  }, []);
+
   const handleConnect = useCallback(async () => {
     setNotice(null);
     setConnectionState('connecting');
@@ -691,9 +682,11 @@ export default function TrainerPage({ data }: PluginPageProps) {
     };
   }, [segment, session]);
 
-  const isSlopeActive = previewCommand?.mode === 'slope';
+  const activeMode: 'erg' | 'slope' = previewCommand?.mode === 'slope' ? 'slope' : 'erg';
+  const ergAvailable = session.plan.kind === 'quick' || segment?.effort.kind !== 'free';
   const bandEffort = segment?.effort.kind === 'band' ? segment.effort : null;
   const backToWorkoutHref = selectedWorkout ? workoutCalendarHref(selectedWorkout, data) : null;
+  const riderHint = buildRiderHint(session, previewCommand);
 
   return (
     <div className="trainer-page">
@@ -902,6 +895,19 @@ export default function TrainerPage({ data }: PluginPageProps) {
             </div>
           )}
 
+          <ResistanceModeCard
+            activeMode={activeMode}
+            ergAvailable={ergAvailable}
+            status={session.status}
+            slopePercent={session.slopePercent}
+            preferErgForBands={preferErgForBands}
+            riderHint={riderHint}
+            showExplainer={showExplainer}
+            onSelectMode={(mode) => setSession((prev) => selectResistanceMode(prev, mode))}
+            onToggleErgPref={handleToggleErgPref}
+            onToggleExplainer={() => setShowExplainer((open) => !open)}
+          />
+
           <section className="trainer-cockpit" aria-label="Live trainer cockpit">
             <div className="trainer-telemetry-grid">
               <div className="trainer-metric">
@@ -925,8 +931,10 @@ export default function TrainerPage({ data }: PluginPageProps) {
                 </span>
               </div>
 
-              <div className="trainer-metric" data-emphasis="target">
-                <span className="trainer-metric-label">Target</span>
+              <div className="trainer-metric" data-mode={activeMode}>
+                <span className="trainer-metric-label">
+                  {activeMode === 'erg' ? 'ERG Target' : 'Road Slope'}
+                </span>
                 <span className="trainer-metric-value" data-testid="trainer-target-value">
                   {previewCommand ? (
                     previewCommand.mode === 'erg' ? (
@@ -946,19 +954,21 @@ export default function TrainerPage({ data }: PluginPageProps) {
                     ? 'Paused · flywheel load released'
                     : session.status === 'idle'
                       ? previewCommand?.mode === 'erg'
-                        ? `Ready · ERG (${session.biasPercent}%)`
-                        : 'Ready · Slope / Free-ride'
+                        ? bandEffort
+                          ? `Ready · Midpoint of ${bandEffort.label}`
+                          : `Ready · ERG (${session.biasPercent}%)`
+                        : `Ready · ${gradeFeelLabel(session.slopePercent)}`
                       : previewCommand?.mode === 'erg'
                         ? bandEffort
-                          ? `ERG midpoint · prescribed ${bandEffort.label}`
+                          ? `Midpoint of ${bandEffort.label}`
                           : session.plan.kind === 'quick'
                             ? 'Quick ERG mode'
                             : `ERG · ${session.biasPercent}% bias`
                         : session.bailoutToSlope
                           ? 'Slope bailout · ERG paused'
                           : bandEffort
-                            ? `Slope · aim ${bandEffort.label}`
-                            : 'Slope / Free-ride'}
+                            ? `Aim ${bandEffort.label}`
+                            : gradeFeelLabel(session.slopePercent)}
                 </span>
               </div>
 
@@ -994,11 +1004,21 @@ export default function TrainerPage({ data }: PluginPageProps) {
               </div>
             </div>
 
-            {segment && (
+            <PowerTargetGauge
+              status={session.status}
+              command={previewCommand}
+              segment={segment}
+              biasPercent={session.biasPercent}
+              livePower={telemetry.power3sWatts}
+            />
+
+            {segment && session.plan.kind === 'workout' && (
               <div className="trainer-cue-bar">
                 <div className="trainer-cue-now">
                   <div className="trainer-cue-heading">
-                    <span className="trainer-step-tag">{segment.stepLabel}</span>
+                    <span className="trainer-step-tag" data-mode={activeMode}>
+                      {segment.stepLabel}
+                    </span>
                     <span>{segment.effort.label}</span>
                   </div>
                   <p className="trainer-cue-text">{segment.cue}</p>
@@ -1073,160 +1093,136 @@ export default function TrainerPage({ data }: PluginPageProps) {
               </div>
 
               <div className="trainer-control-group">
-                {session.plan.kind === 'quick' ? (
-                  <>
-                    <Button
-                      type="button"
-                      variant={session.quickMode === 'erg' ? 'default' : 'outline'}
-                      className="trainer-touch-btn"
-                      onClick={() => setSession((prev) => setQuickMode(prev, 'erg'))}
-                    >
-                      ERG
-                    </Button>
-                    <Button
-                      type="button"
-                      variant={session.quickMode === 'slope' ? 'default' : 'outline'}
-                      className="trainer-touch-btn"
-                      onClick={() => setSession((prev) => setQuickMode(prev, 'slope'))}
-                    >
-                      Slope
-                    </Button>
-                    {session.quickMode === 'erg' ? (
-                      <>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="trainer-touch-btn"
-                          onClick={() => setSession((prev) => adjustQuickWatts(prev, -10))}
-                        >
-                          −10 W
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="trainer-touch-btn"
-                          onClick={() => setSession((prev) => adjustQuickWatts(prev, -5))}
-                        >
-                          −5 W
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="trainer-touch-btn"
-                          onClick={() => setSession((prev) => adjustQuickWatts(prev, 5))}
-                        >
-                          +5 W
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="trainer-touch-btn"
-                          onClick={() => setSession((prev) => adjustQuickWatts(prev, 10))}
-                        >
-                          +10 W
-                        </Button>
-                      </>
-                    ) : (
-                      <>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="trainer-touch-btn"
-                          onClick={() => setSession((prev) => adjustSlope(prev, -0.5))}
-                        >
-                          −0.5%
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="trainer-touch-btn"
-                          onClick={() => setSession((prev) => adjustSlope(prev, 0.5))}
-                        >
-                          +0.5%
-                        </Button>
-                      </>
-                    )}
-                  </>
+                {activeMode === 'erg' ? (
+                  session.plan.kind === 'quick' ? (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="trainer-touch-btn"
+                        onClick={() => setSession((prev) => adjustQuickWatts(prev, -10))}
+                      >
+                        −10 W
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="trainer-touch-btn"
+                        onClick={() => setSession((prev) => adjustQuickWatts(prev, -5))}
+                      >
+                        −5 W
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="trainer-touch-btn"
+                        onClick={() => setSession((prev) => adjustQuickWatts(prev, 5))}
+                      >
+                        +5 W
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="trainer-touch-btn"
+                        onClick={() => setSession((prev) => adjustQuickWatts(prev, 10))}
+                      >
+                        +10 W
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="trainer-touch-btn"
+                        aria-label="Decrease intensity 5%"
+                        disabled={session.biasPercent <= MIN_BIAS_PERCENT}
+                        onClick={() => setSession((prev) => adjustBias(prev, -5))}
+                      >
+                        −5%
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="trainer-bias-readout"
+                        title="Reset intensity bias to 100%"
+                        onClick={() => setSession((prev) => resetBias(prev))}
+                      >
+                        {session.biasPercent}%
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="trainer-touch-btn"
+                        aria-label="Increase intensity 5%"
+                        disabled={session.biasPercent >= MAX_BIAS_PERCENT}
+                        onClick={() => setSession((prev) => adjustBias(prev, 5))}
+                      >
+                        +5%
+                      </Button>
+                    </>
+                  )
                 ) : (
                   <>
-                    {bandEffort && !session.bailoutToSlope ? (
-                      <Button
-                        type="button"
-                        variant={session.bandUseErg ? 'default' : 'outline'}
-                        className="trainer-touch-btn"
-                        onClick={() => setSession((prev) => toggleBandErg(prev))}
-                      >
-                        {session.bandUseErg
-                          ? `Use Slope (${formatGrade(session.slopePercent)})`
-                          : `ERG midpoint (${bandEffort.midpointWatts} W)`}
-                      </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant={session.bailoutToSlope ? 'default' : 'outline'}
-                        className="trainer-touch-btn"
-                        onClick={() => setSession((prev) => toggleBailout(prev))}
-                      >
-                        {session.bailoutToSlope ? 'Resume ERG' : 'Slope bailout'}
-                      </Button>
-                    )}
-
-                    {isSlopeActive && (
-                      <>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="trainer-touch-btn"
-                          aria-label="Decrease slope 0.5%"
-                          onClick={() => setSession((prev) => adjustSlope(prev, -0.5))}
-                        >
-                          −0.5%
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="trainer-touch-btn"
-                          aria-label="Increase slope 0.5%"
-                          onClick={() => setSession((prev) => adjustSlope(prev, 0.5))}
-                        >
-                          +0.5%
-                        </Button>
-                      </>
-                    )}
-
                     <Button
                       type="button"
                       variant="outline"
                       className="trainer-touch-btn"
-                      aria-label="Decrease intensity 5%"
-                      disabled={session.biasPercent <= MIN_BIAS_PERCENT}
-                      onClick={() => setSession((prev) => adjustBias(prev, -5))}
+                      aria-label="Decrease slope 1%"
+                      onClick={() => setSession((prev) => adjustSlope(prev, -1))}
                     >
-                      −5%
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="trainer-bias-readout"
-                      title="Reset intensity bias to 100%"
-                      onClick={() => setSession((prev) => resetBias(prev))}
-                    >
-                      {session.biasPercent}%
+                      −1%
                     </Button>
                     <Button
                       type="button"
                       variant="outline"
                       className="trainer-touch-btn"
-                      aria-label="Increase intensity 5%"
-                      disabled={session.biasPercent >= MAX_BIAS_PERCENT}
-                      onClick={() => setSession((prev) => adjustBias(prev, 5))}
+                      aria-label="Decrease slope 0.5%"
+                      onClick={() => setSession((prev) => adjustSlope(prev, -0.5))}
                     >
-                      +5%
+                      −0.5%
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="trainer-touch-btn"
+                      aria-label="Increase slope 0.5%"
+                      onClick={() => setSession((prev) => adjustSlope(prev, 0.5))}
+                    >
+                      +0.5%
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="trainer-touch-btn"
+                      aria-label="Increase slope 1%"
+                      onClick={() => setSession((prev) => adjustSlope(prev, 1))}
+                    >
+                      +1%
                     </Button>
                   </>
                 )}
               </div>
             </div>
+
+            {activeMode === 'slope' && (
+              <div className="trainer-presets-row" role="group" aria-label="Virtual grade presets">
+                <span className="trainer-presets-label">
+                  Virtual resistance presets (Zwift Cog friendly):
+                </span>
+                {SLOPE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className="trainer-preset-btn"
+                    data-active={Math.abs(session.slopePercent - preset.grade) < 0.05}
+                    onClick={() => setSession((prev) => setSlope(prev, preset.grade))}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <p className="trainer-shortcuts-hint">
               Shortcuts: Space play/pause · E ERG/Slope · −/+ adjust · 0 reset bias · [ / ]
@@ -1245,6 +1241,8 @@ export default function TrainerPage({ data }: PluginPageProps) {
                   {' · '}
                   {session.plan.segments.length}{' '}
                   {session.plan.segments.length === 1 ? 'segment' : 'segments'}
+                  {' · '}
+                  orange line inside band = ERG midpoint lock
                 </span>
               </div>
 

@@ -45,7 +45,9 @@ import {
   previousSegment,
   resetBias,
   resolveActiveCommand,
+  selectResistanceMode,
   setQuickMode,
+  setSlope,
   startSession,
   tickSession,
   toggleBailout,
@@ -592,14 +594,18 @@ describe('Trainer session engine (engine.ts)', () => {
     tick = tickSession(tick.state, 10100); // 1 s remaining
     expect(tick.cues).toEqual(['1']);
 
-    // Crosses into segment 2 (watt-range 200-240 W -> Slope default, toggle ERG midpoint -> 220 W)
+    // Crosses into segment 2 (watt-range 200-240 W -> ERG-first midpoint 220 W, toggleable to Slope)
     tick = tickSession(tick.state, 11500);
     expect(tick.cues).toEqual(['change']);
     expect(tick.state.segmentIndex).toBe(1);
     expect(currentSegment(tick.state)?.effort.kind).toBe('band');
-    expect(resolveActiveCommand(tick.state)).toEqual({ mode: 'slope', gradePercent: 1 });
+    expect(resolveActiveCommand(tick.state)).toEqual({ mode: 'erg', watts: 220 });
 
-    state = toggleBandErg(tick.state);
+    state = selectResistanceMode(tick.state, 'slope');
+    expect(resolveActiveCommand(state)).toEqual({ mode: 'slope', gradePercent: 1 });
+    state = setSlope(state, 3.5);
+    expect(resolveActiveCommand(state)).toEqual({ mode: 'slope', gradePercent: 3.5 });
+    state = toggleBandErg(state);
     expect(resolveActiveCommand(state)).toEqual({ mode: 'erg', watts: 220 });
 
     // Pause releases load (null command)

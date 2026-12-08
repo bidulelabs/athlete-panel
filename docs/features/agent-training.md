@@ -127,6 +127,7 @@ Requirement source: the 2026-11-12 follow-up on issue #97 (make both planning st
 | Owner opens **Connect an agent** | Step 3 names both planning styles | [Workspace browser scenarios](../../tests/e2e/agent-workspace.spec.ts) |
 | Coaching skill | Names both planning styles and asks which one when a season request leaves it open | [Planning styles test](../../tests/unit/planning-styles.test.ts) |
 | Coaching skill, race with an A, B or C priority / with none | Gives the taper and recovery range of each priority, and a C race none / asks for the priority and places nothing until answered | [Taper by priority test](../../tests/unit/taper-by-priority.test.ts) |
+| Short taper next to a build phase that starts before the grant, with and without a week target lowered on that phase | The proposal editing that phase is refused with `out_of_scope`; the taper with the lower load in a workout is applied and the build phase is unchanged | Period integration |
 
 ### Taper and recovery by race priority
 

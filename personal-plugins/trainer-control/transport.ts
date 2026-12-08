@@ -461,36 +461,37 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
     this.clearReconnectTimer();
     this.intentionalDisconnect = true;
     const runDisconnect = async () => {
-      try {
-        if (this.sessionEstablished && this.controlPoint && this.device?.gatt?.connected) {
-          try {
-            await this.enqueueTargetWrite(null, () => this.writeReleaseLoad(), {
-              allowDuringDisconnect: true,
-            });
-          } catch {
-            // Best-effort release before closing GATT.
-          }
+      if (this.sessionEstablished && this.controlPoint && this.device?.gatt?.connected) {
+        try {
+          await this.enqueueTargetWrite(null, () => this.writeReleaseLoad(), {
+            allowDuringDisconnect: true,
+          });
+        } catch {
+          // Best-effort release before closing GATT.
         }
-        this.sessionEstablished = false;
-        this.queue.dispose();
-        this.detachCharacteristics();
-        if (this.device) {
-          this.device.removeEventListener('gattserverdisconnected', this.handleDisconnectedEvent);
-          if (this.device.gatt?.connected) {
-            this.device.gatt.disconnect();
-          }
-          this.device = null;
+      }
+      this.sessionEstablished = false;
+      this.queue.dispose();
+      this.detachCharacteristics();
+      if (this.device) {
+        this.device.removeEventListener('gattserverdisconnected', this.handleDisconnectedEvent);
+        if (this.device.gatt?.connected) {
+          this.device.gatt.disconnect();
         }
-        this.deviceInfo = null;
-        this.resetTargetState();
-        this.resetTelemetryState();
-        this.emit({ type: 'disconnected', intentional: true });
-      } finally {
+        this.device = null;
+      }
+      this.deviceInfo = null;
+      this.resetTargetState();
+      this.resetTelemetryState();
+      this.emit({ type: 'disconnected', intentional: true });
+    };
+    const pending = runDisconnect().finally(() => {
+      if (this.disconnectPromise === pending) {
         this.disconnectPromise = null;
       }
-    };
-    this.disconnectPromise = runDisconnect();
-    return this.disconnectPromise;
+    });
+    this.disconnectPromise = pending;
+    return pending;
   }
 
   async reclaimControl(): Promise<void> {

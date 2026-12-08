@@ -786,6 +786,19 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
     expect(releaseIdx).toBeGreaterThanOrEqual(0);
     expect(disconnectIdx).toBeGreaterThan(releaseIdx);
     expect(mock.device.gatt?.connected).toBe(false);
+
+    // Synchronous disconnect() while already disconnected must clear disconnectPromise so later disconnects still release load and close GATT
+    await transport.disconnect();
+    await transport.connect();
+    mock.writes.length = 0;
+    mock.log.length = 0;
+    await transport.setTargetPower(300);
+    await transport.disconnect();
+    expect(mock.writes).toEqual([
+      [0x05, 44, 1],
+      [0x11, 0, 0, 0, 0, 40, 51],
+    ]);
+    expect(mock.device.gatt?.connected).toBe(false);
   });
 
   it('closes GATT and detaches listeners without auto-reconnecting when initial handshake fails', async () => {

@@ -513,24 +513,48 @@ export default function TrainerPage({ data }: PluginPageProps) {
     ).wakeLock;
     if (!wakeLockApi) return;
 
-    const acquire = async () => {
-      try {
-        if (!wakeLockRef.current || wakeLockRef.current.released) {
-          wakeLockRef.current = await wakeLockApi.request('screen');
-        }
-      } catch {
-        // Wake lock can fail silently on unsupported platforms or battery saver.
-      }
-    };
-    const release = async () => {
-      if (wakeLockRef.current && !wakeLockRef.current.released) {
+    let cancelled = false;
+    let pendingRequest = false;
+
+    const releaseSentinel = async (sentinel: WakeLockSentinelLike | null) => {
+      if (sentinel && !sentinel.released) {
         try {
-          await wakeLockRef.current.release();
+          await sentinel.release();
         } catch {
           // Ignore release failures.
         }
       }
+    };
+
+    const release = async () => {
+      const current = wakeLockRef.current;
       wakeLockRef.current = null;
+      await releaseSentinel(current);
+    };
+
+    const acquire = async () => {
+      if (cancelled || pendingRequest) return;
+      if (wakeLockRef.current && !wakeLockRef.current.released) return;
+      pendingRequest = true;
+      try {
+        const sentinel = await wakeLockApi.request('screen');
+        if (cancelled) {
+          await releaseSentinel(sentinel);
+          return;
+        }
+        if (
+          wakeLockRef.current &&
+          !wakeLockRef.current.released &&
+          wakeLockRef.current !== sentinel
+        ) {
+          await releaseSentinel(wakeLockRef.current);
+        }
+        wakeLockRef.current = sentinel;
+      } catch {
+        // Wake lock can fail silently on unsupported platforms or battery saver.
+      } finally {
+        pendingRequest = false;
+      }
     };
 
     if (session.status === 'running') {
@@ -540,12 +564,15 @@ export default function TrainerPage({ data }: PluginPageProps) {
       };
       document.addEventListener('visibilitychange', onVisibility);
       return () => {
+        cancelled = true;
         document.removeEventListener('visibilitychange', onVisibility);
         void release();
       };
     }
     void release();
-    return undefined;
+    return () => {
+      cancelled = true;
+    };
   }, [session.status]);
 
   // Guard against accidental tab close while riding.

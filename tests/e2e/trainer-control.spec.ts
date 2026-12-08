@@ -556,6 +556,79 @@ test.describe('installed live smart trainer control', () => {
     await expect(page.getByRole('button', { name: 'Pause' })).toHaveCount(0);
   });
 
+  test('releases a deferred Screen Wake Lock if acquired after pausing', async ({ page }) => {
+    await page.addInitScript(() => {
+      const pendingResolvers: Array<() => void> = [];
+      let requestCount = 0;
+      let releaseCount = 0;
+      Object.defineProperty(navigator, 'wakeLock', {
+        configurable: true,
+        value: {
+          request() {
+            requestCount += 1;
+            return new Promise((resolve) => {
+              pendingResolvers.push(() => {
+                const sentinel = {
+                  released: false,
+                  async release() {
+                    if (!this.released) {
+                      this.released = true;
+                      releaseCount += 1;
+                    }
+                  },
+                };
+                resolve(sentinel);
+              });
+            });
+          },
+        },
+      });
+      (window as unknown as Record<string, unknown>).__wakeLockMock = {
+        resolveAll() {
+          while (pendingResolvers.length > 0) pendingResolvers.shift()?.();
+        },
+        counts: () => ({ requestCount, releaseCount }),
+      };
+    });
+    await installMockKickr(page);
+    await login(page);
+    await setTrainerActivation(page, true);
+
+    await page.goto('/trainer');
+    await page.getByRole('button', { name: 'Start ride' }).click();
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () =>
+            (
+              window as unknown as {
+                __wakeLockMock: { counts(): { requestCount: number; releaseCount: number } };
+              }
+            ).__wakeLockMock.counts().requestCount,
+        ),
+      )
+      .toBe(1);
+
+    // Pause while wakeLock.request('screen') is still pending, then resolve the deferred lock
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await page.evaluate(() => {
+      (window as unknown as { __wakeLockMock: { resolveAll(): void } }).__wakeLockMock.resolveAll();
+    });
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () =>
+            (
+              window as unknown as {
+                __wakeLockMock: { counts(): { requestCount: number; releaseCount: number } };
+              }
+            ).__wakeLockMock.counts().releaseCount,
+        ),
+      )
+      .toBe(1);
+  });
+
   test('shows clear Chromium guidance and read-only preview when navigator.bluetooth is absent', async ({
     page,
   }) => {

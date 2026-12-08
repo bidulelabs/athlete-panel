@@ -377,7 +377,7 @@ test('a copied briefing keeps the review warning of a plan written for another c
   expect(copied.writtenFor.courseId).toBeNull();
 });
 
-test('Mark as reviewed waits while Undo runs, then Undo restores the plan and its warning', async ({
+test('Mark as reviewed and the other tabs wait while Undo runs, then Undo restores the plan and its warning', async ({
   page,
   baseURL,
 }) => {
@@ -392,13 +392,21 @@ test('Mark as reviewed waits while Undo runs, then Undo restores the plan and it
   });
   const markAsReviewed = page.getByRole('button', { name: 'Mark as reviewed', exact: true });
   await expect(markAsReviewed).toBeEnabled();
+  const otherTabs = ['Nutrition', 'Race day', 'Race card'].map((name) =>
+    page.getByRole('tab', { name, exact: true }),
+  );
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(markAsReviewed).toBeDisabled();
+  for (const tab of otherTabs) await expect(tab).toBeDisabled();
 
   finishUndo();
   await expect(page.getByText('Copy undone.', { exact: true })).toBeVisible();
   await expect(page.getByLabel(/^Briefing/)).toHaveValue(briefingBeforeTheCourse);
   await expect(review).toBeVisible();
+  await expect(markAsReviewed).toBeEnabled();
+  for (const tab of otherTabs) await expect(tab).toBeEnabled();
+  await otherTabs[0]!.click();
+  await expect(page.getByText('This plan needs review', { exact: true })).toBeVisible();
   await expect(markAsReviewed).toBeEnabled();
   const restored = await savedRacePlan(page, raceId);
   expect(restored.briefing).toBe(briefingBeforeTheCourse);

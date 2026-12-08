@@ -63,7 +63,9 @@ export function Preparation({
   sections,
   data,
   request,
-}: Pick<PluginPageProps, 'data' | 'request'> & Pick<RaceAnalysis, 'race' | 'course' | 'sections'>) {
+  undoing,
+}: Pick<PluginPageProps, 'data' | 'request'> &
+  Pick<RaceAnalysis, 'race' | 'course' | 'sections'> & { undoing: ReturnType<typeof useAction> }) {
   const action = useAction();
   const [saved, setSaved] = useState(false);
   const [draft, setDraft] = useState<{ racePlan: RacePlan | undefined } | null>(null);
@@ -71,7 +73,6 @@ export function Preparation({
   const [copyNotice, setCopyNotice] = useState<{ text: string; undoId: string | null } | null>(
     null,
   );
-  const undoing = useAction();
   const busy = action.busy || undoing.busy;
   const savedPlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const racePlan = draft ? draft.racePlan : savedPlan;

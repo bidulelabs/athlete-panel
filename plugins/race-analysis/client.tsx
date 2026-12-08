@@ -18,6 +18,7 @@ import {
   dateLabel,
   distance,
   localDate,
+  useAction,
   useTabInAddress,
   type PluginPageProps,
   type ExtensionSelection,
@@ -427,6 +428,7 @@ const raceTabs = [
 function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }) {
   const { value, error, loading, reload } = useRaceAnalysis(raceId, props.request);
   const [tab, setTab] = useTabInAddress(raceTabs);
+  const undoing = useAction();
   if (!value)
     return (
       <div className="race-analysis">
@@ -452,15 +454,35 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
     weatherPercent: racePlan?.weatherPercent ?? 0,
   });
   return (
-    <Tabs value={tab} onValueChange={(next) => setTab(next as typeof tab)}>
+    <Tabs
+      value={tab}
+      onValueChange={(next) => {
+        undoing.setError(null);
+        setTab(next as typeof tab);
+      }}
+    >
       <TabsList className="workspace-tabs race-tabs" aria-label="Race views">
-        <TabsTrigger value="course">Course</TabsTrigger>
-        <TabsTrigger value="preparation">Preparation</TabsTrigger>
-        <TabsTrigger value="race-day">Race day</TabsTrigger>
-        <TabsTrigger value="scenarios">Scenarios</TabsTrigger>
-        <TabsTrigger value="nutrition">Nutrition</TabsTrigger>
-        <TabsTrigger value="race-card">Race card</TabsTrigger>
-        <TabsTrigger value="review">Review</TabsTrigger>
+        <TabsTrigger value="course" disabled={undoing.busy}>
+          Course
+        </TabsTrigger>
+        <TabsTrigger value="preparation" disabled={undoing.busy}>
+          Preparation
+        </TabsTrigger>
+        <TabsTrigger value="race-day" disabled={undoing.busy}>
+          Race day
+        </TabsTrigger>
+        <TabsTrigger value="scenarios" disabled={undoing.busy}>
+          Scenarios
+        </TabsTrigger>
+        <TabsTrigger value="nutrition" disabled={undoing.busy}>
+          Nutrition
+        </TabsTrigger>
+        <TabsTrigger value="race-card" disabled={undoing.busy}>
+          Race card
+        </TabsTrigger>
+        <TabsTrigger value="review" disabled={undoing.busy}>
+          Review
+        </TabsTrigger>
       </TabsList>
       <TabsContent value={tab}>
         {tab === 'course' ? (
@@ -537,6 +559,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
             sections={value.sections}
             data={props.data}
             request={props.request}
+            undoing={undoing}
           />
         )}
       </TabsContent>

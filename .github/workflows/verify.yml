@@ -123,6 +123,14 @@ jobs:
       - run: pnpm build
         env:
           ATHLETE_PANEL_INSTANCE_PATH: ${{ matrix.composition == 'without-printable-week' && '.runtime/printable-week-composition.json' || 'instance/composition.json' }}
+      - name: Make the apt package folder writable by the runner
+        run: sudo chown "$USER" /var/cache/apt/archives
+      - name: Cache Playwright system packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: /var/cache/apt/archives/*.deb
+          key: playwright-system-packages-${{ matrix.project }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: playwright-system-packages-${{ matrix.project }}-
       - run: pnpm exec playwright install --with-deps ${{ matrix.project == 'offline-iphone' && 'webkit' || 'chromium' }}
       - name: Seed and start isolated production server
         env:

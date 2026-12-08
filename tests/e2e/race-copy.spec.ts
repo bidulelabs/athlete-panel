@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
-import { ownerCommand, setNutrition, signIn } from './race-helpers';
+import { syntheticGpx } from '../fixtures/race-analysis';
+import { ownerCommand, setNutrition, signIn, uploadCourse } from './race-helpers';
 
 const gel = {
   id: randomUUID(),
@@ -333,4 +334,64 @@ test('a copy over a plan changed elsewhere keeps the window open', async ({ page
   await expect(dialog).toBeVisible();
   await expect(page.getByText(/^Copied the food plan/)).toHaveCount(0);
   expect((await savedRacePlan(page, raceId)).nutrition).toEqual(foodPlan('My oats', 50));
+});
+
+test('a copied briefing keeps the review warning of a plan written for another course', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const suffix = randomUUID().slice(0, 8);
+  const sourceTitle = `Lakeside 10K ${suffix}`;
+  const raceTitle = `Valley Trail 30 ${suffix}`;
+  const sourceId = await createRaceWithPlan(page, baseURL!, sourceTitle, '2027-03-07', {
+    ...sourceBriefing,
+  });
+  const raceId = await createRaceWithPlan(page, baseURL!, raceTitle, '2027-04-04', {
+    briefing: 'Written before the course existed',
+  });
+  await page.goto(`/races?race=${raceId}&tab=course`);
+  await uploadCourse(page, syntheticGpx({ km: 30, salt: suffix }));
+  await page.getByRole('tab', { name: 'Preparation', exact: true }).click();
+  const review = page.getByText(/changed after this strategy was written/);
+  await expect(review).toBeVisible();
+
+  const dialog = await openCopyDialog(page, raceTitle);
+  await dialog.getByRole('combobox').selectOption(sourceId);
+  await dialog.getByRole('checkbox', { name: /^Briefing, assumptions/ }).click();
+  await copyButton(page).click();
+  await expect(
+    page.getByText(`Copied the briefing from ${sourceTitle}.`, { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel(/^Briefing/)).toHaveValue(sourceBriefing.briefing);
+  await expect(review).toBeVisible();
+  const copied = await savedRacePlan(page, raceId);
+  expect(copied.briefing).toBe(sourceBriefing.briefing);
+  expect(copied.writtenFor.courseId).toBeNull();
+});
+
+test('the form and the buttons wait while Undo runs', async ({ page, baseURL }) => {
+  const { raceId } = await copyFoodPlanIntoRaceWithNoPlan(page, baseURL!);
+  let finishUndo!: () => void;
+  const undoMayFinish = new Promise<void>((resolve) => {
+    finishUndo = resolve;
+  });
+  await page.route('**/api/plugins/training/undo', async (route) => {
+    await undoMayFinish;
+    await route.continue();
+  });
+  const target = page.getByLabel('Target', { exact: true });
+  const save = page.getByRole('button', { name: 'Save preparation', exact: true });
+  const copy = page.getByRole('button', { name: 'Copy from another race', exact: true });
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(target).toHaveAttribute('readonly', '');
+  await expect(save).toBeDisabled();
+  await expect(copy).toBeDisabled();
+
+  finishUndo();
+  await expect(page.getByText('Copy undone.', { exact: true })).toBeVisible();
+  await expect(target).not.toHaveAttribute('readonly');
+  await expect(save).toBeEnabled();
+  await expect(copy).toBeEnabled();
+  expect(await savedRacePlan(page, raceId)).toBeUndefined();
 });

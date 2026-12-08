@@ -54,12 +54,11 @@ export function copyFromRaceCommand(
     ),
   );
   if (Object.keys(changed).length === 0) return null;
-  const briefingChanged = briefingFields.some((field) => field in changed);
   return {
     action: 'racePlan.update',
     id: racePlan.id,
     expectedRevision: racePlan.revision,
-    values: { ...changed, ...(briefingChanged ? { courseId } : {}) },
+    values: changed,
   };
 }
 

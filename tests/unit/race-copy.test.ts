@@ -101,7 +101,7 @@ describe('copy from another race command', () => {
     });
   });
 
-  it('replaces the food plan and the briefing of a saved plan and records the course in use', () => {
+  it('replaces the food plan and the briefing of a saved plan without sending the course', () => {
     const saved = racePlanOf(thisRaceId, {
       nutrition: { ...emptyRaceNutrition, recovery: 'Rice' },
       briefing: 'Old briefing',
@@ -110,7 +110,7 @@ describe('copy from another race command', () => {
       action: 'racePlan.update',
       id: saved.id,
       expectedRevision: 3,
-      values: { nutrition: foodPlan, ...briefing, courseId },
+      values: { nutrition: foodPlan, ...briefing },
     });
   });
 
@@ -137,12 +137,7 @@ describe('copy from another race command', () => {
       thisRaceId,
       courseId,
     ) as Extract<CommandInput, { action: 'racePlan.update' }>;
-    expect(Object.keys(command.values)).toEqual([
-      'briefing',
-      'assumptions',
-      'openQuestions',
-      'courseId',
-    ]);
+    expect(Object.keys(command.values)).toEqual(['briefing', 'assumptions', 'openQuestions']);
   });
 
   it('sends nothing when no part is chosen, with or without a saved plan', () => {
@@ -157,7 +152,7 @@ describe('copy from another race command', () => {
     expect(copyFromRaceCommand(source, bothParts, alreadyCopied, thisRaceId, courseId)).toBeNull();
   });
 
-  it('does not record the course when the briefing to copy is the one already saved', () => {
+  it('sends only the fields that differ from the saved plan', () => {
     const saved = racePlanOf(thisRaceId, briefing);
     const command = copyFromRaceCommand(source, bothParts, saved, thisRaceId, courseId) as Extract<
       CommandInput,

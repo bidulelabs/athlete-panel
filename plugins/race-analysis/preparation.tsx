@@ -72,6 +72,7 @@ export function Preparation({
     null,
   );
   const undoing = useAction();
+  const busy = action.busy || undoing.busy;
   const savedPlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const racePlan = draft ? draft.racePlan : savedPlan;
   const courseId = course?.id ?? null;
@@ -103,14 +104,14 @@ export function Preparation({
     });
   };
   return (
-    <div className="race-analysis" aria-busy={action.busy}>
+    <div className="race-analysis" aria-busy={busy}>
       <PageHeader
         title="Preparation"
         actions={
           <>
             <Button
               variant="outline"
-              disabled={action.busy || draft !== null}
+              disabled={busy || draft !== null}
               title={draft ? 'Save your changes first' : undefined}
               onClick={() => setCopying(true)}
             >
@@ -194,7 +195,7 @@ export function Preparation({
         <Field label="Target" hint="Only you set it.">
           <Input
             name="target"
-            readOnly={action.busy}
+            readOnly={busy}
             maxLength={120}
             defaultValue={racePlan?.target ?? ''}
             placeholder="Finish comfortably"
@@ -203,7 +204,7 @@ export function Preparation({
         <Field label="Briefing">
           <Textarea
             name="briefing"
-            readOnly={action.busy}
+            readOnly={busy}
             rows={4}
             maxLength={4000}
             defaultValue={racePlan?.briefing ?? ''}
@@ -234,7 +235,7 @@ export function Preparation({
                   >
                     <Input
                       name="effort"
-                      readOnly={action.busy}
+                      readOnly={busy}
                       maxLength={120}
                       defaultValue={row.effort}
                     />
@@ -256,7 +257,7 @@ export function Preparation({
             <Field label="Assumptions" hint="One per line.">
               <Textarea
                 name="assumptions"
-                readOnly={action.busy}
+                readOnly={busy}
                 rows={3}
                 defaultValue={racePlan?.assumptions.join('\n') ?? ''}
               />
@@ -264,7 +265,7 @@ export function Preparation({
             <Field label="Open questions" hint="One per line.">
               <Textarea
                 name="openQuestions"
-                readOnly={action.busy}
+                readOnly={busy}
                 rows={3}
                 defaultValue={racePlan?.openQuestions.join('\n') ?? ''}
               />
@@ -283,7 +284,7 @@ export function Preparation({
               <Button
                 type="button"
                 variant="outline"
-                disabled={action.busy}
+                disabled={busy}
                 onClick={() => {
                   setDraft(null);
                   action.setError(null);
@@ -293,7 +294,9 @@ export function Preparation({
               </Button>
             </>
           )}
-          <SubmitButton busy={action.busy}>Save preparation</SubmitButton>
+          <SubmitButton busy={action.busy} disabled={undoing.busy}>
+            Save preparation
+          </SubmitButton>
         </div>
       </form>
     </div>

@@ -513,11 +513,13 @@ it('rolls back domain, audit, proposal and idempotency writes when audit persist
 
 it('checks marked rides without saving, checks again at submission and binds requirements to review and apply', async () => {
   const { preflightProposal } = await import('../../plugins/agent-bridge/service');
+  const { setPluginActivation } = await import('../../packages/host/src/plugins');
+  const providers = await import('../../instance/registry.workout-validators');
   const { grant, context } = await readBeforeProposal();
   const runId = randomUUID(),
     key = randomUUID();
-  const build = (distance: boolean) => ({
-    contextDigest: context.contextDigest,
+  const build = (distance: boolean, contextDigest = context.contextDigest) => ({
+    contextDigest,
     summary: 'A Zwift workout and a run',
     idempotencyKey: key,
     requirements: { zwiftWorkoutIds: [workoutId] },
@@ -548,50 +550,66 @@ it('checks marked rides without saving, checks again at submission and binds req
       },
     ],
   });
-  if (!context.capabilities.zwiftWorkouts) {
+  expect(context.capabilities.zwiftWorkouts).toBe(false);
+  await expect(preflightProposal(grant.token, build(false))).rejects.toMatchObject({
+    code: 'zwift_unavailable',
+    message: expect.stringContaining('Ask the owner to enable it in Plugins'),
+  });
+  await expect(submitProposal(grant.token, build(false))).rejects.toMatchObject({
+    code: 'zwift_unavailable',
+    message: expect.stringContaining('Ask the owner to enable it in Plugins'),
+  });
+  const uninstalled = vi.spyOn(providers, 'workoutValidators', 'get').mockReturnValue({});
+  try {
     await expect(preflightProposal(grant.token, build(false))).rejects.toMatchObject({
       code: 'zwift_unavailable',
+      message: expect.stringContaining('Ask the owner or server operator'),
     });
-    await expect(submitProposal(grant.token, build(false))).rejects.toMatchObject({
-      code: 'zwift_unavailable',
-    });
-  } else {
-    for (const submit of [preflightProposal, submitProposal])
-      await expect(submit(grant.token, build(true))).rejects.toMatchObject({
-        code: 'zwift_incompatible',
-        details: [{ path: ['workouts', workoutId, 'steps', '0', 'distanceMeters'] }],
-      });
-    expect(await preflightProposal(grant.token, build(false))).toMatchObject({
-      status: 'checked',
-      readyForZwift: [workoutId],
-    });
-    expect(await connection()`select id from host.proposals`).toHaveLength(0);
-    expect(await connection()`select key from host.idempotency where key=${key}`).toHaveLength(0);
-    const proposed = await submitProposal(grant.token, build(false));
-    const input = { id: proposed.id, digest: proposed.digest };
-    expect(await reviewProposal(input)).toMatchObject({
-      applicability: 'ready',
-      readyForZwift: [workoutId],
-    });
-    await expect(
-      submitProposal(grant.token, { ...build(false), requirements: { zwiftWorkoutIds: [runId] } }),
-    ).rejects.toMatchObject({ code: 'idempotency_conflict' });
-    const sql = connection();
-    await sql`update host.proposals set context=jsonb_set(context,'{requirements,zwiftWorkoutIds}',${sql.json([runId])}) where id=${proposed.id}`;
-    await expect(applyProposal({ ...input, idempotencyKey: randomUUID() })).rejects.toMatchObject({
-      code: 'digest_mismatch',
-    });
+  } finally {
+    uninstalled.mockRestore();
   }
+  await setPluginActivation({ id: 'cycling-zwo-export', enabled: true });
+  const enabledContext = await contextForToken(grant.token);
+  expect(enabledContext.capabilities.zwiftWorkouts).toBe(true);
+  for (const submit of [preflightProposal, submitProposal])
+    await expect(
+      submit(grant.token, build(true, enabledContext.contextDigest)),
+    ).rejects.toMatchObject({
+      code: 'zwift_incompatible',
+      details: [{ path: ['workouts', workoutId, 'steps', '0', 'distanceMeters'] }],
+    });
+  expect(
+    await preflightProposal(grant.token, build(false, enabledContext.contextDigest)),
+  ).toMatchObject({
+    status: 'checked',
+    readyForZwift: [workoutId],
+  });
+  expect(await connection()`select id from host.proposals`).toHaveLength(0);
+  expect(await connection()`select key from host.idempotency where key=${key}`).toHaveLength(0);
+  const proposed = await submitProposal(grant.token, build(false, enabledContext.contextDigest));
+  const input = { id: proposed.id, digest: proposed.digest };
+  expect(await reviewProposal(input)).toMatchObject({
+    applicability: 'ready',
+    readyForZwift: [workoutId],
+  });
+  await expect(
+    submitProposal(grant.token, {
+      ...build(false, enabledContext.contextDigest),
+      requirements: { zwiftWorkoutIds: [runId] },
+    }),
+  ).rejects.toMatchObject({ code: 'idempotency_conflict' });
+  const sql = connection();
+  await sql`update host.proposals set context=jsonb_set(context,'{requirements,zwiftWorkoutIds}',${sql.json([runId])}) where id=${proposed.id}`;
+  await expect(applyProposal({ ...input, idempotencyKey: randomUUID() })).rejects.toMatchObject({
+    code: 'digest_mismatch',
+  });
   expect((await loadWorkspace()).workouts.map((w) => [w.id, w.revision])).toEqual([[workoutId, 1]]);
 });
 
-it('rechecks saved FTP and installed capability between review and apply', async () => {
+it('rechecks saved FTP and live or installed capability between review and apply', async () => {
+  const { setPluginActivation } = await import('../../packages/host/src/plugins');
   const providers = await import('../../instance/registry.workout-validators');
-  const { default: validator } =
-    await import('../../personal-plugins/cycling-zwo-export/validator');
-  const installed = vi
-    .spyOn(providers, 'workoutValidators', 'get')
-    .mockReturnValue({ 'cycling-zwo-export': validator });
+  await setPluginActivation({ id: 'cycling-zwo-export', enabled: true });
   const profile = (ftpWatts: number | null, expectedRevision: number | null) =>
     mutate({
       idempotencyKey: randomUUID(),
@@ -627,9 +645,39 @@ it('rechecks saved FTP and installed capability between review and apply', async
     applicability: 'ready',
     readyForZwift: [workoutId],
   });
-  installed.mockReturnValue({});
-  await expect(applyProposal(apply)).rejects.toMatchObject({ code: 'zwift_unavailable' });
-  installed.mockReturnValue({ 'cycling-zwo-export': validator });
+  await setPluginActivation({ id: 'cycling-zwo-export', enabled: false });
+  expect(await reviewProposal(input)).toMatchObject({
+    applicability: 'conflict',
+    conflicts: [
+      {
+        code: 'zwift_unavailable',
+        message: expect.stringContaining('Enable it in Plugins to review or apply'),
+      },
+    ],
+  });
+  await expect(applyProposal(apply)).rejects.toMatchObject({
+    code: 'zwift_unavailable',
+    message: expect.stringContaining('Enable it in Plugins to review or apply'),
+  });
+  await setPluginActivation({ id: 'cycling-zwo-export', enabled: true });
+  const installed = vi.spyOn(providers, 'workoutValidators', 'get').mockReturnValue({});
+  try {
+    expect(await reviewProposal(input)).toMatchObject({
+      applicability: 'conflict',
+      conflicts: [
+        {
+          code: 'zwift_unavailable',
+          message: expect.stringContaining('Ask the server operator'),
+        },
+      ],
+    });
+    await expect(applyProposal(apply)).rejects.toMatchObject({
+      code: 'zwift_unavailable',
+      message: expect.stringContaining('Ask the server operator'),
+    });
+  } finally {
+    installed.mockRestore();
+  }
   await profile(null, 1);
   expect(await reviewProposal(input)).toMatchObject({
     applicability: 'conflict',

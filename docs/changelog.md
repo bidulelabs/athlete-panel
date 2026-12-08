@@ -4,7 +4,22 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- **Preparation** gains **Copy from another race**: pick another race that has a food plan or a briefing, choose the food plan (checked) and the briefing with its assumptions and open questions (unchecked), and **Copy to this race** saves it at once. The window names a food plan or briefing it would replace, and **Undo** right after the copy restores the plan as it was. Course, aid stations, pacing, start time, finish cutoff, target, effort and weather are never copied. No upgrade steps. [Copy from another race](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/race-preparation.md#copy-from-another-race)
+### Race preparation
+
+- **Preparation** gains **Copy from another race**: pick another race that has a food plan or a briefing, choose the food plan (checked) and the briefing with its assumptions and open questions (unchecked), and **Copy to this race** saves it at once. The window names a food plan or briefing it would replace, and **Undo** right after the copy restores the plan as it was. Course, aid stations, pacing, start time, finish cutoff, target, effort and weather are never copied. [Copy from another race](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/race-preparation.md#copy-from-another-race)
+
+### Plugins and Cycling ZWO export
+
+- Turn **Cycling ZWO export** on or off immediately from **Plugins** on the standard release image without rebuilding or restarting (disabled by default for new installations; installations upgrading from a custom ZWO-enabled build keep it enabled, and outstanding `v0.9.0` requests can be applied immediately or withdrawn). Turning it on or off updates the Calendar and Training plans inspectors, workout editor Zwift diagnostics, and Agent Bridge Zwift proposal checks together; disabling it while a Zwift-marked proposal is pending blocks review cleanly with an **Open Plugins** link. When active, the Cycling ZWO export row in **Plugins** explains where to find **Preview ride** and **Download ZWO** and links directly to a saved cycling workout (or to Calendar and Training plans). [Cycling workout export](features/cycling-zwo-export.md) · [Plugins](features/plugins.md)
+- Pending deployment-based plugin changes on **Plugins** now explain plainly on the row what happens next (`Request saved. Waiting for the server operator to deploy it.`) while keeping **Withdraw request**.
+
+### Operations
+
+- Docker builds normalize read/traverse file modes under `/app` (`a+rX,go-w`) before switching to `node:node`, preventing restrictive host umasks such as `077` from breaking restricted backup/restore containers while preserving executable bits. `scripts/hosted.py` and `scripts/hosted_rehearsal.py` now verify restricted restore-container access to `/app/package.json`, release metadata and `scripts/restore.ts` before starting a backup or isolated rehearsal database. [Hosted operations](features/hosted-operations.md)
+
+### Upgrade steps
+
+- Upgrade through the normal coordinated upgrade procedure (or local update procedure) to record Host API `1.9.0`, Training `2.22.0`, Agent Bridge `2.14.0` and live-activated Cycling ZWO export `0.2.0`; no new SQL migration is added. Installations that ran a custom ZWO-enabled `v0.9.0` build can return to the standard release image (with `--accept-custom-changes` when switching from a local/source build back to the registry image) and keep Cycling ZWO export enabled automatically.
 
 ## v0.9.0 (2026-12-07)
 

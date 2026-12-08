@@ -106,15 +106,18 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
-      - name: Prepare a release with ZWO export enabled and Printable week omitted
+      - name: Prepare a release omitting Printable week and ZWO export
         if: matrix.composition == 'without-printable-week'
         run: |
           mkdir -p .runtime
           node --input-type=module - <<'JS'
           import { readFileSync, writeFileSync } from 'node:fs';
           const composition = JSON.parse(readFileSync('instance/composition.json', 'utf8'));
-          composition.plugins = composition.plugins.filter(entry => entry.path !== 'personal-plugins/printable-training-week');
-          composition.plugins.find(entry => entry.path === 'personal-plugins/cycling-zwo-export').enabled = true;
+          composition.plugins = composition.plugins.filter(
+            entry =>
+              entry.path !== 'personal-plugins/printable-training-week' &&
+              entry.path !== 'personal-plugins/cycling-zwo-export',
+          );
           writeFileSync('.runtime/printable-week-composition.json', JSON.stringify(composition));
           JS
       - run: pnpm build
@@ -153,11 +156,11 @@ jobs:
           HOSTNAME=127.0.0.1 PORT=3001 node apps/web/.next/standalone/apps/web/server.js > /tmp/athlete-panel-demo-web.log 2>&1 &
           curl --retry 10 --retry-connrefused --retry-delay 1 --fail --silent "$APP_ORIGIN/api/health"
           pnpm test:e2e tests/e2e/workspace.spec.ts --project=${{ matrix.project }} --grep 'create, edit, log completion|public demo'
-      - name: Verify enabled ZWO export and omitted Printable week
+      - name: Verify omitted personal plugins
         if: matrix.composition == 'without-printable-week'
         env:
           PRINTABLE_WEEK_OMITTED: 'true'
-          ZWO_EXPORT_ENABLED: 'true'
+          ZWO_EXPORT_OMITTED: 'true'
         run: pnpm test:e2e tests/e2e/printable-week.spec.ts tests/e2e/cycling-zwo-export.spec.ts --project=${{ matrix.project }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()

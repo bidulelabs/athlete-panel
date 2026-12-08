@@ -9,8 +9,63 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import subprocess
 import time
 import uuid
+
+
+RESTORE_ACCESS_CHECK = (
+    "import {readFileSync} from 'node:fs';"
+    "const fail=(step,err)=>{const code=err&&typeof err.code==='string'&&/^[A-Z0-9_]{1,32}$/.test(err.code)?err.code:err?.name||'Error';console.error(`RESTORE_ACCESS_ERROR:${step}:${code}`);process.exit(1);};"
+    "try{JSON.parse(readFileSync('/app/package.json','utf8'));}catch(err){fail('/app/package.json',err);}"
+    "try{JSON.parse(readFileSync('/app/.athlete-panel-release.json','utf8'));}catch(err){fail('/app/.athlete-panel-release.json',err);}"
+    "try{const mod=await import('./scripts/restore.ts');if(typeof mod.restoreBackup!=='function')throw Error('Restore entry point missing');}catch(err){fail('./scripts/restore.ts',err);}"
+)
+
+
+def _restore_access_diagnostic(stderr):
+    text = stderr or ''
+    marker = re.search(
+        r'RESTORE_ACCESS_ERROR:(/app/package\.json|/app/\.athlete-panel-release\.json|\./scripts/restore\.ts):([A-Za-z0-9_]{1,32})',
+        text,
+    )
+    if marker:
+        return f'{marker.group(2)} on {marker.group(1)}'
+    fs_error = re.search(
+        r'\b(EACCES|ENOENT|EPERM|ERR_[A-Z0-9_]+)\b[^\n]*?(/app/[A-Za-z0-9_./-]{1,120})',
+        text,
+    )
+    if fs_error:
+        return f'{fs_error.group(1)} on {fs_error.group(2)}'
+    return None
+
+
+def check_restore_access(instance, image):
+    """Fail fast before backup/rehearsal if the restore user cannot read app files."""
+    from hosted import OperationError
+    try:
+        result = instance.run([
+            'docker', 'run', '--rm', '--network', 'none',
+            '--user', f'{os.getuid()}:{os.getgid()}',
+            '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+            image, 'node', '--import', 'tsx', '--input-type=module', '-e', RESTORE_ACCESS_CHECK,
+        ], check=False, timeout=60)
+    except subprocess.TimeoutExpired:
+        raise OperationError(
+            'Candidate image failed the restricted restore-access check (timed out after 60s). '
+            'Check Docker responsiveness and image startup; live services and data were unchanged.'
+        ) from None
+    if result.returncode:
+        detail = _restore_access_diagnostic(result.stderr)
+        reason = (
+            detail
+            if detail
+            else 'cannot read /app/package.json, release metadata or load scripts/restore.ts as the operator account without capabilities'
+        )
+        raise OperationError(
+            f'Candidate image failed the restricted restore-access check ({reason}). '
+            'Rebuild the image with readable file permissions; live services and data were unchanged.'
+        )
 
 
 def cleanup(instance, identity):
@@ -88,6 +143,7 @@ def rehearse(instance, archive, candidate=None):
         write_json(compose_file, config)
         def compose(*args, **kwargs):
             return instance.run(['docker', 'compose', '-p', config['name'], '-f', str(compose_file), *args], **kwargs)
+        phase('verify restore container access', lambda: check_restore_access(instance, tools['image']))
         # Download infrastructure before the isolated network exists; no image pulls in the guest.
         if instance.run(['docker', 'image', 'inspect', 'postgres:17-bookworm'], check=False).returncode:
             instance.run(['docker', 'pull', 'postgres:17-bookworm'])

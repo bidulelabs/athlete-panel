@@ -5,20 +5,36 @@ import type {
   ProposalRequirements,
   WorkspaceState,
 } from '@athlete-panel/contracts';
+import type { Transaction } from '../../packages/host/src/db';
 import { assert, AppError } from '../../packages/host/src/errors';
+import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 
-export const zwiftValidator = () => workoutValidators['cycling-zwo-export'];
-export function validateZwiftRequirements(
+export type ZwiftRequirementActor = 'agent' | 'owner';
+
+export async function zwiftValidator(sql?: Transaction) {
+  const validator = workoutValidators['cycling-zwo-export'];
+  if (!validator) return undefined;
+  return (await readRuntimePluginEnabled('cycling-zwo-export', sql)) ? validator : undefined;
+}
+export async function validateZwiftRequirements(
   requirements: ProposalRequirements | undefined,
   commands: readonly (Command | AgentCommand)[],
   state: WorkspaceState,
+  options: { actor: ZwiftRequirementActor; sql?: Transaction },
 ) {
   if (!requirements) return;
-  const validator = zwiftValidator();
+  const installed = Boolean(workoutValidators['cycling-zwo-export']);
+  const validator = installed ? await zwiftValidator(options.sql) : undefined;
   assert(
     validator,
     'zwift_unavailable',
-    'The Cycling ZWO export plugin must be enabled for this proposal.',
+    installed
+      ? options.actor === 'owner'
+        ? 'Cycling ZWO export is off. Enable it in Plugins to review or apply this proposal.'
+        : 'Cycling ZWO export is off on this instance. Ask the owner to enable it in Plugins before checking or submitting Zwift-required proposals.'
+      : options.actor === 'owner'
+        ? 'Cycling ZWO export is not installed in this release. Ask the server operator to deploy a release that includes it.'
+        : 'Cycling ZWO export is not installed on this instance. Ask the owner or server operator to deploy a release that includes it.',
     409,
   );
   const touched = new Set(

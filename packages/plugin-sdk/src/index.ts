@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import semver from 'semver';
 
-export const HOST_API_VERSION = '1.8.0';
+export const HOST_API_VERSION = '1.9.0';
+const liveSlotKinds = new Set(['workout-actions', 'plugin-settings']);
 const localPath = z
   .string()
   .regex(/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+$/)
@@ -74,18 +75,17 @@ export const manifestSchema = z
     (m) =>
       m.activation !== 'live' ||
       (!!m.client &&
-        m.routes.length > 0 &&
+        (m.routes.length > 0 || m.slots.some((slot) => slot.kind === 'workout-actions')) &&
+        m.slots.every((slot) => liveSlotKinds.has(slot.kind)) &&
         !m.required &&
-        !m.workoutValidator &&
         !m.server &&
         !m.schema &&
         !m.migrations.length &&
         !m.jobs.length &&
         !m.services.length &&
         !m.capabilities.length &&
-        !m.slots.length &&
         !Object.keys(m.public).length),
-    'Live activation requires an optional client page without services, jobs, contributions or migrations.',
+    'Live activation requires an optional client page or workout action without services, jobs, server entries or migrations.',
   );
 export type PluginManifest = z.infer<typeof manifestSchema>;
 export type CompositionEntry = { path: string; enabled: boolean; version: string };

@@ -9,7 +9,7 @@ vi.mock('../../packages/host/src/auth', () => ({
   requireOrigin: vi.fn(),
   requireSession: vi.fn(),
 }));
-vi.mock('../../packages/host/src/plugins', () => ({ pluginEnabled: () => true }));
+vi.mock('../../packages/host/src/plugins', () => ({ isDeployedPluginEnabled: () => true }));
 vi.mock('../../instance/registry.server', () => ({
   servers: {
     garmin: { operations: { configure: handle, 'set-key-expiry': handle, disconnect: handle } },

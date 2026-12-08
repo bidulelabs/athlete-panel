@@ -33,3 +33,23 @@
   border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
+.zwo-plugin-guide {
+  margin-top: 6px;
+}
+.zwo-plugin-guide p {
+  max-width: none;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.zwo-plugin-guide strong {
+  font-size: inherit;
+  font-weight: 550;
+  color: var(--text);
+}
+.zwo-plugin-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 2px;
+}

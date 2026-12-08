@@ -85,7 +85,9 @@ function ProposalDialog({
   onClose: () => void;
   onApplied: (receipt: ProposalReceipt) => void;
 }) {
-  const { request, data } = useWorkspace();
+  const { request, data, envelope, navigate } = useWorkspace();
+  const zwoPlugin = envelope.plugins.find((plugin) => plugin.id === 'cycling-zwo-export');
+  const zwoEnabled = Boolean(zwoPlugin?.enabled);
   const namesById = namesByIdOf(data, proposal.changes);
   const action = useAction();
   const [acknowledged, setAcknowledged] = useState(false);
@@ -135,7 +137,7 @@ function ProposalDialog({
       active = false;
       controller.abort();
     };
-  }, [proposal.id, proposal.digest, pending, reviewVersion, data.profile?.ftpWatts]);
+  }, [proposal.id, proposal.digest, pending, reviewVersion, data.profile?.ftpWatts, zwoEnabled]);
   return (
     <>
       <div
@@ -246,6 +248,19 @@ function ProposalDialog({
             {review?.conflicts.map((conflict, index) => (
               <p key={`${conflict.code}:${index}`}>{conflict.message}</p>
             ))}
+            {zwoPlugin &&
+              review?.conflicts.some((conflict) => conflict.code === 'zwift_unavailable') && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    onClose();
+                    navigate('/plugins');
+                  }}
+                >
+                  Open Plugins
+                </Button>
+              )}
             {reviewError && (
               <>
                 <p>{reviewError}</p>

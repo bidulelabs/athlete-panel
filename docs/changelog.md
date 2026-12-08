@@ -4,22 +4,26 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-### Plugins and Cycling ZWO export
-
-- Turn **Cycling ZWO export** on or off immediately from **Plugins** on the standard release image without rebuilding or restarting (disabled by default for new installations; installations upgrading from a custom ZWO-enabled build keep it enabled, and outstanding `v0.9.0` requests can be applied immediately or withdrawn). Turning it on or off updates the Calendar and Training plans inspectors, workout editor Zwift diagnostics, and Agent Bridge Zwift proposal checks together; disabling it while a Zwift-marked proposal is pending blocks review cleanly with an **Open Plugins** link. When active, the Cycling ZWO export row in **Plugins** explains where to find **Preview ride** and **Download ZWO** and links directly to a saved cycling workout (or to Calendar and Training plans). [Cycling workout export](features/cycling-zwo-export.md) · [Plugins](features/plugins.md)
-- Pending deployment-based plugin changes on **Plugins** now explain plainly on the row what happens next (`Request saved. Waiting for the server operator to deploy it.`) while keeping **Withdraw request**.
-
 ### Agent nutrition proposals
 
 - An assistant connected for a race can propose changes to your **nutrition settings**: products, carry capacity, preferences and the hourly amounts you take now and aim for. The approval screen has a new box, **Allow proposals to add or change nutrition settings**, shown once a race is chosen and unchecked by default; a connection approved before this cannot change nutrition until it is approved again. The review shows one row per changed field, nothing is written until you apply the proposal, and an assistant cannot remove a product. A race plan in the same proposal can use a product the proposal adds. Upgrade the application and CLI together; no SQL migration. [Nutrition proposals](features/agent-training.md#nutrition-proposals)
 
+## v0.10.0 (2026-12-08)
+
+### Plugins and Cycling ZWO export
+
+- Turn **Cycling ZWO export** on or off immediately from **Plugins** on the standard release image without rebuilding or restarting (disabled by default for new installations; installations upgrading from a custom ZWO-enabled build keep it enabled, and outstanding `v0.9.0` requests can be applied immediately or withdrawn). Turning it on or off updates the Calendar and Training plans inspectors, workout editor Zwift diagnostics, and Agent Bridge Zwift proposal checks together; disabling it while a Zwift-marked proposal is pending blocks review cleanly with an **Open Plugins** link. When active, the Cycling ZWO export row in **Plugins** explains where to find **Preview ride** and **Download ZWO** and links directly to a saved cycling workout (or to Calendar and Training plans). [Cycling workout export](https://github.com/bidulelabs/athlete-panel/blob/v0.10.0/docs/features/cycling-zwo-export.md) · [Plugins](https://github.com/bidulelabs/athlete-panel/blob/v0.10.0/docs/features/plugins.md)
+- Pending deployment-based plugin changes on **Plugins** now explain plainly on the row what happens next (`Request saved. Waiting for the server operator to deploy it.`) while keeping **Withdraw request**.
+
 ### Operations
 
-- Docker builds normalize read/traverse file modes under `/app` (`a+rX,go-w`) before switching to `node:node`, preventing restrictive host umasks such as `077` from breaking restricted backup/restore containers while preserving executable bits. `scripts/hosted.py` and `scripts/hosted_rehearsal.py` now verify restricted restore-container access to `/app/package.json`, release metadata and `scripts/restore.ts` before starting a backup or isolated rehearsal database. [Hosted operations](features/hosted-operations.md)
+- Docker builds normalize read/traverse file modes under `/app` (`a+rX,go-w`) before switching to `node:node`, preventing restrictive host umasks such as `077` from breaking restricted backup/restore containers while preserving executable bits. `scripts/hosted.py` and `scripts/hosted_rehearsal.py` now verify restricted restore-container access to `/app/package.json`, release metadata and `scripts/restore.ts` before starting a backup or isolated rehearsal database. [Hosted operations](https://github.com/bidulelabs/athlete-panel/blob/v0.10.0/docs/features/hosted-operations.md)
 
 ### Upgrade steps
 
-- Upgrade through the normal coordinated upgrade procedure (or local update procedure) to record Host API `1.9.0`, Training `2.23.0`, Agent Bridge `2.15.0`, contracts `2.30.0` and live-activated Cycling ZWO export `0.2.0`; no new SQL migration is added. Installations that ran a custom ZWO-enabled `v0.9.0` build can return to the standard release image (with `--accept-custom-changes` when switching from a local/source build back to the registry image) and keep Cycling ZWO export enabled automatically.
+- Keep a verified pre-upgrade backup and its matching release artifact. Upgrade the web app, worker and agent CLI together through the normal [coordinated upgrade procedure](https://github.com/bidulelabs/athlete-panel/blob/v0.10.0/docs/development.md#coordinated-upgrades-and-plugin-activation) (or local update procedure) to record Host API `1.9.0`, Training `2.22.0`, Agent Bridge `2.14.0` and live-activated Cycling ZWO export `0.2.0`; no new SQL migration is added. Installations that ran a custom ZWO-enabled `v0.9.0` build can return to the standard release image (with `--accept-custom-changes` when switching from a local/source build back to the registry image) and keep Cycling ZWO export enabled automatically.
+
+[Release and downloads](https://github.com/bidulelabs/athlete-panel/releases/tag/v0.10.0) · [Documentation for v0.10.0](https://github.com/bidulelabs/athlete-panel/tree/v0.10.0/docs)
 
 ## v0.9.0 (2026-12-07)
 

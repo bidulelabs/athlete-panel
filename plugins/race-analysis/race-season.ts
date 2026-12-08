@@ -19,16 +19,18 @@ export function taperAndRecoveryDays(phases: readonly Period[], raceDate: string
   const dayBefore = addDays(raceDate, -1);
   const dayAfter = addDays(raceDate, 1);
   const taper = phases.find(
-    ({ role, endDate }) => role === 'taper' && (endDate === dayBefore || endDate === raceDate),
+    ({ role, startDate, endDate }) =>
+      role === 'taper' && startDate <= dayBefore && (endDate === dayBefore || endDate === raceDate),
   );
   const recovery = phases.find(
-    ({ role, startDate }) =>
-      role === 'recovery' && (startDate === dayAfter || startDate === raceDate),
+    ({ role, startDate, endDate }) =>
+      role === 'recovery' &&
+      endDate >= dayAfter &&
+      (startDate === dayAfter || startDate === raceDate),
   );
   return {
     taperDays: taper ? daysFrom(taper.startDate, dayBefore) + 1 : 0,
-    recoveryDays:
-      recovery && recovery.endDate >= dayAfter ? daysFrom(dayAfter, recovery.endDate) + 1 : 0,
+    recoveryDays: recovery ? daysFrom(dayAfter, recovery.endDate) + 1 : 0,
   };
 }
 

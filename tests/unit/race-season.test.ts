@@ -185,6 +185,60 @@ describe('days of taper and recovery read from the phases', () => {
   });
 });
 
+describe('a phase of the race day alone next to a taper or a recovery', () => {
+  const raceDate = '2030-04-07';
+
+  it.each([
+    [
+      'first',
+      [
+        phase(1, 'taper', '2030-04-07', '2030-04-07'),
+        phase(2, 'taper', '2030-04-01', '2030-04-06'),
+      ],
+    ],
+    [
+      'last',
+      [
+        phase(2, 'taper', '2030-04-01', '2030-04-06'),
+        phase(1, 'taper', '2030-04-07', '2030-04-07'),
+      ],
+    ],
+  ])(
+    'counts the taper before the race when a taper of the race day alone is %s',
+    (_order, commands) => {
+      expect(taperAndRecoveryDays(phasesOf(...commands), raceDate)).toEqual({
+        taperDays: 6,
+        recoveryDays: 0,
+      });
+    },
+  );
+
+  it.each([
+    [
+      'first',
+      [
+        phase(1, 'recovery', '2030-04-07', '2030-04-07'),
+        phase(2, 'recovery', '2030-04-08', '2030-04-12'),
+      ],
+    ],
+    [
+      'last',
+      [
+        phase(2, 'recovery', '2030-04-08', '2030-04-12'),
+        phase(1, 'recovery', '2030-04-07', '2030-04-07'),
+      ],
+    ],
+  ])(
+    'counts the recovery after the race when a recovery of the race day alone is %s',
+    (_order, commands) => {
+      expect(taperAndRecoveryDays(phasesOf(...commands), raceDate)).toEqual({
+        taperDays: 0,
+        recoveryDays: 5,
+      });
+    },
+  );
+});
+
 describe('the line under the Season title', () => {
   const races = (...commands: CommandInput[]) => seasonOf(...commands);
 
@@ -247,6 +301,14 @@ describe('the season timeline', () => {
     const phases = phasesOf(phase(1, 'recovery', '2030-03-22', '2030-03-26'));
     const timeline = seasonTimeline(races, phases, today);
     expect(timeline).toMatchObject({ firstDay: today, lastDay: '2030-03-26' });
+  });
+
+  it('ends after the recovery that follows the last race when a recovery of the race day alone comes first', () => {
+    const phases = phasesOf(
+      phase(1, 'recovery', '2030-03-21', '2030-03-21'),
+      phase(2, 'recovery', '2030-03-22', '2030-03-26'),
+    );
+    expect(seasonTimeline(races, phases, today).lastDay).toBe('2030-03-26');
   });
 
   it('ends on the last race when no recovery follows it', () => {

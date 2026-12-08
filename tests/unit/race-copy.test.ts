@@ -7,6 +7,7 @@ import {
 } from '@athlete-panel/contracts';
 import {
   copyFromRaceCommand,
+  partsInCommand,
   racesToCopyFrom,
   replacedByCopy,
 } from '../../plugins/race-analysis/race-copy';
@@ -144,6 +145,13 @@ describe('copy from another race command', () => {
     ]);
   });
 
+  it('sends nothing when no part is chosen, with or without a saved plan', () => {
+    const nothing = { foodPlan: false, briefing: false };
+    const saved = racePlanOf(thisRaceId);
+    expect(copyFromRaceCommand(source, nothing, undefined, thisRaceId, courseId)).toBeNull();
+    expect(copyFromRaceCommand(source, nothing, saved, thisRaceId, courseId)).toBeNull();
+  });
+
   it('sends nothing when the race already holds what would be copied', () => {
     const alreadyCopied = racePlanOf(thisRaceId, { nutrition: foodPlan, ...briefing });
     expect(copyFromRaceCommand(source, bothParts, alreadyCopied, thisRaceId, courseId)).toBeNull();
@@ -191,5 +199,23 @@ describe('what a copy replaces', () => {
     const created = copyFromRaceCommand(source, bothParts, undefined, thisRaceId, courseId);
     expect(replacedByCopy(created, undefined)).toEqual({ foodPlan: false, briefing: false });
     expect(replacedByCopy(null, saved)).toEqual({ foodPlan: false, briefing: false });
+  });
+});
+
+describe('parts a copy command carries', () => {
+  const saved = racePlanOf(thisRaceId, { nutrition: foodPlan });
+
+  it('names the food plan and the briefing a create carries', () => {
+    const command = copyFromRaceCommand(source, bothParts, undefined, thisRaceId, courseId);
+    expect(partsInCommand(command)).toEqual(bothParts);
+  });
+
+  it('leaves out a part the saved plan already holds, so a notice never names it', () => {
+    const command = copyFromRaceCommand(source, bothParts, saved, thisRaceId, courseId);
+    expect(partsInCommand(command)).toEqual({ foodPlan: false, briefing: true });
+  });
+
+  it('carries nothing when there is no command', () => {
+    expect(partsInCommand(null)).toEqual({ foodPlan: false, briefing: false });
   });
 });

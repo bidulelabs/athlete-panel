@@ -44,6 +44,7 @@ export function copyFromRaceCommand(
       openQuestions: source.openQuestions,
     }),
   };
+  if (Object.keys(copied).length === 0) return null;
   if (!racePlan)
     return { action: 'racePlan.create', values: { eventId: raceId, ...copied, courseId } };
   const changed = Object.fromEntries(
@@ -62,12 +63,21 @@ export function copyFromRaceCommand(
   };
 }
 
+export function partsInCommand(command: CommandInput | null): RaceCopyParts {
+  if (command?.action !== 'racePlan.create' && command?.action !== 'racePlan.update')
+    return { foodPlan: false, briefing: false };
+  return {
+    foodPlan: 'nutrition' in command.values,
+    briefing: briefingFields.some((field) => field in command.values),
+  };
+}
+
 export function replacedByCopy(command: CommandInput | null, racePlan: RacePlan | undefined) {
+  const parts = partsInCommand(command);
   if (command?.action !== 'racePlan.update' || !racePlan)
     return { foodPlan: false, briefing: false };
   return {
-    foodPlan: 'nutrition' in command.values && nutritionIsWritten(racePlan.nutrition),
-    briefing:
-      briefingFields.some((field) => field in command.values) && briefingIsWritten(racePlan),
+    foodPlan: parts.foodPlan && nutritionIsWritten(racePlan.nutrition),
+    briefing: parts.briefing && briefingIsWritten(racePlan),
   };
 }

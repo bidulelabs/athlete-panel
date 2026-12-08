@@ -11,6 +11,7 @@ import {
   SubmitButton,
   Textarea,
   distance,
+  requestId,
   startOfWeek,
   useAction,
   useWorkspace,
@@ -24,7 +25,7 @@ import { LastRaceLessons } from './last-race-lessons';
 import { weeksUntilRace } from './preparation-weeks';
 import { NeedsReviewNotice } from './needs-review-notice';
 import { pacingRows, racePlanCommand } from './race-plan-form';
-import { racesToCopyFrom, type RaceCopyParts, type RaceToCopyFrom } from './race-copy';
+import { partsInCommand, racesToCopyFrom, type RaceToCopyFrom } from './race-copy';
 import { RaceCountdown } from './race-countdown';
 
 function Fold({
@@ -89,16 +90,13 @@ export function Preparation({
   const undoId = copyNotice?.undoId;
   const undoCopy = (changeId: string) =>
     undoing.run(
-      () => request('training', 'undo', { id: changeId, idempotencyKey: crypto.randomUUID() }),
+      () => request('training', 'undo', { id: changeId, idempotencyKey: requestId() }),
       () => setCopyNotice({ text: 'Copy undone.', undoId: null }),
     );
-  const copyFromRace = async (
-    command: CommandInput,
-    source: RaceToCopyFrom,
-    parts: RaceCopyParts,
-  ) => {
+  const copyFromRace = async (command: CommandInput, source: RaceToCopyFrom) => {
     const { id: changeId } = await mutate(request, [command]);
-    const copiedParts = [parts.foodPlan && 'the food plan', parts.briefing && 'the briefing'];
+    const copied = partsInCommand(command);
+    const copiedParts = [copied.foodPlan && 'the food plan', copied.briefing && 'the briefing'];
     setCopyNotice({
       text: `Copied ${copiedParts.filter(Boolean).join(' and ')} from ${source.race.title}.`,
       undoId: changeId,
@@ -133,7 +131,7 @@ export function Preparation({
             <Button
               variant="outline"
               size="sm"
-              disabled={undoing.busy}
+              disabled={undoing.busy || draft !== null}
               onClick={() => void undoCopy(undoId)}
             >
               Undo

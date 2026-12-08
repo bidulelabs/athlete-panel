@@ -253,3 +253,84 @@ test('says there is nothing to copy when no other race has a plan', async ({ pag
   await expect(dialog.getByRole('combobox')).toHaveCount(0);
   await expect(copyButton(page)).toBeDisabled();
 });
+
+async function copyFoodPlanIntoRaceWithNoPlan(page: Page, baseURL: string) {
+  await signIn(page, 'light');
+  await setNutrition(page, baseURL, { products: [gel] });
+  const suffix = randomUUID().slice(0, 8);
+  const sourceTitle = `Lakeside 10K ${suffix}`;
+  const raceTitle = `Valley Trail 30 ${suffix}`;
+  const sourceId = await createRaceWithPlan(page, baseURL, sourceTitle, '2027-03-07', {
+    nutrition: foodPlan('Oats and banana', 70),
+  });
+  const raceId = await createRaceWithPlan(page, baseURL, raceTitle, '2027-04-04', null);
+  await page.goto(`/races?race=${raceId}&tab=preparation`);
+  const dialog = await openCopyDialog(page, raceTitle);
+  await dialog.getByRole('combobox').selectOption(sourceId);
+  await copyButton(page).click();
+  const copiedNotice = page.getByText(`Copied the food plan from ${sourceTitle}.`, { exact: true });
+  await expect(copiedNotice).toBeVisible();
+  return { raceId, copiedNotice };
+}
+
+test('undo is refused after the plan was edited since the copy', async ({ page, baseURL }) => {
+  const { raceId, copiedNotice } = await copyFoodPlanIntoRaceWithNoPlan(page, baseURL!);
+  const copied = await savedRacePlan(page, raceId);
+  await ownerCommand(page, baseURL!, {
+    action: 'racePlan.update',
+    id: copied.id,
+    expectedRevision: copied.revision,
+    values: { target: 'Changed elsewhere' },
+  });
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.locator('.error-message')).toContainText('No records were changed.');
+  await expect(copiedNotice).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
+  const afterRefusedUndo = await savedRacePlan(page, raceId);
+  expect(afterRefusedUndo.nutrition).toEqual(foodPlan('Oats and banana', 70));
+  expect(afterRefusedUndo.target).toBe('Changed elsewhere');
+});
+
+test('undo waits for unsaved changes and saving removes the notice', async ({ page, baseURL }) => {
+  const { copiedNotice } = await copyFoodPlanIntoRaceWithNoPlan(page, baseURL!);
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeEnabled();
+  await page.getByLabel('Target', { exact: true }).fill('Finish comfortably');
+  await expect(undo).toBeDisabled();
+  await page.getByRole('button', { name: 'Save preparation', exact: true }).click();
+  await expect(page.getByText('Preparation saved.', { exact: true })).toBeVisible();
+  await expect(copiedNotice).toHaveCount(0);
+  await expect(undo).toHaveCount(0);
+});
+
+test('a copy over a plan changed elsewhere keeps the window open', async ({ page, baseURL }) => {
+  await signIn(page, 'light');
+  await setNutrition(page, baseURL!, { products: [gel] });
+  const suffix = randomUUID().slice(0, 8);
+  const sourceTitle = `Lakeside 10K ${suffix}`;
+  const raceTitle = `Valley Trail 30 ${suffix}`;
+  const sourceId = await createRaceWithPlan(page, baseURL!, sourceTitle, '2027-03-07', {
+    nutrition: foodPlan('Oats and banana', 70),
+  });
+  const raceId = await createRaceWithPlan(page, baseURL!, raceTitle, '2027-04-04', {
+    nutrition: foodPlan('My oats', 50),
+  });
+  await page.goto(`/races?race=${raceId}&tab=preparation`);
+  const dialog = await openCopyDialog(page, raceTitle);
+  await dialog.getByRole('combobox').selectOption(sourceId);
+  const loaded = await savedRacePlan(page, raceId);
+  await ownerCommand(page, baseURL!, {
+    action: 'racePlan.update',
+    id: loaded.id,
+    expectedRevision: loaded.revision,
+    values: { target: 'Changed elsewhere' },
+  });
+  await copyButton(page).click();
+  await expect(dialog.locator('.error-message')).toBeVisible();
+  await expect(
+    dialog.getByRole('button', { name: 'Reload saved data', exact: true }),
+  ).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await expect(page.getByText(/^Copied the food plan/)).toHaveCount(0);
+  expect((await savedRacePlan(page, raceId)).nutrition).toEqual(foodPlan('My oats', 50));
+});

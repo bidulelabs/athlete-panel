@@ -189,7 +189,7 @@ export function CopyFromRaceDialog({
   racePlan: RacePlan | undefined;
   courseId: string | null;
   sources: readonly RaceToCopyFrom[];
-  onCopy: (command: CommandInput, source: RaceToCopyFrom, parts: RaceCopyParts) => Promise<unknown>;
+  onCopy: (command: CommandInput, source: RaceToCopyFrom) => Promise<unknown>;
   onClose: () => void;
 }) {
   const action = useAction();
@@ -219,7 +219,7 @@ export function CopyFromRaceDialog({
         className="dialog-body race-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (command && source) void action.run(() => onCopy(command, source, parts), onClose);
+          if (command && source) void action.run(() => onCopy(command, source), onClose);
         }}
       >
         {source ? (

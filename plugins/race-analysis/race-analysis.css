@@ -691,7 +691,7 @@
 .race-copy-part [data-slot='checkbox'] {
   margin-top: 3px;
 }
-.race-copy-part span {
+.race-copy-part > span {
   display: grid;
   gap: 2px;
 }

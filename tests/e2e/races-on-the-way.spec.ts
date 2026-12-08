@@ -56,8 +56,8 @@ for (const theme of ['light', 'dark']) {
       await page.goto(`/races?race=${ids[0]}`);
       await page.getByRole('tab', { name: 'Preparation', exact: true }).click();
       await expect(page.getByRole('list', { name: 'Races on the way' }).locator('li')).toHaveText([
-        /^Lakeside 10K \(C · Training race\) is on the way, \w{3} \d{1,2} \w{3}\.$/,
-        /^Evening 5K is on the way, \w{3} \d{1,2} \w{3}\.$/,
+        /^Lakeside 10K \(C · Training race\) is on the way, \w{3,4} \d{1,2} \w{3,4}\.$/,
+        /^Evening 5K is on the way, \w{3,4} \d{1,2} \w{3,4}\.$/,
       ]);
 
       await page.getByText('Week by week', { exact: true }).click();

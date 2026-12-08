@@ -740,6 +740,54 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
     await transport.disconnect();
   });
 
+  it('waits for an executed load release before disconnecting even when another releaseLoad overlaps', async () => {
+    let holdPowerAck = false;
+    const heldAcks: Array<() => void> = [];
+    const mock = createMockFtmsDevice({
+      id: 'disconnect-race-trainer',
+      name: 'Disconnect Race Trainer',
+      targetFeatures: (1 << 3) | (1 << 13),
+      onControlWrite(bytes, emitChar) {
+        const opcode = bytes[0] ?? 0;
+        if (holdPowerAck && opcode === FTMS_OPCODE.setTargetPower) {
+          holdPowerAck = false;
+          heldAcks.push(() => {
+            emitChar(FTMS_CONTROL_POINT_UUID, new Uint8Array([0x80, opcode, FTMS_RESULT.success]));
+          });
+          return;
+        }
+        queueMicrotask(() => {
+          emitChar(FTMS_CONTROL_POINT_UUID, new Uint8Array([0x80, opcode, FTMS_RESULT.success]));
+        });
+      },
+    });
+
+    const transport = new WebBluetoothTrainerTransport(() => mock.bluetooth);
+    await transport.connect();
+    mock.writes.length = 0;
+    mock.log.length = 0;
+
+    // Hold 300 W acknowledgement while Disconnect + paused-state releaseLoad() + duplicate disconnect fire
+    holdPowerAck = true;
+    const p300 = transport.setTargetPower(300);
+    const pDisconnect = transport.disconnect();
+    const pExternalRelease = transport.releaseLoad();
+    const pDuplicateDisconnect = transport.disconnect();
+
+    heldAcks.shift()?.();
+    await Promise.all([p300, pExternalRelease, pDisconnect, pDuplicateDisconnect]);
+
+    expect(mock.writes).toEqual([
+      [0x05, 44, 1],
+      [0x11, 0, 0, 0, 0, 40, 51],
+    ]);
+    const releaseIdx = mock.log.indexOf('write:0x2ad9:17,0,0,0,0,40,51');
+    const disconnectIdx = mock.log.indexOf('gatt:disconnect');
+    expect(releaseIdx).toBeGreaterThanOrEqual(0);
+    expect(disconnectIdx).toBeGreaterThan(releaseIdx);
+    expect(mock.device.gatt?.connected).toBe(false);
+  });
+
   it('closes GATT and detaches listeners without auto-reconnecting when initial handshake fails', async () => {
     const mock = createMockFtmsDevice({
       id: 'busy-trainer',
@@ -1012,6 +1060,50 @@ describe('Workout timeline expansion (timeline.ts)', () => {
     expect(subSecondStep.ok).toBe(false);
     if (!subSecondStep.ok) {
       expect(subSecondStep.issues.some((issue) => issue.path === 'steps.0.durationSeconds')).toBe(
+        true,
+      );
+    }
+
+    // Open-ended (lap-button or distance-only) power ramps must be rejected rather than running in 1 s
+    const lapRamp = buildTrainerPlan(
+      makeCyclingWorkout([
+        {
+          kind: 'warmup',
+          durationSeconds: null,
+          distanceMeters: null,
+          endsOnLapButton: true,
+          notes: '',
+          target: { kind: 'powerRampPercentFtp', startPercent: 50, endPercent: 150 },
+        },
+      ]),
+      300,
+    );
+    expect(lapRamp.ok).toBe(false);
+    if (!lapRamp.ok) {
+      expect(
+        lapRamp.issues.some(
+          (issue) =>
+            issue.path === 'steps.0.durationSeconds' &&
+            /power ramps require a timed duration/i.test(issue.message),
+        ),
+      ).toBe(true);
+    }
+
+    const distanceRamp = buildTrainerPlan(
+      makeCyclingWorkout([
+        {
+          kind: 'work',
+          durationSeconds: null,
+          distanceMeters: 5000,
+          notes: '',
+          target: { kind: 'powerRampPercentFtp', startPercent: 60, endPercent: 110 },
+        },
+      ]),
+      300,
+    );
+    expect(distanceRamp.ok).toBe(false);
+    if (!distanceRamp.ok) {
+      expect(distanceRamp.issues.some((issue) => issue.path === 'steps.0.durationSeconds')).toBe(
         true,
       );
     }

@@ -332,6 +332,13 @@ export function buildTrainerPlan(
       );
       usesFtp ||= stepUsesFtp;
 
+      if (effort?.kind === 'ramp' && !isTimed) {
+        report(
+          `${childPath}.durationSeconds`,
+          `${childLabel} power ramps require a timed duration. Set a duration in seconds or use a fixed power target.`,
+        );
+      }
+
       const stepLabel = STEP_NAMES[child.kind];
       const cueParts: string[] = [stepLabel];
       if (isDistance && child.distanceMeters != null) {
@@ -494,8 +501,8 @@ export function resolveSegmentTarget(
     return { mode: 'erg', watts: Math.max(1, Math.round(effort.fromWatts * scale)) };
   }
   if (effort.kind === 'ramp') {
-    const span = Math.max(1, (segment.durationSeconds ?? 1) - 1);
-    const ratio = Math.max(0, Math.min(1, offsetSeconds / span));
+    const span = segment.durationSeconds !== null ? segment.durationSeconds - 1 : 0;
+    const ratio = span > 0 ? Math.max(0, Math.min(1, offsetSeconds / span)) : 0;
     const interpolated = effort.fromWatts + (effort.toWatts - effort.fromWatts) * ratio;
     return { mode: 'erg', watts: Math.max(1, Math.round(interpolated * scale)) };
   }

@@ -280,6 +280,7 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
   private cpsMeasurement: BluetoothCharacteristicLike | null = null;
 
   private intentionalDisconnect = false;
+  private disconnectPromise: Promise<void> | null = null;
   private sessionEstablished = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingResponses = new Map<number, PendingControlResponse>();
@@ -454,29 +455,42 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
   }
 
   async disconnect(): Promise<void> {
+    if (this.disconnectPromise) {
+      return this.disconnectPromise;
+    }
     this.clearReconnectTimer();
     this.intentionalDisconnect = true;
-    if (this.sessionEstablished && this.controlPoint && this.device?.gatt?.connected) {
+    const runDisconnect = async () => {
       try {
-        await this.releaseLoad();
-      } catch {
-        // Best-effort release before closing GATT.
+        if (this.sessionEstablished && this.controlPoint && this.device?.gatt?.connected) {
+          try {
+            await this.enqueueTargetWrite(null, () => this.writeReleaseLoad(), {
+              allowDuringDisconnect: true,
+            });
+          } catch {
+            // Best-effort release before closing GATT.
+          }
+        }
+        this.sessionEstablished = false;
+        this.queue.dispose();
+        this.detachCharacteristics();
+        if (this.device) {
+          this.device.removeEventListener('gattserverdisconnected', this.handleDisconnectedEvent);
+          if (this.device.gatt?.connected) {
+            this.device.gatt.disconnect();
+          }
+          this.device = null;
+        }
+        this.deviceInfo = null;
+        this.resetTargetState();
+        this.resetTelemetryState();
+        this.emit({ type: 'disconnected', intentional: true });
+      } finally {
+        this.disconnectPromise = null;
       }
-    }
-    this.sessionEstablished = false;
-    this.queue.dispose();
-    this.detachCharacteristics();
-    if (this.device) {
-      this.device.removeEventListener('gattserverdisconnected', this.handleDisconnectedEvent);
-      if (this.device.gatt?.connected) {
-        this.device.gatt.disconnect();
-      }
-      this.device = null;
-    }
-    this.deviceInfo = null;
-    this.resetTargetState();
-    this.resetTelemetryState();
-    this.emit({ type: 'disconnected', intentional: true });
+    };
+    this.disconnectPromise = runDisconnect();
+    return this.disconnectPromise;
   }
 
   async reclaimControl(): Promise<void> {
@@ -536,25 +550,27 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
   }
 
   async releaseLoad(): Promise<void> {
-    await this.enqueueTargetWrite(null, async () => {
-      const useSim = this.deviceInfo?.simulationSupported ?? true;
-      if (useSim) {
-        await this.writeControlPoint(
-          encodeIndoorBikeSimulation({ gradePercent: 0 }),
-          FTMS_OPCODE.setIndoorBikeSimulation,
-        );
-        return;
-      }
-      if (this.deviceInfo?.features?.resistanceTargetSupported) {
-        await this.writeControlPoint(
-          encodeSetTargetResistance(0, this.deviceInfo.resistanceRange ?? undefined),
-          FTMS_OPCODE.setTargetResistance,
-        );
-        return;
-      }
-      await this.writeControlPoint(encodeStopOrPause('pause'), FTMS_OPCODE.stopOrPause);
-      this.pausedByRelease = true;
-    });
+    await this.enqueueTargetWrite(null, () => this.writeReleaseLoad());
+  }
+
+  private async writeReleaseLoad(): Promise<void> {
+    const useSim = this.deviceInfo?.simulationSupported ?? true;
+    if (useSim) {
+      await this.writeControlPoint(
+        encodeIndoorBikeSimulation({ gradePercent: 0 }),
+        FTMS_OPCODE.setIndoorBikeSimulation,
+      );
+      return;
+    }
+    if (this.deviceInfo?.features?.resistanceTargetSupported) {
+      await this.writeControlPoint(
+        encodeSetTargetResistance(0, this.deviceInfo.resistanceRange ?? undefined),
+        FTMS_OPCODE.setTargetResistance,
+      );
+      return;
+    }
+    await this.writeControlPoint(encodeStopOrPause('pause'), FTMS_OPCODE.stopOrPause);
+    this.pausedByRelease = true;
   }
 
   private createQueue(): GattWriteQueue {
@@ -732,8 +748,10 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
   private async enqueueTargetWrite(
     sig: string | null,
     writeTarget: () => Promise<void>,
+    options: { allowDuringDisconnect?: boolean } = {},
   ): Promise<void> {
     if (!this.controlPoint || !this.device?.gatt?.connected) return;
+    if (this.intentionalDisconnect && !options.allowDuringDisconnect) return;
     const effectiveSig = this.pendingTargetSignature ?? this.appliedTargetSignature;
     if (sig !== null && sig === effectiveSig && !this.pausedByRelease) return;
 

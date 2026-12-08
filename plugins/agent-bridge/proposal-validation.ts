@@ -254,6 +254,7 @@ export function assertReadableSources(
         'This grant does not allow race plan changes for this race. Approve a new connection with this race selected.',
         403,
       );
+    if (command.action === 'nutrition.update') assertNutritionChange(scope);
     if (!('id' in command)) continue;
     if (command.action === 'workout.logStrengthLoads' || command.action === 'workout.complete') {
       const weightsOnly = command.action === 'workout.logStrengthLoads';

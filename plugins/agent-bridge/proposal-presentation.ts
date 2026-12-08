@@ -39,9 +39,17 @@ export const typeLabels: Record<string, string> = {
 };
 export const changeAction = (change: EntityChange) =>
   !change.before ? 'create' : !change.after ? 'delete' : 'update';
+const jsonWithSortedKeys = (value: unknown) =>
+  JSON.stringify(value, (_key, nested) =>
+    nested && typeof nested === 'object' && !Array.isArray(nested)
+      ? Object.fromEntries(
+          Object.entries(nested).sort(([first], [second]) => first.localeCompare(second)),
+        )
+      : nested,
+  );
 const otherProfileFieldsJson = (profile: Profile | null) => {
   const { nutrition: _nutrition, revision: _revision, ...otherFields } = profile ?? ({} as Profile);
-  return JSON.stringify(otherFields);
+  return jsonWithSortedKeys(otherFields);
 };
 const onlyNutritionChanged = (change: EntityChange) =>
   otherProfileFieldsJson(change.before as Profile | null) ===
@@ -107,6 +115,7 @@ export function matchesChange(
         : [],
     ),
     typeLabels[changeType(change)],
+    changeTitle(change),
     searchableDate(change.beforeEffectiveDate),
     searchableDate(change.afterEffectiveDate),
     searchableDate(change.scheduledDates?.before),

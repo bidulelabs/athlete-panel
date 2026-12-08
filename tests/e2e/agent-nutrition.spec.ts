@@ -177,7 +177,7 @@ test('approve nutrition changes, review the rows beside the race plan, apply and
     expect(grant.planning).toMatchObject({ raceId: race.id, allowNutritionChanges: true });
     await page.getByText('Shared data details').click();
     await expect(
-      page.getByText(/^Change nutrition settings: permitted: add or change products/),
+      page.getByText(/^Change nutrition settings: permitted, to add or change products/),
     ).toBeVisible();
 
     await setNutrition(page, baseURL!, {

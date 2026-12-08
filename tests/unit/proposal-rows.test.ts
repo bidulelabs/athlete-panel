@@ -5,6 +5,7 @@ import { namesById } from '../../plugins/agent-bridge/proposal-weeks';
 import { proposalRows } from '../../plugins/agent-bridge/proposal-diff';
 import {
   changeTitle,
+  matchesChange,
   typeLabels,
   undatedGroupTitle,
 } from '../../plugins/agent-bridge/proposal-presentation';
@@ -348,6 +349,27 @@ describe('review rows of a nutrition change', () => {
       { actor: 'owner' },
     ).changes[0]!;
     expect(changeTitle(alsoTimezone)).toBe('Profile');
+  });
+
+  it('is titled Nutrition settings when the profile lists its fields in another order', () => {
+    const reversedKeys = (value: unknown): unknown =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(
+            Object.entries(value)
+              .reverse()
+              .map(([key, nested]) => [key, reversedKeys(nested)]),
+          )
+        : value;
+    const change = changeOf({ preferences: 'No dairy.' });
+    expect(changeTitle({ ...change, after: reversedKeys(change.after) } as never)).toBe(
+      'Nutrition settings',
+    );
+  });
+
+  it('is found by searching for Nutrition and not by an unrelated word', () => {
+    const change = changeOf({ preferences: 'No dairy.' }) as never;
+    expect(matchesChange(change, 'nutrition', '', '')).toBe(true);
+    expect(matchesChange(change, 'zwift', '', '')).toBe(false);
   });
 });
 

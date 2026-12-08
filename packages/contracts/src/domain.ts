@@ -1452,9 +1452,11 @@ const nutritionUpdateCommand = z
       z
         .object({
           ...nutritionProfileSchema.shape,
-          products: nutritionProfileSchema.shape.products.describe(
-            'Products to add or replace, matched by id. Send each whole product. A product with a new id is added, and a product left out stays as it is. Products cannot be removed.',
-          ),
+          products: nutritionProfileSchema.shape.products
+            .min(1)
+            .describe(
+              'Products to add or replace, matched by id. Send each whole product. A product with a new id is added, and a product left out stays as it is. Products cannot be removed.',
+            ),
         })
         .strict(),
     ),
@@ -1903,7 +1905,7 @@ export function describeAgentAccess(scope: GrantScope): string[] {
             ? 'Log workouts: permitted for workouts performed within the proposal dates, including weights, sets and reps.'
             : `Log strength loads: ${planning.allowStrengthLogs === true ? 'permitted for workouts performed within the proposal dates' : 'not permitted'}.`,
           `Race preparation: ${planning.raceId ? `course summary and race plan of the selected race, ${planning.includeRehearsals === true ? 'its fueling rehearsals, ' : ''}${planning.includeRaceLessons === true ? 'your lessons from past race reviews (with the titles and dates of your other races), ' : ''}your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for) shared, race plan proposals permitted` : 'not permitted'}.`,
-          `Change nutrition settings: ${planning.allowNutritionChanges === true ? 'permitted: add or change products, carry capacity, preferences and the hourly amounts you take and aim for, never remove a product' : 'not permitted'}.`,
+          `Change nutrition settings: ${planning.allowNutritionChanges === true ? 'permitted, to add or change products, carry capacity, preferences and the hourly amounts you take and aim for (never to remove a product)' : 'not permitted'}.`,
         ]
       : ['Proposal submission is not permitted.']),
     'Applying training changes requires your review and explicit approval in Athlete Panel.',

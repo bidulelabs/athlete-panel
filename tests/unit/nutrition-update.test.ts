@@ -100,6 +100,12 @@ describe('nutrition.update command', () => {
       expect(accepts(nutritionUpdate({ preferences: 'Vegan.', ...field }))).toBe(false);
   });
 
+  it('refuses an empty product list, alone or beside another field', () => {
+    expect(accepts(nutritionUpdate({ products: [] }))).toBe(false);
+    expect(accepts(nutritionUpdate({ products: [], preferences: 'Vegan.' }))).toBe(false);
+    expect(accepts(nutritionUpdate({ products: [gel] }))).toBe(true);
+  });
+
   it('refuses profile.set from an agent, with or without nutrition', () => {
     expect(
       accepts({ action: 'profile.set', expectedRevision: 1, values: { preferences: 'x' } }),
@@ -244,6 +250,56 @@ describe('nutrition.update in the engine', () => {
       [nutritionUpdate({ goalPerHour: goal }, 2)],
     );
     expect(both).toEqual({ ...nutrition, usualPerHour: perHour, goalPerHour: goal });
+  });
+
+  it('removes an hourly set whose amounts are all unknown, as Settings does, and keeps a set with one known amount', () => {
+    const unknownAmounts = {
+      carbohydrateGrams: null,
+      fluidMillilitres: null,
+      sodiumMilligrams: null,
+    };
+    const withSets = saveProfile({
+      nutrition: { ...nutrition, usualPerHour: perHour, goalPerHour: perHour },
+    });
+    const cleared = savedNutrition(withSets, [nutritionUpdate({ usualPerHour: unknownAmounts })]);
+    expect(cleared).not.toHaveProperty('usualPerHour');
+    expect(cleared.goalPerHour).toEqual(perHour);
+    const partly = { ...unknownAmounts, carbohydrateGrams: 60 };
+    expect(
+      savedNutrition(withSets, [nutritionUpdate({ goalPerHour: partly })]).goalPerHour,
+    ).toEqual(partly);
+    const neverSet = run(withNutrition, [nutritionUpdate({ goalPerHour: unknownAmounts })]);
+    expect(neverSet.state.profile!.nutrition).not.toHaveProperty('goalPerHour');
+    expect(neverSet.changes).toEqual([]);
+    const withProduct = savedNutrition(withNutrition, [
+      nutritionUpdate({
+        products: [{ ...gel, carbohydrateGrams: 25 }],
+        usualPerHour: unknownAmounts,
+      }),
+    ]);
+    expect(withProduct).not.toHaveProperty('usualPerHour');
+    expect(withProduct.products[0]!.carbohydrateGrams).toBe(25);
+  });
+
+  it('leaves a profile without nutrition as it is when the command sets nothing but the defaults', () => {
+    const unknownAmounts = {
+      carbohydrateGrams: null,
+      fluidMillilitres: null,
+      sodiumMilligrams: null,
+    };
+    for (const values of [
+      { carryCapacityMillilitres: null },
+      { preferences: '' },
+      { usualPerHour: unknownAmounts },
+      { carryCapacityMillilitres: null, preferences: '', goalPerHour: unknownAmounts },
+    ]) {
+      const result = run(withoutNutrition, [nutritionUpdate(values)]);
+      expect(result.state.profile).not.toHaveProperty('nutrition');
+      expect(result.state.profile!.revision).toBe(1);
+      expect(result.changes).toEqual([]);
+    }
+    for (const values of [{ carryCapacityMillilitres: 0 }, { preferences: 'Vegan.' }])
+      expect(run(withoutNutrition, [nutritionUpdate(values)]).changes).toHaveLength(1);
   });
 
   it('lets a later command of the same proposal change what an earlier one added', () => {
@@ -464,9 +520,9 @@ describe('nutrition changes permission', () => {
     const permitted = lines(scope({ allowNutritionChanges: true })).find((line) =>
       line.startsWith('Change nutrition settings'),
     );
-    expect(permitted).toMatch(/permitted: add or change products, carry capacity, preferences/);
+    expect(permitted).toMatch(/permitted, to add or change products, carry capacity, preferences/);
     expect(permitted).toMatch(/hourly amounts/);
-    expect(permitted).toMatch(/never remove a product/);
+    expect(permitted).toMatch(/\(never to remove a product\)/);
   });
 });
 

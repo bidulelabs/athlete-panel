@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { emptyRaceNutrition, type CommandInput } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
@@ -10,6 +10,7 @@ import {
   applyProposal,
   contextForToken,
   createGrant,
+  preflightProposal,
   proposalDetails,
   reviewProposal,
   submitProposal,
@@ -183,6 +184,56 @@ it.each([
   ).rejects.toMatchObject({ code: 'forbidden', status: 403 });
   expect(await proposalCount()).toBe(0);
 });
+
+const grantKindsWithoutPermission = [
+  ['a race connection with no permission', () => grant()],
+  ['a race connection with the permission false', () => grant({ allowNutritionChanges: false })],
+  [
+    'a connection without a race',
+    () =>
+      createGrant({
+        label: 'Synthetic planning',
+        version: 2,
+        history: null,
+        planning: { ...range, includeNotes: false },
+      }),
+  ],
+] as const;
+const checkAndPropose = [
+  ['the check', preflightProposal],
+  ['the proposal', submitProposal],
+] as const;
+const answersThatTellAboutTheSavedNutrition = [
+  [
+    'a product named like a saved one',
+    { products: [product(randomUUID(), 'SYNTHETIC  citrus gel')] },
+    2,
+  ],
+  ['values equal to the saved ones', { carryCapacityMillilitres: 1000, preferences: 'Vegan.' }, 2],
+  ['a revision that is not the saved one', { carryCapacityMillilitres: 1500 }, 99],
+] as const;
+
+describe.each(grantKindsWithoutPermission)('%s', (_kind, makeGrant) =>
+  describe.each(checkAndPropose)('on %s', (_entry, send) =>
+    it.each(answersThatTellAboutTheSavedNutrition)(
+      'answers forbidden for %s, whatever the saved nutrition holds',
+      async (_case, values, expectedRevision) => {
+        await saveNutrition();
+        const { token } = await makeGrant();
+        await expect(
+          send(token, {
+            commands: [nutritionUpdate(values, expectedRevision)],
+            summary: 'Update the nutrition settings',
+            contextDigest: (await contextForToken(token)).contextDigest,
+            idempotencyKey: randomUUID(),
+          }),
+        ).rejects.toMatchObject({ code: 'forbidden', status: 403 });
+        expect(await proposalCount()).toBe(0);
+        expect((await savedNutrition())!.carryCapacityMillilitres).toBe(1000);
+      },
+    ),
+  ),
+);
 
 it('refuses a nutrition change on a grant approved without a race', async () => {
   await saveNutrition();
@@ -367,4 +418,53 @@ it('reads the same nutrition again, with a new digest, after the proposal is app
   const after = await contextForToken(token);
   expect(after.contextDigest).not.toBe(before.contextDigest);
   expect(after.context.profile!.nutrition).toMatchObject({ usualPerHour: perHour });
+});
+
+const unknownAmounts = { carbohydrateGrams: null, fluidMillilitres: null, sodiumMilligrams: null };
+
+it('clears an hourly set the owner saved when the agent sends it with every amount unknown', async () => {
+  const { profile } = await loadWorkspace();
+  await owner([
+    {
+      action: 'profile.set',
+      expectedRevision: profile!.revision,
+      values: {
+        nutrition: {
+          products: [gel],
+          carryCapacityMillilitres: 1000,
+          preferences: 'Vegan.',
+          usualPerHour: perHour,
+          goalPerHour: perHour,
+        },
+      },
+    } as CommandInput,
+  ]);
+  const { token } = await grantWithPermission();
+  await apply(await submit(token, [nutritionUpdate({ usualPerHour: unknownAmounts })]));
+  const nutrition = await savedNutrition();
+  expect(nutrition).not.toHaveProperty('usualPerHour');
+  expect(nutrition!.goalPerHour).toEqual(perHour);
+});
+
+it('stores no change when the command sets nothing but the defaults on a profile with no nutrition', async () => {
+  const { token } = await grantWithPermission();
+  const stored = await submit(token, [
+    nutritionUpdate(
+      { preferences: '', carryCapacityMillilitres: null, goalPerHour: unknownAmounts },
+      1,
+    ),
+  ]);
+  const [row] = await connection()`select changes from host.proposals where id = ${stored.id}`;
+  expect(row!.changes).toEqual([]);
+  await apply(stored);
+  expect(await savedNutrition()).toBeUndefined();
+});
+
+it('refuses an empty list of products', async () => {
+  await saveNutrition();
+  const { token } = await grantWithPermission();
+  await expect(submit(token, [nutritionUpdate({ products: [] })])).rejects.toThrow(
+    /expected array to have >=1 items/,
+  );
+  expect(await proposalCount()).toBe(0);
 });

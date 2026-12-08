@@ -32,5 +32,17 @@ export function handleNutrition(
       )
     )
       fail('DUPLICATE_PRODUCT_NAME', `Another product is already named "${product.name}".`);
-  profile.nutrition = nutritionProfileSchema.parse({ ...savedNutrition, ...fields, products });
+  const nextNutrition = nutritionProfileSchema.parse({ ...savedNutrition, ...fields, products });
+  for (const key of ['usualPerHour', 'goalPerHour'] as const) {
+    const sentAmounts = fields[key];
+    if (sentAmounts && Object.values(sentAmounts).every((amount) => amount === null))
+      delete nextNutrition[key];
+  }
+  const holdsNothing =
+    !nextNutrition.products.length &&
+    nextNutrition.carryCapacityMillilitres === null &&
+    nextNutrition.preferences === '' &&
+    !nextNutrition.usualPerHour &&
+    !nextNutrition.goalPerHour;
+  if (profile.nutrition || !holdsNothing) profile.nutrition = nextNutrition;
 }

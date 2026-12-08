@@ -7068,6 +7068,12 @@
               "$ref": "#/$defs/__schema18"
             },
             "__schema23": {
+              "minItems": 1,
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema8"
+              },
               "description": "Products to add or replace, matched by id. Send each whole product. A product with a new id is added, and a product left out stays as it is. Products cannot be removed.",
               "$ref": "#/$defs/__schema7"
             },
@@ -47157,6 +47163,12 @@
         "$ref": "#/$defs/__schema18"
       },
       "__schema23": {
+        "minItems": 1,
+        "maxItems": 50,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/__schema8"
+        },
         "description": "Products to add or replace, matched by id. Send each whole product. A product with a new id is added, and a product left out stays as it is. Products cannot be removed.",
         "$ref": "#/$defs/__schema7"
       },
@@ -51183,6 +51195,7 @@
         "description": "Id of the course the strategy was written for. Null when the race has no course."
       },
       "__schema125": {
+        "minItems": 1,
         "maxItems": 50,
         "type": "array",
         "items": {
@@ -53514,6 +53527,7 @@
         "description": "Id of the course the strategy was written for. Null when the race has no course."
       },
       "__schema125": {
+        "minItems": 1,
         "maxItems": 50,
         "type": "array",
         "items": {

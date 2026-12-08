@@ -48,6 +48,15 @@ describe('taper and recovery by race priority', () => {
     );
   });
 
+  it('leaves an owning phase that crosses the grant edge as it is', async () => {
+    const section = await readTaperSection();
+    expect(section).toContain(
+      'Do this only when you may change phases and that whole phase lies inside the proposal dates',
+    );
+    expect(section).toContain('leave that phase as it is');
+    expect(section).toContain('say in the summary which weekly target stays');
+  });
+
   it('is linked from the training-planning skill', async () => {
     const skill = await readFile(planningSkillPath, 'utf8');
     expect(skill).toContain(

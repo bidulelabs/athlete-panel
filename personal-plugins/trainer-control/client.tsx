@@ -39,6 +39,7 @@ import {
   formatClock,
   formatGrade,
   gradeFeelLabel,
+  type LoadReleaseState,
 } from './cockpit-parts';
 import {
   MAX_BIAS_PERCENT,
@@ -122,9 +123,20 @@ function defaultQuickWattsForFtp(ftp: number | null | undefined): number {
 function buildRiderHint(
   session: TrainerSessionState,
   previewCommand: ReturnType<typeof resolveActiveCommand>,
+  connected: boolean,
+  loadReleaseState: LoadReleaseState,
 ): string {
   if (session.status === 'paused') {
-    return 'Paused — flywheel load released to 0.0% so you can coast freely.';
+    if (!connected) {
+      return 'Paused — timer stopped. Connect a trainer to drive live resistance.';
+    }
+    if (loadReleaseState === 'released') {
+      return 'Paused — flywheel load released to 0.0% so you can coast freely.';
+    }
+    if (loadReleaseState === 'failed') {
+      return 'Paused — trainer did not confirm load release. Resistance may still be held; retry release or disconnect.';
+    }
+    return 'Paused — releasing flywheel load…';
   }
   const seg = currentSegment(session);
   const scale = session.biasPercent / 100;
@@ -232,10 +244,10 @@ export default function TrainerPage({ data }: PluginPageProps) {
   );
 
   const loadedPlanKeyRef = useRef<string>(
-    `${selectionId}:${ftp ?? 'none'}:${selectedWorkout?.revision ?? 0}`,
+    `${selectionId}:${ftp ?? 'none'}:${selectedWorkout ? selectedWorkout.revision : 'missing'}:${planAnalysis.ok ? 'ok' : 'invalid'}`,
   );
   useEffect(() => {
-    const nextKey = `${selectionId}:${ftp ?? 'none'}:${selectedWorkout?.revision ?? 0}`;
+    const nextKey = `${selectionId}:${ftp ?? 'none'}:${selectedWorkout ? selectedWorkout.revision : 'missing'}:${planAnalysis.ok ? 'ok' : 'invalid'}`;
     if (nextKey === loadedPlanKeyRef.current) return;
     loadedPlanKeyRef.current = nextKey;
     if (activePlan) {
@@ -245,8 +257,11 @@ export default function TrainerPage({ data }: PluginPageProps) {
           bandUseErg: preferErgForBands,
         }),
       );
+    } else {
+      // Stop any running ride immediately when switching to an unloadable workout.
+      setSession((prev) => resetSession(prev));
     }
-  }, [activePlan, ftp, preferErgForBands, selectedWorkout?.revision, selectionId]);
+  }, [activePlan, ftp, planAnalysis.ok, preferErgForBands, selectedWorkout, selectionId]);
 
   const transportRef = useRef<TrainerTransport | null>(null);
   const audioRef = useRef<TrainerCueAudio | null>(null);
@@ -266,6 +281,8 @@ export default function TrainerPage({ data }: PluginPageProps) {
   } | null>(null);
   const [muted, setMuted] = useState(false);
   const [dispatchNonce, setDispatchNonce] = useState(0);
+  const [loadReleaseState, setLoadReleaseState] = useState<LoadReleaseState>('idle');
+  const dispatchGenRef = useRef(0);
   const [telemetry, setTelemetry] = useState<TrainerTelemetry & { power3sWatts: number | null }>({
     powerWatts: null,
     power3sWatts: null,
@@ -290,24 +307,41 @@ export default function TrainerPage({ data }: PluginPageProps) {
   }, []);
 
   const pushCommandToTrainer = useCallback(
-    (nextState: TrainerSessionState) => {
+    (command: ReturnType<typeof resolveActiveCommand>) => {
       const transport = transportRef.current;
       if (!transport || connectionState !== 'connected') return;
-      const command = resolveActiveCommand(nextState);
+      const gen = ++dispatchGenRef.current;
       if (!command) {
-        void transport.releaseLoad().catch((err: unknown) => {
-          setNotice({
-            tone: 'warning',
-            text: err instanceof Error ? err.message : 'Unable to release trainer load.',
+        setLoadReleaseState('releasing');
+        void transport
+          .releaseLoad()
+          .then(() => {
+            if (dispatchGenRef.current === gen) {
+              setLoadReleaseState('released');
+            }
+          })
+          .catch((err: unknown) => {
+            if (dispatchGenRef.current !== gen) return;
+            lastDispatchedSignatureRef.current = null;
+            setLoadReleaseState('failed');
+            setNotice({
+              tone: 'danger',
+              text:
+                err instanceof Error
+                  ? `${err.message} Trainer resistance may still be held.`
+                  : 'Unable to release trainer load. Trainer resistance may still be held.',
+            });
           });
-        });
         return;
       }
+      setLoadReleaseState('idle');
       const promise =
         command.mode === 'erg'
           ? transport.setTargetPower(command.watts)
           : transport.setSimulationGrade(command.gradePercent);
       void promise.catch((err: unknown) => {
+        if (dispatchGenRef.current !== gen) return;
+        lastDispatchedSignatureRef.current = null;
         setNotice({
           tone: 'warning',
           text: err instanceof Error ? err.message : 'Unable to send target to trainer.',
@@ -317,7 +351,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
     [connectionState],
   );
 
-  // Subscribe to transport events and release load safely on unmount.
+  // Subscribe to transport events and release load safely on unmount or pagehide.
   useEffect(() => {
     const transport = getTransport();
     const unsubscribe = transport.subscribe((event) => {
@@ -326,24 +360,35 @@ export default function TrainerPage({ data }: PluginPageProps) {
         setReconnectInfo(null);
         setDevice(event.device);
         setControlLost(false);
+        setLoadReleaseState('idle');
         setNotice(null);
       } else if (event.type === 'reconnecting') {
         setConnectionState('reconnecting');
+        setLoadReleaseState('idle');
         setReconnectInfo({ attempt: event.attempt, maxAttempts: event.maxAttempts });
       } else if (event.type === 'reconnected') {
         setConnectionState('connected');
         setReconnectInfo(null);
         setDevice(event.device);
         setControlLost(false);
+        setLoadReleaseState('idle');
         lastDispatchedSignatureRef.current = null;
         setDispatchNonce((n) => n + 1);
         setNotice({
           tone: 'info',
           text: `Reconnected to ${event.device.name}. Press Resume when ready.`,
         });
+      } else if (event.type === 'reconnect-failed') {
+        setConnectionState('disconnected');
+        setReconnectInfo(null);
+        setDevice(null);
+        setControlLost(false);
+        setLoadReleaseState('idle');
+        setNotice({ tone: 'danger', text: event.reason });
       } else if (event.type === 'disconnected') {
         setConnectionState('disconnected');
         setControlLost(false);
+        setLoadReleaseState('idle');
         powerSmootherRef.current.clear();
         setTelemetry((prev) => ({
           ...prev,
@@ -371,24 +416,47 @@ export default function TrainerPage({ data }: PluginPageProps) {
             ? powerSmootherRef.current.push(event.data.powerWatts, event.data.timestampMs)
             : powerSmootherRef.current.average(event.data.timestampMs);
         setTelemetry({ ...event.data, power3sWatts: nextPower3s });
+        // Live ~1 Hz BLE notifications also advance wall-clock timers if a hidden tab throttles setInterval.
+        const now = Date.now();
+        setSession((prev) => {
+          if (
+            prev.status !== 'running' ||
+            (prev.lastTickMs !== null && now - prev.lastTickMs < 200)
+          ) {
+            return prev;
+          }
+          const { state: next, cues } = tickSession(prev, now);
+          if (cues.length > 0) {
+            const audio = getAudio();
+            for (const cue of cues) audio.play(cue);
+          }
+          return next;
+        });
       } else if (event.type === 'control-lost') {
         setControlLost(true);
+        setLoadReleaseState('idle');
       } else if (event.type === 'error') {
         setNotice({ tone: 'danger', text: event.message });
       }
     });
 
+    const onPageHide = () => {
+      void transport.disconnect().catch(() => {});
+    };
+    window.addEventListener('pagehide', onPageHide);
+
     return () => {
+      window.removeEventListener('pagehide', onPageHide);
       unsubscribe();
       void transport.disconnect().catch(() => {});
       audioRef.current?.dispose();
     };
-  }, [getTransport]);
+  }, [getAudio, getTransport]);
 
-  // 250 ms wall-clock ticker while running (actual time delta comes from Date.now()).
+  // 250 ms wall-clock ticker while running plus immediate catch-up on visibilitychange.
   useEffect(() => {
     if (session.status !== 'running') return;
-    const interval = window.setInterval(() => {
+    const tick = () => {
       const now = Date.now();
       setSession((prev) => {
         const { state: next, cues } = tickSession(prev, now);
@@ -398,12 +466,23 @@ export default function TrainerPage({ data }: PluginPageProps) {
         }
         return next;
       });
-    }, 250);
-    return () => window.clearInterval(interval);
+    };
+    const interval = window.setInterval(tick, 250);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [getAudio, session.status]);
 
   // Keep trainer synchronized with active command (ERG watts, ramps, slope, or load release).
-  const activeCommand = useMemo(() => resolveActiveCommand(session), [session]);
+  const activeCommand = useMemo(
+    () => (activePlan ? resolveActiveCommand(session) : null),
+    [activePlan, session],
+  );
   const commandSignature = activeCommand
     ? activeCommand.mode === 'erg'
       ? `erg:${activeCommand.watts}`
@@ -418,8 +497,8 @@ export default function TrainerPage({ data }: PluginPageProps) {
     }
     if (lastDispatchedSignatureRef.current === commandSignature) return;
     lastDispatchedSignatureRef.current = commandSignature;
-    pushCommandToTrainer(session);
-  }, [commandSignature, connectionState, dispatchNonce, pushCommandToTrainer, session]);
+    pushCommandToTrainer(activeCommand);
+  }, [activeCommand, commandSignature, connectionState, dispatchNonce, pushCommandToTrainer]);
 
   // Screen Wake Lock while actively riding.
   useEffect(() => {
@@ -577,7 +656,12 @@ export default function TrainerPage({ data }: PluginPageProps) {
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
 
+      const isInteractiveControl = Boolean(
+        target?.closest('button, a, summary, [role="button"], [role="link"]'),
+      );
+
       if (event.code === 'Space') {
+        if (isInteractiveControl) return;
         event.preventDefault();
         handleTogglePlay();
       } else if (event.key === 'e' || event.key === 'E') {
@@ -686,7 +770,13 @@ export default function TrainerPage({ data }: PluginPageProps) {
   const ergAvailable = session.plan.kind === 'quick' || segment?.effort.kind !== 'free';
   const bandEffort = segment?.effort.kind === 'band' ? segment.effort : null;
   const backToWorkoutHref = selectedWorkout ? workoutCalendarHref(selectedWorkout, data) : null;
-  const riderHint = buildRiderHint(session, previewCommand);
+  const isConnected = connectionState === 'connected';
+  const riderHint = buildRiderHint(session, previewCommand, isConnected, loadReleaseState);
+  const handleRetryRelease = useCallback(() => {
+    setNotice(null);
+    lastDispatchedSignatureRef.current = null;
+    setDispatchNonce((n) => n + 1);
+  }, []);
 
   return (
     <div className="trainer-page">
@@ -779,9 +869,16 @@ export default function TrainerPage({ data }: PluginPageProps) {
           <div className="trainer-banner-body">
             <p className="trainer-banner-text">{notice.text}</p>
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={() => setNotice(null)}>
-            Dismiss
-          </Button>
+          <div className="trainer-control-group">
+            {isConnected && loadReleaseState === 'failed' && !activeCommand && (
+              <Button type="button" size="sm" onClick={handleRetryRelease}>
+                Retry release
+              </Button>
+            )}
+            <Button type="button" variant="outline" size="sm" onClick={() => setNotice(null)}>
+              Dismiss
+            </Button>
+          </div>
         </div>
       )}
 
@@ -873,8 +970,13 @@ export default function TrainerPage({ data }: PluginPageProps) {
                   Ride complete · {formatClock(session.totalElapsedMs / 1000)} elapsed
                 </p>
                 <p className="trainer-banner-text">
-                  Trainer resistance has been released to 0% grade. Nothing was auto-logged by
-                  Athlete Panel.
+                  {!isConnected
+                    ? 'Nothing was auto-logged by Athlete Panel.'
+                    : loadReleaseState === 'released'
+                      ? 'Trainer resistance has been released to 0% grade. Nothing was auto-logged by Athlete Panel.'
+                      : loadReleaseState === 'failed'
+                        ? 'Trainer did not confirm load release — use Retry release or Disconnect before stepping off. Nothing was auto-logged by Athlete Panel.'
+                        : 'Releasing trainer resistance… Nothing was auto-logged by Athlete Panel.'}
                 </p>
               </div>
               <div className="trainer-control-group">
@@ -951,7 +1053,13 @@ export default function TrainerPage({ data }: PluginPageProps) {
                 </span>
                 <span className="trainer-metric-sub">
                   {session.status === 'paused'
-                    ? 'Paused · flywheel load released'
+                    ? !isConnected
+                      ? 'Paused · timer stopped'
+                      : loadReleaseState === 'released'
+                        ? 'Paused · flywheel load released'
+                        : loadReleaseState === 'failed'
+                          ? 'Paused · load release failed'
+                          : 'Paused · releasing flywheel load…'
                     : session.status === 'idle'
                       ? previewCommand?.mode === 'erg'
                         ? bandEffort
@@ -1006,6 +1114,8 @@ export default function TrainerPage({ data }: PluginPageProps) {
 
             <PowerTargetGauge
               status={session.status}
+              connected={isConnected}
+              loadReleaseState={loadReleaseState}
               command={previewCommand}
               segment={segment}
               biasPercent={session.biasPercent}

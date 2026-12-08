@@ -97,6 +97,7 @@ async function installMockKickr(page: Page) {
     const writes: number[][] = [];
     const charListeners = new Map<number, Set<(e: Event) => void>>();
     const deviceListeners = new Set<(e: Event) => void>();
+    let rejectNextRelease = false;
 
     const emitChar = (uuid: number, bytes: number[]) => {
       const buf = new Uint8Array(bytes);
@@ -119,7 +120,10 @@ async function installMockKickr(page: Page) {
         events.push(`write:0x${uuid.toString(16)}:${arr.join(',')}`);
         if (uuid === 0x2ad9) {
           const opcode = arr[0] ?? 0;
-          queueMicrotask(() => emitChar(0x2ad9, [0x80, opcode, 0x01]));
+          const isZeroRelease = opcode === 0x11 && arr[3] === 0 && arr[4] === 0;
+          const resultCode = rejectNextRelease && isZeroRelease ? 0x04 : 0x01;
+          if (rejectNextRelease && isZeroRelease) rejectNextRelease = false;
+          queueMicrotask(() => emitChar(0x2ad9, [0x80, opcode, resultCode]));
         }
       },
       addEventListener(type: string, cb: (e: Event) => void) {
@@ -218,6 +222,9 @@ async function installMockKickr(page: Page) {
       },
       emitControlLost() {
         emitChar(0x2ada, [0xff]);
+      },
+      rejectNextRelease() {
+        rejectNextRelease = true;
       },
       dropConnection() {
         gatt.connected = false;
@@ -416,8 +423,16 @@ test.describe('installed live smart trainer control', () => {
       await page.getByRole('button', { name: 'Reclaim control' }).click();
       await expect(page.getByText('Trainer control reclaimed.')).toBeVisible();
 
-      // Pause releases flywheel load (0x11 at 0.0% grade)
+      // Pause load-release failure stays honest until Retry release succeeds
+      await page.evaluate(() => {
+        (
+          window as unknown as { __mockKickr: { rejectNextRelease(): void } }
+        ).__mockKickr.rejectNextRelease();
+      });
       await page.getByRole('button', { name: 'Pause' }).click();
+      await expect(page.getByText('Paused · load release failed')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Retry release' })).toBeVisible();
+      await page.getByRole('button', { name: 'Retry release' }).click();
       await expect(page.getByText('Paused · flywheel load released')).toBeVisible();
       await expect
         .poll(async () => (await readMockLog(page)).writes.at(-1))
@@ -470,7 +485,11 @@ test.describe('installed live smart trainer control', () => {
       .poll(async () => (await readMockLog(page)).writes)
       .toContainEqual([0x05, nextWatts & 0xff, (nextWatts >> 8) & 0xff]);
 
-    await page.getByRole('button', { name: /Slope · Virtual Grade/ }).click();
+    // Focusing a cockpit button and pressing Space activates that button instead of toggling Pause
+    const slopeModeBtn = page.getByRole('button', { name: /Slope · Virtual Grade/ });
+    await slopeModeBtn.focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
     await page.getByRole('button', { name: 'Increase slope 0.5%' }).click();
     await expect(page.getByTestId('trainer-target-value')).toHaveText('+1.0%');
     await expect
@@ -481,6 +500,60 @@ test.describe('installed live smart trainer control', () => {
     await expect
       .poll(async () => (await readMockLog(page)).writes)
       .toContainEqual([0x11, 0x00, 0x00, 350 & 0xff, (350 >> 8) & 0xff, 40, 51]);
+  });
+
+  test('stops a running session and releases trainer load when switching to an unloadable workout', async ({
+    page,
+  }) => {
+    await installMockKickr(page);
+    await login(page);
+    await setTrainerActivation(page, true);
+
+    const date = await page.evaluate(() =>
+      new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date()),
+    );
+    const brokenId = randomUUID();
+    const brokenTitle = `No-steps ride ${brokenId.slice(0, 8)}`;
+    await mutate(page, [
+      {
+        action: 'workout.create',
+        values: {
+          id: brokenId,
+          title: brokenTitle,
+          sport: 'cycling',
+          sportSubgroup: 'virtual_ride',
+          notes: 'Missing structured steps.',
+          schedule: { kind: 'independent', date },
+          steps: [],
+        },
+      },
+    ]);
+
+    await page.goto('/trainer');
+    await page.getByRole('button', { name: 'Connect trainer' }).click();
+    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start ride' }).click();
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await expect
+      .poll(async () => (await readMockLog(page)).writes.some((w) => w[0] === 0x05))
+      .toBe(true);
+
+    // Switch directly to the unloadable workout while running
+    await page.getByLabel('Session').selectOption(brokenId);
+    await expect(
+      page.getByRole('heading', { name: 'Cannot load this workout on the trainer yet' }),
+    ).toBeVisible();
+
+    // Trainer load must be released immediately (0.0% simulation grade)
+    await expect
+      .poll(async () => (await readMockLog(page)).writes.at(-1))
+      .toEqual([0x11, 0x00, 0x00, 0x00, 0x00, 40, 51]);
+
+    // Switching back to Quick ERG starts idle (not still running the previous session)
+    await page.getByRole('button', { name: 'Switch to Quick ERG / Slope' }).click();
+    await expect(page.getByRole('button', { name: 'Start ride' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pause' })).toHaveCount(0);
   });
 
   test('shows clear Chromium guidance and read-only preview when navigator.bluetooth is absent', async ({

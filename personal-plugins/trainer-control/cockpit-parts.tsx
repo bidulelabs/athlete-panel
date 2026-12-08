@@ -246,25 +246,34 @@ export function ResistanceModeCard({
   );
 }
 
+export type LoadReleaseState = 'idle' | 'releasing' | 'released' | 'failed';
+
 export function PowerTargetGauge({
   status,
+  connected,
+  loadReleaseState,
   command,
   segment,
   biasPercent,
   livePower,
 }: {
   status: TrainerSessionState['status'];
+  connected: boolean;
+  loadReleaseState: LoadReleaseState;
   command: TrainerTargetCommand | null;
   segment: TrainerSegment | null;
   biasPercent: number;
   livePower: number | null;
 }) {
   if (status === 'paused') {
-    return (
-      <div className="trainer-gauge-note">
-        Flywheel load released · coasting freely at 0.0% grade
-      </div>
-    );
+    const note = !connected
+      ? 'Session paused · connect a trainer to control resistance'
+      : loadReleaseState === 'released'
+        ? 'Flywheel load released · coasting freely at 0.0% grade'
+        : loadReleaseState === 'failed'
+          ? 'Trainer did not confirm load release · resistance may still be held'
+          : 'Releasing flywheel load…';
+    return <div className="trainer-gauge-note">{note}</div>;
   }
   if (!command) return null;
 

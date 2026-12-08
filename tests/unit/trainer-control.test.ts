@@ -9,7 +9,9 @@ import {
   FTMS_SERVICE_UUID,
   FTMS_STATUS_UUID,
   FTMS_SUPPORTED_POWER_RANGE_UUID,
+  FTMS_SUPPORTED_RESISTANCE_RANGE_UUID,
   clampTargetPower,
+  clampTargetResistance,
   computeCrankCadenceRpm,
   encodeIndoorBikeSimulation,
   encodeRequestControl,
@@ -46,6 +48,8 @@ import {
   resetBias,
   resolveActiveCommand,
   selectResistanceMode,
+  setBailout,
+  setBandUseErg,
   setQuickMode,
   setSlope,
   startSession,
@@ -55,6 +59,7 @@ import {
 } from '../../personal-plugins/trainer-control/engine';
 import {
   GattWriteQueue,
+  GattWriteTimeoutError,
   WebBluetoothTrainerTransport,
   isWebBluetoothSupported,
   type BluetoothCharacteristicLike,
@@ -92,6 +97,9 @@ describe('FTMS binary codec (ftms.ts)', () => {
     expect(clampTargetPower(248, { minWatts: 50, maxWatts: 1500, incrementWatts: 5 })).toBe(250);
     expect(clampTargetPower(10, { minWatts: 50, maxWatts: 1500, incrementWatts: 5 })).toBe(50);
     expect(clampTargetPower(2500, { minWatts: 50, maxWatts: 1500, incrementWatts: 5 })).toBe(1500);
+    expect(clampTargetPower(Number.NaN, { minWatts: 50, maxWatts: 1500, incrementWatts: 5 })).toBe(
+      50,
+    );
     expect([
       ...encodeSetTargetPower(1800, { minWatts: 0, maxWatts: 1500, incrementWatts: 1 }),
     ]).toEqual([0x05, 0xdc, 0x05]);
@@ -105,8 +113,18 @@ describe('FTMS binary codec (ftms.ts)', () => {
       0x11, 0x00, 0x00, 0x6a, 0xff, 40, 51,
     ]);
 
-    // Fallback resistance level
-    expect([...encodeSetTargetResistance(4.5)]).toEqual([0x04, 45]);
+    // Fallback resistance level: SINT16 little-endian at 0.1 resolution matching 0x2AD6
+    expect([...encodeSetTargetResistance(4.5)]).toEqual([0x04, 45, 0x00]);
+    expect([
+      ...encodeSetTargetResistance(50, { minLevel: 0, maxLevel: 100, incrementLevel: 0.5 }),
+    ]).toEqual([0x04, 0xf4, 0x01]);
+    expect([
+      ...encodeSetTargetResistance(-2.5, { minLevel: -10, maxLevel: 100, incrementLevel: 0.5 }),
+    ]).toEqual([0x04, 0xe7, 0xff]);
+    expect(clampTargetResistance(0, { minLevel: 1, maxLevel: 20, incrementLevel: 1 })).toBe(1);
+    expect([
+      ...encodeSetTargetResistance(0, { minLevel: 1, maxLevel: 20, incrementLevel: 1 }),
+    ]).toEqual([0x04, 10, 0x00]);
     expect(slopeToResistanceLevel(5, { minLevel: 0, maxLevel: 10, incrementLevel: 0.5 })).toBe(5);
   });
 
@@ -125,6 +143,8 @@ describe('FTMS binary codec (ftms.ts)', () => {
       simulationSupported: true,
     });
 
+    expect(parseFitnessMachineFeature(new Uint8Array(7))).toBeNull();
+
     const powerRange = new Uint8Array(6);
     const prView = new DataView(powerRange.buffer);
     prView.setInt16(0, 0, true);
@@ -135,6 +155,12 @@ describe('FTMS binary codec (ftms.ts)', () => {
       maxWatts: 1800,
       incrementWatts: 1,
     });
+    const invertedPowerRange = new Uint8Array(6);
+    const iprView = new DataView(invertedPowerRange.buffer);
+    iprView.setInt16(0, 500, true);
+    iprView.setInt16(2, 200, true);
+    iprView.setUint16(4, 1, true);
+    expect(parseSupportedPowerRange(invertedPowerRange)).toBeNull();
 
     const resRange = new Uint8Array(6);
     const rrView = new DataView(resRange.buffer);
@@ -146,6 +172,13 @@ describe('FTMS binary codec (ftms.ts)', () => {
       maxLevel: 10,
       incrementLevel: 0.5,
     });
+    expect(parseSupportedResistanceRange(new Uint8Array(5))).toBeNull();
+    const invertedResRange = new Uint8Array(6);
+    const irrView = new DataView(invertedResRange.buffer);
+    irrView.setInt16(0, 200, true);
+    irrView.setInt16(2, 100, true);
+    irrView.setUint16(4, 5, true);
+    expect(parseSupportedResistanceRange(invertedResRange)).toBeNull();
 
     expect(
       parseControlPointResponse(
@@ -271,9 +304,28 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
     expect(executed).toEqual(['first', 'final-230']);
   });
 
-  it('subscribes to 0x2AD9 indications before 0x00 Request Control and 0x07 Start/Resume', async () => {
+  function createMockFtmsDevice(options?: {
+    id?: string;
+    name?: string;
+    targetFeatures?: number;
+    powerRange?: [number, number, number];
+    resistanceRange?: [number, number, number];
+    onControlWrite?: (
+      bytes: Uint8Array,
+      emitChar: (uuid: number, data: Uint8Array) => void,
+    ) => void;
+  }) {
     const log: string[] = [];
-    const listeners = new Map<number, Set<(event: Event) => void>>();
+    const writes: number[][] = [];
+    const charListeners = new Map<number, Set<(event: Event) => void>>();
+    const deviceListeners = new Set<(event: Event) => void>();
+    const disconnectSpy = vi.fn();
+
+    const emitChar = (uuid: number, bytes: Uint8Array) => {
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const event = { target: { value: view } } as unknown as Event;
+      for (const cb of charListeners.get(uuid) ?? []) cb(event);
+    };
 
     const makeChar = (
       uuid: number,
@@ -293,41 +345,30 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
       },
       addEventListener(type: string, cb: (event: Event) => void) {
         if (type !== 'characteristicvaluechanged') return;
-        let set = listeners.get(uuid);
+        let set = charListeners.get(uuid);
         if (!set) {
           set = new Set();
-          listeners.set(uuid, set);
+          charListeners.set(uuid, set);
         }
         set.add(cb);
       },
       removeEventListener(type: string, cb: (event: Event) => void) {
         if (type !== 'characteristicvaluechanged') return;
-        listeners.get(uuid)?.delete(cb);
+        charListeners.get(uuid)?.delete(cb);
       },
     });
 
-    const emitChar = (uuid: number, bytes: Uint8Array) => {
-      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      const event = { target: { value: view } } as unknown as Event;
-      for (const cb of listeners.get(uuid) ?? []) cb(event);
-    };
-
-    const featureBytes = new Uint8Array(8);
-    new DataView(featureBytes.buffer).setUint32(4, (1 << 3) | (1 << 13), true);
-    const powerRangeBytes = new Uint8Array(6);
-    const prv = new DataView(powerRangeBytes.buffer);
-    prv.setInt16(0, 40, true);
-    prv.setInt16(2, 1200, true);
-    prv.setUint16(4, 1, true);
-
     const chars = new Map<number, BluetoothCharacteristicLike>([
-      [FTMS_FEATURE_UUID, makeChar(FTMS_FEATURE_UUID, featureBytes)],
-      [FTMS_SUPPORTED_POWER_RANGE_UUID, makeChar(FTMS_SUPPORTED_POWER_RANGE_UUID, powerRangeBytes)],
       [FTMS_INDOOR_BIKE_DATA_UUID, makeChar(FTMS_INDOOR_BIKE_DATA_UUID)],
       [FTMS_STATUS_UUID, makeChar(FTMS_STATUS_UUID)],
       [
         FTMS_CONTROL_POINT_UUID,
         makeChar(FTMS_CONTROL_POINT_UUID, undefined, (bytes) => {
+          writes.push([...bytes]);
+          if (options?.onControlWrite) {
+            options.onControlWrite(bytes, emitChar);
+            return;
+          }
           const opcode = bytes[0] ?? 0;
           queueMicrotask(() => {
             emitChar(FTMS_CONTROL_POINT_UUID, new Uint8Array([0x80, opcode, FTMS_RESULT.success]));
@@ -336,17 +377,47 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
       ],
     ]);
 
+    if (options?.targetFeatures !== undefined) {
+      const featureBytes = new Uint8Array(8);
+      new DataView(featureBytes.buffer).setUint32(4, options.targetFeatures, true);
+      chars.set(FTMS_FEATURE_UUID, makeChar(FTMS_FEATURE_UUID, featureBytes));
+    }
+    if (options?.powerRange) {
+      const [min, max, inc] = options.powerRange;
+      const bytes = new Uint8Array(6);
+      const view = new DataView(bytes.buffer);
+      view.setInt16(0, min, true);
+      view.setInt16(2, max, true);
+      view.setUint16(4, inc, true);
+      chars.set(FTMS_SUPPORTED_POWER_RANGE_UUID, makeChar(FTMS_SUPPORTED_POWER_RANGE_UUID, bytes));
+    }
+    if (options?.resistanceRange) {
+      const [min, max, inc] = options.resistanceRange;
+      const bytes = new Uint8Array(6);
+      const view = new DataView(bytes.buffer);
+      view.setInt16(0, Math.round(min * 10), true);
+      view.setInt16(2, Math.round(max * 10), true);
+      view.setUint16(4, Math.round(inc * 10), true);
+      chars.set(
+        FTMS_SUPPORTED_RESISTANCE_RANGE_UUID,
+        makeChar(FTMS_SUPPORTED_RESISTANCE_RANGE_UUID, bytes),
+      );
+    }
+
     const device: BluetoothDeviceLike = {
-      id: 'kickr-1',
-      name: 'KICKR CORE 5B2A',
+      id: options?.id ?? 'mock-trainer',
+      name: options?.name ?? 'KICKR CORE 5B2A',
       gatt: {
         connected: false,
         async connect() {
           this.connected = true;
+          log.push('gatt:connect');
           return this;
         },
         disconnect() {
+          disconnectSpy();
           this.connected = false;
+          log.push('gatt:disconnect');
         },
         async getPrimaryService(uuid: number | string) {
           if (uuid !== FTMS_SERVICE_UUID) throw new Error('Optional service absent');
@@ -359,8 +430,12 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
           };
         },
       },
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
+      addEventListener(type: string, cb: (event: Event) => void) {
+        if (type === 'gattserverdisconnected') deviceListeners.add(cb);
+      },
+      removeEventListener(type: string, cb: (event: Event) => void) {
+        if (type === 'gattserverdisconnected') deviceListeners.delete(cb);
+      },
     };
 
     const bluetooth: BluetoothLike = {
@@ -369,10 +444,32 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
       },
     };
 
-    expect(isWebBluetoothSupported({ bluetooth })).toBe(true);
+    return {
+      bluetooth,
+      device,
+      chars,
+      makeChar,
+      log,
+      writes,
+      charListeners,
+      deviceListeners,
+      disconnectSpy,
+      emitChar,
+    };
+  }
+
+  it('subscribes to 0x2AD9 indications before 0x00 Request Control and 0x07 Start/Resume', async () => {
+    const mock = createMockFtmsDevice({
+      id: 'kickr-1',
+      name: 'KICKR CORE 5B2A',
+      targetFeatures: (1 << 3) | (1 << 13),
+      powerRange: [40, 1200, 1],
+    });
+
+    expect(isWebBluetoothSupported({ bluetooth: mock.bluetooth })).toBe(true);
     expect(isWebBluetoothSupported({})).toBe(false);
 
-    const transport = new WebBluetoothTrainerTransport(() => bluetooth);
+    const transport = new WebBluetoothTrainerTransport(() => mock.bluetooth);
     const events: TrainerTransportEvent[] = [];
     transport.subscribe((event) => events.push(event));
 
@@ -381,9 +478,9 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
     expect(info.powerRange).toEqual({ minWatts: 40, maxWatts: 1200, incrementWatts: 1 });
 
     // Confirm 0x2AD9 indications came BEFORE 0x00 Request Control and 0x07 Start/Resume
-    const notifyIdx = log.indexOf('notify:0x2ad9');
-    const reqIdx = log.indexOf('write:0x2ad9:0');
-    const startIdx = log.indexOf('write:0x2ad9:7');
+    const notifyIdx = mock.log.indexOf('notify:0x2ad9');
+    const reqIdx = mock.log.indexOf('write:0x2ad9:0');
+    const startIdx = mock.log.indexOf('write:0x2ad9:7');
     expect(notifyIdx).toBeGreaterThanOrEqual(0);
     expect(reqIdx).toBeGreaterThan(notifyIdx);
     expect(startIdx).toBeGreaterThan(reqIdx);
@@ -391,21 +488,269 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
     // Clamping + duplicate write suppression
     await transport.setTargetPower(20); // clamped to min 40 W
     await transport.setTargetPower(40); // duplicate -> suppressed
-    expect(log.filter((entry) => entry.startsWith('write:0x2ad9:5,'))).toEqual([
+    expect(mock.log.filter((entry) => entry.startsWith('write:0x2ad9:5,'))).toEqual([
       'write:0x2ad9:5,40,0',
     ]);
 
     // Release load -> 0x11 at 0% grade
     await transport.releaseLoad();
-    expect(log.at(-1)).toBe('write:0x2ad9:17,0,0,0,0,40,51');
+    expect(mock.log.at(-1)).toBe('write:0x2ad9:17,0,0,0,0,40,51');
 
     // Control lost via 0x2ADA -> event emitted -> reclaimControl re-runs 0x00 & 0x07
-    emitChar(FTMS_STATUS_UUID, new Uint8Array([0xff]));
+    mock.emitChar(FTMS_STATUS_UUID, new Uint8Array([0xff]));
     expect(events.some((e) => e.type === 'control-lost')).toBe(true);
     await transport.reclaimControl();
-    expect(log.slice(-2)).toEqual(['write:0x2ad9:0', 'write:0x2ad9:7']);
+    expect(mock.log.slice(-2)).toEqual(['write:0x2ad9:0', 'write:0x2ad9:7']);
 
     await transport.disconnect();
+  });
+
+  it('halts the write queue on timeout and invalidates the GATT session without overlapping writes', async () => {
+    const timedOut = vi.fn();
+    const queue = new GattWriteQueue(25, timedOut);
+    const executed: string[] = [];
+
+    const first = queue.enqueue(
+      () =>
+        new Promise<void>(() => {
+          executed.push('first');
+        }),
+    );
+    const second = queue.enqueue(async () => {
+      executed.push('second');
+    });
+
+    await expect(first).rejects.toBeInstanceOf(GattWriteTimeoutError);
+    await expect(second).rejects.toBeInstanceOf(GattWriteTimeoutError);
+    expect(executed).toEqual(['first']);
+    expect(timedOut).toHaveBeenCalledTimes(1);
+
+    // End-to-end transport timeout invalidates GATT, detaches listeners, and never sends queued writes.
+    let holdControlAck = false;
+    const mock = createMockFtmsDevice({
+      id: 'timeout-trainer',
+      name: 'Timeout Trainer',
+      targetFeatures: (1 << 3) | (1 << 13),
+      onControlWrite(bytes, emitChar) {
+        if (holdControlAck) return;
+        const opcode = bytes[0] ?? 0;
+        queueMicrotask(() => {
+          emitChar(FTMS_CONTROL_POINT_UUID, new Uint8Array([0x80, opcode, FTMS_RESULT.success]));
+        });
+      },
+    });
+
+    const transport = new WebBluetoothTrainerTransport(() => mock.bluetooth, 30);
+    const events: TrainerTransportEvent[] = [];
+    transport.subscribe((event) => events.push(event));
+
+    await transport.connect();
+    mock.writes.length = 0;
+    holdControlAck = true;
+
+    const p180 = transport.setTargetPower(180);
+    const p200 = transport.setTargetPower(200);
+    await expect(p180).rejects.toBeInstanceOf(GattWriteTimeoutError);
+    await expect(p200).rejects.toBeInstanceOf(GattWriteTimeoutError);
+
+    expect(mock.writes).toEqual([[0x05, 180, 0]]);
+    expect(mock.device.gatt?.connected).toBe(false);
+    expect(mock.charListeners.get(FTMS_CONTROL_POINT_UUID)?.size ?? 0).toBe(0);
+    expect(events.some((e) => e.type === 'disconnected' && !e.intentional)).toBe(true);
+    expect(events.some((e) => e.type === 'reconnecting')).toBe(true);
+
+    await transport.disconnect();
+  });
+
+  it('does not cache superseded target writes or drop a return to a superseded target', async () => {
+    let holdPowerAck = false;
+    const heldAcks: Array<() => void> = [];
+    const mock = createMockFtmsDevice({
+      id: 'coalesce-trainer',
+      name: 'Coalesce Trainer',
+      targetFeatures: (1 << 3) | (1 << 13),
+      onControlWrite(bytes, emitChar) {
+        const opcode = bytes[0] ?? 0;
+        if (holdPowerAck && opcode === FTMS_OPCODE.setTargetPower) {
+          holdPowerAck = false;
+          heldAcks.push(() => {
+            emitChar(FTMS_CONTROL_POINT_UUID, new Uint8Array([0x80, opcode, FTMS_RESULT.success]));
+          });
+          return;
+        }
+        queueMicrotask(() => {
+          emitChar(FTMS_CONTROL_POINT_UUID, new Uint8Array([0x80, opcode, FTMS_RESULT.success]));
+        });
+      },
+    });
+
+    const transport = new WebBluetoothTrainerTransport(() => mock.bluetooth);
+    await transport.connect();
+    mock.writes.length = 0;
+
+    // 150 W awaits ack -> 160 W queued -> 170 W supersedes 160 W -> after 160 W resolves, request 160 W again
+    holdPowerAck = true;
+    const p150 = transport.setTargetPower(150);
+    const p160Superseded = transport.setTargetPower(160);
+    const p170Superseded = transport.setTargetPower(170);
+    await p160Superseded;
+    const p160Final = transport.setTargetPower(160);
+
+    heldAcks.shift()?.();
+    await Promise.all([p150, p170Superseded, p160Final]);
+
+    expect(mock.writes).toEqual([
+      [0x05, 150, 0],
+      [0x05, 160, 0],
+    ]);
+
+    // Superseded ERG write must not clobber releaseLoad() and block resuming at the same watts
+    mock.writes.length = 0;
+    holdPowerAck = true;
+    const p180 = transport.setTargetPower(180);
+    const p190 = transport.setTargetPower(190);
+    const pRelease = transport.releaseLoad();
+    await p190;
+    heldAcks.shift()?.();
+    await Promise.all([p180, pRelease]);
+    await transport.setTargetPower(190);
+
+    expect(mock.writes.at(-1)).toEqual([0x05, 190, 0]);
+    await transport.disconnect();
+  });
+
+  it('resumes ERG-only trainers after pause fallback and encodes SINT16 resistance fallback', async () => {
+    // Power target ONLY (bit 3): neither simulation (bit 13) nor resistance target (bit 2)
+    const ergOnly = createMockFtmsDevice({
+      id: 'erg-only-trainer',
+      name: 'ERG-Only Trainer',
+      targetFeatures: 1 << 3,
+    });
+    const transport = new WebBluetoothTrainerTransport(() => ergOnly.bluetooth);
+    await transport.connect();
+    ergOnly.writes.length = 0;
+
+    // Idle releaseLoad sends 0x08 0x02 Pause
+    await transport.releaseLoad();
+    expect(ergOnly.writes).toEqual([[0x08, 0x02]]);
+
+    // Pressing Play sends 0x07 Start/Resume before 0x05 Set Target Power
+    ergOnly.writes.length = 0;
+    await transport.setTargetPower(200);
+    expect(ergOnly.writes).toEqual([[0x07], [0x05, 200, 0]]);
+
+    // Subsequent target updates while active do not repeat 0x07
+    ergOnly.writes.length = 0;
+    await transport.setTargetPower(220);
+    expect(ergOnly.writes).toEqual([[0x05, 220, 0]]);
+    await transport.disconnect();
+
+    // Resistance-fallback trainer encodes SINT16 for both slope (> 25.5) and zero-resistance release
+    const resMock = createMockFtmsDevice({
+      id: 'res-trainer',
+      name: 'Resistance Trainer',
+      targetFeatures: (1 << 2) | (1 << 3),
+      resistanceRange: [0, 100, 0.5],
+    });
+    const resTransport = new WebBluetoothTrainerTransport(() => resMock.bluetooth);
+    await resTransport.connect();
+    resMock.writes.length = 0;
+    await resTransport.setSimulationGrade(5); // maps to 50.0 -> 500 = [0x04, 0xf4, 0x01]
+    await resTransport.releaseLoad(); // level 0 -> [0x04, 0x00, 0x00]
+    expect(resMock.writes).toEqual([
+      [0x04, 0xf4, 0x01],
+      [0x04, 0x00, 0x00],
+    ]);
+    await resTransport.disconnect();
+  });
+
+  it('closes GATT and detaches listeners without auto-reconnecting when initial handshake fails', async () => {
+    const mock = createMockFtmsDevice({
+      id: 'busy-trainer',
+      name: 'Busy Trainer',
+      onControlWrite(bytes, emitChar) {
+        const opcode = bytes[0] ?? 0;
+        queueMicrotask(() => {
+          emitChar(
+            FTMS_CONTROL_POINT_UUID,
+            new Uint8Array([0x80, opcode, FTMS_RESULT.controlNotPermitted]),
+          );
+        });
+      },
+    });
+
+    const transport = new WebBluetoothTrainerTransport(() => mock.bluetooth);
+    const events: TrainerTransportEvent[] = [];
+    transport.subscribe((event) => events.push(event));
+
+    await expect(transport.connect()).rejects.toThrow(/Trainer control permission required/);
+
+    expect(mock.disconnectSpy).toHaveBeenCalledTimes(1);
+    expect(mock.device.gatt?.connected).toBe(false);
+    expect(mock.charListeners.get(FTMS_CONTROL_POINT_UUID)?.size ?? 0).toBe(0);
+    expect(mock.charListeners.get(FTMS_INDOOR_BIKE_DATA_UUID)?.size ?? 0).toBe(0);
+    expect(mock.charListeners.get(FTMS_STATUS_UUID)?.size ?? 0).toBe(0);
+    expect(mock.deviceListeners.size).toBe(0);
+    expect(events).toEqual([]);
+  });
+
+  it('releases load on disconnect, propagates trainer command rejections, and emits reconnect-failed after 4 drops', async () => {
+    let rejectNextPower = false;
+    const mock = createMockFtmsDevice({
+      id: 'safety-trainer',
+      name: 'Safety Trainer',
+      targetFeatures: (1 << 3) | (1 << 13),
+      onControlWrite(bytes, emitChar) {
+        const opcode = bytes[0] ?? 0;
+        const result =
+          rejectNextPower && opcode === FTMS_OPCODE.setTargetPower
+            ? FTMS_RESULT.operationFailed
+            : FTMS_RESULT.success;
+        if (rejectNextPower && opcode === FTMS_OPCODE.setTargetPower) rejectNextPower = false;
+        queueMicrotask(() => {
+          emitChar(FTMS_CONTROL_POINT_UUID, new Uint8Array([0x80, opcode, result]));
+        });
+      },
+    });
+
+    const transport = new WebBluetoothTrainerTransport(() => mock.bluetooth, 250, [5, 5, 5, 5]);
+    const events: TrainerTransportEvent[] = [];
+    transport.subscribe((event) => events.push(event));
+
+    await transport.connect();
+
+    // Command rejection throws and does NOT cache the failed target signature
+    rejectNextPower = true;
+    await expect(transport.setTargetPower(210)).rejects.toThrow(/Trainer rejected the command/);
+    await transport.setTargetPower(210);
+    expect(mock.writes.filter((w) => w[0] === 0x05 && w[1] === 210)).toHaveLength(2);
+
+    // disconnect() sends releaseLoad (0x11 0% grade) BEFORE closing GATT
+    mock.log.length = 0;
+    await transport.disconnect();
+    const releaseIdx = mock.log.indexOf('write:0x2ad9:17,0,0,0,0,40,51');
+    const disconnectIdx = mock.log.indexOf('gatt:disconnect');
+    expect(releaseIdx).toBeGreaterThanOrEqual(0);
+    expect(disconnectIdx).toBeGreaterThan(releaseIdx);
+
+    // Unexpected BLE drop triggers scheduleReconnect(0) and emits reconnect-failed after 4 failed attempts
+    events.length = 0;
+    await transport.connect();
+    mock.device.gatt!.connect = async () => {
+      throw new Error('Trainer still powered off');
+    };
+    mock.device.gatt!.connected = false;
+    for (const cb of [...mock.deviceListeners]) cb(new Event('gattserverdisconnected'));
+
+    await vi.waitFor(() => {
+      expect(events.some((e) => e.type === 'reconnect-failed')).toBe(true);
+    });
+    expect(events.filter((e) => e.type === 'reconnecting').map((e) => e.attempt)).toEqual([
+      1, 2, 3, 4,
+    ]);
+    const failedEvent = events.find((e) => e.type === 'reconnect-failed');
+    expect(failedEvent).toMatchObject({ type: 'reconnect-failed', attempts: 4 });
+    expect(mock.deviceListeners.size).toBe(0);
   });
 });
 
@@ -543,6 +888,58 @@ describe('Workout timeline expansion (timeline.ts)', () => {
     expect(lapStep.endsOnLapButton).toBe(true);
     expect(lapStep.effort.kind).toBe('free');
   });
+
+  it('enforces repeat limits, 2,000-segment ceiling, and minimum 1-second timed step duration', () => {
+    const basicStep = {
+      kind: 'work' as const,
+      durationSeconds: 30,
+      distanceMeters: null,
+      notes: '',
+      target: { kind: 'powerWatts' as const, min: 200, max: 200 },
+    };
+
+    const tooManyRepeats = buildTrainerPlan(
+      makeCyclingWorkout([{ kind: 'repeat', times: 101, steps: [basicStep] }]),
+      null,
+    );
+    expect(tooManyRepeats.ok).toBe(false);
+    if (!tooManyRepeats.ok) {
+      expect(tooManyRepeats.issues.some((issue) => issue.path === 'steps.0.times')).toBe(true);
+    }
+
+    const tooManyChildren = buildTrainerPlan(
+      makeCyclingWorkout([
+        { kind: 'repeat', times: 2, steps: Array.from({ length: 51 }, () => basicStep) },
+      ]),
+      null,
+    );
+    expect(tooManyChildren.ok).toBe(false);
+    if (!tooManyChildren.ok) {
+      expect(tooManyChildren.issues.some((issue) => issue.path === 'steps.0.steps')).toBe(true);
+    }
+
+    const tooManySegments = buildTrainerPlan(
+      makeCyclingWorkout([
+        { kind: 'repeat', times: 50, steps: Array.from({ length: 41 }, () => basicStep) },
+      ]),
+      null,
+    );
+    expect(tooManySegments.ok).toBe(false);
+    if (!tooManySegments.ok) {
+      expect(tooManySegments.issues.some((issue) => /2000-segment/.test(issue.message))).toBe(true);
+    }
+
+    const subSecondStep = buildTrainerPlan(
+      makeCyclingWorkout([{ ...basicStep, durationSeconds: 0.4 }]),
+      null,
+    );
+    expect(subSecondStep.ok).toBe(false);
+    if (!subSecondStep.ok) {
+      expect(subSecondStep.issues.some((issue) => issue.path === 'steps.0.durationSeconds')).toBe(
+        true,
+      );
+    }
+  });
 });
 
 describe('Trainer session engine (engine.ts)', () => {
@@ -636,5 +1033,85 @@ describe('Trainer session engine (engine.ts)', () => {
     expect(smoother.push(260, 3000)).toBe(230);
     // Sample at t=1000 expires once t=4500 (> 3000 ms window)
     expect(smoother.push(260, 4500)).toBe(250);
+  });
+
+  it('handles setBailout, setBandUseErg, and all selectResistanceMode branches cleanly', () => {
+    const workout = makeCyclingWorkout([
+      {
+        kind: 'work',
+        durationSeconds: 60,
+        distanceMeters: null,
+        notes: '',
+        target: { kind: 'powerWatts', min: 220, max: 220 },
+      },
+      {
+        kind: 'work',
+        durationSeconds: 60,
+        distanceMeters: null,
+        notes: '',
+        target: { kind: 'powerWatts', min: 180, max: 220 },
+      },
+      {
+        kind: 'recovery',
+        durationSeconds: 60,
+        distanceMeters: null,
+        notes: '',
+        target: { kind: 'heartRateBpm', min: 120, max: 135 },
+      },
+    ]);
+    const built = buildTrainerPlan(workout, null);
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+
+    // Fixed ERG segment: setBailout & selectResistanceMode toggle bailoutToSlope
+    let state = startSession(createSessionState(built.plan), 0);
+    state = setBailout(state, true);
+    expect(state.bailoutToSlope).toBe(true);
+    expect(resolveActiveCommand(state)).toEqual({ mode: 'slope', gradePercent: 0.5 });
+    state = setBailout(state, false);
+    expect(state.bailoutToSlope).toBe(false);
+    expect(resolveActiveCommand(state)).toEqual({ mode: 'erg', watts: 220 });
+
+    state = selectResistanceMode(state, 'slope');
+    expect(state.bailoutToSlope).toBe(true);
+    state = selectResistanceMode(state, 'erg');
+    expect(state.bailoutToSlope).toBe(false);
+
+    // Band segment: setBandUseErg & selectResistanceMode switch bandUseErg and clear bailout
+    state = jumpToSegment(state, 1, 1000);
+    state = setBailout(state, true);
+    state = setBandUseErg(state, false);
+    expect(state.bandUseErg).toBe(false);
+    expect(state.bailoutToSlope).toBe(true);
+    state = setBandUseErg(state, true);
+    expect(state.bandUseErg).toBe(true);
+    expect(state.bailoutToSlope).toBe(false);
+    expect(resolveActiveCommand(state)).toEqual({ mode: 'erg', watts: 200 });
+
+    state = selectResistanceMode(state, 'slope');
+    expect(state.bandUseErg).toBe(false);
+    expect(state.bailoutToSlope).toBe(false);
+    expect(resolveActiveCommand(state)).toEqual({ mode: 'slope', gradePercent: 0.5 });
+    state = selectResistanceMode(state, 'erg');
+    expect(state.bandUseErg).toBe(true);
+    expect(resolveActiveCommand(state)).toEqual({ mode: 'erg', watts: 200 });
+
+    // Free-ride segment: selecting ERG is a no-op (remains slope)
+    state = jumpToSegment(state, 2, 2000);
+    const beforeFree = state;
+    expect(selectResistanceMode(state, 'erg')).toBe(beforeFree);
+    expect(resolveActiveCommand(state)).toEqual({ mode: 'slope', gradePercent: 0.5 });
+
+    // Quick session: selectResistanceMode switches quickMode cleanly
+    let quick = startSession(
+      createSessionState(createQuickErgPlan(160, 'erg'), { quickWatts: 160 }),
+      0,
+    );
+    quick = selectResistanceMode(quick, 'slope');
+    expect(quick.quickMode).toBe('slope');
+    expect(resolveActiveCommand(quick)).toEqual({ mode: 'slope', gradePercent: 0.5 });
+    quick = selectResistanceMode(quick, 'erg');
+    expect(quick.quickMode).toBe('erg');
+    expect(resolveActiveCommand(quick)).toEqual({ mode: 'erg', watts: 160 });
   });
 });

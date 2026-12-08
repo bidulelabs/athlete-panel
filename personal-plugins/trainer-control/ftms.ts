@@ -153,18 +153,37 @@ export function encodeSetTargetPower(watts: number, range?: SupportedPowerRange)
 }
 
 /**
- * Encode FTMS Set Target Resistance Level (0x04) as [0x04, uint8(level * 10)].
+ * Clamp and snap a requested resistance level to the trainer's supported SINT16 range
+ * (0x2AD6, resolution 0.1).
+ */
+export function clampTargetResistance(level: number, range?: SupportedResistanceRange): number {
+  const safeMin = range ? Math.max(-3276.8, Math.min(3276.7, range.minLevel)) : 0;
+  const safeMax = range ? Math.max(safeMin, Math.min(3276.7, range.maxLevel)) : 100;
+  const bounded = Math.max(safeMin, Math.min(safeMax, Number.isFinite(level) ? level : safeMin));
+  const step =
+    range && Number.isFinite(range.incrementLevel) && range.incrementLevel > 0
+      ? range.incrementLevel
+      : 0.1;
+  const snapped = safeMin + Math.round((bounded - safeMin) / step) * step;
+  return Math.max(safeMin, Math.min(safeMax, Number(snapped.toFixed(2))));
+}
+
+/**
+ * Encode FTMS Set Target Resistance Level (0x04) as [0x04, int16_LE(level * 10)].
+ * Matches Bluetooth SIG FTMS.TS.p6 and Supported Resistance Level Range (0x2AD6).
  * Used as a fallback when a trainer advertises resistance control without simulation mode.
  */
 export function encodeSetTargetResistance(
   level: number,
   range?: SupportedResistanceRange,
 ): Uint8Array {
-  const min = range ? Math.max(0, range.minLevel) : 0;
-  const max = range ? Math.min(25.5, range.maxLevel) : 25.5;
-  const clamped = Math.max(min, Math.min(max, Number.isFinite(level) ? level : 0));
-  const raw = Math.max(0, Math.min(255, Math.round(clamped * 10)));
-  return new Uint8Array([FTMS_OPCODE.setTargetResistance, raw]);
+  const clamped = clampTargetResistance(level, range);
+  const raw = Math.max(-32768, Math.min(32767, Math.round(clamped * 10)));
+  const bytes = new Uint8Array(3);
+  const view = new DataView(bytes.buffer);
+  view.setUint8(0, FTMS_OPCODE.setTargetResistance);
+  view.setInt16(1, raw, true);
+  return bytes;
 }
 
 /**

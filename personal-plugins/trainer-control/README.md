@@ -13,7 +13,7 @@ This plugin is **ERG-first** (watt-range blocks default to the ERG midpoint with
 
 This plugin intentionally does **not** record FIT files, write telemetry to PostgreSQL, or auto-log workout completion. Pair your Garmin watch/head unit via **ANT+** (or record on Apple Watch) while Athlete Panel controls trainer resistance over **Bluetooth FTMS** so your normal Garmin/Apple Health import remains the single source of truth with zero duplicate rides.
 
-Close other Bluetooth trainer apps (Wahoo app, Zwift, TrainerRoad) before connecting so they do not hold exclusive FTMS control. If another app steals control (`0x2ADA` status `0xFF`), use **Reclaim control** on `/trainer`.
+Close other Bluetooth trainer apps (Wahoo app, Zwift, TrainerRoad) before connecting so they do not hold exclusive FTMS control. If another app steals control (`0x2ADA` status `0xFF`), use **Reclaim control** on `/trainer`. Before closing the browser tab, pause or click **Disconnect** so the trainer confirms flywheel load release (hard tab closes or crashes can abort async BLE writes before `pagehide` finishes).
 
 ## Activation and rollback
 

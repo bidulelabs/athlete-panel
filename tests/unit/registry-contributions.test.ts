@@ -43,16 +43,21 @@ it('omits disabled optional contributions from generated imports without changin
     (entry: { path: string }) => entry.path === 'personal-plugins/cycling-zwo-export',
   );
   expect(exporter.enabled).toBe(false);
-  expect(enabled).not.toContain('cycling-zwo-export');
+  expect(enabled).toContain('../personal-plugins/cycling-zwo-export/client');
+  expect(enabled).toContain('"kind":"workout-actions","title":"Zwift workout"');
+  expect(enabled).toContain('"kind":"plugin-settings","title":"Zwift export guide"');
+  expect(enabled).not.toMatch(
+    /import Page\d+,\s*\{ contributions as Contributions\d+ \} from '\.\.\/personal-plugins\/cycling-zwo-export\/client'/,
+  );
   const validators = () =>
     readFileSync(join(root, 'instance/registry.workout-validators.ts'), 'utf8');
-  expect(validators()).not.toContain('cycling-zwo-export');
-  exporter.enabled = true;
-  const withExporter = generate();
   expect(validators()).toContain('../personal-plugins/cycling-zwo-export/validator');
-  expect(withExporter).toContain('../personal-plugins/cycling-zwo-export/client');
-  expect(withExporter).toContain('"kind":"workout-actions","title":"Zwift workout"');
-  exporter.enabled = false;
+  composition.plugins = composition.plugins.filter(
+    (entry: { path: string }) => entry.path !== exporter.path,
+  );
+  expect(generate()).not.toContain('cycling-zwo-export');
+  expect(validators()).not.toContain('cycling-zwo-export');
+  composition.plugins.push(exporter);
   expect(
     composition.plugins.some((entry: { path: string }) => entry.path.includes('cycling-sleep')),
   ).toBe(false);
@@ -75,7 +80,8 @@ it('omits disabled optional contributions from generated imports without changin
   expect(disabled).toContain('"kind":"activity-detail"');
   expect(disabled).toContain('"heart-rate-zones"');
   expect(disabled).not.toContain('Garmin connection');
-  expect(disabled).not.toContain('"kind":"plugin-settings"');
+  expect(disabled).not.toContain('"import-controls"');
+  expect(disabled).toContain('"zwo-guide"');
   expect(disabled).toContain('../plugins/athlete/client');
   composition.plugins.find(
     (entry: { path: string }) => entry.path === 'plugins/apple-health',

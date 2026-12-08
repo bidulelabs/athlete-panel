@@ -12,10 +12,22 @@ const manifests = entries.map((entry) => entry.manifest);
 type Flags = Record<string, boolean>;
 
 // Server handlers and workers only exist for deployment-activated plugins.
-export function pluginEnabled(id: string) {
+export function isDeployedPluginEnabled(id: string) {
   return entries.some(
     (e) => e.manifest.id === id && e.enabled && e.manifest.activation === 'deployment',
   );
+}
+
+/** Effective runtime activation for both deployment-activated and live-activated plugins. */
+export async function readRuntimePluginEnabled(
+  id: string,
+  sql: Transaction | ReturnType<typeof connection> = connection(),
+) {
+  const entry = entries.find((e) => e.manifest.id === id);
+  if (!entry) return false;
+  if (entry.manifest.activation !== 'live') return entry.enabled;
+  const { live } = await activationSettings(sql);
+  return live[id] ?? entry.enabled;
 }
 
 async function activationSettings(sql: Transaction | ReturnType<typeof connection>) {

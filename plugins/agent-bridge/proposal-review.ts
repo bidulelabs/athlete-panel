@@ -205,7 +205,10 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
   }
   if ('requirements' in context) {
     try {
-      validateZwiftRequirements(context.requirements, commands, result.state);
+      await validateZwiftRequirements(context.requirements, commands, result.state, {
+        actor: 'owner',
+        sql: tx,
+      });
       review.readyForZwift = context.requirements.zwiftWorkoutIds;
     } catch (error) {
       if (!(error instanceof AppError)) throw error;

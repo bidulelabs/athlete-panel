@@ -14,4 +14,4 @@ Training stores explicit percentage targets and ramps. The composition generates
 
 ## Consequences
 
-Disabling the export plugin removes the validator and inspector actions. Stored prescriptions stay editable, while pending proposals that require the validator wait for it to become available. Older releases need a matching backup after new target types or marked proposals are saved. [Feature and acceptance scenarios](../features/cycling-zwo-export.md)
+Disabling the export plugin removes the validator and inspector actions. Stored prescriptions stay editable, while pending proposals that require the validator wait for it to become available. Older releases need a matching backup after new target types or marked proposals are saved. [ADR 035](035-live-workout-actions.md) extends this mechanism so bundled live-activated validators follow the installation's runtime plugin state. [Feature and acceptance scenarios](../features/cycling-zwo-export.md)

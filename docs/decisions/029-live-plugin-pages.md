@@ -22,4 +22,4 @@ The owner can try a page in the running app and retain that choice across upgrad
 
 ## Relationships
 
-This partially supersedes the activation rule in [ADR 002](002-source-plugins.md). See the [plugin specification](../features/plugins.md) and [verification record](../plans/live-plugin-pages.md).
+This partially supersedes the activation rule in [ADR 002](002-source-plugins.md). [ADR 035](035-live-workout-actions.md) extends live activation to optional stateless workout actions, plugin-settings guidance and pure workout validators. See the [plugin specification](../features/plugins.md) and [verification record](../plans/live-plugin-pages.md).

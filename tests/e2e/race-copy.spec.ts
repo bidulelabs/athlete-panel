@@ -32,6 +32,12 @@ const sourceBriefing = {
   openQuestions: ['Poles?'],
 };
 
+const createdRaceIds: string[] = [];
+test.afterEach(async ({ page, baseURL }) => {
+  for (const id of createdRaceIds.splice(0))
+    await ownerCommand(page, baseURL!, { action: 'event.delete', id, expectedRevision: 1 });
+});
+
 async function createRaceWithPlan(
   page: Page,
   baseURL: string,
@@ -44,6 +50,7 @@ async function createRaceWithPlan(
     action: 'event.create',
     values: { id: eventId, title, date, kind: 'race', notes: '' },
   });
+  createdRaceIds.push(eventId);
   if (plan)
     await ownerCommand(page, baseURL, {
       action: 'racePlan.create',

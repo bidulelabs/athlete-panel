@@ -22,7 +22,7 @@ import { mutate } from '../training/public/client';
 import { todayInTimeZone } from '../training/public/shared';
 import { CopyFromRaceDialog } from './copy-from-race-dialog';
 import { LastRaceLessons } from './last-race-lessons';
-import { weeksUntilRace } from './preparation-weeks';
+import { racesOnTheWay, weeksUntilRace } from './preparation-weeks';
 import { NeedsReviewNotice } from './needs-review-notice';
 import { pacingRows, racePlanCommand } from './race-plan-form';
 import { partsInCommand, racesToCopyFrom, type RaceToCopyFrom } from './race-copy';
@@ -163,7 +163,13 @@ export function Preparation({
         holds.
       </NeedsReviewNotice>
       {weeks.length > 0 && (
-        <RaceCountdown weeks={weeks} today={today} raceDate={race.date} raceTitle={race.title} />
+        <RaceCountdown
+          weeks={weeks}
+          today={today}
+          raceDate={race.date}
+          raceTitle={race.title}
+          racesOnTheWay={racesOnTheWay(data.events, race, today)}
+        />
       )}
       <LastRaceLessons data={data} race={race} />
       <form

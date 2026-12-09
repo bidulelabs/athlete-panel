@@ -1,9 +1,11 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { emptyWorkspace, type CommandInput } from '@athlete-panel/contracts';
 import { applyCommands } from '../../plugins/training/engine';
 import {
   phaseSpans,
   raceCountdown,
+  racesInWeek,
+  racesOnTheWay,
   weeksUntilRace,
 } from '../../plugins/race-analysis/preparation-weeks';
 
@@ -95,4 +97,83 @@ it('groups the weeks by phase and keeps a gap between two stretches of the same 
     { phaseName: 'Build', firstWeek: 1, weekCount: 2 },
     { phaseName: null, firstWeek: 3, weekCount: 1 },
   ]);
+});
+
+const eventId = (number: number) =>
+  `00000000-0000-4000-8000-${number.toString().padStart(12, '0')}`;
+const eventsOf = (...events: { title: string; date: string; kind?: string; priority?: string }[]) =>
+  applyCommands(
+    emptyWorkspace(),
+    events.map(
+      (values, index) =>
+        ({
+          action: 'event.create',
+          values: { kind: 'race', ...values, id: eventId(index + 1) },
+        }) as CommandInput,
+    ),
+    { actor: 'owner' },
+  ).state.events;
+const titlesOnTheWay = (events: ReturnType<typeof eventsOf>, today = '2030-03-04') =>
+  racesOnTheWay(events, events[0]!, today).map((race) => race.title);
+const targetRace = { title: 'Valley Trail 30', date: '2030-04-07' };
+
+describe('races on the way to a race', () => {
+  it('finds none when the race is the only one', () => {
+    expect(titlesOnTheWay(eventsOf(targetRace))).toEqual([]);
+  });
+
+  it('leaves out a race already run, a race after race day and an event that is not a race', () => {
+    const events = eventsOf(
+      targetRace,
+      { title: 'Already run', date: '2030-03-03' },
+      { title: 'After race day', date: '2030-04-08' },
+      { title: 'A goal', date: '2030-03-17', kind: 'goal' },
+    );
+    expect(titlesOnTheWay(events)).toEqual([]);
+  });
+
+  it('finds the one race on the way with its priority', () => {
+    const events = eventsOf(targetRace, {
+      title: 'Lakeside 10K',
+      date: '2030-03-17',
+      priority: 'C',
+    });
+    expect(racesOnTheWay(events, events[0]!, '2030-03-04')).toEqual([
+      expect.objectContaining({ title: 'Lakeside 10K', date: '2030-03-17', priority: 'C' }),
+    ]);
+  });
+
+  it('lists several races in date order whatever order they were created in', () => {
+    const events = eventsOf(
+      targetRace,
+      { title: 'Second', date: '2030-03-24' },
+      { title: 'First', date: '2030-03-10', priority: 'B' },
+      { title: 'Third', date: '2030-04-01' },
+    );
+    expect(titlesOnTheWay(events)).toEqual(['First', 'Second', 'Third']);
+  });
+
+  it('counts a race held today and a race held on race day', () => {
+    const events = eventsOf(
+      targetRace,
+      { title: 'Held today', date: '2030-03-04' },
+      { title: 'Same day', date: '2030-04-07' },
+    );
+    expect(titlesOnTheWay(events)).toEqual(['Held today', 'Same day']);
+    expect(titlesOnTheWay(events, '2030-03-05')).toEqual(['Same day']);
+  });
+
+  it('puts a race in the week of its date, first and last day included, and in no other', () => {
+    const events = eventsOf(
+      { title: 'Monday', date: '2030-03-11' },
+      { title: 'Sunday', date: '2030-03-17' },
+      { title: 'Next Monday', date: '2030-03-18' },
+    );
+    expect(racesInWeek(events, '2030-03-11').map((race) => race.title)).toEqual([
+      'Monday',
+      'Sunday',
+    ]);
+    expect(racesInWeek(events, '2030-03-18').map((race) => race.title)).toEqual(['Next Monday']);
+    expect(racesInWeek(events, '2030-03-04')).toEqual([]);
+  });
 });

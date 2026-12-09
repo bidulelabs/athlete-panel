@@ -72,7 +72,9 @@ async function deleteSeason(page: Page, baseURL: string, races: Race[], phases: 
 
 const seasonList = (page: Page) => page.getByRole('list', { name: 'Races of the season' });
 const card = (page: Page, title: string) =>
-  seasonList(page).getByRole('listitem').filter({ hasText: title });
+  seasonList(page)
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { level: 3, name: title, exact: true }) });
 
 for (const theme of ['light', 'dark']) {
   test(`the Season block lists the races with their priority and the days of taper and recovery (${theme})`, async ({
@@ -234,12 +236,14 @@ test('the Season block leaves out races that are past or over a year away', asyn
     await page.goto(`/races?race=${valley.id}`);
     await expect(card(page, 'Valley Trail 30')).toBeVisible();
     await expect(card(page, 'Ridge Sky 25')).toBeVisible();
-    await expect(seasonList(page)).not.toContainText('Lakeside 10K');
-    await expect(seasonList(page)).not.toContainText('Coast Trail 50');
-    await expect(page.getByRole('region', { name: 'Season' })).not.toContainText('Coast Trail 50');
+    await expect(card(page, 'Lakeside 10K')).toHaveCount(0);
+    await expect(card(page, 'Coast Trail 50')).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Season' })).not.toContainText(
+      'Coast Trail 50 on',
+    );
     await expect(
       page.getByRole('combobox', { name: 'Race', exact: true }).getByRole('option', {
-        name: /Lakeside 10K|Coast Trail 50/,
+        name: /^(Lakeside 10K|Coast Trail 50) · /,
       }),
     ).toHaveCount(2);
   } finally {

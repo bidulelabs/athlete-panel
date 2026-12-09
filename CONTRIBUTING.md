@@ -19,6 +19,39 @@ Discuss a substantial feature in an issue before implementing it. Explain the us
 
 Do not claim a Garmin live check, deployment or recovery test unless it actually ran. CI uses synthetic data and cannot establish a particular Garmin account’s historical coverage.
 
+## Development setup and checks
+
+Athletes and developers are both welcome to contribute. Share how you train, where the current workflow falls short, or what would make the application easier to use. Feedback from trail runners, cyclists, triathletes, strength athletes and people combining disciplines will help shape broader sport support.
+
+Use the [quick start](docs/install.md#try-it-locally) for local development and read [AGENTS.md](AGENTS.md), the [architecture](docs/architecture.md) and the relevant feature specification before changing behavior.
+
+```text
+apps/web/              Next.js web entry point
+apps/worker/           Durable job runner
+packages/host/         Authentication, jobs, migrations and infrastructure
+packages/contracts/    Shared runtime schemas and TypeScript types
+packages/plugin-sdk/   Plugin metadata and composition validation
+packages/ui/           Shared components and workspace interfaces
+plugins/               Bundled application features
+personal-plugins/      Owner-maintained extensions
+instance/              Pinned composition and generated registries
+scripts/               Development and operational tooling
+tests/                 Unit, PostgreSQL integration and browser checks
+```
+
+Keep feature behavior in plugins and public contracts in the shared package. Use synthetic fixtures, preserve immutable migrations, and update the relevant documentation. The [plugin guide](docs/features/plugins.md) covers extension boundaries, scaffolding and activation.
+
+Run the standard checks from the repository root:
+
+```sh
+pnpm check
+pnpm build
+```
+
+`pnpm check` covers generated-file drift, import boundaries, types, unit tests and documentation. Database integration and browser tests are separate: follow the [verification guide](docs/development.md#verification) to create isolated test storage. Never point tests or demo seeding at a personal instance. The [CI workflow](.github/workflows/verify.yml) defines checks for pushes to `main` and pull requests; its presence is not evidence of a successful hosted CI run.
+
 ## License and attribution
 
 Contributions are provided under the project’s [MIT license](LICENSE). Only contribute code, text and assets you have the right to redistribute. Identify copied third-party material and its license in the pull request; keep required notices. Pseudonymous contributions are welcome. Configure your Git identity and a private/noreply commit email before committing if you want to keep your personal identity private.
+
+Third-party dependencies and separately licensed materials retain their own licenses. Athlete Panel builds on the open-source tools listed in [How it works](docs/how-it-works.md). Garmin supplies the Personal API and its documentation. Garmin and Body Battery names belong to their respective owners; this independent project makes no Garmin endorsement claim.

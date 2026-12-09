@@ -1,6 +1,6 @@
 # Working in Athlete Panel
 
-Read [the development guide](docs/development.md), [architecture](docs/architecture.md), and the relevant [feature specification](README.md) before changing behavior. Use pnpm. This is the new single-athlete private application; never modify the legacy checkout.
+Read [the development guide](docs/development.md), [architecture](docs/architecture.md), and the relevant [feature specification](docs/README.md) before changing behavior. Use pnpm. This is the new single-athlete private application; never modify the legacy checkout.
 
 Use the canonical [plugin-development skill](.agents/skills/athlete-panel-plugin-development/SKILL.md) for extensions and [training-planning skill](.agents/skills/athlete-panel-training-planning/SKILL.md) for scoped proposals. Training planning uses the [training-coaching skill](.agents/skills/athlete-panel-training-coaching/SKILL.md) to clarify material gaps before creating programs or adapting workouts. Claude adapters are generated from those sources.
 

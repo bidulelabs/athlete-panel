@@ -1,4 +1,4 @@
-import type { EntityChange, Plan, ProposalDetails } from '@athlete-panel/contracts';
+import type { EntityChange, Plan, ProposalDetails, Profile } from '@athlete-panel/contracts';
 import { startOfWeek, type WeekStartsOn } from '../../packages/ui/src/calendar-dates';
 import { scheduleDate } from '../training/public/shared';
 
@@ -105,6 +105,17 @@ export function planTitlesById(
   return titles;
 }
 
+export interface ProposalNames {
+  records: Record<string, string>;
+  productsBefore: Record<string, string>;
+  productsAfter: Record<string, string>;
+}
+export const noProposalNames: ProposalNames = {
+  records: {},
+  productsBefore: {},
+  productsAfter: {},
+};
+
 export function namesById(
   workspace: {
     plans: readonly { id: string; title: string }[];
@@ -113,7 +124,12 @@ export function namesById(
     profile?: { nutrition?: { products: readonly ProductForName[] } } | null;
   },
   changes: readonly EntityChange[],
-): Record<string, string> {
+): ProposalNames {
+  const profileChange = changes.find((change) => change.entity === 'profile');
+  const profileBefore = (profileChange ? profileChange.before : workspace.profile) as
+    Profile | null | undefined;
+  const profileAfter = (profileChange ? profileChange.after : workspace.profile) as
+    Profile | null | undefined;
   const titles = planTitlesById(workspace.plans, changes);
   for (const record of [...workspace.events, ...workspace.workouts])
     titles[record.id] = record.title;
@@ -121,8 +137,11 @@ export function namesById(
     const record = change.entity === 'event' ? (change.after ?? change.before) : null;
     if (record && 'title' in record) titles[record.id] = record.title;
   }
-  Object.assign(titles, productNamesById(workspace.profile?.nutrition?.products ?? []));
-  return titles;
+  return {
+    records: titles,
+    productsBefore: productNamesById(profileBefore?.nutrition?.products ?? []),
+    productsAfter: productNamesById(profileAfter?.nutrition?.products ?? []),
+  };
 }
 
 interface ProductForName {

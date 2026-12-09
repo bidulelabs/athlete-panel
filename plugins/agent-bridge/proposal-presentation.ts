@@ -1,4 +1,4 @@
-import type { EntityChange, Period } from '@athlete-panel/contracts';
+import type { EntityChange, Period, Profile } from '@athlete-panel/contracts';
 import type { ReviewEntityChange } from './proposal-weeks';
 import { dateLabel, duration } from '@athlete-panel/ui';
 import { targetRangeLabel, weekTargets } from '../training/public/shared';
@@ -39,8 +39,24 @@ export const typeLabels: Record<string, string> = {
 };
 export const changeAction = (change: EntityChange) =>
   !change.before ? 'create' : !change.after ? 'delete' : 'update';
+const jsonWithSortedKeys = (value: unknown) =>
+  JSON.stringify(value, (_key, nested) =>
+    nested && typeof nested === 'object' && !Array.isArray(nested)
+      ? Object.fromEntries(
+          Object.entries(nested).sort(([first], [second]) => first.localeCompare(second)),
+        )
+      : nested,
+  );
+const otherProfileFieldsJson = (profile: Profile | null) => {
+  const { nutrition: _nutrition, revision: _revision, ...otherFields } = profile ?? ({} as Profile);
+  return jsonWithSortedKeys(otherFields);
+};
+const onlyNutritionChanged = (change: EntityChange) =>
+  otherProfileFieldsJson(change.before as Profile | null) ===
+  otherProfileFieldsJson(change.after as Profile | null);
 export function changeTitle(change: EntityChange) {
   const record = change.after ?? change.before;
+  if (change.entity === 'profile' && onlyNutritionChanged(change)) return 'Nutrition settings';
   return record && 'title' in record
     ? record.title
     : record && 'bodyPart' in record
@@ -48,6 +64,15 @@ export function changeTitle(change: EntityChange) {
       : record && 'role' in record
         ? record.name
         : (typeLabels[changeType(change)] ?? change.entity);
+}
+
+export function undatedGroupTitle(changes: readonly EntityChange[]) {
+  const entities = new Set(changes.map((change) => change.entity));
+  const names = [
+    entities.has('racePlan') && 'Race plan',
+    entities.has('profile') && 'Nutrition settings',
+  ].filter(Boolean);
+  return entities.size === names.length ? names.join(' · ') : 'Plans';
 }
 
 export function typeCounts(changes: readonly EntityChange[]) {
@@ -90,6 +115,7 @@ export function matchesChange(
         : [],
     ),
     typeLabels[changeType(change)],
+    changeTitle(change),
     searchableDate(change.beforeEffectiveDate),
     searchableDate(change.afterEffectiveDate),
     searchableDate(change.scheduledDates?.before),

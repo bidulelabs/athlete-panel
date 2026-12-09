@@ -244,6 +244,9 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                               ...(form.get('includeRaceLessons') === 'on'
                                 ? { includeRaceLessons: true }
                                 : {}),
+                              ...(form.get('allowNutritionChanges') === 'on'
+                                ? { allowNutritionChanges: true }
+                                : {}),
                             }
                           : {}),
                       },

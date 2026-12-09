@@ -36,7 +36,7 @@ Canonical verification procedures remain in the development guide.
 | --- | --- | --- | --- |
 | Health behavior | [Feature specification](../features/health-history.md) | Requirements, reset policy, date limits, failures, acceptance and implementation references | None in the requested local scope |
 | Ownership and interfaces | [Architecture](../architecture.md) | Plugin-local dates and bounded existing read; no shared-contract change | No new ADR required |
-| Discovery | [README](../../README.md#documentation) | Feature linked from documentation index | None |
+| Discovery | [README](../README.md) | Feature linked from documentation index | None |
 | Verification versus rollout | This task record | Actual checks distinguished from deployment; local links/sections checked | Real-server deployment remains separate |
 
 ## Release status

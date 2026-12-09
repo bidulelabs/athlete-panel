@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="360" viewBox="0 0 1440 360" role="img" aria-labelledby="t">
+<title id="t">Athlete Panel: a self-hosted training calendar. Your server. Your data.</title>
+<rect width="1440" height="360" rx="24" fill="#111315"/>
+<text x="80" y="170" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="84" font-weight="700" letter-spacing="-3" fill="#f4f3ef">Athlete Panel<tspan fill="#ff751f">.</tspan></text>
+<text x="84" y="226" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="30" font-weight="500" fill="#939ba5">Your training calendar. On your server.</text>
+<text x="84" y="268" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="30" font-weight="500" fill="#939ba5">Your data stays yours.</text>
+<g transform="translate(40 14)">
+<rect x="760" y="70" width="62" height="220" rx="10" fill="#1a1d20" stroke="#2b3035"/>
+<rect x="768" y="82" width="46" height="120" rx="7" fill="#33496b" opacity="0.85"/>
+<rect x="768" y="210" width="46" height="70" rx="7" fill="#3f6b4c" opacity="0.85"/>
+<rect x="834" y="70" width="62" height="220" rx="10" fill="#1a1d20" stroke="#2b3035"/>
+<rect x="842" y="82" width="46" height="150" rx="7" fill="#33496b" opacity="0.85"/>
+<rect x="908" y="70" width="62" height="220" rx="10" fill="#1a1d20" stroke="#2b3035"/>
+<rect x="916" y="82" width="46" height="90" rx="7" fill="#3f6b4c" opacity="0.85"/>
+<rect x="916" y="180" width="46" height="100" rx="7" fill="#33496b" opacity="0.85"/>
+<rect x="982" y="70" width="62" height="220" rx="10" fill="#1a1d20" stroke="#2b3035"/>
+<rect x="990" y="82" width="46" height="130" rx="7" fill="#33496b" opacity="0.85"/>
+<rect x="1056" y="70" width="62" height="220" rx="10" fill="#1a1d20" stroke="#2b3035"/>
+<rect x="1130" y="70" width="62" height="220" rx="10" fill="#1a1d20" stroke="#2b3035"/>
+<rect x="1138" y="82" width="46" height="130" rx="7" fill="#33496b" opacity="0.85"/>
+<rect x="1138" y="220" width="46" height="50" rx="7" fill="#33496b" opacity="0.85"/>
+<rect x="1204" y="70" width="62" height="220" rx="10" fill="#1a1d20" stroke="#2b3035"/>
+<rect x="1212" y="82" width="46" height="110" rx="7" fill="#33496b" opacity="0.85"/>
+<rect x="908" y="70" width="62" height="220" rx="10" fill="none" stroke="#ff751f" stroke-width="3"/>
+</g>
+</svg>

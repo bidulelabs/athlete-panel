@@ -1,6 +1,6 @@
 # Development and operations
 
-This is the command authority for the repository. The executable definitions are [package scripts](../package.json), [production Compose](../compose.yml), [local database Compose](../compose.local.yml), [Dockerfile](../Dockerfile), and [operational scripts](../scripts/operations.ts). Read [architecture](architecture.md) and the relevant [feature specification](../README.md#documentation) before changing behavior. Verification results and deployment gates belong in the [execution record](plans/mvp-execution.md), not this runbook.
+This is the command authority for the repository. The executable definitions are [package scripts](../package.json), [production Compose](../compose.yml), [local database Compose](../compose.local.yml), [Dockerfile](../Dockerfile), and [operational scripts](../scripts/operations.ts). Read [architecture](architecture.md) and the relevant [feature specification](README.md) before changing behavior. Verification results and deployment gates belong in the [execution record](plans/mvp-execution.md), not this runbook.
 
 ## Prerequisites and configuration
 

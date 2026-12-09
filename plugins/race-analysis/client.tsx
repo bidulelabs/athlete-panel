@@ -18,6 +18,7 @@ import {
   dateLabel,
   distance,
   localDate,
+  useAction,
   useTabInAddress,
   type PluginPageProps,
   type ExtensionSelection,
@@ -427,7 +428,11 @@ const raceTabs = [
   'race-card',
   'review',
 ] as const;
-function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }) {
+function SelectedRace({
+  raceId,
+  undoing,
+  ...props
+}: PluginPageProps & { raceId: string; undoing: ReturnType<typeof useAction> }) {
   const { value, error, loading, reload } = useRaceAnalysis(raceId, props.request);
   const [tab, setTab] = useTabInAddress(raceTabs);
   if (!value)
@@ -455,15 +460,35 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
     weatherPercent: racePlan?.weatherPercent ?? 0,
   });
   return (
-    <Tabs value={tab} onValueChange={(next) => setTab(next as typeof tab)}>
+    <Tabs
+      value={tab}
+      onValueChange={(next) => {
+        undoing.setError(null);
+        setTab(next as typeof tab);
+      }}
+    >
       <TabsList className="workspace-tabs race-tabs" aria-label="Race views">
-        <TabsTrigger value="course">Course</TabsTrigger>
-        <TabsTrigger value="preparation">Preparation</TabsTrigger>
-        <TabsTrigger value="race-day">Race day</TabsTrigger>
-        <TabsTrigger value="scenarios">Scenarios</TabsTrigger>
-        <TabsTrigger value="nutrition">Nutrition</TabsTrigger>
-        <TabsTrigger value="race-card">Race card</TabsTrigger>
-        <TabsTrigger value="review">Review</TabsTrigger>
+        <TabsTrigger value="course" disabled={undoing.busy}>
+          Course
+        </TabsTrigger>
+        <TabsTrigger value="preparation" disabled={undoing.busy}>
+          Preparation
+        </TabsTrigger>
+        <TabsTrigger value="race-day" disabled={undoing.busy}>
+          Race day
+        </TabsTrigger>
+        <TabsTrigger value="scenarios" disabled={undoing.busy}>
+          Scenarios
+        </TabsTrigger>
+        <TabsTrigger value="nutrition" disabled={undoing.busy}>
+          Nutrition
+        </TabsTrigger>
+        <TabsTrigger value="race-card" disabled={undoing.busy}>
+          Race card
+        </TabsTrigger>
+        <TabsTrigger value="review" disabled={undoing.busy}>
+          Review
+        </TabsTrigger>
       </TabsList>
       <TabsContent value={tab}>
         {tab === 'course' ? (
@@ -540,6 +565,7 @@ function SelectedRace({ raceId, ...props }: PluginPageProps & { raceId: string }
             sections={value.sections}
             data={props.data}
             request={props.request}
+            undoing={undoing}
           />
         )}
       </TabsContent>
@@ -559,9 +585,11 @@ export default function RacePage(props: PluginPageProps) {
     races.at(-1);
   const [addingRace, setAddingRace] = useState(false);
   const addRace = () => setAddingRace(true);
-  const selectRace = (id: string) => {
-    setRaceId(id);
-    window.history.replaceState(null, '', `/races?race=${id}`);
+  const undoing = useAction();
+  const chooseRace = (chosenRaceId: string) => {
+    undoing.setError(null);
+    setRaceId(chosenRaceId);
+    window.history.replaceState(null, '', `/races?race=${chosenRaceId}`);
   };
   const today = todayInTimeZone(props.data.profile?.timezone);
   const seasonRaces = racesInSeasonBlock(props.data.events, today);
@@ -573,7 +601,8 @@ export default function RacePage(props: PluginPageProps) {
           phases={props.data.periods}
           today={today}
           selectedId={selected?.id}
-          onSelect={selectRace}
+          disabled={undoing.busy}
+          onSelect={chooseRace}
         />
       )}
       {races.length > 0 && (
@@ -581,7 +610,8 @@ export default function RacePage(props: PluginPageProps) {
           <Field label="Race">
             <NativeSelect
               value={selected?.id ?? ''}
-              onChange={(event) => selectRace(event.target.value)}
+              disabled={undoing.busy}
+              onChange={(event) => chooseRace(event.target.value)}
             >
               {races.map((race) => (
                 <option
@@ -599,7 +629,7 @@ export default function RacePage(props: PluginPageProps) {
               ))}
             </NativeSelect>
           </Field>
-          <Button variant="outline" onClick={addRace}>
+          <Button variant="outline" disabled={undoing.busy} onClick={addRace}>
             Add a race
           </Button>
           <Button asChild variant="ghost">
@@ -610,7 +640,7 @@ export default function RacePage(props: PluginPageProps) {
         </div>
       )}
       {selected ? (
-        <SelectedRace key={selected.id} raceId={selected.id} {...props} />
+        <SelectedRace key={selected.id} raceId={selected.id} undoing={undoing} {...props} />
       ) : (
         <>
           <PageHeader title="Races" description="Explore the course before race day." />
@@ -629,9 +659,7 @@ export default function RacePage(props: PluginPageProps) {
           defaultEventKind="race"
           onSaved={(values) => {
             if (values.kind !== 'race') return;
-            const savedRaceId = String(values.id);
-            setRaceId(savedRaceId);
-            window.history.replaceState(null, '', `/races?race=${savedRaceId}`);
+            chooseRace(String(values.id));
           }}
           onClose={() => setAddingRace(false)}
         />

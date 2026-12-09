@@ -32,12 +32,14 @@ export function SeasonBlock({
   phases,
   today,
   selectedId,
+  disabled,
   onSelect,
 }: {
   races: readonly (TrainingEvent & { kind: 'race' })[];
   phases: readonly Period[];
   today: string;
   selectedId: string | undefined;
+  disabled: boolean;
   onSelect: (raceId: string) => void;
 }) {
   const timeline = seasonTimeline(races, phases, today);
@@ -90,6 +92,7 @@ export function SeasonBlock({
                 <h3>
                   <button
                     type="button"
+                    disabled={disabled}
                     aria-current={race.id === selectedId ? 'true' : undefined}
                     onClick={() => onSelect(race.id)}
                   >

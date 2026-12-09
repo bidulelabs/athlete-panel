@@ -231,6 +231,9 @@
   white-space: normal;
   cursor: pointer;
 }
+.race-season-race h3 button:disabled {
+  cursor: default;
+}
 .race-season-race h3 button::after {
   content: '';
   position: absolute;
@@ -930,6 +933,30 @@
   font-weight: 600;
   padding: 0 0 4px;
 }
+.race-copy-part {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  cursor: pointer;
+}
+.race-copy-part [data-slot='checkbox'] {
+  margin-top: 3px;
+}
+.race-copy-part > span {
+  display: grid;
+  gap: 2px;
+}
+.race-copy-part small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.race-copy-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0;
+}
 .race-day-start,
 .race-day-effort-weather {
   display: flex;
@@ -1207,6 +1234,7 @@
   }
   .race-analysis .page-header {
     align-items: start;
+    flex-wrap: wrap;
     gap: 12px;
   }
   .race-analysis .page-header h1 {
@@ -1214,6 +1242,8 @@
   }
   .race-analysis .header-actions {
     align-self: stretch;
+    flex-shrink: 1;
+    flex-wrap: wrap;
   }
   .race-overview {
     grid-template-columns: 1fr;

@@ -96,7 +96,7 @@ components:
 
 The owner confirmed this direction on 2026-10-25: compact, restrained, orange accents and flat graphite/light surfaces. The interface serves repeated planning and review. Dates, session titles, measured values and actions establish hierarchy; decorative treatments should not compete with them.
 
-This record captures the existing visual system and is maintained with refinements. [PRODUCT.md](PRODUCT.md) owns audience and product principles; [feature specifications](README.md#documentation) own behavior. The [original mockups](docs/design/mockups/) remain preserved references. The [execution record](docs/plans/mvp-execution.md) owns individual results and verification.
+This record captures the existing visual system and is maintained with refinements. [PRODUCT.md](PRODUCT.md) owns audience and product principles; [feature specifications](docs/README.md) own behavior. The [original mockups](docs/design/mockups/) remain preserved references. The [execution record](docs/plans/mvp-execution.md) owns individual results and verification.
 
 **Key Characteristics:**
 - Compact weekly structure with a clear date rhythm.

@@ -1,6 +1,6 @@
 # Development and operations
 
-This is the command authority for the repository. The executable definitions are [package scripts](../package.json), [production Compose](../compose.yml), [local database Compose](../compose.local.yml), [Dockerfile](../Dockerfile), and [operational scripts](../scripts/operations.ts). Read [architecture](architecture.md) and the relevant [feature specification](../README.md#documentation) before changing behavior. Verification results and deployment gates belong in the [execution record](plans/mvp-execution.md), not this runbook.
+This is the command authority for the repository. The executable definitions are [package scripts](../package.json), [production Compose](../compose.yml), [local database Compose](../compose.local.yml), [Dockerfile](../Dockerfile), and [operational scripts](../scripts/operations.ts). Read [architecture](architecture.md) and the relevant [feature specification](README.md) before changing behavior. Verification results and deployment gates belong in the [execution record](plans/mvp-execution.md), not this runbook.
 
 ## Prerequisites and configuration
 
@@ -259,7 +259,7 @@ A planning scope gains the optional `includeRaceLessons`, refused without `raceI
 
 #### Race priority upgrade
 
-Events of kind race gain the optional `priority` (`A`, `B` or `C`), set by the owner in the event window or by an assistant in `event.create`, released in Training 2.23, Athlete 1.9 and Agent Bridge 2.15 with contracts 2.30. Upgrade the application and CLI together through the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the new plugin versions in the stored composition; no new SQL migration. Stored events are read with no priority. A planning context carries events as stored, so setting a priority on a race inside a grant's dates changes that context and its digest, and the agent reads it again; contexts of events without a priority and proposals waiting before the upgrade are unchanged. Grants keep their scopes: no new permission. Older parsers reject an event holding a priority, so roll back only with the matching pre-upgrade backup.
+Events of kind race gain the optional `priority` (`A`, `B` or `C`), set by the owner in the event window or by an assistant in `event.create`, released in Training 2.24, Athlete 1.9 and Agent Bridge 2.16 with contracts 2.31. Upgrade the application and CLI together through the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the new plugin versions in the stored composition; no new SQL migration. Stored events are read with no priority. A planning context carries events as stored, so setting a priority on a race inside a grant's dates changes that context and its digest, and the agent reads it again; contexts of events without a priority and proposals waiting before the upgrade are unchanged. Grants keep their scopes: no new permission. Older parsers reject an event holding a priority, so roll back only with the matching pre-upgrade backup.
 
 #### Race scenario upgrade
 
@@ -276,6 +276,8 @@ An assistant connected for a race can write `startTime`, `finishCutoff`, `statio
 #### Nutrition profile upgrade
 
 Athlete 1.8 and Agent Bridge 2.12 with contracts 2.28 add two optional sets to `nutrition`, `usualPerHour` and `goalPerHour` (carbohydrate, fluid and sodium per hour). Upgrade the application as usual; no SQL migration. Profiles, grants and context digests stay as they are until the owner saves an amount. A connection already approved for a race reads the amounts when they are saved, because they sit in the nutrition profile that connection already shares. Older parsers reject a profile that holds them, so roll back only with the matching pre-upgrade backup.
+
+Training 2.23 and Agent Bridge 2.15 with contracts 2.30 add the agent command `nutrition.update` and the optional planning scope key `allowNutritionChanges`, set by a new box on the approval screen when a race is chosen. Upgrade the application and CLI together; no SQL migration. Grants approved before the upgrade keep their scope without the key and cannot change nutrition, so approve the connection again with the box checked to allow it. Context digests do not change. Older parsers reject a stored proposal or scope that holds the command or the key, so roll back only with the matching pre-upgrade backup.
 
 The athlete profile gains an optional `nutrition` key (products, carry capacity, preferences), released in Athlete 1.4 and Agent Bridge 2.5.1 with contracts 2.7. Upgrade the application as usual; no SQL migration. Existing profiles, grants and their context digests are unchanged until the owner saves nutrition. The profile is strict: older parsers reject a workspace whose profile holds `nutrition`, so roll back only with the matching pre-upgrade backup.
 

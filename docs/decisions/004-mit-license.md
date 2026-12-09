@@ -12,7 +12,7 @@ Athlete Panel is being prepared for a public GitHub release. The owner wants the
 
 ## Decision and rationale
 
-Adopt the standard [MIT License](../../LICENSE) for the project's original code and documentation. Declare the SPDX identifier `MIT` in the root and workspace package manifests and link the license from the [README](../../README.md#license-and-acknowledgments).
+Adopt the standard [MIT License](../../LICENSE) for the project's original code and documentation. Declare the SPDX identifier `MIT` in the root and workspace package manifests and link the license from the [README](../../README.md#license).
 
 MIT provides broad reuse permissions with a short license and a requirement to preserve the copyright and permission notice. It permits commercial use and closed-source derivatives; it does not require downstream changes to be shared. This matches the owner's selection following the comparison of permissive and copyleft licensing. The license text is the authority for its terms.
 

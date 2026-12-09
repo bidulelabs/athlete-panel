@@ -1,6 +1,7 @@
 import { expectPhoneDayAtTop, firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
-import { emptyWorkspace, profileSchema } from '@athlete-panel/contracts';
+import { chartsSummaryInputSchema, emptyWorkspace, profileSchema } from '@athlete-panel/contracts';
+import { chartsSummary } from '../../plugins/charts/summary';
 import { health } from '../fixtures/calendar';
 import { addDays } from '../../packages/ui/src/calendar-dates';
 
@@ -26,7 +27,12 @@ async function chooseHistoryDate(page: Page, date: string) {
   await expect(page.getByRole('button', { name: /^Choose history dates/ })).toBeFocused();
 }
 
-async function preview(page: Page, timezone = 'Europe/Paris', weekStartsOnPreference = 'monday') {
+async function preview(
+  page: Page,
+  timezone = 'Europe/Paris',
+  weekStartsOnPreference = 'monday',
+  disabledPluginIds: string[] = [],
+) {
   await page.goto('/login');
   await page.getByLabel('Password', { exact: true }).fill(password!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -53,6 +59,10 @@ async function preview(page: Page, timezone = 'Europe/Paris', weekStartsOnPrefer
     ),
     health(2000, '2026-11-02', 'steps', 0),
     health(2001, '2026-11-02', 'hrvMilliseconds', 54),
+    health(2004, '2026-11-02', 'restingHeartRateBpm', 48),
+    health(2005, '2026-11-02', 'sleepScore', 83),
+    health(2006, '2026-11-02', 'bodyBattery', 71),
+    health(2007, '2026-11-02', 'stress', 28),
     health(2002, '2026-11-03', 'sleepDurationSeconds', 20 * 3600),
   ];
   const requests: { from: string; to: string }[] = [];
@@ -65,6 +75,10 @@ async function preview(page: Page, timezone = 'Europe/Paris', weekStartsOnPrefer
     await route.fulfill({
       json: {
         ...envelope,
+        plugins: envelope.plugins.map((plugin: { id: string; enabled: boolean }) => ({
+          ...plugin,
+          enabled: plugin.enabled && !disabledPluginIds.includes(plugin.id),
+        })),
         state: {
           ...state,
           health: state.health.filter(
@@ -106,6 +120,31 @@ for (const theme of ['dark', 'light']) {
     );
     await expect(page.locator('.health-sleep-plot .recharts-bar-rectangle')).toHaveCount(26);
     await expect(page.locator('.health-sleep-plot .recharts-line-dots circle')).toHaveCount(4);
+    await expect(page.locator('.health-hero')).not.toContainText(/Latest|resting|HRV/i);
+    await expect(page.locator('.health-metric > span')).toHaveText([
+      'Sleep score',
+      'Body Battery',
+      'Daily steps',
+      'Stress',
+    ]);
+    await expect(page.locator('.health-metric > strong')).toHaveText([
+      '83 / 100',
+      '71 / 100',
+      '0 steps',
+      '28 / 100',
+    ]);
+    await expect(page.getByText('No measurement available')).toHaveCount(0);
+    await expect(page.getByLabel('Health metric').locator('option')).toHaveText([
+      'Sleep duration',
+      'Deep sleep',
+      'Light sleep',
+      'REM sleep',
+      'Awake during sleep',
+      'Sleep score',
+      'Body Battery',
+      'Daily steps',
+      'Stress',
+    ]);
     expect(requests).toContainEqual({ from: '2026-10-04', to: '2026-11-02' });
     await expect(page.getByRole('button', { name: 'Next period' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Today', exact: true })).toHaveCount(0);
@@ -198,6 +237,50 @@ for (const theme of ['dark', 'light']) {
     await expect(page.locator('.health-history-values dl > div')).toHaveCount(30);
   });
 }
+
+test('Health points to Charts for resting heart rate and HRV when Charts is enabled', async ({
+  page,
+}) => {
+  const { state } = await preview(page);
+  await page.route('**/api/plugins/charts/summary', async (route) => {
+    const selection = chartsSummaryInputSchema.parse(route.request().postDataJSON());
+    await route.fulfill({ json: chartsSummary(state, selection) });
+  });
+  await navigate(page, 'Health');
+  const pointer = page.getByRole('region', { name: 'Resting heart rate and HRV' });
+  await expect(pointer).toContainText('usual range');
+  await expect(pointer).not.toContainText(/sleep duration/i);
+  await pointer.getByRole('button', { name: 'Open Charts' }).click();
+  await expect(page.getByRole('heading', { name: 'Charts', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Resting heart rate', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Heart rate variability (HRV)', exact: true }),
+  ).toBeVisible();
+});
+
+test('Health shows the pointer to Charts when the selected period has no records', async ({
+  page,
+}) => {
+  await preview(page);
+  await navigate(page, 'Health');
+  await chooseHistoryDate(page, '2026-01-15');
+  await expect(page.getByText('No health records for these dates')).toBeVisible();
+  await expect(
+    page
+      .getByRole('region', { name: 'Resting heart rate and HRV' })
+      .getByRole('button', { name: 'Open Charts' }),
+  ).toBeVisible();
+});
+
+test('Health shows no pointer to Charts when Charts is disabled', async ({ page }) => {
+  await preview(page, 'Europe/Paris', 'monday', ['charts']);
+  await navigate(page, 'Health');
+  await expect(page.locator('.health-metric')).toHaveCount(4);
+  await expect(page.getByRole('region', { name: 'Resting heart rate and HRV' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open Charts' })).toHaveCount(0);
+});
 
 test('Health uses the athlete timezone independently of Sunday week starts', async ({ page }) => {
   const { requests } = await preview(page, 'America/Los_Angeles', 'sunday');

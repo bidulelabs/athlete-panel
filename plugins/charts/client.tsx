@@ -6,6 +6,7 @@ import {
   type ChartsSummaryInput,
 } from '@athlete-panel/contracts';
 import { useMemo, useState, type ComponentType } from 'react';
+import { ArrowUpRight } from 'lucide-react';
 import {
   addDays,
   Button,
@@ -46,7 +47,8 @@ const weekCount = (from: string, to: string) =>
   Math.round((Date.parse(to) - Date.parse(from)) / (7 * 86400000)) + 1;
 
 export default function ChartsPage({ data }: PluginPageProps) {
-  const { weekStartsOn } = useWorkspace();
+  const { weekStartsOn, envelope, navigate } = useWorkspace();
+  const healthEnabled = envelope.plugins.some((plugin) => plugin.id === 'health' && plugin.enabled);
   const today = localDate(new Date(), data.profile?.timezone);
   const currentWeek = startOfWeek(today, weekStartsOn);
   const season = seasonStart(data, today);
@@ -137,6 +139,14 @@ export default function ChartsPage({ data }: PluginPageProps) {
             today={today}
           />
         ))}
+      {healthEnabled && (
+        <div className="charts-health-pointer">
+          <p>Sleep duration, Body Battery, steps and stress are in Health.</p>
+          <Button variant="outline" className="button" onClick={() => navigate('/health')}>
+            Open Health <ArrowUpRight size={15} />
+          </Button>
+        </div>
+      )}
     </>
   );
 }

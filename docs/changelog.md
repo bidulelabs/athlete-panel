@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Race preparation
+
+- **Preparation** gains **Copy from another race**: pick another race that has a food plan or a briefing, choose the food plan (checked) and the briefing with its assumptions and open questions (unchecked), and **Copy to this race** saves it at once. The window names a food plan or briefing it would replace, and **Undo** right after the copy restores the plan as it was. Course, aid stations, pacing, start time, finish cutoff, target, effort and weather are never copied. [Copy from another race](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/race-preparation.md#copy-from-another-race)
+
 ### Agent nutrition proposals
 
 - An assistant connected for a race can propose changes to your **nutrition settings**: products, carry capacity, preferences and the hourly amounts you take now and aim for. The approval screen has a new box, **Allow proposals to add or change nutrition settings**, shown once a race is chosen and unchecked by default; a connection approved before this cannot change nutrition until it is approved again. The review shows one row per changed field, nothing is written until you apply the proposal, and an assistant cannot remove a product. A race plan in the same proposal can use a product the proposal adds. Upgrade the application and CLI together; no SQL migration. [Nutrition proposals](features/agent-training.md#nutrition-proposals)
@@ -16,6 +20,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 - **Health** no longer repeats what **Charts** draws, or shows what cannot be imported. The latest resting heart rate, HRV and sleep score at the top, the **Resting heart rate** and **Heart-rate variability** tiles and metric entries, and the **Active energy**, **Total energy**, **Respiration** and **Pulse oxygen** tiles and entries (Garmin import does not read them, so they always said `No measurement available`) are gone. The sleep score, Body Battery, steps and stress tiles stay. When **Charts** is enabled, a card opens it, where **Resting heart rate** and **Heart rate variability (HRV)** compare them with their usual range and every night is in **View values**. The plugin is now called **Health history**. [Health history](features/health-history.md)
 
+### Charts
+
+- **Charts** ends with one line, `Sleep duration, Body Battery, steps and stress are in Health.`, and an **Open Health** button, shown only when the Health plugin is enabled. Resting heart rate and HRV stay on Charts, under their usual range. [Charts](features/charts.md)
+
 ### Races
 
 - A race can now have a **Priority**: **A · Main goal**, **B · Important race** or **C · Training race**, optional and shared by as many races as you like. Choose it in **Add event** (from **Calendar** or **Races**) when the type is **Race**; the **Races** selector then adds the letter after the date. Turning a race into a goal or another kind clears its priority. A connected assistant sees the priority in its planning context, and can set it on a race it proposes to create; only you change it afterwards. [Race preparation](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/race-preparation.md#race-priority) · [Race priority upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#race-priority-upgrade)
@@ -24,6 +32,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 - Upgrade through the normal coordinated upgrade procedure (or local update procedure) to register the optional live-activated Smart trainer control `0.1.0` plugin (disabled by default); no new SQL migration is added.
 - Upgrade through the normal coordinated upgrade procedure (or local update procedure) to record Health history `1.3.0`; no new SQL migration is added, and the web readiness check and the worker refuse to start until the new composition is recorded.
+- Upgrade through the normal coordinated upgrade procedure (or local update procedure) to record Charts `2.3.0`; no new SQL migration is added, and the web readiness check and the worker refuse to start until the new composition is recorded.
 - Race priority bumps Athlete to `1.9.0`, Training to `2.24.0` and Agent Bridge to `2.16.0`: upgrade the application and CLI together through the normal coordinated upgrade procedure (or local update procedure), which runs `pnpm db:migrate` to record these versions in the stored composition; no new SQL migration is added.
 
 ## v0.10.0 (2026-12-08)

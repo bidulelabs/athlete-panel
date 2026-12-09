@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.22.0",
+    "version": "2.23.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.22.0",
+      "version": "2.23.0",
       "hostApi": "^1.9.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -309,12 +309,12 @@ export const registry = [
   {
     "path": "plugins/health",
     "enabled": true,
-    "version": "1.2.0",
+    "version": "1.3.0",
     "manifest": {
       "id": "health",
-      "name": "Health trends",
-      "description": "Sleep, heart rate, HRV, steps, stress and Body Battery",
-      "version": "1.2.0",
+      "name": "Health history",
+      "description": "Sleep, steps, stress and Body Battery by day",
+      "version": "1.3.0",
       "hostApi": "^1.0.0",
       "dependencies": {
         "activity-records": "^2.0.0"
@@ -426,15 +426,15 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.14.0",
+    "version": "2.15.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.14.0",
+      "version": "2.15.0",
       "hostApi": "^1.9.0",
       "dependencies": {
-        "training": "^2.21.0",
+        "training": "^2.23.0",
         "athlete": "^1.3.0",
         "activity-records": "^2.1.0"
       },

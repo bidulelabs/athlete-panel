@@ -126,6 +126,7 @@ export function ConnectionAccess({
   const [allowPhaseChanges, setAllowPhaseChanges] = useState(true);
   const [raceId, setRaceId] = useState('');
   const [includeRaceLessons, setIncludeRaceLessons] = useState(false);
+  const [allowNutritionChanges, setAllowNutritionChanges] = useState(false);
   const raceToPrepare = racesToPrepare.find((race) => race.id === raceId);
   const [historyRange, setHistoryRange] = useState(() =>
     historyPresetRange(today, defaultHistoryPreset),
@@ -306,6 +307,17 @@ export function ConnectionAccess({
                 Lessons from past race reviews
               </label>
             )}
+            {raceToPrepare && (
+              <label className="checkbox-row">
+                <Checkbox
+                  name="allowNutritionChanges"
+                  checked={allowNutritionChanges}
+                  onCheckedChange={(value) => setAllowNutritionChanges(value === true)}
+                />
+                Allow proposals to add or change nutrition settings: products, carry capacity,
+                preferences and hourly amounts
+              </label>
+            )}
           </>
         )}
       </div>
@@ -418,6 +430,11 @@ export function ConnectionAccess({
                   Race preparation:{' '}
                   {raceToPrepare
                     ? `${raceToPrepare.title}, with its fueling rehearsals${includeRaceLessons ? ', your lessons from past race reviews (with the titles and dates of your other races)' : ''} and your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for)`
+                    : 'not permitted'}
+                  <br />
+                  Change nutrition settings:{' '}
+                  {raceToPrepare && allowNutritionChanges
+                    ? 'permitted, to add or change products, carry capacity, preferences and the hourly amounts you take and aim for (never to remove a product)'
                     : 'not permitted'}
                   <br />
                   Can also read profile, goals, availability, zones, training, events, injuries,

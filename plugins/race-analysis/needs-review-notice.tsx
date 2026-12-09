@@ -20,11 +20,13 @@ export function NeedsReviewNotice({
   courseId,
   request,
   hasUnsavedChanges = false,
+  busy = false,
   children,
 }: Pick<PluginPageProps, 'request'> & {
   racePlan: RacePlan | undefined;
   courseId: string | null;
   hasUnsavedChanges?: boolean;
+  busy?: boolean;
   children: ReactNode;
 }) {
   const action = useAction();
@@ -40,7 +42,7 @@ export function NeedsReviewNotice({
         ) : (
           <Button
             variant="outline"
-            disabled={action.busy}
+            disabled={action.busy || busy}
             onClick={() =>
               void action.run(() =>
                 mutate(request, [

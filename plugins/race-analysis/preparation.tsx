@@ -11,18 +11,21 @@ import {
   SubmitButton,
   Textarea,
   distance,
+  requestId,
   startOfWeek,
   useAction,
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import type { RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
+import type { CommandInput, RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
 import { mutate } from '../training/public/client';
 import { todayInTimeZone } from '../training/public/shared';
+import { CopyFromRaceDialog } from './copy-from-race-dialog';
 import { LastRaceLessons } from './last-race-lessons';
 import { racesOnTheWay, weeksUntilRace } from './preparation-weeks';
 import { NeedsReviewNotice } from './needs-review-notice';
 import { pacingRows, racePlanCommand } from './race-plan-form';
+import { partsInCommand, racesToCopyFrom, type RaceToCopyFrom } from './race-copy';
 import { RaceCountdown } from './race-countdown';
 
 function Fold({
@@ -60,10 +63,17 @@ export function Preparation({
   sections,
   data,
   request,
-}: Pick<PluginPageProps, 'data' | 'request'> & Pick<RaceAnalysis, 'race' | 'course' | 'sections'>) {
+  undoing,
+}: Pick<PluginPageProps, 'data' | 'request'> &
+  Pick<RaceAnalysis, 'race' | 'course' | 'sections'> & { undoing: ReturnType<typeof useAction> }) {
   const action = useAction();
   const [saved, setSaved] = useState(false);
   const [draft, setDraft] = useState<{ racePlan: RacePlan | undefined } | null>(null);
+  const [copying, setCopying] = useState(false);
+  const [copyNotice, setCopyNotice] = useState<{ text: string; undoId: string | null } | null>(
+    null,
+  );
+  const busy = action.busy || undoing.busy;
   const savedPlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const racePlan = draft ? draft.racePlan : savedPlan;
   const courseId = course?.id ?? null;
@@ -79,23 +89,75 @@ export function Preparation({
   const agentBridgeEnabled = envelope.plugins.some(
     (plugin) => plugin.id === 'agent-bridge' && plugin.enabled,
   );
+  const undoId = copyNotice?.undoId;
+  const undoCopy = (changeId: string) =>
+    undoing.run(
+      () => request('training', 'undo', { id: changeId, idempotencyKey: requestId() }),
+      () => setCopyNotice({ text: 'Copy undone.', undoId: null }),
+    );
+  const copyFromRace = async (command: CommandInput, source: RaceToCopyFrom) => {
+    const { id: changeId } = await mutate(request, [command]);
+    const copied = partsInCommand(command);
+    const copiedParts = [copied.foodPlan && 'the food plan', copied.briefing && 'the briefing'];
+    setCopyNotice({
+      text: `Copied ${copiedParts.filter(Boolean).join(' and ')} from ${source.race.title}.`,
+      undoId: changeId,
+    });
+  };
   return (
-    <div className="race-analysis" aria-busy={action.busy}>
+    <div className="race-analysis" aria-busy={busy}>
       <PageHeader
         title="Preparation"
         actions={
-          agentBridgeEnabled && (
-            <Button asChild variant="outline">
-              <a href={`/agent?race=${race.id}`}>Open Agent workspace</a>
+          <>
+            <Button
+              variant="outline"
+              disabled={busy || draft !== null}
+              title={draft ? 'Save your changes first' : undefined}
+              onClick={() => setCopying(true)}
+            >
+              Copy from another race
             </Button>
-          )
+            {agentBridgeEnabled && (
+              <Button asChild variant="outline">
+                <a href={`/agent?race=${race.id}`}>Open Agent workspace</a>
+              </Button>
+            )}
+          </>
         }
       />
+      {copyNotice && (
+        <div className="race-notice race-copy-notice" role="status">
+          <span>{copyNotice.text}</span>
+          {undoId && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={undoing.busy || draft !== null}
+              onClick={() => void undoCopy(undoId)}
+            >
+              Undo
+            </Button>
+          )}
+        </div>
+      )}
+      <ErrorMessage error={undoing.error} />
+      {copying && (
+        <CopyFromRaceDialog
+          race={race}
+          racePlan={savedPlan}
+          courseId={courseId}
+          sources={racesToCopyFrom(data.events, data.racePlans, race)}
+          onCopy={copyFromRace}
+          onClose={() => setCopying(false)}
+        />
+      )}
       <NeedsReviewNotice
         racePlan={savedPlan}
         courseId={courseId}
         request={request}
         hasUnsavedChanges={draft !== null}
+        busy={undoing.busy}
       >
         The course or your target changed after this strategy was written. Check that it still
         holds.
@@ -133,6 +195,7 @@ export function Preparation({
               () => {
                 setSaved(true);
                 setDraft(null);
+                setCopyNotice(null);
               },
             );
         }}
@@ -140,7 +203,7 @@ export function Preparation({
         <Field label="Target" hint="Only you set it.">
           <Input
             name="target"
-            readOnly={action.busy}
+            readOnly={busy}
             maxLength={120}
             defaultValue={racePlan?.target ?? ''}
             placeholder="Finish comfortably"
@@ -149,7 +212,7 @@ export function Preparation({
         <Field label="Briefing">
           <Textarea
             name="briefing"
-            readOnly={action.busy}
+            readOnly={busy}
             rows={4}
             maxLength={4000}
             defaultValue={racePlan?.briefing ?? ''}
@@ -180,7 +243,7 @@ export function Preparation({
                   >
                     <Input
                       name="effort"
-                      readOnly={action.busy}
+                      readOnly={busy}
                       maxLength={120}
                       defaultValue={row.effort}
                     />
@@ -202,7 +265,7 @@ export function Preparation({
             <Field label="Assumptions" hint="One per line.">
               <Textarea
                 name="assumptions"
-                readOnly={action.busy}
+                readOnly={busy}
                 rows={3}
                 defaultValue={racePlan?.assumptions.join('\n') ?? ''}
               />
@@ -210,7 +273,7 @@ export function Preparation({
             <Field label="Open questions" hint="One per line.">
               <Textarea
                 name="openQuestions"
-                readOnly={action.busy}
+                readOnly={busy}
                 rows={3}
                 defaultValue={racePlan?.openQuestions.join('\n') ?? ''}
               />
@@ -229,7 +292,7 @@ export function Preparation({
               <Button
                 type="button"
                 variant="outline"
-                disabled={action.busy}
+                disabled={busy}
                 onClick={() => {
                   setDraft(null);
                   action.setError(null);
@@ -239,7 +302,9 @@ export function Preparation({
               </Button>
             </>
           )}
-          <SubmitButton busy={action.busy}>Save preparation</SubmitButton>
+          <SubmitButton busy={action.busy} disabled={undoing.busy}>
+            Save preparation
+          </SubmitButton>
         </div>
       </form>
     </div>

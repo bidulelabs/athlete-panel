@@ -35,7 +35,7 @@ These are plugin-local presentation and filtering affordances. No shared design 
 | --- | --- | --- | --- |
 | Selection totals and missingness | [Activity summary](../features/activity-summary.md) | Requirement source, states, filters, units, acceptance scenarios and passing verification | None in the requested scope |
 | Ownership and activation | Feature specification; existing [architecture](../architecture.md) | Plugin-local calculation, unchanged contracts and no migration | No deployment performed |
-| Discovery | [README](../../README.md#documentation) | Specification linked | None |
+| Discovery | [README](../README.md) | Specification linked | None |
 
 ## Release status
 

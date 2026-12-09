@@ -26,10 +26,12 @@ import {
   editedWeekFacts,
   typeLabels,
   proposalDateOptions,
+  undatedGroupTitle,
 } from './proposal-presentation';
 import {
   calendarDate,
   isPerformedDateChange,
+  type ProposalNames,
   type ReviewEntityChange,
   recordDates,
   groupChangesByWeek,
@@ -85,7 +87,7 @@ export function ProposedEdits({
   filtered,
 }: {
   changes: ProposalDetails['changes'];
-  namesById: Record<string, string>;
+  namesById: ProposalNames;
   collapsed: boolean;
   filtered: boolean;
 }) {
@@ -119,7 +121,7 @@ function ProposalMonth({
   collapsed,
 }: {
   month: { month: string | null; changes: ProposalDetails['changes'] };
-  namesById: Record<string, string>;
+  namesById: ProposalNames;
   collapsed: boolean;
 }) {
   const [expanded, setExpanded] = useState(!collapsed);
@@ -148,7 +150,7 @@ function ProposedEditsByWeek({
 }: {
   collapsed: boolean;
   changes: ProposalDetails['changes'];
-  namesById: Record<string, string>;
+  namesById: ProposalNames;
 }) {
   const { weekStartsOn } = useWorkspace();
   return groupChangesByWeek(changes, weekStartsOn).map((week) => (
@@ -167,15 +169,13 @@ function ProposalWeek({
   collapsed,
 }: {
   week: { weekStart: string | null; changes: ProposalDetails['changes'] };
-  namesById: Record<string, string>;
+  namesById: ProposalNames;
   collapsed: boolean;
 }) {
   const [expanded, setExpanded] = useState(!collapsed);
   const title = week.weekStart
     ? `Week of ${dateLabel(week.weekStart, { day: 'numeric', month: 'short', year: 'numeric' })}`
-    : week.changes.every((change) => change.entity === 'racePlan')
-      ? 'Race plan'
-      : 'Plans';
+    : undatedGroupTitle(week.changes);
   return (
     <section className="proposal-week" aria-label={title}>
       <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
@@ -208,7 +208,7 @@ export function ReviewChange({
   context = false,
 }: {
   change: ReviewEntityChange<ProposalDetails['changes'][number]>;
-  namesById: Record<string, string>;
+  namesById: ProposalNames;
   caption: string;
   context?: boolean;
 }) {

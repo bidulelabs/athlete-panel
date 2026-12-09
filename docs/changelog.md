@@ -16,10 +16,15 @@ Use the documentation link for the version you installed. Each release page incl
 
 - **Health** no longer repeats what **Charts** draws, or shows what cannot be imported. The latest resting heart rate, HRV and sleep score at the top, the **Resting heart rate** and **Heart-rate variability** tiles and metric entries, and the **Active energy**, **Total energy**, **Respiration** and **Pulse oxygen** tiles and entries (Garmin import does not read them, so they always said `No measurement available`) are gone. The sleep score, Body Battery, steps and stress tiles stay. When **Charts** is enabled, a card opens it, where **Resting heart rate** and **Heart rate variability (HRV)** compare them with their usual range and every night is in **View values**. The plugin is now called **Health history**. [Health history](features/health-history.md)
 
+### Charts
+
+- **Charts** ends with one line, `Sleep duration, Body Battery, steps and stress are in Health.`, and an **Open Health** button, shown only when the Health plugin is enabled. Resting heart rate and HRV stay on Charts, under their usual range. [Charts](features/charts.md)
+
 ### Upgrade steps
 
 - Upgrade through the normal coordinated upgrade procedure (or local update procedure) to register the optional live-activated Smart trainer control `0.1.0` plugin (disabled by default); no new SQL migration is added.
 - Upgrade through the normal coordinated upgrade procedure (or local update procedure) to record Health history `1.3.0`; no new SQL migration is added, and the web readiness check and the worker refuse to start until the new composition is recorded.
+- Upgrade through the normal coordinated upgrade procedure (or local update procedure) to record Charts `2.3.0`; no new SQL migration is added, and the web readiness check and the worker refuse to start until the new composition is recorded.
 
 ## v0.10.0 (2026-12-08)
 

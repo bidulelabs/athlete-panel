@@ -143,6 +143,24 @@
 .charts-section:last-child {
   border-bottom: 0;
 }
+.charts-health-pointer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 16px 0 24px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.charts-health-pointer button[data-slot] {
+  min-height: 44px;
+}
+@media (max-width: 760px) {
+  .charts-health-pointer button[data-slot] {
+    width: 100%;
+  }
+}
 .charts-answer {
   display: block;
   color: var(--text);

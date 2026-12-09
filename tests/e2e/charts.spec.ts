@@ -11,14 +11,30 @@ import {
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
 
-async function openCharts(page: Page, theme: 'dark' | 'light', state = chartsWorkspace()) {
+async function openCharts(
+  page: Page,
+  theme: 'dark' | 'light',
+  state = chartsWorkspace(),
+  disabledPluginIds: string[] = [],
+) {
   await page.addInitScript((value) => localStorage.setItem('athlete-panel-theme', value), theme);
   await page.clock.setFixedTime(new Date('2030-01-16T12:00:00Z'));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const selections: ReturnType<typeof chartsSummaryInputSchema.parse>[] = [];
   await page.route('**/api/workspace?**', async (route) => {
     const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), state } });
+    const envelope = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...envelope,
+        plugins: envelope.plugins.map((plugin: { id: string; enabled: boolean }) => ({
+          ...plugin,
+          enabled: plugin.enabled && !disabledPluginIds.includes(plugin.id),
+        })),
+        state,
+      },
+    });
   });
   await page.route('**/api/plugins/charts/summary', async (route) => {
     const selection = chartsSummaryInputSchema.parse(route.request().postDataJSON());
@@ -397,4 +413,22 @@ test('estimated training load asks for resting and maximum heart rate first', as
   await expect(figureTitled(page, 'Estimated training load')).toHaveCount(0);
   await page.getByRole('button', { name: 'Open Settings', exact: true }).click();
   await expect(page.getByRole('spinbutton', { name: /Resting heart rate/ })).toBeVisible();
+});
+
+test('the page points to Health for sleep and daily measurements when Health is enabled', async ({
+  page,
+}) => {
+  await openCharts(page, 'dark');
+  await expect(
+    page.getByText('Sleep duration, Body Battery, steps and stress are in Health.'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Open Health', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Health & sleep', exact: true })).toBeVisible();
+});
+
+test('the page shows no pointer to Health when Health is disabled', async ({ page }) => {
+  await openCharts(page, 'dark', chartsWorkspace(), ['health']);
+  await expect(figureTitled(page, 'Volume and climbing')).toBeVisible();
+  await expect(page.getByText('are in Health.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open Health' })).toHaveCount(0);
 });

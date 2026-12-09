@@ -10,8 +10,9 @@ for (const theme of ['light', 'dark']) {
   }, info) => {
     await signIn(page, theme);
     const existingId = await createRace(page, baseURL!);
-    const prioritizedTitle = 'Valley Trail 30';
-    const unprioritizedTitle = 'Lakeside 10K';
+    const suffix = randomUUID().slice(0, 8);
+    const prioritizedTitle = `Valley Trail 30 ${suffix}`;
+    const unprioritizedTitle = `Lakeside 10K ${suffix}`;
     try {
       await ownerCommand(page, baseURL!, {
         action: 'event.create',

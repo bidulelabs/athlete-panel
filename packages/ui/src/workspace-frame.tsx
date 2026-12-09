@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Activity,
+  Bike,
   CalendarDays,
   ChartNoAxesColumnIncreasing,
   Flag,
@@ -46,9 +47,11 @@ export function NavigationIcon({ name }: { name: string }) {
                   value.includes('progress') ||
                   value.includes('cycling')
                 ? ChartNoAxesColumnIncreasing
-                : value === 'flag'
-                  ? Flag
-                  : Activity;
+                : value.includes('bike') || value.includes('trainer')
+                  ? Bike
+                  : value === 'flag'
+                    ? Flag
+                    : Activity;
   return <Icon size={19} strokeWidth={1.6} />;
 }
 

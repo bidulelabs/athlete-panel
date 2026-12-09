@@ -106,7 +106,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
-      - name: Prepare a release omitting Printable week and ZWO export
+      - name: Prepare a release omitting Printable week, ZWO export, and Smart trainer control
         if: matrix.composition == 'without-printable-week'
         run: |
           mkdir -p .runtime
@@ -116,7 +116,8 @@ jobs:
           composition.plugins = composition.plugins.filter(
             entry =>
               entry.path !== 'personal-plugins/printable-training-week' &&
-              entry.path !== 'personal-plugins/cycling-zwo-export',
+              entry.path !== 'personal-plugins/cycling-zwo-export' &&
+              entry.path !== 'personal-plugins/trainer-control',
           );
           writeFileSync('.runtime/printable-week-composition.json', JSON.stringify(composition));
           JS
@@ -169,7 +170,8 @@ jobs:
         env:
           PRINTABLE_WEEK_OMITTED: 'true'
           ZWO_EXPORT_OMITTED: 'true'
-        run: pnpm test:e2e tests/e2e/printable-week.spec.ts tests/e2e/cycling-zwo-export.spec.ts --project=${{ matrix.project }}
+          TRAINER_CONTROL_OMITTED: 'true'
+        run: pnpm test:e2e tests/e2e/printable-week.spec.ts tests/e2e/cycling-zwo-export.spec.ts tests/e2e/trainer-control.spec.ts --project=${{ matrix.project }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:

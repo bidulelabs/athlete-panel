@@ -538,6 +538,51 @@ export const registry = [
       "capabilities": [],
       "configuration": {}
     }
+  },
+  {
+    "path": "personal-plugins/trainer-control",
+    "enabled": false,
+    "version": "0.1.0",
+    "manifest": {
+      "id": "trainer-control",
+      "name": "Smart trainer control",
+      "description": "Control an FTMS Bluetooth smart trainer (e.g. KICKR CORE) in ERG or slope mode",
+      "version": "0.1.0",
+      "hostApi": "^1.9.0",
+      "dependencies": {
+        "training": "^2.22.0",
+        "athlete": "^1.7.0"
+      },
+      "optionalDependencies": {},
+      "required": false,
+      "activation": "live",
+      "client": "client.tsx",
+      "public": {},
+      "routes": [
+        {
+          "path": "/trainer",
+          "title": "Trainer",
+          "icon": "Bike"
+        }
+      ],
+      "slots": [
+        {
+          "id": "trainer-launch",
+          "kind": "workout-actions",
+          "title": "Smart trainer"
+        },
+        {
+          "id": "trainer-guide",
+          "kind": "plugin-settings",
+          "title": "Smart trainer guide"
+        }
+      ],
+      "migrations": [],
+      "services": [],
+      "jobs": [],
+      "capabilities": [],
+      "configuration": {}
+    }
   }
 ] as const;
 export const schemaSignature="da2c56839e8c96767923469251f4737f354972e938fb703aa640d650b7152262";

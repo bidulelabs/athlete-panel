@@ -96,16 +96,30 @@ export const nutritionAmountMaximums = {
   caffeineMilligrams: 1000,
 } as const;
 const amountPerServing = (max: number) => z.number().finite().min(0).max(max).nullable();
+const describedAmount = (max: number, description: string) =>
+  amountPerServing(max).describe(description);
 const toleranceLevels = ['comfortable', 'mild', 'poor'] as const;
 export const nutritionProductSchema = z
   .object({
     id: idSchema,
     name: text,
     kind: z.enum(['gel', 'drink', 'food', 'other']),
-    carbohydrateGrams: amountPerServing(nutritionAmountMaximums.carbohydrateGrams),
-    fluidMillilitres: amountPerServing(nutritionAmountMaximums.fluidMillilitres),
-    sodiumMilligrams: amountPerServing(nutritionAmountMaximums.sodiumMilligrams),
-    caffeineMilligrams: amountPerServing(nutritionAmountMaximums.caffeineMilligrams),
+    carbohydrateGrams: describedAmount(
+      nutritionAmountMaximums.carbohydrateGrams,
+      'Carbohydrate in one serving, in grams. null when unknown.',
+    ),
+    fluidMillilitres: describedAmount(
+      nutritionAmountMaximums.fluidMillilitres,
+      'Fluid in one serving, in millilitres. null when unknown.',
+    ),
+    sodiumMilligrams: describedAmount(
+      nutritionAmountMaximums.sodiumMilligrams,
+      'Sodium in one serving, in milligrams. null when unknown.',
+    ),
+    caffeineMilligrams: describedAmount(
+      nutritionAmountMaximums.caffeineMilligrams,
+      'Caffeine in one serving, in milligrams. null when unknown.',
+    ),
     source: z.enum(['label', 'estimate']),
     tolerance: z.enum([...toleranceLevels, 'untested']),
   })
@@ -113,9 +127,18 @@ export const nutritionProductSchema = z
 export type NutritionProduct = z.infer<typeof nutritionProductSchema>;
 export const nutritionPerHourSchema = z
   .object({
-    carbohydrateGrams: amountPerServing(nutritionAmountMaximums.carbohydrateGrams),
-    fluidMillilitres: amountPerServing(nutritionAmountMaximums.fluidMillilitres),
-    sodiumMilligrams: amountPerServing(nutritionAmountMaximums.sodiumMilligrams),
+    carbohydrateGrams: describedAmount(
+      nutritionAmountMaximums.carbohydrateGrams,
+      'Carbohydrate per hour, in grams. null when unknown.',
+    ),
+    fluidMillilitres: describedAmount(
+      nutritionAmountMaximums.fluidMillilitres,
+      'Fluid per hour, in millilitres. null when unknown.',
+    ),
+    sodiumMilligrams: describedAmount(
+      nutritionAmountMaximums.sodiumMilligrams,
+      'Sodium per hour, in milligrams. null when unknown.',
+    ),
   })
   .strict();
 export type NutritionPerHour = z.infer<typeof nutritionPerHourSchema>;
@@ -128,7 +151,13 @@ export const nutritionProfileSchema = z
         (products) => new Set(products.map((product) => product.id)).size === products.length,
         'Each product needs its own id.',
       ),
-    carryCapacityMillilitres: z.number().int().min(0).max(20000).nullable(),
+    carryCapacityMillilitres: z
+      .number()
+      .int()
+      .min(0)
+      .max(20000)
+      .nullable()
+      .describe('Fluid the athlete can carry, in millilitres. null when unknown.'),
     preferences: z.string().max(2000),
     usualPerHour: nutritionPerHourSchema.optional(),
     goalPerHour: nutritionPerHourSchema.optional(),
@@ -1413,6 +1442,26 @@ const agentRacePlanUpdateCommand = z
       .extend({ ...racePlanAgentDayFields, courseId: racePlanCourseId }),
   })
   .strict();
+const nutritionUpdateCommand = z
+  .object({
+    action: z.literal('nutrition.update'),
+    expectedRevision: revisionSchema.describe(
+      'Revision of the athlete profile when it was read (profile.revision). The command is refused if the profile changed since.',
+    ),
+    values: nonemptyPatch(
+      z
+        .object({
+          ...nutritionProfileSchema.shape,
+          products: nutritionProfileSchema.shape.products
+            .min(1)
+            .describe(
+              'Products to add or replace, matched by id. Send each whole product. A product with a new id is added, and a product left out stays as it is. Products cannot be removed.',
+            ),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
 const logStrengthLoadsCommand = z
   .object({
     action: z.literal('workout.logStrengthLoads'),
@@ -1475,6 +1524,7 @@ export const agentCommandSchema = z.discriminatedUnion('action', [
   periodDeleteCommand,
   agentRacePlanCreateCommand,
   agentRacePlanUpdateCommand,
+  nutritionUpdateCommand,
 ]);
 export const AGENT_COMMAND_LIMIT = 1500;
 export const AGENT_PROPOSAL_BYTES = 4 * 1024 * 1024;
@@ -1503,6 +1553,7 @@ export const commandSchema = z.discriminatedUnion('action', [
       values: profilePatchSchema,
     })
     .strict(),
+  nutritionUpdateCommand,
   planCreateCommand,
   planUpdateCommand,
   planDeleteCommand,
@@ -1705,6 +1756,7 @@ export const planningScopeSchema = z
     // Absence must remain absent in saved scopes; old grants never gain permission.
     allowEventCreation: z.boolean().optional(),
     allowPhaseChanges: z.boolean().optional(),
+    allowNutritionChanges: z.boolean().optional(),
     allowStrengthLogs: z.boolean().optional(),
     allowWorkoutLogs: z.boolean().optional(),
     raceId: idSchema.optional(),
@@ -1719,6 +1771,12 @@ export const planningScopeSchema = z
         code: 'custom',
         path: ['includeRaceLessons'],
         message: 'Lessons from past race reviews can only be shared with a race connection.',
+      });
+    if (scope.allowNutritionChanges !== undefined && !scope.raceId)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['allowNutritionChanges'],
+        message: 'Nutrition changes can only be allowed for a race connection.',
       });
   });
 export const historyCategorySchema = z.enum(['activities', 'health', 'training', 'context']);
@@ -1847,6 +1905,7 @@ export function describeAgentAccess(scope: GrantScope): string[] {
             ? 'Log workouts: permitted for workouts performed within the proposal dates, including weights, sets and reps.'
             : `Log strength loads: ${planning.allowStrengthLogs === true ? 'permitted for workouts performed within the proposal dates' : 'not permitted'}.`,
           `Race preparation: ${planning.raceId ? `course summary and race plan of the selected race, ${planning.includeRehearsals === true ? 'its fueling rehearsals, ' : ''}${planning.includeRaceLessons === true ? 'your lessons from past race reviews (with the titles and dates of your other races), ' : ''}your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for) shared, race plan proposals permitted` : 'not permitted'}.`,
+          `Change nutrition settings: ${planning.allowNutritionChanges === true ? 'permitted, to add or change products, carry capacity, preferences and the hourly amounts you take and aim for (never to remove a product)' : 'not permitted'}.`,
         ]
       : ['Proposal submission is not permitted.']),
     'Applying training changes requires your review and explicit approval in Athlete Panel.',

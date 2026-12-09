@@ -50,6 +50,16 @@ Requirement source: [issue #121](https://github.com/bidulelabs/athlete-panel/iss
 - When Agent Bridge is enabled, **Open Agent workspace** sits in the page header and opens the Agent workspace with the **Connect your agent** window already open (`/agent?race=<race id>`), which says to choose the race under **Race to prepare** when the race is one the approval offers, where a connection is limited to the race and proposals are reviewed. The tab shows no proposal status of its own.
 - Assistants read and propose a race plan only through a planning connection limited to that race. Details in [Agent training](agent-training.md#race-plan-proposals).
 
+### Race priority
+
+- An event of kind race may carry a `priority`: `A` (main goal), `B` (important race) or `C` (training race). It is optional: a race without one is not rated and nothing is guessed, and events stored before the field exists keep their shape, with no `priority` key. Any number of races can share a priority, several `A` included. Only a race has one: an event of another kind with a priority is refused.
+- The meaning is the usual one: an `A` race gets a full taper and rest, a `B` race a short taper and then recovery, a `C` race is trained through. The app computes nothing from it: phases and workouts stay what the owner reviews. The ranges an assistant follows are in its [coaching skill](agent-training.md#taper-and-recovery-by-race-priority), not in the application.
+- The event window of **Calendar** and the **Add event** window opened from **Races** show a **Priority** field when the type is **Race**, with **Not set**, **A · Main goal**, **B · Important race** and **C · Training race** and the meaning under the field. Changing the type to another kind hides the field.
+- Saving an event window sends the priority only for a race. Choosing **Not set** on a race that has one clears it; saving a window with nothing changed changes nothing.
+- The race selector of **Races** adds the letter after the date (`Valley Trail 30 · Sun 4 Apr · B`) and gives the option the full label as its accessible name. A race without a priority shows nothing more.
+- Only the owner changes the priority of an existing race, as with any event update. An `event.update` carries `priority` as `A`, `B` or `C` to set it and `null` to clear it. Turning a race with no plan, fueling rehearsal or review into a goal or another kind clears its priority in the same change, and one undo brings it back; a race with one of them still cannot change kind.
+- An assistant may set it when it proposes `event.create` for a race, under the existing permission to create races and goals, and sees it on every event of its [planning context](agent-training.md#race-and-goal-proposals). The review of the new race shows `Priority` with the full label.
+
 ### Copy from another race
 
 - **Copy from another race** sits in the header of **Preparation**, before **Open Agent workspace**. It is disabled while the form holds unsaved changes (its tooltip says "Save your changes first"), so a copy never lands under a draft. It opens **Copy into <race title>**.

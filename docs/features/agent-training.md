@@ -126,6 +126,19 @@ Requirement source: the 2026-11-12 follow-up on issue #97 (make both planning st
 | Phase in review | Role, last day and targets in hours and profile units; dates from first to last day | [Grouping tests](../../tests/unit/proposal-weeks.test.ts) |
 | Owner opens **Connect an agent** | Step 3 names both planning styles | [Workspace browser scenarios](../../tests/e2e/agent-workspace.spec.ts) |
 | Coaching skill | Names both planning styles and asks which one when a season request leaves it open | [Planning styles test](../../tests/unit/planning-styles.test.ts) |
+| Coaching skill, race with an A, B or C priority / with none | Gives the taper and recovery range of each priority, and a C race none / asks for the priority and places nothing until answered | [Taper by priority test](../../tests/unit/taper-by-priority.test.ts) |
+| Short taper next to a build phase that starts before the grant, with and without a week target lowered on that phase | The proposal editing that phase is refused with `out_of_scope`; the taper with the lower load in a workout is applied and the build phase is unchanged | Period integration |
+
+### Taper and recovery by race priority
+
+Requirement source: [issue #267](https://github.com/bidulelabs/athlete-panel/issues/267) and the owner's reply of 2026-12-07. The coaching skill tells an assistant how much taper and recovery to propose around a race from its [priority](race-preparation.md#race-priority), and how to fit several races into one season:
+
+- **A race:** a taper of one to two weeks, then a full recovery week. **B race:** a taper of two to seven days (up to ten to fourteen for a long race), then a few days off or easy; about two weeks after a 30 km trail before the next key session, less after a 10 km. **C race:** no taper and no recovery phase.
+- A race with no priority is not guessed: the assistant asks, places no taper or recovery around it until the owner answers, and uses the answer for that proposal only, because assistants cannot update an existing race.
+- The taper and the recovery are `taper` and `recovery` phases proposed through the usual review (the taper ends on the race day, the recovery starts the day after), cut to the proposal dates and with the phase permission; a recovery with no day left, as after a connection that ends on race day, is left out and the summary says so, and without the permission the same shape goes into the workouts. In a season outline, a taper or recovery that starts after the first day of a week also lowers that week's target with `editedWeeks` on the phase holding the week's first day, only when phase changes are allowed and that whole phase lies inside the proposal dates (Agent Bridge refuses the update otherwise); if not, the target stays, the workouts of detailed weeks carry the lower load and the summary says so.
+- With several races, A races shape the plan, the hardest training sits between a B race and the A race that follows, and the race of higher priority keeps its full length when two would overlap, and the owner is asked when priorities are equal.
+
+The ranges are in the skill text, not in the application: no command, field or setting is added, and the application does not move a phase.
 
 ### Race plan proposals
 

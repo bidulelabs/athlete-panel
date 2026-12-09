@@ -8,6 +8,7 @@ import { migrate } from '../../packages/host/src/migrations';
 import { loadWorkspace } from '../../instance/services';
 import { readWorkspaceResponse } from '../../instance/workspace-response';
 import { mutate } from '../../plugins/training/service';
+import { weekTargets } from '../../plugins/training/phase-targets';
 import {
   applyProposal,
   contextForToken,
@@ -224,6 +225,9 @@ it('refuses to lower a week on a build phase that starts before the grant, and a
       },
     } as CommandInput,
   ]);
+  const shownHoursTarget = async () =>
+    weekTargets((await loadWorkspace()).periods, '2027-03-15')?.weeklyDurationSeconds;
+  expect(await shownHoursTarget()).toEqual(weeklyHours.lastWeek);
   const { token } = await access(true, { from: '2027-03-04', to: '2027-03-21' });
   const shortTaper = createPeriod({
     name: 'Taper for the spring race',
@@ -262,4 +266,5 @@ it('refuses to lower a week on a build phase that starts before the grant, and a
   });
   expect(workspace.periods.map((p) => p.role).sort()).toEqual(['build', 'taper']);
   expect(workspace.workouts).toMatchObject([{ title: 'Easy run before the race' }]);
+  expect(await shownHoursTarget()).toEqual(weeklyHours.lastWeek);
 });

@@ -210,3 +210,32 @@
     gap: 12px;
   }
 }
+.health-recovery-pointer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-top: 28px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.health-recovery-pointer h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.health-recovery-pointer p {
+  margin: 4px 0 0;
+  max-width: 60ch;
+  font-size: 13px;
+  color: var(--muted);
+}
+.health-recovery-pointer button[data-slot] {
+  min-height: 44px;
+}
+@media (max-width: 760px) {
+  .health-recovery-pointer button[data-slot] {
+    width: 100%;
+  }
+}

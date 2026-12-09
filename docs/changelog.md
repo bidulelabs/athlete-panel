@@ -8,6 +8,14 @@ Use the documentation link for the version you installed. Each release page incl
 
 - **Preparation** gains **Copy from another race**: pick another race that has a food plan or a briefing, choose the food plan (checked) and the briefing with its assumptions and open questions (unchecked), and **Copy to this race** saves it at once. The window names a food plan or briefing it would replace, and **Undo** right after the copy restores the plan as it was. Course, aid stations, pacing, start time, finish cutoff, target, effort and weather are never copied. [Copy from another race](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/race-preparation.md#copy-from-another-race)
 
+### Smart trainer control
+
+- Added the optional **Smart trainer control** personal plugin (`personal-plugins/trainer-control`, disabled by default, instant live activation from **Plugins**) to drive Bluetooth FTMS (`0x1826`) smart trainers such as the Wahoo KICKR CORE directly from Chromium browsers (Chrome, Edge, Brave, Opera) on macOS, Windows, Linux, ChromeOS, and Android. Launch saved cycling workouts from Calendar or Training plans via **Ride on trainer** or ride directly in **Quick ERG / Slope** mode on `/trainer` using an ERG-first Mode-First Split Cockpit (Zwift Cog friendly: watt-range blocks default to ERG midpoint with a saved preference pill, 1-tap **Slope · Virtual Grade** switch with `±0.5%`/`±1%` steppers and virtual resistance presets, live Power-vs-Target gauge, inline **How ERG & Slope work** guide, grounded workout profile chart, live 3-second power, cadence, passive trainer HR, `±5%` bias, load release on pause, and automatic pause/reconnect on BLE drops). Control-only: Athlete Panel never records FIT files or auto-logs completion so Garmin (ANT+) or watch recordings stay duplicate-free. [Smart trainer control](features/trainer-control.md)
+
+### Upgrade steps
+
+- Upgrade through the normal coordinated upgrade procedure (or local update procedure) to register the optional live-activated Smart trainer control `0.1.0` plugin (disabled by default); no new SQL migration is added.
+
 ## v0.10.0 (2026-12-08)
 
 ### Plugins and Cycling ZWO export

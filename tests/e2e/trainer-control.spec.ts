@@ -1,0 +1,884 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+import type { CommandInput } from '@athlete-panel/contracts';
+
+const omitted = process.env.TRAINER_CONTROL_OMITTED === 'true';
+const activationUrl = '/api/plugins/host/plugins';
+const pluginId = 'trainer-control';
+
+type MockBluetoothLog = {
+  events: string[];
+  writes: number[][];
+};
+
+async function login(page: Page) {
+  await page.goto('/login');
+  await page.getByLabel('Password', { exact: true }).fill(process.env.E2E_PASSWORD!);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
+}
+
+async function setTrainerActivation(page: Page, active: boolean) {
+  const response = await page.request.post(activationUrl, {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { id: pluginId, enabled: active },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+async function mutate(page: Page, commands: CommandInput[]) {
+  const response = await page.request.post('/api/plugins/training/mutate', {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { commands, idempotencyKey: randomUUID() },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+async function setupCyclingRide(page: Page) {
+  const date = await page.evaluate(() =>
+    new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date()),
+  );
+  const id = randomUUID();
+  const planId = randomUUID();
+  const title = `Trainer ride ${id.slice(0, 8)}`;
+  const planTitle = `Trainer plan ${id.slice(0, 8)}`;
+  const steps = [
+    {
+      kind: 'warmup' as const,
+      durationSeconds: 300,
+      notes: 'Spin smoothly in range.',
+      target: { kind: 'powerWatts' as const, min: 180, max: 220 },
+    },
+    {
+      kind: 'work' as const,
+      durationSeconds: 240,
+      notes: 'Steady ERG block.',
+      target: { kind: 'powerWatts' as const, min: 240, max: 240 },
+    },
+    {
+      kind: 'cooldown' as const,
+      durationSeconds: 180,
+      notes: 'Easy spin.',
+      target: { kind: 'powerWatts' as const, min: 120, max: 120 },
+    },
+  ];
+  await mutate(page, [
+    { action: 'plan.create', values: { id: planId, title: planTitle, startDate: null } },
+    {
+      action: 'workout.create',
+      values: {
+        id,
+        title,
+        sport: 'cycling',
+        sportSubgroup: 'virtual_ride',
+        notes: 'Synthetic trainer control test ride.',
+        schedule: { kind: 'independent', date },
+        steps,
+      },
+    },
+    {
+      action: 'workout.create',
+      values: {
+        title,
+        sport: 'cycling',
+        sportSubgroup: 'virtual_ride',
+        notes: 'Synthetic undated plan ride.',
+        schedule: { kind: 'plan', planId, day: 1 },
+        steps,
+      },
+    },
+  ]);
+  return { date, id, title, planTitle };
+}
+
+async function installMockKickr(page: Page, options: { targetFeatures?: number } = {}) {
+  const targetFeatures = options.targetFeatures ?? (1 << 2) | (1 << 3) | (1 << 13);
+  await page.addInitScript((configuredTargetFeatures) => {
+    const events: string[] = [];
+    const writes: number[][] = [];
+    const charListeners = new Map<number, Set<(e: Event) => void>>();
+    const deviceListeners = new Set<(e: Event) => void>();
+    let rejectNextRelease = false;
+    let rejectNextPower = false;
+    let failConnect = false;
+
+    const emitChar = (uuid: number, bytes: number[]) => {
+      const buf = new Uint8Array(bytes);
+      const view = new DataView(buf.buffer);
+      const evt = { target: { value: view } } as unknown as Event;
+      for (const cb of charListeners.get(uuid) ?? []) cb(evt);
+    };
+
+    const makeChar = (uuid: number, readBytes?: number[]) => ({
+      async readValue() {
+        return new DataView(new Uint8Array(readBytes ?? []).buffer);
+      },
+      async startNotifications() {
+        events.push(`notify:0x${uuid.toString(16)}`);
+        return this;
+      },
+      async writeValueWithResponse(value: Uint8Array) {
+        const arr = Array.from(value);
+        writes.push(arr);
+        events.push(`write:0x${uuid.toString(16)}:${arr.join(',')}`);
+        if (uuid === 0x2ad9) {
+          const opcode = arr[0] ?? 0;
+          const isZeroRelease = opcode === 0x11 && arr[3] === 0 && arr[4] === 0;
+          let resultCode = 0x01;
+          if (rejectNextRelease && isZeroRelease) {
+            resultCode = 0x04;
+            rejectNextRelease = false;
+          } else if (rejectNextPower && opcode === 0x05) {
+            resultCode = 0x04;
+            rejectNextPower = false;
+          }
+          queueMicrotask(() => emitChar(0x2ad9, [0x80, opcode, resultCode]));
+        }
+      },
+      addEventListener(type: string, cb: (e: Event) => void) {
+        if (type !== 'characteristicvaluechanged') return;
+        let set = charListeners.get(uuid);
+        if (!set) {
+          set = new Set();
+          charListeners.set(uuid, set);
+        }
+        set.add(cb);
+      },
+      removeEventListener(type: string, cb: (e: Event) => void) {
+        if (type !== 'characteristicvaluechanged') return;
+        charListeners.get(uuid)?.delete(cb);
+      },
+    });
+
+    // Feature bits: cadence + power + configurable target settings
+    const featureBuf = new Uint8Array(8);
+    const fv = new DataView(featureBuf.buffer);
+    fv.setUint32(0, (1 << 1) | (1 << 14), true);
+    fv.setUint32(4, configuredTargetFeatures, true);
+
+    const powerRangeBuf = new Uint8Array(6);
+    const pv = new DataView(powerRangeBuf.buffer);
+    pv.setInt16(0, 0, true);
+    pv.setInt16(2, 1800, true);
+    pv.setUint16(4, 1, true);
+
+    const chars = new Map<number, ReturnType<typeof makeChar>>([
+      [0x2acc, makeChar(0x2acc, Array.from(featureBuf))],
+      [0x2ad8, makeChar(0x2ad8, Array.from(powerRangeBuf))],
+      [0x2ad2, makeChar(0x2ad2)],
+      [0x2ada, makeChar(0x2ada)],
+      [0x2ad9, makeChar(0x2ad9)],
+    ]);
+
+    const gatt = {
+      connected: false,
+      async connect() {
+        if (failConnect) {
+          events.push('gatt:connect-failed');
+          throw new Error('Trainer unreachable');
+        }
+        this.connected = true;
+        events.push('gatt:connect');
+        return this;
+      },
+      disconnect() {
+        this.connected = false;
+        events.push('gatt:disconnect');
+      },
+      async getPrimaryService(uuid: number) {
+        if (uuid !== 0x1826) throw new Error('Optional service absent');
+        return {
+          async getCharacteristic(charUuid: number) {
+            const c = chars.get(charUuid);
+            if (!c) throw new Error(`Missing char ${charUuid}`);
+            return c;
+          },
+        };
+      },
+    };
+
+    const device = {
+      id: 'kickr-core-synthetic',
+      name: 'KICKR CORE 5B2A',
+      gatt,
+      addEventListener(type: string, cb: (e: Event) => void) {
+        if (type === 'gattserverdisconnected') deviceListeners.add(cb);
+      },
+      removeEventListener(type: string, cb: (e: Event) => void) {
+        if (type === 'gattserverdisconnected') deviceListeners.delete(cb);
+      },
+    };
+
+    Object.defineProperty(navigator, 'bluetooth', {
+      configurable: true,
+      value: {
+        async requestDevice() {
+          events.push('bluetooth:requestDevice');
+          return device;
+        },
+      },
+    });
+
+    (window as unknown as Record<string, unknown>).__mockKickr = {
+      log: (): MockBluetoothLog => ({ events: [...events], writes: writes.map((w) => [...w]) }),
+      emitTelemetry(powerWatts: number, cadenceRpm: number, heartRateBpm?: number) {
+        const hasHr = typeof heartRateBpm === 'number';
+        const flags = 0x0044 | (hasHr ? 0x0200 : 0);
+        const bytes = new Uint8Array(hasHr ? 9 : 8);
+        const dv = new DataView(bytes.buffer);
+        dv.setUint16(0, flags, true);
+        dv.setUint16(2, 3100, true); // 31.0 km/h
+        dv.setUint16(4, Math.round(cadenceRpm * 2), true);
+        dv.setInt16(6, powerWatts, true);
+        if (hasHr) dv.setUint8(8, heartRateBpm);
+        emitChar(0x2ad2, Array.from(bytes));
+      },
+      emitControlLost() {
+        emitChar(0x2ada, [0xff]);
+      },
+      rejectNextRelease() {
+        rejectNextRelease = true;
+      },
+      rejectNextPower() {
+        rejectNextPower = true;
+      },
+      setFailConnect(shouldFail: boolean) {
+        failConnect = shouldFail;
+      },
+      dropConnection() {
+        gatt.connected = false;
+        events.push('gatt:dropped');
+        const evt = new Event('gattserverdisconnected');
+        for (const cb of deviceListeners) cb(evt);
+      },
+    };
+  }, targetFeatures);
+}
+
+async function readMockLog(page: Page): Promise<MockBluetoothLog> {
+  return page.evaluate(() =>
+    (window as unknown as { __mockKickr: { log(): MockBluetoothLog } }).__mockKickr.log(),
+  );
+}
+
+test('disabled or omitted plugin hides Trainer route and Ride on trainer button', async ({
+  page,
+  baseURL,
+}) => {
+  await login(page);
+  const { date, title } = await setupCyclingRide(page);
+  await page.goto('/trainer');
+  await expect(
+    page.getByRole('heading', { name: 'This workspace is not available' }),
+  ).toBeVisible();
+  expect(await page.locator('a[href="/trainer"]').count()).toBe(0);
+
+  await page.goto(`/calendar?date=${date}`);
+  await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ride on trainer' })).toHaveCount(0);
+
+  if (omitted) {
+    await page.goto('/plugins');
+    await expect(page.getByText('Smart trainer control', { exact: true })).toHaveCount(0);
+    const response = await page.request.post(activationUrl, {
+      headers: { Origin: new URL(baseURL!).origin },
+      data: { id: pluginId, enabled: true },
+    });
+    expect(response.status()).toBe(404);
+  }
+});
+
+test.describe('installed live smart trainer control', () => {
+  test.skip(omitted, 'This build omits Smart trainer control.');
+
+  test.afterEach(async ({ page, baseURL }) => {
+    const response = await page.request.post(activationUrl, {
+      headers: { Origin: new URL(baseURL!).origin },
+      data: { id: pluginId, enabled: false },
+    });
+    expect(response.ok()).toBe(true);
+  });
+
+  for (const theme of ['light', 'dark']) {
+    test(`activates live, launches from Calendar and Plans, and drives FTMS ERG/slope with zero API writes in ${theme}`, async ({
+      page,
+    }, info) => {
+      await page.addInitScript(
+        (value) => localStorage.setItem('athlete-panel-theme', value),
+        theme,
+      );
+      await installMockKickr(page);
+      await login(page);
+      const { date, title, planTitle } = await setupCyclingRide(page);
+
+      // Live activation on /plugins
+      await page.goto('/plugins');
+      const row = page.locator('.plugin-row').filter({ hasText: 'Smart trainer control' });
+      await expect(row).toContainText('Off now');
+      await row.getByRole('switch', { name: 'Enable Smart trainer control' }).click();
+      await expect(
+        row.getByRole('switch', { name: 'Disable Smart trainer control' }),
+      ).toBeChecked();
+      await expect(row).toContainText('Chrome, Edge, Brave, or Opera');
+      await expect(row.getByRole('link', { name: 'Open Smart trainer' })).toBeVisible();
+
+      // Launch from Calendar inspector
+      await page.goto(`/calendar?date=${date}`);
+      await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+      const rideBtn = page.getByRole('button', { name: 'Ride on trainer' });
+      await expect(rideBtn).toBeVisible();
+      await rideBtn.click();
+      await expect(page).toHaveURL(/\/trainer\?workout=/);
+      await expect(page.getByRole('heading', { name: 'Smart trainer', exact: true })).toBeVisible();
+      if (info.project.name === 'desktop') {
+        const navLabels = await page
+          .getByRole('navigation', { name: 'Main navigation' })
+          .locator('a.nav-link')
+          .allTextContents();
+        expect(navLabels.indexOf('Trainer')).toBe(navLabels.indexOf('Health') + 1);
+      }
+
+      // Track any unintended backend writes during the entire trainer session
+      const writes: string[] = [];
+      page.on('request', (req) => {
+        if (req.method() !== 'GET' && req.url().includes('/api/')) writes.push(req.url());
+      });
+
+      // Connect mocked KICKR CORE and verify indication-before-control handshake
+      await page.getByRole('button', { name: 'Connect trainer' }).click();
+      await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+      const afterConnect = await readMockLog(page);
+      const notifyIdx = afterConnect.events.indexOf('notify:0x2ad9');
+      const reqIdx = afterConnect.events.indexOf('write:0x2ad9:0');
+      const startIdx = afterConnect.events.indexOf('write:0x2ad9:7');
+      expect(notifyIdx).toBeGreaterThanOrEqual(0);
+      expect(reqIdx).toBeGreaterThan(notifyIdx);
+      expect(startIdx).toBeGreaterThan(reqIdx);
+
+      // Start ride on Segment 1 (watt range 180-220 W -> ERG-first midpoint 200 W, Zwift Cog ready)
+      await page.getByRole('button', { name: 'Start ride' }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('200W');
+      await expect
+        .poll(async () => (await readMockLog(page)).writes)
+        .toContainEqual([0x05, 200, 0]);
+
+      // Open inline ERG vs. Slope explainer and verify plain-language guide
+      await page.getByRole('button', { name: /How ERG & Slope work/ }).click();
+      await expect(
+        page.getByRole('region', { name: 'How ERG and Slope modes work' }),
+      ).toBeVisible();
+      await page.getByRole('button', { name: /How ERG & Slope work/ }).click();
+
+      // Switch to Slope · Virtual Grade and test virtual resistance preset (Flat +1.5%)
+      await page.getByRole('button', { name: /Slope · Virtual Grade/ }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('+0.5%');
+      await expect
+        .poll(async () => (await readMockLog(page)).writes)
+        .toContainEqual([0x11, 0x00, 0x00, 50, 0x00, 40, 51]);
+      await page.getByRole('button', { name: 'Flat +1.5%', exact: true }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('+1.5%');
+      await expect
+        .poll(async () => (await readMockLog(page)).writes)
+        .toContainEqual([0x11, 0x00, 0x00, 150, 0x00, 40, 51]);
+
+      // Switch back to ERG · Auto-Watts (200 W midpoint)
+      await page.getByRole('button', { name: /ERG · Auto-Watts/ }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('200W');
+
+      // Emit synthetic FTMS telemetry (power + cadence + passive HR)
+      await page.evaluate(() => {
+        (
+          window as unknown as {
+            __mockKickr: { emitTelemetry(p: number, c: number, hr?: number): void };
+          }
+        ).__mockKickr.emitTelemetry(198, 91, 144);
+      });
+      await expect(page.getByTestId('trainer-power-value')).toHaveText('198W');
+      await expect(page.getByTestId('trainer-cadence-value')).toHaveText('91rpm');
+      await expect(page.getByText('HR 144 bpm (trainer)')).toBeVisible();
+      await expect(page.getByText(/-2 W · On target/)).toBeVisible();
+
+      // Skip to Segment 2 (240 W ERG), apply +5% bias -> 252 W
+      await page.getByRole('button', { name: 'Next interval' }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('240W');
+      await page.getByRole('button', { name: 'Increase intensity 5%' }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('252W');
+      await expect
+        .poll(async () => (await readMockLog(page)).writes)
+        .toContainEqual([0x05, 252, 0]);
+
+      // Visual check + zero horizontal overflow (including viewport width on mobile)
+      const layout = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+        innerWidth: window.innerWidth,
+      }));
+      expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
+      expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth);
+      if (info.project.name === 'mobile') {
+        expect(layout.scrollWidth).toBeLessThanOrEqual(420);
+      }
+      await page.screenshot({
+        path: `.runtime/trainer-control-review/cockpit-${info.project.name}-${theme}.png`,
+        fullPage: true,
+        animations: 'disabled',
+      });
+
+      // Slope bailout via mode switcher and resume ERG
+      await page.getByRole('button', { name: /Slope · Virtual Grade/ }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('+1.5%');
+      await page.getByRole('button', { name: /ERG · Auto-Watts/ }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('252W');
+
+      // Control Permission Lost (0xFF) pauses target writes until Reclaim control
+      await page.evaluate(() => {
+        (
+          window as unknown as { __mockKickr: { emitControlLost(): void } }
+        ).__mockKickr.emitControlLost();
+      });
+      await expect(page.getByText('Trainer control permission lost')).toBeVisible();
+      const writesDuringControlLost = (await readMockLog(page)).writes.length;
+      await page.getByRole('button', { name: 'Increase intensity 5%' }).click();
+      await expect(page.getByTestId('trainer-target-value')).toHaveText('264W');
+      await page.waitForTimeout(600);
+      expect((await readMockLog(page)).writes.length).toBe(writesDuringControlLost);
+      await page.getByRole('button', { name: 'Reclaim control' }).click();
+      await expect(page.getByText('Trainer control reclaimed.')).toBeVisible();
+      await expect
+        .poll(async () => (await readMockLog(page)).writes.at(-1))
+        .toEqual([0x05, 264 & 0xff, (264 >> 8) & 0xff]);
+
+      // Pause load-release failure stays honest until Retry release succeeds
+      await page.evaluate(() => {
+        (
+          window as unknown as { __mockKickr: { rejectNextRelease(): void } }
+        ).__mockKickr.rejectNextRelease();
+      });
+      await page.getByRole('button', { name: 'Pause' }).click();
+      await expect(page.getByText('Paused · load release failed')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Retry release' })).toBeVisible();
+      await page.getByRole('button', { name: 'Retry release' }).click();
+      await expect(page.getByText('Paused · flywheel load released')).toBeVisible();
+      await expect
+        .poll(async () => (await readMockLog(page)).writes.at(-1))
+        .toEqual([0x11, 0x00, 0x00, 0x00, 0x00, 40, 51]);
+
+      // Resume then drop connection -> auto-pause + automatic reconnect
+      await page.getByRole('button', { name: 'Resume' }).click();
+      await page.evaluate(() => {
+        (
+          window as unknown as { __mockKickr: { dropConnection(): void } }
+        ).__mockKickr.dropConnection();
+      });
+      await expect(page.getByText(/Session paused automatically/)).toBeVisible();
+      await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible({ timeout: 5000 });
+
+      await page.getByRole('button', { name: 'Disconnect' }).click();
+      await expect(page.getByText('Not connected')).toBeVisible();
+
+      // Verify undated Training plan launch as well
+      await page.goto('/plans');
+      await page.getByRole('button', { name: `Open ${planTitle}`, exact: true }).click();
+      await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
+      await page.getByRole('button', { name: 'Ride on trainer' }).click();
+      await expect(page).toHaveURL(/\/trainer\?workout=/);
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+
+      expect(writes).toEqual([]);
+    });
+  }
+
+  test('runs Quick ERG / Slope mode without selecting a workout', async ({ page }) => {
+    await installMockKickr(page);
+    await login(page);
+    await setTrainerActivation(page, true);
+
+    await page.goto('/trainer');
+    await expect(page.getByRole('heading', { name: 'Smart trainer', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Connect trainer' }).click();
+    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start ride' }).click();
+    const initialTarget = await page.getByTestId('trainer-target-value').textContent();
+    const initialWatts = Number(initialTarget?.replace(/\D/g, ''));
+    expect(initialWatts).toBeGreaterThanOrEqual(60);
+
+    await page.getByRole('button', { name: '+10 W' }).click();
+    const nextWatts = initialWatts + 10;
+    await expect(page.getByTestId('trainer-target-value')).toHaveText(`${nextWatts}W`);
+    await expect
+      .poll(async () => (await readMockLog(page)).writes)
+      .toContainEqual([0x05, nextWatts & 0xff, (nextWatts >> 8) & 0xff]);
+
+    // Focusing a cockpit button and pressing Space activates that button instead of toggling Pause
+    const slopeModeBtn = page.getByRole('button', { name: /Slope · Virtual Grade/ });
+    await slopeModeBtn.focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await page.getByRole('button', { name: 'Increase slope 0.5%' }).click();
+    await expect(page.getByTestId('trainer-target-value')).toHaveText('+1.0%');
+    await expect
+      .poll(async () => (await readMockLog(page)).writes)
+      .toContainEqual([0x11, 0x00, 0x00, 100, 0x00, 40, 51]);
+    await page.getByRole('button', { name: 'Tempo +3.5%', exact: true }).click();
+    await expect(page.getByTestId('trainer-target-value')).toHaveText('+3.5%');
+    await expect
+      .poll(async () => (await readMockLog(page)).writes)
+      .toContainEqual([0x11, 0x00, 0x00, 350 & 0xff, (350 >> 8) & 0xff, 40, 51]);
+  });
+
+  test('stops a running session and releases trainer load when switching to an unloadable workout', async ({
+    page,
+  }) => {
+    await installMockKickr(page);
+    await login(page);
+    await setTrainerActivation(page, true);
+
+    const date = await page.evaluate(() =>
+      new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date()),
+    );
+    const brokenId = randomUUID();
+    const brokenTitle = `No-steps ride ${brokenId.slice(0, 8)}`;
+    await mutate(page, [
+      {
+        action: 'workout.create',
+        values: {
+          id: brokenId,
+          title: brokenTitle,
+          sport: 'cycling',
+          sportSubgroup: 'virtual_ride',
+          notes: 'Missing structured steps.',
+          schedule: { kind: 'independent', date },
+          steps: [],
+        },
+      },
+    ]);
+
+    await page.goto('/trainer');
+    await page.getByRole('button', { name: 'Connect trainer' }).click();
+    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start ride' }).click();
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await expect
+      .poll(async () => (await readMockLog(page)).writes.some((w) => w[0] === 0x05))
+      .toBe(true);
+
+    // Switch directly to the unloadable workout while running
+    await page.getByLabel('Session').selectOption(brokenId);
+    await expect(
+      page.getByRole('heading', { name: 'Cannot load this workout on the trainer yet' }),
+    ).toBeVisible();
+
+    // Trainer load must be released immediately (0.0% simulation grade)
+    await expect
+      .poll(async () => (await readMockLog(page)).writes.at(-1))
+      .toEqual([0x11, 0x00, 0x00, 0x00, 0x00, 40, 51]);
+
+    // Switching back to Quick ERG starts idle (not still running the previous session)
+    await page.getByRole('button', { name: 'Switch to Quick ERG / Slope' }).click();
+    await expect(page.getByRole('button', { name: 'Start ride' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pause' })).toHaveCount(0);
+  });
+
+  test('releases a deferred Screen Wake Lock if acquired after pausing', async ({ page }) => {
+    await page.addInitScript(() => {
+      const pendingResolvers: Array<() => void> = [];
+      let requestCount = 0;
+      let releaseCount = 0;
+      Object.defineProperty(navigator, 'wakeLock', {
+        configurable: true,
+        value: {
+          request() {
+            requestCount += 1;
+            return new Promise((resolve) => {
+              pendingResolvers.push(() => {
+                const sentinel = {
+                  released: false,
+                  async release() {
+                    if (!this.released) {
+                      this.released = true;
+                      releaseCount += 1;
+                    }
+                  },
+                };
+                resolve(sentinel);
+              });
+            });
+          },
+        },
+      });
+      (window as unknown as Record<string, unknown>).__wakeLockMock = {
+        resolveAll() {
+          while (pendingResolvers.length > 0) pendingResolvers.shift()?.();
+        },
+        counts: () => ({ requestCount, releaseCount }),
+      };
+    });
+    await installMockKickr(page);
+    await login(page);
+    await setTrainerActivation(page, true);
+
+    await page.goto('/trainer');
+    await page.getByRole('button', { name: 'Start ride' }).click();
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () =>
+            (
+              window as unknown as {
+                __wakeLockMock: { counts(): { requestCount: number; releaseCount: number } };
+              }
+            ).__wakeLockMock.counts().requestCount,
+        ),
+      )
+      .toBe(1);
+
+    // Pause while wakeLock.request('screen') is still pending, then resolve the deferred lock
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await page.evaluate(() => {
+      (window as unknown as { __wakeLockMock: { resolveAll(): void } }).__wakeLockMock.resolveAll();
+    });
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () =>
+            (
+              window as unknown as {
+                __wakeLockMock: { counts(): { requestCount: number; releaseCount: number } };
+              }
+            ).__wakeLockMock.counts().releaseCount,
+        ),
+      )
+      .toBe(1);
+  });
+
+  test('handles telemetry ticks, visibilitychange catch-up, pagehide release, and terminal reconnect-failed state', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const realNow = Date.now.bind(Date);
+      let clockOffsetMs = 0;
+      Date.now = () => realNow() + clockOffsetMs;
+
+      // Suppress the 250 ms foreground ticker so only telemetry & visibilitychange can advance elapsed time
+      const realSetInterval = window.setInterval.bind(window);
+      window.setInterval = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+        if (timeout === 250) return 0;
+        return realSetInterval(handler, timeout, ...args);
+      }) as typeof window.setInterval;
+
+      // Compress 1s/2s/4s/8s reconnect backoff timers so exhausting 4 reconnects runs quickly
+      const realSetTimeout = window.setTimeout.bind(window);
+      window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+        const effective = typeof timeout === 'number' && timeout >= 1000 ? 25 : timeout;
+        return realSetTimeout(handler, effective, ...args);
+      }) as typeof window.setTimeout;
+
+      (window as unknown as Record<string, unknown>).__clockMock = {
+        advance(ms: number) {
+          clockOffsetMs += ms;
+        },
+      };
+    });
+    await installMockKickr(page);
+    await login(page);
+    await setTrainerActivation(page, true);
+
+    await page.goto('/trainer');
+    await page.getByRole('button', { name: 'Connect trainer' }).click();
+    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start ride' }).click();
+    await expect(page.getByTestId('trainer-timer-value')).toHaveText('00:00');
+
+    // 1. Live telemetry notification advances wall-clock session even when setInterval is throttled
+    await page.evaluate(() => {
+      (window as unknown as { __clockMock: { advance(ms: number): void } }).__clockMock.advance(
+        4000,
+      );
+      (
+        window as unknown as { __mockKickr: { emitTelemetry(p: number, c: number): void } }
+      ).__mockKickr.emitTelemetry(185, 88);
+    });
+    await expect(page.getByTestId('trainer-timer-value')).toHaveText('00:04');
+
+    // 2. visibilitychange catch-up advances elapsed time immediately when returning to the tab
+    await page.evaluate(() => {
+      (window as unknown as { __clockMock: { advance(ms: number): void } }).__clockMock.advance(
+        6000,
+      );
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'visible',
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await expect(page.getByTestId('trainer-timer-value')).toHaveText('00:10');
+
+    // 3. pagehide triggers best-effort load release and GATT disconnect
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide'));
+    });
+    await expect
+      .poll(async () => (await readMockLog(page)).writes.at(-1))
+      .toEqual([0x11, 0x00, 0x00, 0x00, 0x00, 40, 51]);
+    await expect
+      .poll(async () => (await readMockLog(page)).events.includes('gatt:disconnect'))
+      .toBe(true);
+    await expect(page.getByText('Not connected')).toBeVisible();
+
+    // 4. Exhausting all 4 reconnect attempts exits Reconnecting cleanly and restores Connect trainer
+    await page.getByRole('button', { name: 'Connect trainer' }).click();
+    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+    await page.evaluate(() => {
+      const mock = (
+        window as unknown as {
+          __mockKickr: { setFailConnect(fail: boolean): void; dropConnection(): void };
+        }
+      ).__mockKickr;
+      mock.setFailConnect(true);
+      mock.dropConnection();
+    });
+    await expect(
+      page.getByText(/Could not reconnect to the trainer after 4 attempts/),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connect trainer' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connect trainer' })).toBeEnabled();
+  });
+
+  test('offers Retry target on rejected ERG writes and pauses honestly during control-lost', async ({
+    page,
+  }) => {
+    await installMockKickr(page);
+    await login(page);
+    await setTrainerActivation(page, true);
+
+    await page.goto('/trainer');
+    await page.getByRole('button', { name: 'Connect trainer' }).click();
+    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start ride' }).click();
+    const initialTarget = await page.getByTestId('trainer-target-value').textContent();
+    const initialWatts = Number(initialTarget?.replace(/\D/g, ''));
+    const nextWatts = initialWatts + 10;
+
+    // Rejected active target write exposes a Retry target button that resends the exact target
+    await page.evaluate(() => {
+      (
+        window as unknown as { __mockKickr: { rejectNextPower(): void } }
+      ).__mockKickr.rejectNextPower();
+    });
+    await page.getByRole('button', { name: '+10 W' }).click();
+    await expect(page.getByRole('button', { name: 'Retry target' })).toBeVisible();
+    await page.getByRole('button', { name: 'Retry target' }).click();
+    await expect(page.getByRole('button', { name: 'Retry target' })).toHaveCount(0);
+    await expect
+      .poll(
+        async () =>
+          (await readMockLog(page)).writes.filter(
+            (w) =>
+              w[0] === 0x05 && w[1] === (nextWatts & 0xff) && w[2] === ((nextWatts >> 8) & 0xff),
+          ).length,
+      )
+      .toBe(2);
+
+    // Pausing during control-lost must NOT claim releasing flywheel load; reclaiming then releases
+    await page.evaluate(() => {
+      (
+        window as unknown as { __mockKickr: { emitControlLost(): void } }
+      ).__mockKickr.emitControlLost();
+    });
+    await expect(page.getByText('Trainer control permission lost')).toBeVisible();
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await expect(page.getByText('Paused · reclaim control to release load')).toBeVisible();
+    await expect(
+      page.getByText('Trainer control lost · reclaim control or disconnect to release load'),
+    ).toBeVisible();
+    await expect(page.getByText(/releasing flywheel load/i)).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Reclaim control' }).click();
+    await expect(page.getByText('Paused · flywheel load released')).toBeVisible();
+    await expect
+      .poll(async () => (await readMockLog(page)).writes.at(-1))
+      .toEqual([0x11, 0x00, 0x00, 0x00, 0x00, 40, 51]);
+  });
+
+  test('disables ERG and switches to Slope on simulation-only trainers', async ({ page }) => {
+    await installMockKickr(page, { targetFeatures: 1 << 13 });
+    await login(page);
+    await setTrainerActivation(page, true);
+
+    await page.goto('/trainer');
+    await page.getByRole('button', { name: 'Connect trainer' }).click();
+    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+    await expect(
+      page.getByText(/does not advertise FTMS ERG power control/i).first(),
+    ).toBeVisible();
+
+    const ergBtn = page.getByRole('button', { name: /ERG · Auto-Watts/ });
+    const slopeBtn = page.getByRole('button', { name: /Slope · Virtual Grade/ });
+    await expect(ergBtn).toBeDisabled();
+    await expect(slopeBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Pressing E must not re-enable ERG; starting the ride sends simulation grade and never 0x05
+    await page.keyboard.press('e');
+    await expect(slopeBtn).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Start ride' }).click();
+    await expect
+      .poll(async () => (await readMockLog(page)).writes)
+      .toContainEqual([0x11, 0x00, 0x00, 50, 0x00, 40, 51]);
+    expect((await readMockLog(page)).writes.some((w) => w[0] === 0x05)).toBe(false);
+  });
+
+  test('shows clear Chromium guidance and read-only preview when navigator.bluetooth is absent', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: undefined });
+    });
+    await login(page);
+    await setTrainerActivation(page, true);
+    const { id, title } = await setupCyclingRide(page);
+
+    await page.goto(`/trainer?workout=${encodeURIComponent(id)}`);
+    await expect(page.getByText('Web Bluetooth is unavailable in this browser')).toBeVisible();
+    await expect(page.getByText(/Chrome, Edge, Brave, or Opera/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connect trainer' })).toBeDisabled();
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  });
+
+  test('hides Ride on trainer on rest days and non-cycling workouts', async ({ page }) => {
+    await login(page);
+    await setTrainerActivation(page, true);
+    const date = await page.evaluate(() =>
+      new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date()),
+    );
+    const suffix = randomUUID().slice(0, 8);
+    const titles = [`Rest ${suffix}`, `Run ${suffix}`];
+    await mutate(page, [
+      {
+        action: 'workout.create',
+        values: {
+          title: titles[0],
+          kind: 'rest',
+          sport: null,
+          schedule: { kind: 'independent', date },
+        },
+      },
+      {
+        action: 'workout.create',
+        values: { title: titles[1], sport: 'running', schedule: { kind: 'independent', date } },
+      },
+    ]);
+    for (const title of titles) {
+      await page.goto('/calendar');
+      await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Ride on trainer' })).toHaveCount(0);
+    }
+  });
+});

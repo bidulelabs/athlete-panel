@@ -70,6 +70,18 @@ it('omits disabled optional contributions from generated imports without changin
     (entry: { path: string }) => entry.path !== printable.path,
   );
   expect(generate()).not.toContain('printable-training-week');
+  const trainer = composition.plugins.find(
+    (entry: { path: string }) => entry.path === 'personal-plugins/trainer-control',
+  );
+  expect(trainer.enabled).toBe(false);
+  expect(enabled).toContain('../personal-plugins/trainer-control/client');
+  expect(enabled).toContain('"path":"/trainer","title":"Trainer","icon":"Bike"');
+  expect(enabled).toContain('"kind":"workout-actions","title":"Smart trainer"');
+  expect(enabled).toContain('"kind":"plugin-settings","title":"Smart trainer guide"');
+  composition.plugins = composition.plugins.filter(
+    (entry: { path: string }) => entry.path !== trainer.path,
+  );
+  expect(generate()).not.toContain('trainer-control');
   expect(enabled).toContain('../plugins/garmin/client');
   expect(enabled).toContain('"kind":"onboarding"');
   composition.plugins.find((entry: { path: string }) => entry.path === 'plugins/garmin').enabled =

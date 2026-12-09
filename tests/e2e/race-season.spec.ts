@@ -1,0 +1,252 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+import { ownerCommand, signIn } from './race-helpers';
+
+const dayFromToday = (days: number) => {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+const shortDate = (days: number) =>
+  new Date(`${dayFromToday(days)}T12:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+
+type Race = { id: string; title: string; days: number; priority?: string };
+type Phase = { id: string; role: string; fromDay: number; toDay: number };
+const race = (title: string, days: number, priority?: string): Race => ({
+  id: randomUUID(),
+  title,
+  days,
+  priority,
+});
+const phase = (role: string, fromDay: number, toDay: number): Phase => ({
+  id: randomUUID(),
+  role,
+  fromDay,
+  toDay,
+});
+
+async function createSeason(page: Page, baseURL: string, races: Race[], phases: Phase[] = []) {
+  for (const { id, title, days, priority } of races)
+    await ownerCommand(page, baseURL, {
+      action: 'event.create',
+      values: { id, title, date: dayFromToday(days), kind: 'race', ...(priority && { priority }) },
+    });
+  for (const { id, role, fromDay, toDay } of phases)
+    await ownerCommand(page, baseURL, {
+      action: 'period.create',
+      values: {
+        id,
+        name: `${role[0]!.toUpperCase()}${role.slice(1)}`,
+        role,
+        startDate: dayFromToday(fromDay),
+        endDate: dayFromToday(toDay),
+      },
+    });
+}
+
+async function deleteSeason(page: Page, baseURL: string, races: Race[], phases: Phase[]) {
+  const windowDays = 120;
+  for (const firstDay of [-30, 90, 210, 330]) {
+    const response = await page.request.get(
+      `/api/workspace?from=${dayFromToday(firstDay)}&to=${dayFromToday(firstDay + windowDays - 1)}`,
+    );
+    const { events, periods } = (await response.json()).state;
+    for (const { id, revision } of events.filter((event: { id: string }) =>
+      races.some((candidate) => candidate.id === event.id),
+    ))
+      await ownerCommand(page, baseURL, { action: 'event.delete', id, expectedRevision: revision });
+    for (const { id, revision } of periods.filter((period: { id: string }) =>
+      phases.some((candidate) => candidate.id === period.id),
+    ))
+      await ownerCommand(page, baseURL, {
+        action: 'period.delete',
+        id,
+        expectedRevision: revision,
+      });
+  }
+}
+
+const seasonList = (page: Page) => page.getByRole('list', { name: 'Races of the season' });
+const card = (page: Page, title: string) =>
+  seasonList(page)
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { level: 3, name: title, exact: true }) });
+
+for (const theme of ['light', 'dark']) {
+  test(`the Season block lists the races with their priority and the days of taper and recovery (${theme})`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    await signIn(page, theme);
+    const lakeside = race('Lakeside 10K', 13, 'C');
+    const valley = race('Valley Trail 30', 40, 'B');
+    const ridge = race('Ridge Sky 25', 69, 'A');
+    const coast = race('Coast Trail 50', 150, 'A');
+    const races = [lakeside, valley, ridge, coast];
+    const phases = [
+      phase('recovery', 14, 17),
+      phase('build', 18, 33),
+      phase('taper', 34, 39),
+      phase('recovery', 41, 45),
+      phase('build', 46, 58),
+      phase('taper', 59, 68),
+      phase('recovery', 70, 77),
+    ];
+    try {
+      await createSeason(page, baseURL!, races, phases);
+      await page.goto(`/races?race=${valley.id}&tab=preparation`);
+      await expect(page.getByRole('heading', { name: 'Season', exact: true })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Season' })).toContainText(
+        new RegExp(
+          `Main goals: Ridge Sky 25 on ${shortDate(69)}, Coast Trail 50 on ${shortDate(150)} · \\d+ races in the next \\d+ weeks`,
+        ),
+      );
+      const titles = await seasonList(page).getByRole('heading', { level: 3 }).allTextContents();
+      expect(titles.filter((title) => races.some((added) => added.title === title))).toEqual([
+        'Lakeside 10K',
+        'Valley Trail 30',
+        'Ridge Sky 25',
+        'Coast Trail 50',
+      ]);
+
+      await expect(card(page, 'Lakeside 10K')).toContainText('C · Training race');
+      await expect(card(page, 'Lakeside 10K')).toContainText(/1[23] days to go/);
+      await expect(card(page, 'Lakeside 10K')).toContainText(
+        'No taper phase · 4 days of recovery after',
+      );
+      await expect(card(page, 'Valley Trail 30')).toContainText('B · Important race');
+      await expect(card(page, 'Valley Trail 30')).toContainText('5 weeks to go');
+      await expect(card(page, 'Valley Trail 30')).toContainText(
+        '6 days of taper · 5 days of recovery after',
+      );
+      await expect(card(page, 'Ridge Sky 25')).toContainText('A · Main goal');
+      await expect(card(page, 'Ridge Sky 25')).toContainText(
+        '10 days of taper · 8 days of recovery after',
+      );
+      await expect(card(page, 'Coast Trail 50')).toContainText('A · Main goal');
+      await expect(card(page, 'Coast Trail 50')).toContainText('No taper or recovery phase yet');
+      await expect(card(page, 'Coast Trail 50')).not.toContainText('0 days');
+
+      await expect(card(page, 'Valley Trail 30').getByRole('button')).toHaveAttribute(
+        'aria-current',
+        'true',
+      );
+      await expect(card(page, 'Lakeside 10K').getByRole('button')).not.toHaveAttribute(
+        'aria-current',
+        'true',
+      );
+
+      const phone = info.project.name === 'mobile';
+      await expect(page.locator('.race-season-rail')).toBeVisible({ visible: !phone });
+      await expect(card(page, 'Ridge Sky 25').getByText('4 weeks later')).toBeVisible({
+        visible: phone,
+      });
+
+      const seasonBox = (await page.locator('.race-season').boundingBox())!;
+      const selectorBox = (await page.locator('.race-selector').boundingBox())!;
+      await page.screenshot({
+        path: `.runtime/browser/race-season-${theme}-${info.project.name}.png`,
+        fullPage: true,
+        clip: {
+          x: Math.max(0, seasonBox.x - 16),
+          y: Math.max(0, seasonBox.y - 16),
+          width: seasonBox.width + 32,
+          height: selectorBox.y + selectorBox.height - seasonBox.y + 32,
+        },
+      });
+
+      await card(page, 'Lakeside 10K').getByRole('button', { name: 'Lakeside 10K' }).click();
+      await expect(page).toHaveURL(new RegExp(`/races\\?race=${lakeside.id}$`));
+      await expect(
+        page.getByRole('combobox', { name: 'Race', exact: true }).locator('option:checked'),
+      ).toContainText('Lakeside 10K');
+      await expect(card(page, 'Lakeside 10K').getByRole('button')).toHaveAttribute(
+        'aria-current',
+        'true',
+      );
+      await expect(card(page, 'Valley Trail 30').getByRole('button')).not.toHaveAttribute(
+        'aria-current',
+        'true',
+      );
+    } finally {
+      await deleteSeason(page, baseURL!, races, phases);
+    }
+  });
+}
+
+test('races saved without a priority show a dashed No priority chip and ask for one', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const races = [race('Lakeside 10K', 13), race('Valley Trail 30', 40)];
+  try {
+    await createSeason(page, baseURL!, races);
+    await page.goto(`/races?race=${races[1]!.id}`);
+    await expect(page.getByRole('region', { name: 'Season' })).toContainText(
+      'Set a priority on a race to see how it fits the season',
+    );
+    await expect(card(page, 'Lakeside 10K')).toContainText('No priority');
+    await expect(card(page, 'Valley Trail 30')).toContainText('No priority');
+    await expect(card(page, 'Valley Trail 30')).toContainText('No taper or recovery phase yet');
+  } finally {
+    await deleteSeason(page, baseURL!, races, []);
+  }
+});
+
+test('a race title without spaces stays inside its card next to the priority', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const longTitle = `Ultra${'x'.repeat(70)}`;
+  const longRace = race(longTitle, 13, 'A');
+  const races = [longRace, race('Valley Trail 30', 40, 'B')];
+  try {
+    await createSeason(page, baseURL!, races);
+    await page.goto(`/races?race=${races[1]!.id}`);
+    const longCard = card(page, longTitle).locator('.race-season-race');
+    const cardBox = (await longCard.boundingBox())!;
+    const chipBox = (await longCard.locator('.race-priority-chip').boundingBox())!;
+    expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+    expect(await longCard.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    );
+  } finally {
+    await deleteSeason(page, baseURL!, races, []);
+  }
+});
+
+test('the Season block leaves out races that are past or over a year away', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const valley = race('Valley Trail 30', 40, 'B');
+  const ridge = race('Ridge Sky 25', 69, 'A');
+  const past = race('Lakeside 10K', -5, 'C');
+  const farAway = race('Coast Trail 50', 400, 'A');
+  const races = [valley, ridge, past, farAway];
+  try {
+    await createSeason(page, baseURL!, races);
+    await page.goto(`/races?race=${valley.id}`);
+    await expect(card(page, 'Valley Trail 30')).toBeVisible();
+    await expect(card(page, 'Ridge Sky 25')).toBeVisible();
+    await expect(card(page, 'Lakeside 10K')).toHaveCount(0);
+    await expect(card(page, 'Coast Trail 50')).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Season' })).not.toContainText(
+      'Coast Trail 50 on',
+    );
+    await expect(
+      page.getByRole('combobox', { name: 'Race', exact: true }).getByRole('option', {
+        name: /^(Lakeside 10K|Coast Trail 50) · /,
+      }),
+    ).toHaveCount(2);
+  } finally {
+    await deleteSeason(page, baseURL!, races, []);
+  }
+});

@@ -25,6 +25,7 @@ import {
 } from '@athlete-panel/ui';
 import { racePriorityLabels, type RaceAnalysis, type RacePlan } from '@athlete-panel/contracts';
 import { ContextEditor } from '../athlete/public/client';
+import { todayInTimeZone } from '../training/public/shared';
 import { CourseRoute, ElevationProfile } from './course-figures';
 import { stretchWithin, type Stretch } from './cursor-stats';
 import { useCoursePlayback } from './course-playback';
@@ -35,6 +36,8 @@ import { Nutrition } from './nutrition-tab';
 import { RaceCard } from './race-card-tab';
 import { RaceDay } from './race-day-tab';
 import { RaceReviewTab } from './race-review-tab';
+import { racesInSeasonBlock } from './race-season';
+import { SeasonBlock } from './season-block';
 import { Scenarios } from './scenario-list';
 import { useRaceAction, useRaceAnalysis } from './use-analysis';
 import { estimateCourse } from './estimate';
@@ -588,8 +591,20 @@ export default function RacePage(props: PluginPageProps) {
     setRaceId(chosenRaceId);
     window.history.replaceState(null, '', `/races?race=${chosenRaceId}`);
   };
+  const today = todayInTimeZone(props.data.profile?.timezone);
+  const seasonRaces = racesInSeasonBlock(props.data.events, today);
   return (
     <div>
+      {seasonRaces.length > 0 && (
+        <SeasonBlock
+          races={seasonRaces}
+          phases={props.data.periods}
+          today={today}
+          selectedId={selected?.id}
+          disabled={undoing.busy}
+          onSelect={chooseRace}
+        />
+      )}
       {races.length > 0 && (
         <div className="race-selector">
           <Field label="Race">

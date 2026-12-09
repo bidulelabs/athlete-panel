@@ -402,6 +402,9 @@ test('Mark as reviewed, the other tabs and the race selector wait while Undo run
   for (const tab of otherTabs) await expect(tab).toBeDisabled();
   await expect(raceSelector).toBeDisabled();
   await expect(addRace).toBeDisabled();
+  await expect(
+    page.getByRole('list', { name: 'Races of the season' }).getByRole('button').first(),
+  ).toBeDisabled();
 
   finishUndo();
   await expect(page.getByText('Copy undone.', { exact: true })).toBeVisible();

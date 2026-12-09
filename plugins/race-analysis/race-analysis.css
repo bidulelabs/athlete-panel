@@ -1533,6 +1533,17 @@
   color: var(--text);
   font-weight: 600;
 }
+.race-on-the-way {
+  grid-column: 2;
+  margin: 0;
+  padding: 2px 0 2px 16px;
+  border-left: 3px solid var(--accent);
+  list-style: none;
+  font-size: 13px;
+}
+.race-on-the-way li + li {
+  margin-top: 4px;
+}
 .race-weeks-fold {
   grid-column: 2;
   margin-top: -4px;
@@ -1616,6 +1627,7 @@
     padding-bottom: 24px;
   }
   .race-countdown-line,
+  .race-on-the-way,
   .race-weeks-fold {
     grid-column: 1;
   }
@@ -1684,6 +1696,19 @@
 .race-weeks tbody th a {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.race-week-race {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.race-week-race + .race-week-race {
+  margin-top: 4px;
+}
+.race-week-race [data-slot='badge'] {
+  width: 20px;
+  padding: 0;
+  border-radius: 50%;
 }
 .race-card-sheet {
   max-width: 720px;

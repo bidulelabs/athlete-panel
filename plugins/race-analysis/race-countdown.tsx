@@ -1,24 +1,67 @@
 import { type CSSProperties } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { calendarAddressForDate, dateLabel, duration } from '@athlete-panel/ui';
+import type { TrainingEvent } from '@athlete-panel/contracts';
 import { targetRangeLabel } from '../training/public/shared';
-import { phaseSpans, raceCountdown, type RaceWeek } from './preparation-weeks';
+import { phaseSpans, racesInWeek, raceCountdown, type RaceWeek } from './preparation-weeks';
+import { RacesOfTheWeek, RacesOnTheWayLines } from './races-on-the-way';
 
 const plannedLabel = (week: RaceWeek) =>
   week.plannedSessions
     ? `${week.plannedSessions} session${week.plannedSessions === 1 ? '' : 's'} · ${duration(week.plannedDurationSeconds)}`
     : 'Nothing planned';
 
+function WeeksTable({
+  weeks,
+  racesOnTheWay,
+}: {
+  weeks: RaceWeek[];
+  racesOnTheWay: TrainingEvent[];
+}) {
+  return (
+    <table className="race-weeks">
+      <thead>
+        <tr>
+          <th scope="col">Week of</th>
+          <th scope="col">Phase</th>
+          <th scope="col">Target</th>
+          <th scope="col">Planned</th>
+          {racesOnTheWay.length > 0 && <th scope="col">Races</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {weeks.map((week) => (
+          <tr key={week.weekStart}>
+            <th scope="row">
+              <a href={calendarAddressForDate(week.weekStart)}>{dateLabel(week.weekStart)}</a>
+            </th>
+            <td>{week.phaseName ?? 'No phase'}</td>
+            <td>{targetRangeLabel(week.weeklyDurationTarget, duration)}</td>
+            <td>{plannedLabel(week)}</td>
+            {racesOnTheWay.length > 0 && (
+              <td>
+                <RacesOfTheWeek races={racesInWeek(racesOnTheWay, week.weekStart)} />
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function RaceCountdown({
   weeks,
   today,
   raceDate,
   raceTitle,
+  racesOnTheWay,
 }: {
   weeks: RaceWeek[];
   today: string;
   raceDate: string;
   raceTitle: string;
+  racesOnTheWay: TrainingEvent[];
 }) {
   const countdown = raceCountdown(today, raceDate);
   const spans = phaseSpans(weeks);
@@ -84,6 +127,7 @@ export function RaceCountdown({
           </a>
         </p>
       )}
+      {racesOnTheWay.length > 0 && <RacesOnTheWayLines races={racesOnTheWay} />}
       {!isRaceWeek && (
         <details className="race-weeks-fold">
           <summary>
@@ -96,30 +140,7 @@ export function RaceCountdown({
             aria-label="Weeks until race day"
             tabIndex={0}
           >
-            <table className="race-weeks">
-              <thead>
-                <tr>
-                  <th scope="col">Week of</th>
-                  <th scope="col">Phase</th>
-                  <th scope="col">Target</th>
-                  <th scope="col">Planned</th>
-                </tr>
-              </thead>
-              <tbody>
-                {weeks.map((week) => (
-                  <tr key={week.weekStart}>
-                    <th scope="row">
-                      <a href={calendarAddressForDate(week.weekStart)}>
-                        {dateLabel(week.weekStart)}
-                      </a>
-                    </th>
-                    <td>{week.phaseName ?? 'No phase'}</td>
-                    <td>{targetRangeLabel(week.weeklyDurationTarget, duration)}</td>
-                    <td>{plannedLabel(week)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <WeeksTable weeks={weeks} racesOnTheWay={racesOnTheWay} />
           </div>
         </details>
       )}

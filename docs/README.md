@@ -1,0 +1,47 @@
+# Documentation
+
+## Start here
+
+| Guide | What you will find |
+| --- | --- |
+| [Install and run](install.md) | Run it on your computer, install it on a Linux server, configuration, backups |
+| [Garmin and Apple Health](integrations.md) | Connect your Garmin account or your Apple Watch workouts |
+| [AI agents](ai-agents.md) | Let an agent propose changes that you review and apply |
+| [Features and sports](features.md) | Everything the app does today, and how sport planning works |
+| [Privacy and security](privacy-and-security.md) | Where your data lives, what is encrypted, what an agent can see |
+| [How it works](how-it-works.md) | The parts of an installation and the technology behind them |
+| [Roadmap and current limits](roadmap.md) | What is still to be verified, and what is not planned |
+| [Changelog](changelog.md) | What changed in each release |
+
+## Specifications, decisions and operations
+
+- [Public demo](features/public-demo.md) and [deployment setup](demo-deployment.md)
+
+| Guide                                                           | What you will find                                                                                   |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| [Development and operations](development.md)               | Setup, configuration, canonical commands, verification, installation, backups, upgrades and recovery |
+| [Guided VPS operations](features/hosted-operations.md)     | Installation, verified backups, checkpointed upgrades and matched recovery                           |
+| [Guided local setup](features/local-setup.md)              | Generated credentials, password prompts, combined startup and existing-data protections              |
+| [First-time onboarding](features/first-time-onboarding.md) | Welcome setup, preferences, activity source choices and saved progress |
+| [Architecture](architecture.md)                            | Processes, ownership, contracts, data boundaries and trust                                           |
+| [Shared interface](features/shared-ui.md) | Component ownership, themes, modal behavior and migration constraints |
+| [Garmin sport planning](features/garmin-sport-planning.md) | Sport hierarchy, rest, elevation, strength, notes and recorded metrics |
+| [Training workspace](features/training-workspace.md)       | Planning, calendar, completion, linking, cards and weekly summaries                                  |
+| [Offline calendar](features/offline-calendar.md) | Phone installation, five weeks of saved workouts and offline access |
+| [Plan phases](features/plan-phases.md) | Phases inside training plans, with a focus and optional weekly hours, distance and climbing targets |
+| [Race preparation](features/race-preparation.md) | One plan per race: target, briefing and pacing by course section, proposed by an agent and reviewed by the owner |
+| [Garmin import and health](features/garmin-import.md)      | Authentication, normalized records, history traversal, coverage and limits                           |
+| [Apple Health workout import](features/apple-health-import.md) | iPhone pairing, workout sync, source selection and GPX download |
+| [Activity summary and details](features/activity-summary.md) | Correct a recording’s sport, review recorded duration/distance and see filtered totals |
+| [Health history](features/health-history.md) | Recent health review, date presets and independent Calendar navigation |
+| [Charts](features/charts.md) | Volume and climbing against the plan, training load and recovery over one period, with exact values |
+| [Race course analysis](features/race-analysis.md) | GPX route/profile, terrain and personal finish estimates from uploaded efforts |
+| [Reviewed agent training](features/agent-training.md)      | History reads, planning permissions, owner review, apply and undo                                              |
+| [Printable training week](features/printable-training-week.md) | Optional read-only weekly print preview and browser PDF export, disabled by default |
+| [Cycling ZWO export](features/cycling-zwo-export.md) | Zwift ride preview, download and proposal checks for fixed power, FTP ramps and rider-controlled watt ranges |
+| [Smart trainer control](features/trainer-control.md) | Control-only Web Bluetooth FTMS trainer cockpit (ERG, ramps, slope, Quick ERG) for Chromium desktop and Android |
+| [Plugins and skills](features/plugins.md)                  | Source extensions, templates, compatibility and agent workflows                                      |
+| [Runtime contract reference](reference/contracts.json)     | Generated command and data schemas                                                                   |
+| [Execution record](plans/mvp-execution.md)                 | Implementation progress, actual verification and deployment gates                                    |
+
+Contributor instructions live in [AGENTS.md](../AGENTS.md). Architectural decisions cover [private persistence](decisions/001-private-instance.md), [plugin composition](decisions/002-source-plugins.md) and [agent mutations](decisions/003-reviewed-proposals.md). The [framework](Framework-Guide.md), guides, templates and design references remain available.

@@ -12,6 +12,7 @@ import {
   groupChangesByWeek,
   groupChangesByMonth,
   namesById,
+  noProposalNames,
   planTitlesById,
   summarizeProposal,
   withPlanScheduleDates,
@@ -242,12 +243,14 @@ describe('proposal review plan names', () => {
     ];
     const titles = planTitlesById([{ id: 'existing', title: 'Existing plan' }], changes);
     expect(titles).toEqual({ existing: 'Existing plan', [plan.id]: 'Base block' });
-    expect(proposalRows(changes[1]!, 'metric', titles)).toContainEqual({
+    expect(
+      proposalRows(changes[1]!, 'metric', { ...noProposalNames, records: titles }),
+    ).toContainEqual({
       field: 'Schedule · Plan',
       before: 'Not present',
       after: 'Base block',
     });
-    expect(proposalRows(changes[1]!, 'metric', {})).toContainEqual({
+    expect(proposalRows(changes[1]!, 'metric', noProposalNames)).toContainEqual({
       field: 'Schedule · Plan',
       before: 'Not present',
       after: plan.id,
@@ -407,13 +410,14 @@ describe('names of the records a change points to', () => {
       },
       [],
     );
-    expect(names).toEqual({
+    expect(names.records).toEqual({
       [plan.id]: 'Base block',
       [race.id]: 'Synthetic race',
       [workout(1, 'Long run').id]: 'Long run',
-      [productId]: 'Synthetic gel',
     });
-    expect(namesById({ plans: [], events: [], workouts: [] }, [])).toEqual({});
+    expect(names.productsBefore).toEqual({ [productId]: 'Synthetic gel' });
+    expect(names.productsAfter).toEqual({ [productId]: 'Synthetic gel' });
+    expect(namesById({ plans: [], events: [], workouts: [] }, [])).toEqual(noProposalNames);
   });
 
   it('tells apart products that share a name', () => {
@@ -425,10 +429,8 @@ describe('names of the records a change points to', () => {
     });
     const namesOf = (...products: ReturnType<typeof product>[]) =>
       Object.values(
-        namesById(
-          { plans: [], events: [], workouts: [], profile: { nutrition: { products } } },
-          [],
-        ),
+        namesById({ plans: [], events: [], workouts: [], profile: { nutrition: { products } } }, [])
+          .productsAfter,
       );
     expect(namesOf(product(1, 'gel', 30), product(2, 'gel', 45))).toEqual([
       'Orchard gel (30 g carbs)',

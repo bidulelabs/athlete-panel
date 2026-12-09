@@ -15,6 +15,7 @@ import { handleCompletion } from './engine/handlers/completion';
 import { handleEvent } from './engine/handlers/event';
 import { handleInjury } from './engine/handlers/injury';
 import { handleNote } from './engine/handlers/note';
+import { handleNutrition } from './engine/handlers/nutrition';
 import { handlePeriod } from './engine/handlers/period';
 import { handlePlan } from './engine/handlers/plan';
 import { handleProfile } from './engine/handlers/profile';
@@ -87,6 +88,9 @@ export function applyCommands(
       case 'event.update':
       case 'event.delete':
         handleEvent(context, command);
+        break;
+      case 'nutrition.update':
+        handleNutrition(context, command);
         break;
       case 'period.create':
       case 'period.update':

@@ -40,9 +40,9 @@ The product name is Athlete Panel. The owner selected a precise training noteboo
 
 ## Evidence on Hand
 
-- [README](README.md): product scope, supported capabilities and limits.
+- [README](README.md) and [roadmap and current limits](docs/roadmap.md): product scope, supported capabilities and limits.
 - [Architecture](docs/architecture.md) and [development guide](docs/development.md): ownership and canonical operating procedures.
-- [Feature specifications](README.md#documentation): behavioral authority.
+- [Feature specifications](docs/README.md): behavioral authority.
 - [Committed dark screenshot](docs/images/calendar-dark.png) and [light screenshot](docs/images/calendar-light.png): synthetic calendar examples.
 - Original design mockups in `docs/design/mockups/`: visual references, not implemented capability claims.
 - [Browser tests](tests/e2e): synthetic interaction scenarios; their presence alone does not establish a passing run.

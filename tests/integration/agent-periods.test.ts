@@ -8,6 +8,7 @@ import { migrate } from '../../packages/host/src/migrations';
 import { loadWorkspace } from '../../instance/services';
 import { readWorkspaceResponse } from '../../instance/workspace-response';
 import { mutate } from '../../plugins/training/service';
+import { weekTargets } from '../../plugins/training/phase-targets';
 import {
   applyProposal,
   contextForToken,
@@ -48,13 +49,13 @@ const createPeriod = (values: Record<string, unknown> = {}) => ({
   action: 'period.create',
   values: periodValues(values),
 });
-const access = (permission: boolean | undefined = true) =>
+const access = (permission: boolean | undefined = true, dates = range) =>
   createGrant({
     label: 'Synthetic season planning',
     version: 2,
     history: null,
     planning: {
-      ...range,
+      ...dates,
       includeNotes: false,
       ...(permission === undefined ? {} : { allowPhaseChanges: permission }),
     },
@@ -206,4 +207,64 @@ it('lets an agent edit one week of a phase with the phase permission, not withou
     editedWeeks: lighterWeek.values.editedWeeks,
     weeklyDurationSeconds: weeklyHours,
   });
+});
+
+it('refuses to lower a week on a build phase that starts before the grant, and accepts the taper with the lower load in a workout', async () => {
+  const buildId = randomUUID();
+  await owner([
+    {
+      action: 'period.create',
+      values: {
+        id: buildId,
+        ...periodValues({
+          name: 'Build for the spring race',
+          role: 'build',
+          startDate: '2027-03-01',
+          endDate: '2027-03-18',
+        }),
+      },
+    } as CommandInput,
+  ]);
+  const shownHoursTarget = async () =>
+    weekTargets((await loadWorkspace()).periods, '2027-03-15')?.weeklyDurationSeconds;
+  expect(await shownHoursTarget()).toEqual(weeklyHours.lastWeek);
+  const { token } = await access(true, { from: '2027-03-04', to: '2027-03-21' });
+  const shortTaper = createPeriod({
+    name: 'Taper for the spring race',
+    role: 'taper',
+    startDate: '2027-03-19',
+    endDate: '2027-03-21',
+    weeklyDurationSeconds: null,
+  });
+  const lowerWeekOfBuild = {
+    action: 'period.update',
+    id: buildId,
+    expectedRevision: 1,
+    values: {
+      editedWeeks: { '2027-03-15': { weeklyDurationSeconds: { min: 14400, max: 18000 } } },
+    },
+  };
+  await expect(submit(token, [shortTaper, lowerWeekOfBuild])).rejects.toMatchObject({
+    code: 'out_of_scope',
+  });
+  expect(await connection()`select id from host.proposals`).toHaveLength(0);
+
+  const lighterWorkout = {
+    action: 'workout.create',
+    values: {
+      title: 'Easy run before the race',
+      sport: 'running',
+      schedule: { kind: 'independent', date: '2027-03-19' },
+    },
+  };
+  const submitted = await submit(token, [shortTaper, lighterWorkout]);
+  await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+  const workspace = await loadWorkspace();
+  expect(workspace.periods.find((p) => p.id === buildId)).toMatchObject({
+    revision: 1,
+    editedWeeks: {},
+  });
+  expect(workspace.periods.map((p) => p.role).sort()).toEqual(['build', 'taper']);
+  expect(workspace.workouts).toMatchObject([{ title: 'Easy run before the race' }]);
+  expect(await shownHoursTarget()).toEqual(weeklyHours.lastWeek);
 });

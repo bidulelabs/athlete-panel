@@ -29,11 +29,30 @@ For a season or a long block, the owner chooses how much to write now, and eithe
 
 When the connection names a race to prepare, read `raceCourse` and the race plan in the context, then propose the race plan with the phases and workouts in one proposal; the planning skill gives the fields. Read `rehearsals` (present only when the owner approved the connection with rehearsals) and `profile.nutrition` before proposing aid stations and nutrition, and ask about a gap that matters, such as a product the athlete never tested. Start the hourly targets from `usualPerHour` when it is there, say in `assumptions` how far `goalPerHour` is from it, and do not ask for an amount the profile already holds. When the athlete tells you a product, a capacity or an hourly amount and the connection permits nutrition changes, record it with `nutrition.update` in the proposal (the planning skill gives the fields) instead of asking them to type it in Settings. Read `raceLessons` (present only when the owner approved the connection with lessons from past race reviews) and apply a lesson only where it fits this race, saying so in the proposal. List what you assumed and what the owner still has to answer in the proposal itself.
 
-If a season request does not say which, ask once with these two choices before drafting. The owner's words "Detail the whole plan" or "Outline the season and detail the next two weeks", or a plain equivalent such as "only the next two weeks in detail", are the answer. For a lighter week inside a phase, edit that week's target in `editedWeeks` rather than splitting the phase. Check existing phases first, keep weekly increases progressive, and follow the planning skill's phase permission and date checks.
+If a season request does not say which, ask once with these two choices before drafting. The owner's words "Detail the whole plan" or "Outline the season and detail the next two weeks", or a plain equivalent such as "only the next two weeks in detail", are the answer. For a lighter week inside a phase, edit that week's target in `editedWeeks` rather than splitting the phase, except for the taper and recovery below. Check existing phases first, keep weekly increases progressive, and follow the planning skill's phase permission and date checks.
 
 Group a few related questions into one concise turn. Offer short choices when they make the decision easier, allowing a free-text answer. Use a question tool only if available in the current harness mode; ordinary chat is sufficient. Do not require or switch into a special Plan mode.
 
 Wait for essential answers before making dependent prescriptions or submitting a proposal. You may continue independent context review. A timeout or silence is not an answer. For minor gaps that do not materially affect the program, proceed with a plainly stated assumption. If the user supplies partial answers, ask only about remaining essential gaps. If an essential answer remains unavailable, explain the specific limitation instead of inventing a personalized prescription.
+
+## Taper and recovery by race priority
+
+Place taper and recovery around each race from its `priority`, read on the events of the context: `A` main goal, `B` important race, `C` training race. These ranges are a starting point that the athlete's answers and recent training can move, not a formula, and the owner reviews every phase.
+
+- **A race:** a taper of one to two weeks, then a full recovery week.
+- **B race:** a short taper of two to seven days, up to ten to fourteen days for a long race, then a few days off or easy. After a 30 km trail, about two weeks pass before the next key session; a shorter race, such as a 10 km, needs less.
+- **C race:** no taper and no recovery phase. Train through it: the race is a hard session of its week.
+- **No priority:** do not guess one. Ask once which priority each of those races has and place no taper or recovery around it until the owner answers. The answer applies to this proposal only, because an assistant cannot change the priority of an existing race: tell the owner it can be set on the race in the application. For a race you propose to create, send the priority the owner gave.
+
+Write the taper as a `taper` phase ending on the race day and the recovery as a `recovery` phase starting the day after it, naming the race in each `focus` (such as "Taper for Valley Trail 30"). Phases cannot overlap and must lie inside the proposal dates, so cut each phase to those dates and leave it out when no day remains. A connection made with a **Race to prepare** ends on race day by default, which leaves no day for the recovery: leave it out, say so in the summary and tell the owner that a longer connection would let you plan it. Without the permission to change phases, write the same shape into the workouts and say that no phase was proposed.
+
+In an outline of the season, the weekly target of the phase that holds a week's first day is what the owner sees for that week, and a taper or recovery of a few days that starts later in the week does not hold it. Lower that week's target with `editedWeeks` on the phase that holds the week's first day as well, and keep the short phase for the owner's review. Do this only when you may change phases and that whole phase lies inside the proposal dates, because an update to an existing phase is refused otherwise and the refusal rejects the whole proposal. When it does not (an ongoing build that started before the proposal dates, for example), leave that phase as it is: carry the lower load in the workouts of any week you detail, and say in the summary which weekly target stays and that the owner can lower it by hand or extend the connection.
+
+With several races in the planning dates:
+
+- Plan around the A races first (a season can have several), then fit the B and C races between them.
+- Put the hardest training between a B race and the A race that follows it, not inside the A taper.
+- When the recovery after one race and the taper before the next would overlap, the race with the higher priority keeps its full length, the other gives way and the summary says so. When a B or C race falls inside the taper of an A race, or two races of the same priority leave no room, ask the owner how to treat it.
 
 ## Complete the requested program
 

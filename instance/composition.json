@@ -60,6 +60,11 @@
       "path": "personal-plugins/cycling-zwo-export",
       "enabled": false,
       "version": "0.2.0"
+    },
+    {
+      "path": "personal-plugins/trainer-control",
+      "enabled": false,
+      "version": "0.1.0"
     }
   ]
 }

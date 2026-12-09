@@ -12,6 +12,7 @@ import Page8 from '../plugins/charts/client';
 import Page9 from '../plugins/agent-bridge/client';
 import Page10 from '../personal-plugins/printable-training-week/client';
 import { contributions as Contributions11 } from '../personal-plugins/cycling-zwo-export/client';
+import Page12, { contributions as Contributions12 } from '../personal-plugins/trainer-control/client';
 export const pages = [
 {...{"path":"/plans","title":"Training plans","icon":"Layers"},pluginId:"training",component:Page0},
 {...{"path":"/settings","title":"Settings","icon":"Settings"},pluginId:"athlete",component:Page1},
@@ -23,7 +24,8 @@ export const pages = [
 {...{"path":"/races","title":"Races","icon":"Flag"},pluginId:"race-analysis",component:Page7},
 {...{"path":"/charts","title":"Charts","icon":"ChartColumn"},pluginId:"charts",component:Page8},
 {...{"path":"/agent","title":"Agent workspace","icon":"Sparkles"},pluginId:"agent-bridge",component:Page9},
-{...{"path":"/printable-training-week","title":"Printable week","icon":"CalendarDays"},pluginId:"printable-training-week",component:Page10}
+{...{"path":"/printable-training-week","title":"Printable week","icon":"CalendarDays"},pluginId:"printable-training-week",component:Page10},
+{...{"path":"/trainer","title":"Trainer","icon":"Bike"},pluginId:"trainer-control",component:Page12}
 ];
 export const slots = [
 {...{"id":"welcome","kind":"workspace","title":"Welcome setup"},kind:"workspace" as const,pluginId:"athlete",component:Contributions1["welcome"]},
@@ -35,5 +37,7 @@ export const slots = [
 {...{"id":"heart-rate-zones","kind":"activity-detail","title":"Apple Health heart-rate zones"},kind:"activity-detail" as const,pluginId:"apple-health",component:Contributions5["heart-rate-zones"]},
 {...{"id":"race-course-link","kind":"inspector","title":"Course analysis"},kind:"inspector" as const,pluginId:"race-analysis",component:Contributions7["race-course-link"]},
 {...{"id":"zwo-download","kind":"workout-actions","title":"Zwift workout"},kind:"workout-actions" as const,pluginId:"cycling-zwo-export",component:Contributions11["zwo-download"]},
-{...{"id":"zwo-guide","kind":"plugin-settings","title":"Zwift export guide"},kind:"plugin-settings" as const,pluginId:"cycling-zwo-export",component:Contributions11["zwo-guide"]}
+{...{"id":"zwo-guide","kind":"plugin-settings","title":"Zwift export guide"},kind:"plugin-settings" as const,pluginId:"cycling-zwo-export",component:Contributions11["zwo-guide"]},
+{...{"id":"trainer-launch","kind":"workout-actions","title":"Smart trainer"},kind:"workout-actions" as const,pluginId:"trainer-control",component:Contributions12["trainer-launch"]},
+{...{"id":"trainer-guide","kind":"plugin-settings","title":"Smart trainer guide"},kind:"plugin-settings" as const,pluginId:"trainer-control",component:Contributions12["trainer-guide"]}
 ];

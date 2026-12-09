@@ -309,12 +309,12 @@ export const registry = [
   {
     "path": "plugins/health",
     "enabled": true,
-    "version": "1.2.0",
+    "version": "1.3.0",
     "manifest": {
       "id": "health",
-      "name": "Health trends",
-      "description": "Sleep, heart rate, HRV, steps, stress and Body Battery",
-      "version": "1.2.0",
+      "name": "Health history",
+      "description": "Sleep, steps, stress and Body Battery by day",
+      "version": "1.3.0",
       "hostApi": "^1.0.0",
       "dependencies": {
         "activity-records": "^2.0.0"

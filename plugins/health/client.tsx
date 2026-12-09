@@ -9,7 +9,6 @@ import {
   EmptyState,
   MiniBars,
   PageHeader,
-  Stat,
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
@@ -27,19 +26,14 @@ const METRICS: Record<string, { label: string; unit: string; format?: (n: number
   sleepRemSeconds: { label: 'REM sleep', unit: '', format: duration },
   sleepAwakeSeconds: { label: 'Awake during sleep', unit: '', format: duration },
   sleepScore: { label: 'Sleep score', unit: '/ 100' },
-  restingHeartRateBpm: { label: 'Resting heart rate', unit: 'bpm' },
-  hrvMilliseconds: { label: 'Heart-rate variability', unit: 'ms' },
   bodyBattery: { label: 'Body Battery', unit: '/ 100' },
   steps: { label: 'Daily steps', unit: 'steps' },
   stress: { label: 'Stress', unit: '/ 100' },
-  activeKilocalories: { label: 'Active energy', unit: 'kcal' },
-  totalKilocalories: { label: 'Total energy', unit: 'kcal' },
-  respirationBreathsPerMinute: { label: 'Respiration', unit: 'breaths/min' },
-  pulseOxPercent: { label: 'Pulse oxygen', unit: '%' },
 };
 
 export default function HealthPage({ data }: PluginPageProps) {
-  const { navigate } = useWorkspace();
+  const { navigate, envelope } = useWorkspace();
+  const chartsEnabled = envelope.plugins.some((plugin) => plugin.id === 'charts' && plugin.enabled);
   const today = localDate(new Date(), data.profile?.timezone);
   const [days, setDays] = useState<HistoryPeriod>(30);
   const [endDate, setEndDate] = useState<string | null>(null);
@@ -120,24 +114,6 @@ export default function HealthPage({ data }: PluginPageProps) {
                 {recordedSleepNights} of {days} nights recorded
               </div>
             </div>
-            <div className="health-hero-detail">
-              <Stat
-                label={
-                  latest('restingHeartRateBpm')?.provenance?.restingHeartRateMayBeMinimum
-                    ? 'Latest daily minimum HR'
-                    : 'Latest resting HR'
-                }
-                value={format('restingHeartRateBpm', latest('restingHeartRateBpm')?.value)}
-              />
-              <Stat
-                label="Latest HRV"
-                value={format('hrvMilliseconds', latest('hrvMilliseconds')?.value)}
-              />
-              <Stat
-                label="Latest sleep score"
-                value={format('sleepScore', latest('sleepScore')?.value)}
-              />
-            </div>
           </div>
           <section className="chart-section">
             <div className="chart-section-title">
@@ -211,12 +187,7 @@ export default function HealthPage({ data }: PluginPageProps) {
                 const record = latest(id);
                 return (
                   <div className="health-metric" key={id}>
-                    <span>
-                      {id === 'restingHeartRateBpm' &&
-                      record?.provenance?.restingHeartRateMayBeMinimum
-                        ? 'Garmin daily minimum HR'
-                        : metadata.label}
-                    </span>
+                    <span>{metadata.label}</span>
                     <strong>{format(id, record?.value)}</strong>
                     <small>
                       {record
@@ -228,6 +199,21 @@ export default function HealthPage({ data }: PluginPageProps) {
               })}
           </div>
         </>
+      )}
+      {chartsEnabled && (
+        <section className="health-recovery-pointer" aria-labelledby="health-recovery-pointer">
+          <div>
+            <h2 id="health-recovery-pointer">Resting heart rate and HRV</h2>
+            <p>
+              Last night’s resting heart rate and HRV, against their usual range, are on Charts
+              under Resting heart rate and Heart rate variability (HRV). Every night is in its View
+              values table.
+            </p>
+          </div>
+          <Button variant="outline" className="button" onClick={() => navigate('/charts')}>
+            Open Charts <ArrowUpRight size={15} />
+          </Button>
+        </section>
       )}
     </>
   );

@@ -12,9 +12,14 @@ Use the documentation link for the version you installed. Each release page incl
 
 - Added the optional **Smart trainer control** personal plugin (`personal-plugins/trainer-control`, disabled by default, instant live activation from **Plugins**) to drive Bluetooth FTMS (`0x1826`) smart trainers such as the Wahoo KICKR CORE directly from Chromium browsers (Chrome, Edge, Brave, Opera) on macOS, Windows, Linux, ChromeOS, and Android. Launch saved cycling workouts from Calendar or Training plans via **Ride on trainer** or ride directly in **Quick ERG / Slope** mode on `/trainer` using an ERG-first Mode-First Split Cockpit (Zwift Cog friendly: watt-range blocks default to ERG midpoint with a saved preference pill, 1-tap **Slope · Virtual Grade** switch with `±0.5%`/`±1%` steppers and virtual resistance presets, live Power-vs-Target gauge, inline **How ERG & Slope work** guide, grounded workout profile chart, live 3-second power, cadence, passive trainer HR, `±5%` bias, load release on pause, and automatic pause/reconnect on BLE drops). Control-only: Athlete Panel never records FIT files or auto-logs completion so Garmin (ANT+) or watch recordings stay duplicate-free. [Smart trainer control](features/trainer-control.md)
 
+### Health
+
+- **Health** no longer repeats what **Charts** draws, or shows what cannot be imported. The latest resting heart rate, HRV and sleep score at the top, the **Resting heart rate** and **Heart-rate variability** tiles and metric entries, and the **Active energy**, **Total energy**, **Respiration** and **Pulse oxygen** tiles and entries (Garmin import does not read them, so they always said `No measurement available`) are gone. The sleep score, Body Battery, steps and stress tiles stay. When **Charts** is enabled, a card opens it, where **Resting heart rate** and **Heart rate variability (HRV)** compare them with their usual range and every night is in **View values**. The plugin is now called **Health history**. [Health history](features/health-history.md)
+
 ### Upgrade steps
 
 - Upgrade through the normal coordinated upgrade procedure (or local update procedure) to register the optional live-activated Smart trainer control `0.1.0` plugin (disabled by default); no new SQL migration is added.
+- Upgrade through the normal coordinated upgrade procedure (or local update procedure) to record Health history `1.3.0`; no new SQL migration is added, and the web readiness check and the worker refuse to start until the new composition is recorded.
 
 ## v0.10.0 (2026-12-08)
 

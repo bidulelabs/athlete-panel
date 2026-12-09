@@ -25,7 +25,9 @@ Athlete Panel is a training calendar that runs on a computer or server you contr
 
 It can read your workouts from Garmin and from an Apple Watch. If you want, an AI assistant of your choice can suggest changes to your plan. It only sees what you allow, and nothing changes until you approve it.
 
-> **Early days.** Athlete Panel is a developer preview, built for one athlete per installation. Running it means looking after a server: updates and backups are yours to do. Automated checks cover installation and recovery with made-up data. A few checks on a real server are still open, such as public HTTPS and Garmin imports from your own account. [See what was tested](docs/release-readiness.md#operator-acceptance-on-the-intended-server)
+> **Early days.** Athlete Panel is a developer preview, built for one athlete per installation. Running it means looking after a server: updates and backups are yours to do. Automated checks cover installation and recovery with made-up data. A few checks on a real server are still open, such as public HTTPS and Garmin imports from your own account. [Latest stable verification report](https://github.com/bidulelabs/athlete-panel/releases/latest/download/verification.json) · [What still needs checking on a real server](docs/release-readiness.md#operator-acceptance-on-the-intended-server)
+
+The documentation on `main` describes the development version. Find the documentation for the release you installed, and what is coming next, in the [changelog](docs/changelog.md).
 
 <p align="center">
   <a href="https://athlete-panel.bidulelabs.com">

@@ -99,7 +99,7 @@ Required infrastructure is private server capacity, off-host backup storage and 
 
 ## Canonical handoff
 
-Behavior belongs to the linked [feature specifications](../../README.md), durable boundaries to [architecture](../architecture.md), commands to [development](../development.md), and accepted consequential choices to [ADRs](../decisions). This file owns temporary package status, executed evidence and release gates.
+Behavior belongs to the linked [feature specifications](../README.md), durable boundaries to [architecture](../architecture.md), commands to [development](../development.md), and accepted consequential choices to [ADRs](../decisions). This file owns temporary package status, executed evidence and release gates.
 
 ## Configurable week start — 2026-10-25
 

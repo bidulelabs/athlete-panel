@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { planSchema, workoutSchema, type ProposalDetails } from '@athlete-panel/contracts';
 import { ProposedEdits } from '../../plugins/agent-bridge/proposal-changes';
+import { noProposalNames } from '../../plugins/agent-bridge/proposal-weeks';
 import { addDays } from '../../plugins/training/dates';
 
 vi.mock('@athlete-panel/ui', async (importOriginal) => ({
@@ -41,7 +42,7 @@ const render = (records: ProposalDetails['changes'], filtered: boolean) =>
   renderToStaticMarkup(
     createElement(ProposedEdits, {
       changes: records,
-      namesById: {},
+      namesById: noProposalNames,
       filtered,
       collapsed: !filtered,
     }),

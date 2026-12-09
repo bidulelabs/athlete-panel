@@ -153,9 +153,14 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
 }
 export type BoundedContext = ReturnType<typeof boundedContext>;
 export function assertKnownProducts(commands: Command[], state: WorkspaceState) {
-  const profileProductIds = new Set(
-    state.profile?.nutrition?.products.map((product) => product.id),
-  );
+  const savedOrAddedProductIds = new Set([
+    ...(state.profile?.nutrition?.products ?? []).map((product) => product.id),
+    ...commands.flatMap((command) =>
+      command.action === 'nutrition.update'
+        ? (command.values.products ?? []).map((product) => product.id)
+        : [],
+    ),
+  ]);
   for (const command of commands) {
     if (command.action !== 'racePlan.create' && command.action !== 'racePlan.update') continue;
     const saved =
@@ -169,20 +174,20 @@ export function assertKnownProducts(commands: Command[], state: WorkspaceState) 
       ...(saved?.nutrition.schedule ?? []).map((row) => row.productId),
     ]);
     const known = (productId: string) =>
-      profileProductIds.has(productId) || keptProductIds.has(productId);
+      savedOrAddedProductIds.has(productId) || keptProductIds.has(productId);
     const { stations, nutrition } = command.values;
     for (const station of stations ?? [])
       assert(
         station.dropBag.every((item) => known(item.productId)),
         'unknown_product',
-        `The drop bag of aid station "${station.name}" names a product that is not in the nutrition profile. Read the context again and use the product ids it lists.`,
+        `The drop bag of aid station "${station.name}" names a product that is not in the nutrition profile. Use a product id the context lists, or add the product with nutrition.update in the same proposal.`,
         400,
       );
     (nutrition?.schedule ?? []).forEach((row, index) =>
       assert(
         known(row.productId),
         'unknown_product',
-        `Food schedule row ${index + 1} names a product that is not in the nutrition profile. Read the context again and use the product ids it lists.`,
+        `Food schedule row ${index + 1} names a product that is not in the nutrition profile. Use a product id the context lists, or add the product with nutrition.update in the same proposal.`,
         400,
       ),
     );
@@ -249,6 +254,7 @@ export function assertReadableSources(
         'This grant does not allow race plan changes for this race. Approve a new connection with this race selected.',
         403,
       );
+    if (command.action === 'nutrition.update') assertNutritionChange(scope);
     if (!('id' in command)) continue;
     if (command.action === 'workout.logStrengthLoads' || command.action === 'workout.complete') {
       const weightsOnly = command.action === 'workout.logStrengthLoads';
@@ -408,6 +414,15 @@ function assertPeriodChange(change: EntityChange, scope: Scope) {
     );
 }
 
+function assertNutritionChange(scope: Scope) {
+  assert(
+    scope.allowNutritionChanges === true,
+    'forbidden',
+    'This grant does not allow nutrition changes. Approve a new connection with nutrition changes enabled.',
+    403,
+  );
+}
+
 function assertRacePlanChange(change: EntityChange, after: WorkspaceState, scope: Scope) {
   const racePlan = change.after as RacePlan;
   const race = after.events.find((event) => event.id === racePlan.eventId)!;
@@ -437,6 +452,10 @@ export function assertBounded(
     }
     if (change.entity === 'racePlan') {
       assertRacePlanChange(change, after, scope);
+      continue;
+    }
+    if (change.entity === 'profile') {
+      assertNutritionChange(scope);
       continue;
     }
     assert(

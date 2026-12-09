@@ -1,6 +1,11 @@
 'use client';
 
-import type { CommandInput, Schedule } from '@athlete-panel/contracts';
+import {
+  racePriorities,
+  racePriorityLabels,
+  type CommandInput,
+  type Schedule,
+} from '@athlete-panel/contracts';
 import {
   Button,
   ErrorMessage,
@@ -41,6 +46,8 @@ export function ContextEditor({
   const [schedule, setSchedule] = useState<Schedule>(
     record?.schedule ?? { kind: 'independent', date: defaultDate ?? localDate() },
   );
+  const [eventKind, setEventKind] = useState(record?.kind ?? defaultEventKind ?? 'goal');
+  const [racePriority, setRacePriority] = useState(record?.priority ?? '');
   const action = useAction();
   const [key] = useState(requestId);
   const [createdEventId] = useState(requestId);
@@ -58,6 +65,9 @@ export function ContextEditor({
               date: value('date'),
               kind: value('kind'),
               notes: value('notes'),
+              ...(value('kind') === 'race'
+                ? { priority: value('priority') || (record ? null : undefined) }
+                : {}),
             }
           : {
               bodyPart: value('bodyPart'),
@@ -125,13 +135,36 @@ export function ContextEditor({
                 />
               </Field>
               <Field label="Event type">
-                <NativeSelect name="kind" defaultValue={record?.kind ?? defaultEventKind ?? 'goal'}>
+                <NativeSelect
+                  name="kind"
+                  defaultValue={eventKind}
+                  onChange={(event) => setEventKind(event.target.value)}
+                >
                   <option value="goal">Goal</option>
                   <option value="race">Race</option>
                   <option value="other">Other</option>
                 </NativeSelect>
               </Field>
             </div>
+            {eventKind === 'race' && (
+              <Field
+                label="Priority"
+                hint="A: you taper and rest fully. B: a short taper, then recover. C: you train through it. Optional."
+              >
+                <NativeSelect
+                  name="priority"
+                  value={racePriority}
+                  onChange={(event) => setRacePriority(event.target.value as typeof racePriority)}
+                >
+                  <option value="">Not set</option>
+                  {racePriorities.map((priority) => (
+                    <option key={priority} value={priority}>
+                      {racePriorityLabels[priority]}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+            )}
             <Field label="Notes" hint="Markdown supported">
               <Textarea name="notes" rows={3} maxLength={4000} defaultValue={record?.notes ?? ''} />
             </Field>

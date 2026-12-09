@@ -4,12 +4,12 @@
     {
       "path": "plugins/athlete",
       "enabled": true,
-      "version": "1.8.0"
+      "version": "1.9.0"
     },
     {
       "path": "plugins/training",
       "enabled": true,
-      "version": "2.23.0"
+      "version": "2.24.0"
     },
     {
       "path": "plugins/activity-records",
@@ -49,7 +49,7 @@
     {
       "path": "plugins/agent-bridge",
       "enabled": true,
-      "version": "2.15.0"
+      "version": "2.16.0"
     },
     {
       "path": "personal-plugins/printable-training-week",

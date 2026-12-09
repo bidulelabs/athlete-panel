@@ -24,11 +24,16 @@ Use the documentation link for the version you installed. Each release page incl
 
 - **Charts** ends with one line, `Sleep duration, Body Battery, steps and stress are in Health.`, and an **Open Health** button, shown only when the Health plugin is enabled. Resting heart rate and HRV stay on Charts, under their usual range. [Charts](features/charts.md)
 
+### Races
+
+- A race can now have a **Priority**: **A · Main goal**, **B · Important race** or **C · Training race**, optional and shared by as many races as you like. Choose it in **Add event** (from **Calendar** or **Races**) when the type is **Race**; the **Races** selector then adds the letter after the date. Turning a race into a goal or another kind clears its priority. A connected assistant sees the priority in its planning context, and can set it on a race it proposes to create; only you change it afterwards. [Race preparation](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/race-preparation.md#race-priority) · [Race priority upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#race-priority-upgrade)
+
 ### Upgrade steps
 
 - Upgrade through the normal coordinated upgrade procedure (or local update procedure) to register the optional live-activated Smart trainer control `0.1.0` plugin (disabled by default); no new SQL migration is added.
 - Upgrade through the normal coordinated upgrade procedure (or local update procedure) to record Health history `1.3.0`; no new SQL migration is added, and the web readiness check and the worker refuse to start until the new composition is recorded.
 - Upgrade through the normal coordinated upgrade procedure (or local update procedure) to record Charts `2.3.0`; no new SQL migration is added, and the web readiness check and the worker refuse to start until the new composition is recorded.
+- Race priority bumps Athlete to `1.9.0`, Training to `2.24.0` and Agent Bridge to `2.16.0`: upgrade the application and CLI together through the normal coordinated upgrade procedure (or local update procedure), which runs `pnpm db:migrate` to record these versions in the stored composition; no new SQL migration is added.
 
 ## v0.10.0 (2026-12-08)
 

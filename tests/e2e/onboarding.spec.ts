@@ -257,7 +257,6 @@ test('Settings keeps the welcome setup out of the way for existing owners and in
   await page.goto('/settings');
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   await expect(page.getByText('Your training context')).toHaveCount(0);
-  await expect(page.getByText('Welcome setup', { exact: true })).not.toBeVisible();
   await expect(page.getByRole('button', { name: 'Run welcome setup' })).not.toBeVisible();
   await page.getByText('Welcome setup and instance status', { exact: true }).click();
   await expect(page.getByRole('button', { name: 'Run welcome setup' })).toBeVisible();

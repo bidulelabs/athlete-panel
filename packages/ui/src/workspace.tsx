@@ -236,6 +236,10 @@ export function WorkspaceApp({
   const currentPage = (envelope ? activePages : pages).find(
     (page) => page.path === (path === '/' ? '/calendar' : path),
   );
+  const pageTitle = path === '/plugins' ? 'Plugins' : currentPage?.title;
+  useEffect(() => {
+    if (pageTitle) document.title = `${pageTitle} · Athlete Panel`;
+  }, [pageTitle]);
   const workoutScope = currentPage
     ? (currentPage.workoutScope ?? 'all')
     : defaultWorkspaceWorkoutScope;

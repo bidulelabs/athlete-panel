@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Accessibility
+
+- Every page now names itself in the browser tab, for example **Calendar · Athlete Panel**, **Training plans · Athlete Panel**, **Settings · Athlete Panel** and **Plugins · Athlete Panel**, with the same names as the sidebar. Before, every tab read **Athlete Panel · Your training workspace**, so open tabs and the phone tab switcher could not be told apart. The title follows you when you change page without reloading. [Shared interface](features/shared-ui.md)
+
 ### Public demo
 
 - The hosted public demo now enables **Cycling ZWO export** and **Smart trainer control** automatically on every deployment and nightly reset (while keeping **Printable training week** off and private self-hosted installations opt-in), renders **Plugins** controls read-only with a demo notice while blocking `host/plugins` (`403`) on the server, and upgrades the seeded three-week cycling plan so every weekly ride is ready for **Preview ride**, **Download ZWO** and **Ride on trainer** using ramps, percentage-of-FTP blocks, fixed watts, watt bands and cues. [Public demo](features/public-demo.md)

@@ -25,6 +25,8 @@ Stale-save responses and uncertain saves (network failure or an unreadable respo
 
 Pages with tabs (**Races**, **Settings**) put the tab in the address with `?tab=<name>` through `useTabInAddress`. The first tab keeps the plain address, an unknown name opens the first tab, and choosing a tab replaces the current history entry instead of adding one, so Back leaves the page.
 
+Each page sets the browser tab title to its sidebar name followed by **· Athlete Panel** (**Plugins** included). The server sets it from the plugin manifests when the address loads, and the workspace updates it when the owner changes page without reloading. An address that is not a page, and sign-in, keep **Athlete Panel · Your training workspace**.
+
 The weekly summary's two independent disclosures and factual metrics are specified in [training workspace](training-workspace.md#richer-weekly-summaries).
 
 ### Shared history panel
@@ -53,6 +55,7 @@ The same package owns Markdown failure isolation: caught parsing/excerpt errors,
 | Database or schema failure while opening a page | Error page with **Try again**; only a missing or expired session goes to sign-in | [Workspace page tests](../../tests/unit/workspace-page.test.ts) |
 | Metric hover/focus/tap | Explanation appears independently; Escape/outside dismissal works; no training write | [Weekly tests](../../tests/e2e/weekly-summary.spec.ts) |
 | 320, 390, 768, 1060, 1280, 1440px | All five metrics remain available; complete groups wrap; values remain readable | Weekly theme/width matrix including imperial values and open inspector |
+| Open a page by address, or change page from the sidebar | The tab title is the page name followed by **· Athlete Panel** | [Title unit tests](../../tests/unit/workspace-page.test.ts), [identity browser test](../../tests/e2e/product-identity.spec.ts) |
 | Tab named in the address of Races or Settings, then a reload | The tab stays open; the first tab drops the parameter; an unknown tab opens the first | [Tab address tests](../../tests/e2e/tab-in-address.spec.ts), [unit tests](../../tests/unit/tab-in-address.test.ts) |
 | Agent proposal and Garmin forms | Scope acknowledgement, review, validation and fixture behavior remain intact | Existing full browser suite against isolated synthetic storage |
 

@@ -21,6 +21,7 @@ test('Athlete Panel identity fits login and navigation and keeps the existing th
       (cookie) => cookie.name === 'athlete_panel_session' && cookie.httpOnly,
     ),
   ).toBe(true);
+  await expect(page).toHaveTitle('Calendar · Athlete Panel');
   const opener = page.getByRole('button', { name: 'Open navigation' });
   if (await opener.isVisible()) await opener.click();
   const brand = page.locator('.sidebar .brand, .navigation-sheet .brand');
@@ -31,4 +32,28 @@ test('Athlete Panel identity fits login and navigation and keeps the existing th
     path: `.runtime/product-identity/brand-${info.project.name}.png`,
     animations: 'disabled',
   });
+});
+
+test('every page names itself in the browser tab', async ({ page }) => {
+  const password = process.env.E2E_PASSWORD;
+  if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
+  await page.goto('/login');
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveTitle('Calendar · Athlete Panel');
+  for (const [path, title] of [
+    ['/plans', 'Training plans'],
+    ['/settings', 'Settings'],
+    ['/plugins', 'Plugins'],
+  ]) {
+    await page.goto(path);
+    await expect(page).toHaveTitle(`${title} · Athlete Panel`);
+  }
+  const opener = page.getByRole('button', { name: 'Open navigation' });
+  if (await opener.isVisible()) await opener.click();
+  await page
+    .locator('.sidebar, .navigation-sheet')
+    .getByRole('link', { name: 'Training plans', exact: true })
+    .click();
+  await expect(page).toHaveTitle('Training plans · Athlete Panel');
 });

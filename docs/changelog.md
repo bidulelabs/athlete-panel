@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Interface
+
+- The same gesture now has the same name everywhere. **Add** creates (**Add aid station**, **Add scenario**, **Add key expiry date**), **Save** with the name of what you edit replaces **Save changes** (**Save aid station**, **Save targets per hour**, **Save terrain**, **Save product**, **Save note**), **Link a workout** and **Link an activity** replace **Link workout** and **Link activity** on their buttons, and **Open course analysis** and **Open calendar** replace **View course analysis** and **View calendar**. Windows keep their titles. Nothing to do when upgrading: no stored data, plugin version or permission changes.
+
 ## v0.11.0 (2026-12-10)
 
 ### Race preparation and season planning

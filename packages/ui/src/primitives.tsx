@@ -241,12 +241,12 @@ export function ErrorMessage({
 
 export function SubmitButton({
   busy,
-  children = 'Save changes',
+  children,
   className = '',
   disabled = false,
 }: {
   busy: boolean;
-  children?: ReactNode;
+  children: ReactNode;
   className?: string;
   disabled?: boolean;
 }) {

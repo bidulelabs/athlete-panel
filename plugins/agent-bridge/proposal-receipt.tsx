@@ -53,7 +53,7 @@ export function AppliedProposal({
           }
         >
           <CalendarDays size={16} />
-          View calendar
+          Open calendar
         </Button>
         {!undone && (
           <Button

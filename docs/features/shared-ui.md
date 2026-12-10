@@ -19,11 +19,13 @@ The 2026-10-29 training-plan refinement adds a plan-dialog → workout-Sheet →
 
 The workout inspector stays alongside the calendar at 1536px and above and becomes a Sheet below that width. Editor components live above the responsive panel mounting boundary. Mode changes wait while an editor is open, preserving draft, stale-save recovery and pending saves. Phone navigation uses a Sheet with a visible close action and returns focus to its opener.
 
-The workspace shell opens directly into each page's content, without a repeated "Private training workspace" label, its divider or an always-visible Refresh button. Desktop navigation and the phone's brand, navigation and theme bar remain available. Saved data still reloads after successful mutations and through existing page polling/date navigation. Workspace load failures retain **Try again**, the last loaded data when available, and any unsaved drafts; retrying reloads stored workspace data without starting a Garmin import. Provider imports are explicit Garmin-page actions.
+The workspace shell opens directly into each page's content, without a repeated "Private training workspace" label, its divider or an always-visible Refresh button. Desktop navigation and the phone's brand, navigation and theme bar remain available. A short script in the page head applies the theme saved on the device before the first paint, on every page including login and the offline Calendar page; a device with nothing saved, or whose storage cannot be read, stays dark. Saved data still reloads after successful mutations and through existing page polling/date navigation. Workspace load failures retain **Try again**, the last loaded data when available, and any unsaved drafts; retrying reloads stored workspace data without starting a Garmin import. Provider imports are explicit Garmin-page actions.
 
 Stale-save responses and uncertain saves (network failure or an unreadable response) offer **Reload saved data** inside the owning form's error message, including modal editors. The action only reads the workspace, preserves the open draft and its original revision, and never repeats the mutation. It is disabled while loading and reports success or a retryable read failure in the same form. Reloading does not dismiss the original save error or imply that an uncertain save succeeded; the owner reviews the stored result before saving again.
 
 Pages with tabs (**Races**, **Settings**) put the tab in the address with `?tab=<name>` through `useTabInAddress`. The first tab keeps the plain address, an unknown name opens the first tab, and choosing a tab replaces the current history entry instead of adding one, so Back leaves the page.
+
+Each page sets the browser tab title to its sidebar name followed by **· Athlete Panel** (**Plugins** included). The server sets it from the plugin manifests when the address loads, and the workspace updates it when the owner changes page without reloading. An address that is not a page, and sign-in, keep **Athlete Panel · Your training workspace**.
 
 The weekly summary's two independent disclosures and factual metrics are specified in [training workspace](training-workspace.md#richer-weekly-summaries).
 
@@ -47,12 +49,14 @@ The same package owns Markdown failure isolation: caught parsing/excerpt errors,
 | --- | --- | --- |
 | Markdown fields, cards and editors | Safe read-only formatting, noninteractive excerpts, original source on edit and no page overflow | [Markdown scenarios](../../tests/e2e/markdown.spec.ts), [renderer tests](../../tests/unit/markdown.test.ts) |
 | Any app page in either theme | Shared controls retain labels/actions and the existing palette; no horizontal page overflow | [Shared UI browser coverage](../../tests/e2e/shared-ui.spec.ts) and representative screenshots |
+| Login, any page or the offline Calendar page opened with a saved theme that differs from the system theme | The saved theme is on the page before any script bundle runs; nothing saved stays dark | [First-paint browser test](../../tests/e2e/theme-first-paint.spec.ts), [script tests](../../tests/unit/theme-script.test.ts) |
 | Open dialog, nested editor or confirmation | Correct focus entry/return; Escape closes one layer; background cannot receive modal focus | [Inspector tests](../../tests/e2e/workout-inspector.spec.ts), shared UI and onboarding suites |
 | Resize with a draft editor open | Draft remains; inspector mode changes after closing the editor | Inspector browser test |
 | Failed or stale save | Draft remains recoverable; no duplicate mutation or overwrite | [Conflict tests](../../tests/e2e/edit-conflicts.spec.ts), calendar-card and workspace suites |
 | Database or schema failure while opening a page | Error page with **Try again**; only a missing or expired session goes to sign-in | [Workspace page tests](../../tests/unit/workspace-page.test.ts) |
 | Metric hover/focus/tap | Explanation appears independently; Escape/outside dismissal works; no training write | [Weekly tests](../../tests/e2e/weekly-summary.spec.ts) |
 | 320, 390, 768, 1060, 1280, 1440px | All five metrics remain available; complete groups wrap; values remain readable | Weekly theme/width matrix including imperial values and open inspector |
+| Open a page by address, or change page from the sidebar | The tab title is the page name followed by **· Athlete Panel** | [Title unit tests](../../tests/unit/workspace-page.test.ts), [identity browser test](../../tests/e2e/product-identity.spec.ts) |
 | Tab named in the address of Races or Settings, then a reload | The tab stays open; the first tab drops the parameter; an unknown tab opens the first | [Tab address tests](../../tests/e2e/tab-in-address.spec.ts), [unit tests](../../tests/unit/tab-in-address.test.ts) |
 | Agent proposal and Garmin forms | Scope acknowledgement, review, validation and fixture behavior remain intact | Existing full browser suite against isolated synthetic storage |
 

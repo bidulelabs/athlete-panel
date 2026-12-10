@@ -393,7 +393,7 @@ test('review a drafted race scenario next to the plan, apply it and undo it', as
       .getByRole('button', { name: 'Review', exact: true })
       .click();
     const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
-    const scenarios = dialog.getByRole('region', { name: 'Race scenarios' });
+    const scenarios = dialog.getByRole('region', { name: 'Race scenarios compared with the plan' });
     const card = scenarios.getByRole('article', { name: 'Hot afternoon, longer stops' });
     await expect(card).toContainText('Weather from Synthetic forecast, read');
     await expect(card.getByRole('columnheader', { name: /Plan today/ })).toBeVisible();

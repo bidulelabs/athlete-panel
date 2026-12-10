@@ -94,8 +94,8 @@ function RaceScenarioCard({ outcome }: { outcome: RaceScenarioOutcome }) {
 
 export function RaceScenarioOutcomes({ outcomes }: { outcomes: RaceScenarioOutcome[] }) {
   return (
-    <section className="proposal-context" aria-label="Race scenarios">
-      <h3>Race scenarios</h3>
+    <section className="proposal-context" aria-label="Race scenarios compared with the plan">
+      <h3>Race scenarios compared with the plan</h3>
       <p>
         Athlete Panel worked out these times from your course estimate and your race plan. The
         assistant only chose the effort, weather and stops. Applying adds the scenarios without

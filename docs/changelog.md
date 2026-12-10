@@ -8,8 +8,13 @@ Use the documentation link for the version you installed. Each release page incl
 
 - **Past proposals** now show **Undone** on a proposal you applied and later undid, in the list and in its details, as **Change history** already did. Before, the proposal still said **Applied**. No upgrade steps.
 
+### Workout editing
+
+- Saving a workout or your setup preferences without changing anything no longer adds an empty **Updated training, 0 items** entry to **Recent changes**. For an athlete using feet, saving a workout whose title you changed no longer nudges its planned elevation by a fraction of a meter (a 100 m climb used to be saved as 99.99878 m and listed as a change): the **Elevation gain** field now shows feet to three decimals, so a 100 m climb reads `328.084`, and keeps the stored value when you leave it alone. [Training workspace](features/training-workspace.md)
+
 ### Accessibility
 
+- Every page now names itself in the browser tab, for example **Calendar · Athlete Panel**, **Training plans · Athlete Panel**, **Settings · Athlete Panel** and **Plugins · Athlete Panel**, with the same names as the sidebar. Before, every tab read **Athlete Panel · Your training workspace**, so open tabs and the phone tab switcher could not be told apart. The title follows you when you change page without reloading. [Shared interface](features/shared-ui.md)
 - In the light theme, small orange text and the sleep cards on the calendar are now readable: the page label above each title, **Create a plan** under an empty week, **Part of** (plan name) in a workout, the pending plugin status and the sleep card text use a darker orange or blue-violet that reaches the 4.5:1 contrast ratio. The page label is also larger (11px instead of 9px, or 8px on a phone). Buttons, focus rings and charts keep the same orange, and the dark theme is unchanged.
 
 ### Public demo

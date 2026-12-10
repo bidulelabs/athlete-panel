@@ -56,3 +56,19 @@ describe('interval step duration field', () => {
     expect(unitFieldTextKeepingTyped('', 300, 60)).toBe('5');
   });
 });
+
+describe('workout elevation field', () => {
+  const foot = 0.3048;
+
+  it('keeps the stored meters when the shown feet are submitted unchanged', () => {
+    expect(unitFieldText(100, foot)).toBe('328.084');
+    expect(storedFromUnitField('328.084', 100, foot)).toBe(100);
+    expect(unitFieldText(800, 1)).toBe('800');
+    expect(storedFromUnitField('800', 800, 1)).toBe(800);
+  });
+
+  it('converts edited feet exactly and clears an emptied field', () => {
+    expect(storedFromUnitField('400', 100, foot)).toBe(121.92);
+    expect(storedFromUnitField('', 100, foot)).toBeNull();
+  });
+});

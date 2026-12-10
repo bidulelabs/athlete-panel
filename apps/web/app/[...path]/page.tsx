@@ -1,9 +1,27 @@
+import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import Workspace from '../workspace';
+import { registry } from '../../../../instance/registry.metadata';
 import { requireSession, SESSION_COOKIE } from '../../../../packages/host/src/auth';
 import { AppError } from '../../../../packages/host/src/errors';
 import { isPublicDemo } from '../../../../packages/host/src/public-demo';
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ path: string[] }>;
+}): Promise<Metadata> {
+  const path = '/' + (await params).path.join('/');
+  const title =
+    path === '/plugins'
+      ? 'Plugins'
+      : registry
+          .flatMap(({ enabled, manifest }) =>
+            enabled ? Array.from<{ path: string; title: string }>(manifest.routes) : [],
+          )
+          .find((route) => route.path === path)?.title;
+  return title ? { title } : {};
+}
 export default async function Page({
   params,
   searchParams,

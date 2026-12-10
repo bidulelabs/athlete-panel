@@ -9,7 +9,7 @@ vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 't
 vi.mock('next/navigation', () => ({ redirect }));
 vi.mock('../../apps/web/app/workspace', () => ({ default: () => null }));
 vi.mock('../../packages/host/src/auth', () => ({ requireSession, SESSION_COOKIE: 'session' }));
-const { default: Page } = await import('../../apps/web/app/[...path]/page');
+const { default: Page, generateMetadata } = await import('../../apps/web/app/[...path]/page');
 
 const open = (path: string[]) =>
   Page({ params: Promise.resolve({ path }), searchParams: Promise.resolve({}) });
@@ -29,5 +29,23 @@ describe('workspace page session check', () => {
     requireSession.mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:5432'));
     await expect(open(['calendar'])).rejects.toThrow('ECONNREFUSED');
     expect(redirect).not.toHaveBeenCalled();
+  });
+});
+
+describe('workspace page title', () => {
+  const titleOf = (path: string[]) => generateMetadata({ params: Promise.resolve({ path }) });
+
+  it.each([
+    [['calendar'], 'Calendar'],
+    [['plans'], 'Training plans'],
+    [['settings'], 'Settings'],
+    [['agent'], 'Agent workspace'],
+    [['plugins'], 'Plugins'],
+  ])('names the %s page after its sidebar entry', async (path, title) => {
+    expect(await titleOf(path)).toEqual({ title });
+  });
+
+  it('leaves an unknown address on the default title', async () => {
+    expect(await titleOf(['nowhere'])).toEqual({});
   });
 });

@@ -89,10 +89,7 @@ export default function ChartsPage({ data }: PluginPageProps) {
   }, [period, currentWeek, season, phaseDates, customFrom, customTo, weekStartsOn, today]);
   return (
     <>
-      <PageHeader
-        title="Charts"
-        description="Three questions about your training, over one period."
-      />
+      <PageHeader title="Charts" />
       <div className="charts-filters">
         <Field label="Period">
           <NativeSelect

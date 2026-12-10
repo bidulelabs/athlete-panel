@@ -1,4 +1,4 @@
-import type { EntityChange, Period, Profile } from '@athlete-panel/contracts';
+import type { EntityChange, Period, Profile, RaceScenario } from '@athlete-panel/contracts';
 import type { ReviewEntityChange } from './proposal-weeks';
 import { dateLabel, duration } from '@athlete-panel/ui';
 import { targetRangeLabel, weekTargets } from '../training/public/shared';
@@ -36,6 +36,7 @@ export const typeLabels: Record<string, string> = {
   period: 'Phase',
   racePlan: 'Race plan',
   rehearsal: 'Fueling rehearsal',
+  raceScenario: 'Race scenario',
 };
 export const changeAction = (change: EntityChange) =>
   !change.before ? 'create' : !change.after ? 'delete' : 'update';
@@ -57,6 +58,7 @@ const onlyNutritionChanged = (change: EntityChange) =>
 export function changeTitle(change: EntityChange) {
   const record = change.after ?? change.before;
   if (change.entity === 'profile' && onlyNutritionChanged(change)) return 'Nutrition settings';
+  if (change.entity === 'raceScenario' && record) return (record as RaceScenario).name;
   return record && 'title' in record
     ? record.title
     : record && 'bodyPart' in record
@@ -70,6 +72,7 @@ export function undatedGroupTitle(changes: readonly EntityChange[]) {
   const entities = new Set(changes.map((change) => change.entity));
   const names = [
     entities.has('racePlan') && 'Race plan',
+    entities.has('raceScenario') && 'Race scenarios',
     entities.has('profile') && 'Nutrition settings',
   ].filter(Boolean);
   return entities.size === names.length ? names.join(' · ') : 'Plans';

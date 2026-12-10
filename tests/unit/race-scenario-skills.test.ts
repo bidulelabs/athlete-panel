@@ -51,6 +51,7 @@ describe('race scenario skills', () => {
           effortPercent: 0,
           weatherPercent: 8,
           weatherNote: '',
+          weatherSource: { name: 'Synthetic forecast', readAt: '2026-12-10T08:00:00Z' },
           stops: [{ stationId: '00000000-0000-4000-8000-000000000002', stopSeconds: 600 }],
         },
       }).success,

@@ -892,6 +892,13 @@ const raceScenarioStationLimit = 60;
 const raceScenarioFields = {
   name: z.string().trim().min(1).max(80).refine(withoutHalfCharacters),
   ...racePlanAssumptionFields,
+  weatherSource: z
+    .object({
+      name: z.string().trim().min(1).max(80).refine(withoutHalfCharacters),
+      readAt: timestampSchema,
+    })
+    .strict()
+    .optional(),
   stops: z
     .array(
       z

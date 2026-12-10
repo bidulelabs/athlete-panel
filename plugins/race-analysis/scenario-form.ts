@@ -64,7 +64,8 @@ export function createScenarioCommand(
 }
 
 export function duplicateScenarioCommand(scenario: RaceScenario): CommandInput {
-  const { name, effortPercent, weatherPercent, weatherNote, stops, basedOn } = scenario;
+  const { name, effortPercent, weatherPercent, weatherNote, weatherSource, stops, basedOn } =
+    scenario;
   return {
     action: 'raceScenario.create',
     values: {
@@ -74,6 +75,7 @@ export function duplicateScenarioCommand(scenario: RaceScenario): CommandInput {
       effortPercent,
       weatherPercent,
       weatherNote,
+      ...(weatherSource ? { weatherSource } : {}),
       stops,
       basedOn,
     },

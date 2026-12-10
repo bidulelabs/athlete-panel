@@ -117,6 +117,20 @@ describe('changed scenario values', () => {
     });
   });
 
+  it('never sends the weather source, whatever the owner edits', () => {
+    const withSource = {
+      ...scenario,
+      weatherSource: { name: 'Open-Meteo', readAt: '2027-08-18T07:30:00Z' },
+    } as RaceScenario;
+    const changed = changedScenarioValues(
+      formOf({ weather: '10', note: 'Storm', stops: ['10', '4'] }),
+      { ...opened, scenario: withSource },
+      { ...current, scenario: withSource },
+    );
+    expect(changed).toMatchObject({ weatherPercent: 10, weatherNote: 'Storm' });
+    expect(changed).not.toHaveProperty('weatherSource');
+  });
+
   it('leaves basedOn and stops alone when only other fields changed', () => {
     const changed = changedScenarioValues(formOf({ effort: '0', weather: '0' }), opened, current);
     expect(changed).toEqual({ effortPercent: 0, weatherPercent: 0 });
@@ -210,6 +224,16 @@ describe('scenario commands', () => {
       action: 'raceScenario.create',
       values: { name: 'Hot and careful (copy)', stops: scenario.stops, basedOn: scenario.basedOn },
     });
+  });
+
+  it('keeps the weather source in a copy, and adds none when there was none', () => {
+    const weatherSource = { name: 'Open-Meteo', readAt: '2027-08-18T07:30:00Z' };
+    const copied = duplicateScenarioCommand({ ...scenario, weatherSource }) as {
+      values: { weatherSource?: unknown };
+    };
+    expect(copied.values.weatherSource).toEqual(weatherSource);
+    const copiedWithout = duplicateScenarioCommand(scenario) as { values: object };
+    expect(copiedWithout.values).not.toHaveProperty('weatherSource');
   });
 
   it('keeps the name of a copy within 80 characters', () => {

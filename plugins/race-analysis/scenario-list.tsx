@@ -183,6 +183,7 @@ export function Scenarios({
               <ScenarioComparison
                 planOutcome={planOutcome!}
                 racePlan={racePlan}
+                raceDate={race.date}
                 columns={columns}
                 atLimit={atLimit}
                 busy={action.busy}
@@ -218,6 +219,7 @@ export function Scenarios({
         <ScenarioDialog
           scenario={scenarioBeingEdited}
           racePlan={racePlan}
+          raceDate={race.date}
           courseId={courseId}
           courseEstimate={estimate}
           outdated={

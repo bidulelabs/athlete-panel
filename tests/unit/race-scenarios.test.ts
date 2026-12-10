@@ -170,6 +170,41 @@ describe('race scenario record', () => {
     expect(() => run(racePlanned(), [createScenario(1, values)])).toThrow();
   });
 
+  it('stores the weather source a scenario is created with and keeps it through an update', () => {
+    const weatherSource = { name: 'Open-Meteo', readAt: '2027-08-18T07:30:00Z' };
+    const created = run(racePlanned(), [createScenario(1, { weatherSource })]).state;
+    expect(created.raceScenarios[0]!.weatherSource).toEqual(weatherSource);
+    const renamed = run(created, [
+      {
+        action: 'raceScenario.update',
+        id: scenarioId(1),
+        expectedRevision: 1,
+        values: { name: 'Hot day' },
+      },
+    ]).state;
+    expect(renamed.raceScenarios[0]).toMatchObject({ name: 'Hot day', weatherSource });
+  });
+
+  it('reads a scenario stored without a weather source as having none', () => {
+    expect(withScenario().raceScenarios[0]).not.toHaveProperty('weatherSource');
+    expect(workspaceStateSchema.parse(withScenario()).raceScenarios[0]!.weatherSource).toBe(
+      undefined,
+    );
+  });
+
+  it.each([
+    ['a blank name', { name: '   ', readAt: '2027-08-18T07:30:00Z' }],
+    ['a name over 80 characters', { name: 'n'.repeat(81), readAt: '2027-08-18T07:30:00Z' }],
+    ['a name holding half of an emoji', { name: 'Met \uD83D', readAt: '2027-08-18T07:30:00Z' }],
+    ['a time that is not a timestamp', { name: 'Open-Meteo', readAt: 'yesterday' }],
+    ['a time without a zone', { name: 'Open-Meteo', readAt: '2027-08-18T07:30:00' }],
+    ['no time', { name: 'Open-Meteo' }],
+    ['a link', { name: 'Open-Meteo', readAt: '2027-08-18T07:30:00Z', url: 'https://example.test' }],
+    ['null', null],
+  ])('refuses a weather source with %s', (_label, weatherSource) => {
+    expect(() => run(racePlanned(), [createScenario(1, { weatherSource })])).toThrow();
+  });
+
   it('refuses basedOn with more than 60 stations', () => {
     const stations = Array.from({ length: 61 }, (_, index) => ({
       id: id(100 + index),

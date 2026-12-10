@@ -61,7 +61,7 @@ test('the Agent workspace link says how many proposals wait and stops once one i
     expect(proposed.ok(), await proposed.text()).toBe(true);
     proposalId = (await proposed.json()).id;
 
-    await page.goto('/calendar');
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await expect.poll(() => proposalsWaiting(page)).toBe(waitingBefore + 1);
     const link = page.getByRole('link', { name: 'Agent workspace', exact: true });
     await expect(link).toHaveAccessibleDescription(/waiting for review$/);

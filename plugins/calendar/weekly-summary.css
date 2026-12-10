@@ -159,7 +159,7 @@
   padding: 4px 0;
 }
 .week-summary-legend a {
-  color: var(--accent);
+  color: var(--accent-ink);
   text-decoration: underline;
   text-underline-offset: 3px;
 }

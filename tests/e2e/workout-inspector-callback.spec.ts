@@ -48,4 +48,5 @@ test('View imported activity calls the plugin viewer once and keeps the built-in
   await view.click();
   await expect.poll(() => calls).toEqual([linkedId]);
   await expect(page.getByRole('dialog', { name: recording.title, exact: true })).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'wait' });
 });

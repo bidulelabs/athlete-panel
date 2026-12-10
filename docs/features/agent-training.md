@@ -297,6 +297,8 @@ Proposing. An assistant with the flag can send `raceScenario.create` for a grant
 
 The weather source is `{ name, readAt }`: the provider as the assistant names it (up to 80 characters) and when the forecast was read. It is a record of where the assistant took its weather, never a rule, and it has no link. Athlete Panel does not check it: the scenario form says so, and says that changing the weather or its note removes it, which an owner's update of either does, so an adjusted weather never reads as the forecast. Applying the proposal saves each draft as a scenario of the race, with one Undo from History; it never changes the plan. An assistant cannot edit or delete a scenario.
 
+Upgrade. One coordinated upgrade carries race ids, race scenario sharing and drafts: `pnpm db:migrate` records the new plugin versions and applies `004-race-ids.sql`, and sharing and drafts add no SQL migration of their own. [Race scenario sharing upgrade](../development.md#race-scenario-sharing-upgrade), [race ids upgrade](../development.md#race-ids-upgrade).
+
 | Situation | Expected result | Verification |
 | --- | --- | --- |
 | Race connection approved with the box checked / unchecked / a connection without a race | `allowRaceScenarios` true / key left out / the box is not offered and the key is refused | [Browser flow](../../tests/e2e/agent-race-plans.spec.ts), [Race scenario context tests](../../tests/unit/race-scenario-context.test.ts) |

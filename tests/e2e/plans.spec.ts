@@ -483,7 +483,30 @@ test('an imperial athlete who changes only the title keeps the stored elevation'
   await editor.getByLabel('Workout title').fill('Long endurance ride, renamed');
   await editor.getByRole('button', { name: 'Save workout', exact: true }).click();
   await expect.poll(() => values.length).toBe(1);
+  await expect(editor).toHaveCount(0);
   expect(values[0]).toMatchObject({ plannedElevationGainMeters: 650 });
+});
+
+test('saving a workout stored without kind or exercises sends only the fields it has', async ({
+  page,
+}) => {
+  await preview(page);
+  await page.getByRole('button', { name: 'Open Autumn endurance block' }).click();
+  const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
+  await plan.getByRole('button', { name: 'Edit Easy endurance ride', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit workout', exact: true });
+  const values: Record<string, unknown>[] = [];
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    values.push(route.request().postDataJSON().commands[0].values);
+    await route.fulfill({ json: { id: null, changes: [] } });
+  });
+  await editor.getByRole('button', { name: 'Save workout', exact: true }).click();
+  await expect.poll(() => values.length).toBe(1);
+  await expect(editor).toHaveCount(0);
+  expect(values[0]).not.toHaveProperty('kind');
+  expect(values[0]).not.toHaveProperty('exercises');
+  expect(values[0]).not.toHaveProperty('plannedElevationGainMeters');
+  expect(values[0]).toMatchObject({ title: 'Easy endurance ride', durationSeconds: 2700 });
 });
 
 test('long content, narrow layouts and empty plans remain usable', async ({ page }, info) => {

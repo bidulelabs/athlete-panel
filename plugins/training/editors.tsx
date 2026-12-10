@@ -68,6 +68,18 @@ export async function mutate(
   return request('training', 'mutate', { commands, idempotencyKey });
 }
 
+function withoutDefaultsStoredAsAbsent(values: Record<string, unknown>, stored: Workout) {
+  const storedAsAbsent = (key: string, value: unknown) =>
+    (stored as Record<string, unknown>)[key] === undefined &&
+    (value === null ||
+      value === '' ||
+      value === 'workout' ||
+      (Array.isArray(value) && value.length === 0));
+  return Object.fromEntries(
+    Object.entries(values).filter(([key, value]) => !storedAsAbsent(key, value)),
+  );
+}
+
 const importPages = {
   garmin: { path: '/garmin', label: 'Open Garmin import' },
   'apple-health': { path: '/apple-health', label: 'Open Apple Health' },
@@ -403,7 +415,7 @@ export function WorkoutEditor({
                   action: 'workout.update',
                   id: workout.id,
                   expectedRevision: workout.revision,
-                  values: payload,
+                  values: withoutDefaultsStoredAsAbsent(payload, workout) as typeof payload,
                 }
               : { action: 'workout.create', values: { ...payload, id: createId } },
           ],

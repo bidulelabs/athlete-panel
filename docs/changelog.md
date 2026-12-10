@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Training plans
+
+- **Training plans** now lists plans in a fixed order: plans starting today or later (soonest first), then plans that already started (latest start first), then unscheduled plans, with ties by title. Before, the order followed an internal id, so it changed as plans were created. The **Training plan** choice in the workout and note editors uses the same order. [Training plan overview and review](features/training-workspace.md#training-plan-overview-and-review)
+
 ### Accessibility
 
 - In the light theme, small orange text and the sleep cards on the calendar are now readable: the page label above each title, **Create a plan** under an empty week, **Part of** (plan name) in a workout, the pending plugin status and the sleep card text use a darker orange or blue-violet that reaches the 4.5:1 contrast ratio. The page label is also larger (11px instead of 9px, or 8px on a phone). Buttons, focus rings and charts keep the same orange, and the dark theme is unchanged.

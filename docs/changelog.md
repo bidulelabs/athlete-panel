@@ -6,7 +6,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Editing
 
-- In a dialog taller than the screen, such as editing a workout with several repeat groups, **Save** and **Cancel** now stay at the bottom of the dialog while the form scrolls, on desktop and on a phone, so you no longer scroll to the end to save. Shorter dialogs look as before. [Shared UI](features/shared-ui.md)
+- In a dialog taller than the screen, such as editing a workout with several repeat groups, **Save** and **Cancel** now stay at the bottom of the dialog while the form scrolls, on desktop and on a phone, so you no longer scroll to the end to save. Dialogs that fit on the screen look almost the same. [Shared UI](features/shared-ui.md)
 
 ### Public demo
 

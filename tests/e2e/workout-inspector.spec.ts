@@ -548,9 +548,9 @@ const longWorkoutSteps = [
 
 async function openLongWorkoutEditor(page: Page) {
   const { data } = await preview(page);
-  const index = data.workouts.findIndex((workout) => workout.title === 'Threshold intervals');
-  data.workouts[index] = workoutSchema.parse({
-    ...data.workouts[index],
+  const workout = data.workouts.find((candidate) => candidate.title === 'Threshold intervals')!;
+  data.workouts[data.workouts.indexOf(workout)] = workoutSchema.parse({
+    ...workout,
     steps: longWorkoutSteps,
   });
   await page.reload();

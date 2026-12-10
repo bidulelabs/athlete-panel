@@ -212,7 +212,6 @@
   max-width: none;
   max-height: calc(100dvh - 32px);
   overflow: auto;
-  scroll-padding-bottom: 96px;
 }
 .ui-modal.dialog-wide {
   width: min(730px, calc(100vw - 32px));
@@ -222,6 +221,9 @@
 }
 .ui-modal .dialog-body {
   min-height: 0;
+}
+.ui-modal:has(> .dialog-body > .dialog-actions) {
+  scroll-padding-bottom: 136px;
 }
 .ui-modal > .dialog-body:has(> .dialog-actions) {
   padding-bottom: 8px;

@@ -314,7 +314,7 @@ test('refuses a copy past 20 efforts before it starts, and offers a race with ef
   await expect(copyButton(page)).toBeDisabled();
 });
 
-test('a copy built before the efforts of the race changed elsewhere keeps the dialog open, then goes through after reloading', async ({
+test('a copy built before the efforts of the race changed elsewhere keeps the dialog open, then shows the new counts after reloading', async ({
   page,
   baseURL,
 }) => {
@@ -329,7 +329,14 @@ test('a copy built before the efforts of the race changed elsewhere keeps the di
   const dialog = await openCopyDialog(page, raceTitle);
   await dialog.getByRole('combobox').selectOption(sourceId);
   await dialog.getByRole('checkbox', { name: /^Past efforts used for the estimate/ }).click();
-  await addReference(page, baseURL!, raceId, 'Added elsewhere', effortFile(1));
+  await expect(dialog.getByText(/^3 past efforts\./)).toBeVisible();
+  await addReference(
+    page,
+    baseURL!,
+    raceId,
+    'Same file as one of the source',
+    syntheticGpx(courseReferences[0]!),
+  );
 
   await copyButton(page).click();
   await expect(dialog.locator('.error-message')).toBeVisible();
@@ -340,9 +347,44 @@ test('a copy built before the efforts of the race changed elsewhere keeps the di
   await expect(
     dialog.getByText('Saved data reloaded. Review it before saving again.'),
   ).toBeVisible();
+  await expect(dialog.getByText(/^2 past efforts · 1 already in .*, skipped\./)).toBeVisible();
   await copyButton(page).click();
   await expect(
-    page.getByText(`Copied 3 past efforts from ${sourceTitle}.`, { exact: true }),
+    page.getByText(
+      `Copied 2 past efforts from ${sourceTitle}. 1 already in this race was skipped.`,
+      { exact: true },
+    ),
+  ).toBeVisible();
+  expect((await analysisOf(page, baseURL!, raceId)).references).toHaveLength(3);
+});
+
+test('a copy built before the efforts of the source race changed keeps the dialog open, then copies the new set after reloading', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const suffix = randomUUID().slice(0, 8);
+  const sourceTitle = `Lakeside 10K ${suffix}`;
+  const raceTitle = `Valley Trail 30 ${suffix}`;
+  const sourceId = await createRace(page, baseURL!, sourceTitle, '2027-03-07');
+  const raceId = await createRace(page, baseURL!, raceTitle, '2027-04-04');
+  await addReferences(page, baseURL!, sourceId);
+  await page.goto(`/races?race=${raceId}&tab=preparation`);
+  const dialog = await openCopyDialog(page, raceTitle);
+  await dialog.getByRole('combobox').selectOption(sourceId);
+  await dialog.getByRole('checkbox', { name: /^Past efforts used for the estimate/ }).click();
+  await expect(dialog.getByText(/^3 past efforts\./)).toBeVisible();
+  await addReference(page, baseURL!, sourceId, 'Added to the source', effortFile(1));
+
+  await copyButton(page).click();
+  await expect(dialog.locator('.error-message')).toBeVisible();
+  expect((await analysisOf(page, baseURL!, raceId)).references).toHaveLength(0);
+
+  await dialog.getByRole('button', { name: 'Reload saved data', exact: true }).click();
+  await expect(dialog.getByText(/^4 past efforts\./)).toBeVisible();
+  await copyButton(page).click();
+  await expect(
+    page.getByText(`Copied 4 past efforts from ${sourceTitle}.`, { exact: true }),
   ).toBeVisible();
   expect((await analysisOf(page, baseURL!, raceId)).references).toHaveLength(4);
 });

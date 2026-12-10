@@ -72,8 +72,17 @@ const copyRequest = async (
   raceId: target,
   sourceRaceId: source,
   expectedRevision: await revisionOf(target),
+  expectedSourceRevision: await analysis({ raceId: source }).then(
+    (loaded) => loaded.revision,
+    () => 0,
+  ),
   idempotencyKey: randomUUID(),
   command: command as never,
+});
+const undoOf = (copy: { raceId: string; idempotencyKey: string }, raceIdToUndo = copy.raceId) => ({
+  raceId: raceIdToUndo,
+  copyIdempotencyKey: copy.idempotencyKey,
+  idempotencyKey: randomUUID(),
 });
 const foodPlanCommand = (eventId = raceId): CommandInput => ({
   action: 'racePlan.create',
@@ -244,18 +253,13 @@ it('refuses a copy built from an older revision of the race and a retry with oth
 
 it('writes the race plan and the efforts in one change, and one undo takes both back', async () => {
   await addEfforts(sourceId, 1, 2);
-  const result = await copyFromRace(await copyRequest(raceId, sourceId, foodPlanCommand()));
+  const request = await copyRequest(raceId, sourceId, foodPlanCommand());
+  const result = await copyFromRace(request);
   expect(result.changeId).not.toBeNull();
   expect((await racePlanOf(raceId))?.nutrition.targets.carbohydrateGramsPerHour).toBe(70);
   expect(await effortRows(raceId)).toHaveLength(2);
 
-  const undone = await undoCopyFromRace({
-    raceId,
-    expectedRevision: result.revision,
-    idempotencyKey: randomUUID(),
-    referenceIds: result.referenceIds,
-    changeId: result.changeId,
-  });
+  const undone = await undoCopyFromRace(undoOf(request));
 
   expect(undone.revision).toBe(result.revision + 1);
   expect(await racePlanOf(raceId)).toBeUndefined();
@@ -266,14 +270,9 @@ it('writes the race plan and the efforts in one change, and one undo takes both 
 
 it('undoes the efforts alone when the copy wrote no race plan, and replays the same undo', async () => {
   await addEfforts(sourceId, 1, 2);
-  const copied = await copyFromRace(await copyRequest());
-  const undoRequest = {
-    raceId,
-    expectedRevision: copied.revision,
-    idempotencyKey: randomUUID(),
-    referenceIds: copied.referenceIds,
-    changeId: null,
-  };
+  const request = await copyRequest();
+  await copyFromRace(request);
+  const undoRequest = undoOf(request);
   const undone = await undoCopyFromRace(undoRequest);
   expect(await undoCopyFromRace(undoRequest)).toEqual(undone);
   expect(await effortRows(raceId)).toHaveLength(0);
@@ -284,7 +283,8 @@ it('undoes the efforts alone when the copy wrote no race plan, and replays the s
 
 it('refuses the undo when the race plan was edited after the copy, and keeps the efforts', async () => {
   await addEfforts(sourceId, 1, 2);
-  const copied = await copyFromRace(await copyRequest(raceId, sourceId, foodPlanCommand()));
+  const request = await copyRequest(raceId, sourceId, foodPlanCommand());
+  const copied = await copyFromRace(request);
   const plan = (await racePlanOf(raceId))!;
   await mutate({
     idempotencyKey: randomUUID(),
@@ -298,15 +298,9 @@ it('refuses the undo when the race plan was edited after the copy, and keeps the
     ],
   });
   const before = await snapshot();
-  await expect(
-    undoCopyFromRace({
-      raceId,
-      expectedRevision: copied.revision,
-      idempotencyKey: randomUUID(),
-      referenceIds: copied.referenceIds,
-      changeId: copied.changeId,
-    }),
-  ).rejects.toMatchObject({ code: 'undo_conflict' });
+  await expect(undoCopyFromRace(undoOf(request))).rejects.toMatchObject({
+    code: 'undo_conflict',
+  });
   expect(await snapshot()).toEqual(before);
   const [change] =
     await connection()`select undone_at from host.changes where id=${copied.changeId!}`;
@@ -315,7 +309,8 @@ it('refuses the undo when the race plan was edited after the copy, and keeps the
 
 it('refuses the undo when the efforts changed after the copy, and keeps the race plan', async () => {
   await addEfforts(sourceId, 1, 2);
-  const copied = await copyFromRace(await copyRequest(raceId, sourceId, foodPlanCommand()));
+  const request = await copyRequest(raceId, sourceId, foodPlanCommand());
+  const copied = await copyFromRace(request);
   const [edited] = (await analysis({ raceId })).references;
   await updateReference({
     raceId,
@@ -327,49 +322,57 @@ it('refuses the undo when the efforts changed after the copy, and keeps the race
     terrain: 4,
   });
   const before = await snapshot();
-  const undoRequest = {
-    raceId,
-    expectedRevision: copied.revision,
-    idempotencyKey: randomUUID(),
-    referenceIds: copied.referenceIds,
-    changeId: copied.changeId,
-  };
-  await expect(undoCopyFromRace(undoRequest)).rejects.toMatchObject({ code: 'undo_conflict' });
+  await expect(undoCopyFromRace(undoOf(request))).rejects.toMatchObject({
+    code: 'undo_conflict',
+  });
   expect(await snapshot()).toEqual(before);
   expect((await racePlanOf(raceId))?.nutrition.targets.carbohydrateGramsPerHour).toBe(70);
 });
 
 it('refuses the undo when one of the copied efforts was removed, even at the same revision', async () => {
   await addEfforts(sourceId, 1, 2);
-  const copied = await copyFromRace(await copyRequest());
+  const request = await copyRequest();
+  const copied = await copyFromRace(request);
   await connection()`delete from race_analysis.reference_efforts where id=${copied.referenceIds[0]!}`;
   const before = await snapshot();
-  await expect(
-    undoCopyFromRace({
-      raceId,
-      expectedRevision: copied.revision,
-      idempotencyKey: randomUUID(),
-      referenceIds: copied.referenceIds,
-      changeId: null,
-    }),
-  ).rejects.toMatchObject({ code: 'undo_conflict' });
+  await expect(undoCopyFromRace(undoOf(request))).rejects.toMatchObject({
+    code: 'undo_conflict',
+  });
   expect(await snapshot()).toEqual(before);
 });
 
-it('does not take the efforts of another race when an undo names their ids', async () => {
-  await addEfforts(sourceId, 1, 1);
-  const copied = await copyFromRace(await copyRequest());
+it('undoes only what the copy created, and nothing for a receipt of another race, an unknown one or another operation', async () => {
+  await addEfforts(sourceId, 1, 2);
+  await addEffort(raceId, 40, 'My own effort');
+  const request = await copyRequest(raceId, sourceId, foodPlanCommand());
+  await copyFromRace(request);
   const before = await snapshot();
-  await expect(
-    undoCopyFromRace({
-      raceId: thirdRaceId,
-      expectedRevision: 0,
-      idempotencyKey: randomUUID(),
-      referenceIds: copied.referenceIds,
-      changeId: null,
-    }),
-  ).rejects.toMatchObject({ code: 'undo_conflict' });
+  const uploadKey = (
+    await connection()`select key from host.idempotency order by created_at limit 1`
+  )[0]!.key as string;
+  for (const refused of [
+    undoOf(request, thirdRaceId),
+    { ...undoOf(request), copyIdempotencyKey: randomUUID() },
+    { ...undoOf(request), copyIdempotencyKey: uploadKey },
+  ])
+    await expect(undoCopyFromRace(refused)).rejects.toMatchObject({ code: 'undo_unavailable' });
   expect(await snapshot()).toEqual(before);
+
+  await undoCopyFromRace(undoOf(request));
+  expect((await effortRows(raceId)).map((row) => row.title)).toEqual(['My own effort']);
+});
+
+it('refuses a copy when the efforts of the source changed after they were offered, and writes nothing', async () => {
+  await addEfforts(sourceId, 1, 2);
+  const request = await copyRequest(raceId, sourceId, foodPlanCommand());
+  await addEffort(sourceId, 9);
+  const before = await snapshot();
+  await expect(copyFromRace(request)).rejects.toMatchObject({ code: 'STALE_REVISION' });
+  expect(await snapshot()).toEqual(before);
+  expect(await racePlanOf(raceId)).toBeUndefined();
+
+  const fresh = await copyRequest(raceId, sourceId, foodPlanCommand());
+  expect((await copyFromRace(fresh)).referenceIds).toHaveLength(3);
 });
 
 it('refuses a race plan command that belongs to another race, with no effort copied', async () => {
@@ -454,10 +457,11 @@ it('counts what each other race can give, leaving out the race itself and the fi
   await addEffort(raceId, 1);
 
   expect(await readPastEffortsToCopy({ raceId })).toEqual({
+    revision: 1,
     pastEffortsInRace: 1,
     sources: expect.arrayContaining([
-      { raceId: sourceId, toCopy: 2, skipped: 1 },
-      { raceId: thirdRaceId, toCopy: 2, skipped: 0 },
+      { raceId: sourceId, revision: 3, toCopy: 2, skipped: 1 },
+      { raceId: thirdRaceId, revision: 2, toCopy: 2, skipped: 0 },
     ]),
   });
   expect((await readPastEffortsToCopy({ raceId })).sources).toHaveLength(2);
@@ -468,7 +472,11 @@ it('counts what each other race can give, leaving out the race itself and the fi
 });
 
 it('reads nothing to copy when no race has an effort', async () => {
-  expect(await readPastEffortsToCopy({ raceId })).toEqual({ pastEffortsInRace: 0, sources: [] });
+  expect(await readPastEffortsToCopy({ raceId })).toEqual({
+    revision: 0,
+    pastEffortsInRace: 0,
+    sources: [],
+  });
 });
 
 it('splits the efforts of a source by file, counting the same file twice once', () => {
@@ -500,13 +508,7 @@ it('is reachable by the owner only', async () => {
   ).rejects.toThrow(/owner/);
   await expect(
     plugin.operations['copy-from-race-undo'](
-      {
-        raceId,
-        expectedRevision: 0,
-        idempotencyKey: randomUUID(),
-        referenceIds: [randomUUID()],
-        changeId: null,
-      },
+      { raceId, copyIdempotencyKey: randomUUID(), idempotencyKey: randomUUID() },
       { actor: 'agent' },
     ),
   ).rejects.toThrow(/owner/);
@@ -526,19 +528,19 @@ it('refuses unknown fields and a command that is not a race plan write', async (
   expect(await effortRows(raceId)).toHaveLength(0);
 });
 
-it('undoes a copy that created the race plan even after the plan change was undone alone', async () => {
-  await addEfforts(sourceId, 1, 1);
-  const copied = await copyFromRace(await copyRequest(raceId, sourceId, foodPlanCommand()));
+it('still removes the copied efforts when the race plan change was undone alone from History', async () => {
+  await addEfforts(sourceId, 1, 2);
+  const request = await copyRequest(raceId, sourceId, foodPlanCommand());
+  const copied = await copyFromRace(request);
   await undoChange({ id: copied.changeId!, idempotencyKey: randomUUID() });
-  const before = await snapshot();
-  await expect(
-    undoCopyFromRace({
-      raceId,
-      expectedRevision: copied.revision,
-      idempotencyKey: randomUUID(),
-      referenceIds: copied.referenceIds,
-      changeId: copied.changeId,
-    }),
-  ).rejects.toMatchObject({ code: 'undo_unavailable' });
-  expect(await snapshot()).toEqual(before);
+  expect(await racePlanOf(raceId)).toBeUndefined();
+  expect(await effortRows(raceId)).toHaveLength(2);
+
+  await undoCopyFromRace(undoOf(request));
+
+  expect(await effortRows(raceId)).toHaveLength(0);
+  expect(await racePlanOf(raceId)).toBeUndefined();
+  const [change] =
+    await connection()`select count(*)::int as undone from host.changes where undone_at is not null`;
+  expect(change!.undone).toBe(1);
 });

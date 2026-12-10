@@ -63,21 +63,18 @@ function Fold({
   );
 }
 
-type CopyUndo =
-  | { changeId: string }
-  | { changeId: string | null; raceId: string; referenceIds: string[]; revision: number };
+type CopyUndo = { changeId: string } | { raceId: string; copyIdempotencyKey: string };
 
 export function Preparation({
   race,
   course,
   sections,
-  revision,
   data,
   request,
   reload,
   undoing,
 }: Pick<PluginPageProps, 'data' | 'request'> &
-  Pick<RaceAnalysis, 'race' | 'course' | 'sections' | 'revision'> & {
+  Pick<RaceAnalysis, 'race' | 'course' | 'sections'> & {
     reload: () => Promise<unknown>;
     undoing: ReturnType<typeof useAction>;
   }) {
@@ -109,22 +106,22 @@ export function Preparation({
   const undoCopy = (copyUndo: CopyUndo) =>
     undoing.run(
       async () => {
-        if (!('referenceIds' in copyUndo))
+        if (!('copyIdempotencyKey' in copyUndo))
           return request('training', 'undo', {
             id: copyUndo.changeId,
             idempotencyKey: requestId(),
           });
         await request('race-analysis', 'copy-from-race-undo', {
           raceId: copyUndo.raceId,
-          expectedRevision: copyUndo.revision,
+          copyIdempotencyKey: copyUndo.copyIdempotencyKey,
           idempotencyKey: requestId(),
-          referenceIds: copyUndo.referenceIds,
-          changeId: copyUndo.changeId,
         });
         await reload();
       },
       () => setCopyNotice({ text: 'Copy undone.', undo: null }),
     );
+  const readPastEffortsToCopy = () =>
+    request('race-analysis', 'past-efforts-to-copy', { raceId: race.id });
   const copyFromRace = async (
     { command, pastEfforts }: { command: RacePlanCopyCommand | null; pastEfforts: boolean },
     source: RaceToCopyFrom,
@@ -138,24 +135,24 @@ export function Preparation({
       });
       return;
     }
+    const copyIdempotencyKey = requestId();
     const result = await request('race-analysis', 'copy-from-race', {
       raceId: race.id,
       sourceRaceId: source.race.id,
-      expectedRevision: revision,
-      idempotencyKey: requestId(),
+      expectedRevision: copyDialog!.revision,
+      expectedSourceRevision: source.pastEffortsRevision,
+      idempotencyKey: copyIdempotencyKey,
       command,
     }).catch((error: unknown) => {
-      throw withAnalysisReload(error, reload);
+      throw withAnalysisReload(error, async () => {
+        setCopyDialog(await readPastEffortsToCopy());
+        return reload();
+      });
     });
     await reload();
     setCopyNotice({
       text: copyNoticeText(copied, result.referenceIds.length, result.skipped, source.race.title),
-      undo: {
-        changeId: result.changeId,
-        raceId: race.id,
-        referenceIds: result.referenceIds,
-        revision: result.revision,
-      },
+      undo: { raceId: race.id, copyIdempotencyKey },
     });
   };
   return (
@@ -169,11 +166,7 @@ export function Preparation({
               disabled={busy || draft !== null}
               title={draft ? 'Save your changes first' : undefined}
               onClick={() =>
-                void openingCopyDialog.run(async () =>
-                  setCopyDialog(
-                    await request('race-analysis', 'past-efforts-to-copy', { raceId: race.id }),
-                  ),
-                )
+                void openingCopyDialog.run(async () => setCopyDialog(await readPastEffortsToCopy()))
               }
             >
               Copy from another race

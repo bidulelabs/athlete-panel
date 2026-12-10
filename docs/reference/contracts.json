@@ -44871,6 +44871,11 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
           "properties": {
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
             "pastEffortsInRace": {
               "type": "integer",
               "minimum": 0,
@@ -44886,6 +44891,11 @@
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
+                  "revision": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
                   "toCopy": {
                     "type": "integer",
                     "minimum": 0,
@@ -44899,6 +44909,7 @@
                 },
                 "required": [
                   "raceId",
+                  "revision",
                   "toCopy",
                   "skipped"
                 ],
@@ -44907,6 +44918,7 @@
             }
           },
           "required": [
+            "revision",
             "pastEffortsInRace",
             "sources"
           ],
@@ -44937,6 +44949,11 @@
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "expectedSourceRevision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
             },
             "command": {
               "anyOf": [
@@ -45111,6 +45128,7 @@
             "expectedRevision",
             "idempotencyKey",
             "sourceRaceId",
+            "expectedSourceRevision",
             "command"
           ],
           "additionalProperties": false,
@@ -45549,6 +45567,11 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
           "properties": {
+            "raceId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
             "revision": {
               "type": "integer",
               "exclusiveMinimum": 0,
@@ -45581,6 +45604,7 @@
             }
           },
           "required": [
+            "raceId",
             "revision",
             "changeId",
             "referenceIds",
@@ -45606,52 +45630,23 @@
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             },
-            "expectedRevision": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            },
             "idempotencyKey": {
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             },
-            "referenceIds": {
-              "minItems": 1,
-              "maxItems": 20,
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/__schema0"
-              }
-            },
-            "changeId": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "raceId",
-            "expectedRevision",
-            "idempotencyKey",
-            "referenceIds",
-            "changeId"
-          ],
-          "additionalProperties": false,
-          "$defs": {
-            "__schema0": {
+            "copyIdempotencyKey": {
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
-          }
+          },
+          "required": [
+            "raceId",
+            "idempotencyKey",
+            "copyIdempotencyKey"
+          ],
+          "additionalProperties": false
         },
         "output": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",

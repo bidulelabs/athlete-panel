@@ -144,11 +144,13 @@ export const raceReviewStartSchema = z
   .strict();
 export const racePastEffortsToCopySchema = z
   .object({
+    revision: z.number().int().nonnegative(),
     pastEffortsInRace: z.number().int().min(0).max(referenceLimit),
     sources: z.array(
       z
         .object({
           raceId: z.uuid(),
+          revision: z.number().int().positive(),
           toCopy: z.number().int().min(0).max(referenceLimit),
           skipped: z.number().int().min(0).max(referenceLimit),
         })
@@ -160,10 +162,12 @@ export const raceCopyFromSchema = z
   .object({
     ...mutation,
     sourceRaceId: z.uuid(),
+    expectedSourceRevision: z.number().int().nonnegative(),
     command: z.union([ownerRacePlanCreateCommand, ownerRacePlanUpdateCommand]).nullable(),
   })
   .strict();
 export const raceCopyFromResultSchema = z.object({
+  raceId: z.uuid(),
   revision: z.number().int().positive(),
   changeId: z.uuid().nullable(),
   referenceIds: z.array(z.uuid()).min(1).max(referenceLimit),
@@ -171,9 +175,9 @@ export const raceCopyFromResultSchema = z.object({
 });
 export const raceCopyFromUndoSchema = z
   .object({
-    ...mutation,
-    referenceIds: z.array(z.uuid()).min(1).max(referenceLimit),
-    changeId: z.uuid().nullable(),
+    raceId: z.uuid(),
+    idempotencyKey: z.uuid(),
+    copyIdempotencyKey: z.uuid(),
   })
   .strict();
 export const raceMutationResultSchema = z.object({

@@ -15,6 +15,7 @@ export type RaceToCopyFrom = {
   race: TrainingEvent;
   racePlan: RacePlan | undefined;
   pastEffortCounts: PastEffortCounts;
+  pastEffortsRevision: number;
 };
 export type PastEffortsOffer =
   | { kind: 'no-efforts' }
@@ -69,12 +70,22 @@ export function racesToCopyFrom(
     .filter((event) => event.kind === 'race' && event.id !== race.id)
     .flatMap((event) => {
       const racePlan = racePlans.find((candidate) => candidate.eventId === event.id);
-      const { toCopy = 0, skipped = 0 } =
-        pastEffortsOfRaces.find((candidate) => candidate.raceId === event.id) ?? {};
+      const {
+        toCopy = 0,
+        skipped = 0,
+        revision = 0,
+      } = pastEffortsOfRaces.find((candidate) => candidate.raceId === event.id) ?? {};
       return (racePlan &&
         (nutritionIsWritten(racePlan.nutrition) || briefingIsWritten(racePlan))) ||
         toCopy + skipped > 0
-        ? [{ race: event, racePlan, pastEffortCounts: { toCopy, skipped } }]
+        ? [
+            {
+              race: event,
+              racePlan,
+              pastEffortCounts: { toCopy, skipped },
+              pastEffortsRevision: revision,
+            },
+          ]
         : [];
     })
     .sort(

@@ -245,7 +245,7 @@ test('copy waits for unsaved changes on Preparation', async ({ page, baseURL }) 
 
 test('says there is nothing to copy when no other race has a plan', async ({ page, baseURL }) => {
   await page.route('**/api/plugins/race-analysis/past-efforts-to-copy', (route) =>
-    route.fulfill({ json: { pastEffortsInRace: 0, sources: [] } }),
+    route.fulfill({ json: { revision: 0, pastEffortsInRace: 0, sources: [] } }),
   );
   await page.route('**/api/workspace?**', async (route) => {
     const response = await route.fetch();

@@ -229,14 +229,24 @@ describe('races offered for their past efforts', () => {
       events,
       [],
       [
-        { raceId: efforts.id, toCopy: 3, skipped: 0 },
-        { raceId: alreadyHere.id, toCopy: 0, skipped: 2 },
+        { raceId: efforts.id, revision: 4, toCopy: 3, skipped: 0 },
+        { raceId: alreadyHere.id, revision: 7, toCopy: 0, skipped: 2 },
       ],
       thisRace,
     );
     expect(offered).toEqual([
-      { race: efforts, racePlan: undefined, pastEffortCounts: { toCopy: 3, skipped: 0 } },
-      { race: alreadyHere, racePlan: undefined, pastEffortCounts: { toCopy: 0, skipped: 2 } },
+      {
+        race: efforts,
+        racePlan: undefined,
+        pastEffortCounts: { toCopy: 3, skipped: 0 },
+        pastEffortsRevision: 4,
+      },
+      {
+        race: alreadyHere,
+        racePlan: undefined,
+        pastEffortCounts: { toCopy: 0, skipped: 2 },
+        pastEffortsRevision: 7,
+      },
     ]);
   });
 
@@ -246,8 +256,8 @@ describe('races offered for their past efforts', () => {
         [thisRace, other],
         [],
         [
-          { raceId: other.id, ...noEfforts },
-          { raceId: thisRaceId, toCopy: 4, skipped: 0 },
+          { raceId: other.id, revision: 1, ...noEfforts },
+          { raceId: thisRaceId, revision: 1, toCopy: 4, skipped: 0 },
         ],
         thisRace,
       ),
@@ -259,11 +269,16 @@ describe('races offered for their past efforts', () => {
       racesToCopyFrom(
         [thisRace, sourceRace],
         [source],
-        [{ raceId: sourceRace.id, toCopy: 2, skipped: 1 }],
+        [{ raceId: sourceRace.id, revision: 3, toCopy: 2, skipped: 1 }],
         thisRace,
       ),
     ).toEqual([
-      { race: sourceRace, racePlan: source, pastEffortCounts: { toCopy: 2, skipped: 1 } },
+      {
+        race: sourceRace,
+        racePlan: source,
+        pastEffortCounts: { toCopy: 2, skipped: 1 },
+        pastEffortsRevision: 3,
+      },
     ]);
   });
 });

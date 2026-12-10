@@ -74,6 +74,7 @@ export function WorkspaceFrame({
   path,
   displayName,
   pluginsPending,
+  pendingProposals = 0,
   offline = false,
   navigate,
   onSignOut,
@@ -83,6 +84,7 @@ export function WorkspaceFrame({
   path: string;
   displayName?: string;
   pluginsPending?: boolean;
+  pendingProposals?: number;
   offline?: boolean;
   navigate: (path: string) => void;
   onSignOut?: () => void;
@@ -133,11 +135,18 @@ export function WorkspaceFrame({
     '/garmin',
     '/apple-health',
   ];
+  const proposalsWaiting =
+    pendingProposals > 0
+      ? `${pendingProposals} ${pendingProposals === 1 ? 'proposal' : 'proposals'} waiting for review`
+      : null;
   const renderNav = (page: { path: string; title: string; icon?: string }) => (
     <SidebarMenuItem key={page.path}>
       <a
         href={offline && page.path !== '/calendar' ? undefined : page.path}
         aria-disabled={(offline && page.path !== '/calendar') || undefined}
+        aria-describedby={
+          page.path === '/agent' && proposalsWaiting ? 'proposals-waiting' : undefined
+        }
         className={`nav-link ${path === page.path ? 'active' : ''}`}
         onClick={(event) => {
           event.preventDefault();
@@ -147,7 +156,13 @@ export function WorkspaceFrame({
         <NavigationIcon name={page.icon ?? page.path} />
         <span>{page.title}</span>
         {page.path === '/plugins' && pluginsPending && <span className="nav-dot" />}
+        {page.path === '/agent' && proposalsWaiting && <span className="nav-dot" />}
       </a>
+      {page.path === '/agent' && proposalsWaiting && (
+        <span id="proposals-waiting" className="sr-only">
+          {proposalsWaiting}
+        </span>
+      )}
     </SidebarMenuItem>
   );
   const navigation = (

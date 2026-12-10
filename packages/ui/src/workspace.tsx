@@ -8,6 +8,7 @@ import {
   workspaceMobileQuery,
 } from './workspace-frame';
 import { readOwnerStatus } from './owner-status';
+import { pendingProposalCount } from './pending-proposals';
 import {
   openWorkspaceLogin,
   readWorkspaceRange,
@@ -480,6 +481,7 @@ export function WorkspaceApp({
       path={path}
       displayName={profile?.displayName}
       pluginsPending={envelope?.plugins.some((p) => p.pending)}
+      pendingProposals={envelope ? pendingProposalCount(envelope) : 0}
       navigate={navigate}
       offline={disconnected && path === '/calendar'}
       onSignOut={async () => {

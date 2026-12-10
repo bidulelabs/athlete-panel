@@ -6,7 +6,7 @@ import { ProposedEdits } from '../../plugins/agent-bridge/proposal-changes';
 import { noProposalNames } from '../../plugins/agent-bridge/proposal-weeks';
 import { addDays } from '../../plugins/training/dates';
 import { sessionVolume } from '../../plugins/training/summary';
-import type { WeekLoad } from '../../plugins/agent-bridge/proposal-week-load';
+import type { PlannedWeekLoad } from '../../plugins/agent-bridge/proposal-week-load';
 
 vi.mock('@athlete-panel/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@athlete-panel/ui')>()),
@@ -43,13 +43,13 @@ function changes(
 const render = (
   records: ProposalDetails['changes'],
   filtered: boolean,
-  weekLoadOf: ((weekStart: string) => WeekLoad) | null = null,
+  plannedLoad: PlannedWeekLoad | null = null,
 ) =>
   renderToStaticMarkup(
     createElement(ProposedEdits, {
       changes: records,
       namesById: noProposalNames,
-      weekLoadOf,
+      plannedLoad,
       filtered,
       collapsed: !filtered,
     }),
@@ -79,20 +79,41 @@ describe('proposal review rendering budget', () => {
     expect(html).not.toContain('Synthetic result');
   });
 
-  it('computes the planned load of the open weeks only, and of none for a closed proposal', () => {
-    const weekLoadOf = vi.fn(() => ({
+  const plannedLoadOf = (datesLeft: string[] = []) => {
+    const loadOf = vi.fn(() => ({
       now: sessionVolume([]),
       afterProposal: sessionVolume([
         { sport: 'running', durationSeconds: 3600, distanceMeters: 10000 },
       ]),
     }));
-    expect(render(changes(1500), true, weekLoadOf)).not.toContain('Planned load');
-    expect(weekLoadOf).not.toHaveBeenCalled();
-    expect(render(changes(50), false, weekLoadOf)).not.toContain('Planned load');
-    expect(weekLoadOf).not.toHaveBeenCalled();
-    const html = render(changes(10), true, weekLoadOf);
-    expect(weekLoadOf.mock.calls).toEqual([['2026-12-28'], ['2027-01-04']]);
+    return { loadOf, plannedLoad: { loadOf, datesLeftBy: () => datesLeft } };
+  };
+
+  it('computes the planned load of the open weeks only, and of none for a closed proposal', () => {
+    const { loadOf, plannedLoad } = plannedLoadOf();
+    expect(render(changes(1500), true, plannedLoad)).not.toContain('Planned load');
+    expect(loadOf).not.toHaveBeenCalled();
+    expect(render(changes(50), false, plannedLoad)).not.toContain('Planned load');
+    expect(loadOf).not.toHaveBeenCalled();
+    const html = render(changes(10), true, plannedLoad);
+    expect(loadOf.mock.calls).toEqual([['2026-12-28'], ['2027-01-04']]);
     expect(html.match(/Planned load, now to after proposal/g)).toHaveLength(2);
     expect(render(changes(10), true)).not.toContain('Planned load');
+  });
+
+  it('adds a week a workout moves out of, with its load and no edit row', () => {
+    const { loadOf, plannedLoad } = plannedLoadOf(['2026-11-05']);
+    const html = render(changes(10), true, plannedLoad);
+    expect(loadOf.mock.calls).toEqual([['2026-11-02'], ['2026-12-28'], ['2027-01-04']]);
+    expect(html).toContain('Week of 2 Nov 2026');
+    expect(html).toContain('1 workout moved out');
+    expect(html.match(/class="proposal-diff"/g)).toHaveLength(10);
+  });
+
+  it('keeps a month a workout moves out of, in a proposal with many months', () => {
+    const { plannedLoad } = plannedLoadOf(['2026-05-05']);
+    const html = render(changes(201), true, plannedLoad);
+    expect(html).toContain('May 2026');
+    expect(html).toContain('1 workout moved out');
   });
 });

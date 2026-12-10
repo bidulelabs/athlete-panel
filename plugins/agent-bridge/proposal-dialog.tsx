@@ -105,9 +105,10 @@ function ProposalDialog({
       ready.has(change.id) ? { ...change, readyForZwift: true } : change,
     );
   }, [proposal.changes, review?.readyForZwift]);
-  const weekLoadOf = useMemo(
-    () => (pending ? plannedWeekLoad(data, proposal.changes) : null),
-    [pending, data, proposal.changes],
+  const plannedLoad = useMemo(
+    () =>
+      pending && review ? plannedWeekLoad(data, proposal.changes, review.contextChanges) : null,
+    [pending, review, data, proposal.changes],
   );
   const overview = summarizeProposal(displayChanges);
   const canApply =
@@ -232,7 +233,7 @@ function ProposalDialog({
           <ProposalBrowser
             changes={displayChanges}
             namesById={namesById}
-            weekLoadOf={weekLoadOf}
+            plannedLoad={plannedLoad}
             onFilterChange={setFiltered}
           />
         </section>

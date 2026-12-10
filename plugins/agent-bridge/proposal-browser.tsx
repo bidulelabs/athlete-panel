@@ -6,19 +6,19 @@ import type { ProposalDetails } from '@athlete-panel/contracts';
 import { ProposedEdits } from './proposal-changes';
 import { matchesChange, typeCounts, typeLabels } from './proposal-presentation';
 import type { ProposalNames } from './proposal-weeks';
-import type { WeekLoad } from './proposal-week-load';
+import type { PlannedWeekLoad } from './proposal-week-load';
 
 const EXPANDED_CHANGE_LIMIT = 20;
 
 export function ProposalBrowser({
   changes,
   namesById,
-  weekLoadOf,
+  plannedLoad,
   onFilterChange,
 }: {
   changes: ProposalDetails['changes'];
   namesById: ProposalNames;
-  weekLoadOf: ((weekStart: string) => WeekLoad) | null;
+  plannedLoad: PlannedWeekLoad | null;
   onFilterChange: (filtered: boolean) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -97,7 +97,7 @@ export function ProposalBrowser({
           key={JSON.stringify([query.trim(), type, action])}
           changes={visible}
           namesById={namesById}
-          weekLoadOf={weekLoadOf}
+          plannedLoad={plannedLoad}
           filtered={filtered}
           collapsed={!filtered && changes.length > EXPANDED_CHANGE_LIMIT}
         />

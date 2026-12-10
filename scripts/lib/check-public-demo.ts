@@ -13,7 +13,19 @@ export async function checkPublicDemo(page: Page, origin: string) {
   if (response.status() !== 200) throw new Error(`Enter Demo returned HTTP ${response.status()}.`);
   await expect(page).toHaveURL(origin + '/calendar', { timeout: 15000 });
   const currentWeek = page.locator('[data-week-start]').filter({ has: page.locator('.is-today') });
-  await expect(
-    currentWeek.getByRole('button', { name: 'Open Easy miles', exact: true }),
-  ).toBeVisible({ timeout: 15000 });
+  const easyMiles = currentWeek.getByRole('button', { name: 'Open Easy miles', exact: true });
+  await expect(easyMiles).toBeVisible({ timeout: 15000 });
+
+  const openNav = page.getByRole('button', { name: 'Open navigation' });
+  const mobileNav = await openNav.isVisible();
+  if (mobileNav) await openNav.click();
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  await expect(nav.getByRole('link', { name: 'Trainer', exact: true })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Printable week', exact: true })).toHaveCount(0);
+  if (mobileNav) await page.getByRole('button', { name: 'Close navigation' }).click();
+
+  await easyMiles.click();
+  await expect(page.getByRole('button', { name: 'Preview ride', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download ZWO', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ride on trainer', exact: true })).toBeVisible();
 }

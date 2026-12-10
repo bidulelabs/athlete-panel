@@ -1,7 +1,13 @@
 import { z } from 'zod';
-import { dateSchema, raceReviewCreateCommandSchema } from './domain';
+import {
+  dateSchema,
+  ownerRacePlanCreateCommand,
+  ownerRacePlanUpdateCommand,
+  raceReviewCreateCommandSchema,
+} from './domain';
 
 export const raceFileLimit = 10 * 1024 * 1024;
+export const referenceLimit = 20;
 export const racePointLimit = 100000;
 export const terrainLevelSchema = z.number().int().min(1).max(5);
 const meters = z.number().finite().nonnegative();
@@ -136,6 +142,40 @@ export const raceReviewStartSchema = z
     command: raceReviewCreateCommandSchema,
   })
   .strict();
+export const racePastEffortsToCopySchema = z
+  .object({
+    pastEffortsInRace: z.number().int().min(0).max(referenceLimit),
+    sources: z.array(
+      z
+        .object({
+          raceId: z.uuid(),
+          toCopy: z.number().int().min(0).max(referenceLimit),
+          skipped: z.number().int().min(0).max(referenceLimit),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export const raceCopyFromSchema = z
+  .object({
+    ...mutation,
+    sourceRaceId: z.uuid(),
+    command: z.union([ownerRacePlanCreateCommand, ownerRacePlanUpdateCommand]).nullable(),
+  })
+  .strict();
+export const raceCopyFromResultSchema = z.object({
+  revision: z.number().int().positive(),
+  changeId: z.uuid().nullable(),
+  referenceIds: z.array(z.uuid()).min(1).max(referenceLimit),
+  skipped: z.number().int().min(0).max(referenceLimit),
+});
+export const raceCopyFromUndoSchema = z
+  .object({
+    ...mutation,
+    referenceIds: z.array(z.uuid()).min(1).max(referenceLimit),
+    changeId: z.uuid().nullable(),
+  })
+  .strict();
 export const raceMutationResultSchema = z.object({
   revision: z.number().int().positive(),
   assetId: z.uuid().optional(),
@@ -148,5 +188,7 @@ export type SectionEnd = z.infer<typeof sectionEndSchema>;
 export type RaceAnalysis = z.infer<typeof raceAnalysisSchema>;
 export type RaceAsset = z.infer<typeof raceAssetSchema>;
 export type ReferenceEffort = z.infer<typeof referenceEffortSchema>;
+export type RacePastEffortsToCopy = z.infer<typeof racePastEffortsToCopySchema>;
+export type RacePlanCopyCommand = NonNullable<z.input<typeof raceCopyFromSchema>['command']>;
 export type CourseEstimate = z.infer<typeof courseEstimateSchema>;
 export type RaceUploadInput = z.infer<typeof raceUploadInputSchema>;

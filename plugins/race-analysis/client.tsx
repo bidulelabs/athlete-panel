@@ -563,8 +563,10 @@ function SelectedRace({
             race={value.race}
             course={value.course}
             sections={value.sections}
+            revision={value.revision}
             data={props.data}
             request={props.request}
+            reload={reload}
             undoing={undoing}
           />
         )}

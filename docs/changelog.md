@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Accessibility
+
+- In the light theme, small orange text and the sleep cards on the calendar are now readable: the page label above each title, **Create a plan** under an empty week, **Part of** (plan name) in a workout, the pending plugin status and the sleep card text use a darker orange or blue-violet that reaches the 4.5:1 contrast ratio. The page label is also larger (11px instead of 9px, or 8px on a phone). Buttons, focus rings and charts keep the same orange, and the dark theme is unchanged.
+
 ### Public demo
 
 - The hosted public demo now enables **Cycling ZWO export** and **Smart trainer control** automatically on every deployment and nightly reset (while keeping **Printable training week** off and private self-hosted installations opt-in), renders **Plugins** controls read-only with a demo notice while blocking `host/plugins` (`403`) on the server, and upgrades the seeded three-week cycling plan so every weekly ride is ready for **Preview ride**, **Download ZWO** and **Ride on trainer** using ramps, percentage-of-FTP blocks, fixed watts, watt bands and cues. [Public demo](features/public-demo.md)
@@ -11,6 +15,10 @@ Use the documentation link for the version you installed. Each release page incl
 ### Agent proposals
 
 - Reviewing a pending proposal now shows the **planned load** of each week it touches, as soon as the week is open: **Duration**, and **Running** and **Cycling** distance when the week has such workouts, each as `now → after proposal` (for example `1h → 3h 30m`). The "after" figure applies the proposal's workout creations, changes and deletions, and plan start moves, to what is saved now; nothing is stored and the proposal itself does not change. A week the proposal leaves at the same load says so. A workout with no duration or distance gives a total marked `+` ("some planned sessions have no value"), or `unknown` when none has one. Applied and rejected proposals do not show it. [Proposal review presentation](features/agent-training.md#proposal-review-presentation)
+
+### Workspace shell
+
+- The light or dark theme you chose is now applied before the page first draws, on every page including the login page and the offline Calendar page, so a light choice no longer flashes dark each time the page loads or the home-screen app opens. A device with nothing saved still opens dark. No upgrade steps.
 
 ## v0.11.0 (2026-12-10)
 

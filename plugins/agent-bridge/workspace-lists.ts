@@ -131,6 +131,16 @@ export async function readAgentWorkspaceLists(sql: Transaction) {
   };
 }
 
+export const noAgentWorkspaceLists: Awaited<ReturnType<typeof readAgentWorkspaceLists>> = {
+  grants: [],
+  proposals: [],
+  pendingProposalsPage: { remaining: 0, nextBefore: null },
+  agentArchives: {
+    inactiveGrants: { remaining: 0, nextBefore: null },
+    pastProposals: { remaining: 0, nextBefore: null },
+  },
+};
+
 export function inactiveGrantsPage(body: unknown) {
   return grantList(connection(), agentArchiveInputSchema.parse(body).before);
 }

@@ -1138,7 +1138,7 @@ describe('a connection for several races', () => {
     return uploaded.assetId!;
   };
 
-  it('shares the plans, rehearsals and course of every granted race by race date, and of no other', async () => {
+  it('shares the plans and rehearsals of every granted race and its courses by race date, and nothing of any other race', async () => {
     await createOwnerRacePlan(raceId, 'Finish comfortably');
     await createOwnerRacePlan(otherRaceId, 'Under 3 hours');
     await createOwnerRacePlan(raceAfterRangeId, 'Under 5 hours');

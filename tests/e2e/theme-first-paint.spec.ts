@@ -33,3 +33,28 @@ test('login stays dark when no theme is saved and the system theme is light', as
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('body')).toHaveCSS('background-color', darkBackground);
 });
+
+for (const [saved, background] of [
+  ['light', lightBackground],
+  ['dark', darkBackground],
+] as const) {
+  test(`the offline calendar paints the saved ${saved} theme before its own script runs`, async ({
+    page,
+  }) => {
+    await page.addInitScript(
+      ([key, value]) => localStorage.setItem(key, value),
+      [themeStorageKey, saved],
+    );
+    await page.route('**/offline-calendar.html', async (route) => {
+      const response = await route.fetch();
+      const withoutReader = (await response.text()).replace(
+        /<script>(?!try\{)[\s\S]*?<\/script>/,
+        '',
+      );
+      await route.fulfill({ response, body: withoutReader });
+    });
+    await page.goto('/offline-calendar.html');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', saved);
+    await expect(page.locator('body')).toHaveCSS('background-color', background);
+  });
+}

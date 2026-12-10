@@ -10,7 +10,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Workspace shell
 
-- The light or dark theme you chose is now applied before the page first draws, on every page including the login page, so a light choice no longer flashes dark each time the page loads or the home-screen app opens. A device with nothing saved still opens dark. No upgrade steps.
+- The light or dark theme you chose is now applied before the page first draws, on every page including the login page and the offline Calendar page, so a light choice no longer flashes dark each time the page loads or the home-screen app opens. A device with nothing saved still opens dark. No upgrade steps.
 
 ## v0.11.0 (2026-12-10)
 

@@ -72,7 +72,7 @@ function proposalIds(sql: ISql, group: ProposalGroup, before?: string) {
 function proposalRows(sql: ISql, selected: Fragment) {
   return sql<
     ProposalRow[]
-  >`select p.id, p.status, p.digest, p.created_at as "createdAt", c.undone_at as "undoneAt", p.summary, s."pageCount",
+  >`select p.id, p.status, p.digest, p.created_at as "createdAt", applied_change.undone_at as "undoneAt", p.summary, s."pageCount",
     jsonb_array_length(p.changes) as "affectedCount",
     (select jsonb_build_object('from', min(d.date), 'to', max(d.date))
       from jsonb_array_elements(p.changes) c
@@ -88,7 +88,7 @@ function proposalRows(sql: ISql, selected: Fragment) {
         (case when c->>'entity'='period' then c#>>'{after,endDate}' end)
       ) d(date)) as "dateBounds"
     from (${selected}) s join host.proposals p using (id)
-    left join host.changes c on c.id = (p.result->>'id')::uuid
+    left join host.changes applied_change on applied_change.id = (p.result->>'id')::uuid
     order by p.created_at desc, p.id desc`;
 }
 

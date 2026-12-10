@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Modal, duration, useAction } from '@athlete-panel/ui';
 import type { CommandInput, RacePlan, RaceScenario } from '@athlete-panel/contracts';
 import { signedPercent, arrivalRangeLabel } from './presentation';
-import { finishText } from './scenario-comparison';
+import { finishText } from './scenario-comparison-rows';
 import { DialogActions } from './race-day-dialogs';
 import { applyScenarioCommand } from './scenario-form';
 import { planChanges, type PlanChange, type ScenarioOutcome } from './scenarios';

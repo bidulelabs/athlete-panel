@@ -10,7 +10,11 @@ import type {
 } from '../../packages/contracts/src';
 import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
-import { readRaceCourseIfEnabled, scenarioBasedOn } from '../../instance/race-context';
+import {
+  readRaceCourseIfEnabled,
+  readRaceScenarioOutcomesIfEnabled,
+  scenarioBasedOn,
+} from '../../instance/race-context';
 
 export const RACE_SCENARIO_DRAFTS_PER_RACE = 3;
 const WEATHER_READ_CLOCK_TOLERANCE_MS = 5 * 60 * 1000;
@@ -142,5 +146,19 @@ export function assertRaceScenarioChange(
     'out_of_scope',
     'The race must be within the proposal dates.',
     403,
+  );
+}
+
+export function readDraftedScenarioOutcomes(
+  changes: readonly EntityChange[],
+  state: WorkspaceState,
+  tx: Transaction,
+) {
+  return readRaceScenarioOutcomesIfEnabled(
+    changes.flatMap((change) =>
+      change.entity === 'raceScenario' && change.after ? [change.after as RaceScenario] : [],
+    ),
+    state,
+    tx,
   );
 }

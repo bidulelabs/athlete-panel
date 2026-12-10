@@ -13,6 +13,7 @@ import {
   applyProposal,
   contextForToken,
   createGrant,
+  preflightProposal,
   proposalDetails,
   reviewProposal,
   submitProposal,
@@ -1522,6 +1523,114 @@ describe('race scenario drafts', () => {
       },
     ]);
     expect((await reviewProposal(submitted)).applicability).toBe('review-required');
+  });
+
+  it('shows the outcome of a draft in the review, computed from the course and the plan', async () => {
+    await planWithStations();
+    await addReferences();
+    const { token } = await grantWithRace(withScenarios);
+    const review = await reviewProposal(await submit(token, [draft()]));
+    expect(review.raceScenarioOutcomes).toMatchObject([
+      {
+        name: 'Hot afternoon, longer stops',
+        assumption: expect.stringMatching(/Effort \+4\s?%.*weather \+8\s?%/),
+        weatherSource: expect.stringContaining('Weather from Synthetic forecast'),
+        outdatedReasons: [],
+        rows: expect.arrayContaining([
+          { label: 'Expected finish', plan: expect.anything(), draft: expect.anything() },
+        ]),
+      },
+    ]);
+    const [{ reasons }] = review.raceScenarioOutcomes!;
+    expect(reasons.join(' ')).toContain('Moving time +');
+    expect(reasons.join(' ')).toContain('Synthetic hut 10 min');
+  });
+
+  const planChangeOfOtherRace = async () => ({
+    action: 'racePlan.update',
+    id: await createOwnerRacePlan(otherRaceId, 'Under 3 hours'),
+    expectedRevision: 1,
+    values: { ...agentWrites(null) },
+  });
+
+  it('shows no outcome for a proposal without a draft', async () => {
+    await planWithStations();
+    const { token } = await grantWithRace({
+      raceIds: [raceId, otherRaceId],
+      allowRaceScenarios: true,
+    });
+    const review = await reviewProposal(await submit(token, [await planChangeOfOtherRace()]));
+    expect(review.raceScenarioOutcomes).toBeUndefined();
+  });
+
+  it('shows an outcome per draft, each with its own name', async () => {
+    await planWithStations();
+    const { token } = await grantWithRace(withScenarios);
+    const review = await reviewProposal(
+      await submit(token, [draft({ name: 'Cool morning' }), draft({ name: 'Hot afternoon' })]),
+    );
+    expect(review.raceScenarioOutcomes?.map((outcome) => outcome.name)).toEqual([
+      'Cool morning',
+      'Hot afternoon',
+    ]);
+  });
+
+  it('marks a draft outdated in the review when the plan changed after it was written, and still lets it apply', async () => {
+    const racePlanId = await planWithStations();
+    const { token } = await grantWithRace(withScenarios);
+    const submitted = await submit(token, [draft()]);
+    await owner([
+      {
+        action: 'racePlan.update',
+        id: racePlanId,
+        expectedRevision: 2,
+        values: { stations: [{ ...huts[0]!, stopSeconds: 900 }, huts[1]!] },
+      },
+    ]);
+    const review = await reviewProposal(submitted);
+    expect(review.raceScenarioOutcomes![0]!.outdatedReasons).toEqual([
+      'The stop at Synthetic hut changed.',
+    ]);
+    await applyProposal({
+      ...submitted,
+      idempotencyKey: randomUUID(),
+      reviewedContextDigest: review.currentContextDigest!,
+    });
+    expect((await loadWorkspace()).raceScenarios).toHaveLength(1);
+  });
+
+  it('gives the outcome of a draft when the assistant checks the proposal before sending it', async () => {
+    await planWithStations();
+    const { token } = await grantWithRace(withScenarios);
+    const context = await contextForToken(token);
+    const checked = await preflightProposal(token, {
+      commands: [draft()],
+      summary: 'Prepare the race',
+      contextDigest: context.contextDigest,
+      idempotencyKey: randomUUID(),
+    });
+    expect(checked).toMatchObject({
+      status: 'checked',
+      raceScenarioOutcomes: [{ name: 'Hot afternoon, longer stops', outdatedReasons: [] }],
+    });
+    expect(await connection()`select id from host.proposals`).toHaveLength(0);
+  });
+
+  it('gives no outcome when the assistant checks a proposal without a draft', async () => {
+    await planWithStations();
+    const { token } = await grantWithRace({
+      raceIds: [raceId, otherRaceId],
+      allowRaceScenarios: true,
+    });
+    const planChange = await planChangeOfOtherRace();
+    const context = await contextForToken(token);
+    const checked = await preflightProposal(token, {
+      commands: [planChange],
+      summary: 'Prepare the race',
+      contextDigest: context.contextDigest,
+      idempotencyKey: randomUUID(),
+    });
+    expect(checked).not.toHaveProperty('raceScenarioOutcomes');
   });
 
   it('reads a saved draft back in the context with its weather source', async () => {

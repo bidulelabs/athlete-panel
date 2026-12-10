@@ -1,6 +1,5 @@
 import type {
   CourseEstimate,
-  CourseSection,
   NutritionProduct,
   RacePlan,
   RaceScenario,
@@ -8,7 +7,7 @@ import type {
 import { distance } from '@athlete-panel/ui/format';
 import { carryPlan, litres } from './carry';
 import { signedPercent } from './text-format';
-import { adjustedEstimate, stationArrivals } from './race-day';
+import { adjustedEstimate, stationArrivals, type TimedSection } from './race-day';
 
 export function scenarioStations(
   planStations: RacePlan['stations'],
@@ -53,7 +52,7 @@ export function planChanges(
 
 export function scenarioOutcome(
   estimate: CourseEstimate | null,
-  sections: readonly CourseSection[],
+  sections: readonly TimedSection[],
   plan: RacePlan,
   scenario: Pick<RaceScenario, 'effortPercent' | 'weatherPercent' | 'stops'> | null,
   { products, carryCapacityMillilitres }: CarryInputs,

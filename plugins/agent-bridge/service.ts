@@ -34,7 +34,7 @@ import {
   assertBounded,
 } from './proposal-validation';
 import { evaluateProposal, reviewProposal } from './proposal-review';
-import { withStoredRaceScenarios } from './race-scenario-drafts';
+import { readDraftedScenarioOutcomes, withStoredRaceScenarios } from './race-scenario-drafts';
 
 export async function createGrant(body: unknown) {
   const input = agentGrantValuesSchema.parse(body);
@@ -269,9 +269,18 @@ async function withProposal<T>(
   });
 }
 export async function preflightProposal(token: string, body: unknown) {
-  return withProposal(token, body, async (_tx, _grant, _scope, input, simulate) => {
-    await simulate();
-    return { status: 'checked', readyForZwift: input.requirements?.zwiftWorkoutIds ?? [] };
+  return withProposal(token, body, async (tx, _grant, _scope, input, simulate) => {
+    const { result } = await simulate();
+    const raceScenarioOutcomes = await readDraftedScenarioOutcomes(
+      result.changes,
+      result.state,
+      tx,
+    );
+    return {
+      status: 'checked',
+      readyForZwift: input.requirements?.zwiftWorkoutIds ?? [],
+      ...(raceScenarioOutcomes.length > 0 ? { raceScenarioOutcomes } : {}),
+    };
   });
 }
 export async function submitProposal(token: string, body: unknown) {

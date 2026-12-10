@@ -31723,6 +31723,106 @@
                 "additionalProperties": false
               }
             },
+            "raceScenarioOutcomes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "scenarioId": {
+                    "$ref": "#/$defs/__schema8"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "planAssumption": {
+                    "type": "string"
+                  },
+                  "assumption": {
+                    "type": "string"
+                  },
+                  "weatherSource": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "plan": {
+                          "$ref": "#/$defs/__schema125"
+                        },
+                        "draft": {
+                          "$ref": "#/$defs/__schema125"
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "plan",
+                        "draft"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "reasons": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "notices": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "missed-cutoffs",
+                            "carry-over-capacity"
+                          ]
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "body": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "title",
+                        "body"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "outdatedReasons": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "scenarioId",
+                  "name",
+                  "planAssumption",
+                  "assumption",
+                  "weatherSource",
+                  "rows",
+                  "reasons",
+                  "notices",
+                  "outdatedReasons"
+                ],
+                "additionalProperties": false
+              }
+            },
             "conflicts": {
               "type": "array",
               "items": {
@@ -34683,6 +34783,39 @@
                 "localDate",
                 "measuredAt",
                 "value"
+              ],
+              "additionalProperties": false
+            },
+            "__schema125": {
+              "type": "object",
+              "properties": {
+                "main": {
+                  "type": "string"
+                },
+                "late": {
+                  "type": "boolean"
+                },
+                "notes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string"
+                      },
+                      "late": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "main"
               ],
               "additionalProperties": false
             }

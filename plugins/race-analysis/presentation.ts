@@ -1,5 +1,5 @@
 import type { CourseSection, RacePlan, RacePoint } from '@athlete-panel/contracts';
-import { duration, elevation } from '@athlete-panel/ui';
+import { duration, elevation } from '@athlete-panel/ui/format';
 import type { StopArrival } from './race-day';
 import { terrainKind, type TerrainKind } from './terrain-sections';
 import { finishTime, signedPercent } from './text-format';

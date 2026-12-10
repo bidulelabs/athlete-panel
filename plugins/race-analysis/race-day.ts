@@ -1,5 +1,7 @@
 import type { CourseEstimate, CourseSection, RacePlan } from '@athlete-panel/contracts';
 
+export type TimedSection = Omit<CourseSection, 'id'>;
+
 type RaceDay = Pick<RacePlan, 'startTime' | 'finishCutoff' | 'stations'>;
 type Station = RacePlan['stations'][number];
 type Cutoff = RacePlan['finishCutoff'];
@@ -8,7 +10,7 @@ export const secondsAfterMidnight = (time: string) =>
   Number(time.slice(0, 2)) * 3600 + Number(time.slice(3)) * 60;
 export const cutoffToSeconds = (cutoff: Cutoff) =>
   cutoff && cutoff.dayOffset * 86400 + secondsAfterMidnight(cutoff.time);
-const sectionFraction = (section: CourseSection, fromMeters: number, toMeters: number) =>
+const sectionFraction = (section: TimedSection, fromMeters: number, toMeters: number) =>
   Math.max(
     0,
     (Math.min(toMeters, section.toMeters) - Math.max(fromMeters, section.fromMeters)) /
@@ -16,7 +18,7 @@ const sectionFraction = (section: CourseSection, fromMeters: number, toMeters: n
   );
 export const movingSecondsBetween = (
   estimate: CourseEstimate | null,
-  sections: readonly CourseSection[],
+  sections: readonly TimedSection[],
   fromMeters: number,
   toMeters: number,
 ) =>
@@ -32,12 +34,12 @@ export const movingTimeRange = (estimate: CourseEstimate, movingSecondsFromStart
   lowSeconds: (movingSecondsFromStart * estimate.lowSeconds) / estimate.seconds,
   highSeconds: (movingSecondsFromStart * estimate.highSeconds) / estimate.seconds,
 });
-const courseLength = (sections: readonly CourseSection[]) => sections.at(-1)?.toMeters ?? null;
-const isBeyondCourse = (station: Station, sections: readonly CourseSection[]) => {
+const courseLength = (sections: readonly TimedSection[]) => sections.at(-1)?.toMeters ?? null;
+const isBeyondCourse = (station: Station, sections: readonly TimedSection[]) => {
   const courseMeters = courseLength(sections);
   return courseMeters !== null && station.distanceMeters > courseMeters;
 };
-const stopSecondsOnCourse = (sections: readonly CourseSection[], stations: readonly Station[]) =>
+const stopSecondsOnCourse = (sections: readonly TimedSection[], stations: readonly Station[]) =>
   stations
     .filter((station) => !isBeyondCourse(station, sections))
     .reduce((sum, station) => sum + station.stopSeconds, 0);
@@ -59,7 +61,7 @@ export function adjustedEstimate(
 
 export function stationArrivals(
   estimate: CourseEstimate | null,
-  sections: readonly CourseSection[],
+  sections: readonly TimedSection[],
   { startTime, finishCutoff, stations }: RaceDay,
 ) {
   const courseMeters = courseLength(sections);

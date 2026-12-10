@@ -21,11 +21,11 @@ import { ScenarioDialog } from './scenario-dialog';
 import { ScenarioExplanations, ScenarioNotices } from './scenario-notices';
 import {
   ScenarioComparison,
-  finishText,
   type ScenarioAction,
   type ScenarioColumn,
   applyBlockedReason,
 } from './scenario-comparison';
+import { finishText } from './scenario-comparison-rows';
 import { duplicateScenarioCommand } from './scenario-form';
 import {
   planChanges,

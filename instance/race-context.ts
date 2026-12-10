@@ -1,12 +1,20 @@
 import type { TrainingEvent } from '../packages/contracts/src';
 import type { Transaction } from '../packages/host/src/db';
 import { isDeployedPluginEnabled } from '../packages/host/src/plugins';
-import { readRaceCourseSummary } from '../plugins/race-analysis/public/server';
+import {
+  readRaceCourseSummary,
+  readRaceScenarioOutcomes,
+} from '../plugins/race-analysis/public/server';
 
 export { scenarioBasedOn } from '../plugins/race-analysis/public/server';
 
 export const readRaceCourseIfEnabled = async (raceId: string, tx: Transaction) =>
   isDeployedPluginEnabled('race-analysis') ? readRaceCourseSummary(raceId, tx) : null;
+
+export const readRaceScenarioOutcomesIfEnabled = async (
+  ...[scenarios, state, tx]: Parameters<typeof readRaceScenarioOutcomes>
+) =>
+  isDeployedPluginEnabled('race-analysis') ? readRaceScenarioOutcomes(scenarios, state, tx) : [];
 
 export const readRaceCoursesInDateOrder = (
   raceIds: readonly string[],

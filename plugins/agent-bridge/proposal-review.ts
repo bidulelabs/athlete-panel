@@ -1,3 +1,4 @@
+import { readDraftedScenarioOutcomes } from './race-scenario-drafts';
 import { validateZwiftRequirements } from './zwift-requirements';
 import {
   grantScopeSchema,
@@ -207,6 +208,8 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       error.status,
     );
   }
+  const raceScenarioOutcomes = await readDraftedScenarioOutcomes(result.changes, result.state, tx);
+  if (raceScenarioOutcomes.length > 0) review.raceScenarioOutcomes = raceScenarioOutcomes;
   if ('requirements' in context) {
     try {
       await validateZwiftRequirements(context.requirements, commands, result.state, {

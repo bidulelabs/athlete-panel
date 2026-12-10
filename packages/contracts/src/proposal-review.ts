@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   agentCommandsSchema,
+  idSchema,
   agentScopeSchema,
   planningScopeSchema,
   raceLessonSchema,
@@ -66,6 +67,35 @@ export const proposalApplyInputSchema = proposalReviewInputSchema
     reviewedContextDigest: z.string().length(64).optional(),
   })
   .strict();
+const raceScenarioCellSchema = z.object({
+  main: z.string(),
+  late: z.boolean().optional(),
+  notes: z.array(z.object({ text: z.string(), late: z.boolean().optional() })).optional(),
+});
+export const raceScenarioOutcomeSchema = z.object({
+  scenarioId: idSchema,
+  name: z.string(),
+  planAssumption: z.string(),
+  assumption: z.string(),
+  weatherSource: z.string().nullable(),
+  rows: z.array(
+    z.object({
+      label: z.string(),
+      plan: raceScenarioCellSchema,
+      draft: raceScenarioCellSchema,
+    }),
+  ),
+  reasons: z.array(z.string()),
+  notices: z.array(
+    z.object({
+      kind: z.enum(['missed-cutoffs', 'carry-over-capacity']),
+      title: z.string(),
+      body: z.string(),
+    }),
+  ),
+  outdatedReasons: z.array(z.string()),
+});
+export type RaceScenarioOutcome = z.infer<typeof raceScenarioOutcomeSchema>;
 export const proposalReviewSchema = z.object({
   id: z.uuid(),
   expiresAt: z.iso.datetime(),
@@ -82,6 +112,7 @@ export const proposalReviewSchema = z.object({
   contextChanges: z.array(contextChangeSchema),
   readyForZwift: z.array(z.uuid()).optional(),
   changedLessonRaces: z.array(z.object({ eventId: z.string(), raceTitle: z.string() })).optional(),
+  raceScenarioOutcomes: z.array(raceScenarioOutcomeSchema).optional(),
   conflicts: z.array(z.object({ code: z.string(), message: z.string(), status: z.number().int() })),
 });
 export type ProposalReview = z.infer<typeof proposalReviewSchema>;

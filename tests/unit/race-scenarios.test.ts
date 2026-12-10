@@ -185,6 +185,47 @@ describe('race scenario record', () => {
     expect(renamed.raceScenarios[0]).toMatchObject({ name: 'Hot day', weatherSource });
   });
 
+  describe('a weather source after an owner edit', () => {
+    const weatherSource = { name: 'Open-Meteo', readAt: '2027-08-18T07:30:00Z' };
+    const withSource = () =>
+      run(racePlanned(), [
+        createScenario(1, { weatherSource, weatherPercent: 6, weatherNote: 'Heat' }),
+      ]).state;
+    const update = (values: Record<string, unknown>) =>
+      run(withSource(), [
+        {
+          action: 'raceScenario.update',
+          id: scenarioId(1),
+          expectedRevision: 1,
+          values,
+        } as CommandInput,
+      ]).state.raceScenarios[0]!;
+
+    it.each([
+      ['the weather', { weatherPercent: 8 }],
+      ['the weather note', { weatherNote: 'Heat until 4 pm' }],
+    ])('is dropped when %s changes', (_label, values) => {
+      expect(update(values)).not.toHaveProperty('weatherSource');
+    });
+
+    it.each([
+      ['the name', { name: 'Hot day' }],
+      ['the effort', { effortPercent: 2 }],
+      ['the stops', { stops: [{ stationId, stopSeconds: 120 }] }],
+      ['the weather with the value it already has', { weatherPercent: 6, weatherNote: 'Heat' }],
+    ])('is kept when only %s changes', (_label, values) => {
+      expect(update(values)).toMatchObject({ weatherSource });
+    });
+
+    it('is replaced when the same update gives a new one', () => {
+      const newSource = { name: 'Synthetic forecast', readAt: '2027-08-19T07:30:00Z' };
+      expect(update({ weatherPercent: 8, weatherSource: newSource })).toMatchObject({
+        weatherPercent: 8,
+        weatherSource: newSource,
+      });
+    });
+  });
+
   it('reads a scenario stored without a weather source as having none', () => {
     expect(withScenario().raceScenarios[0]).not.toHaveProperty('weatherSource');
     expect(workspaceStateSchema.parse(withScenario()).raceScenarios[0]!.weatherSource).toBe(

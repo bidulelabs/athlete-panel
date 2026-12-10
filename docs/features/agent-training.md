@@ -297,7 +297,7 @@ Proposing. An assistant with the flag can send `raceScenario.create` for a grant
 
 Review. The proposal review shows a **Race scenarios** block above the proposed edits, one card per draft. Athlete Panel works each card out from the saved plan and the course estimate, as the Scenarios tab does, and the assistant's text is never used for a time: the card gives the assumption (effort, weather and stops), where the weather came from and when it was read, **Plan today** and **This draft** side by side (expected finish with its range, moving and stopped time, the finish cutoff margin, each station cutoff margin and what to carry), why the draft changes the plan's finish, and a notice for a missed cutoff or for a leg that needs more water than the bottles hold. A draft whose plan or course changed since it was written shows an **Outdated** badge and the reasons, with the numbers taken from the plan as it is today; it does not block **Apply**, which still needs the review of the changed context. The same cards come back in the `raceScenarioOutcomes` of the review and of the assistant's `preflight` answer, so the assistant can quote Athlete Panel's numbers; a proposal without a draft has no such key.
 
-The weather source is `{ name, readAt }`: the provider as the assistant names it (up to 80 characters) and when the forecast was read. It is a record of where the assistant took its weather, never a rule, and it has no link. Athlete Panel does not check it: the scenario form says so. Applying the proposal saves each draft as a scenario of the race, with one Undo from History; it never changes the plan. An assistant cannot edit or delete a scenario.
+The weather source is `{ name, readAt }`: the provider as the assistant names it (up to 80 characters) and when the forecast was read. It is a record of where the assistant took its weather, never a rule, and it has no link. Athlete Panel does not check it: the scenario form says so, and says that changing the weather or its note removes it, which an owner's update of either does, so an adjusted weather never reads as the forecast. Applying the proposal saves each draft as a scenario of the race, with one Undo from History; it never changes the plan. An assistant cannot edit or delete a scenario.
 
 | Situation | Expected result | Verification |
 | --- | --- | --- |
@@ -321,6 +321,7 @@ The weather source is `{ name, readAt }`: the provider as the assistant names it
 | A draft whose plan station changed after it was written | The review marks it outdated with the reason and still applies | Race plan integration |
 | A draft that misses a cutoff / a draft for a race with no course | The cutoff is late with a notice / the effort rows say they are not calculated without a course estimate | Race scenario review tests |
 | The proposal review in the browser | The card shows the assumption, the weather source, both columns and the reasons, in both themes and on a phone | [Browser flow](../../tests/e2e/agent-race-plans.spec.ts) |
+| An owner changes the weather or the weather note of a saved scenario / only its name, effort or stops / repeats the stored weather | The weather source is removed / kept / kept | [Race scenario tests](../../tests/unit/race-scenarios.test.ts), [Browser flow](../../tests/e2e/race-scenarios.spec.ts) |
 
 ### Permission receipt
 

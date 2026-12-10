@@ -477,6 +477,14 @@ test('shows where the weather of a scenario came from in the table and the form,
   await expect(scenarioHeads(page).filter({ hasText: 'Hot afternoon, renamed' })).toContainText(
     'Weather from Synthetic forecast, read 3 days before the race.',
   );
+  await actionsOf(page, 'Hot afternoon, renamed').selectOption('Edit');
+  await expect(dialogOf(page)).toContainText('Changing the weather or its note removes it.');
+  await dialogOf(page).getByLabel('Weather (%)', { exact: true }).fill('10');
+  await dialogOf(page).getByLabel('Name', { exact: true }).press('Enter');
+  await expect(dialogOf(page)).toHaveCount(0);
+  await expect(scenarioHeads(page).filter({ hasText: 'Hot afternoon, renamed' })).not.toContainText(
+    'Weather from',
+  );
 });
 
 test('keeps the draft when the scenario changed elsewhere, then saves it after a reload', async ({

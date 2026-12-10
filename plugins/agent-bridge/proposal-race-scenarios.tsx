@@ -46,8 +46,8 @@ function RaceScenarioCard({ outcome }: { outcome: RaceScenarioOutcome }) {
           </tr>
         </thead>
         <tbody>
-          {outcome.rows.map((row) => (
-            <tr key={row.label}>
+          {outcome.rows.map((row, index) => (
+            <tr key={`${index}-${row.label}`}>
               <th scope="row">{row.label}</th>
               <td>
                 <CellText cell={row.plan} />

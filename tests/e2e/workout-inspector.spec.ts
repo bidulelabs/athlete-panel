@@ -520,3 +520,76 @@ test('a below-minimum interval duration stays below the minimum after collapsing
   await expect(editor).toBeVisible();
   expect(sent).toHaveLength(0);
 });
+
+const longWorkoutSteps = [
+  { kind: 'warmup', durationSeconds: 900, target: { kind: 'heartRateBpm', min: 110, max: 130 } },
+  ...Array.from({ length: 4 }, () => ({
+    kind: 'repeat' as const,
+    times: 3,
+    steps: [
+      {
+        kind: 'work' as const,
+        durationSeconds: 600,
+        target: { kind: 'powerWatts' as const, min: 220, max: 245 },
+      },
+      {
+        kind: 'recovery' as const,
+        durationSeconds: 300,
+        target: { kind: 'rpe' as const, min: 2, max: 2 },
+      },
+    ],
+  })),
+  {
+    kind: 'cooldown',
+    distanceMeters: 1609.344,
+    target: { kind: 'paceSecondsPerKilometer', min: 300, max: 330 },
+  },
+];
+
+async function openLongWorkoutEditor(page: Page) {
+  const { data } = await preview(page);
+  const index = data.workouts.findIndex((workout) => workout.title === 'Threshold intervals');
+  data.workouts[index] = workoutSchema.parse({
+    ...data.workouts[index],
+    steps: longWorkoutSteps,
+  });
+  await page.reload();
+  await expect(page.locator('.page-content')).toBeVisible();
+  await page.getByRole('button', { name: 'Threshold intervals' }).click();
+  await page
+    .getByRole('complementary', { name: 'Workout details' })
+    .getByRole('button', { name: 'Edit', exact: true })
+    .click();
+  const editor = page.getByRole('dialog', { name: 'Edit workout' });
+  await expect(editor.getByLabel('Workout title')).toBeVisible();
+  expect(await editor.evaluate((node) => node.scrollHeight > node.clientHeight + 400)).toBe(true);
+  return editor;
+}
+
+test('Save and Cancel stay in view in a long workout editor', async ({ page }) => {
+  const editor = await openLongWorkoutEditor(page);
+  const save = editor.getByRole('button', { name: 'Save workout', exact: true });
+  const cancel = editor.getByRole('button', { name: 'Cancel', exact: true });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  await editor.evaluate((node) => node.scrollTo({ top: node.scrollHeight / 2 }));
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await editor.evaluate((node) => node.scrollTo({ top: node.scrollHeight }));
+  await expect(save).toBeInViewport({ ratio: 1 });
+});
+
+test('Save stays in view and a focused field is not covered with a short screen', async ({
+  page,
+}) => {
+  const editor = await openLongWorkoutEditor(page);
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 420 });
+  const save = editor.getByRole('button', { name: 'Save workout', exact: true });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  const description = editor.getByLabel('Workout description');
+  await description.evaluate((node) => node.scrollIntoView({ block: 'nearest' }));
+  await description.focus();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  const field = (await description.boundingBox())!;
+  const saveBox = (await save.boundingBox())!;
+  expect(field.y + field.height).toBeLessThanOrEqual(saveBox.y);
+});

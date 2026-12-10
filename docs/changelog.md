@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Editing
+
+- In a dialog taller than the screen, such as editing a workout with several repeat groups, **Save** and **Cancel** now stay at the bottom of the dialog while the form scrolls, on desktop and on a phone, so you no longer scroll to the end to save. Shorter dialogs look as before. [Shared UI](features/shared-ui.md)
+
 ### Public demo
 
 - The hosted public demo now enables **Cycling ZWO export** and **Smart trainer control** automatically on every deployment and nightly reset (while keeping **Printable training week** off and private self-hosted installations opt-in), renders **Plugins** controls read-only with a demo notice while blocking `host/plugins` (`403`) on the server, and upgrades the seeded three-week cycling plan so every weekly ride is ready for **Preview ride**, **Download ZWO** and **Ride on trainer** using ramps, percentage-of-FTP blocks, fixed watts, watt bands and cues. [Public demo](features/public-demo.md)

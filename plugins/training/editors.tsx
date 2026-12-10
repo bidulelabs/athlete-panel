@@ -365,7 +365,7 @@ export function WorkoutEditor({
   ]);
   const issues = feedback.flatMap((item) => item.issues);
   const rest = kind === 'rest';
-  const imperial = data.profile?.units === 'imperial';
+  const [imperial] = useState(data.profile?.units === 'imperial');
   const [showStructure, setShowStructure] = useState(Boolean(workout?.steps.length));
   const [key] = useState(requestId);
   const [createId] = useState(requestId);

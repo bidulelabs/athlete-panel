@@ -593,3 +593,22 @@ test('Save stays in view and a focused field is not covered with a short screen'
   const saveBox = (await save.boundingBox())!;
   expect(field.y + field.height).toBeLessThanOrEqual(saveBox.y);
 });
+
+test('a failed save from the top of a long workout editor shows its error and recovery in view', async ({
+  page,
+}) => {
+  const editor = await openLongWorkoutEditor(page);
+  await page.route('**/api/plugins/training/mutate', (route) => route.abort());
+  await editor.evaluate((node) => node.scrollTo({ top: 0 }));
+  const save = editor.getByRole('button', { name: 'Save workout', exact: true });
+  await save.click();
+  const error = editor.locator('.error-message');
+  const reload = error.getByRole('button', { name: 'Reload saved data', exact: true });
+  await expect(error).toContainText(
+    'The server did not answer, so the change may have been saved.',
+  );
+  await expect(reload).toBeInViewport({ ratio: 1 });
+  const errorBox = (await error.boundingBox())!;
+  const saveBox = (await save.boundingBox())!;
+  expect(errorBox.y + errorBox.height).toBeLessThanOrEqual(saveBox.y);
+});

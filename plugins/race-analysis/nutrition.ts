@@ -1,5 +1,5 @@
 import type { NutritionPerHour, NutritionProduct, RacePlan } from '@athlete-panel/contracts';
-import { finishTime } from './presentation';
+import { finishTime } from './text-format';
 
 type Schedule = RacePlan['nutrition']['schedule'];
 

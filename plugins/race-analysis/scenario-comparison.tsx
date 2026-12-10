@@ -17,6 +17,7 @@ import {
   type ScenarioOutcome,
   type scenarioChanges,
 } from './scenarios';
+import { weatherSourceText } from './weather-source';
 
 export type ScenarioAction = 'Apply' | 'Edit' | 'Duplicate' | 'Delete';
 export type ScenarioColumn = {
@@ -179,6 +180,7 @@ const isPhoneWidth = () => window.matchMedia('(max-width: 760px)').matches;
 export function ScenarioComparison({
   planOutcome,
   racePlan,
+  raceDate,
   columns,
   atLimit,
   busy,
@@ -186,6 +188,7 @@ export function ScenarioComparison({
 }: {
   planOutcome: ScenarioOutcome;
   racePlan: RacePlan;
+  raceDate: string;
   columns: ScenarioColumn[];
   atLimit: boolean;
   busy: boolean;
@@ -263,6 +266,9 @@ export function ScenarioComparison({
                   <strong>{column.scenario.name}</strong>
                   {column.outdatedReasons.length > 0 && <Badge variant="outline">Outdated</Badge>}
                   <small>{assumptionSummary(column)}</small>
+                  {column.scenario.weatherSource && (
+                    <small>{weatherSourceText(column.scenario.weatherSource, raceDate)}</small>
+                  )}
                   {actions(column)}
                 </th>
               ))}

@@ -5,9 +5,9 @@ import type {
   RacePlan,
   RaceScenario,
 } from '@athlete-panel/contracts';
-import { distance } from '@athlete-panel/ui';
+import { distance } from '@athlete-panel/ui/format';
 import { carryPlan, litres } from './carry';
-import { signedPercent } from './presentation';
+import { signedPercent } from './text-format';
 import { adjustedEstimate, stationArrivals } from './race-day';
 
 export function scenarioStations(
@@ -99,12 +99,29 @@ type CarryInputs = {
   carryCapacityMillilitres: number | null;
 };
 
-export const estimateRange = (estimate: CourseEstimate | null) =>
+const estimateRange = (estimate: CourseEstimate | null) =>
   estimate && {
     seconds: estimate.seconds,
     lowSeconds: estimate.lowSeconds,
     highSeconds: estimate.highSeconds,
   };
+
+export const scenarioBasedOn = (
+  plan: RacePlan,
+  courseId: string | null,
+  courseEstimate: CourseEstimate | null,
+) => ({
+  courseId,
+  stations: plan.stations.map(({ id, distanceMeters, stopSeconds, cutoff }) => ({
+    id,
+    distanceMeters,
+    stopSeconds,
+    cutoff,
+  })),
+  courseEstimate: estimateRange(courseEstimate),
+  effortPercent: plan.effortPercent,
+  weatherPercent: plan.weatherPercent,
+});
 
 export function scenarioOutdatedReasons(
   plan: RacePlan,

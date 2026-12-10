@@ -2,6 +2,9 @@ import type { CourseSection, RacePlan, RacePoint } from '@athlete-panel/contract
 import { duration, elevation } from '@athlete-panel/ui';
 import type { StopArrival } from './race-day';
 import { terrainKind, type TerrainKind } from './terrain-sections';
+import { finishTime, signedPercent } from './text-format';
+
+export { finishTime, signedPercent };
 
 export const terrainNames = ['Smooth', 'Stony', 'Mountain', 'Rocky', 'Scrambling'];
 const terrainKindNames: Record<TerrainKind, string> = {
@@ -62,11 +65,6 @@ export function slopeStripGradient(
     return `${color} ${(start / totalMeters) * 100}%, ${color} ${(end / totalMeters) * 100}%`;
   });
   return `linear-gradient(to right, ${stops.join(', ')})`;
-}
-export function finishTime(seconds: number | null | undefined) {
-  if (seconds === null || seconds === undefined) return 'Not available';
-  const minutes = Math.round(seconds / 60);
-  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
 }
 export const elevationLabel = (meters: number | null, units: string) =>
   meters === null ? 'Unknown' : elevation(meters, units);
@@ -131,7 +129,6 @@ export function cutoffMarginText(arrival: Pick<StopArrival, 'cutoffMarginSeconds
   if (margin === null) return null;
   return margin >= 0 ? `${duration(margin)} margin` : `${duration(-margin)} after the cutoff`;
 }
-export const signedPercent = (percent: number) => `${percent > 0 ? '+' : ''}${percent} %`;
 export const effortAndWeatherText = (plan?: Pick<RacePlan, 'effortPercent' | 'weatherPercent'>) =>
   !plan || (plan.effortPercent === 0 && plan.weatherPercent === 0)
     ? null

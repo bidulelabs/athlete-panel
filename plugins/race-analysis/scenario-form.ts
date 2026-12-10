@@ -4,7 +4,7 @@ import type {
   RacePlan,
   RaceScenario,
 } from '@athlete-panel/contracts';
-import { estimateRange, planChanges, scenarioStations } from './scenarios';
+import { planChanges, scenarioBasedOn, scenarioStations } from './scenarios';
 
 type ScenarioFields = Pick<
   RaceScenario,
@@ -22,23 +22,6 @@ const COPY_SUFFIX = ' (copy)';
 const NAME_MAX_LENGTH = 80;
 
 export const stopMinutesText = (stopSeconds: number) => String(stopSeconds / 60);
-
-export const scenarioBasedOn = (
-  plan: RacePlan,
-  courseId: string | null,
-  courseEstimate: CourseEstimate | null,
-) => ({
-  courseId,
-  stations: plan.stations.map(({ id, distanceMeters, stopSeconds, cutoff }) => ({
-    id,
-    distanceMeters,
-    stopSeconds,
-    cutoff,
-  })),
-  courseEstimate: estimateRange(courseEstimate),
-  effortPercent: plan.effortPercent,
-  weatherPercent: plan.weatherPercent,
-});
 
 function nameCutTo(name: string, maxLength: number) {
   let cut = '';
@@ -81,7 +64,8 @@ export function createScenarioCommand(
 }
 
 export function duplicateScenarioCommand(scenario: RaceScenario): CommandInput {
-  const { name, effortPercent, weatherPercent, weatherNote, stops, basedOn } = scenario;
+  const { name, effortPercent, weatherPercent, weatherNote, weatherSource, stops, basedOn } =
+    scenario;
   return {
     action: 'raceScenario.create',
     values: {
@@ -91,6 +75,7 @@ export function duplicateScenarioCommand(scenario: RaceScenario): CommandInput {
       effortPercent,
       weatherPercent,
       weatherNote,
+      ...(weatherSource ? { weatherSource } : {}),
       stops,
       basedOn,
     },

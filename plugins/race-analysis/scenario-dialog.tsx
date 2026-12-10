@@ -11,12 +11,14 @@ import type {
 import { DialogActions, EffortAndWeatherFields } from './race-day-dialogs';
 import { changedScenarioValues, createScenarioCommand, stopMinutesText } from './scenario-form';
 import { scenarioStations } from './scenarios';
+import { WEATHER_SOURCE_NOT_CHECKED, weatherSourceText } from './weather-source';
 
 type Draft = Pick<RaceScenario, 'effortPercent' | 'weatherPercent' | 'stops'>;
 
 export function ScenarioDialog({
   scenario,
   racePlan,
+  raceDate,
   courseId,
   courseEstimate,
   outdated,
@@ -27,6 +29,7 @@ export function ScenarioDialog({
 }: {
   scenario: RaceScenario | undefined;
   racePlan: RacePlan;
+  raceDate: string;
   courseId: string | null;
   courseEstimate: CourseEstimate | null;
   outdated: boolean;
@@ -100,6 +103,12 @@ export function ScenarioDialog({
           typedWeather={{ value: typedWeather, onChange: setTypedWeather }}
           readOnly={action.busy}
         />
+        {opened.scenario?.weatherSource && (
+          <p className="race-hint">
+            {weatherSourceText(opened.scenario.weatherSource, raceDate)}{' '}
+            {WEATHER_SOURCE_NOT_CHECKED}
+          </p>
+        )}
         {stations.length === 0 ? (
           <p className="race-hint">
             The plan has no aid stations yet, so there are no stops to change.

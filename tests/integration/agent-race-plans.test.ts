@@ -1126,6 +1126,107 @@ it('removes a deleted lesson from the shared lessons, and an undo brings it back
   expect(await texts()).toEqual(['Start at plan pace', 'Leave earlier']);
 });
 
+describe('race scenarios in the context', () => {
+  const stationId = randomUUID();
+  const assumption = { effortPercent: 8, weatherPercent: 6.5, weatherNote: 'Hot afternoon' };
+  const createScenario = async (eventId: string, name: string) => {
+    const id = randomUUID();
+    await owner([
+      {
+        action: 'raceScenario.create',
+        values: {
+          id,
+          eventId,
+          name,
+          ...assumption,
+          stops: [{ stationId, stopSeconds: 600 }],
+          basedOn: { courseId: null, stations: [{ id: stationId, distanceMeters: 12000 }] },
+        },
+      },
+    ]);
+    return id;
+  };
+  const planWithScenario = async (eventId: string, name: string) => {
+    const racePlanId = await createOwnerRacePlan(eventId, 'Finish comfortably');
+    await owner([
+      { action: 'racePlan.update', id: racePlanId, expectedRevision: 1, values: assumption },
+    ]);
+    return { racePlanId, scenarioId: await createScenario(eventId, name) };
+  };
+
+  it('shares the effort, weather and scenarios of the granted race with the flag, and of no other race', async () => {
+    const { scenarioId } = await planWithScenario(raceId, 'Hot day');
+    await planWithScenario(otherRaceId, 'Spring plan B');
+    const { context } = await contextForToken(
+      (await grantWithRace({ raceIds: [raceId], allowRaceScenarios: true })).token,
+    );
+    expect(context.racePlans).toMatchObject([{ eventId: raceId, ...assumption }]);
+    expect(context.raceScenarios).toMatchObject([
+      { id: scenarioId, eventId: raceId, name: 'Hot day', ...assumption },
+    ]);
+  });
+
+  it('shares neither the weather nor any scenario without the flag, and the digest ignores them', async () => {
+    const { token } = await grantWithRace({ raceIds: [raceId] });
+    await planWithScenario(raceId, 'Hot day');
+    const before = await contextForToken(token);
+    await createScenario(raceId, 'Longer stops');
+    const after = await contextForToken(token);
+    expect(after.context).not.toHaveProperty('raceScenarios');
+    expect(JSON.stringify(after.context)).not.toContain('Hot afternoon');
+    expect(after.contextDigest).toBe(before.contextDigest);
+  });
+
+  it('records the flag on the grant and refuses it for a connection without a race', async () => {
+    await grantWithRace({ raceIds: [raceId], allowRaceScenarios: true });
+    const [grant] = await connection()`select scope from host.grants`;
+    expect(grant!.scope).toMatchObject({ planning: { allowRaceScenarios: true } });
+    await expect(grantWithRace({ allowRaceScenarios: true })).rejects.toThrow();
+    expect(await connection()`select id from host.grants`).toHaveLength(1);
+  });
+
+  it('puts a stored proposal back in review when a scenario changes, only for a grant with the flag', async () => {
+    const { racePlanId, scenarioId } = await planWithScenario(raceId, 'Hot day');
+    const withFlag = await grantWithRace({ raceIds: [raceId], allowRaceScenarios: true });
+    const withoutFlag = await grantWithRace({ raceIds: [raceId] });
+    const update = [
+      { action: 'racePlan.update', id: racePlanId, expectedRevision: 2, values: agentWrites() },
+    ];
+    const storedWithFlag = await submit(withFlag.token, update);
+    const storedWithoutFlag = await submit(withoutFlag.token, update);
+    expect((await reviewProposal(storedWithFlag)).applicability).toBe('ready');
+    await owner([
+      {
+        action: 'raceScenario.update',
+        id: scenarioId,
+        expectedRevision: 1,
+        values: { effortPercent: 12 },
+      },
+    ]);
+    const changed = await reviewProposal(storedWithFlag);
+    expect(changed.applicability).toBe('review-required');
+    expect(changed.contextChanges.map((change) => change.entity)).toEqual(['raceScenario']);
+    expect((await reviewProposal(storedWithoutFlag)).applicability).toBe('ready');
+  });
+
+  it('refuses a proposal written before a scenario was added', async () => {
+    const { racePlanId } = await planWithScenario(raceId, 'Hot day');
+    const { token } = await grantWithRace({ raceIds: [raceId], allowRaceScenarios: true });
+    const before = await contextForToken(token);
+    await createScenario(raceId, 'Longer stops');
+    await expect(
+      submitProposal(token, {
+        commands: [
+          { action: 'racePlan.update', id: racePlanId, expectedRevision: 2, values: agentWrites() },
+        ],
+        summary: 'Prepare the race',
+        contextDigest: before.contextDigest,
+        idempotencyKey: randomUUID(),
+      }),
+    ).rejects.toMatchObject({ code: 'stale_context' });
+  });
+});
+
 describe('a connection for several races', () => {
   const bothRaces = { raceIds: [raceId, otherRaceId], includeRehearsals: true };
   const uploadCourseOfOtherRace = async () => {

@@ -1784,6 +1784,7 @@ export const planningScopeSchema = z
     allowEventCreation: z.boolean().optional(),
     allowPhaseChanges: z.boolean().optional(),
     allowNutritionChanges: z.boolean().optional(),
+    allowRaceScenarios: z.boolean().optional(),
     allowStrengthLogs: z.boolean().optional(),
     allowWorkoutLogs: z.boolean().optional(),
     raceIds: z
@@ -1809,6 +1810,12 @@ export const planningScopeSchema = z
         code: 'custom',
         path: ['allowNutritionChanges'],
         message: 'Nutrition changes can only be allowed for a race connection.',
+      });
+    if (scope.allowRaceScenarios !== undefined && !scope.raceIds)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['allowRaceScenarios'],
+        message: 'Race scenarios can only be shared with a race connection.',
       });
   });
 export const historyCategorySchema = z.enum(['activities', 'health', 'training', 'context']);
@@ -1952,6 +1959,7 @@ export function describeAgentAccess(
             ? `Race preparation for ${joinedRaceTitles(planning.raceIds, raceTitles)}: course summary, race plan, ${planning.includeRehearsals === true ? 'fueling rehearsals, ' : ''}${planning.includeRaceLessons === true ? 'your lessons from past race reviews (with the titles and dates of your other races), ' : ''}your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for) shared, race plan proposals permitted.`
             : 'Race preparation: not permitted.',
           `Change nutrition settings: ${planning.allowNutritionChanges === true ? 'permitted, to add or change products, carry capacity, preferences and the hourly amounts you take and aim for (never to remove a product)' : 'not permitted'}.`,
+          `Race scenarios: ${planning.allowRaceScenarios === true ? 'shared, with the effort, weather and weather note of the race plan' : 'not shared'}.`,
         ]
       : ['Proposal submission is not permitted.']),
     'Applying training changes requires your review and explicit approval in Athlete Panel.',

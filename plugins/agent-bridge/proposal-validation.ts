@@ -135,7 +135,16 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
       ? {
           racePlans: state.racePlans
             .filter((racePlan) => scope.raceIds!.includes(racePlan.eventId))
-            .map(withoutEffortAndWeather),
+            .map((racePlan) =>
+              scope.allowRaceScenarios ? racePlan : withoutEffortAndWeather(racePlan),
+            ),
+        }
+      : {}),
+    ...(scope.raceIds && scope.allowRaceScenarios
+      ? {
+          raceScenarios: state.raceScenarios.filter((scenario) =>
+            scope.raceIds!.includes(scenario.eventId),
+          ),
         }
       : {}),
     ...(scope.raceIds && scope.includeRehearsals

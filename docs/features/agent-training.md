@@ -278,6 +278,24 @@ Review. The change is a **Profile** titled **Nutrition settings**, in a group na
 | Race plan naming a product the same proposal adds / one nothing adds | Applied together and undone together / refused with `unknown_product` | Nutrition update tests, Nutrition integration |
 | Nutrition change in review | One row per changed field with the product name and units; the race plan rows name the new product | [Review rows tests](../../tests/unit/proposal-rows.test.ts), Browser flow |
 
+### Race scenarios
+
+Specification status: draft. Requirement source: [issue #155](https://github.com/bidulelabs/athlete-panel/issues/155). Scenarios themselves are described in [Race preparation](race-preparation.md#race-scenarios).
+
+Permission. New browser planning approvals show **Share race scenarios: the effort, weather and weather note of the race plan, and your saved scenarios** once a race is chosen under **Races to prepare**, unchecked by default. Checking it sets `allowRaceScenarios: true` on the scope; unchecked, the key is left out. The scope is refused, true or false, without `raceIds`. Only an explicit true shares anything: a connection approved before this release, a race connection approved with the box unchecked and a connection without a race keep the context and the digest they had. The receipt reads `Race scenarios: shared, with the effort, weather and weather note of the race plan.` or `Race scenarios: not shared.`
+
+Context. With the flag, each `racePlans` row keeps `effortPercent`, `weatherPercent` and `weatherNote`, which every other context leaves out, and the context gains `raceScenarios`: the saved scenarios of the granted races, as stored. A scenario of a race that is not granted is never in it. Without the flag the key is absent and the plan rows are as before. For a stored proposal, a scenario created, edited or deleted after the read, or an effort or weather change of a plan, sends a grant with the flag back to review with a **Context changed** row; the same change on a grant without the flag changes nothing. This release does not let an assistant propose a scenario.
+
+| Situation | Expected result | Verification |
+| --- | --- | --- |
+| Race connection approved with the box checked / unchecked / a connection without a race | `allowRaceScenarios` true / key left out / the box is not offered and the key is refused | [Browser flow](../../tests/e2e/agent-race-plans.spec.ts), [Race scenario context tests](../../tests/unit/race-scenario-context.test.ts) |
+| `allowRaceScenarios` true or false without a race, or not a boolean | Refused when the connection is approved | Race scenario context tests |
+| Context of a grant with the flag, for one race / for two races / for a race with no scenario | The plan with its effort, weather and note, and that race's scenarios / those of both races / `raceScenarios` is `[]` | Race scenario context tests, [Race plan integration](../../tests/integration/agent-race-plans.test.ts), Browser flow |
+| Context of a race grant without the flag, a scenario saved or edited | No `raceScenarios`, no effort, weather or note, and the same digest as before the release | Race scenario context tests, Race plan integration, Browser flow |
+| A scenario edited after a proposal was stored (grant with the flag / without) | Review required, with a **Context changed** row / ready | Race plan integration |
+| A scenario added after the read, then a submission with the old digest | Refused with `stale_context` | Race plan integration |
+| Proposal stored before this release, read back | Reads as holding no scenarios | Race scenario context tests |
+
 ### Permission receipt
 
 After approval, the [permission receipt](../../plugins/agent-bridge/permission-receipt.tsx) names the assistant and shows the saved history period and categories, the separate proposal period, and access expiry in the athlete’s profile time zone. A missing capability reads **Off**. **Shared data details** shows the approved note permissions, week start and planning options. **View connected agents** opens the management tab.

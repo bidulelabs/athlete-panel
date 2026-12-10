@@ -249,6 +249,24 @@ test('a failed save at the ready step keeps the summary and the page', async ({ 
   await expect.poll(onboardingStatus).toBe('completed');
 });
 
+test('Settings keeps the welcome setup out of the way for existing owners and in view until it is finished', async ({
+  page,
+}) => {
+  await setSetup('existing-owner');
+  await login(page);
+  await page.goto('/settings');
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  await expect(page.getByText('Your training context')).toHaveCount(0);
+  await expect(page.getByText('Welcome setup', { exact: true })).not.toBeVisible();
+  await expect(page.getByRole('button', { name: 'Run welcome setup' })).not.toBeVisible();
+  await page.getByText('Welcome setup and instance status', { exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Run welcome setup' })).toBeVisible();
+  await setSetup('deferred');
+  await page.goto('/settings');
+  await expect(page.getByRole('button', { name: 'Finish setup', exact: true })).toBeVisible();
+  await expect(page.getByText('Welcome setup and instance status', { exact: true })).toHaveCount(0);
+});
+
 test('existing owners are not interrupted; failed saves retain drafts; 320px fits', async ({
   page,
 }) => {
@@ -256,6 +274,7 @@ test('existing owners are not interrupted; failed saves retain drafts; 320px fit
   await login(page);
   await expect(dialog(page)).not.toBeVisible();
   await page.goto('/settings');
+  await page.getByText('Welcome setup and instance status', { exact: true }).click();
   await page.getByRole('button', { name: 'Run welcome setup' }).click();
   await page.setViewportSize({ width: 320, height: 700 });
   const welcome = dialog(page);

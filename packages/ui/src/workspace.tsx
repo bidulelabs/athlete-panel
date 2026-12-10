@@ -178,6 +178,7 @@ export function WorkspaceApp({
   pages,
   slots = [],
   initialPath = '/calendar',
+  publicDemo = false,
   onSessionEnd,
   loadErrorAction,
   offlineFallback,
@@ -185,6 +186,7 @@ export function WorkspaceApp({
   pages: WorkspacePage[];
   slots?: WorkspaceSlot[];
   initialPath?: string;
+  publicDemo?: boolean;
   onSessionEnd?: () => Promise<void>;
   loadErrorAction?: ReactNode;
   offlineFallback?:
@@ -565,7 +567,7 @@ export function WorkspaceApp({
         >
           <div className="page-content" key={path === '/calendar' ? path + calendarVisit : path}>
             {path === '/plugins' ? (
-              <PluginsPage />
+              <PluginsPage publicDemo={publicDemo} />
             ) : currentPage ? (
               <currentPage.component data={envelope.state} refresh={refresh} request={request} />
             ) : (
@@ -669,16 +671,22 @@ function pluginNextStep(plugin: PluginInfo) {
 function PluginActivationControl({
   plugin,
   busy,
+  locked,
   change,
 }: {
   plugin: PluginInfo;
   busy: boolean;
+  locked: boolean;
   change: (enabled: boolean) => void;
 }) {
   if (plugin.required) return null;
+  const disabled = busy || locked;
+  const trigger = (enabled: boolean) => {
+    if (!locked) change(enabled);
+  };
   if (plugin.stagedEnabled !== null) {
     return (
-      <Button variant="outline" disabled={busy} onClick={() => change(!plugin.desiredEnabled)}>
+      <Button variant="outline" disabled={disabled} onClick={() => trigger(!plugin.desiredEnabled)}>
         {plugin.stagedEnabled === plugin.desiredEnabled
           ? 'Request revised build'
           : 'Keep staged request'}
@@ -689,11 +697,15 @@ function PluginActivationControl({
     return (
       <>
         {plugin.activation === 'live' && (
-          <Button variant="outline" disabled={busy} onClick={() => change(plugin.desiredEnabled)}>
+          <Button
+            variant="outline"
+            disabled={disabled}
+            onClick={() => trigger(plugin.desiredEnabled)}
+          >
             Apply request now
           </Button>
         )}
-        <Button variant="outline" disabled={busy} onClick={() => change(plugin.enabled)}>
+        <Button variant="outline" disabled={disabled} onClick={() => trigger(plugin.enabled)}>
           Withdraw request
         </Button>
       </>
@@ -704,19 +716,19 @@ function PluginActivationControl({
       <Switch
         checked={plugin.enabled}
         aria-label={`${plugin.enabled ? 'Disable' : 'Enable'} ${plugin.name}`}
-        disabled={busy}
-        onCheckedChange={change}
+        disabled={disabled}
+        onCheckedChange={trigger}
       />
     );
   }
   return (
-    <Button variant="outline" disabled={busy} onClick={() => change(!plugin.enabled)}>
+    <Button variant="outline" disabled={disabled} onClick={() => trigger(!plugin.enabled)}>
       {plugin.enabled ? 'Disable on next deployment' : 'Enable on next deployment'}
     </Button>
   );
 }
 
-function PluginsPage() {
+function PluginsPage({ publicDemo }: { publicDemo: boolean }) {
   const { envelope, request } = useWorkspace();
   const [search, setSearch] = useState('');
   const [handoff, setHandoff] = useState(false);
@@ -753,6 +765,11 @@ function PluginsPage() {
           onChange={(event) => setSearch(event.target.value)}
         />
       </div>
+      {publicDemo && (
+        <Alert role="status" className="callout">
+          Plugin settings are locked in the public demo so everyone sees the same workspace.
+        </Alert>
+      )}
       <ErrorMessage error={action.error} />
       <div className="plugin-table">
         <div className="plugin-table-header">
@@ -793,6 +810,7 @@ function PluginsPage() {
                 <PluginActivationControl
                   plugin={plugin}
                   busy={action.busy}
+                  locked={publicDemo}
                   change={(enabled) =>
                     action.run(() => request('host', 'plugins', { id: plugin.id, enabled }))
                   }

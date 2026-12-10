@@ -336,28 +336,49 @@ test('public demo explains why a GPS course cannot be uploaded', async ({ page }
   ).toBeVisible();
 });
 
-test('public demo enables ZWO export and Smart trainer control and locks plugin changes', async ({
-  page,
-}) => {
-  test.skip(process.env.E2E_PUBLIC_DEMO !== 'true');
-  await login(page);
-  await page.goto('/plugins');
-  await expect(page.getByRole('heading', { name: 'Plugins', exact: true })).toBeVisible();
-  const zwoSwitch = page.getByRole('switch', { name: 'Disable Cycling ZWO export', exact: true });
-  const trainerSwitch = page.getByRole('switch', {
-    name: 'Disable Smart trainer control',
-    exact: true,
+for (const theme of ['light', 'dark']) {
+  test(`public demo enables ZWO export and Smart trainer control and locks plugin changes in ${theme}`, async ({
+    page,
+  }) => {
+    test.skip(process.env.E2E_PUBLIC_DEMO !== 'true');
+    await page.addInitScript((value) => localStorage.setItem('athlete-panel-theme', value), theme);
+    await login(page);
+    await page.goto('/plugins');
+    await expect(page.getByRole('heading', { name: 'Plugins', exact: true })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(
+      page.getByText(
+        'Plugin settings are locked in the public demo so everyone sees the same workspace.',
+      ),
+    ).toBeVisible();
+    const zwoSwitch = page.getByRole('switch', { name: 'Disable Cycling ZWO export', exact: true });
+    const trainerSwitch = page.getByRole('switch', {
+      name: 'Disable Smart trainer control',
+      exact: true,
+    });
+    const printableSwitch = page.getByRole('switch', {
+      name: 'Enable Printable training week',
+      exact: true,
+    });
+    await expect(zwoSwitch).toBeChecked();
+    await expect(zwoSwitch).toBeDisabled();
+    await expect(trainerSwitch).toBeChecked();
+    await expect(trainerSwitch).toBeDisabled();
+    await expect(printableSwitch).not.toBeChecked();
+    await expect(printableSwitch).toBeDisabled();
+    await expect(
+      page.getByRole('button', { name: 'Disable on next deployment', exact: true }).first(),
+    ).toBeDisabled();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+
+    const origin = new URL(page.url()).origin;
+    const response = await page.request.post('/api/plugins/host/plugins', {
+      headers: { Origin: origin },
+      data: { id: 'cycling-zwo-export', enabled: false },
+    });
+    expect(response.status()).toBe(403);
+    expect(await response.json()).toMatchObject({ error: { code: 'public_demo_restricted' } });
   });
-  const printableSwitch = page.getByRole('switch', {
-    name: 'Enable Printable training week',
-    exact: true,
-  });
-  await expect(zwoSwitch).toBeChecked();
-  await expect(trainerSwitch).toBeChecked();
-  await expect(printableSwitch).not.toBeChecked();
-  await zwoSwitch.click();
-  await expect(page.getByText('This action is unavailable in the public demo.')).toBeVisible();
-  await expect(zwoSwitch).toBeChecked();
-  await expect(trainerSwitch).toBeChecked();
-  await expect(printableSwitch).not.toBeChecked();
-});
+}

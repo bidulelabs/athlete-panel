@@ -2,8 +2,6 @@ import type { WorkoutStep } from '../../packages/contracts/src';
 
 export const DEMO_PROFILE_FTP_WATTS = 245;
 
-export const PUBLIC_DEMO_LIVE_PLUGINS = ['cycling-zwo-export', 'trainer-control'] as const;
-
 type IntervalStep = Exclude<WorkoutStep, { kind: 'repeat' }>;
 
 export type DemoPlanWorkout = {

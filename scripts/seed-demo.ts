@@ -9,11 +9,9 @@ import { activitySchema, healthRecordSchema } from '../packages/contracts/src';
 import { recordsRepository } from '../plugins/activity-records/repository';
 import { PUBLIC_DEMO_PASSWORD } from '../packages/host/src/public-demo';
 import { demoDatabaseTarget, verifyConnectedDatabase } from './lib/demo-database';
-import {
-  buildDemoPlanWorkouts,
-  DEMO_PROFILE_FTP_WATTS,
-  PUBLIC_DEMO_LIVE_PLUGINS,
-} from './lib/demo-plan';
+import { buildDemoPlanWorkouts, DEMO_PROFILE_FTP_WATTS } from './lib/demo-plan';
+
+const PUBLIC_DEMO_LIVE_PLUGINS = ['cycling-zwo-export', 'trainer-control'] as const;
 
 const target = demoDatabaseTarget('seed');
 const date = target.publicDemo

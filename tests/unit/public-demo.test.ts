@@ -3,7 +3,6 @@ import { demoDatabaseTarget } from '../../scripts/lib/demo-database';
 import {
   buildDemoPlanWorkouts,
   DEMO_PROFILE_FTP_WATTS,
-  PUBLIC_DEMO_LIVE_PLUGINS,
   stepTotalSeconds,
 } from '../../scripts/lib/demo-plan';
 import { loginClient, sessionCookie } from '../../packages/host/src/auth';
@@ -100,10 +99,6 @@ it('selects the Vercel proxy address only on a trusted Vercel public demo', () =
 });
 
 describe('demo training plan workouts', () => {
-  it('enables only Cycling ZWO export and Smart trainer control on the public demo', () => {
-    expect(PUBLIC_DEMO_LIVE_PLUGINS).toEqual(['cycling-zwo-export', 'trainer-control']);
-  });
-
   it('produces a progressive 3-week plan whose cycling workouts all pass ZWO and Smart trainer checks', () => {
     const planId = '00000000-0000-4000-8000-000000000202';
     const workouts = buildDemoPlanWorkouts();

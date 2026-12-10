@@ -20,6 +20,7 @@ test('Add workout starts on the sport of most recent workouts, cycling without a
             kind: 'workout',
             sport: 'swimming',
             sportSubgroup: null,
+            steps: [],
             exercises: [],
             completion: null,
             schedule: { kind: 'independent', date: dayBefore(2 + index) },

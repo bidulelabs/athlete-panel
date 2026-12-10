@@ -17,13 +17,20 @@ const workspacePages: WorkspacePage[] = sortedNavigation(pages).map((page) => {
   };
 });
 
-export default function Workspace({ initialPath }: { initialPath: string }) {
+export default function Workspace({
+  initialPath,
+  publicDemo = false,
+}: {
+  initialPath: string;
+  publicDemo?: boolean;
+}) {
   return (
     <WorkoutActivityDialogProvider>
       <WorkspaceApp
         pages={workspacePages}
         slots={slots}
         initialPath={initialPath}
+        publicDemo={publicDemo}
         onSessionEnd={clearOfflineCalendar}
         offlineFallback={(props) => <SavedCalendar {...props} />}
         loadErrorAction={<a href="/offline-calendar.html">Open saved calendar</a>}

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { themeStorageKey } from '../../packages/ui/src/theme';
 
 const darkBackground = 'rgb(17, 19, 21)';
 const lightBackground = 'rgb(251, 251, 250)';
@@ -16,7 +17,10 @@ for (const [saved, system, background] of [
     page,
   }) => {
     await page.emulateMedia({ colorScheme: system });
-    await page.addInitScript((value) => localStorage.setItem('athlete-panel-theme', value), saved);
+    await page.addInitScript(
+      ([key, value]) => localStorage.setItem(key, value),
+      [themeStorageKey, saved],
+    );
     await openLoginWithoutScripts(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', saved);
     await expect(page.locator('body')).toHaveCSS('background-color', background);

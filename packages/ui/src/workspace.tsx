@@ -238,7 +238,9 @@ export function WorkspaceApp({
   );
   const pageTitle = path === '/plugins' ? 'Plugins' : currentPage?.title;
   useEffect(() => {
-    if (pageTitle) document.title = `${pageTitle} · Athlete Panel`;
+    document.title = pageTitle
+      ? `${pageTitle} · Athlete Panel`
+      : 'Athlete Panel · Your training workspace';
   }, [pageTitle]);
   const workoutScope = currentPage
     ? (currentPage.workoutScope ?? 'all')

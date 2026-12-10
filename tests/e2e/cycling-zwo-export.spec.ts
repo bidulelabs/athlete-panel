@@ -377,6 +377,7 @@ test.describe('installed live ZWO export', () => {
     await expect(zwoRow).toContainText('No cycling workouts are saved yet.');
     await expect(zwoRow.getByRole('link', { name: 'Open Calendar' })).toBeVisible();
     await expect(zwoRow.getByRole('link', { name: 'Open Training plans' })).toBeVisible();
+    await page.unrouteAll({ behavior: 'wait' });
   });
 
   test('enabled inspector hides the Zwift section on rest days and other sports', async ({

@@ -57,3 +57,24 @@ test('every page names itself in the browser tab', async ({ page }) => {
     .click();
   await expect(page).toHaveTitle('Training plans · Athlete Panel');
 });
+
+test('an unavailable page goes back to the default browser tab title', async ({ page }) => {
+  const password = process.env.E2E_PASSWORD;
+  if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
+  await page.goto('/login');
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveTitle('Calendar · Athlete Panel');
+  await page.goto('/nowhere');
+  await expect(
+    page.getByRole('heading', { name: 'This workspace is not available' }),
+  ).toBeVisible();
+  await expect(page).toHaveTitle('Athlete Panel · Your training workspace');
+  await page.getByRole('button', { name: 'Manage plugins' }).click();
+  await expect(page).toHaveTitle('Plugins · Athlete Panel');
+  await page.goBack();
+  await expect(
+    page.getByRole('heading', { name: 'This workspace is not available' }),
+  ).toBeVisible();
+  await expect(page).toHaveTitle('Athlete Panel · Your training workspace');
+});

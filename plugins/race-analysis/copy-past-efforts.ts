@@ -48,17 +48,16 @@ export async function readPastEffortsToCopy(body: unknown) {
   return connection().begin('isolation level repeatable read read only', async (tx) => {
     await requireRace(raceId, tx);
     const fileHashesInRace = (await readEfforts(raceId, tx)).map((effort) => effort.sha256);
-    const sourceRaces = await tx<
-      { race_id: string }[]
-    >`select distinct race_id from race_analysis.reference_efforts where race_id<>${raceId}`;
-    const sources = [];
-    for (const { race_id } of sourceRaces) {
-      const { effortsToCopy, skipped } = pickEffortsToCopy(
-        await readEfforts(race_id, tx),
-        fileHashesInRace,
-      );
-      sources.push({ raceId: race_id, toCopy: effortsToCopy.length, skipped });
-    }
+    const otherRacesEfforts = await tx<
+      (StoredEffort & { race_id: string })[]
+    >`select r.race_id,r.asset_id,r.title,r.duration_seconds,r.duration_source,r.terrain,a.sha256 from race_analysis.reference_efforts r join race_analysis.assets a on a.id=r.asset_id where r.race_id<>${raceId} order by r.race_id,r.title,r.id`;
+    const effortsByRace = new Map<string, StoredEffort[]>();
+    for (const effort of otherRacesEfforts)
+      effortsByRace.set(effort.race_id, [...(effortsByRace.get(effort.race_id) ?? []), effort]);
+    const sources = [...effortsByRace].map(([sourceRaceId, efforts]) => {
+      const { effortsToCopy, skipped } = pickEffortsToCopy(efforts, fileHashesInRace);
+      return { raceId: sourceRaceId, toCopy: effortsToCopy.length, skipped };
+    });
     return racePastEffortsToCopySchema.parse({
       pastEffortsInRace: fileHashesInRace.length,
       sources,

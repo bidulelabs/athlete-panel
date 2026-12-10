@@ -64,7 +64,8 @@ function Fold({
 }
 
 type CopyUndo =
-  { changeId: string } | { changeId: string | null; referenceIds: string[]; revision: number };
+  | { changeId: string }
+  | { changeId: string | null; raceId: string; referenceIds: string[]; revision: number };
 
 export function Preparation({
   race,
@@ -114,7 +115,7 @@ export function Preparation({
             idempotencyKey: requestId(),
           });
         await request('race-analysis', 'copy-from-race-undo', {
-          raceId: race.id,
+          raceId: copyUndo.raceId,
           expectedRevision: copyUndo.revision,
           idempotencyKey: requestId(),
           referenceIds: copyUndo.referenceIds,
@@ -151,6 +152,7 @@ export function Preparation({
       text: copyNoticeText(copied, result.referenceIds.length, result.skipped, source.race.title),
       undo: {
         changeId: result.changeId,
+        raceId: race.id,
         referenceIds: result.referenceIds,
         revision: result.revision,
       },

@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Workout editing
+
+- Saving a workout or your setup preferences without changing anything no longer adds an empty **Updated training, 0 items** entry to **Recent changes**. For an athlete using feet, saving a workout whose title you changed no longer nudges its planned elevation by a fraction of a meter (a 100 m climb used to be saved as 99.99878 m and listed as a change): the **Elevation gain** field now shows feet to three decimals, so a 100 m climb reads `328.084`, and keeps the stored value when you leave it alone. [Training workspace](features/training-workspace.md)
+
 ### Public demo
 
 - The hosted public demo now enables **Cycling ZWO export** and **Smart trainer control** automatically on every deployment and nightly reset (while keeping **Printable training week** off and private self-hosted installations opt-in), renders **Plugins** controls read-only with a demo notice while blocking `host/plugins` (`403`) on the server, and upgrades the seeded three-week cycling plan so every weekly ride is ready for **Preview ride**, **Download ZWO** and **Ride on trainer** using ramps, percentage-of-FTP blocks, fixed watts, watt bands and cues. [Public demo](features/public-demo.md)

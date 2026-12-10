@@ -359,6 +359,7 @@ export function WorkoutEditor({
   const [createId] = useState(requestId);
   const action = useAction();
   const [factor] = useState(data.profile?.units === 'imperial' ? 1609.344 : 1000);
+  const metersPerElevationUnit = imperial ? 0.3048 : 1;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
@@ -374,10 +375,13 @@ export function WorkoutEditor({
       distanceMeters: rest
         ? null
         : storedFromUnitField(values.get('distance'), workout?.distanceMeters, factor),
-      plannedElevationGainMeters:
-        rest || values.get('elevation') === ''
-          ? null
-          : Number(values.get('elevation')) / (imperial ? 3.28084 : 1),
+      plannedElevationGainMeters: rest
+        ? null
+        : storedFromUnitField(
+            values.get('elevation'),
+            workout?.plannedElevationGainMeters,
+            metersPerElevationUnit,
+          ),
       steps: rest ? [] : steps,
       exercises: rest ? [] : (editedExercises ?? workout?.exercises ?? []),
       notes: String(values.get('notes') ?? ''),
@@ -478,13 +482,10 @@ export function WorkoutEditor({
                 min="0"
                 step="any"
                 placeholder="Unknown"
-                defaultValue={
-                  workout?.plannedElevationGainMeters == null
-                    ? ''
-                    : Number(
-                        (workout.plannedElevationGainMeters * (imperial ? 3.28084 : 1)).toFixed(2),
-                      )
-                }
+                defaultValue={unitFieldText(
+                  workout?.plannedElevationGainMeters,
+                  metersPerElevationUnit,
+                )}
               />
             </Field>
           </>

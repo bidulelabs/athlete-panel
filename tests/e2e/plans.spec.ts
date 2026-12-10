@@ -464,6 +464,78 @@ test('plan actions keep failed drafts, confirm duplication/deletion and use curr
   await expect(plan).not.toBeVisible();
 });
 
+test('an imperial athlete who changes only the title keeps the stored elevation', async ({
+  page,
+}) => {
+  const { data } = await preview(page);
+  data.profile!.units = 'imperial';
+  await page.reload();
+  await page.getByRole('button', { name: 'Open Autumn endurance block' }).click();
+  const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
+  await plan.getByRole('button', { name: 'Edit Long endurance ride', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit workout', exact: true });
+  await expect(editor.getByLabel('Elevation gain · ft')).toHaveValue('2132.546');
+  const values: Record<string, unknown>[] = [];
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    values.push(route.request().postDataJSON().commands[0].values);
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  await editor.getByLabel('Workout title').fill('Long endurance ride, renamed');
+  await editor.getByRole('button', { name: 'Save workout', exact: true }).click();
+  await expect.poll(() => values.length).toBe(1);
+  await expect(editor).toHaveCount(0);
+  expect(values[0]).toMatchObject({ plannedElevationGainMeters: 650 });
+});
+
+test('a profile unit change while the editor is open does not change the elevation being edited', async ({
+  page,
+}) => {
+  const { data } = await preview(page);
+  data.profile!.units = 'imperial';
+  await page.reload();
+  await page.getByRole('button', { name: 'Open Autumn endurance block' }).click();
+  const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
+  await plan.getByRole('button', { name: 'Edit Long endurance ride', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit workout', exact: true });
+  await editor.getByLabel('Elevation gain · ft').fill('400');
+  data.profile!.units = 'metric';
+  const refreshed = page.waitForResponse('**/api/workspace?**');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await refreshed;
+  await expect(editor.getByLabel('Elevation gain · ft')).toHaveValue('400');
+  const values: Record<string, unknown>[] = [];
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    values.push(route.request().postDataJSON().commands[0].values);
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  await editor.getByRole('button', { name: 'Save workout', exact: true }).click();
+  await expect.poll(() => values.length).toBe(1);
+  await expect(editor).toHaveCount(0);
+  expect(values[0]).toMatchObject({ plannedElevationGainMeters: 121.92 });
+});
+
+test('saving a workout stored without kind or exercises sends only the fields it has', async ({
+  page,
+}) => {
+  await preview(page);
+  await page.getByRole('button', { name: 'Open Autumn endurance block' }).click();
+  const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
+  await plan.getByRole('button', { name: 'Edit Easy endurance ride', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit workout', exact: true });
+  const values: Record<string, unknown>[] = [];
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    values.push(route.request().postDataJSON().commands[0].values);
+    await route.fulfill({ json: { id: null, changes: [] } });
+  });
+  await editor.getByRole('button', { name: 'Save workout', exact: true }).click();
+  await expect.poll(() => values.length).toBe(1);
+  await expect(editor).toHaveCount(0);
+  expect(values[0]).not.toHaveProperty('kind');
+  expect(values[0]).not.toHaveProperty('exercises');
+  expect(values[0]).not.toHaveProperty('plannedElevationGainMeters');
+  expect(values[0]).toMatchObject({ title: 'Easy endurance ride', durationSeconds: 2700 });
+});
+
 test('long content, narrow layouts and empty plans remain usable', async ({ page }, info) => {
   const { data, writes, errors } = await preview(page);
   const title =

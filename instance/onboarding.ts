@@ -65,7 +65,8 @@ export async function updateOnboarding(body: unknown) {
             ],
             { actor: 'owner' },
           );
-          await persistAndAudit(tx, result.changes, 'Update workspace preferences');
+          if (result.changes.length)
+            await persistAndAudit(tx, result.changes, 'Update workspace preferences');
           next.step = 2;
         } else if (input.action === 'back') {
           assert(current.step > 1, 'onboarding_step', 'You are already at the first step.', 409);

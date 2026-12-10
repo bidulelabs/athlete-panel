@@ -55,6 +55,9 @@ export const mutationResponseSchema = z.object({
   id: z.uuid(),
   changes: z.array(entityChangeSchema),
 });
+export const savedCommandsResponseSchema = mutationResponseSchema.extend({
+  id: z.uuid().nullable(),
+});
 export const contextChangeSchema = changesForWorkout(sharedWorkoutSchema);
 export type MutationResponse = z.infer<typeof mutationResponseSchema>;
 export const pluginInfoSchema = z.object({

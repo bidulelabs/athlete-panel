@@ -286,6 +286,8 @@ Permission. New browser planning approvals show **Share race scenarios: the effo
 
 Context. With the flag, each `racePlans` row keeps `effortPercent`, `weatherPercent` and `weatherNote`, which every other context leaves out, and the context gains `raceScenarios`: the saved scenarios of the granted races, as stored. A scenario of a race that is not granted is never in it. Without the flag the key is absent and the plan rows are as before. For a stored proposal, a scenario created, edited or deleted after the read, or an effort or weather change of a plan, sends a grant with the flag back to review with a **Context changed** row; the same change on a grant without the flag changes nothing. This release does not let an assistant propose a scenario.
 
+Upgrade. One coordinated upgrade carries race ids and race scenario sharing: `pnpm db:migrate` records the new plugin versions and applies `004-race-ids.sql`, and sharing adds no SQL migration of its own. [Race scenario sharing upgrade](../development.md#race-scenario-sharing-upgrade), [race ids upgrade](../development.md#race-ids-upgrade).
+
 | Situation | Expected result | Verification |
 | --- | --- | --- |
 | Race connection approved with the box checked / unchecked / a connection without a race | `allowRaceScenarios` true / key left out / the box is not offered and the key is refused | [Browser flow](../../tests/e2e/agent-race-plans.spec.ts), [Race scenario context tests](../../tests/unit/race-scenario-context.test.ts) |

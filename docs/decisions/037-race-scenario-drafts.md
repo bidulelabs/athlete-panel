@@ -20,7 +20,7 @@ One scope flag, `allowRaceScenarios`, unchecked by default and refused without a
 
 A proposal that drafts scenarios for a race cannot create or change that race's plan, because `basedOn` must describe a plan the owner has seen. At most three drafts per race in one proposal, on top of the engine's four per race, so the owner keeps a slot and the review stays readable. An assistant never edits or deletes a scenario.
 
-`weatherSource` is `{ name, readAt }` with no link: a record of where the assistant took its weather, shown as stated by the assistant and not checked. A reading more than five minutes in the future is refused.
+`weatherSource` is `{ name, readAt }` with no link: a record of where the assistant took its weather, shown as stated by the assistant and not checked. A reading more than five minutes in the future is refused. When the owner later changes the weather percentage or the weather note of the scenario, the source is removed, so an adjusted weather does not read as an untouched forecast.
 
 Evidence: [race scenario draft tests](../../tests/unit/race-scenario-draft.test.ts) pin the schemas and the stored form, and the draft tests in [race plan integration](../../tests/integration/agent-race-plans.test.ts) run each refusal, the apply and the undo on a real database.
 

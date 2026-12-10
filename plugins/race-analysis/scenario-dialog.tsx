@@ -106,7 +106,7 @@ export function ScenarioDialog({
         {opened.scenario?.weatherSource && (
           <p className="race-hint">
             {weatherSourceText(opened.scenario.weatherSource, raceDate)}{' '}
-            {WEATHER_SOURCE_NOT_CHECKED}
+            {WEATHER_SOURCE_NOT_CHECKED} Changing the weather or its note removes it.
           </p>
         )}
         {stations.length === 0 ? (

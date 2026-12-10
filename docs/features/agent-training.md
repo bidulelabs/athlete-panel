@@ -295,7 +295,7 @@ Proposing. An assistant with the flag can send `raceScenario.create` for a grant
 - a fourth draft is sent for one race (`too_many_scenarios`), or the race would hold more than four scenarios, the owner's included (`RACE_SCENARIO_LIMIT`);
 - the race day is outside the proposal dates (`out_of_scope`).
 
-The weather source is `{ name, readAt }`: the provider as the assistant names it (up to 80 characters) and when the forecast was read. It is a record of where the assistant took its weather, never a rule, and it has no link. Athlete Panel does not check it: the scenario form says so. Applying the proposal saves each draft as a scenario of the race, with one Undo from History; it never changes the plan. An assistant cannot edit or delete a scenario.
+The weather source is `{ name, readAt }`: the provider as the assistant names it (up to 80 characters) and when the forecast was read. It is a record of where the assistant took its weather, never a rule, and it has no link. Athlete Panel does not check it: the scenario form says so, and says that changing the weather or its note removes it, which an owner's update of either does, so an adjusted weather never reads as the forecast. Applying the proposal saves each draft as a scenario of the race, with one Undo from History; it never changes the plan. An assistant cannot edit or delete a scenario.
 
 | Situation | Expected result | Verification |
 | --- | --- | --- |
@@ -315,6 +315,7 @@ The weather source is `{ name, readAt }`: the provider as the assistant names it
 | A scenario update or delete from an assistant | Refused | Race plan integration, [Race scenario tests](../../tests/unit/race-scenarios.test.ts) |
 | A plan station changed after a draft was stored | Review required | Race plan integration |
 | A saved draft read back in the context | The scenario with its weather source | Race plan integration |
+| An owner changes the weather or the weather note of a saved scenario / only its name, effort or stops / repeats the stored weather | The weather source is removed / kept / kept | [Race scenario tests](../../tests/unit/race-scenarios.test.ts), [Browser flow](../../tests/e2e/race-scenarios.spec.ts) |
 
 ### Permission receipt
 

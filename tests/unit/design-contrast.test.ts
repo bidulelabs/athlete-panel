@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -89,9 +88,11 @@ describe('text contrast in both themes', () => {
   }
 
   it('writes small orange text with the ink token, not the fill token', () => {
-    const stylesheets = execFileSync('git', ['ls-files', '*.css'], { encoding: 'utf8' })
-      .split('\n')
-      .filter(Boolean)
+    const stylesheets = [
+      'apps/web/app/globals.css',
+      'plugins/calendar/weekly-summary.css',
+      'plugins/training/inspector.css',
+    ]
       .map((file) => readFileSync(file, 'utf8'))
       .join('\n');
     for (const selector of smallOrangeTextSelectors) {

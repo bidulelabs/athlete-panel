@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { build, transform } from 'esbuild';
 import postcss from 'postcss';
 import tailwind from '@tailwindcss/postcss';
 
@@ -19,6 +19,13 @@ const result = await build({
   target: 'es2022',
   define: { 'process.env.NODE_ENV': '"production"' },
 });
+const themeModule = await transform(await source('packages/ui/src/theme.ts'), {
+  loader: 'ts',
+  format: 'esm',
+});
+const { applySavedThemeScript } = await import(
+  `data:text/javascript;base64,${Buffer.from(themeModule.code).toString('base64')}`
+);
 const globalPath = 'apps/web/app/globals.css';
 const globalStyles = await postcss([
   tailwind({ base: fileURLToPath(new URL('apps/web/', root)), optimize: true }),
@@ -27,7 +34,7 @@ const css = globalStyles.css + result.outputFiles.find((file) => file.path.endsW
 const script = result.outputFiles
   .find((file) => file.path.endsWith('.js'))
   .text.replace(/<\/script/gi, '<\\/script');
-const html = `<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Training calendar · Athlete Panel</title><style>${css}</style></head><body><div id="root"></div><script>${script}</script></body></html>`;
+const html = `<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Training calendar · Athlete Panel</title><script>${applySavedThemeScript}</script><style>${css}</style></head><body><div id="root"></div><script>${script}</script></body></html>`;
 const digest = createHash('sha256').update(html).digest('hex');
 const worker = (await source('apps/web/pwa/service-worker.js')).replace(
   'OFFLINE_READER_SHA256',

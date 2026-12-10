@@ -22,6 +22,7 @@ import {
 import { Button } from './components/button';
 import { Sheet, SheetContent, SheetTitle } from './components/sheet';
 import { SidebarMenu, SidebarMenuItem } from './components/sidebar';
+import { themeStorageKey } from './theme';
 
 export interface NavigationPage {
   path: string;
@@ -101,7 +102,7 @@ export function WorkspaceFrame({
     const saved = document.documentElement.dataset.theme || 'dark';
     let preferred = saved;
     try {
-      preferred = localStorage.getItem('athlete-panel-theme') || saved;
+      preferred = localStorage.getItem(themeStorageKey) || saved;
     } catch {
       /* Device storage is unavailable. */
     }
@@ -112,7 +113,7 @@ export function WorkspaceFrame({
     const next = theme === 'dark' ? 'light' : 'dark';
     setTheme(next);
     try {
-      localStorage.setItem('athlete-panel-theme', next);
+      localStorage.setItem(themeStorageKey, next);
     } catch {
       /* Apply the theme for this visit. */
     }

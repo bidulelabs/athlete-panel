@@ -2,6 +2,7 @@ import { AppError } from '../packages/host/src/errors';
 import { isPublicDemo } from '../packages/host/src/public-demo';
 
 export const restrictedDemoOperations: ReadonlySet<string> = new Set([
+  'host/plugins',
   'garmin/configure',
   'garmin/set-key-expiry',
   'garmin/disconnect',

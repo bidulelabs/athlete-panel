@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Public demo
+
+- The hosted public demo now enables **Cycling ZWO export** and **Smart trainer control** automatically on every deployment and nightly reset (while keeping **Printable training week** off and private self-hosted installations opt-in), renders **Plugins** controls read-only with a demo notice while blocking `host/plugins` (`403`) on the server, and upgrades the seeded three-week cycling plan so every weekly ride is ready for **Preview ride**, **Download ZWO** and **Ride on trainer** using ramps, percentage-of-FTP blocks, fixed watts, watt bands and cues. [Public demo](features/public-demo.md)
+
 ### Race preparation and season planning
 
 - One assistant connection can now prepare up to five races. The approval screen shows **Races to prepare** as checkboxes, each with its priority letter, in place of the single **Race to prepare** list. The dates run from today to the last race you choose and stay editable, and the approval summary and the connection details name the races. The assistant reads the plan, fueling rehearsals and course summary of each chosen race and may propose a race plan for any of them; lessons from past race reviews stay one list, taken from the races you did not choose. Approval refuses a race that is not a race event within the next year. [Agent training](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/agent-training.md)

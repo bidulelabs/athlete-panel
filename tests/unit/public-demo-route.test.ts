@@ -3,13 +3,17 @@ import { restrictedDemoOperations } from '../../instance/public-demo';
 import { operationContract } from '../../packages/contracts/src';
 
 const handle = vi.fn();
+const setPluginActivation = vi.fn();
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'synthetic' }) }) }));
 vi.mock('../../packages/host/src/auth', () => ({
   SESSION_COOKIE: 'session',
   requireOrigin: vi.fn(),
   requireSession: vi.fn(),
 }));
-vi.mock('../../packages/host/src/plugins', () => ({ isDeployedPluginEnabled: () => true }));
+vi.mock('../../packages/host/src/plugins', () => ({
+  isDeployedPluginEnabled: () => true,
+  setPluginActivation,
+}));
 vi.mock('../../instance/registry.server', () => ({
   servers: {
     garmin: { operations: { configure: handle, 'set-key-expiry': handle, disconnect: handle } },
@@ -26,6 +30,7 @@ function post(id: string, operation: string) {
 afterEach(() => {
   vi.unstubAllEnvs();
   handle.mockReset();
+  setPluginActivation.mockReset();
 });
 
 it('matches every restricted operation to a registered operation contract', () => {
@@ -36,6 +41,7 @@ it('matches every restricted operation to a registered operation contract', () =
 });
 
 it.each([
+  ['host', 'plugins'],
   ['garmin', 'configure'],
   ['garmin', 'set-key-expiry'],
   ['garmin', 'disconnect'],
@@ -48,10 +54,14 @@ it.each([
   expect(response.status).toBe(403);
   expect(await response.json()).toMatchObject({ error: { code: 'public_demo_restricted' } });
   expect(handle).not.toHaveBeenCalled();
+  expect(setPluginActivation).not.toHaveBeenCalled();
 });
 it.each([undefined, 'false', 'TRUE'])('preserves dispatch when the flag is %s', async (flag) => {
   vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', flag);
   handle.mockResolvedValue({ connected: false });
   expect((await post('garmin', 'disconnect')).status).toBe(200);
   expect(handle).toHaveBeenCalledOnce();
+  setPluginActivation.mockResolvedValue({ pending: false, message: 'Plugin setting saved.' });
+  expect((await post('host', 'plugins')).status).toBe(200);
+  expect(setPluginActivation).toHaveBeenCalledOnce();
 });

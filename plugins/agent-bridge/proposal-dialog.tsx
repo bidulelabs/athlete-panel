@@ -23,6 +23,7 @@ import {
   namesById as namesByIdOf,
   withPlanScheduleDates,
 } from './proposal-weeks';
+import { plannedWeekLoad } from './proposal-week-load';
 import { ReviewChange } from './proposal-changes';
 import { ProposalBrowser } from './proposal-browser';
 import { changeAction, describeTypes } from './proposal-presentation';
@@ -104,6 +105,10 @@ function ProposalDialog({
       ready.has(change.id) ? { ...change, readyForZwift: true } : change,
     );
   }, [proposal.changes, review?.readyForZwift]);
+  const weekLoadOf = useMemo(
+    () => (pending ? plannedWeekLoad(data, proposal.changes) : null),
+    [pending, data, proposal.changes],
+  );
   const overview = summarizeProposal(displayChanges);
   const canApply =
     pending && (review?.applicability === 'ready' || review?.applicability === 'review-required');
@@ -227,6 +232,7 @@ function ProposalDialog({
           <ProposalBrowser
             changes={displayChanges}
             namesById={namesById}
+            weekLoadOf={weekLoadOf}
             onFilterChange={setFiltered}
           />
         </section>

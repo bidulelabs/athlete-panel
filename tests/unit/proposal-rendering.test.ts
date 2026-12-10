@@ -5,6 +5,8 @@ import { planSchema, workoutSchema, type ProposalDetails } from '@athlete-panel/
 import { ProposedEdits } from '../../plugins/agent-bridge/proposal-changes';
 import { noProposalNames } from '../../plugins/agent-bridge/proposal-weeks';
 import { addDays } from '../../plugins/training/dates';
+import { sessionVolume } from '../../plugins/training/summary';
+import type { WeekLoad } from '../../plugins/agent-bridge/proposal-week-load';
 
 vi.mock('@athlete-panel/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@athlete-panel/ui')>()),
@@ -38,11 +40,16 @@ function changes(
   });
 }
 
-const render = (records: ProposalDetails['changes'], filtered: boolean) =>
+const render = (
+  records: ProposalDetails['changes'],
+  filtered: boolean,
+  weekLoadOf: ((weekStart: string) => WeekLoad) | null = null,
+) =>
   renderToStaticMarkup(
     createElement(ProposedEdits, {
       changes: records,
       namesById: noProposalNames,
+      weekLoadOf,
       filtered,
       collapsed: !filtered,
     }),
@@ -70,5 +77,22 @@ describe('proposal review rendering budget', () => {
     const html = render(changes(201, 'plan'), true);
     expect(html).toContain('201 plans');
     expect(html).not.toContain('Synthetic result');
+  });
+
+  it('computes the planned load of the open weeks only, and of none for a closed proposal', () => {
+    const weekLoadOf = vi.fn(() => ({
+      now: sessionVolume([]),
+      afterProposal: sessionVolume([
+        { sport: 'running', durationSeconds: 3600, distanceMeters: 10000 },
+      ]),
+    }));
+    expect(render(changes(1500), true, weekLoadOf)).not.toContain('Planned load');
+    expect(weekLoadOf).not.toHaveBeenCalled();
+    expect(render(changes(50), false, weekLoadOf)).not.toContain('Planned load');
+    expect(weekLoadOf).not.toHaveBeenCalled();
+    const html = render(changes(10), true, weekLoadOf);
+    expect(weekLoadOf.mock.calls).toEqual([['2026-12-28'], ['2027-01-04']]);
+    expect(html.match(/Planned load, now to after proposal/g)).toHaveLength(2);
+    expect(render(changes(10), true)).not.toContain('Planned load');
   });
 });

@@ -92,6 +92,34 @@
   font-size: 12px;
   color: var(--muted);
 }
+.proposal-week-load {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.proposal-week-load-title,
+.proposal-week-load-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.proposal-week-load dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 4px 0 0;
+}
+.proposal-week-load dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.proposal-week-load dd {
+  margin: 0;
+  font-size: 14px;
+}
+.proposal-week-load-note {
+  margin-top: 4px;
+}
 .proposal-diff-summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto 16px;

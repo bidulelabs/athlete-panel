@@ -37,6 +37,10 @@ import {
   groupChangesByWeek,
   groupChangesByMonth,
 } from './proposal-weeks';
+import { ProposalWeekLoad } from './proposal-week-load-view';
+import type { WeekLoad } from './proposal-week-load';
+
+type WeekLoadOf = ((weekStart: string) => WeekLoad) | null;
 
 const MONTH_GROUP_CHANGE_LIMIT = 200;
 
@@ -83,11 +87,13 @@ function GroupSummary({ changes }: { changes: ProposalDetails['changes'] }) {
 export function ProposedEdits({
   changes,
   namesById,
+  weekLoadOf,
   collapsed,
   filtered,
 }: {
   changes: ProposalDetails['changes'];
   namesById: ProposalNames;
+  weekLoadOf: WeekLoadOf;
   collapsed: boolean;
   filtered: boolean;
 }) {
@@ -95,13 +101,21 @@ export function ProposedEdits({
   const exceedsInlineLimit = changes.length > MONTH_GROUP_CHANGE_LIMIT;
   const collapseWeeks = collapsed || exceedsInlineLimit;
   if (months.filter((month) => month.month).length <= 2 && !exceedsInlineLimit)
-    return <ProposedEditsByWeek changes={changes} namesById={namesById} collapsed={collapsed} />;
+    return (
+      <ProposedEditsByWeek
+        changes={changes}
+        namesById={namesById}
+        weekLoadOf={weekLoadOf}
+        collapsed={collapsed}
+      />
+    );
   return months.map((month) =>
     month.month ? (
       <ProposalMonth
         key={month.month}
         month={month}
         namesById={namesById}
+        weekLoadOf={weekLoadOf}
         collapsed={!filtered || exceedsInlineLimit}
       />
     ) : (
@@ -109,6 +123,7 @@ export function ProposedEdits({
         key="undated"
         changes={month.changes}
         namesById={namesById}
+        weekLoadOf={weekLoadOf}
         collapsed={collapseWeeks}
       />
     ),
@@ -118,10 +133,12 @@ export function ProposedEdits({
 function ProposalMonth({
   month,
   namesById,
+  weekLoadOf,
   collapsed,
 }: {
   month: { month: string | null; changes: ProposalDetails['changes'] };
   namesById: ProposalNames;
+  weekLoadOf: WeekLoadOf;
   collapsed: boolean;
 }) {
   const [expanded, setExpanded] = useState(!collapsed);
@@ -137,7 +154,12 @@ function ProposalMonth({
         <ChevronRight size={16} aria-hidden="true" />
       </summary>
       {expanded && (
-        <ProposedEditsByWeek changes={month.changes} namesById={namesById} collapsed={collapsed} />
+        <ProposedEditsByWeek
+          changes={month.changes}
+          namesById={namesById}
+          weekLoadOf={weekLoadOf}
+          collapsed={collapsed}
+        />
       )}
     </details>
   );
@@ -146,11 +168,13 @@ function ProposalMonth({
 function ProposedEditsByWeek({
   changes,
   namesById,
+  weekLoadOf,
   collapsed,
 }: {
   collapsed: boolean;
   changes: ProposalDetails['changes'];
   namesById: ProposalNames;
+  weekLoadOf: WeekLoadOf;
 }) {
   const { weekStartsOn } = useWorkspace();
   return groupChangesByWeek(changes, weekStartsOn).map((week) => (
@@ -158,6 +182,7 @@ function ProposedEditsByWeek({
       key={week.weekStart ?? 'undated'}
       week={week}
       namesById={namesById}
+      weekLoadOf={weekLoadOf}
       collapsed={collapsed}
     />
   ));
@@ -166,12 +191,15 @@ function ProposedEditsByWeek({
 function ProposalWeek({
   week,
   namesById,
+  weekLoadOf,
   collapsed,
 }: {
   week: { weekStart: string | null; changes: ProposalDetails['changes'] };
   namesById: ProposalNames;
+  weekLoadOf: WeekLoadOf;
   collapsed: boolean;
 }) {
+  const { data } = useWorkspace();
   const [expanded, setExpanded] = useState(!collapsed);
   const title = week.weekStart
     ? `Week of ${dateLabel(week.weekStart, { day: 'numeric', month: 'short', year: 'numeric' })}`
@@ -184,6 +212,12 @@ function ProposalWeek({
           <GroupSummary changes={week.changes} />
           <ChevronRight className="proposal-week-chevron" size={16} aria-hidden="true" />
         </summary>
+        {expanded && week.weekStart && weekLoadOf && (
+          <ProposalWeekLoad
+            load={weekLoadOf(week.weekStart)}
+            units={data.profile?.units ?? 'metric'}
+          />
+        )}
         {expanded &&
           week.changes.map((change) => (
             <ReviewChange

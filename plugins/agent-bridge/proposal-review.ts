@@ -208,8 +208,6 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       error.status,
     );
   }
-  const raceScenarioOutcomes = await readDraftedScenarioOutcomes(result.changes, result.state, tx);
-  if (raceScenarioOutcomes.length > 0) review.raceScenarioOutcomes = raceScenarioOutcomes;
   if ('requirements' in context) {
     try {
       await validateZwiftRequirements(context.requirements, commands, result.state, {
@@ -234,7 +232,13 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
 
 export async function reviewProposal(body: unknown): Promise<ProposalReview> {
   const input = proposalReviewInputSchema.parse(body);
-  return transaction(async (tx) =>
-    proposalReviewSchema.parse((await evaluateProposal(tx, input)).review),
-  );
+  return transaction(async (tx) => {
+    const { result, review } = await evaluateProposal(tx, input);
+    const raceScenarioOutcomes = result
+      ? await readDraftedScenarioOutcomes(result.changes, result.state, tx)
+      : [];
+    return proposalReviewSchema.parse(
+      raceScenarioOutcomes.length > 0 ? { ...review, raceScenarioOutcomes } : review,
+    );
+  });
 }

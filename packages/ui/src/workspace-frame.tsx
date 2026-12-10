@@ -89,6 +89,7 @@ export function WorkspaceFrame({
   children: ReactNode;
 }) {
   const navigationTrigger = useRef<HTMLButtonElement>(null);
+  const mainContent = useRef<HTMLElement>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const isMobile = useWorkspaceMobile();
   const [theme, setTheme] = useState('dark');
@@ -138,6 +139,10 @@ export function WorkspaceFrame({
       <a
         href={offline && page.path !== '/calendar' ? undefined : page.path}
         aria-disabled={(offline && page.path !== '/calendar') || undefined}
+        aria-current={path === page.path ? 'page' : undefined}
+        aria-describedby={
+          page.path === '/plugins' && pluginsPending ? 'plugins-pending' : undefined
+        }
         className={`nav-link ${path === page.path ? 'active' : ''}`}
         onClick={(event) => {
           event.preventDefault();
@@ -148,6 +153,11 @@ export function WorkspaceFrame({
         <span>{page.title}</span>
         {page.path === '/plugins' && pluginsPending && <span className="nav-dot" />}
       </a>
+      {page.path === '/plugins' && pluginsPending && (
+        <span id="plugins-pending" className="sr-only">
+          A plugin change is waiting
+        </span>
+      )}
     </SidebarMenuItem>
   );
   const navigation = (
@@ -212,6 +222,16 @@ export function WorkspaceFrame({
   );
   return (
     <div className="workspace-shell">
+      <a
+        href="#main"
+        className="skip-link"
+        onClick={(event) => {
+          event.preventDefault();
+          mainContent.current?.focus();
+        }}
+      >
+        Skip to main content
+      </a>
       <div className="mobile-bar">
         <Button
           variant="ghost"
@@ -265,7 +285,9 @@ export function WorkspaceFrame({
         <aside className="sidebar">{navigation}</aside>
       )}
 
-      <main className="workspace-main">{children}</main>
+      <main id="main" tabIndex={-1} ref={mainContent} className="workspace-main">
+        {children}
+      </main>
     </div>
   );
 }

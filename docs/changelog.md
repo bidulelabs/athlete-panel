@@ -8,6 +8,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 - The hosted public demo now enables **Cycling ZWO export** and **Smart trainer control** automatically on every deployment and nightly reset (while keeping **Printable training week** off and private self-hosted installations opt-in), renders **Plugins** controls read-only with a demo notice while blocking `host/plugins` (`403`) on the server, and upgrades the seeded three-week cycling plan so every weekly ride is ready for **Preview ride**, **Download ZWO** and **Ride on trainer** using ramps, percentage-of-FTP blocks, fixed watts, watt bands and cues. [Public demo](features/public-demo.md)
 
+### Workspace shell
+
+- Keyboard and screen reader use of the navigation: **Skip to main content** is now the first Tab stop on every page, shown only while focused, and takes focus to the page content so the sidebar's links no longer have to be tabbed through first. The link of the open page is announced as the current page, and the dot on **Plugins** is announced as "A plugin change is waiting". No upgrade steps.
+
 ## v0.11.0 (2026-12-10)
 
 ### Race preparation and season planning

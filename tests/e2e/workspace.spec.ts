@@ -335,3 +335,29 @@ test('public demo explains why a GPS course cannot be uploaded', async ({ page }
     dialog.getByText('GPS file uploads are disabled because everyone shares this public demo.'),
   ).toBeVisible();
 });
+
+test('public demo enables ZWO export and Smart trainer control and locks plugin changes', async ({
+  page,
+}) => {
+  test.skip(process.env.E2E_PUBLIC_DEMO !== 'true');
+  await login(page);
+  await page.goto('/plugins');
+  await expect(page.getByRole('heading', { name: 'Plugins', exact: true })).toBeVisible();
+  const zwoSwitch = page.getByRole('switch', { name: 'Disable Cycling ZWO export', exact: true });
+  const trainerSwitch = page.getByRole('switch', {
+    name: 'Disable Smart trainer control',
+    exact: true,
+  });
+  const printableSwitch = page.getByRole('switch', {
+    name: 'Enable Printable training week',
+    exact: true,
+  });
+  await expect(zwoSwitch).toBeChecked();
+  await expect(trainerSwitch).toBeChecked();
+  await expect(printableSwitch).not.toBeChecked();
+  await zwoSwitch.click();
+  await expect(page.getByText('This action is unavailable in the public demo.')).toBeVisible();
+  await expect(zwoSwitch).toBeChecked();
+  await expect(trainerSwitch).toBeChecked();
+  await expect(printableSwitch).not.toBeChecked();
+});

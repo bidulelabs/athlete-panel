@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { demoDatabaseTarget } from '../../scripts/lib/demo-database';
+import {
+  buildDemoPlanWorkouts,
+  DEMO_PROFILE_FTP_WATTS,
+  PUBLIC_DEMO_LIVE_PLUGINS,
+  stepTotalSeconds,
+} from '../../scripts/lib/demo-plan';
 import { loginClient, sessionCookie } from '../../packages/host/src/auth';
+import { workoutSchema } from '../../packages/contracts/src';
+import { analyzeWorkout } from '../../personal-plugins/cycling-zwo-export/convert';
+import { buildTrainerPlan } from '../../personal-plugins/trainer-control/timeline';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -88,4 +97,72 @@ it('selects the Vercel proxy address only on a trusted Vercel public demo', () =
   ).toThrow();
   vi.stubEnv('VERCEL', undefined);
   expect(loginClient(request)).toBe('192.0.2.1');
+});
+
+describe('demo training plan workouts', () => {
+  it('enables only Cycling ZWO export and Smart trainer control on the public demo', () => {
+    expect(PUBLIC_DEMO_LIVE_PLUGINS).toEqual(['cycling-zwo-export', 'trainer-control']);
+  });
+
+  it('produces a progressive 3-week plan whose cycling workouts all pass ZWO and Smart trainer checks', () => {
+    const planId = '00000000-0000-4000-8000-000000000202';
+    const workouts = buildDemoPlanWorkouts();
+    expect(workouts).toHaveLength(15);
+
+    const cycling = workouts.filter((w) => w.sport === 'cycling');
+    const running = workouts.filter((w) => w.sport === 'running');
+    expect(cycling).toHaveLength(12);
+    expect(running).toHaveLength(3);
+    expect(running.every((w) => w.steps.length === 0)).toBe(true);
+
+    const thresholdDurations = cycling
+      .filter((w) => w.title === 'Threshold intervals')
+      .map((w) => w.durationSeconds);
+    expect(new Set(thresholdDurations).size).toBe(3);
+
+    for (const [index, entry] of cycling.entries()) {
+      const parsed = workoutSchema.parse({
+        id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+        revision: 1,
+        title: entry.title,
+        sport: entry.sport,
+        schedule: { kind: 'plan', planId, day: entry.day },
+        durationSeconds: entry.durationSeconds,
+        distanceMeters: entry.distanceMeters,
+        order: entry.order,
+        notes: entry.notes,
+        steps: entry.steps,
+      });
+      expect(parsed.sportSubgroup).toBeUndefined();
+      expect(parsed.durationSeconds).toBe(stepTotalSeconds(parsed.steps));
+
+      const zwo = analyzeWorkout(parsed, DEMO_PROFILE_FTP_WATTS);
+      expect(zwo.ok, `${entry.title} (day ${entry.day}) ZWO check`).toBe(true);
+      if (zwo.ok) expect(zwo.ride.total).toBe(entry.durationSeconds);
+
+      const trainer = buildTrainerPlan(parsed, DEMO_PROFILE_FTP_WATTS);
+      expect(trainer.ok, `${entry.title} (day ${entry.day}) trainer check`).toBe(true);
+      if (trainer.ok) expect(trainer.plan.timedTotalSeconds).toBe(entry.durationSeconds);
+
+      if (entry.title === 'Easy miles' || entry.title === 'Threshold intervals') {
+        expect(analyzeWorkout(parsed, null).ok, `${entry.title} without FTP`).toBe(true);
+      }
+    }
+
+    for (let week = 0; week < 3; week++) {
+      const weekRides = cycling.filter((w) => w.day > week * 7 && w.day <= (week + 1) * 7);
+      const targets = weekRides.flatMap((w) =>
+        w.steps.flatMap((s) => (s.kind === 'repeat' ? s.steps : [s])).map((s) => s.target),
+      );
+      expect(
+        targets.some((t) => t?.kind === 'powerRampPercentFtp' && t.startPercent < t.endPercent),
+      ).toBe(true);
+      expect(
+        targets.some((t) => t?.kind === 'powerRampPercentFtp' && t.startPercent > t.endPercent),
+      ).toBe(true);
+      expect(targets.some((t) => t?.kind === 'powerPercentFtp')).toBe(true);
+      expect(targets.some((t) => t?.kind === 'powerWatts' && t.min === t.max)).toBe(true);
+      expect(targets.some((t) => t?.kind === 'powerWatts' && t.min < t.max)).toBe(true);
+    }
+  });
 });

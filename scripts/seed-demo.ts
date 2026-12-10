@@ -2,12 +2,18 @@ import { randomUUID } from 'node:crypto';
 import { closeDatabase, connection, transaction } from '../packages/host/src/db';
 import { initialOnboarding, writeOnboarding } from '../packages/host/src/onboarding';
 import { bootstrapOwner } from '../packages/host/src/auth';
+import { setPluginActivation } from '../packages/host/src/plugins';
 import { todayInTimeZone } from '../plugins/training/dates';
 import { mutate } from '../plugins/training/service';
 import { activitySchema, healthRecordSchema } from '../packages/contracts/src';
 import { recordsRepository } from '../plugins/activity-records/repository';
 import { PUBLIC_DEMO_PASSWORD } from '../packages/host/src/public-demo';
 import { demoDatabaseTarget, verifyConnectedDatabase } from './lib/demo-database';
+import {
+  buildDemoPlanWorkouts,
+  DEMO_PROFILE_FTP_WATTS,
+  PUBLIC_DEMO_LIVE_PLUGINS,
+} from './lib/demo-plan';
 
 const target = demoDatabaseTarget('seed');
 const date = target.publicDemo
@@ -27,6 +33,9 @@ try {
     target.publicDemo ? randomUUID() : (process.env.DEMO_PASSWORD ?? 'AthletePanel-demo-only-2026'),
   );
   await transaction((tx) => writeOnboarding(tx, initialOnboarding('existing-owner')));
+  if (target.publicDemo) {
+    for (const id of PUBLIC_DEMO_LIVE_PLUGINS) await setPluginActivation({ id, enabled: true });
+  }
   const planId = randomUUID();
   await mutate({
     idempotencyKey: randomUUID(),
@@ -39,7 +48,7 @@ try {
           timezone: 'Europe/Paris',
           units: 'metric',
           goals: 'Build consistent cycling volume and prepare for a spring 10 km.',
-          ftpWatts: 245,
+          ftpWatts: DEMO_PROFILE_FTP_WATTS,
           weeklyAvailability: {
             monday: 3600,
             tuesday: 5400,
@@ -57,58 +66,17 @@ try {
         values: {
           id: planId,
           title: 'Build a steady foundation',
-          description: 'Three weeks of aerobic consistency.',
+          description: 'Three weeks of aerobic consistency and structured cycling progression.',
           startDate: day(0),
         },
       },
-      ...Array.from({ length: 3 }, (_, week) =>
-        [0, 1, 3, 5, 6].map((d, index) => ({
-          action: 'workout.create',
-          values: {
-            title: [
-              'Easy miles',
-              'Threshold intervals',
-              'Easy run',
-              'Long endurance ride',
-              'Recovery spin',
-            ][index],
-            sport: index === 2 ? 'running' : 'cycling',
-            schedule: { kind: 'plan', planId, day: week * 7 + d + 1 },
-            durationSeconds: [2700, 4500, 2400, 9000, 3000][index],
-            distanceMeters: null,
-            order: 1,
-            notes:
-              index === 1
-                ? 'Keep the efforts controlled. Finish feeling you could do one more.'
-                : '',
-            steps:
-              index === 1
-                ? [
-                    { kind: 'warmup', durationSeconds: 900, distanceMeters: null, target: null },
-                    {
-                      kind: 'repeat',
-                      times: 3,
-                      steps: [
-                        {
-                          kind: 'work',
-                          durationSeconds: 600,
-                          distanceMeters: null,
-                          target: { kind: 'powerWatts', min: 220, max: 245 },
-                        },
-                        {
-                          kind: 'recovery',
-                          durationSeconds: 300,
-                          distanceMeters: null,
-                          target: null,
-                        },
-                      ],
-                    },
-                    { kind: 'cooldown', durationSeconds: 900, distanceMeters: null, target: null },
-                  ]
-                : [],
-          },
-        })),
-      ).flat(),
+      ...buildDemoPlanWorkouts().map(({ day: planDay, ...workout }) => ({
+        action: 'workout.create' as const,
+        values: {
+          ...workout,
+          schedule: { kind: 'plan' as const, planId, day: planDay },
+        },
+      })),
       {
         action: 'event.create',
         values: {

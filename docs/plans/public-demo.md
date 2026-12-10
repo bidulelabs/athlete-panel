@@ -23,6 +23,14 @@ The [release run](https://github.com/bidulelabs/athlete-panel/actions/runs/47303
 
 The workflow fix uses the team and project IDs to promote the staged build and waits for the domain to serve its ID. Local checks passed (`pnpm check` with 1,237 unit tests, `pnpm build`, and the 141-test Python security suite with two skips). The release tests covered recovery from temporary lookup failures after a single promotion request, deadline expiry, and immediate failure on denied access or a wrong project. Removing each guard for unexpected HTTP 200, an unassigned domain during reset, or a malformed deployment ID made its regression test fail. A release run after merge is still needed to verify the API promotion with the Actions token.
 
+### Default Cycling ZWO export, Smart trainer control and progressive cycling plan (2026-12-10)
+
+- Activated `cycling-zwo-export` and `trainer-control` during public demo seeding (`scripts/seed-demo.ts`) while keeping `printable-training-week` disabled and preserving opt-in defaults for private installations and non-public local demo seeds.
+- Added `host/plugins` to `restrictedDemoOperations` in `instance/public-demo.ts` so visitors cannot disable showcase plugins or queue deployment requests (`403 public_demo_restricted`).
+- Added `scripts/lib/demo-plan.ts` with a progressive three-week cycling plan (`Build a steady foundation`, general `cycling`, profile FTP `245 W`) whose 12 weekly cycling rides all pass ZWO export and Smart trainer timeline checks using ascending/descending `% FTP` ramps, steady `% FTP`, fixed watts, watt-range bands, repeats and step cues.
+- Extended `scripts/lib/check-public-demo.ts` to verify **Trainer** navigation, absence of **Printable week**, and **Preview ride**, **Download ZWO** and **Ride on trainer** on **Easy miles**.
+- Local verification: `pnpm format:check`, `pnpm lint`, `pnpm registry:generate --check`, `pnpm contracts:generate --check`, `pnpm skills:sync --check`, `pnpm boundaries:check`, `pnpm typecheck`, `pnpm typecheck:strict`, `pnpm docs:check` (121 files), all 1,666 unit tests (1,665 in sandbox + 12 in `tests/unit/local-setup.test.ts` with loopback port binding), `pnpm build`, all 539 integration tests across 36 suites on disposable PostgreSQL 17 (`tests/integration/public-demo.test.ts` verified public demo reset/reseed plugin restoration and local non-public opt-in parity), and all 12 public-demo Playwright checks (`desktop` and `mobile`, light and dark themes) passed. Live Vercel deployment on `athlete-panel.bidulelabs.com` remains pending the next release or manual prerelease dispatch.
+
 ## Changed files
 
 - `.github/workflows/demo-deploy.yml`
@@ -52,6 +60,7 @@ The workflow fix uses the team and project IDs to promote the staged build and w
 - `scripts/demo-release.py`
 - `scripts/lib/check-public-demo.ts`
 - `scripts/lib/demo-database.ts`
+- `scripts/lib/demo-plan.ts`
 - `scripts/release-ci.py`
 - `scripts/reset-demo-db.ts`
 - `scripts/seed-demo.ts`

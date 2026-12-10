@@ -109,7 +109,7 @@ it('leaves the race plan revision and an assistant context digest unchanged', as
   expect((await loadWorkspace()).racePlans[0]!.revision).toBe(1);
 });
 
-it('refuses an assistant proposal that creates a scenario', async () => {
+it('refuses an assistant proposal that carries the owner form of a scenario', async () => {
   await raceWithPlan();
   const { token } = await raceGrant();
   const context = await contextForToken(token);
@@ -120,7 +120,7 @@ it('refuses an assistant proposal that creates a scenario', async () => {
       contextDigest: context.contextDigest,
       idempotencyKey: randomUUID(),
     }),
-  ).rejects.toThrow('No matching discriminator');
+  ).rejects.toThrow('basedOn');
   expect((await loadWorkspace()).raceScenarios).toEqual([]);
   expect(await connection()`select id from host.proposals`).toHaveLength(0);
 });

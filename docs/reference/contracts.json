@@ -50470,13 +50470,15 @@
                     "type": "number",
                     "minimum": -30,
                     "maximum": 50,
-                    "multipleOf": 0.5
+                    "multipleOf": 0.5,
+                    "description": "Effort adjustment of the estimated time in percent, in steps of 0.5: positive finishes later, negative earlier."
                   },
                   "weatherPercent": {
                     "type": "number",
                     "minimum": -20,
                     "maximum": 50,
-                    "multipleOf": 0.5
+                    "multipleOf": 0.5,
+                    "description": "Weather adjustment of the estimated time in percent, in steps of 0.5: positive finishes later, negative earlier."
                   },
                   "weatherNote": {
                     "type": "string",
@@ -52918,13 +52920,15 @@
                     "type": "number",
                     "minimum": -30,
                     "maximum": 50,
-                    "multipleOf": 0.5
+                    "multipleOf": 0.5,
+                    "description": "Effort adjustment of the estimated time in percent, in steps of 0.5: positive finishes later, negative earlier."
                   },
                   "weatherPercent": {
                     "type": "number",
                     "minimum": -20,
                     "maximum": 50,
-                    "multipleOf": 0.5
+                    "multipleOf": 0.5,
+                    "description": "Weather adjustment of the estimated time in percent, in steps of 0.5: positive finishes later, negative earlier."
                   },
                   "weatherNote": {
                     "type": "string",

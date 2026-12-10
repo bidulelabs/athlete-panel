@@ -1499,6 +1499,12 @@ const agentRaceScenarioCreateCommand = z
         eventId: raceScenarioSchema.shape.eventId,
         courseId: racePlanCourseId,
         ...raceScenarioDraftFields,
+        effortPercent: raceScenarioDraftFields.effortPercent.describe(
+          'Effort adjustment of the estimated time in percent, in steps of 0.5: positive finishes later, negative earlier.',
+        ),
+        weatherPercent: raceScenarioDraftFields.weatherPercent.describe(
+          'Weather adjustment of the estimated time in percent, in steps of 0.5: positive finishes later, negative earlier.',
+        ),
         stops: raceScenarioDraftFields.stops.describe(
           'Only the aid stations whose stop differs from the race plan. Every other station keeps the stop of the plan.',
         ),

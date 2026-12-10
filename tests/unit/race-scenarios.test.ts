@@ -240,14 +240,27 @@ describe('race scenario record', () => {
     expect(deleted.raceScenarios.map((scenario) => scenario.id)).toEqual([scenarioId(1)]);
   });
 
-  it('refuses every scenario command from an agent', () => {
+  it('lets an agent save the stored form of a scenario, but never change or delete one', () => {
+    expect(run(racePlanned(), [createScenario(1)], 'agent').state.raceScenarios).toHaveLength(1);
     for (const command of [
-      createScenario(2),
+      {
+        action: 'raceScenario.update',
+        id: scenarioId(1),
+        expectedRevision: 1,
+        values: { name: 'Hot day' },
+      },
       { action: 'raceScenario.delete', id: scenarioId(1), expectedRevision: 1 },
     ] as CommandInput[])
       expect(() => run(withScenario(), [command], 'agent')).toThrow(
         'This command is not available to the training agent.',
       );
+  });
+
+  it('refuses a scenario from an agent that misses what the server writes or carries what only a draft has', () => {
+    expect(() =>
+      run(racePlanned(), [createScenario(1, { basedOn: undefined })], 'agent'),
+    ).toThrow();
+    expect(() => run(racePlanned(), [createScenario(1, { courseId: null })], 'agent')).toThrow();
   });
 
   it('refuses a race deletion from an agent', () => {

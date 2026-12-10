@@ -34,6 +34,7 @@ import {
   assertBounded,
 } from './proposal-validation';
 import { evaluateProposal, reviewProposal } from './proposal-review';
+import { withStoredRaceScenarios } from './race-scenario-drafts';
 
 export async function createGrant(body: unknown) {
   const input = agentGrantValuesSchema.parse(body);
@@ -103,7 +104,7 @@ export async function contextForToken(token: string) {
 }
 const stationsWithIds = <Station extends { id?: string }>(stations: Station[]) =>
   stations.map((station) => ({ ...station, id: station.id ?? randomUUID() }));
-function assignIds(agentCommands: AgentCommand[]): Command[] {
+function assignIds(agentCommands: AgentCommand[]): (Command | AgentCommand)[] {
   return agentCommands.map((command) => {
     if (command.action === 'racePlan.update')
       return {
@@ -144,8 +145,9 @@ async function simulateProposal(
   const before = await loadWorkspace(tx, scope),
     context = boundedContext(before, scope);
   const snapshot = await proposalBaseline(tx, grantId, input.contextDigest, context);
-  const commands = assignIds(input.commands);
-  assertReadableSources(commands, before, scope);
+  const submittedCommands = assignIds(input.commands);
+  assertReadableSources(submittedCommands, before, scope);
+  const commands = await withStoredRaceScenarios(submittedCommands, before, tx);
   assertKnownProducts(commands, before);
   const racePlanCommands = commands.filter(
     (command) => command.action === 'racePlan.create' || command.action === 'racePlan.update',

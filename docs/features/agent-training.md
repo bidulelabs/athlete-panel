@@ -282,9 +282,20 @@ Review. The change is a **Profile** titled **Nutrition settings**, in a group na
 
 Specification status: draft. Requirement source: [issue #155](https://github.com/bidulelabs/athlete-panel/issues/155). Scenarios themselves are described in [Race preparation](race-preparation.md#race-scenarios).
 
-Permission. New browser planning approvals show **Share race scenarios: the effort, weather and weather note of the race plan, and your saved scenarios** once a race is chosen under **Races to prepare**, unchecked by default. Checking it sets `allowRaceScenarios: true` on the scope; unchecked, the key is left out. The scope is refused, true or false, without `raceIds`. Only an explicit true shares anything: a connection approved before this release, a race connection approved with the box unchecked and a connection without a race keep the context and the digest they had. The receipt reads `Race scenarios: shared, with the effort, weather and weather note of the race plan.` or `Race scenarios: not shared.`
+Permission. New browser planning approvals show **Share race scenarios (the effort, weather and weather note of the race plan, and your saved scenarios) and let the assistant propose new ones** once a race is chosen under **Races to prepare**, unchecked by default. Checking it sets `allowRaceScenarios: true` on the scope; unchecked, the key is left out. The scope is refused, true or false, without `raceIds`. Only an explicit true shares anything: a connection approved before this release, a race connection approved with the box unchecked and a connection without a race keep the context and the digest they had. The receipt reads `Race scenarios: shared, with the effort, weather and weather note of the race plan, and the assistant can propose new ones (never applied to the plan).` or `Race scenarios: not shared, and none can be proposed.` One box covers both: an assistant that cannot read the plan and the saved scenarios cannot compare a draft with them.
 
-Context. With the flag, each `racePlans` row keeps `effortPercent`, `weatherPercent` and `weatherNote`, which every other context leaves out, and the context gains `raceScenarios`: the saved scenarios of the granted races, as stored. A scenario of a race that is not granted is never in it. Without the flag the key is absent and the plan rows are as before. For a stored proposal, a scenario created, edited or deleted after the read, or an effort or weather change of a plan, sends a grant with the flag back to review with a **Context changed** row; the same change on a grant without the flag changes nothing. This release does not let an assistant propose a scenario.
+Context. With the flag, each `racePlans` row keeps `effortPercent`, `weatherPercent` and `weatherNote`, which every other context leaves out, and the context gains `raceScenarios`: the saved scenarios of the granted races, as stored. A scenario of a race that is not granted is never in it. Without the flag the key is absent and the plan rows are as before. For a stored proposal, a scenario created, edited or deleted after the read, or an effort or weather change of a plan, sends a grant with the flag back to review with a **Context changed** row; the same change on a grant without the flag changes nothing.
+
+Proposing. An assistant with the flag can send `raceScenario.create` for a granted race, at most three per race in one proposal. The command carries the course id the assistant read (`raceCourses`), a name, an effort and a weather in percent, a weather note, optionally a weather source, and the stops that differ from the plan. It carries no finish time and no `basedOn`. The server fills what an owner's browser fills: it keeps the plan's stop for every station the draft leaves out, and writes what the scenario was made from (the saved plan, the course and its estimate) before storing the proposal, so the stored command is the one an owner would send. A proposal is refused when:
+
+- the grant has no flag, or the race is not on the grant (`forbidden`);
+- the race has no saved plan (`no_race_plan`), or the same proposal creates or changes the plan of that race (`scenario_with_plan_change`: what a scenario was made from must be a plan the owner has seen);
+- the course id differs from the race's current course (`stale_context`), or a stop names a station the plan does not have (`unknown_station`);
+- the weather source was read more than five minutes in the future of the server clock (`invalid_weather_source`);
+- a fourth draft is sent for one race (`too_many_scenarios`), or the race would hold more than four scenarios, the owner's included (`RACE_SCENARIO_LIMIT`);
+- the race day is outside the proposal dates (`out_of_scope`).
+
+The weather source is `{ name, readAt }`: the provider as the assistant names it (up to 80 characters) and when the forecast was read. It is a record of where the assistant took its weather, never a rule, and it has no link. Athlete Panel does not check it: the scenario form says so. Applying the proposal saves each draft as a scenario of the race, with one Undo from History; it never changes the plan. An assistant cannot edit or delete a scenario. Until the review shows a draft as its own card, the review lists a draft as a generic added row.
 
 | Situation | Expected result | Verification |
 | --- | --- | --- |
@@ -295,6 +306,15 @@ Context. With the flag, each `racePlans` row keeps `effortPercent`, `weatherPerc
 | A scenario edited after a proposal was stored (grant with the flag / without) | Review required, with a **Context changed** row / ready | Race plan integration |
 | A scenario added after the read, then a submission with the old digest | Refused with `stale_context` | Race plan integration |
 | Proposal stored before this release, read back | Reads as holding no scenarios | Race scenario context tests |
+| A draft with the flag, for a race with a plan and a course | Stored with every stop of the plan and what it was made from; applied as a saved scenario and undone in one step; the plan is unchanged | [Race scenario draft tests](../../tests/unit/race-scenario-draft.test.ts), Race plan integration |
+| A draft without the flag / for a race not on the grant / for a race outside the proposal dates | Refused with `forbidden` / `forbidden` / `out_of_scope`, nothing stored | Race plan integration |
+| A draft for a race with no plan / with a plan change for that race in the proposal / with a plan change for another granted race | Refused with `no_race_plan` / refused with `scenario_with_plan_change` / accepted | Race plan integration |
+| A draft with an old course id, an unknown station, or a forecast read in the future | `stale_context` / `unknown_station` / `invalid_weather_source`, nothing stored; a forecast read two minutes ahead is accepted | Race plan integration |
+| Three drafts for a race / a fourth / drafts for two races / two drafts on a race that already holds two saved scenarios and a third | Accepted / refused with `too_many_scenarios` / counted apart / refused with `RACE_SCENARIO_LIMIT` | Race plan integration |
+| A draft with `basedOn`, an outcome, a blank or oversized text, a half step, a duplicate or unknown stop, 61 stops, a source with a link or a time missing, a name cut in an emoji | Refused, nothing stored | Race scenario draft tests |
+| A scenario update or delete from an assistant | Refused | Race plan integration, [Race scenario tests](../../tests/unit/race-scenarios.test.ts) |
+| A plan station changed after a draft was stored | Review required | Race plan integration |
+| A saved draft read back in the context | The scenario with its weather source | Race plan integration |
 
 ### Permission receipt
 

@@ -4,6 +4,8 @@ import { estimateCourse } from '../estimate';
 import { readAsset, readCourse, readReferences } from '../repository';
 import { sectionsFromEnds } from '../section-layout';
 
+export { scenarioBasedOn } from '../scenarios';
+
 export async function readRaceCourseSummary(raceId: string, tx: Transaction) {
   if (!(await findRaceEvent(raceId, tx))) return null;
   const saved = await readCourse(raceId, tx);

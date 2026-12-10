@@ -16,6 +16,7 @@ import {
 } from '../../packages/contracts/src';
 import { assert } from '../../packages/host/src/errors';
 import { effectiveDate } from '../training/public/shared';
+import { assertRaceScenarioChange, assertRaceScenarioDrafts } from './race-scenario-drafts';
 type Scope = PlanningScope;
 export const hasExerciseInstructions = (
   exercises: WorkspaceState['workouts'][number]['exercises'],
@@ -245,6 +246,7 @@ export function assertReadableSources(
   scope: Scope,
 ) {
   const context = boundedContext(state, scope);
+  assertRaceScenarioDrafts(commands, state, scope);
   const created = new Set<string>();
   const performed = new Map<string, string>();
   const within = (date: string | null | undefined) =>
@@ -465,6 +467,10 @@ export function assertBounded(
     }
     if (change.entity === 'racePlan') {
       assertRacePlanChange(change, after, scope);
+      continue;
+    }
+    if (change.entity === 'raceScenario') {
+      assertRaceScenarioChange(change, after, scope);
       continue;
     }
     if (change.entity === 'profile') {

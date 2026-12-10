@@ -1,8 +1,9 @@
 import {
-  agentCommandSchema,
+  storedAgentCommandSchema,
   AGENT_COMMAND_LIMIT,
   commandsSchema,
   type AgentCommand,
+  type StoredAgentCommand,
   type Command,
   type CommandInput,
   type MutationResult,
@@ -29,14 +30,18 @@ export { effectiveDate } from './dates';
 export { DomainError } from './engine/errors';
 export { validateWorkspace } from './engine/state';
 const agentActions = new Set<string>(
-  agentCommandSchema.options.map((option) => option.shape.action.value),
+  storedAgentCommandSchema.options.map((option) => option.shape.action.value),
 );
 /** Commands use initial-snapshot revisions; newly created entities can be addressed at revision 1.
  * Finalization increments each changed entity once. Callers own transactions, audit and idempotency.
  */
 export function applyCommands(
   input: WorkspaceState,
-  inputs: readonly CommandInput[] | readonly Command[] | readonly AgentCommand[],
+  inputs:
+    | readonly CommandInput[]
+    | readonly Command[]
+    | readonly AgentCommand[]
+    | readonly StoredAgentCommand[],
   options: EngineOptions,
 ): MutationResult {
   const initial = validateWorkspace(input);
@@ -45,7 +50,7 @@ export function applyCommands(
     for (const command of inputs) {
       if (!agentActions.has(command.action))
         fail('FORBIDDEN', 'This command is not available to the training agent.');
-      agentCommandSchema.parse(command);
+      storedAgentCommandSchema.parse(command);
     }
   const commands = (
     options.actor === 'agent'

@@ -49504,7 +49504,7 @@
             "maxItems": 1500,
             "type": "array",
             "items": {
-              "$ref": "#/$defs/__schema140"
+              "$ref": "#/$defs/__schema142"
             }
           }
         },
@@ -50320,10 +50320,10 @@
                     "$ref": "#/$defs/__schema112"
                   },
                   "nutrition": {
-                    "$ref": "#/$defs/__schema115"
+                    "$ref": "#/$defs/__schema116"
                   },
                   "courseId": {
-                    "$ref": "#/$defs/__schema124"
+                    "$ref": "#/$defs/__schema125"
                   }
                 },
                 "required": [
@@ -50381,10 +50381,10 @@
                     "$ref": "#/$defs/__schema112"
                   },
                   "nutrition": {
-                    "$ref": "#/$defs/__schema115"
+                    "$ref": "#/$defs/__schema116"
                   },
                   "courseId": {
-                    "$ref": "#/$defs/__schema124"
+                    "$ref": "#/$defs/__schema125"
                   }
                 },
                 "required": [
@@ -50416,19 +50416,19 @@
                 "type": "object",
                 "properties": {
                   "products": {
-                    "$ref": "#/$defs/__schema125"
+                    "$ref": "#/$defs/__schema126"
                   },
                   "carryCapacityMillilitres": {
-                    "$ref": "#/$defs/__schema131"
+                    "$ref": "#/$defs/__schema132"
                   },
                   "preferences": {
-                    "$ref": "#/$defs/__schema133"
-                  },
-                  "usualPerHour": {
                     "$ref": "#/$defs/__schema134"
                   },
+                  "usualPerHour": {
+                    "$ref": "#/$defs/__schema135"
+                  },
                   "goalPerHour": {
-                    "$ref": "#/$defs/__schema139"
+                    "$ref": "#/$defs/__schema140"
                   }
                 },
                 "additionalProperties": false
@@ -50437,6 +50437,94 @@
             "required": [
               "action",
               "expectedRevision",
+              "values"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "raceScenario.create"
+              },
+              "values": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/__schema6"
+                  },
+                  "eventId": {
+                    "description": "Id of the race whose plan this scenario compares.",
+                    "$ref": "#/$defs/__schema7"
+                  },
+                  "courseId": {
+                    "$ref": "#/$defs/__schema125"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "effortPercent": {
+                    "type": "number",
+                    "minimum": -30,
+                    "maximum": 50,
+                    "multipleOf": 0.5
+                  },
+                  "weatherPercent": {
+                    "type": "number",
+                    "minimum": -20,
+                    "maximum": 50,
+                    "multipleOf": 0.5
+                  },
+                  "weatherNote": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "weatherSource": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "readAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "readAt"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "stops": {
+                    "maxItems": 60,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/__schema141"
+                    },
+                    "description": "Only the aid stations whose stop differs from the race plan. Every other station keeps the stop of the plan."
+                  }
+                },
+                "required": [
+                  "eventId",
+                  "courseId",
+                  "name",
+                  "effortPercent",
+                  "weatherPercent",
+                  "weatherNote",
+                  "stops"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "action",
               "values"
             ],
             "additionalProperties": false
@@ -51423,10 +51511,7 @@
             "$ref": "#/$defs/__schema111"
           },
           "stopSeconds": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 86400,
-            "description": "Planned stop at this station, in seconds."
+            "$ref": "#/$defs/__schema114"
           },
           "water": {
             "type": "boolean"
@@ -51439,7 +51524,7 @@
             "maxItems": 20,
             "type": "array",
             "items": {
-              "$ref": "#/$defs/__schema114"
+              "$ref": "#/$defs/__schema115"
             }
           },
           "action": {
@@ -51460,6 +51545,12 @@
         "additionalProperties": false
       },
       "__schema114": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 86400,
+        "description": "Planned stop at this station, in seconds."
+      },
+      "__schema115": {
         "type": "object",
         "properties": {
           "productId": {
@@ -51478,17 +51569,17 @@
         ],
         "additionalProperties": false
       },
-      "__schema115": {
+      "__schema116": {
         "type": "object",
         "properties": {
           "targets": {
-            "$ref": "#/$defs/__schema116"
+            "$ref": "#/$defs/__schema117"
           },
           "schedule": {
-            "$ref": "#/$defs/__schema120"
+            "$ref": "#/$defs/__schema121"
           },
           "cues": {
-            "$ref": "#/$defs/__schema122"
+            "$ref": "#/$defs/__schema123"
           },
           "daysBefore": {
             "$ref": "#/$defs/__schema39"
@@ -51511,13 +51602,13 @@
         "additionalProperties": false,
         "description": "What to eat and drink before, during and after the race."
       },
-      "__schema116": {
+      "__schema117": {
         "type": "object",
         "properties": {
           "carbohydrateGramsPerHour": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema117"
+                "$ref": "#/$defs/__schema118"
               },
               {
                 "type": "null"
@@ -51528,7 +51619,7 @@
           "fluidMillilitresPerHour": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema118"
+                "$ref": "#/$defs/__schema119"
               },
               {
                 "type": "null"
@@ -51539,7 +51630,7 @@
           "sodiumMilligramsPerHour": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema119"
+                "$ref": "#/$defs/__schema120"
               },
               {
                 "type": "null"
@@ -51555,29 +51646,29 @@
         ],
         "additionalProperties": false
       },
-      "__schema117": {
+      "__schema118": {
         "type": "number",
         "minimum": 0,
         "maximum": 500
       },
-      "__schema118": {
+      "__schema119": {
         "type": "number",
         "minimum": 0,
         "maximum": 5000
       },
-      "__schema119": {
+      "__schema120": {
         "type": "number",
         "minimum": 0,
         "maximum": 10000
       },
-      "__schema120": {
+      "__schema121": {
         "maxItems": 30,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema121"
+          "$ref": "#/$defs/__schema122"
         }
       },
-      "__schema121": {
+      "__schema122": {
         "type": "object",
         "properties": {
           "productId": {
@@ -51603,14 +51694,14 @@
         ],
         "additionalProperties": false
       },
-      "__schema122": {
+      "__schema123": {
         "maxItems": 20,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema123"
+          "$ref": "#/$defs/__schema124"
         }
       },
-      "__schema123": {
+      "__schema124": {
         "type": "object",
         "properties": {
           "when": {
@@ -51630,7 +51721,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema124": {
+      "__schema125": {
         "anyOf": [
           {
             "$ref": "#/$defs/__schema7"
@@ -51641,16 +51732,16 @@
         ],
         "description": "Id of the course the strategy was written for. Null when the race has no course."
       },
-      "__schema125": {
+      "__schema126": {
         "minItems": 1,
         "maxItems": 50,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema126"
+          "$ref": "#/$defs/__schema127"
         },
         "description": "Products to add or replace, matched by id. Send each whole product. A product with a new id is added, and a product left out stays as it is. Products cannot be removed."
       },
-      "__schema126": {
+      "__schema127": {
         "type": "object",
         "properties": {
           "id": {
@@ -51671,7 +51762,7 @@
           "carbohydrateGrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema127"
+                "$ref": "#/$defs/__schema128"
               },
               {
                 "type": "null"
@@ -51682,7 +51773,7 @@
           "fluidMillilitres": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema128"
+                "$ref": "#/$defs/__schema129"
               },
               {
                 "type": "null"
@@ -51693,7 +51784,7 @@
           "sodiumMilligrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema129"
+                "$ref": "#/$defs/__schema130"
               },
               {
                 "type": "null"
@@ -51704,7 +51795,7 @@
           "caffeineMilligrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema130"
+                "$ref": "#/$defs/__schema131"
               },
               {
                 "type": "null"
@@ -51742,30 +51833,30 @@
         ],
         "additionalProperties": false
       },
-      "__schema127": {
+      "__schema128": {
         "type": "number",
         "minimum": 0,
         "maximum": 500
       },
-      "__schema128": {
+      "__schema129": {
         "type": "number",
         "minimum": 0,
         "maximum": 5000
       },
-      "__schema129": {
+      "__schema130": {
         "type": "number",
         "minimum": 0,
         "maximum": 10000
       },
-      "__schema130": {
+      "__schema131": {
         "type": "number",
         "minimum": 0,
         "maximum": 1000
       },
-      "__schema131": {
+      "__schema132": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema132"
+            "$ref": "#/$defs/__schema133"
           },
           {
             "type": "null"
@@ -51773,25 +51864,25 @@
         ],
         "description": "Fluid the athlete can carry, in millilitres. null when unknown."
       },
-      "__schema132": {
+      "__schema133": {
         "type": "integer",
         "minimum": 0,
         "maximum": 20000
       },
-      "__schema133": {
+      "__schema134": {
         "type": "string",
         "maxLength": 2000
       },
-      "__schema134": {
-        "$ref": "#/$defs/__schema135"
-      },
       "__schema135": {
+        "$ref": "#/$defs/__schema136"
+      },
+      "__schema136": {
         "type": "object",
         "properties": {
           "carbohydrateGrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema136"
+                "$ref": "#/$defs/__schema137"
               },
               {
                 "type": "null"
@@ -51802,7 +51893,7 @@
           "fluidMillilitres": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema137"
+                "$ref": "#/$defs/__schema138"
               },
               {
                 "type": "null"
@@ -51813,7 +51904,7 @@
           "sodiumMilligrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema138"
+                "$ref": "#/$defs/__schema139"
               },
               {
                 "type": "null"
@@ -51829,25 +51920,41 @@
         ],
         "additionalProperties": false
       },
-      "__schema136": {
+      "__schema137": {
         "type": "number",
         "minimum": 0,
         "maximum": 500
       },
-      "__schema137": {
+      "__schema138": {
         "type": "number",
         "minimum": 0,
         "maximum": 5000
       },
-      "__schema138": {
+      "__schema139": {
         "type": "number",
         "minimum": 0,
         "maximum": 10000
       },
-      "__schema139": {
-        "$ref": "#/$defs/__schema135"
-      },
       "__schema140": {
+        "$ref": "#/$defs/__schema136"
+      },
+      "__schema141": {
+        "type": "object",
+        "properties": {
+          "stationId": {
+            "$ref": "#/$defs/__schema7"
+          },
+          "stopSeconds": {
+            "$ref": "#/$defs/__schema114"
+          }
+        },
+        "required": [
+          "stationId",
+          "stopSeconds"
+        ],
+        "additionalProperties": false
+      },
+      "__schema142": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -52661,10 +52768,10 @@
                     "$ref": "#/$defs/__schema112"
                   },
                   "nutrition": {
-                    "$ref": "#/$defs/__schema115"
+                    "$ref": "#/$defs/__schema116"
                   },
                   "courseId": {
-                    "$ref": "#/$defs/__schema124"
+                    "$ref": "#/$defs/__schema125"
                   }
                 },
                 "required": [
@@ -52722,10 +52829,10 @@
                     "$ref": "#/$defs/__schema112"
                   },
                   "nutrition": {
-                    "$ref": "#/$defs/__schema115"
+                    "$ref": "#/$defs/__schema116"
                   },
                   "courseId": {
-                    "$ref": "#/$defs/__schema124"
+                    "$ref": "#/$defs/__schema125"
                   }
                 },
                 "required": [
@@ -52757,19 +52864,19 @@
                 "type": "object",
                 "properties": {
                   "products": {
-                    "$ref": "#/$defs/__schema125"
+                    "$ref": "#/$defs/__schema126"
                   },
                   "carryCapacityMillilitres": {
-                    "$ref": "#/$defs/__schema131"
+                    "$ref": "#/$defs/__schema132"
                   },
                   "preferences": {
-                    "$ref": "#/$defs/__schema133"
-                  },
-                  "usualPerHour": {
                     "$ref": "#/$defs/__schema134"
                   },
+                  "usualPerHour": {
+                    "$ref": "#/$defs/__schema135"
+                  },
                   "goalPerHour": {
-                    "$ref": "#/$defs/__schema139"
+                    "$ref": "#/$defs/__schema140"
                   }
                 },
                 "additionalProperties": false
@@ -52778,6 +52885,94 @@
             "required": [
               "action",
               "expectedRevision",
+              "values"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "raceScenario.create"
+              },
+              "values": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/__schema6"
+                  },
+                  "eventId": {
+                    "description": "Id of the race whose plan this scenario compares.",
+                    "$ref": "#/$defs/__schema7"
+                  },
+                  "courseId": {
+                    "$ref": "#/$defs/__schema125"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "effortPercent": {
+                    "type": "number",
+                    "minimum": -30,
+                    "maximum": 50,
+                    "multipleOf": 0.5
+                  },
+                  "weatherPercent": {
+                    "type": "number",
+                    "minimum": -20,
+                    "maximum": 50,
+                    "multipleOf": 0.5
+                  },
+                  "weatherNote": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "weatherSource": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "readAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "readAt"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "stops": {
+                    "maxItems": 60,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/__schema141"
+                    },
+                    "description": "Only the aid stations whose stop differs from the race plan. Every other station keeps the stop of the plan."
+                  }
+                },
+                "required": [
+                  "eventId",
+                  "courseId",
+                  "name",
+                  "effortPercent",
+                  "weatherPercent",
+                  "weatherNote",
+                  "stops"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "action",
               "values"
             ],
             "additionalProperties": false
@@ -53764,10 +53959,7 @@
             "$ref": "#/$defs/__schema111"
           },
           "stopSeconds": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 86400,
-            "description": "Planned stop at this station, in seconds."
+            "$ref": "#/$defs/__schema114"
           },
           "water": {
             "type": "boolean"
@@ -53780,7 +53972,7 @@
             "maxItems": 20,
             "type": "array",
             "items": {
-              "$ref": "#/$defs/__schema114"
+              "$ref": "#/$defs/__schema115"
             }
           },
           "action": {
@@ -53801,6 +53993,12 @@
         "additionalProperties": false
       },
       "__schema114": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 86400,
+        "description": "Planned stop at this station, in seconds."
+      },
+      "__schema115": {
         "type": "object",
         "properties": {
           "productId": {
@@ -53819,17 +54017,17 @@
         ],
         "additionalProperties": false
       },
-      "__schema115": {
+      "__schema116": {
         "type": "object",
         "properties": {
           "targets": {
-            "$ref": "#/$defs/__schema116"
+            "$ref": "#/$defs/__schema117"
           },
           "schedule": {
-            "$ref": "#/$defs/__schema120"
+            "$ref": "#/$defs/__schema121"
           },
           "cues": {
-            "$ref": "#/$defs/__schema122"
+            "$ref": "#/$defs/__schema123"
           },
           "daysBefore": {
             "$ref": "#/$defs/__schema39"
@@ -53852,13 +54050,13 @@
         "additionalProperties": false,
         "description": "What to eat and drink before, during and after the race."
       },
-      "__schema116": {
+      "__schema117": {
         "type": "object",
         "properties": {
           "carbohydrateGramsPerHour": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema117"
+                "$ref": "#/$defs/__schema118"
               },
               {
                 "type": "null"
@@ -53869,7 +54067,7 @@
           "fluidMillilitresPerHour": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema118"
+                "$ref": "#/$defs/__schema119"
               },
               {
                 "type": "null"
@@ -53880,7 +54078,7 @@
           "sodiumMilligramsPerHour": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema119"
+                "$ref": "#/$defs/__schema120"
               },
               {
                 "type": "null"
@@ -53896,29 +54094,29 @@
         ],
         "additionalProperties": false
       },
-      "__schema117": {
+      "__schema118": {
         "type": "number",
         "minimum": 0,
         "maximum": 500
       },
-      "__schema118": {
+      "__schema119": {
         "type": "number",
         "minimum": 0,
         "maximum": 5000
       },
-      "__schema119": {
+      "__schema120": {
         "type": "number",
         "minimum": 0,
         "maximum": 10000
       },
-      "__schema120": {
+      "__schema121": {
         "maxItems": 30,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema121"
+          "$ref": "#/$defs/__schema122"
         }
       },
-      "__schema121": {
+      "__schema122": {
         "type": "object",
         "properties": {
           "productId": {
@@ -53944,14 +54142,14 @@
         ],
         "additionalProperties": false
       },
-      "__schema122": {
+      "__schema123": {
         "maxItems": 20,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema123"
+          "$ref": "#/$defs/__schema124"
         }
       },
-      "__schema123": {
+      "__schema124": {
         "type": "object",
         "properties": {
           "when": {
@@ -53971,7 +54169,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema124": {
+      "__schema125": {
         "anyOf": [
           {
             "$ref": "#/$defs/__schema7"
@@ -53982,16 +54180,16 @@
         ],
         "description": "Id of the course the strategy was written for. Null when the race has no course."
       },
-      "__schema125": {
+      "__schema126": {
         "minItems": 1,
         "maxItems": 50,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema126"
+          "$ref": "#/$defs/__schema127"
         },
         "description": "Products to add or replace, matched by id. Send each whole product. A product with a new id is added, and a product left out stays as it is. Products cannot be removed."
       },
-      "__schema126": {
+      "__schema127": {
         "type": "object",
         "properties": {
           "id": {
@@ -54012,7 +54210,7 @@
           "carbohydrateGrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema127"
+                "$ref": "#/$defs/__schema128"
               },
               {
                 "type": "null"
@@ -54023,7 +54221,7 @@
           "fluidMillilitres": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema128"
+                "$ref": "#/$defs/__schema129"
               },
               {
                 "type": "null"
@@ -54034,7 +54232,7 @@
           "sodiumMilligrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema129"
+                "$ref": "#/$defs/__schema130"
               },
               {
                 "type": "null"
@@ -54045,7 +54243,7 @@
           "caffeineMilligrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema130"
+                "$ref": "#/$defs/__schema131"
               },
               {
                 "type": "null"
@@ -54083,30 +54281,30 @@
         ],
         "additionalProperties": false
       },
-      "__schema127": {
+      "__schema128": {
         "type": "number",
         "minimum": 0,
         "maximum": 500
       },
-      "__schema128": {
+      "__schema129": {
         "type": "number",
         "minimum": 0,
         "maximum": 5000
       },
-      "__schema129": {
+      "__schema130": {
         "type": "number",
         "minimum": 0,
         "maximum": 10000
       },
-      "__schema130": {
+      "__schema131": {
         "type": "number",
         "minimum": 0,
         "maximum": 1000
       },
-      "__schema131": {
+      "__schema132": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema132"
+            "$ref": "#/$defs/__schema133"
           },
           {
             "type": "null"
@@ -54114,25 +54312,25 @@
         ],
         "description": "Fluid the athlete can carry, in millilitres. null when unknown."
       },
-      "__schema132": {
+      "__schema133": {
         "type": "integer",
         "minimum": 0,
         "maximum": 20000
       },
-      "__schema133": {
+      "__schema134": {
         "type": "string",
         "maxLength": 2000
       },
-      "__schema134": {
-        "$ref": "#/$defs/__schema135"
-      },
       "__schema135": {
+        "$ref": "#/$defs/__schema136"
+      },
+      "__schema136": {
         "type": "object",
         "properties": {
           "carbohydrateGrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema136"
+                "$ref": "#/$defs/__schema137"
               },
               {
                 "type": "null"
@@ -54143,7 +54341,7 @@
           "fluidMillilitres": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema137"
+                "$ref": "#/$defs/__schema138"
               },
               {
                 "type": "null"
@@ -54154,7 +54352,7 @@
           "sodiumMilligrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema138"
+                "$ref": "#/$defs/__schema139"
               },
               {
                 "type": "null"
@@ -54170,23 +54368,39 @@
         ],
         "additionalProperties": false
       },
-      "__schema136": {
+      "__schema137": {
         "type": "number",
         "minimum": 0,
         "maximum": 500
       },
-      "__schema137": {
+      "__schema138": {
         "type": "number",
         "minimum": 0,
         "maximum": 5000
       },
-      "__schema138": {
+      "__schema139": {
         "type": "number",
         "minimum": 0,
         "maximum": 10000
       },
-      "__schema139": {
-        "$ref": "#/$defs/__schema135"
+      "__schema140": {
+        "$ref": "#/$defs/__schema136"
+      },
+      "__schema141": {
+        "type": "object",
+        "properties": {
+          "stationId": {
+            "$ref": "#/$defs/__schema7"
+          },
+          "stopSeconds": {
+            "$ref": "#/$defs/__schema114"
+          }
+        },
+        "required": [
+          "stationId",
+          "stopSeconds"
+        ],
+        "additionalProperties": false
       }
     }
   },

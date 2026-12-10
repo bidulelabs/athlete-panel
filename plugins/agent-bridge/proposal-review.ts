@@ -2,7 +2,7 @@ import { validateZwiftRequirements } from './zwift-requirements';
 import {
   grantScopeSchema,
   planningScope,
-  agentCommandsSchema,
+  storedAgentCommandsSchema,
   entityChangeSchema,
   contextChangeSchema,
   proposalContextSchema,
@@ -132,7 +132,7 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       'This proposal expired after seven days. Request a replacement.',
     );
   const context = proposalContextSchema.parse(proposal.context);
-  const commands = agentCommandsSchema.parse(proposal.commands);
+  const commands = storedAgentCommandsSchema.parse(proposal.commands);
   const changes = entityChangeSchema.array().parse(proposal.changes);
   assert(
     canonical(context.scope) === canonical(planningScope(grantScopeSchema.parse(proposal.scope))),

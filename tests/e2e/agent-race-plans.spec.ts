@@ -97,7 +97,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     );
     await scenariosBox.check();
     await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-      'Race scenarios: shared, with the effort, weather and weather note of the race plan',
+      'Race scenarios: shared, with the effort, weather and weather note of the race plan, and the assistant can propose new ones',
     );
     await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
     const approval = page.waitForResponse((r) =>

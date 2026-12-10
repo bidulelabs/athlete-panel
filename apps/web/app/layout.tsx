@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { UiProvider } from '@athlete-panel/ui';
+import { applySavedThemeScript } from '@athlete-panel/ui/theme';
 
 export const metadata: Metadata = {
   title: { default: 'Athlete Panel · Your training workspace', template: '%s · Athlete Panel' },
@@ -11,6 +12,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" data-theme="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: applySavedThemeScript }} />
+      </head>
       <body>
         <UiProvider>{children}</UiProvider>
       </body>

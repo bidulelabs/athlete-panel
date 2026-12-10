@@ -12,11 +12,13 @@ import {
   contextForToken,
   createGrant,
   proposalDetails,
+  rejectProposal,
   reviewProposal,
   submitProposal,
   undoChange,
 } from '../../plugins/agent-bridge/service';
 import { summarizeProposal } from '../../plugins/agent-bridge/proposal-weeks';
+import { pastProposalsPage } from '../../plugins/agent-bridge/workspace-lists';
 
 const url = isolatedDatabaseUrl();
 const range = { from: '2026-11-01', to: '2027-01-31' };
@@ -355,4 +357,43 @@ it('rolls back event, plan, workout, audit and application when persistence fail
     await sql`drop trigger reject_event_test on host.changes`;
     await sql`drop function host.reject_event_test()`;
   }
+});
+
+it('marks only an undone proposal as undone in the past proposals and its details', async () => {
+  const { token } = await access();
+  const undone = (await draft(token, [event({ title: 'Undone race' })])).submitted;
+  const appliedUndone = await applyProposal({ ...undone, idempotencyKey: randomUUID() });
+  const kept = (await draft(token, [event({ title: 'Kept race' })])).submitted;
+  await applyProposal({ ...kept, idempotencyKey: randomUUID() });
+  const rejected = (await draft(token, [event({ title: 'Rejected race' })])).submitted;
+  await rejectProposal({ id: rejected.id });
+  const undoneAt = async () => {
+    const workspace = await readWorkspaceResponse(range);
+    const olderPage = await pastProposalsPage({ before: rejected.id });
+    return {
+      list: Object.fromEntries(workspace.proposals.map((item) => [item.id, item.undoneAt])),
+      olderPage: Object.fromEntries(olderPage.items.map((item) => [item.id, item.undoneAt])),
+      details: [
+        (await proposalDetails({ id: undone.id })).undoneAt,
+        (await proposalDetails({ id: kept.id })).undoneAt,
+      ],
+    };
+  };
+  expect(await undoneAt()).toEqual({
+    list: { [undone.id]: undefined, [kept.id]: undefined, [rejected.id]: undefined },
+    olderPage: { [undone.id]: undefined, [kept.id]: undefined },
+    details: [undefined, undefined],
+  });
+  await undoChange({ id: appliedUndone.id, idempotencyKey: randomUUID() });
+  const [change] =
+    await connection()`select undone_at from host.changes where id=${appliedUndone.id}`;
+  const undoneTime = change!.undone_at.toISOString();
+  expect(await undoneAt()).toEqual({
+    list: { [undone.id]: undoneTime, [kept.id]: undefined, [rejected.id]: undefined },
+    olderPage: { [undone.id]: undoneTime, [kept.id]: undefined },
+    details: [undoneTime, undefined],
+  });
+  expect(
+    (await readWorkspaceResponse(range)).proposals.find((item) => item.id === undone.id)?.status,
+  ).toBe('applied');
 });

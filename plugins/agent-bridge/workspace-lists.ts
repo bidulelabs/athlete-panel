@@ -58,6 +58,7 @@ type ProposalRow = ListedRow & {
   status: ProposalSummary['status'];
   digest: string;
   createdAt: Date;
+  undoneAt: Date | null;
   affectedCount: number;
   dateBounds: ProposalSummary['dateBounds'];
   summary: string;
@@ -71,7 +72,7 @@ function proposalIds(sql: ISql, group: ProposalGroup, before?: string) {
 function proposalRows(sql: ISql, selected: Fragment) {
   return sql<
     ProposalRow[]
-  >`select p.id, p.status, p.digest, p.created_at as "createdAt", p.summary, s."pageCount",
+  >`select p.id, p.status, p.digest, p.created_at as "createdAt", c.undone_at as "undoneAt", p.summary, s."pageCount",
     jsonb_array_length(p.changes) as "affectedCount",
     (select jsonb_build_object('from', min(d.date), 'to', max(d.date))
       from jsonb_array_elements(p.changes) c
@@ -86,7 +87,9 @@ function proposalRows(sql: ISql, selected: Fragment) {
         (case when c->>'entity'='period' then c#>>'{before,endDate}' end),
         (case when c->>'entity'='period' then c#>>'{after,endDate}' end)
       ) d(date)) as "dateBounds"
-    from (${selected}) s join host.proposals p using (id) order by p.created_at desc, p.id desc`;
+    from (${selected}) s join host.proposals p using (id)
+    left join host.changes c on c.id = (p.result->>'id')::uuid
+    order by p.created_at desc, p.id desc`;
 }
 
 function proposalSummary({
@@ -94,6 +97,7 @@ function proposalSummary({
   status,
   digest,
   createdAt,
+  undoneAt,
   affectedCount,
   dateBounds,
   summary,
@@ -104,6 +108,7 @@ function proposalSummary({
     digest,
     createdAt: createdAt.toISOString(),
     expiresAt: proposalExpiresAt(createdAt),
+    ...(undoneAt && { undoneAt: undoneAt.toISOString() }),
     affectedCount,
     dateBounds,
     summary,

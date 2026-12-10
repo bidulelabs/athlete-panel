@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Agent workspace
+
+- **Past proposals** now show **Undone** on a proposal you applied and later undid, in the list and in its details, as **Change history** already did. Before, the proposal still said **Applied**. No upgrade steps.
+
 ### Accessibility
 
 - In the light theme, small orange text and the sleep cards on the calendar are now readable: the page label above each title, **Create a plan** under an empty week, **Part of** (plan name) in a workout, the pending plugin status and the sleep card text use a darker orange or blue-violet that reaches the 4.5:1 contrast ratio. The page label is also larger (11px instead of 9px, or 8px on a phone). Buttons, focus rings and charts keep the same orange, and the dark theme is unchanged.

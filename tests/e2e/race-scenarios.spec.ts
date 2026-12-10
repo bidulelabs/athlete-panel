@@ -480,7 +480,7 @@ test('shows where the weather of a scenario came from in the table and the form,
   await actionsOf(page, 'Hot afternoon, renamed').selectOption('Edit');
   await expect(dialogOf(page)).toContainText('Changing the weather or its note removes it.');
   await dialogOf(page).getByLabel('Weather (%)', { exact: true }).fill('10');
-  await dialogOf(page).getByLabel('Weather note').press('Enter');
+  await dialogOf(page).getByLabel('Name', { exact: true }).press('Enter');
   await expect(dialogOf(page)).toHaveCount(0);
   await expect(scenarioHeads(page).filter({ hasText: 'Hot afternoon, renamed' })).not.toContainText(
     'Weather from',

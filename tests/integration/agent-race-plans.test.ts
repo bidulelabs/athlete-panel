@@ -358,7 +358,7 @@ it('undoes a race deletion together with its plan and names the plan in history'
   await undoChange({ id: deleted.id, idempotencyKey: randomUUID() });
   expect((await loadWorkspace()).racePlans).toMatchObject([{ eventId: raceId }]);
   const titles = (await recentChanges()).map((entry) => entry.title);
-  expect(titles).toContain('Created race plan');
+  expect(titles).toContain('Created race plan: Synthetic mountain race');
 });
 
 it('shares the course summary of the granted race without coordinates or file names', async () => {

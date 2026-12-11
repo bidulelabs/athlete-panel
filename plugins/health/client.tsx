@@ -60,7 +60,6 @@ export default function HealthPage({ data }: PluginPageProps) {
       <div className="health-page-header">
         <PageHeader
           title="Health & sleep"
-          description="Review your sleep and daily health measurements."
           actions={
             <Button variant="outline" className="button" onClick={() => navigate('/garmin')}>
               Manage import <ArrowUpRight size={15} />
@@ -89,19 +88,7 @@ export default function HealthPage({ data }: PluginPageProps) {
           </Button>
         </div>
       ) : !records.length ? (
-        <EmptyState
-          icon={<Moon size={26} />}
-          title="No health records for these dates"
-          action={
-            <Button
-              variant="default"
-              className="button primary"
-              onClick={() => navigate('/garmin')}
-            >
-              Manage import
-            </Button>
-          }
-        >
+        <EmptyState icon={<Moon size={26} />} title="No health records for these dates">
           Choose another period or check your Garmin import. Missing measurements stay unknown.
         </EmptyState>
       ) : (
@@ -204,11 +191,7 @@ export default function HealthPage({ data }: PluginPageProps) {
         <section className="health-recovery-pointer" aria-labelledby="health-recovery-pointer">
           <div>
             <h2 id="health-recovery-pointer">Resting heart rate and HRV</h2>
-            <p>
-              Last night’s resting heart rate and HRV, against their usual range, are on Charts
-              under Resting heart rate and Heart rate variability (HRV). Every night is in its View
-              values table.
-            </p>
+            <p>Compared with your usual range, on Charts.</p>
           </div>
           <Button variant="outline" className="button" onClick={() => navigate('/charts')}>
             Open Charts <ArrowUpRight size={15} />

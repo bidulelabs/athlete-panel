@@ -377,12 +377,14 @@ export { undoChange, reviewProposal };
 export async function proposalDetails(body: unknown) {
   const { id } = z.object({ id: z.uuid() }).parse(body);
   const rows =
-    await connection()`select id,status,digest,created_at,summary,changes from host.proposals where id=${id}`;
+    await connection()`select p.id,p.status,p.digest,p.created_at,c.undone_at,p.summary,p.changes
+      from host.proposals p left join host.changes c on c.id = (p.result->>'id')::uuid where p.id=${id}`;
   const row = rows[0];
   assert(row, 'not_found', 'This proposal is unavailable.', 404);
   return proposalDetailsSchema.parse({
     ...row,
     createdAt: row.created_at.toISOString(),
+    ...(row.undone_at && { undoneAt: row.undone_at.toISOString() }),
     expiresAt: proposalExpiresAt(row.created_at),
     warnings: [],
   });

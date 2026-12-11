@@ -27,17 +27,7 @@ import {
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import {
-  Check,
-  Edit3,
-  Flag,
-  HeartPulse,
-  NotebookPen,
-  Plus,
-  ShieldCheck,
-  Trash2,
-  UserRound,
-} from 'lucide-react';
+import { Check, Edit3, Flag, HeartPulse, NotebookPen, Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { eventDeleteQuestion, mutate } from '../training/public/client';
 import { effectiveDate } from '../training/public/shared';
@@ -101,7 +91,6 @@ function ProfileForm({ data, request }: PluginPageProps) {
       <form key={profile?.revision ?? 'new'} onSubmit={submit}>
         <section className="profile-form-section">
           <h2>Athlete profile</h2>
-          <p>These preferences apply throughout your workspace.</p>
           {stale && (
             <Alert className="callout" role="status">
               <p>
@@ -148,7 +137,6 @@ function ProfileForm({ data, request }: PluginPageProps) {
         </section>
         <section className="profile-form-section">
           <h2>Weekly availability</h2>
-          <p>Available training hours for a typical week.</p>
           <div className="availability-grid">
             {days.map((day) => (
               <Field label={day.slice(0, 3).replace(/^./, (s) => s.toUpperCase())} key={day}>
@@ -167,22 +155,19 @@ function ProfileForm({ data, request }: PluginPageProps) {
         </section>
         <section className="profile-form-section">
           <h2>Training zones</h2>
-          <p>Use your own measured zones. Leave unknown values blank.</p>
+          <p>
+            Use your own measured zones, as ascending upper bounds in bpm separated by commas. Leave
+            unknown values blank.
+          </p>
           <div className="form-grid">
-            <Field
-              label="Cycling heart-rate zones"
-              hint="Ascending upper bounds in bpm, separated by commas."
-            >
+            <Field label="Cycling heart-rate zones">
               <Input
                 name="cyclingZones"
                 placeholder="e.g. 120, 140, 155, 170, 185"
                 defaultValue={profile?.heartRateZones.cycling.join(', ') ?? ''}
               />
             </Field>
-            <Field
-              label="Running heart-rate zones"
-              hint="Ascending upper bounds in bpm, separated by commas."
-            >
+            <Field label="Running heart-rate zones">
               <Input
                 name="runningZones"
                 placeholder="e.g. 125, 145, 160, 175, 190"
@@ -235,18 +220,6 @@ function ProfileForm({ data, request }: PluginPageProps) {
         )}
         <SubmitButton busy={action.busy}>Save profile</SubmitButton>
       </form>
-      <aside className="context-panel">
-        <UserRound size={24} />
-        <h3>Your training context</h3>
-        <p>
-          Your goals, availability, and zones help you plan consistently. External agents receive
-          only the context you choose to share through an access grant.
-        </p>
-        <div className="info-line">
-          <ShieldCheck size={15} />
-          <span>Stored on your private instance.</span>
-        </div>
-      </aside>
     </div>
   );
 }
@@ -272,14 +245,13 @@ export default function AthletePage(props: PluginPageProps) {
   const [tab, setTab] = useTabInAddress(settingsTabIds);
   const [editing, setEditing] = useState<{ kind: ContextKind; record?: any } | null>(null);
   const action = useAction();
+  const existingOwner = envelope.onboarding?.status === 'existing-owner';
   const kind: ContextKind = tab === 'notes' ? 'note' : tab === 'events' ? 'event' : 'injury';
   const records = tab === 'notes' ? data.notes : tab === 'events' ? data.events : data.injuries;
   return (
     <>
       <PageHeader
-        eyebrow="THE ATHLETE BEHIND THE TRAINING"
-        title="Athlete & context"
-        description="Your preferences, goals, and the details that shape your plan."
+        title="Settings"
         actions={
           tab !== 'profile' &&
           tab !== 'activity-sources' &&
@@ -299,12 +271,17 @@ export default function AthletePage(props: PluginPageProps) {
         <TabsContent value={tab}>
           {tab === 'profile' ? (
             <>
-              <OnboardingResume />
+              {!existingOwner && <OnboardingResume />}
+              <ProfileForm key={`setup-${envelope.onboarding?.revision ?? 0}`} {...props} />
               <details>
-                <summary>Instance status and recovery</summary>
+                <summary>
+                  {existingOwner
+                    ? 'Welcome setup and instance status'
+                    : 'Instance status and recovery'}
+                </summary>
+                {existingOwner && <OnboardingResume />}
                 <OperationalStatus />
               </details>
-              <ProfileForm key={`setup-${envelope.onboarding?.revision ?? 0}`} {...props} />
             </>
           ) : tab === 'activity-sources' ? (
             <ActivitySourceOptions />

@@ -3,6 +3,3 @@ contact_links:
   - name: Report a security vulnerability
     url: https://github.com/bidulelabs/athlete-panel/security/advisories/new
     about: Report security vulnerabilities privately through GitHub Security Advisories, not in a public issue.
-  - name: Questions, ideas, and feedback
-    url: https://github.com/bidulelabs/athlete-panel/discussions
-    about: Share self-hosting experiences, training workflow feedback, or ask general questions in GitHub Discussions.

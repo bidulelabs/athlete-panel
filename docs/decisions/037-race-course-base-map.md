@@ -1,10 +1,10 @@
-# ADR 036: Offer an optional Plan IGN base map on the race route
+# ADR 037: Offer an optional Plan IGN base map on the race route
 
 ## Record
 
 Status: proposed.
 Recorded on: 2026-12-05.
-Status basis: The optional map shipped in [v0.9.0](../changelog.md#v090-2026-12-07). Acceptance of the privacy exception remains pending until this record cites the owner’s explicit agreement to relax the [self-hosted tile requirement](https://github.com/bidulelabs/athlete-panel/issues/113) and a successful check of the shipped ingress on a real installation. This decision was originally numbered 033 and was renumbered to distinguish it from [ADR 033](033-private-owner-sessions.md).
+Status basis: The optional map shipped in [v0.9.0](../changelog.md#v090-2026-12-07). Acceptance of the privacy exception remains pending until this record cites the owner’s explicit agreement to relax the [self-hosted tile requirement](https://github.com/bidulelabs/athlete-panel/issues/113) and a successful check of the shipped ingress on a real installation. This decision was originally numbered 033 and is now 037 to distinguish it from [ADR 033](033-private-owner-sessions.md).
 
 ## Context
 

@@ -47,7 +47,7 @@ Open the [live demo](https://athlete-panel.bidulelabs.com) and press **Enter Dem
 - **Agent workspace:** a read-only sample AI proposal diff ready to inspect.
 - **Indoor cycling:** **Cycling ZWO export** and **Smart trainer control** are pre-enabled so you can preview rides, download `.zwo` files, or open the `/trainer` cockpit.
 
-The live demo is a shared workspace with fictional data — anyone visiting can see edits, so use made-up entries only. It **resets automatically every 4 hours**. In demo mode, **Plugins** toggles are read-only, Garmin and Apple Health configuration are disabled, race GPX/FIT file uploads and connecting or applying AI agents are switched off, and external Markdown links render as plain text.
+The live demo is a shared workspace with fictional data — anyone visiting can see edits, so use made-up entries only. It [resets regularly](docs/features/public-demo.md), so edits are temporary. In demo mode, **Plugins** toggles are read-only, Garmin and Apple Health configuration are disabled, race GPX/FIT file uploads and connecting or applying AI agents are switched off, and external Markdown links render as plain text.
 
 > **Project maturity.** Athlete Panel is under active development and built for one athlete per installation. Automated CI tests installation, migrations, HTTPS container startup, and encrypted backup/restore with synthetic fixtures; when self-hosting, verify TLS renewal on your domain, off-host backup restoration, and Garmin Personal API coverage for your own account on your server. The documentation on `main` describes the development version — see the [changelog](docs/changelog.md) for the release you installed. [Latest stable verification report](https://github.com/bidulelabs/athlete-panel/releases/latest/download/verification.json) · [Operator server checklist](docs/release-readiness.md#operator-acceptance-on-the-intended-server)
 
@@ -196,7 +196,7 @@ Take a verified backup first, then follow the guide for your installation: [upda
 <details>
 <summary><b>Something went wrong. Where do I ask?</b></summary>
 
-[Open an issue](https://github.com/bidulelabs/athlete-panel/issues) with steps to reproduce using made-up data only, or ask general questions in [GitHub Discussions](https://github.com/bidulelabs/athlete-panel/discussions). Please report security problems privately through the [security policy](SECURITY.md#reporting-a-vulnerability).
+[Open a bug report](https://github.com/bidulelabs/athlete-panel/issues/new/choose) with steps to reproduce using made-up data. For a security problem, follow the private reporting instructions in the [security policy](SECURITY.md#reporting-a-vulnerability).
 
 </details>
 
@@ -207,7 +207,7 @@ Real-world feedback is especially welcome right now — whether you kick the tir
 - **Self-hosters:** installation ergonomics, reverse-proxy setups (`--ingress external` with Traefik, Nginx Proxy Manager, or Caddy), ARM64 source builds, backup/restore friction, and security review.
 - **Runners, trail runners, cyclists, and multi-sport athletes:** weekly calendar ergonomics, Garmin Personal API or Apple Watch import gaps, race course analysis and moving-time estimates, and Bluetooth FTMS trainer compatibility.
 
-Share general feedback, workflow ideas, or questions in [GitHub Discussions](https://github.com/bidulelabs/athlete-panel/discussions), or file reproducible bug reports and focused feature requests in [GitHub Issues](https://github.com/bidulelabs/athlete-panel/issues) (synthetic data only — please report security issues privately via [GitHub Security Advisories](https://github.com/bidulelabs/athlete-panel/security/advisories/new)).
+Use [GitHub Issues](https://github.com/bidulelabs/athlete-panel/issues/new/choose) for questions, workflow feedback, bug reports and feature requests. Use made-up data in public reports and [report vulnerabilities privately](SECURITY.md#reporting-a-vulnerability).
 
 ## How it works
 

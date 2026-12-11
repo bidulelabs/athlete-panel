@@ -140,6 +140,15 @@ for (const theme of ['light', 'dark']) {
     await page.getByRole('button', { name: 'Mark as reviewed', exact: true }).click();
     await expect(needsReview(page)).toHaveCount(0);
     await expect(page.getByLabel('Target', { exact: true })).toHaveValue('Under 8 hours');
+
+    await page.goto('/plans');
+    await page.getByRole('button', { name: 'Recent changes', exact: true }).click();
+    await expect(
+      page
+        .getByRole('dialog', { name: 'Recent changes' })
+        .getByText('Updated race plan: Alpine Trail 42', { exact: true })
+        .first(),
+    ).toBeVisible();
   });
 }
 
@@ -240,7 +249,7 @@ test('the agent link opens the connect window and names the race to choose', asy
   await page.getByRole('link', { name: 'Open Agent workspace', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Connect your agent' });
   await expect(dialog).toContainText(
-    `To prepare ${courseRace().title}, choose it under Race to prepare.`,
+    `To prepare ${courseRace().title}, choose it under Races to prepare.`,
   );
   await dialog.getByRole('button', { name: 'Done', exact: true }).click();
   await page.goto('/agent');
@@ -248,7 +257,7 @@ test('the agent link opens the connect window and names the race to choose', asy
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goto(`/agent?race=${randomUUID()}`);
   await expect(page.getByRole('dialog', { name: 'Connect your agent' })).not.toContainText(
-    'Race to prepare',
+    'Races to prepare',
   );
 });
 

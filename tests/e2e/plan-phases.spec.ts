@@ -144,6 +144,11 @@ test('add, edit and delete phases that contain their weeks inside a scheduled pl
   await plan.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByRole('button', { name: `Open ${title}` })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Recent changes', exact: true }).click();
+  const history = page.getByRole('dialog', { name: 'Recent changes' });
+  await expect(history.getByText(`Created phase: ${name}`, { exact: true })).toBeVisible();
+  await expect(history.getByText(`Deleted phase: Taper ${name}`, { exact: true })).toBeVisible();
 });
 
 test('a plan starting midweek shows calendar weeks apart from its own weeks', async ({

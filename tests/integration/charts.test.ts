@@ -1,11 +1,25 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { chartsSummarySchema } from '@athlete-panel/contracts';
+import {
+  chartsSummarySchema,
+  emptyWorkspace,
+  type ChartsSummaryInput,
+} from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import charts from '../../plugins/charts/server';
+import { chartsSummary } from '../../plugins/charts/summary';
 import { repositories } from '../../instance/services';
-import { activity, chartsId, nightRecord, plannedWorkout, trainingEvent } from '../fixtures/charts';
+import {
+  activity,
+  chartsId,
+  manuallyCompletedWorkout,
+  nightRecord,
+  planWorkout,
+  plannedWorkout,
+  trainingEvent,
+  trainingPlan,
+} from '../fixtures/charts';
 
 beforeAll(async () => {
   await closeDatabase();
@@ -222,4 +236,101 @@ it('reads the phase target for future weeks', async () => {
     { min: 28800, max: 32400 },
     { min: 36000, max: 39600 },
   ]);
+});
+
+async function insertRecords(schema: string, kind: string, records: { id: string }[]) {
+  const sql = connection();
+  for (const record of records)
+    await sql`insert into ${sql(schema + '.records')}(kind,id,revision,data) values(${kind},${record.id},1,${sql.json(record)})`;
+}
+async function seedWorkoutsAroundTheWeek() {
+  await insertRecords('training', 'plan', [trainingPlan(20, '2029-01-01')]);
+  await insertRecords('training', 'workout', [
+    plannedWorkout(1, '2029-01-09', 3600),
+    plannedWorkout(2, '2029-02-20', 3600),
+    plannedWorkout(3, '2028-12-20', 3600),
+    plannedWorkout(4, '2028-06-01', 3600),
+    manuallyCompletedWorkout(5, '2028-06-02', '2029-01-10', 1800),
+    manuallyCompletedWorkout(6, '2028-12-20', '2028-12-20', 2400),
+    manuallyCompletedWorkout(7, '2028-10-01', '2028-10-01', 2700),
+    planWorkout(8, 20, 10, 3000),
+    planWorkout(9, 20, 40, 3000),
+  ]);
+  await insertRecords('activity_records', 'activity', [activity(30, '2029-01-11', 4200)]);
+  await insertRecords('training', 'event', [trainingEvent(31, '2029-01-12', 'Winter trail')]);
+}
+async function summaryFromAllRecords(input: ChartsSummaryInput) {
+  return chartsSummary(
+    {
+      ...emptyWorkspace(),
+      plans: await repositories.plan.list('plan'),
+      workouts: await repositories.workout.list('workout'),
+      events: await repositories.event.list('event'),
+      periods: await repositories.period.list('period'),
+      activities: await repositories.activity.list('activity'),
+    } as never,
+    input,
+  );
+}
+const loadedWorkoutIds = (select: { mock: { calls: unknown[][] } }) =>
+  select.mock.calls.flatMap((call) => (call[1] as { ids: string[] }).ids).sort();
+
+it('reads no workout or plan for resting heart rate and HRV', async () => {
+  await seedWorkoutsAroundTheWeek();
+  const select = vi.spyOn(repositories.workout, 'select');
+  const list = vi.spyOn(repositories.workout, 'list');
+  try {
+    const input = {
+      template: 'resting-heart-rate-hrv',
+      weekStart: '2029-01-08',
+      weeks: 1,
+    } as const;
+    const summary = await charts.operations.summary(input);
+    expect(select).not.toHaveBeenCalled();
+    expect(list).not.toHaveBeenCalledWith('workout', expect.anything());
+    expect(list).not.toHaveBeenCalledWith('plan', expect.anything());
+    expect(summary.races).toEqual((await summaryFromAllRecords(input)).races);
+  } finally {
+    select.mockRestore();
+    list.mockRestore();
+  }
+});
+
+it('reads only the workouts of the weeks shown for volume and climbing, with the same numbers', async () => {
+  await seedWorkoutsAroundTheWeek();
+  const select = vi.spyOn(repositories.workout, 'select');
+  try {
+    const input = { template: 'volume-and-climbing', weekStart: '2029-01-08', weeks: 1 } as const;
+    const summary = await charts.operations.summary(input);
+    expect(loadedWorkoutIds(select)).toEqual([chartsId(1), chartsId(5), chartsId(8)]);
+    expect(summary).toEqual(await summaryFromAllRecords(input));
+    expect(summary.volume!.buckets[0]).toMatchObject({
+      plannedSeconds: { value: 3600 + 3000, knownCount: 2 },
+      recordedSeconds: { value: 4200 + 1800 },
+    });
+  } finally {
+    select.mockRestore();
+  }
+});
+
+it('reads the workouts of the 41 lead-in days for Estimated training load, with the same numbers', async () => {
+  await seedWorkoutsAroundTheWeek();
+  const select = vi.spyOn(repositories.workout, 'select');
+  try {
+    const input = {
+      template: 'estimated-training-load',
+      weekStart: '2029-01-08',
+      weeks: 1,
+    } as const;
+    const summary = await charts.operations.summary(input);
+    expect(loadedWorkoutIds(select)).toEqual([1, 3, 5, 6, 8].map((value) => chartsId(value)));
+    expect(summary).toEqual(await summaryFromAllRecords(input));
+    expect(summary.trainingLoadSessions.map((session) => session.date)).toEqual([
+      '2028-12-20',
+      '2029-01-10',
+      '2029-01-11',
+    ]);
+  } finally {
+    select.mockRestore();
+  }
 });

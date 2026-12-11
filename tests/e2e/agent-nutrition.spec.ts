@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { setNutrition, signIn } from './race-helpers';
+import { raceToPrepareBox, setNutrition, signIn } from './race-helpers';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Synthetic E2E_PASSWORD required.');
@@ -71,7 +71,7 @@ async function approveRaceConnection(
   const summary = page.getByRole('region', { name: 'Access summary' });
   await expect(nutritionBox(page)).toHaveCount(0);
   await expect(summary).toContainText('Change nutrition settings: not permitted');
-  await page.getByRole('combobox', { name: 'Race to prepare', exact: true }).selectOption(race.id);
+  await raceToPrepareBox(page, race.title).check();
   await expect(nutritionBox(page)).not.toBeChecked();
   await expect(summary).toContainText('Change nutrition settings: not permitted');
   if (allowNutrition) {
@@ -107,7 +107,7 @@ test('a race connection approved without the nutrition box cannot change nutriti
   try {
     const grant = await approveRaceConnection(page, pending, baseURL!, race, false);
     grantId = grant.id;
-    expect(grant.planning).toMatchObject({ raceId: race.id });
+    expect(grant.planning).toMatchObject({ raceIds: [race.id] });
     expect(grant.planning).not.toHaveProperty('allowNutritionChanges');
     await expect(page.getByRole('heading', { name: /^Access approved for/ })).toBeVisible();
     await page.getByText('Shared data details').click();
@@ -174,7 +174,7 @@ test('approve nutrition changes, review the rows beside the race plan, apply and
   try {
     const grant = await approveRaceConnection(page, pending, baseURL!, race, true);
     grantId = grant.id;
-    expect(grant.planning).toMatchObject({ raceId: race.id, allowNutritionChanges: true });
+    expect(grant.planning).toMatchObject({ raceIds: [race.id], allowNutritionChanges: true });
     await page.getByText('Shared data details').click();
     await expect(
       page.getByText(/^Change nutrition settings: permitted, to add or change products/),

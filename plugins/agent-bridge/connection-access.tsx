@@ -6,10 +6,13 @@ import {
   AGENT_GRANT_EXPIRY_HOURS,
   addCalendarYears,
   dateSchema,
+  MAX_RACES_PER_CONNECTION,
+  racePriorityLabels,
   type RequestedWorkoutLog,
   type TrainingEvent,
 } from '@athlete-panel/contracts';
 import {
+  Badge,
   Button,
   Checkbox,
   dateLabel,
@@ -124,10 +127,11 @@ export function ConnectionAccess({
   const [planning, setPlanning] = useState(true);
   const [allowEventCreation, setAllowEventCreation] = useState(true);
   const [allowPhaseChanges, setAllowPhaseChanges] = useState(true);
-  const [raceId, setRaceId] = useState('');
+  const [raceIds, setRaceIds] = useState<string[]>([]);
   const [includeRaceLessons, setIncludeRaceLessons] = useState(false);
   const [allowNutritionChanges, setAllowNutritionChanges] = useState(false);
-  const raceToPrepare = racesToPrepare.find((race) => race.id === raceId);
+  const chosenRaces = racesToPrepare.filter((race) => raceIds.includes(race.id));
+  const chosenRaceTitles = new Intl.ListFormat('en').format(chosenRaces.map((race) => race.title));
   const [historyRange, setHistoryRange] = useState(() =>
     historyPresetRange(today, defaultHistoryPreset),
   );
@@ -273,31 +277,54 @@ export function ConnectionAccess({
               Allow proposals to change plan phases
             </label>
             {racesToPrepare.length > 0 && (
-              <Field
-                label="Race to prepare"
-                hint="Shares the plan, fueling rehearsals and course summary of this race, and allows race plan proposals for it."
-              >
-                <NativeSelect
-                  name="raceId"
-                  value={raceId}
-                  onChange={(event) => {
-                    setRaceId(event.target.value);
-                    const race = racesToPrepare.find((item) => item.id === event.target.value);
-                    if (!race) return;
-                    setPlanningPreset('custom');
-                    setPlanningRange({ from: today, to: race.date });
-                  }}
-                >
-                  <option value="">None</option>
-                  {racesToPrepare.map((race) => (
-                    <option key={race.id} value={race.id}>
-                      {race.title} · {dateLabel(race.date)}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
+              <fieldset className="connection-races">
+                <legend>Races to prepare</legend>
+                <p className="form-footnote">
+                  Shares the plan, fueling rehearsals and course summary of each race you choose, up
+                  to {MAX_RACES_PER_CONNECTION}, and allows race plan proposals for them.
+                </p>
+                {racesToPrepare.map((race) => {
+                  const chosen = raceIds.includes(race.id);
+                  return (
+                    <label className="checkbox-row" key={race.id}>
+                      <Checkbox
+                        name="raceIds"
+                        value={race.id}
+                        checked={chosen}
+                        disabled={!chosen && raceIds.length >= MAX_RACES_PER_CONNECTION}
+                        onCheckedChange={(value) => {
+                          const next =
+                            value === true
+                              ? [...raceIds, race.id]
+                              : raceIds.filter((id) => id !== race.id);
+                          setRaceIds(next);
+                          const lastRaceDate = racesToPrepare
+                            .filter((item) => next.includes(item.id))
+                            .map((item) => item.date)
+                            .at(-1);
+                          if (!lastRaceDate) return;
+                          setPlanningPreset('custom');
+                          setPlanningRange({ from: today, to: lastRaceDate });
+                        }}
+                      />
+                      <span>
+                        {race.title} · {dateLabel(race.date)}
+                        {race.priority && (
+                          <>
+                            {' '}
+                            <Badge variant="outline" title={racePriorityLabels[race.priority]}>
+                              <span aria-hidden="true">{race.priority}</span>
+                              <span className="sr-only">{racePriorityLabels[race.priority]}</span>
+                            </Badge>
+                          </>
+                        )}
+                      </span>
+                    </label>
+                  );
+                })}
+              </fieldset>
             )}
-            {raceToPrepare && (
+            {chosenRaces.length > 0 && (
               <label className="checkbox-row">
                 <Checkbox
                   name="includeRaceLessons"
@@ -307,7 +334,7 @@ export function ConnectionAccess({
                 Lessons from past race reviews
               </label>
             )}
-            {raceToPrepare && (
+            {chosenRaces.length > 0 && (
               <label className="checkbox-row">
                 <Checkbox
                   name="allowNutritionChanges"
@@ -428,12 +455,12 @@ export function ConnectionAccess({
                   Log workouts performed in this period, including weights, sets and reps.
                   <br />
                   Race preparation:{' '}
-                  {raceToPrepare
-                    ? `${raceToPrepare.title}, with its fueling rehearsals${includeRaceLessons ? ', your lessons from past race reviews (with the titles and dates of your other races)' : ''} and your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for)`
+                  {chosenRaces.length > 0
+                    ? `${chosenRaceTitles}, with fueling rehearsals${includeRaceLessons ? ', your lessons from past race reviews (with the titles and dates of your other races)' : ''} and your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for)`
                     : 'not permitted'}
                   <br />
                   Change nutrition settings:{' '}
-                  {raceToPrepare && allowNutritionChanges
+                  {chosenRaces.length > 0 && allowNutritionChanges
                     ? 'permitted, to add or change products, carry capacity, preferences and the hourly amounts you take and aim for (never to remove a product)'
                     : 'not permitted'}
                   <br />

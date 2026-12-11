@@ -1,0 +1,116 @@
+import { test, expect, type Page } from '@playwright/test';
+import postgres from 'postgres';
+import { isolatedDatabaseUrl } from '../support/test-database';
+import { recapExampleRecords, recapExampleYear } from '../fixtures/year-recap';
+
+const password = process.env.E2E_PASSWORD;
+if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
+
+const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
+const records = recapExampleRecords();
+const recordsByTable = [
+  ['activity_records', 'activity', records.activities],
+  ['training', 'workout', records.workouts],
+  ['training', 'event', records.events],
+  ['training', 'raceReview', records.raceReviews],
+] as const;
+async function deleteExampleRecords() {
+  for (const [schema, kind, list] of recordsByTable)
+    await sql`delete from ${sql(schema + '.records')} where kind=${kind} and id in ${sql(list.map(({ id }) => id))}`;
+}
+
+test.beforeAll(async () => {
+  await deleteExampleRecords();
+  for (const [schema, kind, list] of recordsByTable)
+    for (const record of list)
+      await sql`insert into ${sql(schema + '.records')}(kind,id,revision,data) values(${kind},${record.id},1,${sql.json(record)})`;
+});
+test.afterAll(async () => {
+  await deleteExampleRecords();
+  await sql.end();
+});
+
+async function openCalendarOn(page: Page, today: string) {
+  await page.clock.setFixedTime(new Date(`${today}T12:00:00Z`));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/login');
+  await page.getByLabel('Password', { exact: true }).fill(password!);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
+}
+const yearButton = (page: Page) =>
+  page.getByRole('button', { name: `Your ${recapExampleYear}`, exact: true });
+
+test('recaps the year to date from the Calendar in December', async ({ page }) => {
+  await openCalendarOn(page, `${recapExampleYear}-12-11`);
+  await yearButton(page).click();
+  const recap = page.getByRole('dialog', { name: `Your ${recapExampleYear}` });
+  await expect(recap.getByText('From 1 January to 11 December')).toBeVisible();
+  await expect(recap.getByText('39% of Everest in climbing')).toBeVisible();
+
+  const tiles = recap.getByRole('list', { name: 'Totals for the year' });
+  const tile = (label: string) => tiles.getByRole('listitem').filter({ hasText: label });
+  await expect(tile('Activities')).toContainText('6+50% vs 2029');
+  await expect(tile('Active days')).toContainText('6+50% vs 2029');
+  await expect(tile('Hours')).toContainText('11h+77% vs 2029');
+  await expect(tile('Distance')).toContainText('105km+17% vs 2029');
+  await expect(tile('Climbing')).toContainText('3,510m−12% vs 2029');
+
+  const sports = recap.getByRole('region', { name: 'By sport' }).getByRole('listitem');
+  await expect(sports.nth(0)).toContainText('Running');
+  await expect(sports.nth(0)).toContainText('6h 21m');
+  await expect(sports.nth(0)).toContainText('57.2 km');
+  await expect(sports.nth(0)).toContainText('2,510 m');
+  await expect(sports.nth(0)).toContainText('3 sessions');
+  await expect(sports.nth(3)).toContainText('Fitness equipment');
+
+  await expect(
+    recap.getByRole('region', { name: 'Hours per day, scrolls sideways' }),
+  ).toBeVisible();
+  await expect(recap.getByTitle('Sat 15 Jun: 4h 51m')).toHaveAttribute('data-level', '4');
+  await expect(recap.getByTitle('Sat 2 Mar: 1h')).toHaveAttribute('data-level', '2');
+  await expect(recap.getByTitle('Tue 1 Jan: no activity')).toHaveAttribute('data-level', '0');
+  await expect(recap.getByText('Active on 6 days. Busiest day: 4h 51m on 15 June.')).toBeVisible();
+
+  const card = (label: string) =>
+    recap
+      .getByRole('region', { name: 'Highlights' })
+      .getByRole('listitem')
+      .filter({ hasText: label });
+  await expect(card('Longest run')).toContainText('42.2 km');
+  await expect(card('Longest outing')).toContainText('4h 51m');
+  await expect(card('Biggest climb')).toContainText('2,310 m');
+  await expect(card('Record week')).toContainText('Week of 10 June');
+  await expect(card('Longest streak')).toContainText('3 days');
+  await expect(card('Longest streak')).toContainText('2 Mar to 4 Mar');
+
+  const races = recap.getByRole('region', { name: 'Races' }).getByRole('listitem');
+  await expect(races).toHaveCount(2);
+  await expect(races.nth(0)).toContainText('42.2 km · 2,310 m · 4:51:00');
+  await expect(races.nth(1)).toContainText('No result recorded');
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  await page.keyboard.press('Escape');
+  await expect(recap).toBeHidden();
+});
+
+test('recaps the whole previous year in January', async ({ page }) => {
+  await openCalendarOn(page, `${recapExampleYear + 1}-01-10`);
+  await yearButton(page).click();
+  const recap = page.getByRole('dialog', { name: `Your ${recapExampleYear}` });
+  await expect(recap.getByText('From 1 January to 31 December')).toBeVisible();
+  await expect(recap.getByText('Active on 6 days.')).toBeVisible();
+});
+
+test('offers no recap from February to November', async ({ page }) => {
+  await openCalendarOn(page, `${recapExampleYear}-06-15`);
+  await expect(page.getByRole('button', { name: /^Your 20\d\d$/ })).toHaveCount(0);
+});
+
+test('says so when nothing is recorded in the year', async ({ page }) => {
+  await openCalendarOn(page, '2041-12-11');
+  await page.getByRole('button', { name: 'Your 2041', exact: true }).click();
+  await expect(page.getByText('Nothing recorded in 2041 yet')).toBeVisible();
+});

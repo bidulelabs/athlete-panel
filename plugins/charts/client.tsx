@@ -25,13 +25,18 @@ import { seasonStart } from './season';
 import { TrainingLoadFigure } from './training-load-figure';
 import { useChartsSummary } from './use-charts-summary';
 import { VolumeAndClimbingFigure } from './volume-and-climbing-figure';
+import { WeeklyHeartRateZonesFigure } from './weekly-heart-rate-zones-figure';
+import { YearRecapEntry } from './year-recap-entry';
 import './charts.css';
+
+export const contributions = { 'year-recap': YearRecapEntry };
 
 type SectionFigure = ComponentType<{ summary: ChartsSummary; today: string; loading: boolean }>;
 const sections: { template: ChartsSummaryInput['template']; Figure: SectionFigure }[] = [
   { template: 'volume-and-climbing', Figure: VolumeAndClimbingFigure },
   { template: 'estimated-training-load', Figure: TrainingLoadFigure },
   { template: 'resting-heart-rate-hrv', Figure: RestingHeartRateHrvFigure },
+  { template: 'weekly-heart-rate-zones', Figure: WeeklyHeartRateZonesFigure },
 ];
 const periods = {
   '4': 'Last 4 weeks',

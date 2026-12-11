@@ -250,3 +250,22 @@ test('the Season block leaves out races that are past or over a year away', asyn
     await deleteSeason(page, baseURL!, races, []);
   }
 });
+
+test('on a phone the race selector has a row of its own so a long race name stays readable', async ({
+  page,
+  baseURL,
+}, info) => {
+  await signIn(page, 'light');
+  const longName = race('Synthetic Mountain Ultra Trail 100 Miles', 40, 'A');
+  try {
+    await createSeason(page, baseURL!, [longName]);
+    await page.goto(`/races?race=${longName.id}`);
+    const raceSelect = page.getByRole('combobox', { name: 'Race', exact: true });
+    const selectWidth = (await raceSelect.boundingBox())!.width;
+    const viewportWidth = page.viewportSize()!.width;
+    if (info.project.name === 'mobile') expect(selectWidth).toBeGreaterThan(viewportWidth - 80);
+    else expect(selectWidth).toBeGreaterThan(300);
+  } finally {
+    await deleteSeason(page, baseURL!, [longName], []);
+  }
+});

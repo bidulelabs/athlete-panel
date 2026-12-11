@@ -628,3 +628,26 @@ test('plan days link to the calendar, a workout names its plan and a plan opens 
   await partOf.click();
   await expect(page.getByRole('dialog', { name: 'Autumn endurance block' })).toBeVisible();
 });
+
+test('plans are listed upcoming first, then started, then unscheduled, and the workout editor offers the same order', async ({
+  page,
+}) => {
+  await preview(page);
+  await expect(page.locator('.plans-list-row strong')).toHaveText([
+    'Spring 10 km preparation',
+    'Autumn endurance block',
+    'Winter strength & mobility',
+  ]);
+
+  await page.getByRole('button', { name: 'Open Autumn endurance block', exact: true }).click();
+  await page.getByRole('button', { name: 'Add workout', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Add workout', exact: true });
+  await editor.getByRole('radio', { name: 'Calendar date', exact: true }).click();
+  await editor.getByRole('radio', { name: 'Day in a plan', exact: true }).click();
+  await expect(editor.getByLabel('Training plan')).toHaveValue(calendarId(502));
+  await expect(editor.getByLabel('Training plan').locator('option')).toHaveText([
+    'Spring 10 km preparation',
+    'Autumn endurance block',
+    'Winter strength & mobility · undated',
+  ]);
+});

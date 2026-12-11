@@ -4,9 +4,7 @@ import { Button, NativeSelect, Input, Badge } from '@athlete-panel/ui';
 import { useMemo, useState } from 'react';
 import {
   activityProviderLabel,
-  canLinkSport,
   isUnresolvedActivitySport,
-  isRest,
   sportGroups,
   sportSubgroups,
   sportTypeLabel,
@@ -21,17 +19,15 @@ import {
   duration,
   EmptyState,
   ErrorMessage,
-  Field,
   Modal,
   PageHeader,
   SportIcon,
   Stat,
-  SubmitButton,
   useAction,
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import { mutate } from '../training/public/client';
+import { LinkWorkoutDialog, mutate } from '../training/public/client';
 import { effectiveDate } from '../training/public/shared';
 import { activityMetricSummary } from './summary';
 import { ActivityMetrics, ActivitySportControl, DownloadActivityRoute } from './public/client';
@@ -296,108 +292,72 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
 function ActivityDetail({ activity, onClose }: { activity: ActivityRecord; onClose: () => void }) {
   const { data, request } = useWorkspace();
   const action = useAction();
-  const [workoutId, setWorkoutId] = useState('');
+  const [linking, setLinking] = useState(false);
   const linked = data.workouts.find((workout) => workout.completion?.activityId === activity.id);
   const source = activityProviderLabel(activity.provider);
   const apple = activity.appleHealth;
-  const available = data.workouts.filter(
-    (workout) =>
-      !isRest(workout) &&
-      !workout.completion?.activityId &&
-      workout.completion?.status !== 'skipped' &&
-      effectiveDate(workout, data.plans) &&
-      canLinkSport(workout, activity),
-  );
   return (
-    <Modal
-      open
-      onClose={onClose}
-      title={activity.title || `${source} activity`}
-      description={`${sportSelectionLabel(activity)} · ${dateLabel(activity.localDate, { day: 'numeric', month: 'long', year: 'numeric' })}`}
-    >
-      <div className="dialog-body">
-        <ActivitySportControl activity={activity} linkedWorkout={linked} />
-        <ActivityMetrics
-          activity={activity}
-          units={data.profile?.units}
-          timeZone={data.profile?.timezone}
-        />
-        {apple?.routeAvailable && <DownloadActivityRoute id={activity.id} />}
-        <div className="form-divider" />
-        {linked ? (
-          <>
-            <h3 style={{ fontSize: 13 }}>
-              <a
-                className="activity-linked-workout"
-                href={`/calendar?date=${effectiveDate(linked, data.plans) ?? activity.localDate}&workout=${linked.id}`}
-              >
-                Linked to {linked.title}
-              </a>
-            </h3>
-            <p className="form-footnote">
-              This activity is the workout’s actual result and is counted once in summaries.
-            </p>
-            <Button
-              variant="outline"
-              className="button"
-              disabled={action.busy}
-              onClick={() =>
-                action.run(() =>
-                  mutate(request, [
-                    { action: 'workout.unlink', id: linked.id, expectedRevision: linked.revision },
-                  ]),
-                )
-              }
-            >
-              <Unlink size={14} />
-              Unlink workout
-            </Button>
-          </>
-        ) : (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              const workout = available.find((w) => w.id === workoutId);
-              if (workout)
-                void action.run(() =>
-                  mutate(request, [
-                    {
-                      action: 'workout.link',
-                      id: workout.id,
-                      expectedRevision: workout.revision,
-                      activityId: activity.id,
-                    },
-                  ]),
-                );
-            }}
-          >
-            <Field label="Link to a planned workout">
-              <NativeSelect
-                required
-                value={workoutId}
-                disabled={available.length === 0}
-                onChange={(event) => setWorkoutId(event.target.value)}
-              >
-                <option value="">Choose a workout</option>
-                {available.map((workout) => (
-                  <option key={workout.id} value={workout.id}>
-                    {effectiveDate(workout, data.plans) ?? 'Unscheduled'} · {workout.title}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            {available.length === 0 && (
+    <>
+      <Modal
+        open
+        onClose={onClose}
+        title={activity.title || `${source} activity`}
+        description={`${sportSelectionLabel(activity)} · ${dateLabel(activity.localDate, { day: 'numeric', month: 'long', year: 'numeric' })}`}
+      >
+        <div className="dialog-body">
+          <ActivitySportControl activity={activity} linkedWorkout={linked} />
+          <ActivityMetrics
+            activity={activity}
+            units={data.profile?.units}
+            timeZone={data.profile?.timezone}
+          />
+          {apple?.routeAvailable && <DownloadActivityRoute id={activity.id} />}
+          <div className="form-divider" />
+          {linked ? (
+            <>
+              <h3 style={{ fontSize: 13 }}>
+                <a
+                  className="activity-linked-workout"
+                  href={`/calendar?date=${effectiveDate(linked, data.plans) ?? activity.localDate}&workout=${linked.id}`}
+                >
+                  Linked to {linked.title}
+                </a>
+              </h3>
               <p className="form-footnote">
-                Schedule a workout with the same sport group and subgroup to link this activity.
+                This activity is the workout’s actual result and is counted once in summaries.
               </p>
-            )}
-            <SubmitButton busy={action.busy} disabled={!workoutId}>
-              Link a workout
-            </SubmitButton>
-          </form>
-        )}
-        <ErrorMessage error={action.error} />
-      </div>
-    </Modal>
+              <Button
+                variant="outline"
+                className="button"
+                disabled={action.busy}
+                onClick={() =>
+                  action.run(() =>
+                    mutate(request, [
+                      {
+                        action: 'workout.unlink',
+                        id: linked.id,
+                        expectedRevision: linked.revision,
+                      },
+                    ]),
+                  )
+                }
+              >
+                <Unlink size={14} />
+                Unlink workout
+              </Button>
+            </>
+          ) : (
+            <>
+              <p className="form-footnote">No workout linked.</p>
+              <Button variant="outline" className="button" onClick={() => setLinking(true)}>
+                Link a workout
+              </Button>
+            </>
+          )}
+          <ErrorMessage error={action.error} />
+        </div>
+      </Modal>
+      {linking && <LinkWorkoutDialog activity={activity} onClose={() => setLinking(false)} />}
+    </>
   );
 }

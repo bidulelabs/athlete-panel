@@ -411,3 +411,86 @@ test('connect an agent to several races, at most five, with the dates running to
       });
   }
 });
+
+test('connect an agent to several races, at most five, with the dates running to the last one', async ({
+  page,
+  request,
+  baseURL,
+}, info) => {
+  const suffix = `${info.project.name} ${randomUUID().slice(0, 8)}`;
+  const races = [20, 50, 80, 110, 140, 170].map((days, index) => ({
+    id: randomUUID(),
+    title: `Synthetic season race ${index + 1} ${suffix}`,
+    date: daysFromToday(days),
+    priority: (['A', 'B', 'C'] as const)[index % 3],
+  }));
+  const started = await request.post('/api/agent/connect', {
+    data: { label: 'Synthetic season preparation' },
+  });
+  const pending = await started.json();
+  await signIn(page, 'light');
+  const owner = (path: string, data: unknown) =>
+    page.request.post(`/api/plugins/${path}`, { headers: { Origin: baseURL! }, data });
+  let grantId: string | undefined;
+  try {
+    const created = await owner('training/mutate', {
+      idempotencyKey: randomUUID(),
+      commands: races.map(({ id, title, date, priority }) => ({
+        action: 'event.create',
+        values: { id, title, kind: 'race', date, priority },
+      })),
+    });
+    expect(created.ok(), await created.text()).toBe(true);
+    await page.goto(`/agent?connect=${pending.id}`);
+    await expect(page.getByLabel('Approval code', { exact: true })).toBeVisible();
+    const box = (index: number) => raceToPrepareBox(page, races[index]!.title);
+    await expect(box(1)).toHaveAccessibleName(/B · Important race/);
+    await box(2).check();
+    await expect(page.locator('input[name="to"]')).toHaveValue(races[2]!.date);
+    await box(1).check();
+    await expect(page.locator('input[name="to"]')).toHaveValue(races[2]!.date);
+    await box(2).uncheck();
+    await expect(page.locator('input[name="to"]')).toHaveValue(races[1]!.date);
+    await box(2).check();
+    for (const index of [0, 3, 4]) await box(index).check();
+    await expect(page.locator('input[name="to"]')).toHaveValue(races[4]!.date);
+    await expect(box(5)).toBeDisabled();
+    await box(0).uncheck();
+    await expect(box(5)).toBeEnabled();
+    await box(0).check();
+    await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
+      `Race preparation: ${races
+        .slice(0, 5)
+        .map((race) => race.title)
+        .join(', ')
+        .replace(/, ([^,]*)$/, ', and $1')}, with fueling rehearsals`,
+    );
+    await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
+    const approval = page.waitForResponse((r) =>
+      r.url().endsWith('/agent-bridge/approve-connection'),
+    );
+    await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+    const approved = await (await approval).json();
+    grantId = approved.grant.id;
+    expect(approved.grant.planning.raceIds).toEqual(races.slice(0, 5).map((race) => race.id));
+    await expect(page.getByRole('heading', { name: /^Access approved for/ })).toBeVisible();
+    await page.getByText('Shared data details').click();
+    await expect(
+      page.getByText(new RegExp(`^Race preparation for .*${races[4]!.title}`)),
+    ).toBeVisible();
+    const read = await request.get('/api/agent/context', {
+      headers: { Authorization: `Bearer ${pending.token}` },
+    });
+    const { context } = await read.json();
+    expect(context.raceCourses).toEqual(
+      races.slice(0, 5).map((race) => ({ eventId: race.id, course: null })),
+    );
+  } finally {
+    if (grantId) await owner('agent-bridge/revoke', { id: grantId });
+    else
+      await request.post('/api/agent/connect-cancel', {
+        headers: { Authorization: `Bearer ${pending.token}` },
+        data: {},
+      });
+  }
+});

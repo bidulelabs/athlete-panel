@@ -39,6 +39,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 - **Recent changes** now says which race, phase or profile a change is about. After you edit a race plan, a fueling rehearsal or a race review, the entry reads, for example, **Updated race plan: Alpine Trail 42** instead of the same **Updated race plan** for every race. Adding a phase named Base reads **Created phase: Base** instead of **Created Period**, and saving your profile reads **Updated your profile** instead of **Updated training**. Entries of a race you deleted keep the plain wording. Undo works as before. No upgrade steps.
 
+### Calendar
+
+- On the **Calendar**, a planned workout card no longer carries a **Planned** badge: it reads sport, title and **Planned 1h**. **Completed**, **Partial**, **Skipped** and **Rest** cards keep their badge, so they stand out from the cards still to do. Screen readers still read the status. No upgrade steps. [Training workspace](features/training-workspace.md)
+
 ### Charts
 
 - **Charts** has a fourth chart, **Time in heart rate zones**: one stacked bar per week with the hours spent in each of the five Garmin heart rate zones, in the same period as the other charts. A sentence above it gives the share spent in zones 1 and 2, and **View values** lists each week with its sessions. A week where no activity has zone data reads `No zone data` instead of showing an empty bar, and an activity without zones is left out and counted. The zones are Garmin's own, not the ones in **Settings**. Only imported Garmin activities have zones. No upgrade steps. [Charts](features/charts.md)

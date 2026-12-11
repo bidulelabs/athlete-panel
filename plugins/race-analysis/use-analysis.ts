@@ -1,6 +1,11 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ReloadableRequestError, useAction, type PluginPageProps } from '@athlete-panel/ui';
+import {
+  ReloadableRequestError,
+  responseErrorCode,
+  useAction,
+  type PluginPageProps,
+} from '@athlete-panel/ui';
 import {
   raceMutationResultSchema,
   raceUploadInputSchema,
@@ -9,14 +14,12 @@ import {
   type RaceUploadInput,
 } from '@athlete-panel/contracts';
 
-function raceRequestError(cause: unknown, reload: () => Promise<unknown>) {
-  return new ReloadableRequestError(
-    cause instanceof Error ? cause.message : 'The request failed.',
-    async () => {
-      if (!(await reload())) throw new Error('Unable to reload course analysis.');
-    },
+const nothingElseToReload = async () => {};
+const uploadNotConfirmedError = () =>
+  new ReloadableRequestError(
+    'The server did not answer. The file may have been saved. Reload saved data to check before trying again.',
+    nothingElseToReload,
   );
-}
 export function withAnalysisReload(error: unknown, reloadAnalysis: () => Promise<unknown>) {
   if (!(error instanceof ReloadableRequestError)) return error;
   return new ReloadableRequestError(error.message, async () => {
@@ -29,7 +32,7 @@ export function useRaceAction(reload: () => Promise<unknown>) {
   const runWithReload = (action: () => Promise<unknown>) =>
     run(() =>
       action().catch((cause: unknown) => {
-        throw raceRequestError(cause, reload);
+        throw withAnalysisReload(cause, reload);
       }),
     );
   return { busy, error, setError, run: runWithReload };
@@ -76,12 +79,15 @@ export async function uploadRaceFile(file: File, input: RaceUploadInput) {
     body: form,
     signal: AbortSignal.timeout(60000),
   }).catch(() => {
-    throw new Error(
-      'The server did not answer. The file may have been saved. Reload saved data to check before trying again.',
-    );
+    throw uploadNotConfirmedError();
   });
   const body: unknown = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new Error(responseError(body, 'The upload failed. Your file selection has been kept.'));
+  if (body === null) throw uploadNotConfirmedError();
+  if (!response.ok) {
+    const message = responseError(body, 'The upload failed. Your file selection has been kept.');
+    throw responseErrorCode(body) === 'STALE_REVISION'
+      ? new ReloadableRequestError(message, nothingElseToReload)
+      : new Error(message);
+  }
   return raceMutationResultSchema.parse(body);
 }

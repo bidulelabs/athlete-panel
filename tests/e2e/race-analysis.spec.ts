@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import { emptyWorkspace, type RaceAnalysis } from '@athlete-panel/contracts';
 import { courseRace, courseReferences, syntheticGpx } from '../fixtures/race-analysis';
 
@@ -753,3 +753,77 @@ test('reloading a stale course replacement requires explicit review before retry
   await expect(dialog).toHaveCount(0);
   expect((await readAnalysis(page, baseURL!, raceId)).course?.filename).toBe('replacement.gpx');
 });
+
+test('a rejected course file shows its reason and no Reload saved data button', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await page.getByRole('button', { name: 'Upload GPX', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const chooseFile = (name: string, mimeType: string, content: string) =>
+    dialog
+      .getByLabel('GPX course file', { exact: true })
+      .setInputFiles({ name, mimeType, buffer: Buffer.from(content) });
+
+  await chooseFile('alpine-trail-42.gpx', 'application/gpx+xml', 'not xml');
+  await dialog.getByRole('button', { name: 'Use this course', exact: true }).click();
+  await expect(
+    dialog.getByText('This file is not valid GPX XML. Export it again and retry.'),
+  ).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Reload saved data' })).toHaveCount(0);
+
+  await chooseFile('wrong.txt', 'text/plain', 'not a course');
+  await dialog.getByRole('button', { name: 'Use this course', exact: true }).click();
+  await expect(dialog.getByText('Choose a .gpx course file.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Reload saved data' })).toHaveCount(0);
+  expect((await readAnalysis(page, baseURL!, raceId)).course).toBeNull();
+});
+
+test('a past effort faster than 2:00/km shows its reason and no Reload saved data button', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add a past effort', exact: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('GPX or FIT effort file', { exact: true }).setInputFiles({
+    name: 'too-fast.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(syntheticGpx({ km: 30, salt: 'too-fast' })),
+  });
+  await dialog.getByLabel('Moving time (minutes)', { exact: true }).fill('10');
+  await dialog.getByRole('button', { name: 'Add effort', exact: true }).click();
+  await expect(dialog.getByText(/Moving time implies faster than 2:00\/km/)).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Reload saved data' })).toHaveCount(0);
+  expect((await readAnalysis(page, baseURL!, raceId)).references).toHaveLength(0);
+});
+
+for (const [reply, answer] of [
+  ['no reply', (route: Route) => route.abort()],
+  [
+    'an unreadable reply',
+    (route: Route) => route.fulfill({ status: 502, contentType: 'text/html', body: 'Bad gateway' }),
+  ],
+] as const)
+  test(`an upload with ${reply} still offers Reload saved data`, async ({ page, baseURL }) => {
+    await signIn(page, 'light');
+    const raceId = await createRace(page, baseURL!);
+    await page.goto(`/races?race=${raceId}`);
+    await page.route('**' + endpoint + 'uploads/track', answer, { times: 1 });
+    await uploadCourse(page, syntheticGpx());
+    const dialog = page.getByRole('dialog');
+    await expect(
+      dialog.getByText(/The server did not answer\. The file may have been saved/),
+    ).toBeVisible();
+    await dialog.getByRole('button', { name: 'Reload saved data', exact: true }).click();
+    await expect(
+      dialog.getByText('Saved data reloaded. Review it before saving again.'),
+    ).toBeVisible();
+  });

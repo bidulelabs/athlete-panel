@@ -8,7 +8,7 @@ import Page4, { contributions as Contributions4 } from '../plugins/garmin/client
 import Page5, { contributions as Contributions5 } from '../plugins/apple-health/client';
 import Page6 from '../plugins/health/client';
 import Page7, { contributions as Contributions7 } from '../plugins/race-analysis/client';
-import Page8 from '../plugins/charts/client';
+import Page8, { contributions as Contributions8 } from '../plugins/charts/client';
 import Page9 from '../plugins/agent-bridge/client';
 import Page10 from '../personal-plugins/printable-training-week/client';
 import { contributions as Contributions11 } from '../personal-plugins/cycling-zwo-export/client';
@@ -36,6 +36,7 @@ export const slots = [
 {...{"id":"connection","kind":"onboarding","title":"Apple Health connection"},kind:"onboarding" as const,pluginId:"apple-health",component:Contributions5["connection"]},
 {...{"id":"heart-rate-zones","kind":"activity-detail","title":"Apple Health heart-rate zones"},kind:"activity-detail" as const,pluginId:"apple-health",component:Contributions5["heart-rate-zones"]},
 {...{"id":"race-course-link","kind":"inspector","title":"Course analysis"},kind:"inspector" as const,pluginId:"race-analysis",component:Contributions7["race-course-link"]},
+{...{"id":"year-recap","kind":"calendar-header","title":"Your year"},kind:"calendar-header" as const,pluginId:"charts",component:Contributions8["year-recap"]},
 {...{"id":"zwo-download","kind":"workout-actions","title":"Zwift workout"},kind:"workout-actions" as const,pluginId:"cycling-zwo-export",component:Contributions11["zwo-download"]},
 {...{"id":"zwo-guide","kind":"plugin-settings","title":"Zwift export guide"},kind:"plugin-settings" as const,pluginId:"cycling-zwo-export",component:Contributions11["zwo-guide"]},
 {...{"id":"trainer-launch","kind":"workout-actions","title":"Smart trainer"},kind:"workout-actions" as const,pluginId:"trainer-control",component:Contributions12["trainer-launch"]},

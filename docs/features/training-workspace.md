@@ -182,6 +182,14 @@ A chronological preview shows up to six recorded sessions and indicates any addi
 
 The expanded summary stays inside the calendar and supports native keyboard activation and screen-reader state/labels. The header adapts to its own available width, including when the inspector is open: one band on wide desktops, two rows at narrower widths, and a date/count row plus a 2×2 duration/running/cycling/sleep grid on phones. Elevation remains in the expanded phone view. Numbers use tabular digits, boundaries are restrained, and a short 180ms reveal/chevron transition honors reduced motion. Collapsed details are inert and hidden from assistive technology. Both themes are supported. Viewing and expanding are read-only; recalculation follows workspace refresh. A failed refresh keeps the last loaded data with the existing visible error/retry control, not an invented empty result.
 
+### Duplicating a week
+
+Requirement source: backlog item 10 of the December 2026 candidate list, answered by the owner on 2026-12-11: the action is named exactly **Duplicate week**, a plan workout stays in its plan on the matching day, and notes and events are not copied. Other training tools (TrainingPeaks, Intervals.icu, COROS) copy whole weeks.
+
+**Duplicate week** sits next to **Show details** in the opened summary of every calendar week with at least one planned workout. It opens a dialog with a date field, **Duplicate to the week of**, set to the week after the one copied. The week is the one holding the chosen date, cut like the calendar (Monday or Sunday start). The dialog says how many workouts will be added and to which dates. Choosing the same week shows that the week cannot be copied onto itself and disables the button.
+
+One save sends a `workout.duplicate` command for each workout of the week, placed by its scheduled date: a workout scheduled in a plan stays in that plan on the day that falls on the same weekday of the target week, and an independent workout keeps its weekday as an independent date. A copy keeps the prescription and its title but never the completion, logged results or imported activity links (the existing duplicate rule). Notes and events are not copied. Workouts already in the target week stay and the copies are added after them. A copy that would land before its plan starts is not saved and is listed in the dialog with the reason; the others are saved. The whole week is one audited change: **Recent changes** shows it once and one **Undo** removes every copy. After saving, **Show that week** moves the calendar to the target week.
+
 ## Acceptance scenarios
 
 | Situation | Expected result | Verification |
@@ -217,6 +225,7 @@ The expanded summary stays inside the calendar and supports native keyboard acti
 | Drag and reorder planned sessions on desktop | Precise placement, plan dates, saved focus, conflict recovery, phone controls and atomic undo | [Placement tests](../../tests/unit/calendar-workout-move.test.ts), [browser scenarios](../../tests/e2e/calendar-workout-drag.spec.ts) |
 | Compact desktop and narrow phone cards | Seven desktop columns across 21 dates, one inspector and no layout switch; phone cards and 44px controls remain usable | [Calendar layout scenario](../../tests/e2e/workout-inspector.spec.ts) |
 | Persistent calendar navigation and day creation | Sticky controls/weekday alignment, date reveal after successful loads, accessible add controls and focus/position return in both themes and form factors | [Navigation scenarios](../../tests/e2e/calendar-navigation.spec.ts) |
+| Duplicate a week onto the next week | One save adds every workout on the matching day, plan workouts stay in their plan, completions, notes and events are not copied, workouts already in the target week stay; the same week is refused; one Undo removes every copy | [Duplicate week tests](../../tests/unit/calendar-week-duplicate.test.ts), [database test](../../tests/integration/week-duplicate.test.ts), [browser scenarios](../../tests/e2e/duplicate-week.spec.ts) |
 
 ## Observed implementation
 

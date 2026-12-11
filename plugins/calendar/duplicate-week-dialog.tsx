@@ -1,0 +1,138 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { earliestAnchorDate, latestAnchorDate } from '@athlete-panel/ui/calendar-dates';
+import {
+  addDays,
+  Button,
+  ErrorMessage,
+  Field,
+  Input,
+  Modal,
+  requestId,
+  startOfWeek,
+  useAction,
+  useWorkspace,
+  WorkspaceDraftForm,
+} from '@athlete-panel/ui';
+import { mutate } from '../training/public/client';
+import { formatWeekRange } from './month-dates';
+import { weekDuplicateCommands } from './week-duplicate';
+
+const workoutCount = (count: number) => `${count} ${count === 1 ? 'workout' : 'workouts'}`;
+
+export function DuplicateWeekDialog({
+  sourceStart,
+  sourceEnd,
+  onClose,
+}: {
+  sourceStart: string;
+  sourceEnd: string;
+  onClose: () => void;
+}) {
+  const { data, request, disconnected, weekStartsOn, setFrom } = useWorkspace();
+  const action = useAction();
+  const [pickedDate, setPickedDate] = useState(addDays(sourceStart, 7));
+  const [duplicatedCount, setDuplicatedCount] = useState<number | null>(null);
+  const targetStart = pickedDate ? startOfWeek(pickedDate, weekStartsOn) : null;
+  const targetEnd = targetStart ? addDays(targetStart, 6) : null;
+  const sameWeek = targetStart === sourceStart;
+  const duplicate = useMemo(
+    () =>
+      targetStart && !sameWeek
+        ? weekDuplicateCommands(data, sourceStart, targetStart)
+        : { commands: [], notPlaced: [] },
+    [data, sourceStart, targetStart, sameWeek],
+  );
+  const idempotencyKey = useMemo(() => (targetStart ? requestId() : ''), [targetStart]);
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Duplicate week"
+      description={`Copy the workouts of ${formatWeekRange(sourceStart, sourceEnd)} to another week.`}
+    >
+      {duplicatedCount !== null && targetStart && targetEnd ? (
+        <div className="dialog-body">
+          <p role="status">
+            Duplicated {workoutCount(duplicatedCount)} to {formatWeekRange(targetStart, targetEnd)}.
+          </p>
+          <div className="dialog-actions">
+            <Button variant="outline" type="button" onClick={onClose}>
+              Close
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                setFrom(targetStart);
+                onClose();
+              }}
+            >
+              Show that week
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <WorkspaceDraftForm
+          className="dialog-body"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void action.run(
+              () => mutate(request, duplicate.commands, idempotencyKey),
+              () => setDuplicatedCount(duplicate.commands.length),
+            );
+          }}
+        >
+          <Field label="Duplicate to the week of">
+            <Input
+              required
+              type="date"
+              min={earliestAnchorDate}
+              max={latestAnchorDate}
+              value={pickedDate}
+              onChange={(event) => setPickedDate(event.target.value)}
+            />
+          </Field>
+          {targetStart && targetEnd && sameWeek && (
+            <p role="status">Choose a different week from the one you are copying.</p>
+          )}
+          {targetStart && targetEnd && !sameWeek && (
+            <p role="status">
+              {workoutCount(duplicate.commands.length)} will be added to{' '}
+              {formatWeekRange(targetStart, targetEnd)}.
+            </p>
+          )}
+          {duplicate.notPlaced.length > 0 && (
+            <div>
+              <p>These cannot be placed in that week:</p>
+              <ul>
+                {duplicate.notPlaced.map((entry) => (
+                  <li key={`${entry.date}:${entry.title}`}>
+                    {entry.title} ({entry.date}): {entry.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="form-footnote">
+            Each workout lands on the same day of the week and stays in its plan. Logged results,
+            linked activities, notes and events are not copied, and the workouts already in that
+            week stay as they are. Undo it from Recent changes in Training plans.
+          </p>
+          <ErrorMessage error={action.error} />
+          <div className="dialog-actions">
+            <Button variant="outline" type="button" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={disconnected || action.busy || duplicate.commands.length === 0}
+            >
+              {action.busy ? 'Duplicating…' : 'Duplicate week'}
+            </Button>
+          </div>
+        </WorkspaceDraftForm>
+      )}
+    </Modal>
+  );
+}

@@ -163,9 +163,19 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.week-band-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 20px;
+}
 .week-details-toggle {
   min-height: 44px !important;
   padding-left: 0 !important;
+}
+.week-duplicate-button {
+  min-height: 44px !important;
+  gap: 6px;
 }
 .week-details-toggle[aria-expanded='true'] svg {
   transform: rotate(180deg);

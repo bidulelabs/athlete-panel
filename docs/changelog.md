@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Calendar
+
+- Each calendar week with planned workouts now has a **Duplicate week** button next to **Show details** in its opened summary. Pick the week to copy to (the next week by default) and one save adds a copy of every workout of the week on the same day of the target week. A workout of a plan stays in that plan on the matching day; an independent workout stays independent. Logged results, linked activities, notes and events are not copied, and the workouts already in the target week stay as they are. **Recent changes** in **Training plans** lists it as one change, and one **Undo** removes every copy. [Training workspace](features/training-workspace.md#duplicating-a-week)
+
 ### Phases
 
 - When a new phase overlaps another, the refusal now names both phases and their dates (`Phases cannot overlap. "Base" runs 2026-11-02 to 2026-12-27 and "Build" runs 2026-12-01 to 2027-01-10.`) instead of only saying that phases cannot overlap. This helps when the other phase belongs to a plan you deleted: phases stay on their calendar dates when a plan goes, and no plan window shows one dated before every remaining plan. [Plan phases](features/plan-phases.md)

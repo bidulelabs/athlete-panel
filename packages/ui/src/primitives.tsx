@@ -78,6 +78,7 @@ export function Modal({
   focusHeading = false,
   initialFocusRef,
   hasUnsavedChanges,
+  blockDismiss = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -91,12 +92,14 @@ export function Modal({
   focusHeading?: boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
   hasUnsavedChanges?: () => boolean;
+  blockDismiss?: boolean;
 }) {
   const confirm = useConfirm();
   const trigger = useRef<HTMLElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const descriptionId = useId();
   async function dismiss() {
+    if (blockDismiss) return;
     if (!hasUnsavedChanges?.() || (await confirm('Discard your changes?', 'Discard changes')))
       onClose();
   }

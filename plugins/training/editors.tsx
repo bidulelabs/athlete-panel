@@ -400,6 +400,13 @@ export function WorkoutEditor({
       notes: String(values.get('notes') ?? ''),
     };
   }
+  function hasUnsavedChanges() {
+    const element = form.current!;
+    return (
+      JSON.stringify(readFormValues(element)) !== openedValues.current ||
+      Array.from(element.querySelectorAll('input')).some((input) => input.validity.badInput)
+    );
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const payload = {
@@ -438,9 +445,8 @@ export function WorkoutEditor({
       title={workout ? 'Edit workout' : 'Add workout'}
       description="Build a session that fits your week."
       wide
-      hasUnsavedChanges={() =>
-        JSON.stringify(readFormValues(form.current!)) !== openedValues.current
-      }
+      hasUnsavedChanges={hasUnsavedChanges}
+      blockDismiss={action.busy}
     >
       <WorkspaceDraftForm
         className="dialog-body"

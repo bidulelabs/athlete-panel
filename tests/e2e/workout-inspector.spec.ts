@@ -623,7 +623,8 @@ test('a failed save from the top of a long workout editor shows its error and re
 });
 
 async function tapOutside(page: Page) {
-  await page.mouse.click(4, 4);
+  if (test.info().project.name === 'mobile') await page.touchscreen.tap(4, 4);
+  else await page.mouse.click(4, 4);
 }
 
 for (const dismiss of [
@@ -689,6 +690,41 @@ test('a workout editor whose save failed still asks before Escape closes it', as
   await expect(prompt).toContainText('Discard your changes?');
   await prompt.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(editor.locator('.error-message')).toBeVisible();
+});
+
+test('Escape and a tap outside do nothing while a workout save is in flight', async ({ page }) => {
+  await preview(page);
+  let releaseSave!: () => void;
+  const heldSave = new Promise<void>((resolve) => {
+    releaseSave = resolve;
+  });
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    await heldSave;
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  const editor = await openWorkoutEditor(page);
+  await editor.getByLabel('Workout title').fill('Threshold intervals, longer');
+  await editor.getByRole('button', { name: 'Save workout', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await tapOutside(page);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(editor).toBeVisible();
+  releaseSave();
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+});
+
+test('an unfinished entry in a blank number field counts as a change', async ({ page }) => {
+  await preview(page);
+  const editor = await openWorkoutEditor(page);
+  const elevation = editor.getByLabel(/^Elevation gain/);
+  await elevation.focus();
+  await page.keyboard.type('e');
+  expect(
+    await elevation.evaluate((input: HTMLInputElement) => [input.value, input.validity.badInput]),
+  ).toEqual(['', true]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('alertdialog')).toContainText('Discard your changes?');
 });
 
 test('a new workout asks before Escape closes it once a title is typed', async ({ page }) => {

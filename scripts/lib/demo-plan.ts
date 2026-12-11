@@ -1,6 +1,28 @@
-import type { WorkoutStep } from '../../packages/contracts/src';
+import type {
+  CommandInput,
+  ExerciseSetsEdit,
+  NutritionProfile,
+  StrengthExercise,
+  StrengthLoadEdit,
+  WorkoutStep,
+} from '../../packages/contracts/src';
 
 export const DEMO_PROFILE_FTP_WATTS = 245;
+export const DEMO_PROFILE_RESTING_HR_BPM = 49;
+export const DEMO_PROFILE_MAX_HR_BPM = 188;
+
+export const DEMO_NUTRITION_PRODUCT_IDS = {
+  gel: '10000000-0000-4000-8000-000000000001',
+  drink: '10000000-0000-4000-8000-000000000002',
+  bar: '10000000-0000-4000-8000-000000000003',
+} as const;
+
+export const DEMO_STRENGTH_EXERCISE_IDS = {
+  splitSquat: '10000000-0000-4000-8000-000000000101',
+  rdl: '10000000-0000-4000-8000-000000000102',
+  stepUp: '10000000-0000-4000-8000-000000000103',
+  sidePlank: '10000000-0000-4000-8000-000000000104',
+} as const;
 
 type IntervalStep = Exclude<WorkoutStep, { kind: 'repeat' }>;
 
@@ -254,4 +276,376 @@ export function buildDemoPlanWorkouts(): DemoPlanWorkout[] {
     longEnduranceRide(week),
     recoverySpin(week),
   ]).flat();
+}
+
+export function buildDemoNutritionProfile(): NutritionProfile {
+  return {
+    products: [
+      {
+        id: DEMO_NUTRITION_PRODUCT_IDS.gel,
+        name: 'Isotonic Citrus Gel',
+        kind: 'gel',
+        carbohydrateGrams: 30,
+        fluidMillilitres: 0,
+        sodiumMilligrams: 120,
+        caffeineMilligrams: 0,
+        source: 'label',
+        tolerance: 'comfortable',
+      },
+      {
+        id: DEMO_NUTRITION_PRODUCT_IDS.drink,
+        name: 'Electrolyte Carb Mix (500 ml)',
+        kind: 'drink',
+        carbohydrateGrams: 35,
+        fluidMillilitres: 500,
+        sodiumMilligrams: 450,
+        caffeineMilligrams: 0,
+        source: 'label',
+        tolerance: 'comfortable',
+      },
+      {
+        id: DEMO_NUTRITION_PRODUCT_IDS.bar,
+        name: 'Salted Oat & Date Bar',
+        kind: 'food',
+        carbohydrateGrams: 36,
+        fluidMillilitres: 0,
+        sodiumMilligrams: 210,
+        caffeineMilligrams: 0,
+        source: 'label',
+        tolerance: 'comfortable',
+      },
+    ],
+    carryCapacityMillilitres: 1000,
+    preferences:
+      'Prefer isotonic gels on sustained climbs and drink mix in the first flask; solid bar on flatter sections; avoid caffeine after noon.',
+    usualPerHour: {
+      carbohydrateGrams: 55,
+      fluidMillilitres: 500,
+      sodiumMilligrams: 400,
+    },
+    goalPerHour: {
+      carbohydrateGrams: 70,
+      fluidMillilitres: 550,
+      sodiumMilligrams: 550,
+    },
+  };
+}
+
+export function buildDemoStrengthExercises(): StrengthExercise[] {
+  return [
+    {
+      id: DEMO_STRENGTH_EXERCISE_IDS.splitSquat,
+      name: 'Bulgarian split squat',
+      sets: 3,
+      repetitions: '8 each side',
+      weightKg: 16,
+      loadDescription: '2 × 8 kg dumbbells',
+      restSeconds: 75,
+      instructions: 'Controlled 3-second lowering phase; keep the front knee aligned over toes.',
+    },
+    {
+      id: DEMO_STRENGTH_EXERCISE_IDS.rdl,
+      name: 'Romanian deadlift',
+      sets: 3,
+      repetitions: '10',
+      weightKg: 40,
+      loadDescription: 'Barbell or 2 × 20 kg kettlebells',
+      restSeconds: 90,
+      instructions: 'Hinge cleanly at the hips with a neutral spine and braced trunk.',
+    },
+    {
+      id: DEMO_STRENGTH_EXERCISE_IDS.stepUp,
+      name: 'Weighted box step-up',
+      sets: 3,
+      repetitions: '10 each side',
+      weightKg: 12,
+      loadDescription: '2 × 6 kg dumbbells',
+      restSeconds: 60,
+      instructions: 'Drive through the whole foot onto a 40 cm box; control the step down.',
+    },
+    {
+      id: DEMO_STRENGTH_EXERCISE_IDS.sidePlank,
+      name: 'Side plank with hip abduction',
+      sets: 3,
+      repetitions: '30 s each side',
+      weightKg: 0,
+      loadDescription: 'Bodyweight',
+      restSeconds: 45,
+      instructions: 'Keep hips stacked and ribs quiet without letting the pelvis drop.',
+    },
+  ];
+}
+
+type WorkoutCreateCommand = Extract<CommandInput, { action: 'workout.create' }>;
+type PeriodCreateCommand = Extract<CommandInput, { action: 'period.create' }>;
+type NoteCreateCommand = Extract<CommandInput, { action: 'note.create' }>;
+
+export function buildDemoCurrentWeekStrengthWorkout(date: string): WorkoutCreateCommand['values'] {
+  return {
+    title: 'Trail strength & stability',
+    sport: 'fitness_equipment',
+    sportSubgroup: 'strength_training',
+    schedule: { kind: 'independent', date },
+    durationSeconds: 2700,
+    distanceMeters: null,
+    order: 1,
+    notes: 'Single-leg stability and eccentric quad strength for steep alpine descents.',
+    steps: [],
+    exercises: buildDemoStrengthExercises(),
+  };
+}
+
+export type DemoPastWorkoutSpec = {
+  key: 'thresholdPast' | 'trailClimbPast' | 'steadyRidePast' | 'strengthPast' | 'ridgeRehearsal';
+  dateOffset: number;
+  values: WorkoutCreateCommand['values'];
+  linkActivityKey?: 'thresholdPast' | 'trailClimbPast' | 'steadyRidePast' | 'ridgeRehearsal';
+  manualCompletion?: {
+    performedDate: string;
+    durationSeconds: number;
+    distanceMeters: null;
+    rpe: number;
+    notes: string;
+    exerciseSets: ExerciseSetsEdit[];
+    loads: StrengthLoadEdit[];
+  };
+};
+
+function buildPastStrengthCompletion(
+  performedDate: string,
+): NonNullable<DemoPastWorkoutSpec['manualCompletion']> {
+  return {
+    performedDate,
+    durationSeconds: 2640,
+    distanceMeters: null,
+    rpe: 6,
+    notes: 'Split squats felt controlled; hamstrings recovered well from Tuesday ride.',
+    exerciseSets: [
+      {
+        exerciseId: DEMO_STRENGTH_EXERCISE_IDS.splitSquat,
+        exerciseName: 'Bulgarian split squat',
+        sets: { reps: [8, 8, 8], perSide: true },
+      },
+      {
+        exerciseId: DEMO_STRENGTH_EXERCISE_IDS.rdl,
+        exerciseName: 'Romanian deadlift',
+        sets: { reps: [10, 10, 10] },
+      },
+      {
+        exerciseId: DEMO_STRENGTH_EXERCISE_IDS.stepUp,
+        exerciseName: 'Weighted box step-up',
+        sets: { reps: [10, 10, 10], perSide: true },
+      },
+      {
+        exerciseId: DEMO_STRENGTH_EXERCISE_IDS.sidePlank,
+        exerciseName: 'Side plank with hip abduction',
+        sets: { reps: [30, 30, 30], perSide: true },
+      },
+    ],
+    loads: [
+      {
+        exerciseId: DEMO_STRENGTH_EXERCISE_IDS.splitSquat,
+        exerciseName: 'Bulgarian split squat',
+        load: { weightKg: 16, equipment: '2 × 8 kg dumbbells' },
+      },
+      {
+        exerciseId: DEMO_STRENGTH_EXERCISE_IDS.rdl,
+        exerciseName: 'Romanian deadlift',
+        load: { weightKg: 40, equipment: 'Barbell' },
+      },
+      {
+        exerciseId: DEMO_STRENGTH_EXERCISE_IDS.stepUp,
+        exerciseName: 'Weighted box step-up',
+        load: { weightKg: 12, equipment: '2 × 6 kg dumbbells' },
+      },
+      {
+        exerciseId: DEMO_STRENGTH_EXERCISE_IDS.sidePlank,
+        exerciseName: 'Side plank with hip abduction',
+        load: { weightKg: 0, equipment: 'Bodyweight' },
+      },
+    ],
+  };
+}
+
+export function buildDemoPastWorkouts(day: (offset: number) => string): DemoPastWorkoutSpec[] {
+  const strengthDate = day(-5);
+  return [
+    {
+      key: 'thresholdPast',
+      dateOffset: -12,
+      linkActivityKey: 'thresholdPast',
+      values: {
+        title: 'Threshold intervals',
+        sport: 'cycling',
+        schedule: { kind: 'independent', date: day(-12) },
+        durationSeconds: 3600,
+        distanceMeters: null,
+        order: 1,
+        notes: '3 × 8 min at 95% FTP; keep cadence smooth.',
+        steps: [
+          ramp('warmup', 720, 55, 78, 'Progressive spin toward tempo.'),
+          {
+            kind: 'repeat',
+            times: 3,
+            steps: [
+              ftp('work', 480, 95, 'Controlled threshold pressure.'),
+              ftp('recovery', 240, 55, 'Easy spin between blocks.'),
+            ],
+          },
+          ramp('cooldown', 720, 65, 45, 'Spin out easy.'),
+        ],
+      },
+    },
+    {
+      key: 'trailClimbPast',
+      dateOffset: -9,
+      linkActivityKey: 'trailClimbPast',
+      values: {
+        title: 'Trail climb progression',
+        sport: 'running',
+        sportSubgroup: 'trail_running',
+        schedule: { kind: 'independent', date: day(-9) },
+        durationSeconds: 4500,
+        distanceMeters: 13500,
+        plannedElevationGainMeters: 480,
+        order: 1,
+        notes: 'Power hike grades steeper than 14%; relax on the descent.',
+        steps: [],
+      },
+    },
+    {
+      key: 'steadyRidePast',
+      dateOffset: -6,
+      linkActivityKey: 'steadyRidePast',
+      values: {
+        title: 'Steady road ride',
+        sport: 'cycling',
+        schedule: { kind: 'independent', date: day(-6) },
+        durationSeconds: 3900,
+        distanceMeters: null,
+        order: 1,
+        notes: 'Steady Z2 aerobic endurance ride on rolling terrain.',
+        steps: [],
+      },
+    },
+    {
+      key: 'strengthPast',
+      dateOffset: -5,
+      values: {
+        title: 'Trail strength & stability',
+        sport: 'fitness_equipment',
+        sportSubgroup: 'strength_training',
+        schedule: { kind: 'independent', date: strengthDate },
+        durationSeconds: 2700,
+        distanceMeters: null,
+        order: 1,
+        notes: 'Baseline strength maintenance during Ridge Build.',
+        steps: [],
+        exercises: buildDemoStrengthExercises(),
+      },
+      manualCompletion: buildPastStrengthCompletion(strengthDate),
+    },
+    {
+      key: 'ridgeRehearsal',
+      dateOffset: -2,
+      linkActivityKey: 'ridgeRehearsal',
+      values: {
+        title: 'Long ridge rehearsal run',
+        sport: 'running',
+        sportSubgroup: 'trail_running',
+        schedule: { kind: 'independent', date: day(-2) },
+        durationSeconds: 7800,
+        distanceMeters: 21500,
+        plannedElevationGainMeters: 860,
+        order: 1,
+        notes:
+          'Dress rehearsal for Ridge Trail 28 km: test 70 g/h carbs and pole stowing on climbs.',
+        steps: [],
+      },
+    },
+  ];
+}
+
+export function buildDemoPhases(day: (offset: number) => string): PeriodCreateCommand['values'][] {
+  return [
+    {
+      name: 'Aerobic Base',
+      role: 'base',
+      startDate: day(-35),
+      endDate: day(-15),
+      focus: 'Aerobic foundation and trail durability',
+      weeklyDurationSeconds: {
+        firstWeek: { min: 6 * 3600, max: 8 * 3600 },
+        lastWeek: { min: 7 * 3600, max: 9 * 3600 },
+      },
+      weeklyDistanceMeters: null,
+      weeklyElevationGainMeters: {
+        firstWeek: { min: 600, max: 900 },
+        lastWeek: { min: 800, max: 1100 },
+      },
+    },
+    {
+      name: 'Ridge Build',
+      role: 'build',
+      startDate: day(-14),
+      endDate: day(13),
+      focus: 'Threshold cycling and sustained trail climbing',
+      weeklyDurationSeconds: {
+        firstWeek: { min: 7.5 * 3600, max: 9.5 * 3600 },
+        lastWeek: { min: 8.5 * 3600, max: 10.5 * 3600 },
+      },
+      weeklyDistanceMeters: {
+        firstWeek: { min: 55000, max: 70000 },
+        lastWeek: { min: 65000, max: 80000 },
+      },
+      weeklyElevationGainMeters: {
+        firstWeek: { min: 900, max: 1200 },
+        lastWeek: { min: 1100, max: 1450 },
+      },
+    },
+    {
+      name: 'Race Taper',
+      role: 'taper',
+      startDate: day(14),
+      endDate: day(19),
+      focus: 'Freshen legs for Ridge Trail 28 km',
+      weeklyDurationSeconds: {
+        firstWeek: { min: 4 * 3600, max: 5.5 * 3600 },
+        lastWeek: { min: 3.5 * 3600, max: 4.5 * 3600 },
+      },
+      weeklyDistanceMeters: null,
+      weeklyElevationGainMeters: {
+        firstWeek: { min: 250, max: 450 },
+        lastWeek: { min: 200, max: 350 },
+      },
+    },
+    {
+      name: 'Post-Race Recovery',
+      role: 'recovery',
+      startDate: day(21),
+      endDate: day(27),
+      focus: 'Easy movement and recovery after Ridge Trail 28 km',
+      weeklyDurationSeconds: {
+        firstWeek: { min: 2.5 * 3600, max: 4 * 3600 },
+        lastWeek: { min: 3 * 3600, max: 4.5 * 3600 },
+      },
+      weeklyDistanceMeters: null,
+      weeklyElevationGainMeters: null,
+    },
+  ];
+}
+
+export function buildDemoNotes(day: (offset: number) => string): NoteCreateCommand['values'][] {
+  return [
+    {
+      title: 'Keep it sustainable',
+      body: 'Consistency first. Protect the easy days so Saturday climbs feel controlled.',
+      schedule: { kind: 'independent', date: day(2) },
+    },
+    {
+      title: 'Race kit check before taper',
+      body: 'Verify flasks, headlamp battery, and poles before the final taper week for Ridge Trail 28 km.',
+      schedule: { kind: 'independent', date: day(14) },
+    },
+  ];
 }

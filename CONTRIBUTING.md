@@ -8,6 +8,8 @@ Read the [README](README.md), [development guide](docs/development.md), [archite
 
 Discuss a substantial feature in an issue before implementing it. Explain the user problem and a small first version. Use synthetic athletes and measurements; never attach real health exports, credentials or an unredacted `.env` file. Report vulnerabilities through [SECURITY.md](SECURITY.md), not ordinary issues.
 
+Generate synthetic activity files in test code, as in the [GPX fixture builder](tests/fixtures/race-analysis.ts). Raw GPX, FIT and TCX files are excluded from Git publication, images and source backups, including under `tests/fixtures`, because their filenames cannot distinguish made-up routes from real athlete data.
+
 ## Making a change
 
 1. Create a focused branch. Keep existing local data and private instance configuration out of the change.
@@ -52,6 +54,6 @@ pnpm build
 
 ## License and attribution
 
-Contributions are provided under the project’s [MIT license](LICENSE). Only contribute code, text and assets you have the right to redistribute. Identify copied third-party material and its license in the pull request; keep required notices. Pseudonymous contributions are welcome. Configure your Git identity and a private/noreply commit email before committing if you want to keep your personal identity private.
+Contributions are provided under the project’s [MIT license](LICENSE). Only contribute code, text and assets you have the right to redistribute. Identify copied third-party material and its license in the pull request; keep required notices in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Pseudonymous contributions are welcome. Configure your Git identity and a private/noreply commit email before committing if you want to keep your personal identity private.
 
-Third-party dependencies and separately licensed materials retain their own licenses. Athlete Panel builds on the open-source tools listed in [How it works](docs/how-it-works.md). Garmin supplies the Personal API and its documentation. Garmin and Body Battery names belong to their respective owners; this independent project makes no Garmin endorsement claim.
+Third-party dependencies and separately licensed materials retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for vendored data notices, optional map tile attribution and notable dependency license terms. Athlete Panel builds on the open-source tools listed in [How it works](docs/how-it-works.md). Garmin supplies the Personal API and its documentation. Garmin and Body Battery names belong to their respective owners; this independent project makes no Garmin endorsement claim.

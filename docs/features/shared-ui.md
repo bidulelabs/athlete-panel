@@ -27,6 +27,8 @@ Pages with tabs (**Races**, **Settings**) put the tab in the address with `?tab=
 
 Each page sets the browser tab title to its sidebar name followed by **· Athlete Panel** (**Plugins** included). The server sets it from the plugin manifests when the address loads, and the workspace updates it when the owner changes page without reloading. An address that is not a page, and sign-in, keep **Athlete Panel · Your training workspace**.
 
+Every date with a time is written by `dateTimeLabel` as the day, the short month, the year and a 24 hour time (**5 Dec 2026, 15:24**), in English whatever the browser language. It shows the time in the zone the screen already used: the profile zone where the screen has it, the browser's zone otherwise. Counts and measures use a comma for thousands (**8,000 steps**) the same way. The Garmin sentence **Last synced today at 14:05**, the access expiry on the permission receipt and the activity start time (which also names the zone) keep their own forms.
+
 The weekly summary's two independent disclosures and factual metrics are specified in [training workspace](training-workspace.md#richer-weekly-summaries).
 
 ### Shared history panel

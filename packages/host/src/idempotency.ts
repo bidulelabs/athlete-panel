@@ -2,6 +2,9 @@ import { z } from 'zod';
 import type { Transaction } from './db';
 import { digest, canonical } from './crypto';
 import { assert } from './errors';
+import { isPublicDemo } from './public-demo';
+
+export const PUBLIC_DEMO_MAX_IDEMPOTENCY_ROWS = 100;
 
 export async function storedResult(tx: Transaction, key: string): Promise<unknown> {
   const [stored] = await tx`select result from host.idempotency where key=${key}`;
@@ -28,5 +31,13 @@ export async function idempotent<T>(
   }
   const result = await run();
   await tx`insert into host.idempotency(key,fingerprint,result) values(${key},${fingerprint},${tx.json(result as never)})`;
+  if (isPublicDemo()) {
+    await tx`delete from host.idempotency where key in (
+      select key from host.idempotency
+      where key <> ${key}
+      order by created_at desc, key desc
+      offset ${PUBLIC_DEMO_MAX_IDEMPOTENCY_ROWS - 1}
+    )`;
+  }
   return result;
 }

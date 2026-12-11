@@ -94,7 +94,7 @@ Framework validation covers the readiness contract and acceptance scenario, arch
 
 ## Deployment health client follow-up
 
-On 2026-10-31 the owner requested a controller fix after a v0.2.0 deployment encountered HTTP 403 / Cloudflare error 1010 with Python's default User-Agent during maintenance. The reported request succeeded with `AthletePanelDeployment/0.2.0`. Authorized scope is implementation and synthetic local verification, explicitly excluding deployment and publication.
+On 2026-10-31 the owner requested a controller fix to avoid HTTP 403 / WAF rejections against Python's default User-Agent during maintenance readiness probes, identifying requests with `AthletePanelDeployment/<version>`. Authorized scope is implementation and synthetic local verification, explicitly excluding deployment and publication.
 
 The official controller now shares one public readiness client between the current-app upgrade preflight and candidate checks. Requests identify the deployment probe and checked release version, with a product-only fallback for absent or unsafe custom metadata. Rejections include only a bounded HTTP status diagnostic, including explicit 403/proxy wording. TLS verification, redirect rejection, retry/request bounds, response size/content validation, image identity and fresh-worker checks remain intact.
 
@@ -113,10 +113,10 @@ The initial full Python run failed one existing cancellation test because its pr
 
 | Topic | Canonical document | Coverage completed | Remaining gaps |
 | --- | --- | --- | --- |
-| Public health identification and rejection | Hosted operations; architecture | Shared truthful User-Agent, sanitized HTTP status, unchanged readiness safeguards | Actual Cloudflare/public HTTPS acceptance |
+| Public health identification and rejection | Hosted operations; architecture | Shared truthful User-Agent, sanitized HTTP status, unchanged readiness safeguards | Actual CDN/WAF and public HTTPS acceptance |
 | Upgrade and interrupted resume | Development upgrade procedure; hosted operations | Pre-maintenance current-app check, repeated preparation checks, cancellation and safe recreation-stage resume | Docker-backed hosted/recovery rehearsal |
 
-Tests use synthetic loopback responses and mocked deployment side effects; no real private server, proxy rules, credentials or athlete records are involved. Docker is not running, so container rehearsals and database integration checks were not run. No UI behavior changed, and browser checks were not repeated. Local checks do not establish live Cloudflare behavior. No deployment or publication was performed.
+Tests use synthetic loopback responses and mocked deployment side effects; no real private server, proxy rules, credentials or athlete records are involved. Docker is not running, so container rehearsals and database integration checks were not run. No UI behavior changed, and browser checks were not repeated. Local checks do not establish live CDN/WAF proxy behavior. No deployment or publication was performed.
 
 The owner subsequently authorized committing the fix and opening a pull request with a title and description. This authorizes pushing the source branch for review; deployment and release publication remain outside scope.
 
@@ -167,3 +167,9 @@ The release image scan reported 17 high-severity findings in the copy of `tar` 7
 With those files removed from the official pnpm package, `pnpm --version`, `pnpm exec tsx --version`, `pnpm db:migrate` and `pnpm ops verify-schema` passed against a disposable PostgreSQL 17 database. The release rehearsal covers worker health, backup and recovery in the packaged image. [Release rehearsal](../../scripts/rehearse-release.py)
 
 The source-copy rehearsal now reads complete Dockerfile `COPY` instructions, including line continuations, to check its source allowlist. All 119 applicable Python security tests passed on macOS, with two Linux-only skips.
+
+### Verification of older image-backed archives (2026-12-11)
+
+The archive reader now computes the release fingerprint from the source entries it authenticated during unpacking. A format-1 fixture containing a custom plugin GPX file verified successfully even though a new backup would exclude that path. Changing the fixture contents while retaining its original release fingerprint failed verification. The repository checks passed, including 1,757 unit tests. No production archive or installation was used.
+
+The managed setup regression was reproduced under UID 0 in a disposable application container. After moving the UID restriction to the manual CLI, the same test generated the managed configuration and a root-owned key with mode 0600, then checked that the manual command refused UID 0. The release rehearsal now runs both paths against the candidate image. The hosted setup unit tests and documentation checks passed locally.

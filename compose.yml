@@ -29,6 +29,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-athlete_panel}
     volumes:
       - database:/var/lib/postgresql/data
+    security_opt: [no-new-privileges:true]
     restart: unless-stopped
     healthcheck:
       test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
@@ -88,15 +89,22 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
     depends_on:
       - web
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
   backup:
     <<: *application
     profiles: [backup]
-    # Read the separately mounted owner-only secret and write the off-host mount.
-    user: '0:0'
-    cap_add: [DAC_OVERRIDE]
+    # Match the host owner of BACKUP_KEY_FILE and BACKUP_DESTINATION; set BACKUP_UID/BACKUP_GID in .env if not 1000:1000.
+    user: '${BACKUP_UID:-1000}:${BACKUP_GID:-1000}'
     environment:
       <<: *environment
       BACKUP_KEY_FILE: /run/secrets/backup_key
@@ -111,8 +119,7 @@ services:
     <<: *application
     profiles: [tools]
     restart: 'no'
-    user: '0:0'
-    cap_add: [DAC_OVERRIDE]
+    user: '${BACKUP_UID:-1000}:${BACKUP_GID:-1000}'
     environment:
       <<: *environment
       DATABASE_URL: postgresql://${POSTGRES_USER:-athlete_panel}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-athlete_panel}

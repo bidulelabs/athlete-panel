@@ -17,6 +17,7 @@ import {
   dateLabel,
   distance,
   duration,
+  elevation,
   EmptyState,
   ErrorMessage,
   ExtensionSlot,
@@ -59,6 +60,7 @@ import { storedFromUnitField, unitFieldText } from './unit-field';
 import { SportFields } from './sport-fields';
 import { usualSport } from './usual-sport';
 import { workoutValidators } from '../../instance/registry.workout-validators';
+import type { Units } from './pace';
 import { IntervalRow, CheckedField, IssueText } from './interval-fields';
 
 export async function mutate(
@@ -98,9 +100,11 @@ function IntervalEditor({
   setSteps,
   issues,
   cycling,
+  units,
 }: {
   issues: WorkoutIssue[];
   cycling: boolean;
+  units: Units;
   steps: WorkoutStep[];
   setSteps: (steps: WorkoutStep[]) => void;
 }) {
@@ -145,6 +149,7 @@ function IntervalEditor({
                 key={childIndex}
                 issues={issues}
                 cycling={cycling}
+                units={units}
                 path={`steps.${index}.steps.${childIndex}`}
                 step={child}
                 onChange={(next) =>
@@ -173,6 +178,7 @@ function IntervalEditor({
             key={index}
             issues={issues}
             cycling={cycling}
+            units={units}
             path={`steps.${index}`}
             step={step}
             onChange={(next) => replace(index, next)}
@@ -549,6 +555,7 @@ export function WorkoutEditor({
                 steps={steps}
                 setSteps={setSteps}
                 cycling={sport === 'cycling'}
+                units={imperial ? 'imperial' : 'metric'}
                 issues={issues}
               />
             )}
@@ -611,6 +618,11 @@ export function CompletionEditor({
   const action = useAction();
   const [key] = useState(requestId);
   const [factor] = useState(data.profile?.units === 'imperial' ? 1609.344 : 1000);
+  const metersPerElevationUnit = imperial ? 0.3048 : 1;
+  const recordedElevationGainMeters = linked
+    ? data.activities.find((activity) => activity.id === workout.completion!.activityId)
+        ?.elevationMeters
+    : workout.completion?.elevationGainMeters;
   return (
     <Modal open onClose={onClose} title="Log completion" description={workout.title}>
       <WorkspaceDraftForm
@@ -653,6 +665,18 @@ export function CompletionEditor({
                             workout.completion?.distanceMeters,
                             factor,
                           ),
+                    ...(linked
+                      ? {}
+                      : {
+                          elevationGainMeters:
+                            status === 'skipped'
+                              ? null
+                              : storedFromUnitField(
+                                  fields.get('elevation'),
+                                  workout.completion?.elevationGainMeters,
+                                  metersPerElevationUnit,
+                                ),
+                        }),
                     rpe:
                       status === 'skipped' || fields.get('rpe') === ''
                         ? null
@@ -734,9 +758,20 @@ export function CompletionEditor({
                 />
               </Field>
             </div>
+            <Field label={`Actual elevation gain · ${imperial ? 'ft' : 'm'}`}>
+              <Input
+                readOnly={linked}
+                name="elevation"
+                type="number"
+                min="0"
+                step="any"
+                placeholder="Unknown"
+                defaultValue={unitFieldText(recordedElevationGainMeters, metersPerElevationUnit)}
+              />
+            </Field>
             {linked && (
               <p className="form-footnote">
-                Date, duration, and distance come from the linked activity.
+                Date, duration, distance, and elevation gain come from the linked activity.
               </p>
             )}
             <Field label="Perceived effort · RPE 1–10">
@@ -923,6 +958,14 @@ export function WorkoutInspector({
                             <dt>Distance</dt>
                             <dd>{distance(completion.distanceMeters, data.profile?.units)}</dd>
                           </div>
+                          {completion.elevationGainMeters != null && (
+                            <div>
+                              <dt>Elevation gain</dt>
+                              <dd>
+                                {elevation(completion.elevationGainMeters, data.profile?.units)}
+                              </dd>
+                            </div>
+                          )}
                           <div>
                             <dt>Effort</dt>
                             <dd>{completion.rpe == null ? '—' : `${completion.rpe} / 10`}</dd>

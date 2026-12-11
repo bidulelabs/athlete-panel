@@ -484,7 +484,7 @@ export function WeeklySummary({
         />
         <HeaderMetric
           label="Recorded elevation"
-          info={`Running then cycling gain, ${units === 'imperial' ? 'feet' : 'metres'}. Recorded only. Running: ${summary.actual.elevationMeters.running.knownCount} of ${summary.actual.elevationMeters.running.knownCount + summary.actual.elevationMeters.running.missingCount} sessions measured; cycling: ${summary.actual.elevationMeters.cycling.knownCount} of ${summary.actual.elevationMeters.cycling.knownCount + summary.actual.elevationMeters.cycling.missingCount}. Manual completions do not record elevation.`}
+          info={`Running then cycling gain, ${units === 'imperial' ? 'feet' : 'metres'}. Recorded only. Running: ${summary.actual.elevationMeters.running.knownCount} of ${summary.actual.elevationMeters.running.knownCount + summary.actual.elevationMeters.running.missingCount} sessions measured; cycling: ${summary.actual.elevationMeters.cycling.knownCount} of ${summary.actual.elevationMeters.cycling.knownCount + summary.actual.elevationMeters.cycling.missingCount}. Sessions with no recorded elevation are not counted.`}
           icon={<Mountain aria-hidden="true" />}
           partial={
             summary.actual.elevationMeters.running.missingCount +
@@ -756,7 +756,7 @@ export function WeeklySummary({
                     summary.actual.elevationMeters.cycling.missingCount >
                     0 && (
                     <p className="week-context-caption">
-                      Manual completions do not record elevation.
+                      Sessions with no recorded elevation are not counted.
                     </p>
                   )}
                 </section>

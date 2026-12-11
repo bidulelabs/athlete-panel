@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, dateLabel, useAction } from '@athlete-panel/ui';
+import { Button, dateLabel, dateTimeLabel, useAction } from '@athlete-panel/ui';
 import type { OfflineCalendarInfo } from './snapshot';
 
 export function OfflineCalendarDetails({
@@ -23,8 +23,8 @@ export function OfflineCalendarDetails({
           <p>
             Saved {dateLabel(saved.from)} – {dateLabel(saved.to)}
           </p>
-          <p>Updated {new Date(saved.savedAt).toLocaleString()}</p>
-          <p>Offline access until {new Date(saved.expiresAt).toLocaleString()}</p>
+          <p>Updated {dateTimeLabel(saved.savedAt)}</p>
+          <p>Offline access until {dateTimeLabel(saved.expiresAt)}</p>
           <div>
             {inFooter && <a href="/offline-calendar.html">Open saved calendar</a>}
             <Button

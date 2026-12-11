@@ -1,7 +1,7 @@
 'use client';
 import { Input, Button } from '@athlete-panel/ui';
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { ErrorMessage, requestId, type PluginPageProps } from '@athlete-panel/ui';
+import { ErrorMessage, dateTimeLabel, requestId, type PluginPageProps } from '@athlete-panel/ui';
 import type { GarminConnection } from '../../packages/contracts/src/garmin-connection';
 import { canRetryConnection, connectionMessage } from './connection-status';
 import { KeyExpiryField, notifyKeyChange } from './key-expiry-client';
@@ -166,9 +166,7 @@ export function GarminConnectionStatus({
         {message}
       </p>
       {value.currentJob?.retrying && value.currentJob.nextRunAt && (
-        <p className="muted-text">
-          Retrying at {new Date(value.currentJob.nextRunAt).toLocaleString()}.
-        </p>
+        <p className="muted-text">Retrying at {dateTimeLabel(value.currentJob.nextRunAt)}.</p>
       )}
       {value.verified && value.currentJob?.progress && (
         <p className="muted-text">{value.currentJob.progress}</p>

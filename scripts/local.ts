@@ -6,6 +6,7 @@ import {
   LocalError,
   readLocalConfig,
   runtimeEnvironment,
+  suggestWebPort,
   systemEnvironment,
 } from './lib/local-config';
 import { verifyRuntime } from './lib/local-database';
@@ -34,7 +35,12 @@ try {
   unlock = await acquireLocalLock(root);
   const config = await readLocalConfig(root);
   if (!config) throw new LocalError('Local configuration is missing. Run pnpm run setup first.');
-  await requireFreePort(config.webPort, 'the web application');
+  const nextWebPort = suggestWebPort(config.webPort, config.databasePort);
+  await requireFreePort(
+    config.webPort,
+    'the web application',
+    `Set ATHLETE_PANEL_LOCAL_WEB_PORT=${nextWebPort} and APP_ORIGIN=http://127.0.0.1:${nextWebPort} in .env to use another port.`,
+  );
   await startDatabase(root, config, controller.signal);
   await runCommand(process.execPath, ['--import', 'tsx', 'scripts/registry.ts'], {
     root,
@@ -42,6 +48,12 @@ try {
     env: systemEnvironment(),
     message:
       'Plugin configuration could not be generated. Check composition and installed dependencies.',
+  });
+  await runCommand(process.execPath, ['scripts/build-offline.mjs'], {
+    root,
+    signal: controller.signal,
+    env: systemEnvironment(),
+    message: 'Offline calendar assets could not be built. Check installed dependencies.',
   });
   await verifyRuntime(root, config);
   const env = runtimeEnvironment(config);

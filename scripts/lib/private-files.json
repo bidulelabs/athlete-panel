@@ -17,8 +17,13 @@
     ".DS_Store",
     "context.json",
     "proposal.json",
-    ".athlete-panel-release.json"
+    ".athlete-panel-release.json",
+    "export.zip",
+    "export.xml",
+    "apple_health_export",
+    ".garth"
   ],
+  "paths": [".impeccable/critique"],
   "suffixes": [
     ".fgr",
     ".partial",
@@ -29,6 +34,12 @@
     ".db",
     ".log",
     ".pyc",
-    ".tsbuildinfo"
+    ".tsbuildinfo",
+    ".history-review.json",
+    ".fit",
+    ".tcx",
+    ".gpx",
+    ".sql.gz",
+    ".bak"
   ]
 }

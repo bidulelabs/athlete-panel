@@ -14,6 +14,7 @@ import {
   CollapsibleTrigger,
   ErrorMessage,
   HistorySheet,
+  dateTimeLabel,
   requestId,
   useAction,
   useConfirm,
@@ -76,14 +77,7 @@ function HistoryEntry({
         <h3>{entry.title}</h3>
         <div className="training-history-meta">
           <time dateTime={entry.createdAt}>
-            {new Date(entry.createdAt).toLocaleString('en-GB', {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit',
-              timeZone: data.profile?.timezone,
-            })}
+            {dateTimeLabel(entry.createdAt, data.profile?.timezone)}
           </time>
           <span>
             {entry.affectedCount} {entry.affectedCount === 1 ? 'item' : 'items'}

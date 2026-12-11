@@ -221,6 +221,32 @@ test('the period stays in the address and an unknown one opens the default', asy
   }
 });
 
+test('the period follows the sidebar link to the same page and the browser history', async ({
+  page,
+}) => {
+  await openCharts(page, 'dark');
+  const period = page.getByRole('combobox', { name: 'Period' });
+  await period.selectOption('season');
+  await expect(page).toHaveURL(/\/charts\?period=season$/);
+
+  const menu = page.getByRole('button', { name: 'Open navigation' });
+  if (await menu.isVisible()) await menu.click();
+  await page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('link', { name: 'Charts', exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/charts$/);
+  await expect(period).toHaveValue('12');
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/charts\?period=season$/);
+  await expect(period).toHaveValue('season');
+  await page.goForward();
+  await expect(page).toHaveURL(/\/charts$/);
+  await expect(period).toHaveValue('12');
+  await page.waitForLoadState('networkidle');
+});
+
 test('changing the period loads only the charts, without reloading the workspace or announcing a save', async ({
   page,
 }) => {

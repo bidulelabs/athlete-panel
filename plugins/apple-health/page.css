@@ -23,6 +23,14 @@
 .apple-phone-setup a {
   text-decoration: underline;
 }
+.apple-setup-fold > summary {
+  cursor: pointer;
+  font-size: 18px;
+  font-weight: 600;
+}
+.apple-setup-fold[open] > summary {
+  margin-bottom: 12px;
+}
 .apple-phone-setup {
   display: grid;
   gap: 12px;

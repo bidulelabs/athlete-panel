@@ -3,6 +3,11 @@ import type { Transaction } from './db';
 import { digest, canonical } from './crypto';
 import { assert } from './errors';
 
+export async function storedResult(tx: Transaction, key: string): Promise<unknown> {
+  const [stored] = await tx`select result from host.idempotency where key=${key}`;
+  return stored?.result;
+}
+
 export async function idempotent<T>(
   tx: Transaction,
   key: string,

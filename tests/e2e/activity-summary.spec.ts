@@ -239,8 +239,26 @@ test('the sport, subgroup and search filters survive a reload and ignore unknown
   await expect(search).toHaveValue('Complete');
   await expect(page.getByRole('button', { name: /^View / })).toHaveCount(1);
 
+  const menu = page.getByRole('button', { name: 'Open navigation' });
+  if (await menu.isVisible()) await menu.click();
+  await page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('link', { name: 'Activities', exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/activities$/);
+  await expect(sport).toHaveValue('all');
+  await expect(search).toHaveValue('');
+  await page.goBack();
+  await expect(page).toHaveURL(/\/activities\?sport=cycling&subgroup=road_biking&q=Complete$/);
+  await expect(sport).toHaveValue('cycling');
+  await expect(page.getByLabel('Filter activities by subgroup')).toHaveValue('road_biking');
+  await expect(search).toHaveValue('Complete');
+
   await page.getByRole('button', { name: 'Clear filters', exact: true }).first().click();
   await expect(page).toHaveURL(/\/activities$/);
+  await page.goForward();
+  await expect(page).toHaveURL(/\/activities$/);
+  await expect(sport).toHaveValue('all');
 
   await page.waitForLoadState('networkidle');
   await page.goto('/activities?sport=bogus&subgroup=road_biking');

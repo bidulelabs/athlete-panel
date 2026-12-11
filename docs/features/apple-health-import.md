@@ -14,6 +14,8 @@ The owner approved implementation of the issue plan on 2026-11-27. The plan star
 2. Install Sync for Health on an iPhone with iOS 26 or later. Enter the URL and token in the app’s settings, enable **Workouts**, and run **Test connection**. Athlete Panel displays the connection test and last workout upload separately. [Sync for Health](https://apps.apple.com/app/sync-for-health/id6819742018)
 3. Run **Sync now** with GPS workout routes off for the initial history upload. Enable GPS workout routes afterward to import routes for new workouts. The iPhone schedules background delivery and can retry after it unlocks.
 
+Before an iPhone is paired, the **Apple Health** page shows **Not connected**, the three steps and **Create upload token**. It hides **Refresh status** and **Recording sources** until they have something to show. Once paired, the connection status comes first and **Set up the iPhone** (steps, **Rotate upload token**, **Disconnect**) sits in a closed fold. A new token stays visible until you leave the page.
+
 The phone can resume from its last acknowledged batch. Use **Sync now** to retry, or **Resend the whole history** to recover earlier workouts or add older routes. If a GPS history upload exceeds 64 MiB, turn GPS routes off and resend. The received date range describes the workouts that arrived. **Rotate upload token** replaces the credential. **Disconnect** revokes it and keeps imported history.
 
 Each Copy button lines up with its field. Creating or rotating a token moves keyboard focus to **Copy token**. Copy feedback appears below the field. If clipboard access fails, the field is focused and its full value is selected for manual copying.
@@ -30,7 +32,7 @@ Workouts arrive immediately. At the end of each upload, a new Apple recording li
 
 The phone sends history in batches. Each match uses the recordings received so far. A later recording keeps its own identity and leaves an established link in place. If several sessions fit, or the upload rejected a workout, use **Link a workout** to choose. Previously imported activities also use this picker. A history resend respects an **Unlink** or **Undo**. Individual automatic links appear in **Training plans → Recent changes**. [Decision on Apple Health matching](../decisions/026-apple-health-automatic-linking.md)
 
-Under **Recording sources**, exclude a source to remove its Apple Health copies from the calendar and totals. Including it again lets the phone restore prior workouts on a history resend.
+Under **Recording sources**, which appears once the phone has sent workouts, exclude a source to remove its Apple Health copies from the calendar and totals. Including it again lets the phone restore prior workouts on a history resend.
 
 Apple deletions and source exclusions return affected linked sessions to planned. When the Apple Health page refreshes its status, Calendar, Activities and Training plans reflect those changes on the next visit. Open **Training plans → Recent changes → View details** to read the previous completion status, notes, reason and perceived effort. Compatible corrections preserve the link and annotations. Calendar’s weekly recorded sessions label workouts with their recording provider.
 

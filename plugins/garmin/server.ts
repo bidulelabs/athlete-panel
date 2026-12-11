@@ -22,6 +22,7 @@ export default {
     'garmin-recent': runGarminJob,
     'garmin-history': runGarminJob,
     'garmin-catchup': runGarminJob,
+    'garmin-late-uploads': runGarminJob,
     'garmin-reconcile': runGarminJob,
     'garmin-match-activities': runGarminJob,
   },

@@ -53,7 +53,7 @@ for (const theme of ['light', 'dark']) {
       await page.getByRole('button', { name: 'Open activity Hiking', exact: true }).click();
       await page
         .getByRole('dialog', { name: 'Hiking', exact: true })
-        .getByRole('button', { name: 'Link workout', exact: true })
+        .getByRole('button', { name: 'Link a workout', exact: true })
         .click();
       const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
       await expect(linking.getByText('No compatible unlinked workouts')).toBeVisible();
@@ -133,7 +133,7 @@ test('an activity with a compatible workout offers the same button below the lis
     await page.getByRole('button', { name: 'Open activity Hiking', exact: true }).click();
     await page
       .getByRole('dialog', { name: 'Hiking', exact: true })
-      .getByRole('button', { name: 'Link workout', exact: true })
+      .getByRole('button', { name: 'Link a workout', exact: true })
       .click();
     const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
     await expect(linking.getByRole('combobox', { name: 'Workout', exact: true })).toBeVisible();
@@ -179,7 +179,7 @@ test('a workout with no compatible activity points to the import pages and to Ac
     await page.goto(`/calendar?date=${date}&workout=${workoutId}`);
     await page
       .getByRole('complementary', { name: 'Workout details' })
-      .getByRole('button', { name: 'Link activity', exact: true })
+      .getByRole('button', { name: 'Link an activity', exact: true })
       .click();
     const linking = page.getByRole('dialog', { name: 'Link an activity', exact: true });
     await expect(linking.getByText('No compatible unlinked activities')).toBeVisible();
@@ -242,7 +242,7 @@ test('an activity with an unresolved sport is not offered a created workout', as
     await page.locator('button[aria-label^="Open activity"]').first().click();
     await page
       .getByRole('dialog')
-      .getByRole('button', { name: 'Link workout', exact: true })
+      .getByRole('button', { name: 'Link a workout', exact: true })
       .click();
     const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
     await expect(linking.getByText('No compatible unlinked workouts')).toBeVisible();

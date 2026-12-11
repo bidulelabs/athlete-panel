@@ -43,6 +43,7 @@ export function workoutLinkCandidates(
       completion: workout.completion && {
         durationSeconds: workout.completion.durationSeconds,
         distanceMeters: workout.completion.distanceMeters,
+        elevationGainMeters: workout.completion.elevationGainMeters,
       },
     }))
     .sort(

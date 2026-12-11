@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { importScopeSchema, importStreamSchema } from './import-recovery';
 import {
   commandsSchema,
+  completionInputSchema,
   activitySchema,
   workoutSchema,
   dateSchema,
@@ -98,6 +99,7 @@ export const operationContracts = {
               .object({
                 durationSeconds: workoutSchema.shape.durationSeconds,
                 distanceMeters: workoutSchema.shape.distanceMeters,
+                elevationGainMeters: completionInputSchema.shape.elevationGainMeters,
               })
               .nullable(),
           }),

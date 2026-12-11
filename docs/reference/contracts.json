@@ -20390,6 +20390,10 @@
                       },
                       "distanceMeters": {
                         "$ref": "#/$defs/__schema4"
+                      },
+                      "elevationGainMeters": {
+                        "description": "Actual elevation gain in meters for a manual session.",
+                        "$ref": "#/$defs/__schema3"
                       }
                     },
                     "required": [

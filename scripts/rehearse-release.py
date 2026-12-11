@@ -51,7 +51,8 @@ def main():
         env.update(POSTGRES_PASSWORD=admin_password, APP_DATABASE_PASSWORD=app_password,
                    POSTGRES_DB='rehearsal_test', ATHLETE_PANEL_DOMAIN='localhost', ATHLETE_PANEL_RELEASE='rehearsal',
                    ENCRYPTION_KEY=base64.b64encode(secrets.token_bytes(32)).decode(),
-                   BACKUP_KEY_FILE=str(key), BACKUP_DESTINATION=str(backup_dir), BACKUP_HOUR_UTC='3')
+                   BACKUP_KEY_FILE=str(key), BACKUP_DESTINATION=str(backup_dir), BACKUP_HOUR_UTC='3',
+                   BACKUP_UID=str(os.getuid()), BACKUP_GID=str(os.getgid()))
         REDACTIONS.extend([admin_password, app_password, env['ENCRYPTION_KEY'], key.read_text()])
         empty_env = stage / 'empty.env'; empty_env.touch()
         config = json.loads(run(['docker', 'compose', '--env-file', str(empty_env), '-p', project, '-f', str(ROOT / 'compose.yml'), '--profile', 'backup', '--profile', 'tools', 'config', '--format', 'json'], env=env).stdout)
@@ -68,6 +69,7 @@ def main():
         config['services']['caddy']['ports'] = [{'target': 443, 'published': str(port), 'host_ip': '127.0.0.1', 'protocol': 'tcp'}]
         caddy = stage / 'Caddyfile'
         caddy.write_text((ROOT / 'Caddyfile').read_text().replace('{$ATHLETE_PANEL_DOMAIN} {', 'localhost {\n    tls internal'))
+        caddy.chmod(0o644)
         for volume in config['services']['caddy']['volumes']:
             if volume['target'] == '/etc/caddy/Caddyfile': volume['source'] = str(caddy)
         config['services']['recovery']['volumes'].append({'type': 'bind', 'source': str(recovery_dir), 'target': '/recovery'})
@@ -151,7 +153,7 @@ def main():
         print('External DNS/public certificates, actual off-host storage and a second physical server remain operator acceptance checks.', flush=True)
     finally:
         if compose:
-            # Restored sources are deliberately mode 0700/0600 and root-owned on Linux.
+            # Restored sources are deliberately mode 0700/0600.
             # Remove only this harness's mounted recovery children before removing containers.
             if recovery_dir.exists() and any(recovery_dir.iterdir()):
                 run(compose + ['run', '--rm', '--no-deps', 'recovery', 'node', '-e', "const fs=require('fs'); for(const name of fs.readdirSync('/recovery')) fs.rmSync('/recovery/'+name,{recursive:true,force:true});"], ok=False)

@@ -108,7 +108,7 @@ export default function LoginForm({ demoPassword }: { demoPassword: string | nul
               ) : (
                 <>
                   From the project folder on your server, initialize the owner with{' '}
-                  <code>pnpm owner bootstrap --password-stdin</code>. Then refresh this page.
+                  <code>pnpm run owner bootstrap --password-stdin</code>. Then refresh this page.
                 </>
               )}
             </Alert>

@@ -6,6 +6,7 @@ import {
   LocalError,
   newLocalConfig,
   readLocalConfig,
+  requestedWebPort,
   systemEnvironment,
 } from './lib/local-config';
 import {
@@ -48,9 +49,15 @@ try {
         throw new LocalError(
           'Local database storage already exists, but .env is missing. Restore its private configuration before continuing. Setup will not replace credentials or delete data.',
         );
-      config = newLocalConfig();
+      const webPort = requestedWebPort();
+      config = newLocalConfig(webPort === undefined ? {} : { webPort });
+      const nextWebPort = config.webPort === 65535 ? 3001 : config.webPort + 1;
       await requireFreePort(config.databasePort, 'PostgreSQL');
-      await requireFreePort(config.webPort, 'the web application');
+      await requireFreePort(
+        config.webPort,
+        'the web application',
+        `Set ATHLETE_PANEL_LOCAL_WEB_PORT=${nextWebPort} to use another port (for example: ATHLETE_PANEL_LOCAL_WEB_PORT=${nextWebPort} pnpm run setup).`,
+      );
       await createLocalConfig(root, config);
       console.log('✓ Private configuration created');
     } else console.log('✓ Existing private configuration preserved');

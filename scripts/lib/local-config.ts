@@ -21,6 +21,23 @@ function port(value: string, name: string) {
   return result;
 }
 
+export function requestedWebPort(
+  source: Partial<NodeJS.ProcessEnv> = process.env,
+): number | undefined {
+  const value = source.ATHLETE_PANEL_LOCAL_WEB_PORT;
+  if (value === undefined || value === '') return undefined;
+  const result = Number(value);
+  if (!/^\d+$/.test(value) || result < 1024 || result > 65535)
+    throw new LocalError(
+      'Invalid ATHLETE_PANEL_LOCAL_WEB_PORT. Use a port between 1024 and 65535.',
+    );
+  if (result === 55440)
+    throw new LocalError(
+      'ATHLETE_PANEL_LOCAL_WEB_PORT cannot be 55440 (reserved for local PostgreSQL). Choose another port.',
+    );
+  return result;
+}
+
 export function validateLocalConfig(values: Record<string, string>): LocalConfig {
   const database = 'athlete_panel';
   const role = 'athlete_panel_app';
@@ -197,7 +214,9 @@ export async function createLocalConfig(root: string, config: LocalConfig) {
 }
 
 /** Start children from an allowlist, not inherited database/admin/test configuration. */
-export function systemEnvironment(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+export function systemEnvironment(
+  source: Partial<NodeJS.ProcessEnv> = process.env,
+): NodeJS.ProcessEnv {
   const keys = [
     'PATH',
     'HOME',
@@ -212,8 +231,17 @@ export function systemEnvironment(source: NodeJS.ProcessEnv = process.env): Node
     'TERM',
     'COLORTERM',
     'PNPM_HOME',
+    'COREPACK_HOME',
+    'XDG_DATA_HOME',
+    'XDG_CACHE_HOME',
     'XDG_CONFIG_HOME',
     'XDG_RUNTIME_DIR',
+    'HTTP_PROXY',
+    'HTTPS_PROXY',
+    'NO_PROXY',
+    'http_proxy',
+    'https_proxy',
+    'no_proxy',
     'SSH_AUTH_SOCK',
     'DOCKER_HOST',
     'DOCKER_CONTEXT',

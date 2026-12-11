@@ -131,7 +131,7 @@ export function Preparation({
       const { id: changeId } = await mutate(request, [command!]);
       setCopyNotice({
         text: copyNoticeText(copied, 0, 0, source.race.title),
-        undo: { changeId },
+        undo: changeId === null ? null : { changeId },
       });
       return;
     }

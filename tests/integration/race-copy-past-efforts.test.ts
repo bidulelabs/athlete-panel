@@ -384,6 +384,27 @@ it('refuses a race plan command that belongs to another race, with no effort cop
   expect(await snapshot()).toEqual(before);
 });
 
+it('copies the efforts and records no plan change when the race plan command changes nothing', async () => {
+  await addEfforts(sourceId, 1, 2);
+  await mutate({ idempotencyKey: randomUUID(), commands: [foodPlanCommand()] });
+  const plan = (await racePlanOf(raceId))!;
+  const request = await copyRequest(raceId, sourceId, {
+    action: 'racePlan.update',
+    id: plan.id,
+    expectedRevision: plan.revision,
+    values: { nutrition: plan.nutrition },
+  });
+
+  const copied = await copyFromRace(request);
+
+  expect(copied.changeId).toBeNull();
+  expect(await effortRows(raceId)).toHaveLength(2);
+  expect(await racePlanOf(raceId)).toEqual(plan);
+  await undoCopyFromRace(undoOf(request));
+  expect(await effortRows(raceId)).toHaveLength(0);
+  expect(await racePlanOf(raceId)).toEqual(plan);
+});
+
 it('writes no effort when the race plan command fails', async () => {
   await addEfforts(sourceId, 1, 1);
   await mutate({ idempotencyKey: randomUUID(), commands: [foodPlanCommand()] });

@@ -104,8 +104,9 @@ export async function copyFromRace(body: unknown) {
     const racePlanChange = input.command ? await applyOwnerCommands(tx, [input.command]) : null;
     assert(
       racePlanChange === null ||
-        (racePlanChange.changes.length === 1 &&
-          (racePlanChange.changes[0]!.after as RacePlan | null)?.eventId === input.raceId),
+        racePlanChange.changes.every(
+          (change) => (change.after as RacePlan | null)?.eventId === input.raceId,
+        ),
       'invalid_copy',
       'The race plan to write belongs to another race.',
     );

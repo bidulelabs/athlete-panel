@@ -11,6 +11,7 @@ import {
 import {
   ErrorMessage,
   Field,
+  dateTimeLabel,
   localDate,
   Modal,
   PageHeader,
@@ -283,9 +284,8 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
               racesToPrepare={racesToPrepare}
             />
             <p className="form-footnote">
-              This connection request expires at{' '}
-              {new Date(connection.expiresAt).toLocaleTimeString()}. You can disconnect the agent at
-              any time.
+              This connection request expires at {dateTimeLabel(connection.expiresAt)}. You can
+              disconnect the agent at any time.
             </p>
             <ErrorMessage error={action.error} />
             <div className="dialog-actions">

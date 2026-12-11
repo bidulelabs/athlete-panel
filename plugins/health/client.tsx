@@ -53,7 +53,7 @@ export default function HealthPage({ data }: PluginPageProps) {
       ? '—'
       : METRICS[id]?.format
         ? METRICS[id]!.format!(value)
-        : `${Math.round(value).toLocaleString()} ${METRICS[id]?.unit ?? ''}`;
+        : `${Math.round(value).toLocaleString('en-GB')} ${METRICS[id]?.unit ?? ''}`;
   const selected = METRICS[metric]!;
   return (
     <>

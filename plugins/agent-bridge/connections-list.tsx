@@ -9,6 +9,7 @@ import {
   CollapsibleTrigger,
   EmptyState,
   ErrorMessage,
+  dateTimeLabel,
   useAction,
   useConfirm,
   useWorkspace,
@@ -66,11 +67,7 @@ function ConnectionRow({
       <p className="agent-capability">{capability}</p>
       <p className="agent-row-meta">
         <span>
-          {expired ? 'Expired' : 'Expires'}{' '}
-          {new Date(grant.expiresAt).toLocaleString('en-GB', {
-            dateStyle: 'medium',
-            timeStyle: 'short',
-          })}
+          {expired ? 'Expired' : 'Expires'} {dateTimeLabel(grant.expiresAt)}
         </span>
         {(history?.includeNotes || planning?.includeNotes) && (
           <span className="agent-notes-shared">Private notes shared</span>
@@ -94,7 +91,7 @@ function ConnectionRow({
         {describeAgentAccess(grant, eventTitlesById(data.events)).map((line) => (
           <p key={line}>{line}</p>
         ))}
-        <p>Access expiry: {new Date(grant.expiresAt).toLocaleString('en-GB')}</p>
+        <p>Access expiry: {dateTimeLabel(grant.expiresAt)}</p>
         {expired && !grant.revoked && (
           <>
             <p>

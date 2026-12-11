@@ -333,6 +333,13 @@ export function SportIcon({ sport, size = 19 }: { sport?: string | null; size?: 
 export function monday(date: string) {
   return startOfWeek(date, 1);
 }
+export function dateTimeLabel(instant: string | number | Date, timeZone?: string) {
+  return new Date(instant).toLocaleString('en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone,
+  });
+}
 export function dateLabel(
   date: string,
   options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' },

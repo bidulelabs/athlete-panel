@@ -72,6 +72,7 @@ import {
 import {
   addDays,
   dateLabel,
+  dateTimeLabel,
   EmptyState,
   ErrorMessage,
   Field,
@@ -1034,7 +1035,7 @@ export function OperationalStatus() {
     : [];
   const timestamp = (value: unknown) =>
     typeof value === 'string' && Number.isFinite(Date.parse(value))
-      ? new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+      ? dateTimeLabel(value)
       : 'Not recorded';
   return (
     <section className="section-block">

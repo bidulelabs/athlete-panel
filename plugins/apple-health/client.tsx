@@ -4,6 +4,7 @@ import type { AppleHealthStatus } from '@athlete-panel/contracts';
 import {
   Button,
   dateLabel,
+  dateTimeLabel,
   ErrorMessage,
   PageHeader,
   useAction,
@@ -32,13 +33,7 @@ function ConnectionSummary({ status, zone }: { status: AppleHealthStatus; zone?:
         <dt>Last workout upload</dt>
         <dd>
           {status.lastUploadAt ? (
-            <time dateTime={status.lastUploadAt}>
-              {new Date(status.lastUploadAt).toLocaleString('en-GB', {
-                dateStyle: 'medium',
-                timeStyle: 'short',
-                timeZone: zone,
-              })}
-            </time>
+            <time dateTime={status.lastUploadAt}>{dateTimeLabel(status.lastUploadAt, zone)}</time>
           ) : (
             'Waiting for workouts'
           )}

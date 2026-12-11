@@ -9,6 +9,7 @@ import {
   ErrorMessage,
   Modal,
   dateLabel,
+  dateTimeLabel,
   requestId,
   useAction,
   useWorkspace,
@@ -181,13 +182,7 @@ function ProposalDialog({
             })}
           </dl>
           {review && (
-            <p className="proposal-expiration">
-              Apply before{' '}
-              {new Date(review.expiresAt).toLocaleString(undefined, {
-                dateStyle: 'medium',
-                timeStyle: 'short',
-              })}
-            </p>
+            <p className="proposal-expiration">Apply before {dateTimeLabel(review.expiresAt)}</p>
           )}
         </section>
         {!pending && (

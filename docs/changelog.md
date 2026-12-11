@@ -21,13 +21,27 @@ Use the documentation link for the version you installed. Each release page incl
 
 - On a phone, the **Garmin import** and **Apple Health** buttons on **Activities** no longer sit on top of the page title: they now wrap under it, above the summary. Nothing changes on a larger screen. No upgrade steps. [Activity summary](features/activity-summary.md)
 
+### Recent changes
+
+- **Recent changes** now says which race, phase or profile a change is about. After you edit a race plan, a fueling rehearsal or a race review, the entry reads, for example, **Updated race plan: Alpine Trail 42** instead of the same **Updated race plan** for every race. Adding a phase named Base reads **Created phase: Base** instead of **Created Period**, and saving your profile reads **Updated your profile** instead of **Updated training**. Entries of a race you deleted keep the plain wording. Undo works as before. No upgrade steps.
+
 ### Charts
 
 - **Charts** now reads only the workouts each chart needs: none for **Resting heart rate and HRV**, those of the chosen weeks for **Volume and climbing**, and those of the chosen weeks plus the 41 days before for **Estimated training load**. With years of saved workouts the three charts load faster. The numbers do not change. No upgrade steps. [Charts](features/charts.md)
+- **Charts** says less. The line under the title is gone, and the readout under **Volume and climbing** no longer repeats **No sessions recorded** for **Climbing**, **Running climb** and the running and other sports split of a week with no recorded session. The values are still in **View values**. No upgrade steps. [Charts](features/charts.md)
+
+
+### Health
+
+- **Health & sleep** says less: the line under the heading is gone, a period with no records shows one **Manage import** button instead of two (the one beside the heading stays), and the card that points to **Charts** for resting heart rate and HRV is one line, `Compared with your usual range, on Charts.`, with **Open Charts** unchanged. No upgrade steps. [Health history](features/health-history.md)
 
 ### Public demo
 
 - The hosted public demo now enables **Cycling ZWO export** and **Smart trainer control** automatically on every deployment and nightly reset (while keeping **Printable training week** off and private self-hosted installations opt-in), renders **Plugins** controls read-only with a demo notice while blocking `host/plugins` (`403`) on the server, and upgrades the seeded three-week cycling plan so every weekly ride is ready for **Preview ride**, **Download ZWO** and **Ride on trainer** using ramps, percentage-of-FTP blocks, fixed watts, watt bands and cues. [Public demo](features/public-demo.md)
+
+### Settings
+
+- **Settings** has a lighter **Profile & zones** tab. The page is titled **Settings**, like the sidebar and the browser tab (it was **Athlete & context**), without the line above and the line below the title. The sentences under **Athlete profile**, **Weekly availability** and **Training zones** are gone (the zones keep one line about upper bounds in bpm instead of repeating it under each field), and so is the **Your training context** card beside the form. For an owner who set up before the welcome setup existed, the **Welcome setup** block and **Instance status and recovery** no longer sit above the first field: they are one closed section at the end, **Welcome setup and instance status**, which still holds **Run welcome setup**. An owner who has not finished the setup still sees **Finish setup** at the top. No upgrade steps. [First-time onboarding](features/first-time-onboarding.md)
 
 ### Workspace shell
 

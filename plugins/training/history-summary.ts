@@ -89,7 +89,9 @@ function valueText(
     if (key === 'rpe') return `${value} / 10`;
     if (key.endsWith('Seconds')) return duration(value);
     if (key === 'distanceMeters') return distance(value, units);
-    if (key === 'plannedElevationGainMeters' || key === 'elevationGainMeters')
+    if (key === 'elevationGainMeters')
+      return `${Number((value / (units === 'imperial' ? 0.3048 : 1)).toFixed(3))} ${units === 'imperial' ? 'ft' : 'm'}`;
+    if (key === 'plannedElevationGainMeters')
       return `${Math.round(value * (units === 'imperial' ? 3.28084 : 1))} ${units === 'imperial' ? 'ft' : 'm'}`;
   }
   if (/Date$/.test(key) || key === 'date') return dateLabel(String(value));

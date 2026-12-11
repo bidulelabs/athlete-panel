@@ -202,11 +202,11 @@ describe('manual elevation gain in Recent changes', () => {
     expect(rows('imperial')).toContainEqual({
       label: 'Recorded elevation gain',
       before: 'Not set',
-      after: '1969 ft',
+      after: '1968.504 ft',
     });
   });
-  it('shows an edit that only changes the elevation gain', () => {
-    const first = completeWith(600);
+  const elevationEdit = (from: number, to: number, units: 'metric' | 'imperial') => {
+    const first = completeWith(from);
     const second = applyCommands(
       first.state,
       [
@@ -218,15 +218,29 @@ describe('manual elevation gain in Recent changes', () => {
             status: 'completed',
             performedDate: '2026-10-25',
             durationSeconds: 3000,
-            elevationGainMeters: 750,
+            elevationGainMeters: to,
           },
         },
       ],
       owner,
     );
-    const change = second.changes.find((row) => row.entity === 'workout')!;
-    expect(historyFields(change, 'metric', [])).toEqual([
+    return historyFields(
+      second.changes.find((row) => row.entity === 'workout')!,
+      units,
+      [],
+    );
+  };
+  it('shows an edit that only changes the elevation gain', () => {
+    expect(elevationEdit(600, 750, 'metric')).toEqual([
       { label: 'Recorded elevation gain', before: '600 m', after: '750 m' },
+    ]);
+  });
+  it('tells apart two elevation gains that round to the same whole unit', () => {
+    expect(elevationEdit(600.1, 600.4, 'metric')).toEqual([
+      { label: 'Recorded elevation gain', before: '600.1 m', after: '600.4 m' },
+    ]);
+    expect(elevationEdit(600, 600.1, 'imperial')).toEqual([
+      { label: 'Recorded elevation gain', before: '1968.504 ft', after: '1968.832 ft' },
     ]);
   });
 });

@@ -58,6 +58,10 @@ function SelectedWeek({ week }: { week: VolumeWeek }) {
             </dd>
           </div>
           <div>
+            <dt>Descent</dt>
+            <dd>{week.elevationLossLabel}</dd>
+          </div>
+          <div>
             <dt>Running climb</dt>
             <dd>{week.runningClimb}</dd>
           </div>
@@ -95,6 +99,9 @@ export function VolumeAndClimbingFigure({
     { label: 'Running', keyClass: 'charts-key-running' },
     { label: 'Other sports', keyClass: 'charts-key-other-sports' },
     { label: 'Planned', keyClass: 'charts-key-planned' },
+    ...(weeks.some((week) => week.elevationLoss !== null)
+      ? [{ label: 'Descent', keyClass: 'charts-key-descent' }]
+      : []),
     ...(hasHoursTarget || hasElevationTarget
       ? [{ label: 'Phase target', keyClass: 'charts-key-target' }]
       : []),
@@ -129,6 +136,7 @@ export function VolumeAndClimbingFigure({
         ...(hasHoursTarget ? ['Hours target'] : []),
         'Elevation gain',
         'Running elevation gain',
+        'Elevation loss',
         ...(hasElevationTarget ? ['Elevation target'] : []),
         'Running climb',
         'Races',
@@ -144,6 +152,7 @@ export function VolumeAndClimbingFigure({
           ...(hasHoursTarget ? [week.targetLabel] : []),
           week.recordedElevationLabel,
           week.runningElevationLabel,
+          week.elevationLossLabel,
           ...(hasElevationTarget ? [week.targetElevationLabel] : []),
           week.runningClimb,
           week.races.join(', '),

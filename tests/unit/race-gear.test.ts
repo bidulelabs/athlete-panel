@@ -3,12 +3,15 @@ import {
   agentCommandSchema,
   commandSchema,
   emptyWorkspace,
+  planningScopeSchema,
   racePlanSchema,
   type CommandInput,
   type RacePlan,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
+import { canonical, digest } from '../../packages/host/src/crypto';
 import { applyCommands } from '../../plugins/training/engine';
+import { boundedContext } from '../../plugins/agent-bridge/proposal-validation';
 import { proposalRows } from '../../plugins/agent-bridge/proposal-diff';
 import { gearAfterTick, gearFromForm, gearPackedLabel } from '../../plugins/race-analysis/gear';
 
@@ -300,5 +303,47 @@ describe('gear checklist form', () => {
       gearPackedLabel([mandatoryItem(1, false), mandatoryItem(2, true), mandatoryItem(3, false)]),
     ).toBe('1 of 3 packed · 2 mandatory not packed');
     expect(gearPackedLabel([mandatoryItem(1, true)])).toBe('1 of 1 packed');
+  });
+});
+
+describe('gear checklist in the planning context of a race', () => {
+  const contextOf = (state: WorkspaceState, allowRaceScenarios = false) =>
+    boundedContext(
+      state,
+      planningScopeSchema.parse({
+        from: '2027-01-01',
+        to: '2027-12-31',
+        includeNotes: false,
+        raceIds: [raceId],
+        allowRaceScenarios,
+      }),
+    );
+  const planRowOf = (state: WorkspaceState, allowRaceScenarios = false) =>
+    contextOf(state, allowRaceScenarios).racePlans![0]!;
+  const stateWith = (values: Record<string, unknown>) =>
+    run(workspaceWithRace(), [createRacePlan(values)]).state;
+
+  it('leaves gear out of the row of a plan that has none, with or without race scenarios', () => {
+    const state = stateWith({ target: 'Finish comfortably' });
+    expect(planRowOf(state)).not.toHaveProperty('gear');
+    expect(planRowOf(state, true)).not.toHaveProperty('gear');
+  });
+
+  it('holds the gear with its ticks in the row of a plan that has some', () => {
+    const state = stateWith({ gear: [gearItem(1, { packed: true }), gearItem(2)] });
+    for (const allowRaceScenarios of [false, true])
+      expect(planRowOf(state, allowRaceScenarios)).toHaveProperty('gear', [
+        { ...gearItem(1), packed: true },
+        { ...gearItem(2), packed: false },
+      ]);
+  });
+
+  it('changes the digest when a tick changes, and goes back to no gear when the list is emptied', () => {
+    const state = stateWith({ gear: [gearItem(1)] });
+    const digestOf = (workspace: WorkspaceState) => digest(canonical(contextOf(workspace)));
+    const ticked = run(state, [updateRacePlan({ gear: [{ ...gearItem(1), packed: true }] })]).state;
+    expect(digestOf(ticked)).not.toBe(digestOf(state));
+    const emptied = run(state, [updateRacePlan({ gear: [] })]).state;
+    expect(planRowOf(emptied)).not.toHaveProperty('gear');
   });
 });

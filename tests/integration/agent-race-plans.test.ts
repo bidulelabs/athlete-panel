@@ -693,10 +693,12 @@ it('applies and undoes a gear checklist from the agent, keeps the ticks of the o
   ]);
   const { token } = await grantWithRace();
   const written = await contextForToken(token);
-  expect(written.context.racePlans?.[0]?.gear).toMatchObject([
-    { id: headlampId, packed: true },
-    { id: shoesId, packed: true },
-  ]);
+  expect(written.context.racePlans?.[0]).toMatchObject({
+    gear: [
+      { id: headlampId, packed: true },
+      { id: shoesId, packed: true },
+    ],
+  });
   const submitted = await submit(token, [
     {
       action: 'racePlan.update',
@@ -1086,6 +1088,84 @@ it('undoes a change stored before the assumption existed', async () => {
   await storeRecordsAsBeforeAssumption();
   await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
   expect((await loadWorkspace()).racePlans).toMatchObject([{ revision: 3, briefing: '' }]);
+});
+
+const withoutGear = <Plan extends object>(plan: Plan) => {
+  const { gear: _gear, ...old } = plan as Plan & Record<string, unknown>;
+  return old;
+};
+const storeRecordsAsBeforeGear = () =>
+  connection()`update training.records set data = data - 'gear' where kind = 'racePlan'`;
+async function storeProposalAsBeforeGear(proposal: { id: string }) {
+  const [row] =
+    await connection()`select commands,changes,context,summary from host.proposals where id = ${proposal.id}`;
+  const changes = (
+    row!.changes as { entity: string; before: object | null; after: object | null }[]
+  ).map((change) =>
+    change.entity === 'racePlan'
+      ? {
+          ...change,
+          before: change.before && withoutGear(change.before),
+          after: change.after && withoutGear(change.after),
+        }
+      : change,
+  );
+  const context = row!.context as { snapshot: { racePlans: object[] } };
+  const snapshot = { ...context.snapshot, racePlans: context.snapshot.racePlans.map(withoutGear) };
+  const contextDigest = digest(canonical(snapshot));
+  const proposalDigest = digest(
+    canonical({
+      commands: row!.commands,
+      changes,
+      contextDigest,
+      summary: row!.summary,
+    }),
+  );
+  await connection()`update host.proposals set changes = ${connection().json(changes as never)}, context = ${connection().json({ ...context, snapshot, digest: contextDigest } as never)}, digest = ${proposalDigest} where id = ${proposal.id}`;
+  return { id: proposal.id, digest: proposalDigest };
+}
+
+it('reviews, applies and undoes a proposal stored before the gear checklist existed', async () => {
+  const racePlanId = await createOwnerRacePlan(raceId, 'Finish comfortably');
+  const { token } = await grantWithRace();
+  const submitted = await submit(token, [
+    { action: 'racePlan.update', id: racePlanId, expectedRevision: 1, values: agentWrites() },
+  ]);
+  await storeRecordsAsBeforeGear();
+  const stored = await storeProposalAsBeforeGear(submitted);
+  expect((await loadWorkspace()).racePlans).toMatchObject([{ gear: [] }]);
+  expect(await reviewProposal(stored)).toMatchObject({
+    applicability: 'ready',
+    contextChanges: [],
+  });
+  const applied = await applyProposal({ ...stored, idempotencyKey: randomUUID() });
+  await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).racePlans).toMatchObject([
+    { revision: 3, briefing: '', gear: [] },
+  ]);
+});
+
+it('undoes a change stored before the gear checklist existed', async () => {
+  const racePlanId = await createOwnerRacePlan(raceId, 'Finish comfortably');
+  const { token } = await grantWithRace();
+  const submitted = await submit(token, [
+    { action: 'racePlan.update', id: racePlanId, expectedRevision: 1, values: agentWrites() },
+  ]);
+  const applied = await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+  const [entry] = await connection()`select changes from host.changes where id = ${applied.id}`;
+  const changes = (entry!.changes as { before: object | null; after: object | null }[]).map(
+    (change) => ({
+      ...change,
+      before: change.before && withoutGear(change.before),
+      after: change.after && withoutGear(change.after),
+    }),
+  );
+  await connection()`update host.changes set changes = ${connection().json(changes as never)} where id = ${applied.id}`;
+  await storeRecordsAsBeforeGear();
+  await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).racePlans).toMatchObject([
+    { revision: 3, briefing: '', gear: [] },
+  ]);
 });
 
 it('keeps a proposal read after the upgrade ready when the plan holds an assumption', async () => {

@@ -51,6 +51,11 @@ export const withoutEffortAndWeather = ({
   weatherNote: _weatherNote,
   ...racePlan
 }: RacePlan): RacePlanWithoutEffortAndWeather => racePlan;
+export const withoutEmptyGear = <Plan extends { gear: unknown[] }>(racePlan: Plan) => {
+  if (racePlan.gear.length > 0) return racePlan;
+  const { gear: _gear, ...planWithoutGear } = racePlan;
+  return planWithoutGear;
+};
 const RACE_LESSON_RACE_LIMIT = 10;
 function raceLessonsOf(state: WorkspaceState, grantedRaceIds: readonly string[]): RaceLesson[] {
   return [...state.raceReviews]
@@ -137,7 +142,9 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
           racePlans: state.racePlans
             .filter((racePlan) => scope.raceIds!.includes(racePlan.eventId))
             .map((racePlan) =>
-              scope.allowRaceScenarios ? racePlan : withoutEffortAndWeather(racePlan),
+              withoutEmptyGear(
+                scope.allowRaceScenarios ? racePlan : withoutEffortAndWeather(racePlan),
+              ),
             ),
         }
       : {}),

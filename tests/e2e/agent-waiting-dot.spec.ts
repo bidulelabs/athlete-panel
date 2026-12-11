@@ -25,6 +25,9 @@ test('the Agent workspace link says how many proposals wait and stops once one i
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
   const origin = new URL(page.url()).origin;
+  await page.clock.install();
+  await page.goto('/calendar');
+  await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
   const owner = (operation: string, data: unknown) =>
     page.request.post(`/api/plugins/agent-bridge/${operation}`, {
       headers: { Origin: origin },
@@ -61,7 +64,7 @@ test('the Agent workspace link says how many proposals wait and stops once one i
     expect(proposed.ok(), await proposed.text()).toBe(true);
     proposalId = (await proposed.json()).id;
 
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.clock.fastForward(31_000);
     await expect.poll(() => proposalsWaiting(page)).toBe(waitingBefore + 1);
     const link = page.getByRole('link', { name: 'Agent workspace', exact: true });
     await expect(link).toHaveAccessibleDescription(/waiting for review$/);

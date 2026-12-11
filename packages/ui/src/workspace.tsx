@@ -417,6 +417,15 @@ export function WorkspaceApp({
     }, 30000);
     return () => clearInterval(timer);
   }, [path, refresh]);
+  const watchesProposals =
+    path !== '/agent' && path !== '/plugins' && activePages.some((page) => page.path === '/agent');
+  useEffect(() => {
+    if (!watchesProposals) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) openWorkspace();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [watchesProposals]);
   const request = useCallback(
     createPluginRequester(async (pluginId: string, operation: string, body: unknown) => {
       const readOnly = operationContract(pluginId, operation)?.readOnly;

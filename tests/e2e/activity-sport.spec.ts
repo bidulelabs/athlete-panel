@@ -4,6 +4,7 @@ import type { WorkspaceState } from '@athlete-panel/contracts';
 import { appleBatch, appleWorkout } from '../fixtures/apple-health';
 import { goToCalendarDate } from './calendar-picker';
 import { ownerCommand, signIn } from './race-helpers';
+import { chooseHistoryDate } from './history-picker';
 
 for (const theme of ['light', 'dark'] as const) {
   test(`corrects a linked hike in Activities and restores its sport from Calendar in ${theme}`, async ({
@@ -66,7 +67,7 @@ for (const theme of ['light', 'dark'] as const) {
         loads: [{ exerciseId: 'slot-1', exerciseName: 'Step-up', load: { weightKg: 0 } }],
       });
       await page.goto('/activities');
-      await page.getByLabel('Go to date').fill(date);
+      await chooseHistoryDate(page, date);
       const row = page.getByRole('row').filter({ has: page.locator(`time[datetime="${date}"]`) });
       await row.getByRole('button', { name: 'View Hiking', exact: true }).click();
       const hike = page.getByRole('dialog', { name: 'Hiking', exact: true });

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { appleBatch, appleWorkout } from '../fixtures/apple-health';
 import { ownerCommand, signIn } from './race-helpers';
+import { chooseHistoryDate } from './history-picker';
 
 const randomDate = () =>
   new Date(
@@ -159,7 +160,7 @@ test('an activity with a compatible workout offers the same button below the lis
 
 async function openActivityInActivities(page: Page, date: string, title: string) {
   await page.goto('/activities');
-  await page.getByLabel('Go to date').fill(date);
+  await chooseHistoryDate(page, date);
   const row = page.getByRole('row').filter({ has: page.locator(`time[datetime="${date}"]`) });
   await row.getByRole('button', { name: `View ${title}`, exact: true }).click();
   return page.getByRole('dialog', { name: title, exact: true });

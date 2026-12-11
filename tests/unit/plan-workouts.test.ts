@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { workoutSchema } from '@athlete-panel/contracts';
-import { planWeeks, plannedDuration } from '../../plugins/training/plan-workouts';
+import { planWeeks, plannedDuration, weekToOpen } from '../../plugins/training/plan-workouts';
 import { plansFixture } from '../fixtures/plans';
 
 describe('plan schedule presentation', () => {
@@ -52,5 +52,16 @@ describe('plan schedule presentation', () => {
       rests: 1,
     });
     expect(plannedDuration([])).toEqual({ seconds: null, missing: 0, sessions: 0, rests: 0 });
+  });
+
+  it('opens the week of today, the next week with workouts after a gap, and the nearest end', () => {
+    const weeks = [1, 2, 4];
+    expect(weekToOpen(weeks, '2030-01-07', '2030-01-07')).toBe(1);
+    expect(weekToOpen(weeks, '2030-01-07', '2030-01-20')).toBe(2);
+    expect(weekToOpen(weeks, '2030-01-07', '2030-01-21')).toBe(4);
+    expect(weekToOpen(weeks, '2030-01-07', '2030-01-01')).toBe(1);
+    expect(weekToOpen(weeks, '2030-01-07', '2030-03-01')).toBe(4);
+    expect(weekToOpen(weeks, null, '2030-03-01')).toBe(1);
+    expect(weekToOpen([], '2030-01-07', '2030-01-07')).toBe(1);
   });
 });

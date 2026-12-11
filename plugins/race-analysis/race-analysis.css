@@ -2458,3 +2458,15 @@
 .race-lessons li select {
   width: auto;
 }
+.race-waypoint-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+.race-waypoint-distance {
+  margin-left: 8px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}

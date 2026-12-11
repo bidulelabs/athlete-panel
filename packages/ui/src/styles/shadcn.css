@@ -2,6 +2,7 @@
 @import 'tw-animate-css';
 @import './markdown.css';
 @import './history-sheet.css';
+@import './history-navigation.css';
 @source "../components";
 @source "../*.tsx";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));

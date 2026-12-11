@@ -3,6 +3,7 @@ import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 import { assert } from '../../packages/host/src/errors';
 import {
   analysis,
+  courseWaypoints,
   upload,
   settings,
   updateReference,
@@ -25,6 +26,7 @@ const ownerOperation =
 export default {
   operations: {
     analysis: ownerOperation(analysis),
+    'course-waypoints': ownerOperation(courseWaypoints),
     settings: ownerOperation(settings),
     'reference-update': ownerOperation(updateReference),
     'reference-remove': ownerOperation(removeReference),

@@ -1,4 +1,4 @@
-import { goToCalendarDate } from './calendar-picker';
+import { chooseHistoryDate } from './history-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { activitySchema, emptyWorkspace, profileSchema } from '@athlete-panel/contracts';
 import { calendarId } from '../fixtures/calendar';
@@ -28,8 +28,8 @@ async function preview(page: Page, units: 'metric' | 'imperial') {
     ['Unmeasured ride', 'cycling', 'mountain_biking', '2030-01-08', null, null],
     ['Trail run', 'running', 'trail_running', '2030-01-09', 1200, null],
     ['Zero run', 'running', 'street_running', '2030-01-10', 0, 0],
-    ['Earlier ride', 'cycling', 'road_biking', '2030-01-06', 3600, 30000],
-    ['Later ride', 'cycling', 'road_biking', '2030-01-28', 900, 3000],
+    ['Day before the period', 'cycling', 'road_biking', '2029-12-11', 3600, 30000],
+    ['Older ride', 'cycling', 'road_biking', '2029-12-05', 900, 3000],
   ].map(([title, sport, sportSubgroup, localDate, durationSeconds, distanceMeters], index) =>
     activitySchema.parse({
       id: calendarId(7500 + index),
@@ -51,7 +51,7 @@ async function preview(page: Page, units: 'metric' | 'imperial') {
       ...(index === 3 ? { heartRateZoneSeconds: [0, 0, 0, 0, 0] } : {}),
     }),
   );
-  await page.clock.setFixedTime(new Date('2030-01-09T12:00:00Z'));
+  await page.clock.setFixedTime(new Date('2030-01-10T12:00:00Z'));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   let mutations = 0;
   page.on('request', (request) => {
@@ -65,7 +65,6 @@ async function preview(page: Page, units: 'metric' | 'imperial') {
   await page.getByLabel('Password', { exact: true }).fill(password!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
-  await goToCalendarDate(page, '2030-01-07');
   const menu = page.getByRole('button', { name: 'Open navigation' });
   if (await menu.isVisible()) await menu.click();
   const link = page
@@ -186,13 +185,13 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(search).toHaveValue('');
       await expect(sport).toHaveValue('all');
       await expect(sessions.locator('strong')).toHaveText('4');
-      await page.getByLabel('Go to date').fill('2030-01-28');
+      await chooseHistoryDate(page, '2029-12-10');
       await expect(sessions.locator('strong')).toHaveText('1');
       await expect(time.locator('strong')).toHaveText('15m');
       await expect(time).toContainText('1 activity recorded');
       await expect(distance.locator('strong')).toHaveText(units === 'metric' ? '3.0 km' : '1.9 mi');
       await expect(summary).not.toContainText('Partial');
-      await page.getByLabel('Go to date').fill('2030-01-07');
+      await page.getByRole('button', { name: 'Today', exact: true }).click();
       await expect(distance).toContainText('Partial · 2 activities missing distance');
       await page.setViewportSize({
         width: info.project.name === 'mobile' ? 320 : 900,
@@ -275,15 +274,15 @@ test('the sport filter only appears when the period holds more than one kind of 
   await expect(sport).toBeVisible();
   await sport.selectOption('running');
 
-  await page.getByLabel('Go to date').fill('2030-01-28');
+  await chooseHistoryDate(page, '2029-12-10');
   await expect(sport).toBeVisible();
   await page.getByRole('button', { name: 'Clear filters', exact: true }).first().click();
   await expect(page.getByRole('button', { name: /^View / })).toHaveCount(1);
   await expect(sport).toHaveCount(0);
 
-  await page.getByLabel('Go to date').fill('2031-06-02');
+  await chooseHistoryDate(page, '2029-06-30');
   await expect(
-    page.getByRole('heading', { name: 'No activities from 2 Jun to 22 Jun' }),
+    page.getByRole('heading', { name: 'No activities from 1 Jun to 30 Jun' }),
   ).toBeVisible();
   await expect(sport).toHaveCount(0);
 });

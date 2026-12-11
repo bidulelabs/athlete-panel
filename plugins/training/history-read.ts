@@ -1,4 +1,4 @@
-import { operationContracts, auditSummarySchema } from '@athlete-panel/contracts';
+import { operationContracts, auditSummarySchema, raceCopyActor } from '@athlete-panel/contracts';
 import { connection, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { auditTitle } from './history-title';
@@ -8,9 +8,9 @@ export async function recentChanges(
   sql: Transaction | ReturnType<typeof connection> = connection(),
 ) {
   const rows = await sql`
-    with recent as (select id,created_at,summary,undone_at,changes from host.changes
+    with recent as (select id,created_at,summary,undone_at,actor,changes from host.changes
       order by created_at desc,id desc limit 50)
-    select id,created_at as "createdAt",summary,undone_at as "undoneAt",
+    select id,created_at as "createdAt",summary,undone_at as "undoneAt",actor,
       detail.count as "affectedCount",detail.subject,
       case when summary='workout.autoLink' then changes#>>'{0,after,completion,source}' end as provider
     from recent cross join lateral (
@@ -48,6 +48,7 @@ export async function recentChanges(
       summary: row.summary,
       title: auditTitle(row.summary, row.subject ?? undefined, row.provider),
       undoneAt: row.undoneAt?.toISOString() ?? null,
+      ...(row.actor === raceCopyActor && { undoable: false }),
       affectedCount: row.affectedCount,
     }),
   );
@@ -57,13 +58,14 @@ export async function recentChanges(
 export async function changeDetails(body: unknown) {
   const { id } = operationContracts.training['history-details'].input.parse(body);
   const [row] =
-    await connection()`select id,created_at,summary,undone_at,changes from host.changes where id=${id}`;
+    await connection()`select id,created_at,summary,undone_at,actor,changes from host.changes where id=${id}`;
   assert(row, 'not_found', 'This training change is no longer available.', 404);
   return operationContracts.training['history-details'].output.parse({
     id: row.id,
     createdAt: row.created_at.toISOString(),
     summary: row.summary,
     undoneAt: row.undone_at?.toISOString() ?? null,
+    ...(row.actor === raceCopyActor && { undoable: false }),
     changes: row.changes,
   });
 }

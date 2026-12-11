@@ -4,6 +4,9 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Race preparation
+
+- **Copy from another race** can now copy the **past efforts used for the estimate**. The new choice is unchecked by default (they change this race's finish estimate at once, and whether another race's efforts are comparable is yours to decide) and reads how many efforts it would add. The copy points at the files already stored, so nothing is stored twice and the 512 MiB limit does not move; an effort whose file the race already uses is skipped; and a copy that would pass the 20 efforts of a race is refused before it starts, never cut to fit. The race can be one that has past efforts and no food plan or briefing. **Undo** removes the copied efforts together with the food plan or briefing the same copy wrote, and is refused, with nothing changed, when the efforts or the course of the race changed since. When a copy also wrote the food plan or the briefing, that entry in **Recent changes** shows **Undo unavailable**, so the plan never comes back without the efforts. [Copy from another race](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/race-preparation.md#copy-from-another-race) · [Past efforts copy upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#past-efforts-copy-upgrade)
 ### Security
 
 - **Settings** now has a **Signed-in devices** section under **Profile & zones** with **Sign out other devices**. It ends the login of every other browser and phone and keeps this one signed in, so a lost or sold device no longer stays signed in until the password is recovered at the console. A saved offline calendar already on another device stays readable for up to 7 days. Agent access grants are not touched: each keeps its own **Disconnect**. The public demo does not offer it. [Owner sessions](features/owner-sessions.md)
@@ -15,6 +18,7 @@ Use the documentation link for the version you installed. Each release page incl
 ### Phases
 
 - When a new phase overlaps another, the refusal now names both phases and their dates (`Phases cannot overlap. "Base" runs 2026-11-02 to 2026-12-27 and "Build" runs 2026-12-01 to 2027-01-10.`) instead of only saying that phases cannot overlap. This helps when the other phase belongs to a plan you deleted: phases stay on their calendar dates when a plan goes, and no plan window shows one dated before every remaining plan. [Plan phases](features/plan-phases.md)
+
 ### Agent workspace
 
 - **Past proposals** now show **Undone** on a proposal you applied and later undid, in the list and in its details, as **Change history** already did. Before, the proposal still said **Applied**. No upgrade steps.
@@ -90,7 +94,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Upgrade steps
 
-- Upgrade the web app, worker and agent CLI together through the normal [coordinated upgrade procedure](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation) (or [local update procedure](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#updating-a-local-checkout)), which runs `pnpm db:migrate` to record Agent Bridge 2.17 and contracts 2.32 and to apply the Agent Bridge migration `004-race-ids.sql`. It rewrites the single race of an existing connection, of a proposal waiting for review and of a pending approval into a list of one race, so these connections and proposals keep working and a waiting proposal stays valid; running it again changes nothing.
+- Upgrade the web app, worker and agent CLI together through the normal [coordinated upgrade procedure](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation) (or [local update procedure](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#updating-a-local-checkout)), which runs `pnpm db:migrate` to record Agent Bridge 2.17 and contracts 2.33 and to apply the Agent Bridge migration `004-race-ids.sql`. It rewrites the single race of an existing connection, of a proposal waiting for review and of a pending approval into a list of one race, so these connections and proposals keep working and a waiting proposal stays valid; running it again changes nothing.
+- The same step records Race analysis `1.22.0` and Training `2.25.0`, with Contracts `2.33.0`. Copying past efforts adds no SQL migration. Stored races, plans and past efforts are unchanged.
 - An assistant connected for one race before the upgrade now reads `raceIds` and `raceCourses` instead of `raceId` and `raceCourse`: update the checkout the assistant runs in so its skills read the new names.
 - Roll back only by restoring the matching pre-upgrade backup and release after approving a connection for several races or after the migration, because earlier releases reject a scope or proposal that holds `raceIds`. [Race ids upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#race-ids-upgrade)
 

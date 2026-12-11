@@ -17,7 +17,12 @@ import {
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import type { CommandInput, RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
+import type {
+  RaceAnalysis,
+  RacePastEffortsToCopy,
+  RacePlan,
+  RacePlanCopyCommand,
+} from '@athlete-panel/contracts';
 import { mutate } from '../training/public/client';
 import { todayInTimeZone } from '../training/public/shared';
 import { CopyFromRaceDialog } from './copy-from-race-dialog';
@@ -25,7 +30,8 @@ import { LastRaceLessons } from './last-race-lessons';
 import { racesOnTheWay, weeksUntilRace } from './preparation-weeks';
 import { NeedsReviewNotice } from './needs-review-notice';
 import { pacingRows, racePlanCommand } from './race-plan-form';
-import { partsInCommand, racesToCopyFrom, type RaceToCopyFrom } from './race-copy';
+import { copyNoticeText, partsInCommand, racesToCopyFrom, type RaceToCopyFrom } from './race-copy';
+import { withAnalysisReload } from './use-analysis';
 import { RaceCountdown } from './race-countdown';
 
 function Fold({
@@ -57,23 +63,30 @@ function Fold({
   );
 }
 
+type CopyUndo = { changeId: string } | { raceId: string; copyIdempotencyKey: string };
+
 export function Preparation({
   race,
   course,
   sections,
   data,
   request,
+  reload,
   undoing,
 }: Pick<PluginPageProps, 'data' | 'request'> &
-  Pick<RaceAnalysis, 'race' | 'course' | 'sections'> & { undoing: ReturnType<typeof useAction> }) {
+  Pick<RaceAnalysis, 'race' | 'course' | 'sections'> & {
+    reload: () => Promise<unknown>;
+    undoing: ReturnType<typeof useAction>;
+  }) {
   const action = useAction();
   const [saved, setSaved] = useState(false);
   const [draft, setDraft] = useState<{ racePlan: RacePlan | undefined } | null>(null);
-  const [copying, setCopying] = useState(false);
-  const [copyNotice, setCopyNotice] = useState<{ text: string; undoId: string | null } | null>(
+  const openingCopyDialog = useAction();
+  const [copyDialog, setCopyDialog] = useState<RacePastEffortsToCopy | null>(null);
+  const [copyNotice, setCopyNotice] = useState<{ text: string; undo: CopyUndo | null } | null>(
     null,
   );
-  const busy = action.busy || undoing.busy;
+  const busy = action.busy || undoing.busy || openingCopyDialog.busy;
   const savedPlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const racePlan = draft ? draft.racePlan : savedPlan;
   const courseId = course?.id ?? null;
@@ -89,19 +102,57 @@ export function Preparation({
   const agentBridgeEnabled = envelope.plugins.some(
     (plugin) => plugin.id === 'agent-bridge' && plugin.enabled,
   );
-  const undoId = copyNotice?.undoId;
-  const undoCopy = (changeId: string) =>
+  const undo = copyNotice?.undo;
+  const undoCopy = (copyUndo: CopyUndo) =>
     undoing.run(
-      () => request('training', 'undo', { id: changeId, idempotencyKey: requestId() }),
-      () => setCopyNotice({ text: 'Copy undone.', undoId: null }),
+      async () => {
+        if (!('copyIdempotencyKey' in copyUndo))
+          return request('training', 'undo', {
+            id: copyUndo.changeId,
+            idempotencyKey: requestId(),
+          });
+        await request('race-analysis', 'copy-from-race-undo', {
+          raceId: copyUndo.raceId,
+          copyIdempotencyKey: copyUndo.copyIdempotencyKey,
+          idempotencyKey: requestId(),
+        });
+        await reload();
+      },
+      () => setCopyNotice({ text: 'Copy undone.', undo: null }),
     );
-  const copyFromRace = async (command: CommandInput, source: RaceToCopyFrom) => {
-    const { id: changeId } = await mutate(request, [command]);
+  const readPastEffortsToCopy = () =>
+    request('race-analysis', 'past-efforts-to-copy', { raceId: race.id });
+  const copyFromRace = async (
+    { command, pastEfforts }: { command: RacePlanCopyCommand | null; pastEfforts: boolean },
+    source: RaceToCopyFrom,
+  ) => {
     const copied = partsInCommand(command);
-    const copiedParts = [copied.foodPlan && 'the food plan', copied.briefing && 'the briefing'];
+    if (!pastEfforts) {
+      const { id: changeId } = await mutate(request, [command!]);
+      setCopyNotice({
+        text: copyNoticeText(copied, 0, 0, source.race.title),
+        undo: changeId === null ? null : { changeId },
+      });
+      return;
+    }
+    const copyIdempotencyKey = requestId();
+    const result = await request('race-analysis', 'copy-from-race', {
+      raceId: race.id,
+      sourceRaceId: source.race.id,
+      expectedRevision: copyDialog!.revision,
+      expectedSourceRevision: source.pastEffortsRevision,
+      idempotencyKey: copyIdempotencyKey,
+      command,
+    }).catch((error: unknown) => {
+      throw withAnalysisReload(error, async () => {
+        setCopyDialog(await readPastEffortsToCopy());
+        return reload();
+      });
+    });
+    await reload();
     setCopyNotice({
-      text: `Copied ${copiedParts.filter(Boolean).join(' and ')} from ${source.race.title}.`,
-      undoId: changeId,
+      text: copyNoticeText(copied, result.referenceIds.length, result.skipped, source.race.title),
+      undo: { raceId: race.id, copyIdempotencyKey },
     });
   };
   return (
@@ -114,7 +165,9 @@ export function Preparation({
               variant="outline"
               disabled={busy || draft !== null}
               title={draft ? 'Save your changes first' : undefined}
-              onClick={() => setCopying(true)}
+              onClick={() =>
+                void openingCopyDialog.run(async () => setCopyDialog(await readPastEffortsToCopy()))
+              }
             >
               Copy from another race
             </Button>
@@ -129,12 +182,12 @@ export function Preparation({
       {copyNotice && (
         <div className="race-notice race-copy-notice" role="status">
           <span>{copyNotice.text}</span>
-          {undoId && (
+          {undo && (
             <Button
               variant="outline"
               size="sm"
               disabled={undoing.busy || draft !== null}
-              onClick={() => void undoCopy(undoId)}
+              onClick={() => void undoCopy(undo)}
             >
               Undo
             </Button>
@@ -142,14 +195,16 @@ export function Preparation({
         </div>
       )}
       <ErrorMessage error={undoing.error} />
-      {copying && (
+      <ErrorMessage error={openingCopyDialog.error} />
+      {copyDialog && (
         <CopyFromRaceDialog
           race={race}
           racePlan={savedPlan}
           courseId={courseId}
-          sources={racesToCopyFrom(data.events, data.racePlans, race)}
+          sources={racesToCopyFrom(data.events, data.racePlans, copyDialog.sources, race)}
+          pastEffortsInRace={copyDialog.pastEffortsInRace}
           onCopy={copyFromRace}
-          onClose={() => setCopying(false)}
+          onClose={() => setCopyDialog(null)}
         />
       )}
       <NeedsReviewNotice

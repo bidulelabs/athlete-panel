@@ -17,6 +17,13 @@ function raceRequestError(cause: unknown, reload: () => Promise<unknown>) {
     },
   );
 }
+export function withAnalysisReload(error: unknown, reloadAnalysis: () => Promise<unknown>) {
+  if (!(error instanceof ReloadableRequestError)) return error;
+  return new ReloadableRequestError(error.message, async () => {
+    await error.reload();
+    if (!(await reloadAnalysis())) throw new Error('Unable to reload course analysis.');
+  });
+}
 export function useRaceAction(reload: () => Promise<unknown>) {
   const { busy, error, setError, run } = useAction();
   const runWithReload = (action: () => Promise<unknown>) =>

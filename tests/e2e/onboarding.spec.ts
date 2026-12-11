@@ -250,7 +250,7 @@ test('a failed save at the ready step keeps the summary and the page', async ({ 
 });
 
 for (const theme of ['light', 'dark']) {
-  test(`Finish setup appears above the Settings list until completion in ${theme}`, async ({
+  test(`Settings offers Start setup, then Finish setup until completion in ${theme}`, async ({
     page,
   }) => {
     await setSetup('existing-owner');
@@ -262,16 +262,19 @@ for (const theme of ['light', 'dark']) {
     const permanent = ['Athlete profile', 'App status', 'Activity sources'];
     await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
     const prompt = page.getByRole('region', { name: 'Welcome setup' });
+    const start = prompt.getByRole('button', { name: 'Start setup', exact: true });
     const finish = prompt.getByRole('button', { name: 'Finish setup', exact: true });
     const welcome = dialog(page);
     await expect(titles).toHaveText(permanent);
-    await expect(finish).toBeVisible();
+    await expect(welcome).toBeHidden();
+    await expect(start).toBeVisible();
+    await expect(finish).toHaveCount(0);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    const buttonBounds = (await finish.boundingBox())!;
+    const buttonBounds = (await start.boundingBox())!;
     const listBounds = (await directory.boundingBox())!;
     expect(buttonBounds.y + buttonBounds.height).toBeLessThanOrEqual(listBounds.y);
     expect(buttonBounds.width).toBeLessThan(listBounds.width);
-    await finish.focus();
+    await start.focus();
     await page.keyboard.press('Enter');
     await welcome.getByRole('button', { name: 'Save and continue' }).click();
     await welcome.getByRole('button', { name: 'Finish setup later' }).click();
@@ -279,6 +282,7 @@ for (const theme of ['light', 'dark']) {
     await expect.poll(onboardingStatus).toBe('deferred');
     await page.reload();
     await expect(titles).toHaveText(permanent);
+    await expect(start).toHaveCount(0);
     await expect(finish).toBeVisible();
     await finish.click();
     await expect(welcome.getByRole('heading', { name: /Step 2 of 3/ })).toBeVisible();
@@ -300,7 +304,7 @@ test('existing owners are not interrupted; failed saves retain drafts; 320px fit
   await login(page);
   await expect(dialog(page)).not.toBeVisible();
   await page.goto('/settings');
-  await page.getByRole('button', { name: 'Finish setup', exact: true }).click();
+  await page.getByRole('button', { name: 'Start setup', exact: true }).click();
   await page.setViewportSize({ width: 320, height: 700 });
   const welcome = dialog(page);
   await welcome.getByLabel('Timezone', { exact: true }).selectOption('UTC');

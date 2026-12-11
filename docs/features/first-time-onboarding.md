@@ -110,7 +110,7 @@ The actions are **Back** and **Open my calendar**. The primary action saves onbo
 
 ### Appearance, saving and resuming
 
-While setup is unfinished, Settings shows a **Welcome setup** prompt above **Athlete profile**. Its outlined **Finish setup** button opens the saved step. The prompt disappears on completion.
+While setup is unfinished, Settings shows a **Welcome setup** prompt above **Athlete profile**. Its outlined button reads **Start setup** before the wizard begins and **Finish setup** when the owner returns to a saved step. The prompt disappears on completion.
 
 | Situation | Behavior |
 | --- | --- |
@@ -121,7 +121,7 @@ While setup is unfinished, Settings shows a **Welcome setup** prompt above **Ath
 | Dismissal cannot be saved | Close the dialog, but show “Couldn't save your setup progress. Setup may reopen after refresh.” Offer retry from the workspace; don't trap the owner. |
 | Explicit resume from Settings | Set active and open the saved step. Re-read preferences and activity source status. |
 | Open my calendar or a link of the summary succeeds | Persist completed status and completion time. Never automatically show version 1 again. |
-| Owner existed before this feature's migration | Mark “existing owner”; no automatic dialog, even if the profile is empty. Settings offers **Finish setup**. Opening it uses current values. |
+| Owner existed before this feature's migration | Mark “existing owner”; no automatic dialog, even if the profile is empty. Settings offers **Start setup**. Opening it uses current values. |
 | Password recovery, setup rerun or application upgrade | Preserve progress/completion; these are not new owners. |
 | Sign-in returns to an agent-approval deep link | Complete that requested action first. Defer automatic onboarding until a normal workspace visit; do not obscure or consume the approval link. |
 

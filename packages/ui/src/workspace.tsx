@@ -1065,8 +1065,8 @@ export function OperationalStatus({ fullPage = false }: { fullPage?: boolean } =
         </p>
       )}
       {fullPage && (
-        <section className="app-recovery-help">
-          <h2>Recovery help</h2>
+        <section className="app-recovery-help" aria-labelledby="app-recovery-help-title">
+          <h2 id="app-recovery-help-title">Recovery help</h2>
           <p>
             {values.lastBackup?.completedAt
               ? 'Keep the backup key and application encryption key separately from the archive. Run a restore test on your server before you need to recover the instance.'

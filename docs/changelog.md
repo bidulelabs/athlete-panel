@@ -6,7 +6,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### App status
 
-- **Settings** opens with **Athlete profile**, **App status** and **Activity sources**. While welcome setup is incomplete, a separate **Welcome setup** prompt appears above **Athlete profile**. Its **Finish setup** button reopens the saved step. Opening a Settings section keeps the current workspace loaded, including any pending retry. The App status row shows your running version and opens backup information and recovery help. Profile and training context tabs remain available under Athlete profile.
+- **Settings** opens with **Athlete profile**, **App status** and **Activity sources**. While welcome setup is incomplete, a separate **Welcome setup** prompt appears above **Athlete profile**. The button reads **Start setup** before the wizard begins and **Finish setup** when there is a saved step to resume. Opening a Settings section keeps the current workspace loaded, including any pending retry. The App status row shows your running version and opens backup information and recovery help. Profile and training context tabs remain available under Athlete profile.
 
 - **Settings → App status** and **Plugins → App status** now show the running web app’s version, including any prerelease suffix, and a short commit or source fingerprint. Rebuild and restart through the normal update procedure. No new database migration or setting is required. [Running application version](features/application-version.md)
 

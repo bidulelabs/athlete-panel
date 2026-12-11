@@ -34,3 +34,7 @@ The owner then chose the original **Welcome setup** presentation above the three
 ### Settings navigation during a failed workspace read
 
 The first PR verification run exposed seven browser scenarios on desktop and phone. The profile scenarios now open **Athlete profile** from the list. The race nutrition tests check the link in the section where each action appears. Settings links use workspace navigation so the last loaded calendar dates and pending retry remain available while editing the profile. A focused run against an isolated standalone build passed all 22 browser cases, including all seven previously failing scenarios on both screen sizes.
+
+### Review follow-up
+
+The owner chose **Start setup** for an owner who has never started the wizard and **Finish setup** when there is progress to resume. Browser tests confirmed that existing owners do not get an automatic dialog, the label changes after deferral, and the prompt disappears on completion. Two recovery-help tests covered a workspace with no `lastBackup` entry and one with a recorded successful backup. Each checked that only the applicable guidance appeared. The standalone build, repository checks (1,757 unit tests), and all 18 focused desktop and phone browser cases passed with synthetic data.

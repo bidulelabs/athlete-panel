@@ -1,19 +1,21 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { applicationVersionSchema } from '@athlete-panel/contracts';
 import rootPackage from '../../package.json' with { type: 'json' };
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Isolated E2E_PASSWORD required.');
 
+async function signIn(page: Page) {
+  await page.goto('/login');
+  await page.getByLabel('Password', { exact: true }).fill(password!);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
+}
+
 for (const theme of ['light', 'dark']) {
   test(`running web version in Settings and Plugins, ${theme}`, async ({ page }, info) => {
     await page.addInitScript((theme) => localStorage.setItem('athlete-panel-theme', theme), theme);
-    await page.goto('/login');
-    await page.getByLabel('Password', { exact: true }).fill(password!);
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(
-      page.getByRole('heading', { name: 'Training calendar', exact: true }),
-    ).toBeVisible();
+    await signIn(page);
     const response = await page.request.get('/api/workspace?from=2026-10-19&to=2026-10-25');
     expect(response.ok()).toBe(true);
     const workspace = await response.json();
@@ -58,5 +60,36 @@ for (const theme of ['light', 'dark']) {
     await appStatus.click();
     await expect(page.getByText('Version unavailable', { exact: true })).toBeVisible();
     await expect(page.getByText('Backup protection', { exact: true })).toBeVisible();
+  });
+}
+
+const setupAdvice = 'Configure a backup destination on your server';
+const recoveryAdvice =
+  'Keep the backup key and application encryption key separately from the archive';
+
+for (const scenario of [
+  {
+    name: 'without a recorded backup',
+    operational: [],
+    expected: setupAdvice,
+    absent: recoveryAdvice,
+  },
+  {
+    name: 'after a successful backup',
+    operational: [{ key: 'lastBackup', value: { completedAt: '2026-12-10T12:00:00Z' } }],
+    expected: recoveryAdvice,
+    absent: setupAdvice,
+  },
+]) {
+  test(`App status gives recovery help ${scenario.name}`, async ({ page }) => {
+    await signIn(page);
+    const response = await page.request.get('/api/workspace?from=2026-10-19&to=2026-10-25');
+    expect(response.ok()).toBe(true);
+    const workspace = { ...(await response.json()), operational: scenario.operational };
+    await page.route('**/api/workspace?*', (route) => route.fulfill({ json: workspace }));
+    await page.goto('/settings?tab=app-status');
+    const help = page.getByRole('region', { name: 'Recovery help' });
+    await expect(help).toContainText(scenario.expected);
+    await expect(help).not.toContainText(scenario.absent);
   });
 }

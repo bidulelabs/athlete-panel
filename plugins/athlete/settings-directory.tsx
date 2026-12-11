@@ -47,6 +47,7 @@ function FinishSetupPrompt() {
   const action = useAction();
   const setup = envelope.onboarding;
   if (!setup || setup.status === 'completed') return null;
+  const unstarted = setup.status === 'existing-owner' || setup.status === 'pending';
   return (
     <section
       className="onboarding-resume settings-setup-prompt"
@@ -74,7 +75,7 @@ function FinishSetupPrompt() {
           )
         }
       >
-        Finish setup
+        {unstarted ? 'Start setup' : 'Finish setup'}
       </Button>
     </section>
   );

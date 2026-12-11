@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Agent workspace
+
+- **Past proposals** now show **Undone** on a proposal you applied and later undid, in the list and in its details, as **Change history** already did. Before, the proposal still said **Applied**. No upgrade steps.
+
 ### Training plans
 
 - **Training plans** now lists plans in a fixed order: plans starting today or later (soonest first), then plans that already started (latest start first), then unscheduled plans, with ties by title. Before, the order followed an internal id, so it changed as plans were created. The **Training plan** choice in the workout and note editors uses the same order. [Training plan overview and review](features/training-workspace.md#training-plan-overview-and-review)

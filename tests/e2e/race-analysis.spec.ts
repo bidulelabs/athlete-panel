@@ -174,7 +174,7 @@ for (const theme of ['light', 'dark']) {
     await expect(fact('Section')).toHaveText(/^3 of \d+$/);
     await page.getByRole('combobox', { name: 'Section 1 terrain', exact: true }).selectOption('5');
     await expect(page.getByText('Preview · unsaved changes')).toBeVisible();
-    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
     await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
     await page.reload();
     await page.getByText('Section by section', { exact: true }).click();
@@ -487,7 +487,7 @@ for (const theme of ['light', 'dark']) {
       },
     });
     expect(changed.ok()).toBe(true);
-    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
     await expect(
       page.getByText('The course or references changed.', { exact: false }),
     ).toBeVisible();
@@ -499,7 +499,7 @@ for (const theme of ['light', 'dark']) {
       page.getByRole('group', { name: 'Overall terrain' }).getByRole('button', { name: '4 Rocky' }),
     ).toHaveAttribute('aria-pressed', 'true');
     expect((await readAnalysis(page, baseURL!, raceId)).terrain).toBe(2);
-    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
     await expect(
       page.getByText('The course or references changed.', { exact: false }),
     ).toBeVisible();
@@ -512,7 +512,7 @@ for (const theme of ['light', 'dark']) {
       .getByRole('group', { name: 'Overall terrain' })
       .getByRole('button', { name: '4 Rocky' })
       .click();
-    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
     await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
     expect((await readAnalysis(page, baseURL!, raceId)).terrain).toBe(4);
   });
@@ -601,7 +601,7 @@ test('merging, moving and splitting sections previews at once and survives a sav
   await expect(page.getByLabel('Section 1 end (km)', { exact: true })).toHaveValue('3.04');
   await page.getByRole('button', { name: 'Split section 2', exact: true }).click();
   await expect(rows).toHaveCount(suggested.sections.length);
-  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
   await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
   const saved = await readAnalysis(page, baseURL!, raceId);
   expect(saved.sections).toHaveLength(suggested.sections.length);
@@ -614,7 +614,7 @@ test('merging, moving and splitting sections previews at once and survives a sav
   await page.getByText('Section by section', { exact: true }).click();
   await expect(page.getByLabel('Section 1 end (km)', { exact: true })).toHaveValue('3.04');
   await page.getByRole('button', { name: 'Suggested sections', exact: true }).click();
-  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
   await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
   const reset = await readAnalysis(page, baseURL!, raceId);
   expect(reset.sections.map((section) => section.toMeters)).toEqual(
@@ -657,7 +657,7 @@ test('adding, editing and removing an effort in the same tab keeps the terrain d
   await page.getByRole('button', { name: 'Remove effort', exact: true }).click();
   await expect(page.locator('.race-reference-list > li')).toHaveCount(4);
   await expect(page.getByText('Changes are a preview until saved.')).toBeVisible();
-  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
   await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
   expect((await readAnalysis(page, baseURL!, raceId)).terrain).toBe(4);
 });
@@ -690,7 +690,7 @@ test('a same-tab effort change does not refresh a terrain draft that another tab
     },
   });
   expect(changed.ok()).toBe(true);
-  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
   await page.getByRole('button', { name: 'Reload saved data', exact: true }).click();
   await expect(page.getByText('Saved data reloaded. Review it before saving again.')).toBeVisible();
   await page.getByText('How we worked this out', { exact: true }).click();
@@ -700,7 +700,7 @@ test('a same-tab effort change does not refresh a terrain draft that another tab
   await dialog.getByRole('button', { name: 'Save effort', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(/Your draft is retained; choose Discard changes/)).toBeVisible();
-  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
   await expect(page.getByText('The course or references changed.', { exact: false })).toBeVisible();
   expect((await readAnalysis(page, baseURL!, raceId)).terrain).toBe(2);
 });

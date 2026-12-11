@@ -281,7 +281,7 @@ test('keeps typed effort and weather after a failed save or a change made elsewh
   await page.route(outage, (route) =>
     route.fulfill({ status: 503, json: { error: { message: 'Synthetic outage' } } }),
   );
-  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save effort and weather', exact: true }).click();
   await expect(dialog.getByText('Synthetic outage')).toBeVisible();
   await expect(dialog.getByLabel('Effort (%)', { exact: true })).toHaveValue('12.5');
   await page.unroute(outage);
@@ -291,12 +291,12 @@ test('keeps typed effort and weather after a failed save or a change made elsewh
     expectedRevision: 1,
     values: { startTime: '06:30' },
   });
-  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save effort and weather', exact: true }).click();
   await expect(dialog.getByText(/Use Reload saved data to review the saved version/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Reload saved data', exact: true }).click();
   await expect(page.locator('.race-day-start')).toContainText('Start 06:30');
   await expect(dialog.getByLabel('Effort (%)', { exact: true })).toHaveValue('12.5');
-  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save effort and weather', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(raceDayEffortWeather(page)).toContainText('Effort +12.5 % · weather 0 %');
   await expect(page.locator('.race-day-start')).toContainText('Start 06:30');
@@ -325,12 +325,12 @@ test('keeps the station draft when the plan changed elsewhere, then saves it aft
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name', { exact: true }).fill('Les Pins');
   await dialog.getByLabel(/^Distance from the start/).fill('9');
-  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Add aid station', exact: true }).click();
   await expect(dialog.getByText(/Use Reload saved data to review the saved version/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Reload saved data', exact: true }).click();
   await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Les Pins');
   await expect(page.locator('.race-day-start')).toContainText('Start 06:30');
-  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Add aid station', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(stationNames(page)).toHaveText(['Les Pins']);
   await expect(page.locator('.race-day-start')).toContainText('Start 06:30');
@@ -481,7 +481,7 @@ for (const theme of ['light', 'dark']) {
     await page.getByRole('button', { name: 'Edit Grand Col', exact: true }).click();
     await expect(dialog.getByLabel('Servings', { exact: true })).toHaveValue('1');
     await dialog.getByRole('button', { name: 'Remove drop bag item 1', exact: true }).click();
-    await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save aid station', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Grand Col drop bag' })).toHaveCount(0);
   });

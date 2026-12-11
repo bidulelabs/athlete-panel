@@ -50,6 +50,16 @@ describe('totals', () => {
     });
   });
 
+  it('counts two activities on one day as two activities and one active day', () => {
+    const { totals } = recapOf({
+      activities: [
+        recapActivity(1, { date: '2026-05-04', minutes: 30 }),
+        recapActivity(2, { date: '2026-05-04', minutes: 45, sport: 'cycling' }),
+      ],
+    });
+    expect(totals).toMatchObject({ sessions: 2, activeDays: 1, durationSeconds: 4500 });
+  });
+
   it('leaves a measure unknown when no session has it, and adds up the known ones otherwise', () => {
     const { totals } = recapOf({ activities: dailyMinutes(30, null) });
     expect(totals).toEqual({

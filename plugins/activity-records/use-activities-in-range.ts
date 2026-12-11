@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react';
 import type { Activity } from '@athlete-panel/contracts';
 import { useWorkspace } from '@athlete-panel/ui';
 
-type ActivitiesRead = { from: string; to: string } & (
+type WorkspaceRead = ReturnType<typeof useWorkspace>['read'];
+
+type ActivitiesRead = { from: string; to: string; read: WorkspaceRead } & (
   { activities: Activity[]; error?: never } | { activities?: never; error: string }
 );
 
@@ -17,11 +19,16 @@ export function useActivitiesInRange(from: string, to: string) {
     readRange(from, to, controller.signal).then(
       ({ envelope }) => {
         if (!controller.signal.aborted)
-          setResult({ from, to, activities: envelope.state.activities });
+          setResult({ from, to, read, activities: envelope.state.activities });
       },
       () => {
         if (!controller.signal.aborted)
-          setResult({ from, to, error: 'Unable to load activities for these dates. Try again.' });
+          setResult({
+            from,
+            to,
+            read,
+            error: 'Unable to load activities for these dates. Try again.',
+          });
       },
     );
     return () => controller.abort();
@@ -31,6 +38,7 @@ export function useActivitiesInRange(from: string, to: string) {
     activities: current?.activities,
     error: current?.error,
     loading: !current,
+    refreshing: current !== null && current.read !== read,
     retry: () => {
       setResult(null);
       setAttempt((value) => value + 1);

@@ -89,7 +89,7 @@ test('Activities opens on the last 30 days and keeps its range apart from Calend
   }
 });
 
-test('Activities shows an error with Try again when its read fails after a saved sport change', async ({
+test('Activities blocks editing the old activity while its read reloads after a saved sport change, then shows Try again when the read fails', async ({
   page,
   baseURL,
 }) => {
@@ -102,11 +102,15 @@ test('Activities shows an error with Try again when its read fails after a saved
     durata_s: 7200,
   });
   let failActivitiesRead = false;
+  let releaseActivitiesRead = () => {};
+  const activitiesReadHeld = new Promise<void>((resolve) => (releaseActivitiesRead = resolve));
   await page.route(/\/api\/workspace\?/, async (route) => {
     const query = new URL(route.request().url()).searchParams;
     const days = (Date.parse(query.get('to')!) - Date.parse(query.get('from')!)) / 86400000;
-    if (failActivitiesRead && days === 29) await route.abort();
-    else await route.continue();
+    if (failActivitiesRead && days === 29) {
+      await activitiesReadHeld;
+      await route.abort();
+    } else await route.continue();
   });
   await signIn(page, 'light');
   const upload = await appleUpload(page, baseURL!);
@@ -127,6 +131,12 @@ test('Activities shows an error with Try again when its read fails after a saved
       .selectOption('backcountry_skiing');
     failActivitiesRead = true;
     await editor.getByRole('button', { name: 'Save sport' }).click();
+    await expect(
+      page
+        .getByRole('dialog', { name: 'Hiking', exact: true })
+        .getByRole('button', { name: 'Edit sport' }),
+    ).toBeDisabled();
+    releaseActivitiesRead();
     await expect(
       page.getByText('Unable to load activities for these dates. Try again.'),
     ).toBeVisible();

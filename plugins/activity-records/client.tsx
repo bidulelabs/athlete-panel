@@ -337,12 +337,26 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
           )}
         </>
       )}
-      {selected && <ActivityDetail activity={selected} onClose={() => setSelectedId(null)} />}
+      {selected && (
+        <ActivityDetail
+          activity={selected}
+          refreshing={history.refreshing}
+          onClose={() => setSelectedId(null)}
+        />
+      )}
     </div>
   );
 }
 
-function ActivityDetail({ activity, onClose }: { activity: ActivityRecord; onClose: () => void }) {
+function ActivityDetail({
+  activity,
+  refreshing,
+  onClose,
+}: {
+  activity: ActivityRecord;
+  refreshing: boolean;
+  onClose: () => void;
+}) {
   const { data, request } = useWorkspace();
   const action = useAction();
   const [linking, setLinking] = useState(false);
@@ -358,7 +372,7 @@ function ActivityDetail({ activity, onClose }: { activity: ActivityRecord; onClo
         description={`${sportSelectionLabel(activity)} · ${dateLabel(activity.localDate, { day: 'numeric', month: 'long', year: 'numeric' })}`}
       >
         <div className="dialog-body">
-          <ActivitySportControl activity={activity} linkedWorkout={linked} />
+          <ActivitySportControl activity={activity} linkedWorkout={linked} disabled={refreshing} />
           <ActivityMetrics
             activity={activity}
             units={data.profile?.units}
@@ -402,7 +416,12 @@ function ActivityDetail({ activity, onClose }: { activity: ActivityRecord; onClo
           ) : (
             <>
               <p className="form-footnote">No workout linked.</p>
-              <Button variant="outline" className="button" onClick={() => setLinking(true)}>
+              <Button
+                variant="outline"
+                className="button"
+                disabled={refreshing}
+                onClick={() => setLinking(true)}
+              >
                 Link a workout
               </Button>
             </>

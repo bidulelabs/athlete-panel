@@ -26,7 +26,7 @@ import { Field as ShadcnField, FieldLabel, FieldDescription } from './components
 import { Alert, AlertDescription } from './components/alert';
 import { startOfWeek } from './calendar-dates';
 import { ReloadableRequestError } from './request-error';
-import { useConfirm, useConfirmationLayer } from './provider';
+import { useConfirm } from './provider';
 export { addDays, localDate } from './calendar-dates';
 
 export function PageHeader({
@@ -103,24 +103,19 @@ export function Modal({
   blockDismiss?: boolean;
 }) {
   const confirm = useConfirm();
-  const confirmationLayer = useConfirmationLayer();
-  const askingToDiscard = useRef(false);
+  const discardRequest = useRef<AbortController | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const descriptionId = useId();
-  useLayoutEffect(
-    () => () => {
-      if (askingToDiscard.current) confirmationLayer.cancel();
-    },
-    [open, confirmationLayer],
-  );
+  useLayoutEffect(() => () => discardRequest.current?.abort(), [open]);
   async function dismiss() {
-    if (blockDismiss) return;
+    if (blockDismiss || discardRequest.current) return;
     if (hasUnsavedChanges?.()) {
-      askingToDiscard.current = true;
-      const discard = await confirm('Discard your changes?', 'Discard changes');
-      askingToDiscard.current = false;
-      if (!discard) return;
+      const request = new AbortController();
+      discardRequest.current = request;
+      const discard = await confirm('Discard your changes?', 'Discard changes', request.signal);
+      discardRequest.current = null;
+      if (!discard || request.signal.aborted) return;
     }
     onClose();
   }

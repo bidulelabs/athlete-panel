@@ -1,0 +1,323 @@
+.year-recap-entry {
+  display: flex;
+  padding-bottom: 12px;
+}
+.year-recap-entry [data-slot='button'] {
+  min-height: 40px;
+}
+.year-recap-sheet {
+  --history-sheet-width: 980px;
+}
+.year-recap-sheet .history-sheet-header [data-slot='sheet-title'] {
+  font-size: clamp(44px, 9vw, 72px);
+  font-weight: 620;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.year-recap-sheet .history-sheet-header [data-slot='sheet-description'] {
+  font-size: 14px;
+  color: var(--muted);
+}
+.year-recap-content {
+  display: grid;
+  gap: 32px;
+  padding-top: 24px;
+}
+.year-recap-content > * {
+  min-width: 0;
+}
+.year-recap-content h3 {
+  margin: 0 0 12px;
+  font-size: 19px;
+  font-weight: 600;
+}
+.year-recap-content p,
+.year-recap-content ul,
+.year-recap-content dl,
+.year-recap-content dd {
+  margin: 0;
+  padding: 0;
+}
+.year-recap-content ul {
+  list-style: none;
+}
+.year-recap-status {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding-top: 24px;
+  color: var(--muted);
+}
+.year-recap-scale {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  padding: 7px 12px;
+  border: 1px solid var(--accent-line);
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.year-recap-tiles {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+.year-recap-tile,
+.year-recap-card {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.year-recap-tile dt,
+.year-recap-card-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.year-recap-value {
+  display: block;
+  margin-top: 4px;
+  font-size: 30px;
+  font-weight: 620;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.year-recap-value small {
+  margin-left: 3px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.year-recap-change {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.year-recap-change[data-direction='up'] {
+  color: var(--success);
+}
+.year-recap-change[data-direction='down'] {
+  color: var(--accent-ink);
+}
+.year-recap-change[data-direction='same'] {
+  color: var(--muted);
+}
+.year-recap-change > span {
+  color: var(--muted);
+  font-weight: 400;
+}
+.year-recap-sports,
+.year-recap-races {
+  border-top: 1px solid var(--line);
+}
+.year-recap-sport {
+  --sport-color: var(--chart-other-sports);
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 76px 88px 88px 84px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.year-recap-sport[data-sport='running'] {
+  --sport-color: var(--chart-running);
+}
+.year-recap-sport[data-sport='cycling'] {
+  --sport-color: var(--fact-goal);
+}
+.year-recap-sport[data-sport='hiking'] {
+  --sport-color: var(--chart-race);
+}
+.year-recap-sport[data-sport='swimming'] {
+  --sport-color: var(--chart-night);
+}
+.year-recap-sport[data-sport='fitness_equipment'] {
+  --sport-color: var(--fact-note);
+}
+.year-recap-sport > span:nth-child(n + 3) {
+  text-align: right;
+}
+.year-recap-sport-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.year-recap-sport-name::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--sport-color);
+}
+.year-recap-sport-hours {
+  font-weight: 600;
+}
+.year-recap-bar {
+  height: 10px;
+  border-radius: 3px;
+  background: var(--surface-raised);
+}
+.year-recap-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--sport-color);
+}
+.year-recap-heatmap {
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+.year-recap-heatmap-grid {
+  display: grid;
+  grid-template-rows: 14px;
+  gap: 3px;
+  min-width: 640px;
+}
+.year-recap-month {
+  grid-row: 1;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.year-recap-weekday {
+  position: sticky;
+  left: 0;
+  grid-column: 1;
+  align-self: center;
+  background: var(--surface);
+  font-size: 10px;
+  line-height: 1;
+  color: var(--muted);
+}
+.year-recap-cell {
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: var(--surface-raised);
+}
+.year-recap-cell[data-level='1'] {
+  background: color-mix(in srgb, var(--accent) 30%, var(--surface-raised));
+}
+.year-recap-cell[data-level='2'] {
+  background: color-mix(in srgb, var(--accent) 54%, var(--surface-raised));
+}
+.year-recap-cell[data-level='3'] {
+  background: color-mix(in srgb, var(--accent) 78%, var(--surface-raised));
+}
+.year-recap-cell[data-level='4'] {
+  background: var(--accent);
+}
+.year-recap-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.year-recap-legend .year-recap-cell {
+  width: 12px;
+  height: 12px;
+}
+.year-recap-days-summary {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.year-recap-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+}
+.year-recap-card-value {
+  margin-top: 4px;
+  font-size: 26px;
+  font-weight: 620;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.year-recap-card > p:nth-child(3) {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.year-recap-card-when {
+  font-size: 12px;
+  color: var(--muted);
+}
+.year-recap-race {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.year-recap-race-date,
+.year-recap-race-result {
+  font-size: 12px;
+  color: var(--muted);
+}
+.year-recap-footnote {
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  .year-recap-entry [data-slot='button'] {
+    min-height: 44px;
+  }
+  .year-recap-content {
+    gap: 28px;
+    padding-top: 20px;
+  }
+  .year-recap-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .year-recap-tile:last-child {
+    grid-column: 1 / -1;
+  }
+  .year-recap-value {
+    font-size: 26px;
+  }
+  .year-recap-sport {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+  }
+  .year-recap-sport > span:nth-child(n + 3) {
+    order: 4;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .year-recap-sport > span:empty {
+    display: none;
+  }
+  .year-recap-sport-name {
+    order: 1;
+    flex: 1 1 0;
+  }
+  .year-recap-sport > .year-recap-sport-hours {
+    order: 2;
+    font-size: 14px;
+    color: var(--text);
+  }
+  .year-recap-bar {
+    order: 3;
+    flex: 1 0 100%;
+  }
+  .year-recap-race {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}

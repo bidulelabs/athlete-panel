@@ -13,6 +13,7 @@ import {
   applyProposal,
   contextForToken,
   createGrant,
+  preflightProposal,
   proposalDetails,
   reviewProposal,
   submitProposal,
@@ -118,6 +119,34 @@ it.each([{ startDate: '2026-10-31' }, { endDate: '2027-02-01' }])(
     });
   },
 );
+
+it('refuses an overlap with a phase outside the proposal dates without naming it', async () => {
+  await owner([
+    {
+      action: 'period.create',
+      values: {
+        id: randomUUID(),
+        ...periodValues({
+          name: 'Private spring build',
+          startDate: '2027-03-01',
+          endDate: '2027-04-30',
+        }),
+      },
+    } as CommandInput,
+  ]);
+  const { token } = await access();
+  const context = await contextForToken(token);
+  const overlapping = {
+    commands: [createPeriod({ startDate: '2027-01-15', endDate: '2027-03-10' })],
+    summary: 'Plan phases',
+    contextDigest: context.contextDigest,
+    idempotencyKey: randomUUID(),
+  };
+  for (const send of [preflightProposal, submitProposal]) {
+    const refusal = await send(token, overlapping).catch((error: Error) => error);
+    expect(refusal).toMatchObject({ code: 'PERIOD_OVERLAP', message: 'Phases cannot overlap.' });
+  }
+});
 
 it('updates and deletes a period inside the proposal dates, refuses one outside them', async () => {
   const inside = randomUUID();

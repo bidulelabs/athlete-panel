@@ -111,10 +111,10 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto('/calendar');
       await goToCalendarDate(page, date);
       await page.getByRole('button', { name: 'Open activity Ski touring', exact: true }).click();
-      await tour.getByRole('button', { name: 'Link workout', exact: true }).click();
+      await tour.getByRole('button', { name: 'Link a workout', exact: true }).click();
       const link = page.getByRole('dialog', { name: 'Link workout', exact: true });
       await link.getByRole('combobox', { name: 'Workout', exact: true }).selectOption(tourId);
-      await link.getByRole('button', { name: 'Link workout' }).click();
+      await link.getByRole('button', { name: 'Link a workout' }).click();
       await expect(tour.getByRole('button', { name: 'Planned ski tour' })).toBeVisible();
       await tour.getByRole('button', { name: 'Edit sport' }).click();
       expect(await editor.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);

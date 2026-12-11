@@ -86,7 +86,7 @@ function ProposalDialog({
   onClose: () => void;
   onApplied: (receipt: ProposalReceipt) => void;
 }) {
-  const { request, data, envelope, navigate } = useWorkspace();
+  const { request, data, envelope, navigate, weekStartsOn } = useWorkspace();
   const zwoPlugin = envelope.plugins.find((plugin) => plugin.id === 'cycling-zwo-export');
   const zwoEnabled = Boolean(zwoPlugin?.enabled);
   const namesById = namesByIdOf(data, proposal.changes);
@@ -120,7 +120,7 @@ function ProposalDialog({
         const response = await fetch('/api/plugins/agent-bridge/review', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: proposal.id, digest: proposal.digest }),
+          body: JSON.stringify({ id: proposal.id, digest: proposal.digest, weekStartsOn }),
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
           cache: 'no-store',
         });
@@ -138,7 +138,15 @@ function ProposalDialog({
       active = false;
       controller.abort();
     };
-  }, [proposal.id, proposal.digest, pending, reviewVersion, data.profile?.ftpWatts, zwoEnabled]);
+  }, [
+    proposal.id,
+    proposal.digest,
+    pending,
+    reviewVersion,
+    data.profile?.ftpWatts,
+    zwoEnabled,
+    weekStartsOn,
+  ]);
   return (
     <>
       <div
@@ -233,6 +241,7 @@ function ProposalDialog({
           <ProposalBrowser
             changes={displayChanges}
             namesById={namesById}
+            plannedLoad={review?.plannedLoad ?? null}
             onFilterChange={setFiltered}
           />
         </section>

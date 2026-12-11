@@ -92,6 +92,24 @@ describe('plan phases', () => {
     ).toHaveLength(2);
   });
 
+  it('names both phases and their dates when two phases overlap', () => {
+    const state = run(emptyWorkspace(), [createPeriod()]);
+    const message = (values: Record<string, unknown>) => {
+      try {
+        run(state, [createPeriod({ id: id(2), name: 'Build', ...values })]);
+      } catch (error) {
+        return (error as Error).message;
+      }
+      throw new Error('Expected the overlap to be refused.');
+    };
+    expect(message({ startDate: '2026-12-01', endDate: '2027-01-10' })).toBe(
+      'Phases cannot overlap. "Base" runs 2026-11-02 to 2026-12-27 and "Build" runs 2026-12-01 to 2027-01-10.',
+    );
+    expect(message({ startDate: '2026-10-01', endDate: '2026-11-02' })).toBe(
+      'Phases cannot overlap. "Build" runs 2026-10-01 to 2026-11-02 and "Base" runs 2026-11-02 to 2026-12-27.',
+    );
+  });
+
   it('refuses an update that makes two periods overlap', () => {
     const state = run(emptyWorkspace(), [
       createPeriod(),

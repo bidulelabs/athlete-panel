@@ -21,7 +21,19 @@
     "docs/packaging-fixture/.cache/private.txt",
     "docs/packaging-fixture/session.partial",
     "plugins/packaging-fixture/deep/.secrets/.env.example",
-    "personal-plugins/packaging-fixture/backups/.env.example"
+    "personal-plugins/packaging-fixture/backups/.env.example",
+    "plugins/packaging-fixture/deep/review.history-review.json",
+    "plugins/packaging-fixture/deep/activity.fit",
+    "plugins/packaging-fixture/deep/session.tcx",
+    "plugins/packaging-fixture/deep/route.gpx",
+    "plugins/packaging-fixture/deep/export.zip",
+    "plugins/packaging-fixture/deep/export.xml",
+    "plugins/packaging-fixture/deep/apple_health_export/export.cda",
+    "plugins/packaging-fixture/deep/.garth/oauth1_token.json",
+    "plugins/packaging-fixture/deep/database.sql.gz",
+    "plugins/packaging-fixture/deep/state.bak",
+    "plugins/packaging-fixture/deep/.impeccable/critique/review.md",
+    ".impeccable/critique/review.md"
   ],
   "included": [
     "plugins/packaging-fixture/deep/.env.example",

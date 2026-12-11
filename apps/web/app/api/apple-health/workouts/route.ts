@@ -1,10 +1,17 @@
 import { assert } from '../../../../../../packages/host/src/errors';
 import { failure } from '../../../../../../packages/host/src/http';
 import { isDeployedPluginEnabled } from '../../../../../../packages/host/src/plugins';
+import { isPublicDemo } from '../../../../../../packages/host/src/public-demo';
 import { checkSchema } from '../../../../../../packages/host/src/schema';
 
 export async function POST(request: Request) {
   try {
+    assert(
+      !isPublicDemo(),
+      'public_demo_restricted',
+      'Apple Health uploads are disabled in the public demo.',
+      403,
+    );
     assert(
       isDeployedPluginEnabled('apple-health'),
       'plugin_disabled',

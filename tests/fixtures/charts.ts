@@ -139,27 +139,30 @@ const averageHeartRateBySport: Record<string, number> = {
 };
 export function elevationAndHeartRateWorkspace() {
   const data = mixedSportsWorkspace();
-  data.activities = data.activities.map((item, index) =>
-    activitySchema.parse({
+  data.activities = data.activities.map((item, index) => {
+    const elevationMeters =
+      index === 4 || item.durationSeconds === null || !(item.sport in climbMetersPerHourBySport)
+        ? null
+        : Math.round(
+            (item.durationSeconds / 3600) *
+              climbMetersPerHourBySport[item.sport]! *
+              (1 + (index % 3) / 2),
+          );
+    return activitySchema.parse({
       ...item,
       distanceMeters:
         item.durationSeconds === null
           ? null
           : Math.round(item.durationSeconds * (metersPerSecondBySport[item.sport] ?? 1)),
-      elevationMeters:
-        index === 4 || item.durationSeconds === null || !(item.sport in climbMetersPerHourBySport)
-          ? null
-          : Math.round(
-              (item.durationSeconds / 3600) *
-                climbMetersPerHourBySport[item.sport]! *
-                (1 + (index % 3) / 2),
-            ),
+      elevationMeters,
+      elevationLossMeters:
+        elevationMeters === null || index % 4 === 1 ? null : Math.round(elevationMeters * 0.9),
       averageHeartRateBpm:
         index === 2 || !(item.sport in averageHeartRateBySport)
           ? null
           : averageHeartRateBySport[item.sport]! + (index % 5) * 2,
-    }),
-  );
+    });
+  });
   return data;
 }
 

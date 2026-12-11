@@ -12,9 +12,11 @@ import {
   SubmitButton,
   Textarea,
   useAction,
+  type PluginPageProps,
 } from '@athlete-panel/ui';
-import { useState, type ChangeEvent, type ReactNode } from 'react';
-import type { NutritionProduct, RacePlan } from '@athlete-panel/contracts';
+import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import type { CourseWaypoint, NutritionProduct, RacePlan } from '@athlete-panel/contracts';
+import { CourseWaypointSuggestions } from './course-waypoint-suggestions';
 import { ProductField, RemovableRow, useEditorRows } from './editor-rows';
 import {
   changedEffortAndWeatherFromForm,
@@ -323,16 +325,26 @@ export function StationDialog({
   existingStation,
   units,
   products,
+  courseWaypoints,
   onSave,
   onClose,
 }: {
   existingStation: Station | undefined;
   units: string;
   products: readonly NutritionProduct[];
+  courseWaypoints: { raceId: string; request: PluginPageProps['request'] } | null;
   onSave: (station: Station) => Promise<unknown>;
   onClose: () => void;
 }) {
   const action = useAction();
+  const form = useRef<HTMLFormElement>(null);
+  const fillFromWaypoint = ({ name, distanceMeters }: CourseWaypoint) => {
+    const field = (fieldName: string) =>
+      form.current!.elements.namedItem(fieldName) as HTMLInputElement;
+    field('name').value = name;
+    field('distance').value = distanceFieldText(distanceMeters, units);
+    if (field('source').value === '') field('source').value = 'Waypoint in the course file';
+  };
   return (
     <Modal
       open
@@ -342,6 +354,7 @@ export function StationDialog({
       className="race-dialog"
     >
       <form
+        ref={form}
         className="dialog-body race-form"
         onSubmit={(event) => {
           event.preventDefault();
@@ -353,6 +366,14 @@ export function StationDialog({
           void action.run(() => onSave(station), onClose);
         }}
       >
+        {courseWaypoints && !existingStation && (
+          <CourseWaypointSuggestions
+            raceId={courseWaypoints.raceId}
+            request={courseWaypoints.request}
+            units={units}
+            onPick={fillFromWaypoint}
+          />
+        )}
         <Field label="Name">
           <Input
             name="name"

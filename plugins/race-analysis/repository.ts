@@ -94,7 +94,11 @@ export async function readReferences(raceId: string, tx: Transaction): Promise<R
   }
   return references;
 }
-async function parseKeptFile(assetId: string, purpose: 'course' | 'reference', tx: Transaction) {
+export async function parseKeptFile(
+  assetId: string,
+  purpose: 'course' | 'reference',
+  tx: Transaction,
+) {
   const [asset] = await tx`select format,source from race_analysis.assets where id=${assetId}`;
   return parseTrack({ name: `kept.${asset!.format}`, bytes: asset!.source as Uint8Array }, purpose);
 }

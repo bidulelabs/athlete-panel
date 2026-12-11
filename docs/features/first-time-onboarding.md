@@ -115,11 +115,11 @@ The actions are **Back** and **Open my calendar**. The primary action saves onbo
 | Newly bootstrapped owner signs in | Open step 1 after the authenticated workspace and saved state load. Never flash the dialog before authentication. |
 | Refresh, browser closure or session expiry without deliberate dismissal | Resume the last saved step after sign-in. Saved values win over device defaults. Unsaved fields are not promised to survive. |
 | Back or successful step advance | Persist the current step. Saving preferences and their step transition is atomic. |
-| Close / Escape / follow a destination link out of the dialog (the links of the last step complete the setup instead) | Persist “deferred” and the current step, then close. Show an unobtrusive **Finish setup** action in Settings; do not automatically reopen on the next visit. |
+| Close / Escape / follow a destination link out of the dialog (the links of the last step complete the setup instead) | Persist “deferred” and the current step, then close. Show an unobtrusive **Finish setup** action at the top of **Profile & zones** in Settings; do not automatically reopen on the next visit. |
 | Dismissal cannot be saved | Close the dialog, but show “Couldn't save your setup progress. Setup may reopen after refresh.” Offer retry from the workspace; don't trap the owner. |
 | Explicit resume from Settings | Set active and open the saved step. Re-read preferences and activity source status. |
 | Open my calendar or a link of the summary succeeds | Persist completed status and completion time. Never automatically show version 1 again. |
-| Owner existed before this feature's migration | Mark “existing owner”; no automatic dialog, even if the profile is empty. Settings offers **Run welcome setup**. Opening it uses current values. |
+| Owner existed before this feature's migration | Mark “existing owner”; no automatic dialog, even if the profile is empty. Settings offers **Run welcome setup** inside the closed **Welcome setup and instance status** section at the end of **Profile & zones**. Opening it uses current values. |
 | Password recovery, setup rerun or application upgrade | Preserve progress/completion; these are not new owners. |
 | Sign-in returns to an agent-approval deep link | Complete that requested action first. Defer automatic onboarding until a normal workspace visit; do not obscure or consume the approval link. |
 

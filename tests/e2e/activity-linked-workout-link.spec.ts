@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { appleBatch, appleWorkout } from '../fixtures/apple-health';
 import { ownerCommand, signIn } from './race-helpers';
+import { chooseHistoryDate } from './history-picker';
 
 test('a linked activity names its workout as a link that opens it in the calendar', async ({
   page,
@@ -43,7 +44,7 @@ test('a linked activity names its workout as a link that opens it in the calenda
     await upload({ allenamenti: [watch] });
 
     await page.goto('/activities');
-    await page.getByLabel('Go to date').fill(date);
+    await chooseHistoryDate(page, date);
     const row = page.getByRole('row').filter({ has: page.locator(`time[datetime="${date}"]`) });
     await row.getByRole('button', { name: 'View Hiking', exact: true }).click();
     const link = page

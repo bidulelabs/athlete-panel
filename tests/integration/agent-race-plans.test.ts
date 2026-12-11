@@ -52,7 +52,7 @@ beforeEach(async () => {
     race(pastRaceId, 'Synthetic summer race', '2026-08-15'),
     race(olderRaceId, 'Synthetic winter race', '2026-02-07'),
   ]);
-  courseId = await uploadCourse();
+  courseId = await uploadCourse(0, { waypointNames: ['PRIVATE_WAYPOINT'] });
 });
 afterAll(closeDatabase);
 
@@ -407,6 +407,7 @@ it('shares the course summary of the granted race without coordinates or file na
     'filename',
     'synthetic-course',
     'PRIVATE_EFFORT_TITLE',
+    'PRIVATE_WAYPOINT',
     'assetId',
   ])
     expect(shared).not.toContain(hidden);

@@ -5,9 +5,9 @@ import {
   historyRange,
   moveHistoryEnd,
   validHistoryEnd,
-} from '../../plugins/health/history-range';
+} from '../../packages/ui/src/history-range';
 
-describe('Health history dates', () => {
+describe('History dates', () => {
   it('includes today and exactly the selected number of floating calendar days', () => {
     for (const [days, from] of [
       [7, '2026-10-27'],
@@ -36,6 +36,14 @@ describe('Health history dates', () => {
     expect(historyRange('2028-03-01', 7).dates).toContain('2028-02-29');
     expect(historyRange('2027-01-02', 7).from).toBe('2026-12-27');
     expect(historyRange('2026-03-30', 7).from).toBe('2026-03-24');
+  });
+
+  it('counts calendar days across a daylight saving change', () => {
+    const range = historyRange('2026-03-30', 30);
+    expect(range.from).toBe('2026-03-01');
+    expect(range.dates).toContain('2026-03-29');
+    expect(new Set(range.dates).size).toBe(30);
+    expect(historyRange('2026-11-02', 30).from).toBe('2026-10-04');
   });
 
   it('moves by whole periods and clamps forward navigation to today', () => {

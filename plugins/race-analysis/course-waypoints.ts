@@ -3,13 +3,16 @@ import { earthRadiusMeters, groundDistance } from './geometry';
 import type { ParsedTrack } from './parse';
 
 const maxOffRouteMeters = 200;
-const maxSideOffset = Math.sin(maxOffRouteMeters / earthRadiusMeters);
+const maxOffRouteRadians = maxOffRouteMeters / earthRadiusMeters;
+const maxSideOffset = Math.sin(maxOffRouteRadians);
 const shortestEdgeRadians = 1e-12;
 
 type Vector = readonly [number, number, number];
 type Edge = {
   start: Vector;
   end: Vector;
+  middle: Vector;
+  minMiddleDot: number;
   circleNormal: Vector | null;
   arcRadians: number;
   startDistanceMeters: number;
@@ -32,6 +35,11 @@ const cross = (a: Vector, b: Vector): Vector => [
 ];
 const radiansBetween = (a: Vector, b: Vector) => Math.atan2(Math.hypot(...cross(a, b)), dot(a, b));
 
+const middleOf = (a: Vector, b: Vector): Vector => {
+  const length = Math.hypot(a[0] + b[0], a[1] + b[1], a[2] + b[2]);
+  return [(a[0] + b[0]) / length, (a[1] + b[1]) / length, (a[2] + b[2]) / length];
+};
+
 function edgesOf(points: ParsedTrack['points']): (Edge | null)[] {
   let distanceMeters = 0;
   return points.slice(1).map((to, index) => {
@@ -41,16 +49,21 @@ function edgesOf(points: ParsedTrack['points']): (Edge | null)[] {
       end = toVector(to);
     const [x, y, z] = cross(start, end);
     const normalLength = Math.hypot(x, y, z);
+    const arcRadians = radiansBetween(start, end);
+    const reachRadians = arcRadians / 2 + maxOffRouteRadians;
+    const hasReachBound = reachRadians < Math.PI / 2;
     const startDistanceMeters = distanceMeters;
     distanceMeters += groundDistance(from, to);
     return {
       start,
       end,
+      middle: hasReachBound ? middleOf(start, end) : start,
+      minMiddleDot: hasReachBound ? Math.cos(reachRadians) : -Infinity,
       circleNormal:
         normalLength < shortestEdgeRadians
           ? null
           : [x / normalLength, y / normalLength, z / normalLength],
-      arcRadians: radiansBetween(start, end),
+      arcRadians,
       startDistanceMeters,
       endDistanceMeters: distanceMeters,
     };
@@ -65,6 +78,7 @@ function measureNearestEnd(edge: Edge, waypoint: Vector, startOffRoute: number) 
 }
 
 function measureEdge(edge: Edge, waypoint: Vector) {
+  if (dot(waypoint, edge.middle) < edge.minMiddleDot) return null;
   const { circleNormal } = edge;
   if (!circleNormal)
     return measureNearestEnd(

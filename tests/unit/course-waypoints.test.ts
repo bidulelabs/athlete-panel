@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { courseWaypointLimit, courseWaypointsSchema } from '@athlete-panel/contracts';
+import {
+  courseWaypointLimit,
+  courseWaypointsSchema,
+  racePointLimit,
+} from '@athlete-panel/contracts';
 import { parseTrack } from '../../plugins/race-analysis/parse';
 import { analyzeTrack } from '../../plugins/race-analysis/geometry';
 import { waypointsOnRoute } from '../../plugins/race-analysis/course-waypoints';
@@ -249,6 +253,34 @@ describe('waypoints of a GPX course', () => {
     const waypoints = read(gpx);
     expect(waypoints).toHaveLength(courseWaypointLimit);
     expect(() => courseWaypointsSchema.parse({ waypoints })).not.toThrow();
+  });
+  it('skips the spherical projection for edges far from a waypoint on a course along the equator', () => {
+    const pointCount = racePointLimit;
+    const points = Array.from({ length: pointCount }, (_, i) => ({
+      latitude: 0,
+      longitude: i * 0.003,
+      elevation: null,
+      time: null,
+      segment: 0,
+    }));
+    const waypoints = Array.from({ length: 100 }, (_, i) => ({
+      name: `Cue ${i}`,
+      latitude: 0,
+      longitude: i * 3,
+    }));
+    const originalAtan2 = Math.atan2;
+    let projections = 0;
+    Math.atan2 = (y, x) => {
+      projections += 1;
+      if (projections > pointCount * 3) throw new Error('Too many spherical projections');
+      return originalAtan2(y, x);
+    };
+    try {
+      const listed = waypointsOnRoute({ points, waypoints, elapsedSeconds: null, format: 'gpx' });
+      expect(listed).toHaveLength(waypoints.length);
+    } finally {
+      Math.atan2 = originalAtan2;
+    }
   });
   it('still refuses malformed XML inside a waypoint', () => {
     expect(() =>

@@ -179,3 +179,17 @@ describe('row cardinality', () => {
     );
   });
 });
+describe('proposal review request', () => {
+  const digest = 'a'.repeat(64);
+  const { review, apply } = operationContracts['agent-bridge'];
+  it('takes the week start the dialog sends on review only, as 0 or 1', () => {
+    expect(review.input.parse({ id, digest })).toEqual({ id, digest });
+    expect(review.input.parse({ id, digest, weekStartsOn: 0 })).toEqual({
+      id,
+      digest,
+      weekStartsOn: 0,
+    });
+    expect(() => review.input.parse({ id, digest, weekStartsOn: 2 })).toThrow();
+    expect(() => apply.input.parse({ id, digest, idempotencyKey: id, weekStartsOn: 1 })).toThrow();
+  });
+});

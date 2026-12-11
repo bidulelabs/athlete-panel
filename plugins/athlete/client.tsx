@@ -36,6 +36,7 @@ import { PreferenceFields, suggestedPreferences } from './preferences';
 import { NutritionSettings } from './nutrition-settings';
 import { ActivitySourceOptions } from './activity-sources-client';
 import { BackToSettings, SettingsDirectory } from './settings-directory';
+import { SignOutOtherDevices } from './sign-out-other-devices';
 export const contributions = { welcome: OnboardingDialog };
 
 import { ContextEditor, type ContextKind } from './context-editor';
@@ -242,7 +243,7 @@ const settingsTabIds = [
 
 export default function AthletePage(props: PluginPageProps) {
   const confirm = useConfirm();
-  const { envelope } = useWorkspace();
+  const { envelope, publicDemo } = useWorkspace();
   const { data, request } = props;
   const [tab, setTab] = useTabInAddress(settingsTabIds);
   const [editing, setEditing] = useState<{ kind: ContextKind; record?: any } | null>(null);
@@ -280,7 +281,10 @@ export default function AthletePage(props: PluginPageProps) {
         </TabsList>
         <TabsContent value={tab}>
           {tab === 'profile' ? (
-            <ProfileForm key={`setup-${envelope.onboarding?.revision ?? 0}`} {...props} />
+            <>
+              <ProfileForm key={`setup-${envelope.onboarding?.revision ?? 0}`} {...props} />
+              {!publicDemo && <SignOutOtherDevices />}
+            </>
           ) : tab === 'activity-sources' ? (
             <ActivitySourceOptions />
           ) : tab === 'nutrition' ? (

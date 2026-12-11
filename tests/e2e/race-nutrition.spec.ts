@@ -38,7 +38,10 @@ for (const theme of ['light', 'dark']) {
       'aria-selected',
       'true',
     );
-    await expect(page.getByText('Your plan, not a prescription', { exact: true })).toBeVisible();
+    await expect(page.getByText('Your plan, not a prescription')).toHaveCount(0);
+    await expect(
+      page.getByText('Targets and quantities are what you agreed and tested.'),
+    ).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'During the race', exact: true })).toHaveAttribute(
       'aria-selected',
       'true',

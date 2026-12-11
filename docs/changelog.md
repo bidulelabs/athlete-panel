@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Calendar
+
+- Each calendar week with planned workouts now has a **Duplicate week** button next to **Show details** in its opened summary. Pick the week to copy to (the next week by default) and one save adds a copy of every workout of the week on the same day of the target week. A workout of a plan stays in that plan on the matching day; an independent workout stays independent. Logged results, linked activities, notes and events are not copied, and the workouts already in the target week stay as they are. **Recent changes** in **Training plans** lists it as one change, and one **Undo** removes every copy. [Training workspace](features/training-workspace.md#duplicating-a-week)
+
 ### Race preparation
 
 - **Copy from another race** can now copy the **past efforts used for the estimate**. The new choice is unchecked by default (they change this race's finish estimate at once, and whether another race's efforts are comparable is yours to decide) and reads how many efforts it would add. The copy points at the files already stored, so nothing is stored twice and the 512 MiB limit does not move; an effort whose file the race already uses is skipped; and a copy that would pass the 20 efforts of a race is refused before it starts, never cut to fit. The race can be one that has past efforts and no food plan or briefing. **Undo** removes the copied efforts together with the food plan or briefing the same copy wrote, and is refused, with nothing changed, when the efforts or the course of the race changed since. When a copy also wrote the food plan or the briefing, that entry in **Recent changes** shows **Undo unavailable**, so the plan never comes back without the efforts. [Copy from another race](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/race-preparation.md#copy-from-another-race) · [Past efforts copy upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#past-efforts-copy-upgrade)
@@ -34,6 +38,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Training plans
 
+- A training plan now opens with one week expanded, the week that holds today (the first week for a plan that has not started, the last once it is over), instead of every week at once. The other weeks show their dates, planned duration and phase target on a **Week N** button that expands them, so a long plan opens fast and on a short screen. Nothing is removed. No upgrade steps. [Training workspace](features/training-workspace.md)
 - **Training plans** now lists plans in a fixed order: plans starting today or later (soonest first), then plans that already started (latest start first), then unscheduled plans, with ties by title. Before, the order followed an internal id, so it changed as plans were created. The **Training plan** choice in the workout and note editors uses the same order. [Training plan overview and review](features/training-workspace.md#training-plan-overview-and-review)
 
 ### Editing
@@ -63,6 +68,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Activities
 
+- **Activities** now opens on your last 30 days, ending today, instead of the current week and the two weeks after it, which were mostly empty. It has its own period controls, as **Health** does: **7 days**, **30 days** and **90 days**, previous and next period, and a date picker for the end of the period. Browsing Activities no longer moves the date of **Calendar**. Search, sport filters and **Clear filters** keep the period. Activities dated after today are no longer listed. The date controls of **Health** and **Activities** are now one shared component, with the same look. No upgrade steps. [Activity summary](features/activity-summary.md) · [Health history](features/health-history.md)
 - **Link a workout** in the window of an unlinked activity in **Activities** now opens the same window as in **Calendar**. It lists only the workouts that fit the activity, the one on the same day first, with their dates and planned values, and offers **Create a workout from this activity** when none fits. Before, a list of every unlinked workout of your whole history sat in the window and an empty list told you to schedule a workout first. No upgrade steps. [Activity summary](features/activity-summary.md)
 - On a phone, the **Garmin import** and **Apple Health** buttons on **Activities** no longer sit on top of the page title: they now wrap under it, above the summary. Nothing changes on a larger screen. No upgrade steps. [Activity summary](features/activity-summary.md)
 - **Apple Health** is quieter before an iPhone is paired: it shows **Not connected**, the three setup steps and **Create upload token**, without **Refresh status** or **Recording sources**. Once paired, the connection status leads and **Set up the iPhone** (including **Rotate upload token** and **Disconnect**) moves into a closed fold. Nothing is removed. No upgrade steps. [Apple Health import](features/apple-health-import.md)

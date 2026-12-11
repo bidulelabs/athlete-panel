@@ -48,6 +48,7 @@ export {
 
 export { UiProvider, useConfirm } from './provider';
 export { HistorySheet } from './history-sheet';
+export { HistoryNavigation } from './history-navigation';
 
 export * from './components/tabs';
 export { MarkdownContent } from './markdown-content';

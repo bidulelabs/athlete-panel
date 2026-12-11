@@ -2,16 +2,11 @@
 
 import { useId, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import {
-  Button,
-  Input,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  ToggleGroup,
-  ToggleGroupItem,
-  dateLabel,
-} from '@athlete-panel/ui';
+import { Button } from './components/button';
+import { Input } from './components/input';
+import { Popover, PopoverContent, PopoverTrigger } from './components/popover';
+import { ToggleGroup, ToggleGroupItem } from './components/toggle-group';
+import { dateLabel } from './primitives';
 import {
   earliestHistoryEnd,
   historyPeriods,
@@ -21,6 +16,7 @@ import {
 } from './history-range';
 
 export function HistoryNavigation({
+  label,
   from,
   to,
   today,
@@ -28,6 +24,7 @@ export function HistoryNavigation({
   onDaysChange,
   onEndChange,
 }: {
+  label: string;
   from: string;
   to: string;
   today: string;
@@ -46,9 +43,9 @@ export function HistoryNavigation({
   })} – ${dateLabel(to, { day: 'numeric', month: 'short', year: 'numeric' })}`;
 
   return (
-    <section className="health-history-navigation" aria-label="Health history dates">
-      <div className="health-history-controls">
-        <div className="health-history-presets">
+    <section className="history-navigation" aria-label={label}>
+      <div className="history-controls">
+        <div className="history-presets">
           <ToggleGroup
             type="single"
             variant="outline"
@@ -77,7 +74,7 @@ export function HistoryNavigation({
             </Button>
           )}
         </div>
-        <div className="health-history-step">
+        <div className="history-step">
           <Button
             variant="ghost"
             size="icon"
@@ -98,14 +95,14 @@ export function HistoryNavigation({
               <Button
                 ref={rangeButton}
                 variant="ghost"
-                className="health-history-range"
+                className="history-range"
                 aria-label={`Choose history dates, ${rangeLabel}`}
               >
                 <span>{rangeLabel}</span>
                 <ChevronDown size={14} />
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="health-history-picker" aria-label="History date picker">
+            <PopoverContent className="history-picker" aria-label="History date picker">
               <form
                 onSubmit={(event) => {
                   event.preventDefault();

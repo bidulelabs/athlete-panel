@@ -19,8 +19,8 @@ export function everestScale(elevationMeters: number | null) {
 }
 
 export function changeSincePreviousYear(current: number | null, previous: number | null) {
-  if (current === null || !previous) return null;
-  const percent = Math.round(((current - previous) / previous) * 100);
+  if (!previous) return null;
+  const percent = Math.round((((current ?? 0) - previous) / previous) * 100);
   return {
     direction: percent > 0 ? 'up' : percent < 0 ? 'down' : 'same',
     percent: Math.abs(percent),

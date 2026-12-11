@@ -56,10 +56,13 @@ describe('change since the previous year', () => {
     expect(changeSincePreviousYear(1003, 1000)).toEqual({ direction: 'same', percent: 0 });
   });
 
+  it('reports a fall to zero when this year has no known value', () => {
+    expect(changeSincePreviousYear(null, 50)).toEqual({ direction: 'down', percent: 100 });
+  });
+
   it('shows nothing when the previous year has no value to compare', () => {
     expect(changeSincePreviousYear(50, null)).toBeNull();
     expect(changeSincePreviousYear(50, 0)).toBeNull();
-    expect(changeSincePreviousYear(null, 50)).toBeNull();
   });
 });
 

@@ -52,6 +52,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Calendar
 
+- In a week of the **Calendar**, **Show details** no longer ends with three more blocks about recorded elevation, sleep and HRV. They sit under one closed line, **Sleep, HRV and elevation coverage**, with the same content (including the notes about unavailable, upcoming and excluded nights). No upgrade steps. [Training workspace](features/training-workspace.md)
 - On the **Calendar**, a planned workout card no longer carries a **Planned** badge: it reads sport, title and **Planned 1h**. **Completed**, **Partial**, **Skipped** and **Rest** cards keep their badge, so they stand out from the cards still to do. Screen readers still read the status. No upgrade steps. [Training workspace](features/training-workspace.md)
 
 ### Charts

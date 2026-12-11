@@ -197,7 +197,7 @@ A recent verified local backup is a healthy supported state. Keep its off-server
 
 ### Navigation and motion
 
-Navigation combines Lucide icons and text, with orange for the active route, which also carries `aria-current="page"`. A **Skip to main content** link is the first Tab stop on every page: it stays out of sight until focused, then shows as an orange button with a dark label at the top left. Use the same icon family throughout. State transitions remain short; the weekly reveal uses 180ms. Honor reduced motion while keeping the state change understandable.
+Navigation combines Lucide icons and text, with orange for the active route, which also carries `aria-current="page"`. A **Skip to main content** link is the first Tab stop on every page: it stays out of sight until focused, then shows as an orange button with a dark label at the top left. A small orange dot at the end of a link says something there needs the owner: Plugins when a plugin change is pending, Agent workspace when proposals wait for review. The Agent workspace dot has a text description for assistive technology that leaves the link's name unchanged. Use the same icon family throughout. State transitions remain short; the weekly reveal uses 180ms. Honor reduced motion while keeping the state change understandable.
 
 ## Do's and Don'ts
 

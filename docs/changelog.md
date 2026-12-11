@@ -66,6 +66,7 @@ Use the documentation link for the version you installed. Each release page incl
 ### Workspace shell
 
 - Keyboard and screen reader use of the navigation: **Skip to main content** is now the first Tab stop on every page, shown only while focused, and takes focus to the page content so the sidebar's links no longer have to be tabbed through first. The link of the open page is announced as the current page, and the dot on **Plugins** is announced as "A plugin change is waiting". No upgrade steps.
+- **Agent workspace** in the navigation now shows an orange dot while proposals from a connected assistant wait for review, on every page, in the desktop sidebar and in the phone navigation menu. Screen readers hear "N proposals waiting for review" with the link. An open page checks the count again about every 30 seconds while the tab is visible, without reloading or changing what the page shows, so the dot appears and goes on its own. No upgrade steps.
 - The light or dark theme you chose is now applied before the page first draws, on every page including the login page and the offline Calendar page, so a light choice no longer flashes dark each time the page loads or the home-screen app opens. A device with nothing saved still opens dark. No upgrade steps.
 
 ### Race preparation and season planning

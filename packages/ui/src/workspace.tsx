@@ -8,6 +8,7 @@ import {
   workspaceMobileQuery,
 } from './workspace-frame';
 import { readOwnerStatus } from './owner-status';
+import { pendingProposalCount } from './pending-proposals';
 import {
   openWorkspaceLogin,
   readWorkspaceRange,
@@ -159,6 +160,7 @@ interface WorkspaceContextValue extends PluginPageProps {
   anchorDate: string | undefined;
   initialWorkoutId: string | null;
   isMobile: boolean;
+  publicDemo: boolean;
   from: string;
   to: string;
   path: string;
@@ -223,6 +225,15 @@ export function WorkspaceApp({
   const [locale, setLocale] = useState<string>();
   const [loaded, setLoaded] = useState<LoadedWorkspace | null>(null);
   const envelope = loaded?.envelope ?? null;
+  const [proposalCountRead, setProposalCountRead] = useState<{
+    count: number;
+    startedAt: number;
+  }>();
+  const pendingProposals = !loaded
+    ? 0
+    : proposalCountRead && proposalCountRead.startedAt > loaded.read.startedAt
+      ? proposalCountRead.count
+      : pendingProposalCount(loaded.envelope);
   // A response can supply the live week preference before its range is ready to display.
   const [weekPreference, setWeekPreference] = useState<WeekStartsOnPreference>();
   const weekStartsOn = resolveWeekStartsOn(weekPreference, locale);
@@ -416,6 +427,23 @@ export function WorkspaceApp({
     }, 30000);
     return () => clearInterval(timer);
   }, [path, refresh]);
+  const watchesProposals =
+    path !== '/plugins' && activePages.some((page) => page.path === '/agent');
+  useEffect(() => {
+    if (!watchesProposals) return;
+    const timer = setInterval(() => {
+      if (document.hidden || !navigator.onLine) return;
+      void readRange(from, from).then(
+        ({ envelope: latest, read }) =>
+          setProposalCountRead({
+            count: pendingProposalCount(latest),
+            startedAt: read.startedAt,
+          }),
+        () => {},
+      );
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [watchesProposals, readRange, from]);
   const request = useCallback(
     createPluginRequester(async (pluginId: string, operation: string, body: unknown) => {
       const readOnly = operationContract(pluginId, operation)?.readOnly;
@@ -486,6 +514,7 @@ export function WorkspaceApp({
       path={path}
       displayName={profile?.displayName}
       pluginsPending={envelope?.plugins.some((p) => p.pending)}
+      pendingProposals={pendingProposals}
       navigate={navigate}
       offline={disconnected && path === '/calendar'}
       onSignOut={async () => {
@@ -561,6 +590,7 @@ export function WorkspaceApp({
             anchorDate,
             initialWorkoutId,
             isMobile,
+            publicDemo,
             dateNavigationReady: anchorDate !== undefined,
             from: disconnected ? from : (loadedRange?.from ?? from),
             to: loadedRange?.to ?? to,

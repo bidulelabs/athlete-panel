@@ -65,13 +65,20 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = data.activities.find((activity) => activity.id === selectedId);
+  const activitiesInPeriod = useMemo(
+    () =>
+      data.activities.filter((activity) => activity.localDate >= from && activity.localDate <= to),
+    [data.activities, from, to],
+  );
+  const showSportFilter =
+    sport !== 'all' ||
+    new Set(activitiesInPeriod.map((activity) => `${activity.sport}/${activity.sportSubgroup}`))
+      .size > 1;
   const activities = useMemo(
     () =>
-      data.activities
+      activitiesInPeriod
         .filter(
           (activity) =>
-            activity.localDate >= from &&
-            activity.localDate <= to &&
             (sport === 'all' ||
               (sport === 'unresolved'
                 ? isUnresolvedActivitySport(activity)
@@ -80,7 +87,7 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
             activity.title.toLowerCase().includes(search.toLowerCase()),
         )
         .sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
-    [data.activities, from, to, sport, subgroup, search],
+    [activitiesInPeriod, sport, subgroup, search],
   );
   const time = activityMetricSummary(activities, 'durationSeconds');
   const length = activityMetricSummary(activities, 'distanceMeters');
@@ -129,38 +136,40 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
             onChange={(event) => setSearch(event.target.value)}
           />
         </div>
-        <div className="filter-row">
-          <NativeSelect
-            aria-label="Filter activities by sport"
-            value={sport}
-            onChange={(event) => {
-              setSport(event.target.value);
-              setSubgroup('');
-            }}
-          >
-            <option value="all">All sports</option>
-            {sportGroups.map((group) => (
-              <option key={group.typeKey} value={group.typeKey}>
-                {sportTypeLabel(group.typeKey)}
-              </option>
-            ))}
-            <option value="unresolved">Unresolved classification</option>
-          </NativeSelect>
-          {sportSubgroups(sport).length > 0 && (
+        {showSportFilter && (
+          <div className="filter-row">
             <NativeSelect
-              aria-label="Filter activities by subgroup"
-              value={subgroup}
-              onChange={(event) => setSubgroup(event.target.value)}
+              aria-label="Filter activities by sport"
+              value={sport}
+              onChange={(event) => {
+                setSport(event.target.value);
+                setSubgroup('');
+              }}
             >
-              <option value="">All subgroups</option>
-              {sportSubgroups(sport).map((type) => (
-                <option key={type.typeKey} value={type.typeKey}>
-                  {sportTypeLabel(type.typeKey)}
+              <option value="all">All sports</option>
+              {sportGroups.map((group) => (
+                <option key={group.typeKey} value={group.typeKey}>
+                  {sportTypeLabel(group.typeKey)}
                 </option>
               ))}
+              <option value="unresolved">Unresolved classification</option>
             </NativeSelect>
-          )}
-        </div>
+            {sportSubgroups(sport).length > 0 && (
+              <NativeSelect
+                aria-label="Filter activities by subgroup"
+                value={subgroup}
+                onChange={(event) => setSubgroup(event.target.value)}
+              >
+                <option value="">All subgroups</option>
+                {sportSubgroups(sport).map((type) => (
+                  <option key={type.typeKey} value={type.typeKey}>
+                    {sportTypeLabel(type.typeKey)}
+                  </option>
+                ))}
+              </NativeSelect>
+            )}
+          </div>
+        )}
         {hasFilters && (
           <Button variant="ghost" onClick={clearFilters}>
             Clear filters
@@ -254,7 +263,9 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
         <EmptyState
           icon={<Activity size={26} />}
           title={
-            search || sport !== 'all' ? 'No matching activities' : 'Your next session belongs here'
+            search || sport !== 'all'
+              ? 'No matching activities'
+              : `No activities from ${dateLabel(from)} to ${dateLabel(to)}`
           }
           action={
             hasFilters ? (

@@ -1,6 +1,6 @@
 import {
   proposalApplyInputSchema,
-  proposalReviewInputSchema,
+  proposalReviewRequestSchema,
   proposalReviewSchema,
 } from './proposal-review';
 import { z } from 'zod';
@@ -40,6 +40,10 @@ import {
   raceReferenceRemoveSchema,
   raceMutationResultSchema,
   raceReviewStartSchema,
+  racePastEffortsToCopySchema,
+  raceCopyFromSchema,
+  raceCopyFromResultSchema,
+  raceCopyFromUndoSchema,
 } from './race-analysis';
 import {
   mutationResponseSchema,
@@ -217,7 +221,7 @@ export const operationContracts = {
     revoke: operation(id, ok),
     reject: operation(id, ok),
     undo: operation(undo, mutationResponseSchema),
-    review: operation(proposalReviewInputSchema, proposalReviewSchema),
+    review: operation(proposalReviewRequestSchema, proposalReviewSchema),
     apply: operation(
       proposalApplyInputSchema,
       mutationResponseSchema.extend({ proposalId: z.uuid() }),
@@ -236,6 +240,12 @@ export const operationContracts = {
     'reference-update': operation(raceReferenceUpdateSchema, raceMutationResultSchema),
     'reference-remove': operation(raceReferenceRemoveSchema, raceMutationResultSchema),
     'review-start': operation(raceReviewStartSchema, savedCommandsResponseSchema),
+    'past-efforts-to-copy': {
+      ...operation(raceSelectionSchema, racePastEffortsToCopySchema),
+      readOnly: true,
+    },
+    'copy-from-race': operation(raceCopyFromSchema, raceCopyFromResultSchema),
+    'copy-from-race-undo': operation(raceCopyFromUndoSchema, raceMutationResultSchema),
   },
 } as const;
 type Contracts = typeof operationContracts;

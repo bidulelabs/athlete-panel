@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   commandsSchema,
+  raceCopyActor,
   racePlanSchema,
   type Command,
   type EntityChange,
@@ -28,7 +29,11 @@ import { idempotent } from '../../packages/host/src/idempotency';
 export { audit } from '../../packages/host/src/audit';
 import { audit } from '../../packages/host/src/audit';
 import { persistAndAudit } from '../../instance/commit';
-export async function applyOwnerCommands(tx: Transaction, commands: Command[]) {
+export async function applyOwnerCommands(
+  tx: Transaction,
+  commands: Command[],
+  auditActor = 'owner',
+) {
   const activityIds = commands.flatMap((command) =>
     command.action === 'workout.link' ? [command.activityId] : [],
   );
@@ -38,7 +43,12 @@ export async function applyOwnerCommands(tx: Transaction, commands: Command[]) {
     { actor: 'owner' },
   );
   const id = result.changes.length
-    ? await persistAndAudit(tx, result.changes, commands.map((c) => c.action).join(', '))
+    ? await persistAndAudit(
+        tx,
+        result.changes,
+        commands.map((c) => c.action).join(', '),
+        auditActor,
+      )
     : null;
   return { id, changes: result.changes };
 }
@@ -106,77 +116,92 @@ export async function undoChange(body: unknown) {
   const input = z.object({ id: z.uuid(), idempotencyKey: z.uuid() }).strict().parse(body);
   return transaction((tx) =>
     idempotent(tx, input.idempotencyKey, { operation: 'undo', id: input.id }, async () => {
-      const [entry] = await tx`select * from host.changes where id=${input.id} for update`;
+      const [entry] = await tx`select actor from host.changes where id=${input.id}`;
       assert(
-        entry && !entry.undone_at,
+        entry?.actor !== raceCopyActor,
         'undo_unavailable',
-        'This change is missing or already undone.',
+        'This change belongs to a copy from another race and cannot be undone on its own.',
         409,
       );
-      const original = entry.changes as EntityChange[];
-      const activityIds = original.flatMap((change) => {
-        if (change.entity === 'activity') return [change.id];
-        const activityId =
-          change.entity === 'workout' && (change.before as Workout | null)?.completion?.activityId;
-        return activityId ? [activityId] : [];
-      });
-      const state = await loadWorkspace(tx, undefined, { records: 'linked', activityIds });
-      const revisions = new Map<string, number>();
-      for (const kind of new Set(original.map((change) => change.entity))) {
-        const ids = original.filter((change) => change.entity === kind).map((change) => change.id);
-        for (let offset = 0; offset < ids.length; offset += 200) {
-          const rows = await tx<
-            { id: string; revision: number }[]
-          >`select id,revision from ${tx(repositories[kind].schema + '.records')} where kind=${kind} and id=any(${ids.slice(offset, offset + 200)})`;
-          for (const row of rows) revisions.set(row.id, row.revision);
-        }
-      }
-      const changes: EntityChange[] = [];
-      for (const change of original) {
-        const current = findEntity(state, change.entity, change.id);
-        assert(
-          canonical(current) ===
-            canonical(
-              change.entity === 'racePlan' && change.after
-                ? racePlanSchema.parse(change.after)
-                : change.after,
-            ),
-          'undo_conflict',
-          'A later edit prevents restoring the whole change. No records were changed.',
-          409,
-        );
-        // Revision monotonically increases on restoration, including deleted records.
-        const storedRevision = revisions.get(change.id);
-        if (change.after === null)
-          assert(
-            storedRevision === (change.before?.revision ?? 0) + 1,
-            'undo_conflict',
-            'A later change to the deleted record prevents restoring the whole change.',
-            409,
-          );
-        const after = change.before
-          ? {
-              ...change.before,
-              revision: Math.max(storedRevision ?? 0, current?.revision ?? 0) + 1,
-            }
-          : null;
-        changes.push({
-          ...change,
-          before: current,
-          after,
-          ...('beforeEffectiveDate' in change
-            ? {
-                beforeEffectiveDate: change.afterEffectiveDate,
-                afterEffectiveDate: change.beforeEffectiveDate,
-              }
-            : {}),
-        });
-      }
-      checkUndoAgainstLaterChanges(state, changes);
-      await persistChanges(changes, tx);
-      const id = await audit(tx, changes, `Undo: ${entry.summary}`);
-      await tx`update host.changes set undone_at=now(),undo_id=${id} where id=${input.id}`;
-      return { id, changes };
+      return undoChangeInTransaction(tx, input.id);
     }),
   );
+}
+export async function undoChangeInTransaction(tx: Transaction, changeId: string) {
+  const [entry] = await tx`select * from host.changes where id=${changeId} for update`;
+  assert(
+    entry && !entry.undone_at,
+    'undo_unavailable',
+    'This change is missing or already undone.',
+    409,
+  );
+  const original = entry.changes as EntityChange[];
+  const activityIds = original.flatMap((change) => {
+    if (change.entity === 'activity') return [change.id];
+    const activityId =
+      change.entity === 'workout' && (change.before as Workout | null)?.completion?.activityId;
+    return activityId ? [activityId] : [];
+  });
+  const state = await loadWorkspace(tx, undefined, { records: 'linked', activityIds });
+  const revisions = new Map<string, number>();
+  for (const kind of new Set(original.map((change) => change.entity))) {
+    const ids = original.filter((change) => change.entity === kind).map((change) => change.id);
+    for (let offset = 0; offset < ids.length; offset += 200) {
+      const rows = await tx<
+        { id: string; revision: number }[]
+      >`select id,revision from ${tx(repositories[kind].schema + '.records')} where kind=${kind} and id=any(${ids.slice(offset, offset + 200)})`;
+      for (const row of rows) revisions.set(row.id, row.revision);
+    }
+  }
+  const changes: EntityChange[] = [];
+  for (const change of original) {
+    const current = findEntity(state, change.entity, change.id);
+    assert(
+      canonical(current) ===
+        canonical(
+          change.entity === 'racePlan' && change.after
+            ? racePlanSchema.parse(change.after)
+            : change.after,
+        ),
+      'undo_conflict',
+      'A later edit prevents restoring the whole change. No records were changed.',
+      409,
+    );
+    // Revision monotonically increases on restoration, including deleted records.
+    const storedRevision = revisions.get(change.id);
+    if (change.after === null)
+      assert(
+        storedRevision === (change.before?.revision ?? 0) + 1,
+        'undo_conflict',
+        'A later change to the deleted record prevents restoring the whole change.',
+        409,
+      );
+    const after = change.before
+      ? {
+          ...change.before,
+          revision: Math.max(storedRevision ?? 0, current?.revision ?? 0) + 1,
+        }
+      : null;
+    changes.push({
+      ...change,
+      before: current,
+      after,
+      ...('beforeEffectiveDate' in change
+        ? {
+            beforeEffectiveDate: change.afterEffectiveDate,
+            afterEffectiveDate: change.beforeEffectiveDate,
+          }
+        : {}),
+    });
+  }
+  checkUndoAgainstLaterChanges(state, changes);
+  await persistChanges(changes, tx);
+  const id = await audit(
+    tx,
+    changes,
+    `Undo: ${entry.summary}`,
+    entry.actor === raceCopyActor ? raceCopyActor : 'owner',
+  );
+  await tx`update host.changes set undone_at=now(),undo_id=${id} where id=${changeId}`;
+  return { id, changes };
 }

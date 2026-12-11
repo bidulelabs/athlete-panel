@@ -4,6 +4,14 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Agent workspace
+
+- **Past proposals** now show **Undone** on a proposal you applied and later undid, in the list and in its details, as **Change history** already did. Before, the proposal still said **Applied**. No upgrade steps.
+
+### Training plans
+
+- **Training plans** now lists plans in a fixed order: plans starting today or later (soonest first), then plans that already started (latest start first), then unscheduled plans, with ties by title. Before, the order followed an internal id, so it changed as plans were created. The **Training plan** choice in the workout and note editors uses the same order. [Training plan overview and review](features/training-workspace.md#training-plan-overview-and-review)
+
 ### Editing
 
 - In a dialog taller than the screen, such as editing a workout with several repeat groups, **Save** and **Cancel** now stay at the bottom of the dialog while the form scrolls, on desktop and on a phone, so you no longer scroll to the end to save. If a save fails, the error and its **Reload saved data** action scroll into view above them. Dialogs that fit on the screen look almost the same. [Shared UI](features/shared-ui.md)
@@ -39,6 +47,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 - The hosted public demo now enables **Cycling ZWO export** and **Smart trainer control** automatically on every deployment and nightly reset (while keeping **Printable training week** off and private self-hosted installations opt-in), renders **Plugins** controls read-only with a demo notice while blocking `host/plugins` (`403`) on the server, and upgrades the seeded three-week cycling plan so every weekly ride is ready for **Preview ride**, **Download ZWO** and **Ride on trainer** using ramps, percentage-of-FTP blocks, fixed watts, watt bands and cues. [Public demo](features/public-demo.md)
 
+### Races
+
+- On a phone, the **Race** selector on **Races** now has a row of its own above **Add a race** and **Open calendar**, so the name of the selected race is no longer cut to a few letters. No upgrade steps.
+
 ### Settings
 
 - **Settings** has a lighter **Profile & zones** tab. The page is titled **Settings**, like the sidebar and the browser tab (it was **Athlete & context**), without the line above and the line below the title. The sentences under **Athlete profile**, **Weekly availability** and **Training zones** are gone (the zones keep one line about upper bounds in bpm instead of repeating it under each field), and so is the **Your training context** card beside the form. For an owner who set up before the welcome setup existed, the **Welcome setup** block and **Instance status and recovery** no longer sit above the first field: they are one closed section at the end, **Welcome setup and instance status**, which still holds **Run welcome setup**. An owner who has not finished the setup still sees **Finish setup** at the top. No upgrade steps. [First-time onboarding](features/first-time-onboarding.md)
@@ -51,6 +63,16 @@ Use the documentation link for the version you installed. Each release page incl
 ### Race preparation
 
 - **Add station** on **Race day** now lists the named waypoints of the GPX course file, under **From the course file**, when it holds any within 200 m of the route. Pick one to fill the name and the distance from the start (and the source, when it is empty), then check it against the race guide and save. Nothing is added on its own, and **Edit** does not show the list. Waypoints are read from the saved file each time the window opens, so courses you uploaded before need no change. A waypoint that the route passes twice, as on an out-and-back, is listed once per pass. Waypoints are never shared with a connected assistant. [Race preparation](features/race-preparation.md)
+
+### Race preparation and season planning
+
+- One assistant connection can now prepare up to five races. The approval screen shows **Races to prepare** as checkboxes, each with its priority letter, in place of the single **Race to prepare** list. The dates run from today to the last race you choose and stay editable, and the approval summary and the connection details name the races. The assistant reads the plan, fueling rehearsals and course summary of each chosen race and may propose a race plan for any of them; lessons from past race reviews stay one list, taken from the races you did not choose. Approval refuses a race that is not a race event within the next year. [Agent training](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/agent-training.md)
+
+### Upgrade steps
+
+- Upgrade the web app, worker and agent CLI together through the normal [coordinated upgrade procedure](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation) (or [local update procedure](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#updating-a-local-checkout)), which runs `pnpm db:migrate` to record Agent Bridge 2.17 and contracts 2.32 and to apply the Agent Bridge migration `004-race-ids.sql`. It rewrites the single race of an existing connection, of a proposal waiting for review and of a pending approval into a list of one race, so these connections and proposals keep working and a waiting proposal stays valid; running it again changes nothing.
+- An assistant connected for one race before the upgrade now reads `raceIds` and `raceCourses` instead of `raceId` and `raceCourse`: update the checkout the assistant runs in so its skills read the new names.
+- Roll back only by restoring the matching pre-upgrade backup and release after approving a connection for several races or after the migration, because earlier releases reject a scope or proposal that holds `raceIds`. [Race ids upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#race-ids-upgrade)
 
 ## v0.11.0 (2026-12-10)
 

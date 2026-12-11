@@ -280,13 +280,13 @@ describe('planning context and nutrition', () => {
     expect(canonical(boundedContext(state, scope))).toBe(
       canonical(boundedContext({ ...state, profile }, scope)),
     );
-    expect(canonical(boundedContext(state, { ...scope, raceId: id(9) }))).not.toBe(
-      canonical(boundedContext({ ...state, profile }, { ...scope, raceId: id(9) })),
+    expect(canonical(boundedContext(state, { ...scope, raceIds: [id(9)] }))).not.toBe(
+      canonical(boundedContext({ ...state, profile }, { ...scope, raceIds: [id(9)] })),
     );
   });
 
   it('shares nutrition with a race', () => {
-    expect(boundedContext(state, { ...scope, raceId: id(9) }).profile?.nutrition).toEqual(
+    expect(boundedContext(state, { ...scope, raceIds: [id(9)] }).profile?.nutrition).toEqual(
       nutrition,
     );
   });
@@ -299,7 +299,7 @@ describe('planning context and nutrition', () => {
         values: { displayName: 'Synthetic owner', nutrition: nutritionWithPerHour },
       },
     ]).state;
-    expect(boundedContext(withPerHour, { ...scope, raceId: id(9) }).profile?.nutrition).toEqual(
+    expect(boundedContext(withPerHour, { ...scope, raceIds: [id(9)] }).profile?.nutrition).toEqual(
       nutritionWithPerHour,
     );
     expect(boundedContext(withPerHour, scope).profile).not.toHaveProperty('nutrition');
@@ -309,7 +309,7 @@ describe('planning context and nutrition', () => {
   });
 
   it('gives a race grant the same context for a profile saved before the hourly amounts', () => {
-    const context = boundedContext(state, { ...scope, raceId: id(9) });
+    const context = boundedContext(state, { ...scope, raceIds: [id(9)] });
     expect(context.profile?.nutrition).toEqual(nutrition);
     expect(context.profile?.nutrition).not.toHaveProperty('usualPerHour');
     expect(context.profile?.nutrition).not.toHaveProperty('goalPerHour');

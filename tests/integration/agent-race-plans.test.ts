@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { emptyRaceNutrition, type CommandInput } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
@@ -82,7 +82,9 @@ const createRacePlan = (eventId = raceId) => ({
   action: 'racePlan.create',
   values: { eventId, ...agentWrites(eventId === raceId ? courseId : null) },
 });
-const grantWithRace = (planning: Record<string, unknown> = { raceId, includeRehearsals: true }) =>
+const grantWithRace = (
+  planning: Record<string, unknown> = { raceIds: [raceId], includeRehearsals: true },
+) =>
   createGrant({
     label: 'Synthetic race preparation',
     version: 2,
@@ -107,10 +109,11 @@ const createOwnerRacePlan = async (eventId: string, target: string) => {
 
 it.each([
   ['no race on the grant', {}, raceId, 'forbidden'],
-  ['another race on the grant', { raceId: otherRaceId }, raceId, 'forbidden'],
+  ['another race on the grant', { raceIds: [otherRaceId] }, raceId, 'forbidden'],
+  ['two other races on the grant', { raceIds: [otherRaceId, pastRaceId] }, raceId, 'forbidden'],
   [
     'a race after the proposal dates',
-    { raceId: raceAfterRangeId },
+    { raceIds: [raceAfterRangeId] },
     raceAfterRangeId,
     'out_of_scope',
   ],
@@ -175,7 +178,7 @@ it('refuses updating the plan of a race outside the grant', async () => {
 });
 
 it('applies and undoes a race plan together with a phase and a workout', async () => {
-  const { token } = await grantWithRace({ raceId, allowPhaseChanges: true });
+  const { token } = await grantWithRace({ raceIds: [raceId], allowPhaseChanges: true });
   const submitted = await submit(token, [
     createRacePlan(),
     {
@@ -347,16 +350,22 @@ it('shares the course summary of the granted race without coordinates or file na
     sectionTerrain: { [sections[0]!.id]: 5 },
   });
   const { context } = await contextForToken((await grantWithRace()).token);
-  expect(context.raceCourse).toMatchObject({
+  expect(context.raceCourses).toHaveLength(1);
+  const [raceCourse] = context.raceCourses! as Extract<
+    NonNullable<typeof context.raceCourses>[number],
+    { courseId: string }
+  >[];
+  expect(raceCourse).toMatchObject({
+    eventId: raceId,
     courseId,
     terrain: 3,
     estimate: null,
     references: [{ terrain: 3, hasGaps: false }],
   });
-  expect(context.raceCourse!.sections[0]).toMatchObject({ fromMeters: 0, terrain: 5 });
-  expect(context.raceCourse!.sections[1]).toMatchObject({ terrain: 3 });
-  expect(context.raceCourse!.estimateReasons.length).toBeGreaterThan(0);
-  const shared = JSON.stringify(context.raceCourse);
+  expect(raceCourse!.sections[0]).toMatchObject({ fromMeters: 0, terrain: 5 });
+  expect(raceCourse!.sections[1]).toMatchObject({ terrain: 3 });
+  expect(raceCourse!.estimateReasons.length).toBeGreaterThan(0);
+  const shared = JSON.stringify(context.raceCourses);
   for (const hidden of [
     'latitude',
     'longitude',
@@ -372,10 +381,12 @@ it('shares the course summary of the granted race without coordinates or file na
 });
 
 it('shares no course for a race without one, and no course key without a race', async () => {
-  const withoutCourse = await contextForToken((await grantWithRace({ raceId: otherRaceId })).token);
-  expect(withoutCourse.context.raceCourse).toBeNull();
+  const withoutCourse = await contextForToken(
+    (await grantWithRace({ raceIds: [otherRaceId] })).token,
+  );
+  expect(withoutCourse.context.raceCourses).toEqual([{ eventId: otherRaceId, course: null }]);
   const withoutRace = await contextForToken((await grantWithRace({})).token);
-  expect(withoutRace.context).not.toHaveProperty('raceCourse');
+  expect(withoutRace.context).not.toHaveProperty('raceCourses');
 });
 
 it.each([
@@ -386,9 +397,11 @@ it.each([
   ],
 ] as const)('shares no course once the race is %s', async (_label, command) => {
   const { token } = await grantWithRace();
-  expect((await contextForToken(token)).context.raceCourse).toMatchObject({ courseId });
+  expect((await contextForToken(token)).context.raceCourses).toMatchObject([
+    { eventId: raceId, courseId },
+  ]);
   await owner([command as CommandInput]);
-  expect((await contextForToken(token)).context.raceCourse).toBeNull();
+  expect((await contextForToken(token)).context.raceCourses).toEqual([]);
 });
 
 it('refuses a race plan written for a course that is no longer in use', async () => {
@@ -799,7 +812,7 @@ it('shares the rehearsals of the granted race only, and none without a race', as
 
 it('shares no rehearsals with a race grant approved before rehearsals were shared', async () => {
   await logRehearsal(raceId);
-  const { token } = await grantWithRace({ raceId });
+  const { token } = await grantWithRace({ raceIds: [raceId] });
   const before = await contextForToken(token);
   expect(before.context).not.toHaveProperty('rehearsals');
   await logRehearsal(raceId);
@@ -1018,7 +1031,7 @@ it('shares the lessons of the other races with the flag, newest race first and n
   await reviewRace(olderRaceId, '2026-02-07', older);
   await reviewRace(pastRaceId, '2026-08-15', newer);
   const { context } = await contextForToken(
-    (await grantWithRace({ raceId, includeRaceLessons: true })).token,
+    (await grantWithRace({ raceIds: [raceId], includeRaceLessons: true })).token,
   );
   expect(context.raceLessons).toEqual([
     { ...newer, eventId: pastRaceId, raceTitle: 'Synthetic summer race', raceDate: '2026-08-15' },
@@ -1030,13 +1043,13 @@ it('shares the lessons of the other races with the flag, newest race first and n
 it('leaves out the lessons of the granted race itself', async () => {
   await reviewRace(pastRaceId, '2026-08-15', lessonOf('repeat', 'Start at plan pace'));
   const { context } = await contextForToken(
-    (await grantWithRace({ raceId: pastRaceId, includeRaceLessons: true })).token,
+    (await grantWithRace({ raceIds: [pastRaceId], includeRaceLessons: true })).token,
   );
   expect(context.raceLessons).toEqual([]);
 });
 
 it('shares an empty list when no other race has lessons, and changes the digest when one is written', async () => {
-  const { token } = await grantWithRace({ raceId, includeRaceLessons: true });
+  const { token } = await grantWithRace({ raceIds: [raceId], includeRaceLessons: true });
   const before = await contextForToken(token);
   expect(before.context.raceLessons).toEqual([]);
   await reviewRace(pastRaceId, '2026-08-15', lessonOf('repeat', 'Start at plan pace'));
@@ -1049,7 +1062,7 @@ it('puts a stored proposal back in review when a lesson changes, only for a gran
     '2026-08-15',
     lessonOf('repeat', 'Start at plan pace'),
   );
-  const withFlag = await grantWithRace({ raceId, includeRaceLessons: true });
+  const withFlag = await grantWithRace({ raceIds: [raceId], includeRaceLessons: true });
   const withoutFlag = await grantWithRace();
   const storedWithFlag = await submit(withFlag.token, [createRacePlan()]);
   const storedWithoutFlag = await submit(withoutFlag.token, [createRacePlan()]);
@@ -1077,7 +1090,7 @@ it('shares the lessons of the ten most recent other races only', async () => {
     raceIds.push(eventId);
   }
   const { context } = await contextForToken(
-    (await grantWithRace({ raceId, includeRaceLessons: true })).token,
+    (await grantWithRace({ raceIds: [raceId], includeRaceLessons: true })).token,
   );
   expect(context.raceLessons?.map((lesson) => lesson.text)).toEqual(
     Array.from({ length: 10 }, (_, index) => `Lesson ${11 - index}`),
@@ -1093,7 +1106,7 @@ it('skips races whose review has no lesson when counting the ten', async () => {
   }
   await reviewRace(olderRaceId, '2026-02-07', lessonOf('repeat', 'Carry more water'));
   const { context } = await contextForToken(
-    (await grantWithRace({ raceId, includeRaceLessons: true })).token,
+    (await grantWithRace({ raceIds: [raceId], includeRaceLessons: true })).token,
   );
   expect(context.raceLessons?.map((lesson) => lesson.text)).toEqual(['Carry more water']);
 });
@@ -1102,7 +1115,7 @@ it('removes a deleted lesson from the shared lessons, and an undo brings it back
   const kept = lessonOf('repeat', 'Start at plan pace');
   const removed = lessonOf('change', 'Leave earlier');
   const reviewId = await reviewRace(pastRaceId, '2026-08-15', kept, removed);
-  const { token } = await grantWithRace({ raceId, includeRaceLessons: true });
+  const { token } = await grantWithRace({ raceIds: [raceId], includeRaceLessons: true });
   const texts = async () =>
     (await contextForToken(token)).context.raceLessons?.map((lesson) => lesson.text);
   expect(await texts()).toEqual(['Start at plan pace', 'Leave earlier']);
@@ -1112,4 +1125,88 @@ it('removes a deleted lesson from the shared lessons, and an undo brings it back
   expect(await texts()).toEqual(['Start at plan pace']);
   await undoChange({ id: deletion.id, idempotencyKey: randomUUID() });
   expect(await texts()).toEqual(['Start at plan pace', 'Leave earlier']);
+});
+
+describe('a connection for several races', () => {
+  const bothRaces = { raceIds: [raceId, otherRaceId], includeRehearsals: true };
+  const uploadCourseOfOtherRace = async () => {
+    const uploaded = await upload(gpxFile({ km: 30, salt: 'other race' }), {
+      raceId: otherRaceId,
+      expectedRevision: 0,
+      idempotencyKey: randomUUID(),
+      purpose: 'course',
+    });
+    return uploaded.assetId!;
+  };
+
+  it('shares the plans and rehearsals of every granted race and its courses by race date, and nothing of any other race', async () => {
+    await createOwnerRacePlan(raceId, 'Finish comfortably');
+    await createOwnerRacePlan(otherRaceId, 'Under 3 hours');
+    await createOwnerRacePlan(raceAfterRangeId, 'Under 5 hours');
+    for (const eventId of [raceId, otherRaceId, raceAfterRangeId]) await logRehearsal(eventId);
+    const { context } = await contextForToken((await grantWithRace(bothRaces)).token);
+    expect(context.racePlans?.map((plan) => plan.eventId).sort()).toEqual(
+      [raceId, otherRaceId].sort(),
+    );
+    expect(context.rehearsals?.map((rehearsal) => rehearsal.eventId).sort()).toEqual(
+      [raceId, otherRaceId].sort(),
+    );
+    expect(context.raceCourses).toMatchObject([
+      { eventId: otherRaceId, course: null },
+      { eventId: raceId, courseId },
+    ]);
+  });
+
+  it('accepts a race plan for each granted race in one proposal, written for the course of its own race', async () => {
+    const { token } = await grantWithRace(bothRaces);
+    await submit(token, [createRacePlan(raceId), createRacePlan(otherRaceId)]);
+    expect(await connection()`select id from host.proposals`).toHaveLength(1);
+  });
+
+  it('refuses a race plan written for the course of another granted race', async () => {
+    const { token } = await grantWithRace(bothRaces);
+    await expect(
+      submit(token, [
+        createRacePlan(raceId),
+        { ...createRacePlan(otherRaceId), values: { eventId: otherRaceId, ...agentWrites() } },
+      ]),
+    ).rejects.toMatchObject({ code: 'stale_context' });
+    expect(await connection()`select id from host.proposals`).toHaveLength(0);
+  });
+
+  it('refuses a race plan update written for the course of another granted race', async () => {
+    const racePlanId = await createOwnerRacePlan(otherRaceId, 'Under 3 hours');
+    const { token } = await grantWithRace(bothRaces);
+    const update = (writtenForCourseId: string | null) => ({
+      action: 'racePlan.update',
+      id: racePlanId,
+      expectedRevision: 1,
+      values: agentWrites(writtenForCourseId),
+    });
+    await expect(submit(token, [update(courseId)])).rejects.toMatchObject({
+      code: 'stale_context',
+    });
+    await submit(token, [update(null)]);
+    expect(await connection()`select id from host.proposals`).toHaveLength(1);
+  });
+
+  it('refuses the race plan of a race whose course was added since the context was read', async () => {
+    const { token } = await grantWithRace(bothRaces);
+    const read = await contextForToken(token);
+    const courseOfOtherRace = await uploadCourseOfOtherRace();
+    const submitted = (writtenForCourseId: string | null) =>
+      submitProposal(token, {
+        commands: [
+          {
+            action: 'racePlan.create',
+            values: { eventId: otherRaceId, ...agentWrites(writtenForCourseId) },
+          },
+        ],
+        summary: 'Prepare the race',
+        contextDigest: read.contextDigest,
+        idempotencyKey: randomUUID(),
+      });
+    await expect(submitted(null)).rejects.toMatchObject({ code: 'stale_context' });
+    await expect(submitted(courseOfOtherRace)).resolves.toMatchObject({ status: 'pending' });
+  });
 });

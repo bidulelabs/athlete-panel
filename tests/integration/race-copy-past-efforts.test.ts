@@ -560,7 +560,7 @@ it('keeps the race plan change of a combined copy out of Recent changes undo, so
   expect(entry!.undoable).toBe(false);
   expect((await changeDetails({ id: copied.changeId })).undoable).toBe(false);
   await expect(undoChange({ id: copied.changeId!, idempotencyKey: randomUUID() })).rejects.toThrow(
-    /Undo the copy from Preparation/,
+    /cannot be undone on its own/,
   );
   expect(await snapshot()).toEqual(before);
   const [{ undone }] =
@@ -571,6 +571,16 @@ it('keeps the race plan change of a combined copy out of Recent changes undo, so
 
   expect(await effortRows(raceId)).toHaveLength(0);
   expect(await racePlanOf(raceId)).toBeUndefined();
+  const undoEntry = (await recentChanges()).find((change) => change.summary.startsWith('Undo:'));
+  expect(undoEntry!.undoable).toBe(false);
+  expect((await changeDetails({ id: undoEntry!.id })).undoable).toBe(false);
+  const afterUndo = await snapshot();
+  await expect(undoChange({ id: undoEntry!.id, idempotencyKey: randomUUID() })).rejects.toThrow(
+    /cannot be undone on its own/,
+  );
+  expect(await snapshot()).toEqual(afterUndo);
+  expect(await racePlanOf(raceId)).toBeUndefined();
+  expect(await effortRows(raceId)).toHaveLength(0);
 });
 
 it('keeps Recent changes undo for a race plan written on its own', async () => {

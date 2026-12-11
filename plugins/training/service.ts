@@ -120,7 +120,7 @@ export async function undoChange(body: unknown) {
       assert(
         entry?.actor !== raceCopyActor,
         'undo_unavailable',
-        'This change was made by copying from another race. Undo the copy from Preparation.',
+        'This change belongs to a copy from another race and cannot be undone on its own.',
         409,
       );
       return undoChangeInTransaction(tx, input.id);
@@ -196,7 +196,12 @@ export async function undoChangeInTransaction(tx: Transaction, changeId: string)
   }
   checkUndoAgainstLaterChanges(state, changes);
   await persistChanges(changes, tx);
-  const id = await audit(tx, changes, `Undo: ${entry.summary}`);
+  const id = await audit(
+    tx,
+    changes,
+    `Undo: ${entry.summary}`,
+    entry.actor === raceCopyActor ? raceCopyActor : 'owner',
+  );
   await tx`update host.changes set undone_at=now(),undo_id=${id} where id=${changeId}`;
   return { id, changes };
 }

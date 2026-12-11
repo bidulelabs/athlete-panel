@@ -161,6 +161,8 @@ Workspace content begins with each page's own heading and controls, without a re
 
 Save recovery uses a secondary **Reload saved data** button within the form's error message, including inside dialogs. Keep it reachable with a 44px minimum height, disable it during the read, and show the reload result nearby. Preserve the draft and dialog while refreshing stored data; reserve **Try again** for the existing workspace-load error action.
 
+A button is named for its gesture: **Add X** creates (**Create plan** for a plan), **Save X** confirms an edit with the name of what is edited and never says **Save changes**, **Link a workout** or **Link an activity** links, according to what is chosen, **Open X** shows an item or goes to another page, and **Edit** opens the editor of the item in view. A window keeps its title; only its buttons follow this.
+
 Primary actions use orange with a contrasting dark foreground. Secondary actions use a neutral surface and border. Destructive actions must remain legible in both themes. Every icon-only action has an accessible name and a visible focus treatment. Phone calendar navigation, day creation, detail controls and logging actions have at least 44px hit areas. Inputs use the shared label, hint and error patterns from [UI primitives](packages/ui/src/primitives.tsx).
 
 ### Calendar cards
@@ -195,7 +197,7 @@ A recent verified local backup is a healthy supported state. Keep its off-server
 
 ### Navigation and motion
 
-Navigation combines Lucide icons and text, with orange for the active route, which also carries `aria-current="page"`. A **Skip to main content** link is the first Tab stop on every page: it stays out of sight until focused, then shows as an orange button with a dark label at the top left. Use the same icon family throughout. State transitions remain short; the weekly reveal uses 180ms. Honor reduced motion while keeping the state change understandable.
+Navigation combines Lucide icons and text, with orange for the active route, which also carries `aria-current="page"`. A **Skip to main content** link is the first Tab stop on every page: it stays out of sight until focused, then shows as an orange button with a dark label at the top left. A small orange dot at the end of a link says something there needs the owner: Plugins when a plugin change is pending, Agent workspace when proposals wait for review. The Agent workspace dot has a text description for assistive technology that leaves the link's name unchanged. Use the same icon family throughout. State transitions remain short; the weekly reveal uses 180ms. Honor reduced motion while keeping the state change understandable.
 
 ## Do's and Don'ts
 

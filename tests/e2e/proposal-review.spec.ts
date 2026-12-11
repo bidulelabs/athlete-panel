@@ -667,3 +667,303 @@ test('instance status explains worker and backup problems', async ({ page }) => 
   await expect(page.getByText('Last backup attempt failed', { exact: true })).toBeVisible();
   await expect(page.getByText('The worker has stopped or failed.', { exact: false })).toBeVisible();
 });
+
+test('a week of a pending proposal shows its planned load now and after the proposal', async ({
+  page,
+  request,
+}, info) => {
+  await page.goto('/login');
+  await page.getByLabel('Password', { exact: true }).fill(password!);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
+  const origin = new URL(page.url()).origin,
+    runId = randomUUID(),
+    summary = `Weekly load ${info.project.name} ${runId.slice(0, 6)}`;
+  const owner = (operation: string, data: unknown) =>
+    page.request.post('/api/plugins/' + operation, { headers: { Origin: origin }, data });
+  const created = await owner('training/mutate', {
+    idempotencyKey: randomUUID(),
+    commands: [
+      {
+        action: 'workout.create',
+        values: {
+          id: runId,
+          title: 'Synthetic load run',
+          sport: 'running',
+          schedule: { kind: 'independent', date: '2031-03-05' },
+          durationSeconds: 3600,
+          distanceMeters: 10000,
+        },
+      },
+    ],
+  });
+  expect(created.ok()).toBe(true);
+  const grantResponse = await owner('agent-bridge/grant', {
+    label: 'Synthetic weekly load',
+    from: '2031-03-03',
+    to: '2031-03-09',
+  });
+  const { token, grant } = await grantResponse.json();
+  let proposalId: string | undefined;
+  try {
+    const headers = { Authorization: `Bearer ${token}` };
+    const context = await (await request.get('/api/agent/context', { headers })).json();
+    const run = context.context.workouts.find((value: { id: string }) => value.id === runId);
+    const proposed = await request.post('/api/agent/propose', {
+      headers,
+      data: {
+        contextDigest: context.contextDigest,
+        idempotencyKey: randomUUID(),
+        summary,
+        commands: [
+          {
+            action: 'workout.update',
+            id: runId,
+            expectedRevision: run.revision,
+            values: { durationSeconds: 5400, distanceMeters: 15000 },
+          },
+          {
+            action: 'workout.create',
+            values: {
+              title: 'Synthetic load ride',
+              sport: 'cycling',
+              schedule: { kind: 'independent', date: '2031-03-06' },
+              durationSeconds: 7200,
+              distanceMeters: 50000,
+            },
+          },
+        ],
+      },
+    });
+    expect(proposed.ok(), await proposed.text()).toBe(true);
+    proposalId = (await proposed.json()).id;
+    await page.goto('/agent');
+    await page
+      .locator('.proposal-row')
+      .filter({ hasText: summary })
+      .getByRole('button', { name: 'Review', exact: true })
+      .click();
+    const dialog = page.getByRole('dialog');
+    const load = dialog.locator('.proposal-week-load');
+    await expect(load).toHaveCount(1);
+    await expect(load).toContainText('Planned load, now to after proposal');
+    await expect(load.getByText('Duration').locator('..')).toContainText(/1h →\s+to 3h 30m/);
+    await expect(load.getByText('Running').locator('..')).toContainText(/10\.0 km →\s+to 15\.0 km/);
+    await expect(load.getByText('Cycling').locator('..')).toContainText(/0\.0 km →\s+to 50\.0 km/);
+    for (const theme of ['dark', 'light']) {
+      await page.evaluate((value) => {
+        document.documentElement.dataset.theme = value;
+        document.documentElement.classList.toggle('dark', value === 'dark');
+      }, theme);
+      await load.scrollIntoViewIfNeeded();
+      await expect(load).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+    }
+  } finally {
+    if (proposalId) await owner('agent-bridge/reject', { id: proposalId });
+    await owner('agent-bridge/revoke', { id: grant.id });
+    const state = await (
+      await page.request.get('/api/workspace?from=2031-03-03&to=2031-03-09')
+    ).json();
+    const saved = state.state.workouts.find((value: { id: string }) => value.id === runId);
+    if (saved)
+      await owner('training/mutate', {
+        idempotencyKey: randomUUID(),
+        commands: [{ action: 'workout.delete', id: runId, expectedRevision: saved.revision }],
+      });
+  }
+});
+
+const syntheticWorkout = (
+  id: string,
+  title: string,
+  date: string,
+  durationSeconds: number,
+  distanceMeters: number,
+) => ({
+  action: 'workout.create',
+  values: {
+    id,
+    title,
+    sport: 'running',
+    schedule: { kind: 'independent', date },
+    durationSeconds,
+    distanceMeters,
+  },
+});
+
+test('a workout moved out of its only week shows that week and the week it joins', async ({
+  page,
+  request,
+}, info) => {
+  await page.goto('/login');
+  await page.getByLabel('Password', { exact: true }).fill(password!);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
+  const origin = new URL(page.url()).origin,
+    runId = randomUUID(),
+    summary = `Moved out ${info.project.name} ${runId.slice(0, 6)}`;
+  const owner = (operation: string, data: unknown) =>
+    page.request.post('/api/plugins/' + operation, { headers: { Origin: origin }, data });
+  const created = await owner('training/mutate', {
+    idempotencyKey: randomUUID(),
+    commands: [syntheticWorkout(runId, 'Synthetic moved run', '2032-03-03', 3600, 10000)],
+  });
+  expect(created.ok()).toBe(true);
+  const { token, grant } = await (
+    await owner('agent-bridge/grant', {
+      label: 'Synthetic moved out',
+      from: '2032-03-01',
+      to: '2032-03-31',
+    })
+  ).json();
+  let proposalId: string | undefined;
+  try {
+    const headers = { Authorization: `Bearer ${token}` };
+    const context = await (await request.get('/api/agent/context', { headers })).json();
+    const run = context.context.workouts.find((value: { id: string }) => value.id === runId);
+    const proposed = await request.post('/api/agent/propose', {
+      headers,
+      data: {
+        contextDigest: context.contextDigest,
+        idempotencyKey: randomUUID(),
+        summary,
+        commands: [
+          {
+            action: 'workout.update',
+            id: runId,
+            expectedRevision: run.revision,
+            values: { schedule: { kind: 'independent', date: '2032-03-17' } },
+          },
+        ],
+      },
+    });
+    expect(proposed.ok(), await proposed.text()).toBe(true);
+    proposalId = (await proposed.json()).id;
+    await page.goto('/agent');
+    await page
+      .locator('.proposal-row')
+      .filter({ hasText: summary })
+      .getByRole('button', { name: 'Review', exact: true })
+      .click();
+    const weeks = page.getByRole('dialog').locator('.proposal-week');
+    await expect(weeks).toHaveCount(2);
+    await expect(weeks.first()).toContainText('1 workout moved out');
+    await expect(weeks.first()).not.toContainText('Synthetic moved run');
+    await expect(weeks.first().locator('.proposal-week-load')).toContainText(/1h →\s+to 0m/);
+    await expect(weeks.first().locator('.proposal-week-load')).toContainText(
+      /10\.0 km →\s+to 0\.0 km/,
+    );
+    await expect(weeks.last()).toContainText('Synthetic moved run');
+    await expect(weeks.last().locator('.proposal-week-load')).toContainText(/0m →\s+to 1h/);
+    await expect(weeks.last().locator('.proposal-week-load')).toContainText(
+      /0\.0 km →\s+to 10\.0 km/,
+    );
+  } finally {
+    if (proposalId) await owner('agent-bridge/reject', { id: proposalId });
+    await owner('agent-bridge/revoke', { id: grant.id });
+    const state = await (
+      await page.request.get('/api/workspace?from=2032-03-01&to=2032-03-31')
+    ).json();
+    const saved = state.state.workouts.find((value: { id: string }) => value.id === runId);
+    if (saved)
+      await owner('training/mutate', {
+        idempotencyKey: randomUUID(),
+        commands: [{ action: 'workout.delete', id: runId, expectedRevision: saved.revision }],
+      });
+  }
+});
+
+test('the planned load includes workouts saved after the page loaded, before or after the agent read', async ({
+  page,
+  request,
+}, info) => {
+  await page.goto('/login');
+  await page.getByLabel('Password', { exact: true }).fill(password!);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
+  const origin = new URL(page.url()).origin,
+    runId = randomUUID(),
+    laterId = randomUUID(),
+    readId = randomUUID(),
+    summary = `Saved later ${info.project.name} ${runId.slice(0, 6)}`;
+  const owner = (operation: string, data: unknown) =>
+    page.request.post('/api/plugins/' + operation, { headers: { Origin: origin }, data });
+  const created = await owner('training/mutate', {
+    idempotencyKey: randomUUID(),
+    commands: [
+      syntheticWorkout(runId, 'Synthetic saved run', '2033-03-02', 3600, 10000),
+      syntheticWorkout(readId, 'Synthetic saved before read', '2033-03-04', 1800, 5000),
+    ],
+  });
+  expect(created.ok()).toBe(true);
+  const { token, grant } = await (
+    await owner('agent-bridge/grant', {
+      label: 'Synthetic saved later',
+      from: '2033-03-01',
+      to: '2033-03-31',
+    })
+  ).json();
+  let proposalId: string | undefined;
+  try {
+    const headers = { Authorization: `Bearer ${token}` };
+    const context = await (await request.get('/api/agent/context', { headers })).json();
+    const run = context.context.workouts.find((value: { id: string }) => value.id === runId);
+    const proposed = await request.post('/api/agent/propose', {
+      headers,
+      data: {
+        contextDigest: context.contextDigest,
+        idempotencyKey: randomUUID(),
+        summary,
+        commands: [
+          {
+            action: 'workout.update',
+            id: runId,
+            expectedRevision: run.revision,
+            values: { durationSeconds: 5400 },
+          },
+        ],
+      },
+    });
+    expect(proposed.ok(), await proposed.text()).toBe(true);
+    proposalId = (await proposed.json()).id;
+    await page.route('**/api/workspace?*', async (route) => {
+      const response = await route.fetch(),
+        body = await response.json();
+      body.state.workouts = body.state.workouts.filter(
+        (value: { id: string }) => value.id !== readId,
+      );
+      await route.fulfill({ response, json: body });
+    });
+    await page.goto('/agent');
+    await expect(page.locator('.proposal-row').filter({ hasText: summary })).toBeVisible();
+    const savedLater = await owner('training/mutate', {
+      idempotencyKey: randomUUID(),
+      commands: [syntheticWorkout(laterId, 'Synthetic saved later', '2033-03-03', 1800, 5000)],
+    });
+    expect(savedLater.ok()).toBe(true);
+    await page
+      .locator('.proposal-row')
+      .filter({ hasText: summary })
+      .getByRole('button', { name: 'Review', exact: true })
+      .click();
+    const load = page.getByRole('dialog').locator('.proposal-week-load');
+    await expect(load).toContainText(/2h →\s+to 2h 30m/);
+  } finally {
+    if (proposalId) await owner('agent-bridge/reject', { id: proposalId });
+    await owner('agent-bridge/revoke', { id: grant.id });
+    const state = await (
+      await page.request.get('/api/workspace?from=2033-03-01&to=2033-03-31')
+    ).json();
+    for (const id of [runId, laterId, readId]) {
+      const saved = state.state.workouts.find((value: { id: string }) => value.id === id);
+      if (saved)
+        await owner('training/mutate', {
+          idempotencyKey: randomUUID(),
+          commands: [{ action: 'workout.delete', id, expectedRevision: saved.revision }],
+        });
+    }
+  }
+});

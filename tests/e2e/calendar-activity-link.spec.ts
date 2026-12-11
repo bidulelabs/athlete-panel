@@ -259,7 +259,7 @@ test('asks before a drop replaces a manual log, and outlines only the card under
 
     await dragOnto(page, activityCard, loggedCard);
     await page.mouse.up();
-    await dialog.getByRole('button', { name: 'Link workout', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Link a workout', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(activityCard).toHaveCount(0);
     expect(mutationCount).toBe(1);

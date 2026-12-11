@@ -381,7 +381,7 @@ function ActivityDetail({ activity, onClose }: { activity: ActivityRecord; onClo
               </p>
             )}
             <SubmitButton busy={action.busy} disabled={!workoutId}>
-              Link workout
+              Link a workout
             </SubmitButton>
           </form>
         )}

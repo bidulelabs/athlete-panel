@@ -18,7 +18,7 @@ import { connection, transaction, type Transaction } from '../../packages/host/s
 import { canonical, digest, randomToken } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { loadWorkspace } from '../../instance/services';
-import { applyCommands } from '../training/public/server';
+import { applyCommands, DomainError } from '../training/public/server';
 import { idempotent, undoChange } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
 import { recentHealthAndWeeklyAverages } from './health-weeks';
@@ -149,6 +149,15 @@ function assignIds(agentCommands: AgentCommand[]): Command[] {
   });
 }
 type Submission = z.infer<typeof proposalSubmissionSchema>;
+function applyCommandsWithoutNamingOtherPhases(...args: Parameters<typeof applyCommands>) {
+  try {
+    return applyCommands(...args);
+  } catch (error) {
+    if (error instanceof DomainError && error.code === 'PERIOD_OVERLAP')
+      throw new DomainError('PERIOD_OVERLAP', 'Phases cannot overlap.');
+    throw error;
+  }
+}
 async function simulateProposal(
   tx: Transaction,
   grantId: string,
@@ -192,7 +201,7 @@ async function simulateProposal(
       409,
     );
   }
-  const result = applyCommands(before, commands, {
+  const result = applyCommandsWithoutNamingOtherPhases(before, commands, {
     actor: 'agent',
     preserveUnreportedEquipment: scope.allowWorkoutLogs === true,
   });

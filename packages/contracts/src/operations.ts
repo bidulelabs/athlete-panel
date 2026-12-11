@@ -1,6 +1,6 @@
 import {
   proposalApplyInputSchema,
-  proposalReviewInputSchema,
+  proposalReviewRequestSchema,
   proposalReviewSchema,
 } from './proposal-review';
 import { z } from 'zod';
@@ -20,7 +20,12 @@ import {
 import { validSportSelection } from './sports';
 import { onboardingActionSchema, onboardingSchema } from './onboarding';
 import { activitySourceChoiceSchema } from './activity-sources';
-import { chartsSummaryInputSchema, chartsSummarySchema } from './charts';
+import {
+  chartsSummaryInputSchema,
+  chartsSummarySchema,
+  chartsYearRecapInputSchema,
+  chartsYearRecapSchema,
+} from './charts';
 import {
   appleHealthStatusSchema,
   appleHeartRateZonesSchema,
@@ -212,7 +217,7 @@ export const operationContracts = {
     revoke: operation(id, ok),
     reject: operation(id, ok),
     undo: operation(undo, mutationResponseSchema),
-    review: operation(proposalReviewInputSchema, proposalReviewSchema),
+    review: operation(proposalReviewRequestSchema, proposalReviewSchema),
     apply: operation(
       proposalApplyInputSchema,
       mutationResponseSchema.extend({ proposalId: z.uuid() }),
@@ -221,7 +226,10 @@ export const operationContracts = {
     'approve-connection': operation(agentConnectionApprovalSchema, agentConnectionStatusSchema),
     'deny-connection': operation(agentConnectionIdSchema, agentConnectionStatusSchema),
   },
-  charts: { summary: operation(chartsSummaryInputSchema, chartsSummarySchema) },
+  charts: {
+    summary: operation(chartsSummaryInputSchema, chartsSummarySchema),
+    'year-recap': operation(chartsYearRecapInputSchema, chartsYearRecapSchema),
+  },
   'race-analysis': {
     analysis: { ...operation(raceSelectionSchema, raceAnalysisSchema), readOnly: true },
     settings: operation(raceSettingsInputSchema, raceMutationResultSchema),

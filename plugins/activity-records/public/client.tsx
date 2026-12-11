@@ -113,7 +113,7 @@ export function ImportedActivityDetails({
               <p>No workout linked.</p>
               {onLinkWorkout && (
                 <Button variant="outline" onClick={onLinkWorkout}>
-                  Link workout
+                  Link a workout
                 </Button>
               )}
             </>

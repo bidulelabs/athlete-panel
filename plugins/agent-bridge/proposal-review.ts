@@ -1,4 +1,5 @@
 import { validateZwiftRequirements } from './zwift-requirements';
+import { plannedLoadOfProposal } from './proposal-week-load';
 import {
   grantScopeSchema,
   planningScope,
@@ -6,7 +7,7 @@ import {
   entityChangeSchema,
   contextChangeSchema,
   proposalContextSchema,
-  proposalReviewInputSchema,
+  proposalReviewRequestSchema,
   proposalReviewSchema,
   proposalExpiresAt,
   type EntityChange,
@@ -226,12 +227,18 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       'Context changed, but this older proposal has no saved context to compare. Request a replacement.',
     );
   review.applicability = changed ? 'review-required' : 'ready';
-  return { proposal, result, review };
+  return { proposal, result, review, before, changes };
 }
 
 export async function reviewProposal(body: unknown): Promise<ProposalReview> {
-  const input = proposalReviewInputSchema.parse(body);
-  return transaction(async (tx) =>
-    proposalReviewSchema.parse((await evaluateProposal(tx, input)).review),
-  );
+  const { weekStartsOn, ...input } = proposalReviewRequestSchema.parse(body);
+  const evaluated = await transaction((tx) => evaluateProposal(tx, input));
+  if (weekStartsOn !== undefined && 'before' in evaluated)
+    evaluated.review.plannedLoad = plannedLoadOfProposal(
+      evaluated.before,
+      evaluated.result.state,
+      evaluated.changes,
+      weekStartsOn,
+    );
+  return proposalReviewSchema.parse(evaluated.review);
 }

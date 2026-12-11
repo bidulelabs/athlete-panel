@@ -71,6 +71,7 @@ Use the documentation link for the version you installed. Each release page incl
 ### Races
 
 - On a phone, the **Race** selector on **Races** now has a row of its own above **Add a race** and **Open calendar**, so the name of the selected race is no longer cut to a few letters. No upgrade steps.
+- On **Races**, **Nutrition**, **During the race** now starts straight with **Targets per hour**: the banner "Your plan, not a prescription" above it is gone. No upgrade steps. [Race preparation](features/race-preparation.md)
 
 ### Settings
 

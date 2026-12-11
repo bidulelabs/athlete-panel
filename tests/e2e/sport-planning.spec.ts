@@ -119,12 +119,12 @@ for (const theme of ['dark', 'light'] as const) {
       theme === 'light' ? '22.05 lb' : '10 kg',
     );
     await expect(inspector).toContainText('Turned around safely.');
-    await inspector.getByRole('button', { name: 'Link activity', exact: true }).click();
+    await inspector.getByRole('button', { name: 'Link an activity', exact: true }).click();
     const link = page.getByRole('dialog', { name: 'Link an activity', exact: true });
     await expect(link.getByRole('combobox')).toContainText('Mountain record');
     await expect(link.getByRole('combobox')).not.toContainText('Hiking record');
     await link.getByRole('combobox').selectOption(calendarId(503));
-    await link.getByRole('button', { name: 'Link activity', exact: true }).click();
+    await link.getByRole('button', { name: 'Link an activity', exact: true }).click();
     await expect(link).not.toBeVisible();
     await expect(inspector.getByText('Partial', { exact: true })).toBeVisible();
     await expect(inspector.getByRole('heading', { name: 'Course analysis' })).toHaveCount(0);

@@ -1,4 +1,4 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { mkdtemp, readFile, rm, stat, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +11,10 @@ it('creates private independent secrets, refuses replacement and can resume afte
     const original = await readFile(join(root, '.env'), 'utf8'),
       values = parseEnv(original),
       key = await readFile(join(root, '.secrets/backup-key'), 'utf8');
+    const keyOwner = await stat(join(root, '.secrets/backup-key'));
+    expect(values.BACKUP_UID).toBe(String(keyOwner.uid));
+    expect(values.BACKUP_GID).toBe(String(process.getgid!()));
+    expect(keyOwner.mode & 0o777).toBe(0o600);
     expect(
       new Set([
         values.POSTGRES_PASSWORD,
@@ -40,5 +44,21 @@ it('rejects unsafe domains, paths and secret symlinks', async () => {
     await expect(configureHosted(root, 'example.com', root, 'v1')).rejects.toThrow();
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('sets the backup identity from the non-root operator even when it differs from 1000', () => {
+  const uid = vi.spyOn(process, 'getuid').mockReturnValue(24017);
+  const gid = vi.spyOn(process, 'getgid').mockReturnValue(24018);
+  try {
+    expect(hostedValues('training.example.com', '/backups', 'v1')).toMatchObject({
+      BACKUP_UID: '24017',
+      BACKUP_GID: '24018',
+    });
+    uid.mockReturnValue(0);
+    expect(() => hostedValues('training.example.com', '/backups', 'v1')).toThrow(/non-root/);
+  } finally {
+    uid.mockRestore();
+    gid.mockRestore();
   }
 });

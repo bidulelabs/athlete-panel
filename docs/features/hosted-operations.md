@@ -53,6 +53,8 @@ Ownership records use permanent shared storage under `/var/lib/athlete-panel/con
 
 Missing application containers are recoverable only at stages that recreate them: explicit recovery before reopening, or upgrade resume after the final verified recovery snapshot. Once normal use has reopened, resume may recreate only backup and must verify its new matching startup attempt, even if an earlier backup succeeded. Initial adoption, ordinary upgrade preparation and restore tests still require the complete installation. Missing or duplicated database/ingress containers, changed persistent volumes/networks, configuration, keys or backup-storage identity remain blockers at every stage. Recreated bind mounts must already exist; Compose must not create empty replacement directories.
 
+The [manual Compose procedure](../development.md#advanced-manual-compose-installations) runs the backup and recovery services as the non-root account that generated the key. A fresh install creates and authenticates a first archive before starting the scheduler. After manual recovery, the verified non-secret Caddyfile must be readable through the bind mount. The recovered source directory remains private.
+
 ### Initial support matrix
 
 | Area | Supported | Blocker / operator action |

@@ -95,7 +95,7 @@ export function TargetsDialog({
             />
           </Field>
         ))}
-        <DialogActions action={action} onClose={onClose} />
+        <DialogActions action={action} onClose={onClose} submitLabel="Save targets per hour" />
       </form>
     </Modal>
   );
@@ -132,7 +132,11 @@ export function PhaseTextDialog({
             readOnly={action.busy}
           />
         </Field>
-        <DialogActions action={action} onClose={onClose} />
+        <DialogActions
+          action={action}
+          onClose={onClose}
+          submitLabel={`Save ${title.toLowerCase()}`}
+        />
       </form>
     </Modal>
   );
@@ -310,7 +314,7 @@ export function SchedulePlanDialog({
           <Plus size={15} />
           Add cue
         </Button>
-        <DialogActions action={action} onClose={onClose} />
+        <DialogActions action={action} onClose={onClose} submitLabel="Save schedule and cues" />
       </form>
     </Modal>
   );

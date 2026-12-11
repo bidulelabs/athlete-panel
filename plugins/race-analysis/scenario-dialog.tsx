@@ -169,7 +169,11 @@ export function ScenarioDialog({
               : 'enter every value'}
           </strong>
         </p>
-        <DialogActions action={action} onClose={onClose} />
+        <DialogActions
+          action={action}
+          onClose={onClose}
+          submitLabel={scenario ? 'Save scenario' : 'Add scenario'}
+        />
       </form>
     </Modal>
   );

@@ -39598,7 +39598,8 @@
               "enum": [
                 "volume-and-climbing",
                 "resting-heart-rate-hrv",
-                "estimated-training-load"
+                "estimated-training-load",
+                "weekly-heart-rate-zones"
               ]
             },
             "weekStart": {
@@ -39747,6 +39748,53 @@
                 ],
                 "additionalProperties": false
               }
+            },
+            "heartRateZoneWeeks": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "startDate": {
+                        "$ref": "#/$defs/__schema0"
+                      },
+                      "endDate": {
+                        "$ref": "#/$defs/__schema0"
+                      },
+                      "zoneSeconds": {
+                        "minItems": 5,
+                        "maxItems": 5,
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/__schema5"
+                        }
+                      },
+                      "activitiesWithZones": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "activitiesWithoutZones": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "startDate",
+                      "endDate",
+                      "zoneSeconds",
+                      "activitiesWithZones",
+                      "activitiesWithoutZones"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -39754,7 +39802,8 @@
             "volume",
             "races",
             "nights",
-            "trainingLoadSessions"
+            "trainingLoadSessions",
+            "heartRateZoneWeeks"
           ],
           "additionalProperties": false,
           "$defs": {
@@ -39933,6 +39982,9 @@
                 "max"
               ],
               "additionalProperties": false
+            },
+            "__schema5": {
+              "type": "number"
             }
           }
         }

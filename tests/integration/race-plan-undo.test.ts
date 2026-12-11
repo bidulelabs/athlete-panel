@@ -45,7 +45,7 @@ it('undoes the creation of a race plan saved before the race-day fields existed'
     { action: 'racePlan.create', values: { id: randomUUID(), eventId: raceId, target: 'Finish' } },
   ]);
   await withoutRaceDayFields();
-  expect(Object.keys(await racePlanSnapshot(created.id))).not.toEqual(
+  expect(Object.keys(await racePlanSnapshot(created.id!))).not.toEqual(
     expect.arrayContaining(raceDayFields),
   );
   await undoChange({ id: created.id, idempotencyKey: randomUUID() });

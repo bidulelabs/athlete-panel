@@ -14,4 +14,4 @@ Issue open-ended, revocable sessions for the private owner. Renew the browser co
 
 ## Consequences
 
-The athlete can use the app regularly without a scheduled password prompt. A copied session token also stays valid until revoked. Sign-out revokes one token and console password recovery revokes them all. Browsers can drop cookies independently of the server.
+The athlete can use the app regularly without a scheduled password prompt. A copied session token also stays valid until revoked. Sign-out revokes one token, **Sign out other devices** in Settings revokes every token but the caller's, and console password recovery revokes them all. Browsers can drop cookies independently of the server.

@@ -8,6 +8,7 @@ export function importLabel(kind: string) {
       'garmin-recent': 'Recent sync',
       'garmin-history': 'History import',
       'garmin-catchup': 'Unscanned periods',
+      'garmin-late-uploads': 'Late upload check',
       'garmin-reconcile': 'Retired history rescan',
       'garmin-match-activities': 'Automatic activity matching',
     }[kind] ?? kind

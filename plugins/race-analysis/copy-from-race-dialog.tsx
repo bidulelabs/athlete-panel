@@ -2,19 +2,45 @@
 
 import { useState } from 'react';
 import { Checkbox, Field, Modal, NativeSelect, dateLabel, useAction } from '@athlete-panel/ui';
-import type { CommandInput, RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
+import {
+  referenceLimit,
+  type RaceAnalysis,
+  type RacePlan,
+  type RacePlanCopyCommand,
+} from '@athlete-panel/contracts';
 import { DialogActions } from './race-day-dialogs';
 import { nutritionIsWritten } from './race-plan-form';
 import {
   briefingIsWritten,
   copyFromRaceCommand,
+  count,
+  partsToCopy,
+  pastEffortsOffer,
   replacedByCopy,
+  type PastEffortsOffer,
   type RaceCopyParts,
   type RaceToCopyFrom,
 } from './race-copy';
 
-const defaultParts: RaceCopyParts = { foodPlan: true, briefing: false };
-const count = (amount: number, noun: string) => `${amount} ${noun}${amount === 1 ? '' : 's'}`;
+type WantedParts = RaceCopyParts & { pastEfforts: boolean };
+const defaultParts: WantedParts = { foodPlan: true, briefing: false, pastEfforts: false };
+
+function pastEffortsSummary(
+  choice: PastEffortsOffer,
+  raceTitle: string,
+  pastEffortsInRace: number,
+) {
+  switch (choice.kind) {
+    case 'no-efforts':
+      return 'This race has no past effort.';
+    case 'already-in-race':
+      return `${raceTitle} already has the same ${choice.skipped === 1 ? 'file' : 'files'}.`;
+    case 'over-limit':
+      return `${raceTitle} has ${pastEffortsInRace} of ${referenceLimit} past efforts. Copying ${choice.toCopy} more would pass the limit: remove some first.`;
+    case 'available':
+      return `${count(choice.toCopy, 'past effort')}${choice.skipped > 0 ? ` · ${choice.skipped} already in ${raceTitle}, skipped` : ''}. They use the same stored files and count in the estimate of ${raceTitle}.`;
+  }
+}
 
 function foodPlanSummary({
   targets,
@@ -116,25 +142,34 @@ function CopyNote({
 }
 
 function CopyChoices({
+  race,
   sources,
   source,
   parts,
+  pastEffortsInRace,
   busy,
   onSourceChange,
   onWantedChange,
 }: {
+  race: RaceAnalysis['race'];
   sources: readonly RaceToCopyFrom[];
   source: RaceToCopyFrom;
-  parts: RaceCopyParts;
+  parts: WantedParts;
+  pastEffortsInRace: number;
   busy: boolean;
   onSourceChange: (sourceId: string) => void;
-  onWantedChange: (change: Partial<RaceCopyParts>) => void;
+  onWantedChange: (change: Partial<WantedParts>) => void;
 }) {
-  const sourceHasFoodPlan = nutritionIsWritten(source.racePlan.nutrition);
-  const sourceHasBriefing = briefingIsWritten(source.racePlan);
+  const { racePlan } = source;
+  const foodPlan = racePlan && nutritionIsWritten(racePlan.nutrition) ? racePlan.nutrition : null;
+  const briefing = racePlan && briefingIsWritten(racePlan) ? racePlan : null;
+  const offer = pastEffortsOffer(source.pastEffortCounts, pastEffortsInRace);
   return (
     <>
-      <Field label="Copy from" hint="Races with a food plan or a briefing, nearest first.">
+      <Field
+        label="Copy from"
+        hint="Races with a food plan, a briefing or past efforts, nearest first."
+      >
         <NativeSelect
           value={source.race.id}
           disabled={busy}
@@ -152,25 +187,28 @@ function CopyChoices({
         <legend>What to copy</legend>
         <PartRow
           title="Food plan"
-          summary={
-            sourceHasFoodPlan
-              ? foodPlanSummary(source.racePlan.nutrition)
-              : 'This race has no food plan.'
-          }
+          summary={foodPlan ? foodPlanSummary(foodPlan) : 'This race has no food plan.'}
           checked={parts.foodPlan}
-          disabled={busy || !sourceHasFoodPlan}
+          disabled={busy || !foodPlan}
           onChange={(foodPlan) => onWantedChange({ foodPlan })}
         />
         <PartRow
           title="Briefing, assumptions and open questions"
           summary={
-            sourceHasBriefing
-              ? `${briefingSummary(source.racePlan)}. Race text: copy it only if it still fits this race.`
+            briefing
+              ? `${briefingSummary(briefing)}. Race text: copy it only if it still fits this race.`
               : 'This race has no briefing, assumption or open question.'
           }
           checked={parts.briefing}
-          disabled={busy || !sourceHasBriefing}
+          disabled={busy || !briefing}
           onChange={(briefing) => onWantedChange({ briefing })}
+        />
+        <PartRow
+          title="Past efforts used for the estimate"
+          summary={pastEffortsSummary(offer, race.title, pastEffortsInRace)}
+          checked={parts.pastEfforts}
+          disabled={busy || offer.kind !== 'available'}
+          onChange={(wantsPastEfforts) => onWantedChange({ pastEfforts: wantsPastEfforts })}
         />
       </fieldset>
     </>
@@ -182,6 +220,7 @@ export function CopyFromRaceDialog({
   racePlan,
   courseId,
   sources,
+  pastEffortsInRace,
   onCopy,
   onClose,
 }: {
@@ -189,23 +228,23 @@ export function CopyFromRaceDialog({
   racePlan: RacePlan | undefined;
   courseId: string | null;
   sources: readonly RaceToCopyFrom[];
-  onCopy: (command: CommandInput, source: RaceToCopyFrom) => Promise<unknown>;
+  pastEffortsInRace: number;
+  onCopy: (
+    copy: { command: RacePlanCopyCommand | null; pastEfforts: boolean },
+    source: RaceToCopyFrom,
+  ) => Promise<unknown>;
   onClose: () => void;
 }) {
   const action = useAction();
   const [sourceId, setSourceId] = useState<string>();
   const [wanted, setWanted] = useState(defaultParts);
   const source = sources.find((candidate) => candidate.race.id === sourceId) ?? sources[0];
-  const sourceHasFoodPlan = source !== undefined && nutritionIsWritten(source.racePlan.nutrition);
-  const sourceHasBriefing = source !== undefined && briefingIsWritten(source.racePlan);
-  const parts = {
-    foodPlan: sourceHasFoodPlan && wanted.foodPlan,
-    briefing: sourceHasBriefing && wanted.briefing,
-  };
+  const parts = partsToCopy(source, wanted, pastEffortsInRace);
   const command =
-    source && (parts.foodPlan || parts.briefing)
+    source?.racePlan && (parts.foodPlan || parts.briefing)
       ? copyFromRaceCommand(source.racePlan, parts, racePlan, race.id, courseId)
       : null;
+  const changesAnything = command !== null || parts.pastEfforts;
   const replaced = replacedByCopy(command, racePlan);
   return (
     <Modal
@@ -219,15 +258,21 @@ export function CopyFromRaceDialog({
         className="dialog-body race-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (command && source) void action.run(() => onCopy(command, source), onClose);
+          if (changesAnything && source)
+            void action.run(
+              () => onCopy({ command, pastEfforts: parts.pastEfforts }, source),
+              onClose,
+            );
         }}
       >
         {source ? (
           <>
             <CopyChoices
+              race={race}
               sources={sources}
               source={source}
               parts={parts}
+              pastEffortsInRace={pastEffortsInRace}
               busy={action.busy}
               onSourceChange={(chosenId) => {
                 setSourceId(chosenId);
@@ -243,16 +288,16 @@ export function CopyFromRaceDialog({
               raceTitle={race.title}
               replacedFoodPlan={replaced.foodPlan}
               replacedBriefing={replaced.briefing}
-              changesAnything={command !== null}
-              choseAnything={parts.foodPlan || parts.briefing}
+              changesAnything={changesAnything}
+              choseAnything={parts.foodPlan || parts.briefing || parts.pastEfforts}
             />
           </>
         ) : (
           <div className="race-data-notice" role="note">
             <strong>Nothing to copy yet</strong>
             <p>
-              Write a food plan or a briefing on one race first. Then you can start the next race
-              from it.
+              Write a food plan or a briefing, or add past efforts, on one race first. Then you can
+              start the next race from it.
             </p>
           </div>
         )}
@@ -260,7 +305,7 @@ export function CopyFromRaceDialog({
           action={action}
           onClose={onClose}
           submitLabel="Copy to this race"
-          submitDisabled={!command}
+          submitDisabled={!changesAnything}
         />
       </form>
     </Modal>

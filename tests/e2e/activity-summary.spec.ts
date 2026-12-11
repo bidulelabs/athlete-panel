@@ -221,6 +221,27 @@ for (const theme of ['dark', 'light'] as const) {
   }
 }
 
+test('the sport filter only appears when the period holds more than one kind of activity, and an empty period is named', async ({
+  page,
+}) => {
+  await preview(page, 'metric');
+  const sport = page.getByLabel('Filter activities by sport');
+  await expect(sport).toBeVisible();
+  await sport.selectOption('running');
+
+  await page.getByLabel('Go to date').fill('2030-01-28');
+  await expect(sport).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: /^View / })).toHaveCount(1);
+  await expect(sport).toHaveCount(0);
+
+  await page.getByLabel('Go to date').fill('2031-06-02');
+  await expect(
+    page.getByRole('heading', { name: 'No activities from 2 Jun to 22 Jun' }),
+  ).toBeVisible();
+  await expect(sport).toHaveCount(0);
+});
+
 test('the Activities title is not covered by the header buttons on a phone', async ({ page }) => {
   await preview(page, 'metric');
   for (const width of [375, 320]) {

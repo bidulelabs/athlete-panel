@@ -1577,8 +1577,13 @@ describe('race scenario drafts', () => {
     const submitted = await submit(token, [draft()]);
     const courseAtSubmission = courseId;
     courseId = await uploadCourse(1, { km: 30, salt: 'replacement' });
-    expect((await reviewProposal(submitted)).applicability).toBe('ready');
-    await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+    const reviewed = await reviewProposal(submitted);
+    expect(reviewed.applicability).toBe('ready');
+    await applyProposal({
+      ...submitted,
+      idempotencyKey: randomUUID(),
+      reviewedContextDigest: reviewed.currentContextDigest,
+    });
     const { raceScenarios, racePlans } = await loadWorkspace();
     expect(raceScenarios).toHaveLength(1);
     expect(raceScenarios[0]!.basedOn.courseId).toBe(courseAtSubmission);
@@ -1625,8 +1630,13 @@ describe('race scenario drafts', () => {
     );
     await connection()`update host.proposals set digest=${proposalDigest},context=${connection().json({ ...stored!.context, digest: contextDigest, snapshot } as never)} where id=${submitted.id}`;
     const pending = { id: submitted.id, digest: proposalDigest };
-    expect((await reviewProposal(pending)).applicability).toBe('ready');
-    await applyProposal({ ...pending, idempotencyKey: randomUUID() });
+    const reviewed = await reviewProposal(pending);
+    expect(reviewed.applicability).toBe('ready');
+    await applyProposal({
+      ...pending,
+      idempotencyKey: randomUUID(),
+      reviewedContextDigest: reviewed.currentContextDigest,
+    });
     expect((await loadWorkspace()).raceScenarios).toHaveLength(1);
   });
 

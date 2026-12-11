@@ -447,3 +447,37 @@ describe('names of the records a change points to', () => {
     expect(namesOf(product(1, 'gel', null))).toEqual(['Orchard gel']);
   });
 });
+
+describe('weeks and months a workout moves out of', () => {
+  const moved = created(1, 'Moved run', '2026-11-12');
+
+  it('adds a week with no edit when the workout leaves a week the proposal has no other change in', () => {
+    const weeks = groupChangesByWeek([moved], 1, ['2026-11-03']);
+    expect(weeks.map((week) => [week.weekStart, week.changes.length, week.datesLeft])).toEqual([
+      ['2026-11-02', 0, ['2026-11-03']],
+      ['2026-11-09', 1, []],
+    ]);
+  });
+
+  it('puts the date in the week of its other change, and keeps the undated group first', () => {
+    const undated: EntityChange = {
+      entity: 'plan',
+      id: plan.id,
+      before: null,
+      after: plan,
+    };
+    const weeks = groupChangesByWeek([moved, undated], 1, ['2026-11-12', '2026-11-13']);
+    expect(weeks.map((week) => [week.weekStart, week.changes.length, week.datesLeft])).toEqual([
+      [null, 1, []],
+      ['2026-11-09', 1, ['2026-11-12', '2026-11-13']],
+    ]);
+  });
+
+  it('adds a month with no edit when the workout leaves a month the proposal has no other change in', () => {
+    const months = groupChangesByMonth([moved], ['2026-10-30']);
+    expect(months.map((month) => [month.month, month.changes.length, month.datesLeft])).toEqual([
+      ['2026-10', 0, ['2026-10-30']],
+      ['2026-11', 1, []],
+    ]);
+  });
+});

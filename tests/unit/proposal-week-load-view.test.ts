@@ -21,7 +21,11 @@ const render = (
 ) =>
   renderToStaticMarkup(
     createElement(ProposalWeekLoad, {
-      load: { now: sessionVolume(now), afterProposal: sessionVolume(afterProposal) },
+      load: {
+        weekStart: '2026-11-02',
+        now: sessionVolume(now),
+        afterProposal: sessionVolume(afterProposal),
+      },
       units,
     }),
   );
@@ -52,6 +56,7 @@ describe('planned load of a proposal week', () => {
     expect(partial).toContain('+ means some planned sessions have no value');
     const unknown = render([run(3600, 10000)], [run(null, null)]);
     expect(unknown).toContain('unknown');
+    expect(unknown).not.toContain('+ means');
   });
 
   it('writes distances in the athlete units', () => {

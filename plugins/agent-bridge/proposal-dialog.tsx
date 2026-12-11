@@ -23,7 +23,6 @@ import {
   namesById as namesByIdOf,
   withPlanScheduleDates,
 } from './proposal-weeks';
-import { plannedWeekLoad } from './proposal-week-load';
 import { ReviewChange } from './proposal-changes';
 import { ProposalBrowser } from './proposal-browser';
 import { changeAction, describeTypes } from './proposal-presentation';
@@ -86,7 +85,7 @@ function ProposalDialog({
   onClose: () => void;
   onApplied: (receipt: ProposalReceipt) => void;
 }) {
-  const { request, data, envelope, navigate } = useWorkspace();
+  const { request, data, envelope, navigate, weekStartsOn } = useWorkspace();
   const zwoPlugin = envelope.plugins.find((plugin) => plugin.id === 'cycling-zwo-export');
   const zwoEnabled = Boolean(zwoPlugin?.enabled);
   const namesById = namesByIdOf(data, proposal.changes);
@@ -105,11 +104,6 @@ function ProposalDialog({
       ready.has(change.id) ? { ...change, readyForZwift: true } : change,
     );
   }, [proposal.changes, review?.readyForZwift]);
-  const plannedLoad = useMemo(
-    () =>
-      pending && review ? plannedWeekLoad(data, proposal.changes, review.contextChanges) : null,
-    [pending, review, data, proposal.changes],
-  );
   const overview = summarizeProposal(displayChanges);
   const canApply =
     pending && (review?.applicability === 'ready' || review?.applicability === 'review-required');
@@ -125,7 +119,7 @@ function ProposalDialog({
         const response = await fetch('/api/plugins/agent-bridge/review', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: proposal.id, digest: proposal.digest }),
+          body: JSON.stringify({ id: proposal.id, digest: proposal.digest, weekStartsOn }),
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
           cache: 'no-store',
         });
@@ -143,7 +137,15 @@ function ProposalDialog({
       active = false;
       controller.abort();
     };
-  }, [proposal.id, proposal.digest, pending, reviewVersion, data.profile?.ftpWatts, zwoEnabled]);
+  }, [
+    proposal.id,
+    proposal.digest,
+    pending,
+    reviewVersion,
+    data.profile?.ftpWatts,
+    zwoEnabled,
+    weekStartsOn,
+  ]);
   return (
     <>
       <div
@@ -233,7 +235,7 @@ function ProposalDialog({
           <ProposalBrowser
             changes={displayChanges}
             namesById={namesById}
-            plannedLoad={plannedLoad}
+            plannedLoad={review?.plannedLoad ?? null}
             onFilterChange={setFiltered}
           />
         </section>

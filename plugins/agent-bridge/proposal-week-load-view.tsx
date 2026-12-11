@@ -1,6 +1,8 @@
 import { distance, duration } from '@athlete-panel/ui';
+import type { PlannedLoad } from '@athlete-panel/contracts';
 import type { MetricTotal } from '../training/public/shared';
-import type { WeekLoad } from './proposal-week-load';
+
+type WeekLoad = PlannedLoad['weeks'][number];
 
 const isSame = (a: MetricTotal, b: MetricTotal) =>
   a.value === b.value && a.knownCount === b.knownCount && a.missingCount === b.missingCount;
@@ -39,8 +41,10 @@ export function ProposalWeekLoad({
     (metric, index) => index === 0 || hasSessions(metric.now) || hasSessions(metric.afterProposal),
   );
   const unchanged = metrics.every((metric) => isSame(metric.now, metric.afterProposal));
-  const hasUnknownParts = metrics.some(
-    (metric) => metric.now.missingCount > 0 || metric.afterProposal.missingCount > 0,
+  const hasPartialTotal = metrics.some((metric) =>
+    [metric.now, metric.afterProposal].some(
+      (total) => total.value !== null && total.missingCount > 0,
+    ),
   );
   return (
     <div className="proposal-week-load">
@@ -68,9 +72,9 @@ export function ProposalWeekLoad({
           </div>
         ))}
       </dl>
-      {hasUnknownParts && (
+      {hasPartialTotal && (
         <p className="proposal-week-load-note">
-          + means some planned sessions have no value, so the real total is higher.
+          + means some planned sessions have no value, so the total is at least this.
         </p>
       )}
     </div>

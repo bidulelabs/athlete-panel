@@ -1,55 +1,51 @@
-import type { ProposalDetails, ProposalReview, WorkspaceState } from '@athlete-panel/contracts';
-import { scheduleDate, weeklySummary, type VolumeSummary } from '../training/public/shared';
+import type { PlannedLoad, ProposalDetails, WorkspaceState } from '@athlete-panel/contracts';
+import { startOfWeek, type WeekStartsOn } from '../../packages/ui/src/calendar-dates';
+import { scheduleDate, weeklySummary } from '../training/public/shared';
+import { groupChangesByWeek, withPlanScheduleDates } from './proposal-weeks';
 
-export type WeekLoad = { now: VolumeSummary; afterProposal: VolumeSummary };
-export type PlannedWeekLoad = {
-  loadOf: (weekStart: string) => WeekLoad;
-  datesLeftBy: (changes: ProposalDetails['changes']) => string[];
-};
-
-function applyWorkoutAndPlanChanges(
-  data: WorkspaceState,
-  changes: ProposalDetails['changes'] | ProposalReview['contextChanges'],
-): WorkspaceState {
-  const workouts = new Map(data.workouts.map((workout) => [workout.id, workout]));
-  const plans = new Map(data.plans.map((plan) => [plan.id, plan]));
-  for (const change of changes) {
-    if (change.entity === 'workout') {
-      if (change.after) workouts.set(change.id, change.after as WorkspaceState['workouts'][number]);
-      else workouts.delete(change.id);
-    }
-    if (change.entity === 'plan') {
-      if (change.after) plans.set(change.id, change.after);
-      else plans.delete(change.id);
-    }
+function plannedLoadByWeek(state: WorkspaceState, weekStartsOn: WeekStartsOn) {
+  const workoutsByWeek = new Map<string, WorkspaceState['workouts']>();
+  for (const workout of state.workouts) {
+    const date = scheduleDate(workout.schedule, state.plans);
+    if (!date) continue;
+    const weekStart = startOfWeek(date, weekStartsOn);
+    const sameWeek = workoutsByWeek.get(weekStart) ?? [];
+    sameWeek.push(workout);
+    workoutsByWeek.set(weekStart, sameWeek);
   }
-  return { ...data, workouts: [...workouts.values()], plans: [...plans.values()] };
+  return (weekStart: string) =>
+    weeklySummary(
+      { ...state, workouts: workoutsByWeek.get(weekStart) ?? [], activities: [] },
+      weekStart,
+    ).planned;
 }
 
-export function plannedWeekLoad(
-  data: WorkspaceState,
+export function plannedLoadOfProposal(
+  saved: WorkspaceState,
+  afterProposal: WorkspaceState,
   changes: ProposalDetails['changes'],
-  savedSinceAgentRead: ProposalReview['contextChanges'],
-): PlannedWeekLoad {
-  const saved = applyWorkoutAndPlanChanges({ ...data, activities: [] }, savedSinceAgentRead);
-  const afterProposal = applyWorkoutAndPlanChanges(saved, changes);
-  const savedWorkouts = new Map(saved.workouts.map((workout) => [workout.id, workout]));
+  weekStartsOn: WeekStartsOn,
+): PlannedLoad {
+  const movedOutWorkouts = changes.flatMap((change) => {
+    if (change.entity !== 'workout' || !change.before || !change.after) return [];
+    const date = scheduleDate(change.before.schedule, saved.plans);
+    return date && date !== scheduleDate(change.after.schedule, afterProposal.plans)
+      ? [{ workoutId: change.id, date }]
+      : [];
+  });
+  const weeks = groupChangesByWeek(
+    withPlanScheduleDates(changes),
+    weekStartsOn,
+    movedOutWorkouts.map(({ date }) => date),
+  ).flatMap(({ weekStart }) => (weekStart ? [weekStart] : []));
+  const nowByWeek = plannedLoadByWeek(saved, weekStartsOn);
+  const afterProposalByWeek = plannedLoadByWeek(afterProposal, weekStartsOn);
   return {
-    loadOf: (weekStart) => ({
-      now: weeklySummary(saved, weekStart).planned,
-      afterProposal: weeklySummary(afterProposal, weekStart).planned,
-    }),
-    datesLeftBy: (reviewed) => {
-      const dates = new Set<string>();
-      for (const change of reviewed) {
-        if (change.entity !== 'workout' || !change.after) continue;
-        const savedWorkout = savedWorkouts.get(change.id);
-        if (!savedWorkout) continue;
-        const dateNow = scheduleDate(savedWorkout.schedule, saved.plans);
-        if (dateNow && dateNow !== scheduleDate(change.after.schedule, afterProposal.plans))
-          dates.add(dateNow);
-      }
-      return [...dates].sort();
-    },
+    weeks: weeks.map((weekStart) => ({
+      weekStart,
+      now: nowByWeek(weekStart),
+      afterProposal: afterProposalByWeek(weekStart),
+    })),
+    movedOutWorkouts,
   };
 }

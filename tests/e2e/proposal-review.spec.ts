@@ -861,7 +861,7 @@ test('a workout moved out of its only week shows that week and the week it joins
   }
 });
 
-test('the planned load includes a workout saved on another device after the page loaded', async ({
+test('the planned load includes workouts saved after the page loaded, before or after the agent read', async ({
   page,
   request,
 }, info) => {
@@ -872,12 +872,16 @@ test('the planned load includes a workout saved on another device after the page
   const origin = new URL(page.url()).origin,
     runId = randomUUID(),
     laterId = randomUUID(),
+    readId = randomUUID(),
     summary = `Saved later ${info.project.name} ${runId.slice(0, 6)}`;
   const owner = (operation: string, data: unknown) =>
     page.request.post('/api/plugins/' + operation, { headers: { Origin: origin }, data });
   const created = await owner('training/mutate', {
     idempotencyKey: randomUUID(),
-    commands: [syntheticWorkout(runId, 'Synthetic saved run', '2033-03-02', 3600, 10000)],
+    commands: [
+      syntheticWorkout(runId, 'Synthetic saved run', '2033-03-02', 3600, 10000),
+      syntheticWorkout(readId, 'Synthetic saved before read', '2033-03-04', 1800, 5000),
+    ],
   });
   expect(created.ok()).toBe(true);
   const { token, grant } = await (
@@ -910,6 +914,14 @@ test('the planned load includes a workout saved on another device after the page
     });
     expect(proposed.ok(), await proposed.text()).toBe(true);
     proposalId = (await proposed.json()).id;
+    await page.route('**/api/workspace?*', async (route) => {
+      const response = await route.fetch(),
+        body = await response.json();
+      body.state.workouts = body.state.workouts.filter(
+        (value: { id: string }) => value.id !== readId,
+      );
+      await route.fulfill({ response, json: body });
+    });
     await page.goto('/agent');
     await expect(page.locator('.proposal-row').filter({ hasText: summary })).toBeVisible();
     const savedLater = await owner('training/mutate', {
@@ -923,14 +935,14 @@ test('the planned load includes a workout saved on another device after the page
       .getByRole('button', { name: 'Review', exact: true })
       .click();
     const load = page.getByRole('dialog').locator('.proposal-week-load');
-    await expect(load).toContainText(/1h 30m →\s+to 2h/);
+    await expect(load).toContainText(/2h →\s+to 2h 30m/);
   } finally {
     if (proposalId) await owner('agent-bridge/reject', { id: proposalId });
     await owner('agent-bridge/revoke', { id: grant.id });
     const state = await (
       await page.request.get('/api/workspace?from=2033-03-01&to=2033-03-31')
     ).json();
-    for (const id of [runId, laterId]) {
+    for (const id of [runId, laterId, readId]) {
       const saved = state.state.workouts.find((value: { id: string }) => value.id === id);
       if (saved)
         await owner('training/mutate', {

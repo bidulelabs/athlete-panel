@@ -1,12 +1,16 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { planSchema, workoutSchema, type ProposalDetails } from '@athlete-panel/contracts';
+import {
+  planSchema,
+  workoutSchema,
+  type PlannedLoad,
+  type ProposalDetails,
+} from '@athlete-panel/contracts';
 import { ProposedEdits } from '../../plugins/agent-bridge/proposal-changes';
 import { noProposalNames } from '../../plugins/agent-bridge/proposal-weeks';
 import { addDays } from '../../plugins/training/dates';
 import { sessionVolume } from '../../plugins/training/summary';
-import type { PlannedWeekLoad } from '../../plugins/agent-bridge/proposal-week-load';
 
 vi.mock('@athlete-panel/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@athlete-panel/ui')>()),
@@ -43,7 +47,7 @@ function changes(
 const render = (
   records: ProposalDetails['changes'],
   filtered: boolean,
-  plannedLoad: PlannedWeekLoad | null = null,
+  plannedLoad: PlannedLoad | null = null,
 ) =>
   renderToStaticMarkup(
     createElement(ProposedEdits, {
@@ -79,40 +83,83 @@ describe('proposal review rendering budget', () => {
     expect(html).not.toContain('Synthetic result');
   });
 
-  const plannedLoadOf = (datesLeft: string[] = []) => {
-    const loadOf = vi.fn(() => ({
+  const plannedLoadOf = (
+    weekStarts: string[],
+    movedOutWorkouts: PlannedLoad['movedOutWorkouts'] = [],
+  ): PlannedLoad => ({
+    weeks: weekStarts.map((weekStart) => ({
+      weekStart,
       now: sessionVolume([]),
       afterProposal: sessionVolume([
         { sport: 'running', durationSeconds: 3600, distanceMeters: 10000 },
       ]),
-    }));
-    return { loadOf, plannedLoad: { loadOf, datesLeftBy: () => datesLeft } };
-  };
+    })),
+    movedOutWorkouts,
+  });
+  const loadsIn = (html: string) => html.match(/Planned load, now to after proposal/g) ?? [];
+  const weeksOfTen = ['2026-12-28', '2027-01-04'];
 
-  it('computes the planned load of the open weeks only, and of none for a closed proposal', () => {
-    const { loadOf, plannedLoad } = plannedLoadOf();
+  it('shows the planned load of the open weeks only, and of none for a closed proposal', () => {
+    const plannedLoad = plannedLoadOf([...weeksOfTen, '2027-01-11']);
     expect(render(changes(1500), true, plannedLoad)).not.toContain('Planned load');
-    expect(loadOf).not.toHaveBeenCalled();
     expect(render(changes(50), false, plannedLoad)).not.toContain('Planned load');
-    expect(loadOf).not.toHaveBeenCalled();
-    const html = render(changes(10), true, plannedLoad);
-    expect(loadOf.mock.calls).toEqual([['2026-12-28'], ['2027-01-04']]);
-    expect(html.match(/Planned load, now to after proposal/g)).toHaveLength(2);
+    expect(loadsIn(render(changes(10), true, plannedLoad))).toHaveLength(2);
     expect(render(changes(10), true)).not.toContain('Planned load');
   });
 
   it('adds a week a workout moves out of, with its load and no edit row', () => {
-    const { loadOf, plannedLoad } = plannedLoadOf(['2026-11-05']);
-    const html = render(changes(10), true, plannedLoad);
-    expect(loadOf.mock.calls).toEqual([['2026-11-02'], ['2026-12-28'], ['2027-01-04']]);
+    const records = changes(10);
+    const html = render(
+      records,
+      true,
+      plannedLoadOf(
+        ['2026-11-02', ...weeksOfTen],
+        [{ workoutId: records[0]!.id, date: '2026-11-05' }],
+      ),
+    );
+    expect(loadsIn(html)).toHaveLength(3);
     expect(html).toContain('Week of 2 Nov 2026');
     expect(html).toContain('1 workout moved out');
     expect(html.match(/class="proposal-diff"/g)).toHaveLength(10);
   });
 
+  it('counts two workouts that leave the same day as two', () => {
+    const records = changes(10);
+    const html = render(
+      records,
+      true,
+      plannedLoadOf(
+        ['2026-11-02', ...weeksOfTen],
+        [
+          { workoutId: records[0]!.id, date: '2026-11-05' },
+          { workoutId: records[1]!.id, date: '2026-11-05' },
+        ],
+      ),
+    );
+    expect(html).toContain('2 workouts moved out');
+  });
+
+  it('adds no week for a moved workout the filters hide', () => {
+    const [hiddenWorkout, ...shown] = changes(10);
+    const html = render(
+      shown,
+      true,
+      plannedLoadOf(
+        ['2026-11-02', ...weeksOfTen],
+        [{ workoutId: hiddenWorkout!.id, date: '2026-11-05' }],
+      ),
+    );
+    expect(html).not.toContain('moved out');
+    expect(html).not.toContain('Week of 2 Nov 2026');
+  });
+
   it('keeps a month a workout moves out of, in a proposal with many months', () => {
-    const { plannedLoad } = plannedLoadOf(['2026-05-05']);
-    const html = render(changes(201), true, plannedLoad);
+    const records = changes(201);
+    const html = render(
+      records,
+      true,
+      plannedLoadOf([], [{ workoutId: records[0]!.id, date: '2026-05-05' }]),
+    );
     expect(html).toContain('May 2026');
     expect(html).toContain('1 workout moved out');
   });

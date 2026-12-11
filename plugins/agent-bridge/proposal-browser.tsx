@@ -2,11 +2,10 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Button, Field, Input, NativeSelect } from '@athlete-panel/ui';
-import type { ProposalDetails } from '@athlete-panel/contracts';
+import type { PlannedLoad, ProposalDetails } from '@athlete-panel/contracts';
 import { ProposedEdits } from './proposal-changes';
 import { matchesChange, typeCounts, typeLabels } from './proposal-presentation';
 import type { ProposalNames } from './proposal-weeks';
-import type { PlannedWeekLoad } from './proposal-week-load';
 
 const EXPANDED_CHANGE_LIMIT = 20;
 
@@ -18,7 +17,7 @@ export function ProposalBrowser({
 }: {
   changes: ProposalDetails['changes'];
   namesById: ProposalNames;
-  plannedLoad: PlannedWeekLoad | null;
+  plannedLoad: PlannedLoad | null;
   onFilterChange: (filtered: boolean) => void;
 }) {
   const [query, setQuery] = useState('');

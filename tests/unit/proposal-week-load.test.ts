@@ -4,11 +4,11 @@ import {
   planSchema,
   workoutSchema,
   type ProposalDetails,
-  type ProposalReview,
   type Plan,
   type Workout,
+  type WorkspaceState,
 } from '@athlete-panel/contracts';
-import { plannedWeekLoad } from '../../plugins/agent-bridge/proposal-week-load';
+import { plannedLoadOfProposal } from '../../plugins/agent-bridge/proposal-week-load';
 
 const weekOfNov2 = '2026-11-02';
 const weekOfNov9 = '2026-11-09';
@@ -29,18 +29,36 @@ const workout = (
   });
 const onDate = (date: string) => ({ kind: 'independent' as const, date });
 type ProposalChange = ProposalDetails['changes'][number];
-const weekLoadOf = (
-  state: ReturnType<typeof data>,
-  changes: ProposalChange[],
-  savedSinceAgentRead: ProposalReview['contextChanges'] = [],
-) => plannedWeekLoad(state, changes, savedSinceAgentRead).loadOf;
+const afterProposal = (state: WorkspaceState, changes: ProposalChange[]): WorkspaceState => {
+  const workouts = new Map(state.workouts.map((record) => [record.id, record]));
+  const plans = new Map(state.plans.map((record) => [record.id, record]));
+  for (const change of changes) {
+    if (change.entity === 'workout') {
+      if (change.after) workouts.set(change.id, change.after);
+      else workouts.delete(change.id);
+    }
+    if (change.entity === 'plan') {
+      if (change.after) plans.set(change.id, change.after);
+      else plans.delete(change.id);
+    }
+  }
+  return { ...state, workouts: [...workouts.values()], plans: [...plans.values()] };
+};
+const plannedLoadOf = (state: WorkspaceState, changes: ProposalChange[], weekStartsOn: 0 | 1 = 1) =>
+  plannedLoadOfProposal(state, afterProposal(state, changes), changes, weekStartsOn);
+const weekLoadOf = (state: WorkspaceState, changes: ProposalChange[]) => {
+  const { weeks } = plannedLoadOf(state, changes);
+  return (weekStart: string) => weeks.find((week) => week.weekStart === weekStart)!;
+};
+const independentDate = (record: Workout | null) =>
+  record?.schedule.kind === 'independent' ? record.schedule.date : null;
 const workoutChange = (before: Workout | null, after: Workout | null): ProposalChange => ({
   entity: 'workout',
   id: (before ?? after)!.id,
   before,
   after,
-  beforeEffectiveDate: null,
-  afterEffectiveDate: null,
+  beforeEffectiveDate: independentDate(before),
+  afterEffectiveDate: independentDate(after),
 });
 
 const tuesdayRun = workout(1, {
@@ -79,11 +97,12 @@ describe('planned weekly load of a proposal', () => {
     expect(load.afterProposal.distanceMeters.cycling.value).toBe(50000);
   });
 
-  it('leaves a week the proposal does not touch equal before and after', () => {
-    const longerRun = workout(1, { durationSeconds: 5400, schedule: onDate('2026-11-03') });
-    const load = weekLoadOf(data(), [workoutChange(tuesdayRun, longerRun)])(weekOfNov9);
-    expect(load.afterProposal).toEqual(load.now);
-    expect(load.now.durationSeconds.value).toBe(3600);
+  it('keeps a touched week equal before and after when the edit changes no load, and skips untouched weeks', () => {
+    const renamedRun = { ...tuesdayRun, title: 'Synthetic renamed run' };
+    const projection = plannedLoadOf(data(), [workoutChange(tuesdayRun, renamedRun)]);
+    expect(projection.weeks.map((week) => week.weekStart)).toEqual([weekOfNov2]);
+    expect(projection.weeks[0]!.afterProposal).toEqual(projection.weeks[0]!.now);
+    expect(projection.weeks[0]!.now.durationSeconds.value).toBe(10800);
   });
 
   it('only gains in a week that had no workout', () => {
@@ -133,7 +152,9 @@ describe('planned weekly load of a proposal', () => {
       schedule: { kind: 'plan', planId: plan.id, day: 2 },
     });
     const laterPlan = { ...plan, startDate: '2026-11-16' };
-    const loadOf = weekLoadOf({ ...emptyWorkspace(), plans: [plan], workouts: [planRun] }, [
+    const state = { ...emptyWorkspace(), plans: [plan], workouts: [planRun] };
+    const changes: ProposalChange[] = [
+      workoutChange(planRun, planRun),
       {
         entity: 'plan',
         id: plan.id,
@@ -142,7 +163,8 @@ describe('planned weekly load of a proposal', () => {
         beforeEffectiveDate: null,
         afterEffectiveDate: null,
       },
-    ]);
+    ];
+    const loadOf = weekLoadOf(state, changes);
     expect(loadOf(weekOfNov2).now.durationSeconds.value).toBe(3600);
     expect(loadOf(weekOfNov2).afterProposal.sessions).toBe(0);
     expect(loadOf(weekOfNov16).afterProposal.durationSeconds.value).toBe(3600);
@@ -168,62 +190,52 @@ describe('planned weekly load of a proposal', () => {
     });
   });
 
-  it('does not change the loaded workspace', () => {
-    const loaded = data();
-    const snapshot = JSON.stringify(loaded);
-    weekLoadOf(loaded, [workoutChange(nextWeekRun, null)])(weekOfNov9);
-    expect(JSON.stringify(loaded)).toBe(snapshot);
+  it('cuts weeks where the athlete starts them', () => {
+    const sundayRun = workout(4, { durationSeconds: 1800, schedule: onDate('2026-11-08') });
+    const changes = [workoutChange(null, sundayRun)];
+    const mondayWeeks = plannedLoadOf(data(), changes, 1).weeks;
+    expect(mondayWeeks.map((week) => week.weekStart)).toEqual([weekOfNov2]);
+    expect(mondayWeeks[0]!.now.durationSeconds.value).toBe(10800);
+    expect(mondayWeeks[0]!.afterProposal.durationSeconds.value).toBe(12600);
+    const sundayWeeks = plannedLoadOf(data(), changes, 0).weeks;
+    expect(sundayWeeks.map((week) => week.weekStart)).toEqual(['2026-11-08']);
+    expect(sundayWeeks[0]!.now.sessions).toBe(1);
+    expect(sundayWeeks[0]!.afterProposal.sessions).toBe(2);
   });
 
-  it('counts a workout saved after the agent read in both totals', () => {
-    const savedLater = workout(8, {
-      durationSeconds: 1800,
-      distanceMeters: 5000,
-      schedule: onDate('2026-11-04'),
-    });
-    const longerRun = workout(1, { durationSeconds: 5400, schedule: onDate('2026-11-03') });
-    const load = weekLoadOf(
-      data(),
-      [workoutChange(tuesdayRun, longerRun)],
-      [workoutChange(null, savedLater)],
-    )(weekOfNov2);
-    expect(load.now.durationSeconds.value).toBe(12600);
-    expect(load.afterProposal.durationSeconds.value).toBe(14400);
-    expect(
-      weekLoadOf(data(), [workoutChange(tuesdayRun, longerRun)])(weekOfNov2).now.sessions,
-    ).toBe(2);
-  });
-
-  it('drops a workout deleted after the agent read from both totals', () => {
-    const load = weekLoadOf(data(), [], [workoutChange(thursdayRide, null)])(weekOfNov2);
-    expect(load.now.durationSeconds.value).toBe(3600);
-    expect(load.afterProposal.durationSeconds.value).toBe(3600);
+  it('does not change the saved workspace', () => {
+    const saved = data();
+    const snapshot = JSON.stringify(saved);
+    plannedLoadOf(saved, [workoutChange(nextWeekRun, null)]);
+    expect(JSON.stringify(saved)).toBe(snapshot);
   });
 });
 
-describe('dates a proposal moves workouts away from', () => {
-  const datesLeft = (
-    changes: ProposalChange[],
-    savedSinceAgentRead: ProposalReview['contextChanges'] = [],
-  ) => plannedWeekLoad(data(), changes, savedSinceAgentRead).datesLeftBy(changes);
+describe('workouts a proposal moves out of their date', () => {
+  const movedOutBy = (changes: ProposalChange[], state: WorkspaceState = data()) =>
+    plannedLoadOf(state, changes).movedOutWorkouts;
 
-  it('names the date a workout leaves, once for two workouts leaving the same day', () => {
+  it('names each workout and the date it leaves, even for two workouts leaving the same day', () => {
     const movedRun = workout(1, { schedule: onDate('2026-11-12') });
     const sameDayRun = workout(9, { schedule: onDate('2026-11-03') });
     const movedSameDayRun = workout(9, { schedule: onDate('2026-11-13') });
     const state = { ...data(), workouts: [...data().workouts, sameDayRun] };
-    const changes = [
-      workoutChange(tuesdayRun, movedRun),
-      workoutChange(sameDayRun, movedSameDayRun),
-    ];
-    expect(plannedWeekLoad(state, changes, []).datesLeftBy(changes)).toEqual(['2026-11-03']);
+    expect(
+      movedOutBy(
+        [workoutChange(tuesdayRun, movedRun), workoutChange(sameDayRun, movedSameDayRun)],
+        state,
+      ),
+    ).toEqual([
+      { workoutId: workoutId(1), date: '2026-11-03' },
+      { workoutId: workoutId(9), date: '2026-11-03' },
+    ]);
   });
 
   it('names nothing for a workout that stays on its date, is created or is deleted', () => {
     const longerRun = workout(1, { durationSeconds: 5400, schedule: onDate('2026-11-03') });
     const created = workout(4, { schedule: onDate('2026-11-24') });
     expect(
-      datesLeft([
+      movedOutBy([
         workoutChange(tuesdayRun, longerRun),
         workoutChange(null, created),
         workoutChange(nextWeekRun, null),
@@ -239,34 +251,21 @@ describe('dates a proposal moves workouts away from', () => {
       startDate: '2026-11-02',
     });
     const planRun = workout(5, { schedule: { kind: 'plan', planId: plan.id, day: 2 } });
-    const changes: ProposalChange[] = [
-      workoutChange(planRun, planRun),
-      {
-        entity: 'plan',
-        id: plan.id,
-        before: plan,
-        after: { ...plan, startDate: '2026-11-16' },
-        beforeEffectiveDate: null,
-        afterEffectiveDate: null,
-      },
-    ];
     expect(
-      plannedWeekLoad(
+      movedOutBy(
+        [
+          workoutChange(planRun, planRun),
+          {
+            entity: 'plan',
+            id: plan.id,
+            before: plan,
+            after: { ...plan, startDate: '2026-11-16' },
+            beforeEffectiveDate: null,
+            afterEffectiveDate: null,
+          },
+        ],
         { ...emptyWorkspace(), plans: [plan], workouts: [planRun] },
-        changes,
-        [],
-      ).datesLeftBy(changes),
-    ).toEqual(['2026-11-03']);
-  });
-
-  it('uses the date saved after the agent read', () => {
-    const movedByOwner = workout(1, { schedule: onDate('2026-11-10') });
-    const movedByAgent = workout(1, { schedule: onDate('2026-11-17') });
-    expect(
-      datesLeft(
-        [workoutChange(tuesdayRun, movedByAgent)],
-        [workoutChange(tuesdayRun, movedByOwner)],
       ),
-    ).toEqual(['2026-11-10']);
+    ).toEqual([{ workoutId: workoutId(5), date: '2026-11-03' }]);
   });
 });

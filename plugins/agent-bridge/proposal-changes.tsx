@@ -16,7 +16,7 @@ import {
   useWorkspace,
   SportIcon,
 } from '@athlete-panel/ui';
-import type { Entity, ProposalDetails } from '@athlete-panel/contracts';
+import type { Entity, PlannedLoad, ProposalDetails } from '@athlete-panel/contracts';
 import { proposalRows } from './proposal-diff';
 import {
   changeType,
@@ -38,9 +38,8 @@ import {
   groupChangesByMonth,
 } from './proposal-weeks';
 import { ProposalWeekLoad } from './proposal-week-load-view';
-import type { PlannedWeekLoad } from './proposal-week-load';
 
-type PlannedLoad = PlannedWeekLoad | null;
+type ReviewedLoad = PlannedLoad | null;
 
 const MONTH_GROUP_CHANGE_LIMIT = 200;
 
@@ -105,11 +104,15 @@ export function ProposedEdits({
 }: {
   changes: ProposalDetails['changes'];
   namesById: ProposalNames;
-  plannedLoad: PlannedLoad;
+  plannedLoad: ReviewedLoad;
   collapsed: boolean;
   filtered: boolean;
 }) {
-  const datesLeft = plannedLoad?.datesLeftBy(changes) ?? [];
+  const changeIds = new Set(changes.map((change) => change.id));
+  const datesLeft =
+    plannedLoad?.movedOutWorkouts
+      .filter(({ workoutId }) => changeIds.has(workoutId))
+      .map(({ date }) => date) ?? [];
   const months = groupChangesByMonth(changes, datesLeft);
   const exceedsInlineLimit = changes.length > MONTH_GROUP_CHANGE_LIMIT;
   const collapseWeeks = collapsed || exceedsInlineLimit;
@@ -153,7 +156,7 @@ function ProposalMonth({
 }: {
   month: { month: string | null; changes: ProposalDetails['changes']; datesLeft: string[] };
   namesById: ProposalNames;
-  plannedLoad: PlannedLoad;
+  plannedLoad: ReviewedLoad;
   collapsed: boolean;
 }) {
   const [expanded, setExpanded] = useState(!collapsed);
@@ -192,7 +195,7 @@ function ProposedEditsByWeek({
   changes: ProposalDetails['changes'];
   datesLeft: string[];
   namesById: ProposalNames;
-  plannedLoad: PlannedLoad;
+  plannedLoad: ReviewedLoad;
 }) {
   const { weekStartsOn } = useWorkspace();
   return groupChangesByWeek(changes, weekStartsOn, datesLeft).map((week) => (
@@ -214,11 +217,12 @@ function ProposalWeek({
 }: {
   week: { weekStart: string | null; changes: ProposalDetails['changes']; datesLeft: string[] };
   namesById: ProposalNames;
-  plannedLoad: PlannedLoad;
+  plannedLoad: ReviewedLoad;
   collapsed: boolean;
 }) {
   const { data } = useWorkspace();
   const [expanded, setExpanded] = useState(!collapsed);
+  const weekLoad = plannedLoad?.weeks.find(({ weekStart }) => weekStart === week.weekStart);
   const title = week.weekStart
     ? `Week of ${dateLabel(week.weekStart, { day: 'numeric', month: 'short', year: 'numeric' })}`
     : undatedGroupTitle(week.changes);
@@ -230,11 +234,8 @@ function ProposalWeek({
           <GroupSummary changes={week.changes} movedOut={week.datesLeft.length} />
           <ChevronRight className="proposal-week-chevron" size={16} aria-hidden="true" />
         </summary>
-        {expanded && week.weekStart && plannedLoad && (
-          <ProposalWeekLoad
-            load={plannedLoad.loadOf(week.weekStart)}
-            units={data.profile?.units ?? 'metric'}
-          />
+        {expanded && weekLoad && (
+          <ProposalWeekLoad load={weekLoad} units={data.profile?.units ?? 'metric'} />
         )}
         {expanded &&
           week.changes.map((change) => (

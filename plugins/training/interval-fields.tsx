@@ -104,7 +104,7 @@ function PaceField({
         autoComplete="off"
         maxLength={6}
         placeholder="m:ss"
-        pattern={typed === null ? undefined : pacePattern}
+        pattern={typedMatchesStored ? pacePattern : undefined}
         title="Minutes and seconds with two digits of seconds, like 5:30"
         value={typedMatchesStored ? typed : storedPaceText}
         onChange={(e) => {

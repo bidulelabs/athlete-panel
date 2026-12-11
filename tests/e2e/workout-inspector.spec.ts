@@ -597,6 +597,50 @@ test('saving a workout keeps stored paces that the new field format cannot show'
   );
 });
 
+test('deleting an edited pace interval keeps the next interval pace untouched', async ({
+  page,
+}) => {
+  const { data } = await preview(page);
+  data.profile!.units = 'imperial';
+  const workout = data.workouts[3]!;
+  workout.steps = [
+    {
+      kind: 'work',
+      durationSeconds: 300,
+      target: { kind: 'paceSecondsPerKilometer', min: 300, max: 330 },
+      notes: '',
+    },
+    {
+      kind: 'cooldown',
+      durationSeconds: 300,
+      target: { kind: 'paceSecondsPerKilometer', min: 0.2, max: 40000 },
+      notes: '',
+    },
+  ] as typeof workout.steps;
+  await page.reload();
+  await expect(page.locator('.page-content')).toBeVisible();
+  const sent: { values: { steps: unknown } }[] = [];
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    sent.push(...route.request().postDataJSON().commands);
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  await page.getByRole('button', { name: 'Threshold intervals' }).click();
+  await page
+    .getByRole('complementary', { name: 'Workout details' })
+    .getByRole('button', { name: 'Edit', exact: true })
+    .click();
+  await page.getByLabel('Maximum').first().fill('9:00');
+  await page.getByRole('button', { name: 'Remove interval' }).first().click();
+  await expect(page.getByLabel('Maximum')).toHaveValue('1072:54');
+  const reloaded = page.waitForResponse((response) => response.url().includes('/api/workspace?'));
+  await page.getByRole('button', { name: 'Save workout', exact: true }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  await reloaded;
+  expect(JSON.stringify(sent[0]!.values.steps)).toContain(
+    '"target":{"kind":"paceSecondsPerKilometer","min":0.2,"max":40000}',
+  );
+});
+
 test('a minimum typed to look like the maximum stays below it', async ({ page }) => {
   const { data } = await preview(page);
   data.profile!.units = 'imperial';

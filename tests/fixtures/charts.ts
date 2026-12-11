@@ -232,3 +232,33 @@ export function trainingLoadWorkspace() {
   }
   return data;
 }
+
+const zoneShares = [
+  [0.1, 0.5, 0.25, 0.1, 0.05],
+  [0.2, 0.55, 0.15, 0.08, 0.02],
+  [0.05, 0.35, 0.4, 0.15, 0.05],
+];
+const weeksWithoutZones = [3];
+const saturdaysWithoutZones = [5];
+export function heartRateZonesWorkspace() {
+  const data = chartsWorkspace();
+  data.activities = data.activities.map((item) => {
+    const week = Math.floor(
+      (Date.parse(item.localDate) - Date.parse(chartsFirstWeek)) / (7 * 86400000),
+    );
+    const saturday = item.localDate === addDays(addDays(chartsFirstWeek, week * 7), 5);
+    const hasZones =
+      item.durationSeconds !== null &&
+      !weeksWithoutZones.includes(week) &&
+      !(saturday && saturdaysWithoutZones.includes(week));
+    return activitySchema.parse({
+      ...item,
+      heartRateZoneSeconds: hasZones
+        ? zoneShares[week % zoneShares.length]!.map((share) =>
+            Math.round(item.durationSeconds! * share),
+          )
+        : null,
+    });
+  });
+  return data;
+}

@@ -248,7 +248,7 @@ test('says a race plan is needed before any scenario', async ({ page, baseURL })
   await page.goto(`/races?race=${raceId}`);
   await openScenarios(page);
   await expect(page.getByRole('heading', { name: 'Save a race plan first' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'New scenario' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add scenario' })).toHaveCount(0);
   await noOverflowAt320(page);
 });
 
@@ -267,7 +267,7 @@ test('invites the first scenario of a race with a plan, and says when finish tim
   await expect(
     page.getByRole('heading', { name: 'Compare options before choosing' }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'New scenario' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Add scenario' })).toBeEnabled();
   await expect(page.getByText('Finish times need a course estimate')).toBeVisible();
 
   await ownerCommand(
@@ -290,8 +290,8 @@ test('invites the first scenario of a race with a plan, and says when finish tim
   await noOverflowAt320(page);
 });
 
-const saveButton = (page: Page) =>
-  page.getByRole('dialog').getByRole('button', { name: 'Save changes', exact: true });
+const saveButton = (page: Page, name = 'Save scenario') =>
+  page.getByRole('dialog').getByRole('button', { name, exact: true });
 const dialogOf = (page: Page) => page.getByRole('dialog');
 const pressEnterOn = async (page: Page, button: Locator) => {
   await button.focus();
@@ -337,7 +337,7 @@ for (const theme of ['light', 'dark']) {
     const { raceId } = await raceWithPlan(page, baseURL!);
     await page.goto(`/races?race=${raceId}`);
     await openScenarios(page);
-    await pressEnterOn(page, page.getByRole('button', { name: 'New scenario', exact: true }));
+    await pressEnterOn(page, page.getByRole('button', { name: 'Add scenario', exact: true }));
     const dialog = dialogOf(page);
     await dialog.getByLabel('Name', { exact: true }).fill('Hot and careful');
     await dialog.getByLabel('Effort (%)', { exact: true }).fill('8');
@@ -371,7 +371,7 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
-test('disables New scenario and Duplicate with their reason at four scenarios', async ({
+test('disables Add scenario and Duplicate with their reason at four scenarios', async ({
   page,
   baseURL,
 }) => {
@@ -381,13 +381,13 @@ test('disables New scenario and Duplicate with their reason at four scenarios', 
     await ownerCommand(page, baseURL!, scenario(raceId, name, { basedOn }));
   await page.goto(`/races?race=${raceId}`);
   await openScenarios(page);
-  await expect(page.getByRole('button', { name: 'New scenario', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Add scenario', exact: true })).toBeEnabled();
   const duplicateOfOne = actionsOf(page, 'One').locator('option[value="Duplicate"]');
   await expect(duplicateOfOne).toBeEnabled();
   await ownerCommand(page, baseURL!, scenario(raceId, 'Four', { basedOn }));
   await page.goto(`/races?race=${raceId}`);
   await openScenarios(page);
-  await expect(page.getByRole('button', { name: 'New scenario', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Add scenario', exact: true })).toBeDisabled();
   await expect(duplicateOfOne).toBeDisabled();
   await expect(
     page.getByText('A race holds at most 4 scenarios. Delete one to add another.'),
@@ -524,18 +524,18 @@ test('keeps the draft after a server outage', async ({ page, baseURL }) => {
   const { raceId } = await raceWithPlan(page, baseURL!);
   await page.goto(`/races?race=${raceId}`);
   await openScenarios(page);
-  await page.getByRole('button', { name: 'New scenario', exact: true }).click();
+  await page.getByRole('button', { name: 'Add scenario', exact: true }).click();
   const dialog = dialogOf(page);
   await dialog.getByLabel('Name', { exact: true }).fill('Calm');
   const outage = '**/api/plugins/training/**';
   await page.route(outage, (route) =>
     route.fulfill({ status: 503, json: { error: { message: 'Synthetic outage' } } }),
   );
-  await saveButton(page).click();
+  await saveButton(page, 'Add scenario').click();
   await expect(dialog.getByText('Synthetic outage')).toBeVisible();
   await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Calm');
   await page.unroute(outage);
-  await saveButton(page).click();
+  await saveButton(page, 'Add scenario').click();
   await expect(dialog).toHaveCount(0);
   await expect(scenarioNames(page)).toHaveText(['Calm']);
 });
@@ -550,13 +550,13 @@ test('refuses the fourth scenario made from a second tab and keeps the draft', a
     await ownerCommand(page, baseURL!, scenario(raceId, name, { basedOn }));
   await page.goto(`/races?race=${raceId}`);
   await openScenarios(page);
-  await page.getByRole('button', { name: 'New scenario', exact: true }).click();
+  await page.getByRole('button', { name: 'Add scenario', exact: true }).click();
   const dialog = dialogOf(page);
   await dialog.getByLabel('Name', { exact: true }).fill('Late one');
   const secondTab = await page.context().newPage();
   for (const name of ['Three', 'Four'])
     await ownerCommand(secondTab, baseURL!, scenario(raceId, name, { basedOn }));
-  await saveButton(page).click();
+  await saveButton(page, 'Add scenario').click();
   await expect(dialog.getByText('A race holds at most 4 scenarios.')).toBeVisible();
   await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Late one');
 });
@@ -793,7 +793,7 @@ test('disables Apply once a reference effort or a station cutoff changed after s
   const saveScenario = async (name: string) => {
     await page.goto(`/races?race=${raceId}`);
     await openScenarios(page);
-    await page.getByRole('button', { name: 'New scenario', exact: true }).click();
+    await page.getByRole('button', { name: 'Add scenario', exact: true }).click();
     const dialog = dialogOf(page);
     await dialog.getByLabel('Name', { exact: true }).fill(name);
     await dialog.getByLabel('Les Pins stop in this scenario (minutes)').fill('10');
@@ -847,7 +847,7 @@ test('refuses Apply when a reference effort changed since the window opened, unt
   const raceId = await raceWithEstimateAndAmbitiousScenario(page, baseURL!);
   await page.goto(`/races?race=${raceId}`);
   await openScenarios(page);
-  await page.getByRole('button', { name: 'New scenario', exact: true }).click();
+  await page.getByRole('button', { name: 'Add scenario', exact: true }).click();
   await dialogOf(page).getByLabel('Name', { exact: true }).fill('Long stop');
   await dialogOf(page).getByLabel('Les Pins stop in this scenario (minutes)').fill('20');
   await dialogOf(page).getByLabel('Name', { exact: true }).press('Enter');

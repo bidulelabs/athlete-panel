@@ -16,7 +16,7 @@ import {
   useWorkspace,
   SportIcon,
 } from '@athlete-panel/ui';
-import type { Entity, ProposalDetails } from '@athlete-panel/contracts';
+import type { Entity, PlannedLoad, ProposalDetails } from '@athlete-panel/contracts';
 import { proposalRows } from './proposal-diff';
 import {
   changeType,
@@ -37,6 +37,9 @@ import {
   groupChangesByWeek,
   groupChangesByMonth,
 } from './proposal-weeks';
+import { ProposalWeekLoad } from './proposal-week-load-view';
+
+type ReviewedLoad = PlannedLoad | null;
 
 const MONTH_GROUP_CHANGE_LIMIT = 200;
 
@@ -65,7 +68,19 @@ export function ProposalType({ type, record }: { type: string; record?: Entity |
   );
 }
 
-function GroupSummary({ changes }: { changes: ProposalDetails['changes'] }) {
+function GroupSummary({
+  changes,
+  movedOut,
+}: {
+  changes: ProposalDetails['changes'];
+  movedOut: number;
+}) {
+  if (changes.length === 0)
+    return (
+      <span className="proposal-group-counts">
+        {movedOut} workout{movedOut === 1 ? '' : 's'} moved out
+      </span>
+    );
   const deleted = changes.filter((change) => changeAction(change) === 'delete').length;
   return (
     <span className="proposal-group-counts">
@@ -83,32 +98,50 @@ function GroupSummary({ changes }: { changes: ProposalDetails['changes'] }) {
 export function ProposedEdits({
   changes,
   namesById,
+  plannedLoad,
   collapsed,
   filtered,
 }: {
   changes: ProposalDetails['changes'];
   namesById: ProposalNames;
+  plannedLoad: ReviewedLoad;
   collapsed: boolean;
   filtered: boolean;
 }) {
-  const months = groupChangesByMonth(changes);
+  const changeIds = new Set(changes.map((change) => change.id));
+  const datesLeft =
+    plannedLoad?.movedOutWorkouts
+      .filter(({ workoutId }) => changeIds.has(workoutId))
+      .map(({ date }) => date) ?? [];
+  const months = groupChangesByMonth(changes, datesLeft);
   const exceedsInlineLimit = changes.length > MONTH_GROUP_CHANGE_LIMIT;
   const collapseWeeks = collapsed || exceedsInlineLimit;
   if (months.filter((month) => month.month).length <= 2 && !exceedsInlineLimit)
-    return <ProposedEditsByWeek changes={changes} namesById={namesById} collapsed={collapsed} />;
+    return (
+      <ProposedEditsByWeek
+        changes={changes}
+        datesLeft={datesLeft}
+        namesById={namesById}
+        plannedLoad={plannedLoad}
+        collapsed={collapsed}
+      />
+    );
   return months.map((month) =>
     month.month ? (
       <ProposalMonth
         key={month.month}
         month={month}
         namesById={namesById}
+        plannedLoad={plannedLoad}
         collapsed={!filtered || exceedsInlineLimit}
       />
     ) : (
       <ProposedEditsByWeek
         key="undated"
         changes={month.changes}
+        datesLeft={month.datesLeft}
         namesById={namesById}
+        plannedLoad={plannedLoad}
         collapsed={collapseWeeks}
       />
     ),
@@ -118,10 +151,12 @@ export function ProposedEdits({
 function ProposalMonth({
   month,
   namesById,
+  plannedLoad,
   collapsed,
 }: {
-  month: { month: string | null; changes: ProposalDetails['changes'] };
+  month: { month: string | null; changes: ProposalDetails['changes']; datesLeft: string[] };
   namesById: ProposalNames;
+  plannedLoad: ReviewedLoad;
   collapsed: boolean;
 }) {
   const [expanded, setExpanded] = useState(!collapsed);
@@ -133,11 +168,17 @@ function ProposalMonth({
     >
       <summary>
         <strong>{dateLabel(`${month.month}-01`, { month: 'long', year: 'numeric' })}</strong>
-        <GroupSummary changes={month.changes} />
+        <GroupSummary changes={month.changes} movedOut={month.datesLeft.length} />
         <ChevronRight size={16} aria-hidden="true" />
       </summary>
       {expanded && (
-        <ProposedEditsByWeek changes={month.changes} namesById={namesById} collapsed={collapsed} />
+        <ProposedEditsByWeek
+          changes={month.changes}
+          datesLeft={month.datesLeft}
+          namesById={namesById}
+          plannedLoad={plannedLoad}
+          collapsed={collapsed}
+        />
       )}
     </details>
   );
@@ -145,19 +186,24 @@ function ProposalMonth({
 
 function ProposedEditsByWeek({
   changes,
+  datesLeft,
   namesById,
+  plannedLoad,
   collapsed,
 }: {
   collapsed: boolean;
   changes: ProposalDetails['changes'];
+  datesLeft: string[];
   namesById: ProposalNames;
+  plannedLoad: ReviewedLoad;
 }) {
   const { weekStartsOn } = useWorkspace();
-  return groupChangesByWeek(changes, weekStartsOn).map((week) => (
+  return groupChangesByWeek(changes, weekStartsOn, datesLeft).map((week) => (
     <ProposalWeek
       key={week.weekStart ?? 'undated'}
       week={week}
       namesById={namesById}
+      plannedLoad={plannedLoad}
       collapsed={collapsed}
     />
   ));
@@ -166,13 +212,17 @@ function ProposedEditsByWeek({
 function ProposalWeek({
   week,
   namesById,
+  plannedLoad,
   collapsed,
 }: {
-  week: { weekStart: string | null; changes: ProposalDetails['changes'] };
+  week: { weekStart: string | null; changes: ProposalDetails['changes']; datesLeft: string[] };
   namesById: ProposalNames;
+  plannedLoad: ReviewedLoad;
   collapsed: boolean;
 }) {
+  const { data } = useWorkspace();
   const [expanded, setExpanded] = useState(!collapsed);
+  const weekLoad = plannedLoad?.weeks.find(({ weekStart }) => weekStart === week.weekStart);
   const title = week.weekStart
     ? `Week of ${dateLabel(week.weekStart, { day: 'numeric', month: 'short', year: 'numeric' })}`
     : undatedGroupTitle(week.changes);
@@ -181,9 +231,12 @@ function ProposalWeek({
       <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
         <summary className="proposal-week-heading">
           <h4>{title}</h4>
-          <GroupSummary changes={week.changes} />
+          <GroupSummary changes={week.changes} movedOut={week.datesLeft.length} />
           <ChevronRight className="proposal-week-chevron" size={16} aria-hidden="true" />
         </summary>
+        {expanded && weekLoad && (
+          <ProposalWeekLoad load={weekLoad} units={data.profile?.units ?? 'metric'} />
+        )}
         {expanded &&
           week.changes.map((change) => (
             <ReviewChange

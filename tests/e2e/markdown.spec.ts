@@ -401,7 +401,7 @@ for (const theme of ['dark', 'light']) {
       await detail.getByRole('button', { name: 'Edit', exact: true }).click();
       await expect(editor.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue(source);
       await editor.getByRole('textbox', { name: 'Note', exact: true }).fill('**Recovered note**');
-      await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
+      await editor.getByRole('button', { name: 'Save note', exact: true }).click();
       await expect(editor).not.toBeVisible();
       await card.click();
       await expect(detail.locator('.ui-markdown strong')).toHaveText('Recovered note');
@@ -409,7 +409,7 @@ for (const theme of ['dark', 'light']) {
       // Restore the problematic source and delete it directly, without a manual data repair.
       await detail.getByRole('button', { name: 'Edit', exact: true }).click();
       await editor.getByRole('textbox', { name: 'Note', exact: true }).fill(source);
-      await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
+      await editor.getByRole('button', { name: 'Save note', exact: true }).click();
       await expect(editor).not.toBeVisible();
       await card.click();
       await expect(detail.locator('.ui-markdown-fallback')).toHaveText(source);

@@ -255,7 +255,7 @@ for (const entry of ['Calendar', 'Training plans'] as const) {
         expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       }
       await expect(
-        inspector.getByRole('button', { name: 'Link activity', exact: true }),
+        inspector.getByRole('button', { name: 'Link an activity', exact: true }),
       ).toHaveCount(0);
       await page.screenshot({
         path: `.runtime/workout-implementation/${info.project.name}-${calendar ? 'calendar' : 'plans'}-${theme}.png`,
@@ -310,7 +310,7 @@ for (const entry of ['Calendar', 'Training plans'] as const) {
     await expect(confirmation).toHaveCount(0);
     await expect(inspector.getByRole('button', { name: 'Log workout' })).toBeFocused();
     await expect(
-      inspector.getByRole('button', { name: 'Link activity', exact: true }),
+      inspector.getByRole('button', { name: 'Link an activity', exact: true }),
     ).toBeVisible();
     expect(requests).toHaveLength(calendar ? 2 : 1);
     expect(requests.at(-1)?.commands).toEqual([
@@ -374,12 +374,12 @@ test('activity-first linking sorts same-day workouts first and refreshes the com
   const { requests } = await preview(page);
   await page.getByRole('button', { name: 'Open activity River path run', exact: true }).click();
   const activity = page.getByRole('dialog', { name: 'River path run', exact: true });
-  await activity.getByRole('button', { name: 'Link workout', exact: true }).click();
+  await activity.getByRole('button', { name: 'Link a workout', exact: true }).click();
   const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
   await expect(linking.locator('option').nth(1)).toContainText('Same day');
   await expect(linking.getByRole('option', { name: /Previous training block/ })).toHaveCount(1);
   await linking.getByRole('combobox', { name: 'Workout', exact: true }).selectOption(id(101));
-  await linking.getByRole('button', { name: 'Link workout', exact: true }).click();
+  await linking.getByRole('button', { name: 'Link a workout', exact: true }).click();
   await expect(linking).not.toBeVisible();
   await expect(activity.getByRole('button', { name: 'Same-day run', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -397,23 +397,23 @@ test('stale link drafts retain their selected workout and original revision thro
 }) => {
   const state = await preview(page);
   await page.getByRole('button', { name: 'Open activity River path run', exact: true }).click();
-  await page.getByRole('button', { name: 'Link workout', exact: true }).click();
+  await page.getByRole('button', { name: 'Link a workout', exact: true }).click();
   const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
   await linking.getByRole('combobox', { name: 'Workout', exact: true }).selectOption(id(101));
   state.fail(true);
   state.advance();
-  await linking.getByRole('button', { name: 'Link workout', exact: true }).click();
+  await linking.getByRole('button', { name: 'Link a workout', exact: true }).click();
   await expect(linking.getByRole('alert')).toBeVisible();
   await linking.getByRole('button', { name: 'Reload saved data', exact: true }).click();
   await expect(linking.getByRole('status')).toContainText('Saved data reloaded');
   await expect(linking.getByRole('combobox', { name: 'Workout', exact: true })).toHaveValue(
     id(101),
   );
-  await linking.getByRole('button', { name: 'Link workout', exact: true }).click();
+  await linking.getByRole('button', { name: 'Link a workout', exact: true }).click();
   await expect
     .poll(() => state.requests.map((r) => r.commands[0]!.expectedRevision))
     .toEqual([1, 1]);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'River path run', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Link workout', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Link a workout', exact: true })).toBeFocused();
 });

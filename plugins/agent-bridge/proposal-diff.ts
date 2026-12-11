@@ -4,7 +4,7 @@ import {
   type RacePriority,
   type Workout,
 } from '@athlete-panel/contracts';
-import { strengthLoadChanges } from '../training/public/shared';
+import { formatPace, strengthLoadChanges } from '../training/public/shared';
 import {
   isPerformedDateChange,
   noProposalNames,
@@ -28,6 +28,7 @@ const labels: Record<string, string> = {
   sport: 'Sport group',
   sportSubgroup: 'Sport subgroup',
   plannedElevationGainMeters: 'Planned elevation gain',
+  elevationGainMeters: 'Elevation gain',
   exercises: 'Strength exercises',
   weightKg: 'Weight',
   kind: 'Type',
@@ -130,6 +131,21 @@ const words: Record<string, string> = {
   paceSecondsPerKilometer: 'Pace',
   rpe: 'Perceived effort (1–10)',
 };
+function paceBoundTexts(
+  before: unknown,
+  after: unknown,
+  units: 'metric' | 'imperial',
+): [string, string] | null {
+  if (typeof before !== 'number' || typeof after !== 'number') return null;
+  const unitName = units === 'imperial' ? 'mi' : 'km';
+  const writings = [
+    (value: number) => `${formatPace(value, units)} / ${unitName}`,
+    (value: number) => `${formatPace(value, units, true)} / ${unitName}`,
+    (value: number) => `${value} s/km`,
+  ];
+  const writing = writings.find((write) => write(before) !== write(after));
+  return writing ? [writing(before), writing(after)] : null;
+}
 function valueText(
   value: unknown,
   leafKey: string,
@@ -173,7 +189,7 @@ function valueText(
     }
     if (key === 'weightKg')
       return `${Number((value * (units === 'imperial' ? 2.2046226218 : 1)).toPrecision(10))} ${units === 'imperial' ? 'lb' : 'kg'}`;
-    if (key.endsWith('ElevationGainMeters'))
+    if (/ElevationGainMeters$/i.test(key))
       return `${Number((value * (units === 'imperial' ? 3.28084 : 1)).toPrecision(10))} ${units === 'imperial' ? 'ft' : 'm'}`;
     if (key.endsWith('Meters'))
       return `${Number((value / (units === 'imperial' ? 1609.344 : 1000)).toPrecision(10))} ${units === 'imperial' ? 'mi' : 'km'}`;
@@ -181,7 +197,8 @@ function valueText(
       if (parent.kind === 'heartRateBpm') return `${value} bpm`;
       if (parent.kind === 'powerWatts') return `${value} W`;
       if (parent.kind === 'rpe') return `${value} / 10`;
-      if (parent.kind === 'paceSecondsPerKilometer') return `${value} s/km`;
+      if (parent.kind === 'paceSecondsPerKilometer')
+        return `${formatPace(value, units)} / ${units === 'imperial' ? 'mi' : 'km'}`;
     }
   }
   if (Array.isArray(value)) return value.length ? String(value) : 'None';
@@ -244,6 +261,12 @@ export function proposalRows(
         return;
       }
     }
+    const paceBounds =
+      (key === 'min' || key === 'max') &&
+      beforeParent.kind === 'paceSecondsPerKilometer' &&
+      afterParent.kind === 'paceSecondsPerKilometer'
+        ? paceBoundTexts(before, after, units)
+        : null;
     rows.push({
       field: path
         .map((part, index) =>
@@ -258,17 +281,12 @@ export function proposalRows(
                   : readable(part),
         )
         .join(' · '),
-      before: valueText(
-        before,
-        key,
-        beforeParent,
-        units,
-        names,
-        'before',
-        missingProductName,
-        path,
-      ),
-      after: valueText(after, key, afterParent, units, names, 'after', missingProductName, path),
+      before:
+        paceBounds?.[0] ??
+        valueText(before, key, beforeParent, units, names, 'before', missingProductName, path),
+      after:
+        paceBounds?.[1] ??
+        valueText(after, key, afterParent, units, names, 'after', missingProductName, path),
     });
   };
   visit(change.before ?? {}, change.after ?? {}, []);

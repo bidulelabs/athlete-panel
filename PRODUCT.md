@@ -36,15 +36,15 @@ The athlete can combine workouts with notes, events and injury constraints, revi
 
 ## Brand Commitments
 
-The product name is Athlete Panel. The owner selected a precise training notebook: compact, restrained, orange accents, and flat graphite/light surfaces. The current work refines the existing interface and its two themes. The existing design references remain preserved; descriptive visual rules belong in [DESIGN.md](DESIGN.md).
+The product name is Athlete Panel. The owner selected a precise training notebook: compact, restrained, orange accents, and flat graphite/light surfaces. The current work refines the existing interface and its two themes. Obsolete pre-MVP AI mockups (`01-03*.png`) were retired in favor of live synthetic captures (`docs/assets/hero-*.png`), while the historical workout-details reference remains preserved under `docs/design/mockups/workout-details/`; descriptive visual rules belong in [DESIGN.md](DESIGN.md).
 
 ## Evidence on Hand
 
 - [README](README.md) and [roadmap and current limits](docs/roadmap.md): product scope, supported capabilities and limits.
 - [Architecture](docs/architecture.md) and [development guide](docs/development.md): ownership and canonical operating procedures.
 - [Feature specifications](docs/README.md): behavioral authority.
-- [Committed dark screenshot](docs/images/calendar-dark.png) and [light screenshot](docs/images/calendar-light.png): synthetic calendar examples.
-- Original design mockups in `docs/design/mockups/`: visual references, not implemented capability claims.
+- [Committed dark screenshot](docs/assets/hero-dark.png) and [light screenshot](docs/assets/hero-light.png): live synthetic calendar captures.
+- Historical workout-details reference in [docs/design/mockups/workout-details/](docs/design/mockups/workout-details/): preserved visual reference, not an implemented capability claim (the obsolete pre-MVP AI mockups `01-03*.png` were retired in favor of the live synthetic captures above).
 - [Browser tests](tests/e2e): synthetic interaction scenarios; their presence alone does not establish a passing run.
 
 ## Product Principles

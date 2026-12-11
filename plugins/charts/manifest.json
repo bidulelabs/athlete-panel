@@ -2,7 +2,7 @@
   "id": "charts",
   "name": "Charts",
   "description": "Volume, training load and recovery over one period",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "hostApi": "^1.6.0",
   "dependencies": {
     "training": "^2.26.0"

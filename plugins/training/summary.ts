@@ -233,7 +233,7 @@ export function summarizeRange(
       sportSubgroup: workout.sportSubgroup,
       durationSeconds: workout.completion!.durationSeconds,
       distanceMeters: workout.completion!.distanceMeters,
-      elevationMeters: null,
+      elevationMeters: workout.completion!.elevationGainMeters ?? null,
     })),
   ];
   const plannedStatus = { completed: 0, partial: 0, skipped: 0, pending: 0 };

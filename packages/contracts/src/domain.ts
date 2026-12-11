@@ -351,6 +351,7 @@ const completionFields = z
     performedDate: dateSchema,
     durationSeconds: nullableNumber.default(null),
     distanceMeters: nullableNumber.default(null),
+    elevationGainMeters: nullableNumber.optional(),
     rpe: z.number().finite().min(1).max(10).nullable().default(null),
     reason: narrativeSchema.default(''),
     notes: narrativeSchema.optional(),
@@ -375,6 +376,9 @@ export const completionInputSchema = z
     distanceMeters: nullableNumber
       .optional()
       .describe('Actual distance in meters for a manual session.'),
+    elevationGainMeters: nullableNumber
+      .optional()
+      .describe('Actual elevation gain in meters for a manual session.'),
     rpe: z
       .number()
       .finite()
@@ -418,6 +422,7 @@ const sharedCompletionSchema = completionFields
       (imported ||
         completion.durationSeconds !== null ||
         completion.distanceMeters !== null ||
+        completion.elevationGainMeters != null ||
         completion.rpe !== null ||
         Object.keys(completion.strengthLoads ?? {}).length > 0 ||
         Object.keys(completion.strengthSets ?? {}).length > 0)

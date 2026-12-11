@@ -1,0 +1,12 @@
+name: Question or feedback
+description: Ask a question or share feedback about training and self-hosting.
+body:
+  - type: markdown
+    attributes:
+      value: This issue will be public. Use made-up data and omit credentials, private training records and identifying details. Report vulnerabilities through the private security link in the issue chooser.
+  - type: textarea
+    id: feedback
+    attributes:
+      label: What would you like to ask or share?
+    validations:
+      required: true

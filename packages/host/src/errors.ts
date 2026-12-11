@@ -9,15 +9,13 @@ export class AppError extends Error {
   }
 }
 export class RateLimitError extends AppError {
-  constructor(public readonly retryAfterSeconds: number) {
-    super(
-      'rate_limited',
-      `Too many connection requests. Try again in ${retryAfterSeconds} seconds.`,
-      429,
-      {
-        retryAfterSeconds,
-      },
-    );
+  constructor(
+    public readonly retryAfterSeconds: number,
+    message = 'Too many connection requests.',
+  ) {
+    super('rate_limited', `${message} Try again in ${retryAfterSeconds} seconds.`, 429, {
+      retryAfterSeconds,
+    });
   }
 }
 export function assert(

@@ -80,6 +80,7 @@ Requirement source: [issue #79](https://github.com/bidulelabs/athlete-panel/issu
 | Week without any recorded session | Its tooltip still opens, from the pointer or the keyboard | Browser tests |
 | Click on a week | The readout shows that week; it starts on the last finished week | Browser tests |
 | Running week with a run missing elevation, without elevation, without running; imperial units | `20 m/km (partial)`; **Not measured**; **No running**; feet and ft/mi | Unit tests |
+| Manual run with an elevation gain, then the same run without | Its gain joins the week's running elevation and the running climb; without a gain it counts as missing | Unit tests |
 | Two runs, one with elevation loss and one without; no run with it; a measured zero; Apple Health activity without it; a manual workout; empty and upcoming weeks; imperial units | `680 m (partial)`; **Not measured**; `0 m`; **Not measured**; counted as a session without descent; **No sessions recorded** and **Upcoming**; feet | [Unit tests](../../tests/unit/charts.test.ts) |
 | Stored activity with an elevation loss | Returned through `charts.summary` as the week's `recordedElevationLossMeters` | Integration test |
 | Week with known, partial, missing and no descent | **Elevation loss** cell reads `1,620 m`, `1,317 m (partial)`, **Not measured**, **No sessions recorded**; the legend lists **Descent** | [Volume browser tests](../../tests/e2e/charts-volume.spec.ts) |

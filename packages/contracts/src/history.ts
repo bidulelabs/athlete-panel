@@ -104,6 +104,7 @@ const historyDataSchemas = {
     activityId: z.string().nullable().optional(),
     actualDurationSeconds: number.optional(),
     actualDistanceMeters: number.optional(),
+    actualElevationGainMeters: number.optional(),
     rpe: number.optional(),
     notes: z.string().optional(),
     reason: z.string().optional(),

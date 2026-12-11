@@ -41,7 +41,7 @@ Executed locally against the final implementation:
 - Operational tests exercised real PostgreSQL dump/restore into isolated databases, authenticated encrypted archives, missing/wrong/tampered keys, maintenance and schema guards, source restoration, retention, session/grant invalidation and interrupted jobs. Migration tests exercised transactional rollback, incompatible schema/composition, changed or missing retained migration files, and disabled-plugin job recovery.
 - Desktop/mobile and light/dark previews use synthetic training and health data. This is a local test instance, not a private-server deployment.
 - Compose configuration validation passed. Application-image build attempts stalled while Docker resolved external image metadata and were stopped; the application container has **not** been verified. A cached Node base image running successfully is not evidence of application-image readiness.
-- The legacy checkout remains clean at `9836b77a6b13aa717529c842b9cb62e99ca6e512`. Existing framework guides, templates and design references were preserved.
+- The earlier prototype checkout remained untouched. Existing framework guides, templates and design references were preserved.
 
 These are local command results, not a GitHub CI run or a deployment certification. Individual results here do not redefine the feature specifications.
 
@@ -49,11 +49,11 @@ At initial handoff, a clean synthetic preview was running on `http://127.0.0.1:3
 
 ### Garmin historical sleep follow-up — 2026-10-24
 
-The owner reported an invalid-calendar-date failure during historical health import. A bounded, authenticated diagnostic of the failed sleep request established three undated empty overnight DTOs carrying only ancillary metadata. No credentials or raw health payloads were saved to fixtures or logs. The actual request covered July 26–August 22; the previous coverage error incorrectly displayed the configured January 1 start.
+The owner reported an invalid-calendar-date failure during historical health import. A bounded diagnostic of the failed sleep request established three undated empty overnight DTOs carrying only ancillary metadata. No credentials or raw health payloads were saved to fixtures or logs. The actual request covered an earlier multi-week sleep window; the previous coverage error incorrectly displayed the configured history start date.
 
 The parser now excludes only the explicit empty overnight shape and retains coverage gaps. Undated actual sleep, numeric zero, malformed dates and unknown non-null fields still fail validation. Shared request identity now reports the exact metric/window on failure. Same-scope history retries resume the saved job; successful retry clears the corresponding failure, including the old phase-based coverage row. Synthetic regression verification passed **72 unit tests, 50 PostgreSQL integration tests, TypeScript and documentation checks**. The standalone web/worker production build passed and both processes were restarted successfully.
 
-The original owner import job resumed at its saved checkpoint. Its previously failing July 26–August 22 sleep window committed successfully, reported partial coverage with the correct dates, and removed the obsolete failure row. The backfill then finished all six health streams through the configured January 1, 2026 start date: the job is `completed`/`done`, with no error and zero failed coverage windows. Existing activity count remained unchanged. Missing measurements remain partial coverage; successful traversal does not establish that Garmin supplied every historical measurement.
+The import job resumed at its saved checkpoint. Its previously failing multi-week sleep window committed successfully, reported partial coverage with the actual window dates, and removed the obsolete failure row. The backfill then finished all six health streams through the configured history start date: the job is `completed`/`done`, with no error and zero failed coverage windows. Existing activity count remained unchanged. Missing measurements remain partial coverage; successful traversal does not establish that Garmin supplied every historical measurement.
 
 ### Automatic history follow-up — 2026-10-24
 
@@ -67,9 +67,9 @@ Verification: **73 unit tests, 55 PostgreSQL integration tests, all 12 desktop/m
 
 The owner explicitly requested removing the native local database and using a container, with no data migration required. The requested local setup was verified using the packaged PostgreSQL 17 container and persistent volume, separate from disposable test storage. Machine-specific instance and secret configuration is omitted from this public record.
 
-Only the existing password verifier was retained so the owner can use the same login. Profile, training, Garmin credentials/records, sessions, grants and import jobs were not copied. Fresh schema installation completed. Container restart retained the schema and owner; the authenticated workspace returned empty training/import collections, unauthenticated access was rejected, app readiness passed and the restarted worker reported a fresh heartbeat. The native PostgreSQL process was stopped and its exact `.runtime/test-postgres` data directory removed after those checks. Existing Homebrew client tools remain available for backup operations; unrelated containers were not modified.
+Only the existing password verifier was retained so the owner can use the same login. Profile, training, Garmin credentials/records, sessions, grants and import jobs were not copied. Fresh schema installation completed. Container restart retained the schema and owner; the authenticated workspace returned empty training/import collections, unauthenticated access was rejected, app readiness passed and the restarted worker reported a fresh heartbeat. The native PostgreSQL process was stopped and its local runtime data directory removed after those checks. Existing local PostgreSQL client tools remain available for backup operations; unrelated containers were not modified.
 
-An encrypted pre-reset application recovery archive was created and authenticated locally before removal. It is retained under `.runtime/backups/before-container-reset/`, with its separate key in `.secrets/garmin-reset-backup-key`; it is not an off-host backup. Local-container start/stop commands, persistence and test separation are documented in the development guide. Matched backups now include `compose.local.yml`. TypeScript and documentation checks passed; no feature or browser test suite was rerun for this operational switch.
+An encrypted pre-reset backup and separate key were created and authenticated locally before removal (exact local paths omitted from public documentation); it is not an off-host backup. Local-container start/stop commands, persistence and test separation are documented in the development guide. Matched backups now include `compose.local.yml`. TypeScript and documentation checks passed; no feature or browser test suite was rerun for this operational switch.
 
 ### Browser-approved agent connection — 2026-10-24
 
@@ -95,7 +95,7 @@ This list records the gates that were open at the time of the MVP rehearsal. For
 
 ## Operational costs
 
-Required infrastructure is private server capacity, off-host backup storage and a domain for public HTTPS. TLS certificates need no paid certificate. Model/harness cost is optional for operating installed features. Vercel, Supabase, QStash, AI gateway, Stripe, email and analytics SaaS are not target dependencies. Existing legacy bills and Apple/Google/Workspace obligations are outside this rebuild action.
+Required infrastructure is private server capacity, off-host backup storage and a domain for public HTTPS. TLS certificates need no paid certificate. Model/harness cost is optional for operating installed features. Vercel, Supabase, QStash, AI gateway, Stripe, email and analytics SaaS are not target dependencies. Any prior third-party hosting or subscription costs are outside this architecture.
 
 ## Canonical handoff
 
@@ -103,7 +103,7 @@ Behavior belongs to the linked [feature specifications](../README.md), durable b
 
 ## Configurable week start — 2026-10-25
 
-Owner request: bring back the legacy app's configurable first day of the week, including Sunday for the USA. No durable conversation link is available. The legacy `lib/dates/weekStartsOn.ts` was inspected read-only; its Automatic/Sunday/Monday choices were adapted with support for both current and older browser week-info APIs.
+Owner request: bring back the legacy app's configurable first day of the week, including Sunday for the USA. No durable conversation link is available. The earlier prototype's week-start helper was inspected read-only; its Automatic/Sunday/Monday choices were adapted with support for both current and older browser week-info APIs.
 
 Implementation: profile settings persist the optional `weekStartsOnPreference` field through the existing owner-only revision-checked domain mutation. Older profile/audit records remain unchanged and omission resolves as Automatic. Shared UI helpers align the three-week date range and weekday headings; date jumps, Today, navigation, weekly summaries and the cycling/sleep view consume the aligned range. Availability inputs reorder by named weekday without changing their values. Today uses the athlete timezone. No SQL migration or composition change was required. No legacy files were modified.
 
@@ -392,7 +392,7 @@ Repository content and filenames were checked for consistent public application 
 
 The owner requested the Impeccable workflow and selected desktop week planning with phone review/logging, keeping a precise training notebook with orange accents and flat paired themes. Created [product context](../../PRODUCT.md), the [design system](../../DESIGN.md), and its `.impeccable/design.json` component samples. Root instructions now load those records for UI work; documentation validation includes them. Existing design references remain preserved.
 
-Two independent reviews established a **25/40 heuristic baseline**. The archived critique is `.impeccable/critique/2026-10-25T21-26-52Z__plugins-calendar-client-tsx.md`. Its two priority issues were incomplete/unreliable workout details and hard-to-read calendar facts/actions. Implemented:
+Two independent reviews established a **25/40 heuristic baseline** (the temporary pre-publication critique notes have since been removed). Their two priority issues were incomplete/unreliable workout details and hard-to-read calendar facts/actions. Implemented:
 
 - Complete read-only prescriptions with grouped repeats, duration/distance, HR/power/pace/RPE targets, notes and metric/imperial display. Logging appears near the title.
 - A complementary desktop inspector that becomes a native modal sheet at narrow widths, with focus entry/return, background scroll lock, Escape/backdrop dismissal and nested-editor handling. An editor draft survives resizing; the sheet switches mode after the editor closes.

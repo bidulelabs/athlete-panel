@@ -3,6 +3,13 @@ import { cloneElement, useId, useRef, useState, type ReactElement } from 'react'
 import { Button, Field, Input, NativeSelect, Textarea } from '@athlete-panel/ui';
 import { X } from 'lucide-react';
 import type { WorkoutIssue, WorkoutStep } from '@athlete-panel/contracts';
+import {
+  formatPace,
+  paceKeepingOrder,
+  pacePattern,
+  secondsPerKilometerFromPace,
+  type Units,
+} from './pace';
 import { unitFieldTextKeepingTyped } from './unit-field';
 type Interval = Exclude<WorkoutStep, { kind: 'repeat' }>;
 type Target = NonNullable<Interval['target']>;
@@ -69,6 +76,45 @@ function newTarget(kind: Target['kind'] | ''): Target | null {
   if (kind === 'powerRampPercentFtp') return { kind, startPercent: NaN, endPercent: NaN };
   return { kind, min: NaN, max: NaN };
 }
+function PaceField({
+  label,
+  secondsPerKilometer,
+  units,
+  path,
+  issues,
+  onChange,
+}: {
+  label: string;
+  secondsPerKilometer: number;
+  units: Units;
+  path: string;
+  issues: WorkoutIssue[];
+  onChange: (secondsPerKilometer: number) => void;
+}) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const storedPaceText = formatPace(secondsPerKilometer, units);
+  const typedMatchesStored =
+    typed !== null &&
+    Object.is(secondsPerKilometerFromPace(typed, units) ?? NaN, secondsPerKilometer);
+  return (
+    <CheckedField path={path} issues={issues} label={label}>
+      <Input
+        required
+        type="text"
+        autoComplete="off"
+        maxLength={6}
+        placeholder="m:ss"
+        pattern={typedMatchesStored ? pacePattern : undefined}
+        title="Minutes and seconds with two digits of seconds, like 5:30"
+        value={typedMatchesStored ? typed : storedPaceText}
+        onChange={(e) => {
+          setTyped(e.target.value);
+          onChange(secondsPerKilometerFromPace(e.target.value, units) ?? NaN);
+        }}
+      />
+    </CheckedField>
+  );
+}
 export function IntervalRow({
   step,
   onChange,
@@ -76,6 +122,7 @@ export function IntervalRow({
   path,
   issues,
   cycling,
+  units,
 }: {
   step: Interval;
   onChange: (step: Interval) => void;
@@ -83,6 +130,7 @@ export function IntervalRow({
   path: string;
   issues: WorkoutIssue[];
   cycling: boolean;
+  units: Units;
 }) {
   const measure = step.endsOnLapButton
     ? 'lapButton'
@@ -211,7 +259,9 @@ export function IntervalRow({
             {(cycling || target?.kind === 'powerRampPercentFtp') && (
               <option value="powerRampPercentFtp">Power ramp · % FTP</option>
             )}
-            <option value="paceSecondsPerKilometer">Pace · sec/km</option>
+            <option value="paceSecondsPerKilometer">
+              Pace · min/{units === 'imperial' ? 'mi' : 'km'}
+            </option>
             <option value="rpe">RPE · 1–10</option>
           </NativeSelect>
         </CheckedField>
@@ -222,6 +272,33 @@ export function IntervalRow({
             <>
               {targetField('startPercent', 'Start · % FTP', target.startPercent)}
               {targetField('endPercent', 'End · % FTP', target.endPercent)}
+            </>
+          ) : target.kind === 'paceSecondsPerKilometer' ? (
+            <>
+              {(['min', 'max'] as const).map((key) => (
+                <PaceField
+                  key={key}
+                  label={key === 'min' ? 'Minimum' : 'Maximum'}
+                  secondsPerKilometer={target[key]}
+                  units={units}
+                  path={path + '.target.' + key}
+                  issues={issues}
+                  onChange={(value) =>
+                    onChange({
+                      ...step,
+                      target: {
+                        ...target,
+                        [key]: paceKeepingOrder(
+                          key,
+                          value,
+                          target[key === 'min' ? 'max' : 'min'],
+                          units,
+                        ),
+                      },
+                    })
+                  }
+                />
+              ))}
             </>
           ) : (
             <>

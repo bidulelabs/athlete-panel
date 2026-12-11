@@ -30,20 +30,23 @@ With history access, the agent can read the approved period:
 pnpm agent history summary --period week --out private-exports/history.json
 ```
 
-With planning access, it can read the planning context and submit a proposal it has prepared:
+With planning access, it can read the planning context, run a read-only server preflight check, and submit a proposal it has prepared:
 
 ```sh
 pnpm agent context --out private-exports/context.json
+pnpm agent propose --check --file private-exports/proposal.json
 pnpm agent propose --file private-exports/proposal.json
 ```
 
-Add `--check` to `pnpm agent propose` to validate a proposal file without storing it. It also verifies the cycling workouts the file marks as required for Zwift export ([Zwift workout proposals](features/agent-training.md#zwift-workout-proposals)).
+`pnpm agent propose --check` sends the proposal envelope to `POST /api/agent/propose-check` and runs the same bounded context, scope, note-permission and batch validation checks as submission without creating a pending proposal. It also verifies any cycling workouts the file marks as required for Zwift export ([Zwift workout proposals](features/agent-training.md#zwift-workout-proposals)).
 
 The agent prepares the proposal file using the [training skill](../.agents/skills/athlete-panel-training-planning/SKILL.md) and shared schemas. You review the exact diff in **Agent workspace** and apply it yourself. Validation, scope and freshness checks run again at application time; a stale or invalid batch writes nothing.
 
 New planning connections also allow proposals to create races and dated goals by default. Uncheck **Allow proposals to create races and goals** during approval to disable this. Existing connections keep their original permissions; reconnect to enable event creation. Events use the same proposal dates and notes permission, and can be reviewed/applied together with a training plan. Agents cannot edit or delete existing events. Obvious duplicates are blocked, including when an event is added while a proposal is awaiting review.
 
 They also allow proposals to change [plan phases](features/plan-phases.md) by default: phases with a focus and optional weekly hours, distance and climbing targets, within the proposal dates. Uncheck **Allow proposals to change plan phases** during approval to disable this; existing connections need to reconnect.
+
+When **Cycling ZWO export** is enabled in **Plugins**, the planning context advertises `capabilities.zwiftWorkouts`, and proposals can list created or updated cycling workouts under `requirements.zwiftWorkoutIds`. Running `pnpm agent propose --check` validates Zwift compatibility (timed steps, fixed watts, watt bands, `% FTP` and directional ramps) before submission, and owner review labels verified workouts **Ready for Zwift**. Those same structured cycling prescriptions also run directly in **Smart trainer control** (`personal-plugins/trainer-control`) over Web Bluetooth FTMS once enabled in **Plugins**. [Zwift workout proposals](features/agent-training.md#zwift-workout-proposals) · [Cycling ZWO export](features/cycling-zwo-export.md) · [Smart trainer control](features/trainer-control.md)
 
 Tell your agent how a workout went, including any weights, sets and reps. For example, “I did 35 minutes, effort 7/10, and three sets of split squats for 8, 8 and 6 reps per side with two 6 kg kettlebells.” If you need a new connection, the agent can request the workout’s performed date. Choosing **Yes, for me to review** includes workout logging for the approved dates. Review the proposed log before saving it. Garmin and Apple Health supply the measurements for linked sessions. [Workout log proposals](features/agent-training.md#workout-log-proposals)
 
@@ -75,8 +78,8 @@ The [printable training week example](../personal-plugins/printable-training-wee
 
 | Interface         | Current support                                                                        |
 | ----------------- | -------------------------------------------------------------------------------------- |
-| CLI               | Browser approval, scoped history reads, planning context, proposal check and proposal submission                     |
-| HTTP API          | History grants allow `POST /api/agent/history-{discover,summary,records,context}`. Planning grants allow `GET /api/agent/context`, `POST /api/agent/propose-check` and `POST /api/agent/propose`. |
+| CLI               | Browser approval, scoped history reads, planning context, read-only proposal preflight (`--check`) and proposal submission |
+| HTTP API          | Pairing uses `POST /api/agent/connect` (public CLI enrollment), `GET /api/agent/connect` (poll) and `POST /api/agent/connect-cancel` (cancel). History grants allow `POST /api/agent/history-{discover,summary,records,context}`. Planning grants allow `GET /api/agent/context`, `POST /api/agent/propose-check` and `POST /api/agent/propose`. |
 | Repository skills | Canonical `.agents/skills/` instructions and generated `.claude/skills/` adapters      |
 | MCP               | Not implemented                                                                        |
 

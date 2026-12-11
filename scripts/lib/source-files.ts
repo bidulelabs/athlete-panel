@@ -40,10 +40,19 @@ const sourceRoots = [
   'DESIGN.md',
   '.impeccable/design.json',
   'LICENSE',
+  'THIRD_PARTY_NOTICES.md',
   'SECURITY.md',
   'CONTRIBUTING.md',
 ];
 const excluded = new Set(privateFiles.names);
+const excludedPaths = privateFiles.paths.map((entry) => entry.replace(/^\/+|\/+$/g, ''));
+const isExcludedPath = (relative: string) =>
+  excludedPaths.some(
+    (prefix) =>
+      relative === prefix ||
+      relative.startsWith(`${prefix}/`) ||
+      `/${relative}/`.includes(`/${prefix}/`),
+  );
 const generatedWebAssets = new Set([
   'apps/web/public/offline-calendar.html',
   'apps/web/public/sw.js',
@@ -59,6 +68,7 @@ export async function sourceFiles(root: string): Promise<Array<{ path: string; f
     if (
       generatedWebAssets.has(relative) ||
       excluded.has(basename(relative)) ||
+      isExcludedPath(relative) ||
       privateFiles.suffixes.some((suffix) => relative.endsWith(suffix)) ||
       (basename(relative).startsWith('.env') && basename(relative) !== '.env.example')
     )
@@ -79,12 +89,21 @@ export async function sourceFiles(root: string): Promise<Array<{ path: string; f
   return files;
 }
 
-export async function sourceDigest(root: string): Promise<string> {
+type SourceChecksum = { path: string; checksum: string };
+
+export function digestSourceChecksums(entries: SourceChecksum[]): string {
   const hash = createHash('sha256');
-  for (const entry of (await sourceFiles(root)).sort((a, b) =>
+  for (const { path, checksum } of entries.sort((a, b) =>
     a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
   )) {
-    hash.update(entry.path + '\0' + (await sha256(entry.file)) + '\n');
+    hash.update(path + '\0' + checksum + '\n');
   }
   return hash.digest('hex');
+}
+
+export async function sourceDigest(root: string): Promise<string> {
+  const entries: SourceChecksum[] = [];
+  for (const { path, file } of await sourceFiles(root))
+    entries.push({ path, checksum: await sha256(file) });
+  return digestSourceChecksums(entries);
 }

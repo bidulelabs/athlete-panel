@@ -1,6 +1,7 @@
 node_modules/
 .next/
 dist/
+.cache/
 coverage/
 playwright-report/
 test-results/
@@ -9,15 +10,16 @@ test-results/
 /apps/web/public/sw.js
 .env
 .env.*
+.envrc
 !.env.example
 *.log
 .DS_Store
 *.tsbuildinfo
 .secrets/
 backups/
-*.fgr
 *.partial
 .playwright-mcp/
+.impeccable/critique/
 
 # Default private agent workflow exports
 context.json
@@ -26,12 +28,23 @@ proposal.json
 
 # Private exports, keys and local database snapshots (never source inputs).
 private-exports/
-**/context.json
-**/proposal.json
 *.dump
 *.fgr
 *.pem
 *.key
+*.sqlite
+*.db
+*.sql.gz
+*.bak
+
+# Local fitness / health provider exports and credentials
+*.fit
+*.tcx
+*.gpx
+export.zip
+export.xml
+apple_health_export/
+.garth/
 
 **/__pycache__/
 *.pyc

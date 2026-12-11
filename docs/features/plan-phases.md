@@ -8,7 +8,7 @@ Outside scope: generating or prefilling workouts from phases, automatic load or 
 
 ## Intended behavior
 
-Specification status: draft. Covers stored phases, editing them inside a plan, weeks edited by hand, the Charts target band, the Calendar week header and agent proposals.
+Specification status: approved. Covers stored phases, editing them inside a plan, weeks edited by hand, the Charts target band, the Calendar week header and agent proposals.
 
 Requirement source: [issue #97](https://github.com/bidulelabs/athlete-panel/issues/97), the owner's answers on it (ski touring counts fully in hours; phases stand on calendar dates, across plans) and the 2026-11-10 review summary (phases inside the plan view, optional targets, a focus per phase), the owner's reply of 2026-11-10 on editable weekly targets (a fifth change on top of the agent proposals) and the 2026-11-12 follow-up (targets beside their workout weeks, an explicit choice when moving or duplicating a plan).
 

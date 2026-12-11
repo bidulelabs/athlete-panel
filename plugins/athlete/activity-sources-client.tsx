@@ -2,6 +2,7 @@
 
 import { activityProviderLabel, type ActivityProvider } from '@athlete-panel/contracts';
 import {
+  Alert,
   Button,
   ErrorMessage,
   OnboardingConnectionSlot,
@@ -32,7 +33,7 @@ export function ActivitySourceOptions({
   setup?: Omit<OnboardingConnectionProps, 'variant'>;
   selection?: ActivityProvider[];
 }) {
-  const { envelope, request, navigate } = useWorkspace();
+  const { envelope, request, navigate, publicDemo } = useWorkspace();
   const selected = selection ?? envelope.activitySources.selected;
   const available = sources.filter(({ id }) =>
     envelope.plugins.some((plugin) => plugin.id === id && plugin.enabled),
@@ -52,6 +53,7 @@ export function ActivitySourceOptions({
   }, [expanded]);
 
   function openSource(source: (typeof sources)[number], chosen: boolean) {
+    if (publicDemo && (!chosen || Boolean(setup))) return;
     if (setup && expanded === source.id) {
       setExpanded(null);
       return;
@@ -76,6 +78,12 @@ export function ActivitySourceOptions({
   if (!available.length) return <p>Enable an activity import plugin in Plugins to add a source.</p>;
   return (
     <div className="activity-source-chooser">
+      {publicDemo && (
+        <Alert role="status" className="callout">
+          Adding or configuring activity sources is disabled in the shared public demo. Sample
+          activities and health records are preloaded.
+        </Alert>
+      )}
       <ul className="activity-source-options">
         {available.map((source) => {
           const name = activityProviderLabel(source.id);
@@ -83,6 +91,7 @@ export function ActivitySourceOptions({
           const open = Boolean(setup && expanded === source.id);
           const label = chosen ? `${setup ? 'Set up' : 'Manage'} ${name}` : `Add ${name}`;
           const id = `${panelId}-${source.id}`;
+          const lockedInDemo = publicDemo && (!chosen || Boolean(setup));
           return (
             <li key={source.id}>
               <div className="activity-source-option">
@@ -92,7 +101,7 @@ export function ActivitySourceOptions({
                 </div>
                 <Button
                   variant="outline"
-                  disabled={action.busy || setup?.busy}
+                  disabled={action.busy || setup?.busy || lockedInDemo}
                   aria-expanded={setup ? open : undefined}
                   aria-controls={open ? id : undefined}
                   aria-label={open ? `Hide setup for ${name}` : undefined}

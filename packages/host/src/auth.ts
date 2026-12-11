@@ -192,8 +192,14 @@ export async function logout(token?: string | null) {
 }
 export async function logoutOtherDevices(token?: string | null) {
   assert(token, 'unauthorized', 'Sign in to continue.', 401);
-  await requireActiveSession(token);
-  await connection()`delete from host.sessions where token_hash<>${digest(token)}`;
+  await checkSchema();
+  await connection().begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(736147001)`;
+    const caller =
+      await tx`select 1 from host.sessions where token_hash=${digest(token)} and expires_at>now()`;
+    assert(caller.length, 'unauthorized', 'Your session has ended. Sign in again.', 401);
+    await tx`delete from host.sessions where token_hash<>${digest(token)}`;
+  });
 }
 export function requireOrigin(request: Request) {
   const configured = process.env.APP_ORIGIN;

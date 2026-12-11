@@ -89,6 +89,24 @@ describe('transactional training and external-agent workflow', () => {
     await expect(requireSession(thisDevice)).resolves.toBeUndefined();
   });
 
+  it('keeps exactly one of two devices signed in when both sign out the others at once', async () => {
+    const password = 'synthetic-owner-password';
+    await bootstrapOwner(password);
+    for (let round = 0; round < 5; round++) {
+      const first = await login(password);
+      const second = await login(password);
+      const results = await Promise.allSettled([
+        logoutOtherDevices(first),
+        logoutOtherDevices(second),
+      ]);
+      expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+      const rejected = results.find((result) => result.status === 'rejected');
+      expect(rejected).toMatchObject({ reason: { code: 'unauthorized' } });
+      const survivors = await Promise.allSettled([requireSession(first), requireSession(second)]);
+      expect(survivors.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    }
+  });
+
   it('keeps new private sessions open and respects previously issued deadlines', async () => {
     const sql = connection();
     await bootstrapOwner('synthetic-original-password');

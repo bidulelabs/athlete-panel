@@ -248,7 +248,7 @@ test('Health points to Charts for resting heart rate and HRV when Charts is enab
   });
   await navigate(page, 'Health');
   const pointer = page.getByRole('region', { name: 'Resting heart rate and HRV' });
-  await expect(pointer).toContainText('usual range');
+  await expect(pointer.locator('p')).toHaveText('Compared with your usual range, on Charts.');
   await expect(pointer).not.toContainText(/sleep duration/i);
   await pointer.getByRole('button', { name: 'Open Charts' }).click();
   await expect(page.getByRole('heading', { name: 'Charts', exact: true })).toBeVisible();
@@ -267,6 +267,8 @@ test('Health shows the pointer to Charts when the selected period has no records
   await navigate(page, 'Health');
   await chooseHistoryDate(page, '2026-01-15');
   await expect(page.getByText('No health records for these dates')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Manage import' })).toHaveCount(1);
+  await expect(page.getByText('Review your sleep and daily health measurements.')).toHaveCount(0);
   await expect(
     page
       .getByRole('region', { name: 'Resting heart rate and HRV' })

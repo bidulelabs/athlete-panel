@@ -1,5 +1,7 @@
 'use client';
 
+import { PublicDemoContext } from './markdown-content';
+export { PublicDemoContext } from './markdown-content';
 import { Alert } from './index';
 import {
   WorkspaceFrame,
@@ -72,6 +74,7 @@ import {
 import {
   addDays,
   dateLabel,
+  dateTimeLabel,
   EmptyState,
   ErrorMessage,
   Field,
@@ -157,10 +160,10 @@ interface WorkspaceContextValue extends PluginPageProps {
   disconnected: boolean;
   slots: WorkspaceSlot[];
   envelope: ClientWorkspaceEnvelope;
+  publicDemo: boolean;
   anchorDate: string | undefined;
   initialWorkoutId: string | null;
   isMobile: boolean;
-  publicDemo: boolean;
   from: string;
   to: string;
   path: string;
@@ -500,133 +503,132 @@ export function WorkspaceApp({
     }),
     [reloadSavedData, endSession],
   );
-  const navigate = useCallback(
-    (nextPath: string) => {
-      window.history.pushState(null, '', nextPath);
-      openLocation();
-      window.scrollTo({ top: 0 });
-    },
-    [openLocation],
-  );
+  const navigate = useCallback((nextPath: string) => {
+    window.history.pushState(null, '', nextPath);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.scrollTo({ top: 0 });
+  }, []);
   return (
-    <WorkspaceFrame
-      pages={activePages.filter((page) => page.showInSidebar?.(envelope) ?? true)}
-      path={path}
-      displayName={profile?.displayName}
-      pluginsPending={envelope?.plugins.some((p) => p.pending)}
-      pendingProposals={pendingProposals}
-      navigate={navigate}
-      offline={disconnected && path === '/calendar'}
-      onSignOut={async () => {
-        try {
-          await onSessionEnd?.().catch(() => {});
-          const response = await fetch('/api/auth/logout', { method: 'POST' });
-          if (!response.ok) throw new Error();
-          window.location.assign('/login');
-        } catch {
-          setError('Unable to sign out. Reconnect and try again.');
-        }
-      }}
-    >
-      {error && !(disconnected && path === '/calendar' && (loaded || offlineFallback)) && (
-        <div className="page-error">
-          {awaitingSavedData && (
-            <p role="status">
-              Your change was saved, but the workspace could not refresh. Use Try again to reload
-              it.
-            </p>
-          )}
-          <ErrorMessage error={error} />
-          {loadedRange?.workoutScope === workoutScope && (
-            <p className="muted-text">
-              Showing the last loaded dates: {dateLabel(loadedRange.from)} —{' '}
-              {dateLabel(loadedRange.to)}.
-            </p>
-          )}
-          <Button
-            variant="link"
-            className="text-button"
-            disabled={refreshing}
-            onClick={() => void refresh()}
-          >
-            Try again
-          </Button>
-          {loadErrorAction}
-        </div>
-      )}
-      {disconnected &&
-      path === '/calendar' &&
-      loadedRange?.workoutScope !== workoutScope &&
-      offlineFallback ? (
-        <div className="page-content" key={calendarVisit}>
-          {typeof offlineFallback === 'function'
-            ? offlineFallback({ readSavedReview, initialDate: anchorDate, initialWorkoutId })
-            : offlineFallback}
-        </div>
-      ) : !loaded ||
-        !envelope ||
-        loadedRange?.workoutScope !== workoutScope ||
-        (openingCalendar && !disconnected) ? (
-        <div className="workspace-loading" role="status">
-          <Skeleton className="h-7 w-48" />
-          <Skeleton className="h-24 w-full" />
-          <p>Opening your workspace…</p>
-        </div>
-      ) : (
-        <WorkspaceContext.Provider
-          value={{
-            disconnected,
-            data: envelope.state,
-            read: loaded.read,
-            readRange,
-            envelope,
-            refresh,
-            request,
-            backgroundSave: {
-              ...backgroundSave,
-              busy: backgroundSave.busy || awaitingSavedData,
-              reload: reloadSavedData,
-            },
-            anchorDate,
-            initialWorkoutId,
-            isMobile,
-            publicDemo,
-            dateNavigationReady: anchorDate !== undefined,
-            from: disconnected ? from : (loadedRange?.from ?? from),
-            to: loadedRange?.to ?? to,
-            path,
-            weekStartsOn,
-            setFrom,
-            navigate,
-            slots: slots.filter((slot) => activeIds.has(slot.pluginId)),
-          }}
-        >
-          <div className="page-content" key={path === '/calendar' ? path + calendarVisit : path}>
-            {path === '/plugins' ? (
-              <PluginsPage publicDemo={publicDemo} />
-            ) : currentPage ? (
-              <currentPage.component data={envelope.state} refresh={refresh} request={request} />
-            ) : (
-              <EmptyState
-                title="This workspace is not available"
-                action={
-                  <Button
-                    variant="default"
-                    className="button primary"
-                    onClick={() => navigate('/plugins')}
-                  >
-                    Manage plugins
-                  </Button>
-                }
-              >
-                Enable the plugin to make this page available.
-              </EmptyState>
+    <PublicDemoContext.Provider value={publicDemo}>
+      <WorkspaceFrame
+        pages={activePages.filter((page) => page.showInSidebar?.(envelope) ?? true)}
+        path={path}
+        displayName={profile?.displayName}
+        pluginsPending={envelope?.plugins.some((p) => p.pending)}
+        pendingProposals={pendingProposals}
+        navigate={navigate}
+        offline={disconnected && path === '/calendar'}
+        onSignOut={async () => {
+          try {
+            await onSessionEnd?.().catch(() => {});
+            const response = await fetch('/api/auth/logout', { method: 'POST' });
+            if (!response.ok) throw new Error();
+            window.location.assign('/login');
+          } catch {
+            setError('Unable to sign out. Reconnect and try again.');
+          }
+        }}
+      >
+        {error && !(disconnected && path === '/calendar' && (loaded || offlineFallback)) && (
+          <div className="page-error">
+            {awaitingSavedData && (
+              <p role="status">
+                Your change was saved, but the workspace could not refresh. Use Try again to reload
+                it.
+              </p>
             )}
+            <ErrorMessage error={error} />
+            {loadedRange?.workoutScope === workoutScope && (
+              <p className="muted-text">
+                Showing the last loaded dates: {dateLabel(loadedRange.from)} —{' '}
+                {dateLabel(loadedRange.to)}.
+              </p>
+            )}
+            <Button
+              variant="link"
+              className="text-button"
+              disabled={refreshing}
+              onClick={() => void refresh()}
+            >
+              Try again
+            </Button>
+            {loadErrorAction}
           </div>
-          <ExtensionSlot kind="workspace" />
-        </WorkspaceContext.Provider>
-      )}
-    </WorkspaceFrame>
+        )}
+        {disconnected &&
+        path === '/calendar' &&
+        loadedRange?.workoutScope !== workoutScope &&
+        offlineFallback ? (
+          <div className="page-content" key={calendarVisit}>
+            {typeof offlineFallback === 'function'
+              ? offlineFallback({ readSavedReview, initialDate: anchorDate, initialWorkoutId })
+              : offlineFallback}
+          </div>
+        ) : !loaded ||
+          !envelope ||
+          loadedRange?.workoutScope !== workoutScope ||
+          (openingCalendar && !disconnected) ? (
+          <div className="workspace-loading" role="status">
+            <Skeleton className="h-7 w-48" />
+            <Skeleton className="h-24 w-full" />
+            <p>Opening your workspace…</p>
+          </div>
+        ) : (
+          <WorkspaceContext.Provider
+            value={{
+              disconnected,
+              data: envelope.state,
+              read: loaded.read,
+              readRange,
+              envelope,
+              publicDemo,
+              refresh,
+              request,
+              backgroundSave: {
+                ...backgroundSave,
+                busy: backgroundSave.busy || awaitingSavedData,
+                reload: reloadSavedData,
+              },
+              anchorDate,
+              initialWorkoutId,
+              isMobile,
+              dateNavigationReady: anchorDate !== undefined,
+              from: disconnected ? from : (loadedRange?.from ?? from),
+              to: loadedRange?.to ?? to,
+              path,
+              weekStartsOn,
+              setFrom,
+              navigate,
+              slots: slots.filter((slot) => activeIds.has(slot.pluginId)),
+            }}
+          >
+            <div className="page-content" key={path === '/calendar' ? path + calendarVisit : path}>
+              {path === '/plugins' ? (
+                <PluginsPage publicDemo={publicDemo} />
+              ) : currentPage ? (
+                <currentPage.component data={envelope.state} refresh={refresh} request={request} />
+              ) : (
+                <EmptyState
+                  title="This workspace is not available"
+                  action={
+                    <Button
+                      variant="default"
+                      className="button primary"
+                      onClick={() => navigate('/plugins')}
+                    >
+                      Manage plugins
+                    </Button>
+                  }
+                >
+                  Enable the plugin to make this page available.
+                </EmptyState>
+              )}
+            </div>
+            <ExtensionSlot kind="workspace" />
+          </WorkspaceContext.Provider>
+        )}
+      </WorkspaceFrame>
+    </PublicDemoContext.Provider>
   );
 }
 
@@ -1021,10 +1023,50 @@ export function ExtensionSlot({
   );
 }
 
-export function OperationalStatus() {
-  const { envelope } = useWorkspace();
+function PublicDemoOperationalBody({ migrationsCount }: { migrationsCount: number }) {
+  return (
+    <>
+      <dl className="operational-status">
+        <div>
+          <dt>Background worker</dt>
+          <dd>Disabled in public demo</dd>
+          <dd>Automatic imports are switched off</dd>
+        </div>
+        <div>
+          <dt>Backup protection</dt>
+          <dd>Disabled in public demo</dd>
+          <dd>Resets automatically on a schedule</dd>
+        </div>
+        <div>
+          <dt>Database schema</dt>
+          <dd>{migrationsCount ? `${migrationsCount} applied migrations` : 'Not recorded'}</dd>
+        </div>
+      </dl>
+      <p className="muted-text">
+        The background worker and scheduled backups are switched off in the shared public demo,
+        which resets automatically to synthetic data.
+      </p>
+    </>
+  );
+}
+
+export function OperationalStatus({
+  operational,
+  publicDemo: publicDemoOverride,
+}: {
+  operational?: ClientWorkspaceEnvelope['operational'];
+  publicDemo?: boolean;
+}) {
+  const workspace = useContext(WorkspaceContext);
+  const contextPublicDemo = useContext(PublicDemoContext);
+  if (!workspace && operational === undefined) {
+    throw new Error('This page needs the Athlete Panel workspace.');
+  }
+  const publicDemo = publicDemoOverride ?? workspace?.publicDemo ?? contextPublicDemo;
   const values = operationalValuesSchema.parse(
-    Object.fromEntries((envelope.operational ?? []).map((row) => [row.key, row.value])),
+    Object.fromEntries(
+      (operational ?? workspace?.envelope.operational ?? []).map((row) => [row.key, row.value]),
+    ),
   );
   const health = operationalHealth(values);
   const migrations: Array<{ pluginId: string; name: string; appliedAt: string }> = Array.isArray(
@@ -1034,48 +1076,58 @@ export function OperationalStatus() {
     : [];
   const timestamp = (value: unknown) =>
     typeof value === 'string' && Number.isFinite(Date.parse(value))
-      ? new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+      ? dateTimeLabel(value)
       : 'Not recorded';
   return (
     <section className="section-block">
       <div className="section-heading">
         <h2>Instance status</h2>
-        <span className="muted-text">Visible only to the owner</span>
+        <span className="muted-text">
+          {publicDemo ? 'Shared public demo' : 'Visible only to the owner'}
+        </span>
       </div>
-      <dl className="operational-status">
-        <div>
-          <dt>Background worker</dt>
-          <dd role={health.workerWarning ? 'status' : undefined}>{health.worker}</dd>
-          <dd>{timestamp(values.worker?.lastSeen)}</dd>
-        </div>
-        <div>
-          <dt>Backup protection</dt>
-          <dd role={health.backupWarning ? 'status' : undefined}>{health.backup}</dd>
-          <dd>Last success: {timestamp(values.lastBackup?.completedAt)}</dd>
-        </div>
-        <div>
-          <dt>Database schema</dt>
-          <dd>{migrations.length ? `${migrations.length} applied migrations` : 'Not recorded'}</dd>
-        </div>
-      </dl>
-      {health.backupInfo && <p className="muted-text">{health.backupInfo}</p>}
-      {health.workerWarning && (
-        <Alert role="status" className="callout">
-          The worker has stopped or failed. For local use, check the terminal running pnpm run
-          local. For hosted use, inspect docker compose logs --tail=100 worker and restart it after
-          correcting the reported cause. Automatic imports need a healthy worker.
-        </Alert>
-      )}
-      {health.backupWarning && (
-        <Alert role="status" className="callout">
-          Check the backup service, its logs, separate encryption key and configured destination. A
-          successful backup still needs a restore rehearsal.
-        </Alert>
-      )}
-      {values.backupSchedule?.nextRunAt && (
-        <p className="muted-text">
-          Next scheduled backup: {timestamp(values.backupSchedule.nextRunAt)}
-        </p>
+      {publicDemo ? (
+        <PublicDemoOperationalBody migrationsCount={migrations.length} />
+      ) : (
+        <>
+          <dl className="operational-status">
+            <div>
+              <dt>Background worker</dt>
+              <dd role={health.workerWarning ? 'status' : undefined}>{health.worker}</dd>
+              <dd>{timestamp(values.worker?.lastSeen)}</dd>
+            </div>
+            <div>
+              <dt>Backup protection</dt>
+              <dd role={health.backupWarning ? 'status' : undefined}>{health.backup}</dd>
+              <dd>Last success: {timestamp(values.lastBackup?.completedAt)}</dd>
+            </div>
+            <div>
+              <dt>Database schema</dt>
+              <dd>
+                {migrations.length ? `${migrations.length} applied migrations` : 'Not recorded'}
+              </dd>
+            </div>
+          </dl>
+          {health.backupInfo && <p className="muted-text">{health.backupInfo}</p>}
+          {health.workerWarning && (
+            <Alert role="status" className="callout">
+              The worker has stopped or failed. For local use, check the terminal running pnpm run
+              local. For hosted use, inspect docker compose logs --tail=100 worker and restart it
+              after correcting the reported cause. Automatic imports need a healthy worker.
+            </Alert>
+          )}
+          {health.backupWarning && (
+            <Alert role="status" className="callout">
+              Check the backup service, its logs, separate encryption key and configured
+              destination. A successful backup still needs a restore rehearsal.
+            </Alert>
+          )}
+          {values.backupSchedule?.nextRunAt && (
+            <p className="muted-text">
+              Next scheduled backup: {timestamp(values.backupSchedule.nextRunAt)}
+            </p>
+          )}
+        </>
       )}
       {migrations.length > 0 && (
         <details className="schema-details">

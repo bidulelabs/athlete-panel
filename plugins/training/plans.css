@@ -146,6 +146,17 @@
   font-size: 14px;
   font-weight: 600;
 }
+.plans-week-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font: inherit;
+  color: inherit;
+}
+.plans-week-toggle[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
 .plans-week-totals {
   display: flex;
   align-items: center;
@@ -294,6 +305,9 @@
   }
   .plans-week-heading {
     gap: 4px 12px;
+  }
+  .plans-week-toggle {
+    min-height: 44px;
   }
   .plans-week-totals {
     width: 100%;

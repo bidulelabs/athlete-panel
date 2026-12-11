@@ -115,6 +115,7 @@ type SportVolume = {
   durationSeconds: MetricTotal;
   distanceMeters: MetricTotal;
   elevationMeters: MetricTotal;
+  elevationLossMeters: MetricTotal;
 };
 export type SportBreakdown = {
   sport: string;
@@ -125,6 +126,7 @@ export type SportBreakdown = {
 };
 type MeasuredSession = Session & {
   elevationMeters?: number | null;
+  elevationLossMeters?: number | null;
   plannedElevationGainMeters?: number | null;
 };
 function sportVolume(items: MeasuredSession[], planned: boolean): SportVolume {
@@ -136,6 +138,9 @@ function sportVolume(items: MeasuredSession[], planned: boolean): SportVolume {
       items.map(
         (item) => (planned ? item.plannedElevationGainMeters : item.elevationMeters) ?? null,
       ),
+    ),
+    elevationLossMeters: total(
+      items.map((item) => (planned ? null : item.elevationLossMeters) ?? null),
     ),
   };
 }
@@ -228,7 +233,7 @@ export function summarizeRange(
       sportSubgroup: workout.sportSubgroup,
       durationSeconds: workout.completion!.durationSeconds,
       distanceMeters: workout.completion!.distanceMeters,
-      elevationMeters: null,
+      elevationMeters: workout.completion!.elevationGainMeters ?? null,
     })),
   ];
   const plannedStatus = { completed: 0, partial: 0, skipped: 0, pending: 0 };

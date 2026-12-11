@@ -22,6 +22,8 @@
 | [Development and operations](development.md)               | Setup, configuration, canonical commands, verification, installation, backups, upgrades and recovery |
 | [Guided VPS operations](features/hosted-operations.md)     | Installation, verified backups, checkpointed upgrades and matched recovery                           |
 | [Guided local setup](features/local-setup.md)              | Generated credentials, password prompts, combined startup and existing-data protections              |
+| [Private owner login sessions](features/owner-sessions.md) | Persistent private logins, rolling browser cookie renewal and sign-out or console recovery revocation |
+| [Release readiness](release-readiness.md)                  | Release verification gates, asset provenance and operator acceptance checklist                       |
 | [First-time onboarding](features/first-time-onboarding.md) | Welcome setup, preferences, activity source choices and saved progress |
 | [Architecture](architecture.md)                            | Processes, ownership, contracts, data boundaries and trust                                           |
 | [Shared interface](features/shared-ui.md) | Component ownership, themes, modal behavior and migration constraints |
@@ -45,4 +47,4 @@
 | [Runtime contract reference](reference/contracts.json)     | Generated command and data schemas                                                                   |
 | [Execution record](plans/mvp-execution.md)                 | Implementation progress, actual verification and deployment gates                                    |
 
-Contributor instructions live in [AGENTS.md](../AGENTS.md). Architectural decisions cover [private persistence](decisions/001-private-instance.md), [plugin composition](decisions/002-source-plugins.md) and [agent mutations](decisions/003-reviewed-proposals.md). The [framework](Framework-Guide.md), guides, templates and design references remain available.
+Contributor instructions live in [AGENTS.md](../AGENTS.md). Architectural decisions cover [private persistence](decisions/001-private-instance.md), [plugin composition](decisions/002-source-plugins.md) and [agent mutations](decisions/003-reviewed-proposals.md). Historical execution, verification and release logs live in `docs/plans/` (starting with the [MVP execution record](plans/mvp-execution.md)). The [framework](Framework-Guide.md), guides, templates and design references remain available.

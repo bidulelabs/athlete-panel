@@ -1,6 +1,7 @@
 """Pure controller safety checks. No Docker commands or owner data."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -87,7 +88,9 @@ class HostedSafety(unittest.TestCase):
             instance.record={'project':'athlete-panel-hosted-0123456789','domain':'training.example.com','database':'athlete_panel_test','backupDirectory':root+'/backups'}
             config=Path(root)/'.env'
             config.write_text('ATHLETE_PANEL_DOMAIN="training.example.com"\nPOSTGRES_PASSWORD="synthetic-admin"\nAPP_DATABASE_PASSWORD="synthetic-app"\n');config.chmod(0o600)
-            (Path(root)/'Caddyfile').write_text('synthetic ingress')
+            candidate = Path(root) / 'Caddyfile'
+            candidate.write_text('synthetic ingress')
+            candidate.chmod(0o600)
             template={'services':{name:{'environment':{},'image':'fixture'} for name in ['web','worker','admin','backup','recovery','db','caddy']}}
             template['services']['db']['image']='postgres:17-bookworm';template['services']['db']['healthcheck']={}
             template['services']['worker'].update(init=True, pids_limit=12334, healthcheck={
@@ -95,7 +98,21 @@ class HostedSafety(unittest.TestCase):
                 'interval': '30s', 'timeout': '10s', 'retries': 3, 'start_period': '45s'})
             release={'database':'athlete_panel_test','controls':root,'image':'sha256:'+'a'*64,'metadata':{'application':'athlete-panel','sourceDigest':'b'*64,'version':'0.1.0'}}
             with patch.object(instance,'run',return_value=hosted.subprocess.CompletedProcess([],0,json.dumps(template),'')):
-                instance.deployment(release)
+                previous_umask = os.umask(0o077)
+                try:
+                    instance.deployment(release)
+                    live = Path(instance.record['ingress'])
+                    self.assertEqual(live.stat().st_mode & 0o777, 0o644)
+                    self.assertEqual(live.parent.stat().st_mode & 0o777, 0o700)
+                    self.assertEqual(candidate.stat().st_mode & 0o777, 0o644)
+                    live.chmod(0o600)  # Existing installations retain the mounted inode.
+                    inode = live.stat().st_ino
+                    instance.deployment(release)
+                    self.assertEqual(live.stat().st_ino, inode)
+                    self.assertEqual(live.stat().st_mode & 0o777, 0o644)
+                    self.assertEqual(config.stat().st_mode & 0o777, 0o600)
+                finally:
+                    os.umask(previous_umask)
             deployment=json.loads((Path(root)/'deployment.json').read_text())
             self.assertEqual(deployment['name'],instance.record['project'])
             self.assertIn('://athlete_panel_app:',deployment['services']['web']['environment']['DATABASE_URL'])

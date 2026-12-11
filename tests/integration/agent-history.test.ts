@@ -211,6 +211,40 @@ it('pages deterministically, rejects cursor tampering/query changes and invalida
     code: 'history_changed',
   });
 });
+it('reads the elevation gain of a manual completion and leaves it out for one without', async () => {
+  const sql = connection();
+  const ids = [];
+  for (const elevationGainMeters of [600, undefined]) {
+    const workout = workoutSchema.parse({
+      id: randomUUID(),
+      revision: 1,
+      title: 'Synthetic hill run',
+      sport: 'running',
+      schedule: { kind: 'independent', date: '2024-03-05' },
+      completion: {
+        status: 'completed',
+        source: 'manual',
+        activityId: null,
+        performedDate: '2024-03-05',
+        elevationGainMeters,
+      },
+    });
+    ids.push(workout.id);
+    await sql`insert into training.records(kind,id,revision,data) values('workout',${workout.id},1,${sql.json(workout)})`;
+  }
+  const { token } = await createGrant({
+    label: 'Elevation history',
+    version: 2,
+    planning: null,
+    history: { from: '2024-01-01', to: '2024-12-31', categories: ['training'], weekStartsOn: 1 },
+  });
+  const { records } = await readHistory(token, 'records', { category: 'workouts' });
+  const elevationOf = (id: string) =>
+    (records!.find((record) => record.id === id)!.data as { actualElevationGainMeters?: number })
+      .actualElevationGainMeters;
+  expect(elevationOf(ids[0]!)).toBe(600);
+  expect(elevationOf(ids[1]!)).toBeUndefined();
+});
 it('discovers every permitted scheduled/performed date without widening a narrowed selection', async () => {
   const sql = connection();
   // Deliberately order the earliest-keyed record's completion after the last record.

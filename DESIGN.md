@@ -96,7 +96,7 @@ components:
 
 The owner confirmed this direction on 2026-10-25: compact, restrained, orange accents and flat graphite/light surfaces. The interface serves repeated planning and review. Dates, session titles, measured values and actions establish hierarchy; decorative treatments should not compete with them.
 
-This record captures the existing visual system and is maintained with refinements. [PRODUCT.md](PRODUCT.md) owns audience and product principles; [feature specifications](docs/README.md) own behavior. The [original mockups](docs/design/mockups/) remain preserved references. The [execution record](docs/plans/mvp-execution.md) owns individual results and verification.
+This record captures the existing visual system and is maintained with refinements. [PRODUCT.md](PRODUCT.md) owns audience and product principles; [feature specifications](docs/README.md) own behavior. Live synthetic captures ([dark](docs/assets/hero-dark.png) and [light](docs/assets/hero-light.png)) replace the retired pre-MVP AI mockups (`01-03*.png`), while the [workout-details visual reference](docs/design/mockups/workout-details/) remains preserved. The [execution record](docs/plans/mvp-execution.md) owns individual results and verification.
 
 **Key Characteristics:**
 - Compact weekly structure with a clear date rhythm.
@@ -187,7 +187,7 @@ Activity popups lead with a compact measurement grid, then local start time and 
 
 ### Training plan review
 
-Use compact, full-width plan rows for discovery, with bounded description previews and wrapping metadata. A shared dialog contains the complete plan: a distinct action toolbar, rendered Markdown at 14px/1.7 with a 70ch maximum measure, and flat week/day groups. Week bands use the raised surface; dates occupy a small desktop rail and move above sessions on phones. Workout titles lead, factual summaries support, and Edit stays separate from inspection. Phone plan dialogs use a scrollable bottom sheet with a fixed title/close region and 44px controls. The existing workout Sheet can layer over a plan at every viewport; calendar inspector behavior remains responsive as before.
+Use compact, full-width plan rows for discovery, with bounded description previews and wrapping metadata. A shared dialog contains the complete plan: a distinct action toolbar, rendered Markdown at 14px/1.7 with a 70ch maximum measure, and flat week/day groups. Every week is a band with a **Week N** toggle and only the week holding today starts open. Week bands use the raised surface; dates occupy a small desktop rail and move above sessions on phones. Workout titles lead, factual summaries support, and Edit stays separate from inspection. Phone plan dialogs use a scrollable bottom sheet with a fixed title/close region and 44px controls. The existing workout Sheet can layer over a plan at every viewport; calendar inspector behavior remains responsive as before.
 
 Recent changes is a secondary header action. Use the shared `HistorySheet` also used by Agent Bridge, full width on phones, with a persistent title/close region and a scrolling flat list. Each entry leads with its action and item name, followed by timestamp and count. Details expand in place; Undo sits separately and requires confirmation. Undo errors stay below the fixed header while entries scroll. Each plugin supplies its final description; the shared panel does not infer a history limit. Controls keep 44px touch targets and use the paired surface, text and border tokens.
 

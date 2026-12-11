@@ -78,7 +78,7 @@ it('keeps nutrition out of a grant without a race, and a profile save still need
 });
 
 it('shares nutrition with a race grant and asks for a new read once it changes', async () => {
-  const { token } = await planningGrant({ raceId });
+  const { token } = await planningGrant({ raceIds: [raceId] });
   const before = await contextForToken(token);
   expect(before.context.profile).not.toHaveProperty('nutrition');
   await saveNutrition();

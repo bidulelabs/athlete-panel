@@ -9,7 +9,10 @@ import { contractValue } from '../packages/host/src/http';
 import { pluginStatus, isDeployedPluginEnabled } from '../packages/host/src/plugins';
 import { readOnboarding } from '../packages/host/src/onboarding';
 import { status } from '../plugins/garmin/public/server';
-import { readAgentWorkspaceLists } from '../plugins/agent-bridge/public/server';
+import {
+  noAgentWorkspaceLists,
+  readAgentWorkspaceLists,
+} from '../plugins/agent-bridge/public/server';
 import { loadWorkspace } from './services';
 import {
   calendarTrainingSelection,
@@ -69,7 +72,9 @@ async function workspaceSnapshot(
           status: 'Disabled',
           coverage: [],
         }),
-    readAgentWorkspaceLists(sql),
+    isDeployedPluginEnabled('agent-bridge')
+      ? readAgentWorkspaceLists(sql)
+      : Promise.resolve(noAgentWorkspaceLists),
     recentChanges(sql),
     sql<
       JobRow[]

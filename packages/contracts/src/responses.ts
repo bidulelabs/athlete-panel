@@ -110,6 +110,7 @@ const proposalFields = {
   status: z.enum(['pending', 'applied', 'rejected']),
   digest: z.string(),
   createdAt: z.iso.datetime(),
+  undoneAt: z.iso.datetime().optional(),
   summary: z.string(),
   warnings: z.array(
     z.union([z.string(), z.object({ message: z.string().optional() }).passthrough()]),

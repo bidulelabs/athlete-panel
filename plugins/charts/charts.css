@@ -9,6 +9,11 @@
   --chart-load-shortfall: color-mix(in srgb, var(--chart-load-long) 22%, transparent);
   --chart-night: #8490e0;
   --chart-target: color-mix(in srgb, var(--text) 8%, transparent);
+  --chart-zone-1: #7f8c99;
+  --chart-zone-2: #26ab88;
+  --chart-zone-3: #d9b84e;
+  --chart-zone-4: #ff751f;
+  --chart-zone-5: #e0687d;
 }
 :root[data-theme='light'] {
   --chart-recorded: #46525d;
@@ -17,6 +22,11 @@
   --chart-other-sports: #8b959e;
   --chart-night: #6a77c4;
   --chart-load-long: #6f7882;
+  --chart-zone-1: #8b959e;
+  --chart-zone-2: #1f8f74;
+  --chart-zone-3: #b8921f;
+  --chart-zone-4: #e85a0c;
+  --chart-zone-5: #c24a60;
 }
 .charts-filters {
   display: flex;
@@ -90,6 +100,21 @@
 }
 .charts-key-other-sports {
   background: var(--chart-other-sports);
+}
+.charts-key-zone-1 {
+  background: var(--chart-zone-1);
+}
+.charts-key-zone-2 {
+  background: var(--chart-zone-2);
+}
+.charts-key-zone-3 {
+  background: var(--chart-zone-3);
+}
+.charts-key-zone-4 {
+  background: var(--chart-zone-4);
+}
+.charts-key-zone-5 {
+  background: var(--chart-zone-5);
 }
 .charts-key-night {
   border-radius: 50%;

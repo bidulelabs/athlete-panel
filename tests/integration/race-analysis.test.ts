@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { raceAnalysisSchema } from '@athlete-panel/contracts';
+import { courseWaypointsSchema, raceAnalysisSchema } from '@athlete-panel/contracts';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -564,6 +564,28 @@ it('requires an existing race and owner context; deleting the race does not leak
   expect(
     (await connection()`select count(*)::int as count from race_analysis.assets`)[0]!.count,
   ).toBe(1);
+});
+const readWaypoints = (actor: 'owner' | 'agent' = 'owner') =>
+  plugin.operations['course-waypoints']({ raceId: courseRaceId }, { actor });
+it('reads the waypoints of the active course from its kept file for the owner only', async () => {
+  await expect(readWaypoints()).resolves.toEqual({ waypoints: [] });
+  await upload(file({ waypointNames: ['Aid One', 'Aid Two'] }), { ...input(), purpose: 'course' });
+  const { waypoints } = courseWaypointsSchema.parse(await readWaypoints());
+  expect(waypoints.map(({ name }) => name)).toEqual(['Aid One', 'Aid Two']);
+  expect(waypoints[0]!.distanceMeters).toBeGreaterThan(13000);
+  expect(waypoints[0]!.distanceMeters).toBeLessThan(15000);
+  expect(waypoints[1]!.distanceMeters).toBeGreaterThan(27000);
+  await expect(readWaypoints('agent')).rejects.toThrow(/owner/);
+  await upload(file({ waypointNames: ['Replaced'] }), { ...input(1), purpose: 'course' });
+  expect((await readWaypoints()) as unknown).toMatchObject({ waypoints: [{ name: 'Replaced' }] });
+  await upload(file({ salt: 'none' }), { ...input(2), purpose: 'course' });
+  await expect(readWaypoints()).resolves.toEqual({ waypoints: [] });
+  expect((await load()).revision).toBe(3);
+});
+it('does not read waypoints of a race that is gone', async () => {
+  await upload(file({ waypointNames: ['Aid One'] }), { ...input(), purpose: 'course' });
+  await connection()`update training.records set deleted=true where id=${courseRaceId}`;
+  await expect(readWaypoints()).rejects.toThrow(/no longer available/);
 });
 it('refuses writes during maintenance without changing the active course', async () => {
   await connection()`insert into host.settings(key,value) values('maintenance','true') on conflict(key) do update set value='true'`;

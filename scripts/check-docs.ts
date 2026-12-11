@@ -3,6 +3,7 @@ import { resolve, dirname } from 'node:path';
 const roots = [
   'SECURITY.md',
   'CONTRIBUTING.md',
+  'THIRD_PARTY_NOTICES.md',
   'docs/changelog.md',
   'docs/release-readiness.md',
   'README.md',

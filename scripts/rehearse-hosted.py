@@ -46,12 +46,20 @@ def copy_candidate(destination):
     roots = ['apps','packages','plugins','personal-plugins','instance','scripts','tests','docs','.agents','.claude','.github',
              'package.json','pnpm-lock.yaml','pnpm-workspace.yaml','tsconfig.json', 'tsconfig.strict.json', 'eslint.config.mjs', '.prettierrc.json', '.prettierignore','vitest.config.ts','playwright.config.ts',
              'Dockerfile','compose.yml','compose.local.yml','compose.test.yml','Caddyfile','.dockerignore','.gitignore','.env.example',
-             'AGENTS.md','README.md','PRODUCT.md','DESIGN.md','.impeccable/design.json','LICENSE','SECURITY.md','CONTRIBUTING.md']
+             'AGENTS.md','README.md','PRODUCT.md','DESIGN.md','.impeccable/design.json','LICENSE','THIRD_PARTY_NOTICES.md','SECURITY.md','CONTRIBUTING.md']
     policy = json.loads((Path(__file__).resolve().parent / 'lib/private-files.json').read_text())
+    excluded_paths = [entry.strip('/') for entry in policy.get('paths', [])]
+    def is_excluded_path(rel_posix):
+        return any(
+            rel_posix == prefix or rel_posix.startswith(prefix + '/') or f'/{prefix}/' in f'/{rel_posix}/'
+            for prefix in excluded_paths
+        )
     def excluded(directory, names):
+        base = Path(directory).relative_to(ROOT)
         return [name for name in names if name in policy['names']
                 or (name.startswith('.env') and name != '.env.example')
-                or any(name.endswith(suffix) for suffix in policy['suffixes'])]
+                or any(name.endswith(suffix) for suffix in policy['suffixes'])
+                or is_excluded_path((base / name).as_posix())]
     destination.mkdir(mode=0o700)
     for name in roots:
         source = ROOT / name

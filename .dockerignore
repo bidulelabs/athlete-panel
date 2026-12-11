@@ -19,6 +19,11 @@
 **/context.json
 **/proposal.json
 **/.athlete-panel-release.json
+**/export.zip
+**/export.xml
+**/apple_health_export
+**/.garth
+**/.impeccable/critique
 **/*.fgr
 **/*.partial
 **/*.dump
@@ -29,5 +34,11 @@
 **/*.log
 **/*.pyc
 **/*.tsbuildinfo
+**/*.history-review.json
+**/*.fit
+**/*.tcx
+**/*.gpx
+**/*.sql.gz
+**/*.bak
 apps/web/public/offline-calendar.html
 apps/web/public/sw.js

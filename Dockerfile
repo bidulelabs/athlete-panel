@@ -26,7 +26,7 @@ COPY .agents ./.agents
 COPY .claude ./.claude
 COPY .github ./.github
 COPY .impeccable/design.json ./.impeccable/design.json
-COPY tsconfig.json tsconfig.strict.json eslint.config.mjs .prettierrc.json .prettierignore vitest.config.ts playwright.config.ts Dockerfile compose.yml compose.local.yml compose.test.yml Caddyfile .dockerignore .gitignore .env.example AGENTS.md README.md PRODUCT.md DESIGN.md LICENSE SECURITY.md CONTRIBUTING.md ./
+COPY tsconfig.json tsconfig.strict.json eslint.config.mjs .prettierrc.json .prettierignore vitest.config.ts playwright.config.ts Dockerfile compose.yml compose.local.yml compose.test.yml Caddyfile .dockerignore .gitignore .env.example AGENTS.md README.md PRODUCT.md DESIGN.md LICENSE THIRD_PARTY_NOTICES.md SECURITY.md CONTRIBUTING.md ./
 RUN pnpm build && ATHLETE_PANEL_COMMIT="$ATHLETE_PANEL_COMMIT" node --import tsx scripts/release-metadata.ts
 
 # Operational commands use tsx at runtime; compilers/test runners stay in the build stage.
@@ -39,7 +39,7 @@ RUN cd /opt/pnpm/lib/node_modules/pnpm/dist && \
 FROM base AS runtime
 ARG ATHLETE_PANEL_COMMIT
 LABEL org.opencontainers.image.revision="$ATHLETE_PANEL_COMMIT" org.opencontainers.image.source="https://github.com/bidulelabs/athlete-panel"
-LABEL io.athlete-panel.hosted.protocol="1" org.opencontainers.image.title="Athlete Panel" org.opencontainers.image.licenses="MIT"
+LABEL io.athlete-panel.hosted.protocol="1" org.opencontainers.image.title="Athlete Panel"
 # Client tools only: no PostgreSQL server or gosu in application processes.
 RUN apk upgrade --no-cache && apk add --no-cache postgresql17-client && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY --from=build /opt/pnpm/ /usr/local/

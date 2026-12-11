@@ -505,7 +505,7 @@ The shipped `Caddyfile` sends `Referrer-Policy same-origin` and a `Content-Secur
 
 - Hosted installations: the coordinated upgrade writes the new `Caddyfile` like any other ingress change. Nothing else is needed.
 - An installation with its own ingress (`--ingress external`) or an edited `Caddyfile` must add `https://data.geopf.fr` to the `img-src` of its policy and keep `Referrer-Policy` at `same-origin` or stricter. Without the `img-src` entry the browser blocks the tiles: the route figure says no map could be loaded and the route itself is unaffected. A more permissive `Referrer-Policy` sends the address of your server to IGN.
-- To use another map provider, change `baseMapLayer` and `reliefLayer` in `plugins/race-analysis/base-map.ts` (a tile URL with `{z}`, `{x}` and `{y}`, the layer name and, for the base map, the attribution the provider requires) and the host in `img-src`. Both layers must be served from the same host, or each host needs its own `img-src` entry. `tests/unit/race-base-map.test.ts` fails when the `Caddyfile` and the configured host disagree. Choose a provider that needs no key: a key in that URL is visible to every browser that opens the page.
+- For a custom tile provider, update the tile URL, layers and attribution in `base-map.ts`. Add the tile origin to `img-src` in the [application CSP](../apps/web/next.config.ts) and in the shipped Caddyfile or any additional CSP sent by your proxy. Browsers enforce every policy they receive. Rebuild and restart the web application and reload the ingress configuration, then verify tile loading and the referrer policy. Use a provider that requires no private key in browser requests.
 
 ## Adopting an existing Compose installation
 

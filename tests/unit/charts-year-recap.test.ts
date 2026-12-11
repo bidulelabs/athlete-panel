@@ -317,7 +317,7 @@ describe('races', () => {
       kilometers: 21.1,
       climbMeters: 340,
     }),
-    recapRaceReview(201, 101, '2026-08-29', 'stoppedAtStation', {
+    recapRaceReview(201, 101, '2026-08-29', 'missedCutoff', {
       seconds: 9000,
       kilometers: 30,
       climbMeters: 1500,

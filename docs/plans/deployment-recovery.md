@@ -167,3 +167,7 @@ The release image scan reported 17 high-severity findings in the copy of `tar` 7
 With those files removed from the official pnpm package, `pnpm --version`, `pnpm exec tsx --version`, `pnpm db:migrate` and `pnpm ops verify-schema` passed against a disposable PostgreSQL 17 database. The release rehearsal covers worker health, backup and recovery in the packaged image. [Release rehearsal](../../scripts/rehearse-release.py)
 
 The source-copy rehearsal now reads complete Dockerfile `COPY` instructions, including line continuations, to check its source allowlist. All 119 applicable Python security tests passed on macOS, with two Linux-only skips.
+
+### Verification of older image-backed archives (2026-12-11)
+
+The archive reader now computes the release fingerprint from the source entries it authenticated during unpacking. A format-1 fixture containing a custom plugin GPX file verified successfully even though a new backup would exclude that path. Changing the fixture contents while retaining its original release fingerprint failed verification. The repository checks passed, including 1,757 unit tests. No production archive or installation was used.

@@ -102,7 +102,7 @@ export function recapRaceReview(
   id: number,
   eventId: number,
   raceDate: string,
-  outcome: 'finished' | 'stoppedAtStation' | null,
+  outcome: 'finished' | 'missedCutoff' | null,
   result: { seconds: number; kilometers: number; climbMeters: number } | null,
 ) {
   return raceReviewSchema.parse({

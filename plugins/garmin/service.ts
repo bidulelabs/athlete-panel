@@ -544,12 +544,16 @@ export async function runGarminJob(job: Job) {
         : recoveryTaskSchema.parse(job.payload.recovery);
     if (!(await transaction((tx) => beginStep(tx, job)))) return;
     cursor = await resumeActivityScan(connection() as unknown as Transaction, cursor);
-    if (job.payload.generation !== config.generation && cursor.phase !== 'identity') {
+    if (
+      job.payload.generation !== config.generation &&
+      config.verifiedGeneration !== config.generation &&
+      cursor.phase !== 'identity'
+    ) {
       coverageCursor = { ...cursor, phase: 'identity' };
       const identity = await getAccountIdentity(
         clientFor(config),
         today(cursor.timeZone),
-        syncScope(cursor),
+        job.kind === 'garmin-late-uploads' ? 'both' : syncScope(cursor),
       );
       assertAccountBinding(config.accountId, [identity]);
       cursor = { ...cursor, accountId: identity };

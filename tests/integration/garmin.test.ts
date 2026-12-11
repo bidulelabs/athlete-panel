@@ -466,6 +466,51 @@ describe('durable Garmin worker with synthetic Personal API', () => {
       expect((await loadWorkspace()).activities).toHaveLength(0);
     });
 
+    async function replaceKeyWhileCheckIsQueued() {
+      activities = [];
+      await connectedWithNothingToRecover();
+      await connection()`update host.jobs set created_at=created_at - interval '2 hours' where kind='garmin-recent'`;
+      await scheduleRecent();
+      await configure({ key: 'replacement-synthetic-personal-key' });
+    }
+
+    it('runs for a key replaced after it was queued, once another job verified that key', async () => {
+      await replaceKeyWhileCheckIsQueued();
+      await connection()`update host.jobs set status='paused' where kind='garmin-late-uploads'`;
+      await takeStep();
+      const replaced = (await getConfiguration())!;
+      expect(replaced.verifiedGeneration).toBe(replaced.generation);
+      await connection()`update host.jobs set status='queued' where kind='garmin-late-uploads'`;
+      fetcher.mockClear();
+      await runOnlyTheLateUploadCheck();
+      const [check] =
+        await connection()`select status,error from host.jobs where kind='garmin-late-uploads'`;
+      expect(check).toEqual({ status: 'completed', error: null });
+      expect((await getConfiguration())?.lastError).toBeNull();
+      expect(
+        fetcher.mock.calls
+          .map(([url]) => new URL(String(url)).pathname)
+          .filter((path) => path !== GARMIN_TOKEN_PATH),
+      ).toEqual(['/activitylist-service/activities/search/activities']);
+    });
+
+    it('verifies a key replaced after it was queued through health data when it runs first', async () => {
+      await replaceKeyWhileCheckIsQueued();
+      expect((await getConfiguration())?.verifiedGeneration).not.toBe(
+        (await getConfiguration())?.generation,
+      );
+      await runOnlyTheLateUploadCheck();
+      const [check] =
+        await connection()`select status,error from host.jobs where kind='garmin-late-uploads'`;
+      expect(check).toEqual({ status: 'completed', error: null });
+      const replaced = (await getConfiguration())!;
+      expect(replaced).toMatchObject({ lastError: null, accountId: '555' });
+      expect(replaced.verifiedGeneration).toBe(replaced.generation);
+      expect(
+        await connection()`select stream from garmin.coverage where status='failed' and stream='identity'`,
+      ).toHaveLength(0);
+    });
+
     it('does not duplicate or change an activity the next daily check finds again', async () => {
       await connectedWithNothingToRecover();
       const today = currentGarminDate('UTC');

@@ -275,7 +275,8 @@ function PlanWeek({
   week,
   days,
   target,
-  startsOpen,
+  open,
+  onToggle,
   onOpen,
   onEdit,
 }: {
@@ -283,11 +284,11 @@ function PlanWeek({
   week: number;
   days: ReturnType<typeof planWeeks>[number]['days'];
   target?: ReactNode;
-  startsOpen: boolean;
+  open: boolean;
+  onToggle: () => void;
   onOpen: (workout: Workout) => void;
   onEdit: (workout: Workout) => void;
 }) {
-  const [open, setOpen] = useState(startsOpen);
   const shownDays = open ? days : [];
   return (
     <section className="plans-week" aria-label={`Week ${week}`}>
@@ -297,7 +298,7 @@ function PlanWeek({
             variant="unstyled"
             className="plans-week-toggle"
             aria-expanded={open}
-            onClick={() => setOpen(!open)}
+            onClick={onToggle}
           >
             <ChevronDown size={15} aria-hidden="true" />
             Week {week}
@@ -383,6 +384,7 @@ function PlanDetails({
   const [adding, setAdding] = useState(false);
   const [workoutEdit, setWorkoutEdit] = useState<Workout | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [chosenWeeks, setChosenWeeks] = useState<Record<number, boolean>>({});
   const workouts = data.workouts.filter(
     (workout) => workout.schedule.kind === 'plan' && workout.schedule.planId === plan.id,
   );
@@ -394,6 +396,7 @@ function PlanDetails({
     plan.startDate,
     todayInTimeZone(data.profile?.timezone),
   );
+  const weekIsOpen = (week: number) => chosenWeeks[week] ?? week === openWeek;
   const sections = planSections(
     phases,
     plan,
@@ -501,7 +504,8 @@ function PlanDetails({
                 week={week}
                 days={weeks.find((entry) => entry.week === week)?.days ?? []}
                 target={target}
-                startsOpen={week === openWeek}
+                open={weekIsOpen(week)}
+                onToggle={() => setChosenWeeks({ ...chosenWeeks, [week]: !weekIsOpen(week) })}
                 onOpen={(workout) => setSelectedId(workout.id)}
                 onEdit={setWorkoutEdit}
               />

@@ -41,6 +41,12 @@ async function openCalendarOn(page: Page, today: string) {
 const yearButton = (page: Page) =>
   page.getByRole('button', { name: `Your ${recapExampleYear}`, exact: true });
 
+test('the Your year button is as tall as its stylesheet asks', async ({ page }, info) => {
+  await openCalendarOn(page, `${recapExampleYear}-12-11`);
+  const box = await yearButton(page).boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(info.project.name === 'mobile' ? 44 : 40);
+});
+
 test('recaps the year to date from the Calendar in December', async ({ page }) => {
   await openCalendarOn(page, `${recapExampleYear}-12-11`);
   await yearButton(page).click();

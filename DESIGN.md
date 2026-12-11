@@ -163,7 +163,7 @@ Save recovery uses a secondary **Reload saved data** button within the form's er
 
 A button is named for its gesture: **Add X** creates (**Create plan** for a plan), **Save X** confirms an edit with the name of what is edited and never says **Save changes**, **Link a workout** or **Link an activity** links, according to what is chosen, **Open X** shows an item or goes to another page, and **Edit** opens the editor of the item in view. A window keeps its title; only its buttons follow this.
 
-Primary actions use orange with a contrasting dark foreground. Secondary actions use a neutral surface and border. Destructive actions must remain legible in both themes. Every icon-only action has an accessible name and a visible focus treatment. Phone calendar navigation, day creation, detail controls and logging actions have at least 44px hit areas. Inputs use the shared label, hint and error patterns from [UI primitives](packages/ui/src/primitives.tsx).
+Primary actions use orange with a contrasting dark foreground. Secondary actions use a neutral surface and border. Destructive actions must remain legible in both themes. Every icon-only action has an accessible name and a visible focus treatment. Phone calendar navigation, day creation, detail controls, logging actions, the **Your year** button, the plugin switches and the disclosure lines under App status have at least 44px hit areas; a switch keeps its look and extends its hit area beyond it. Inputs use the shared label, hint and error patterns from [UI primitives](packages/ui/src/primitives.tsx).
 
 ### Calendar cards
 

@@ -66,14 +66,7 @@ export function GearChecklist({
         </ul>
       )}
       <ErrorMessage error={action.error} />
-      {editing && (
-        <GearDialog
-          key={JSON.stringify(gear)}
-          gear={gear}
-          onSave={onSave}
-          onClose={() => setEditing(false)}
-        />
-      )}
+      {editing && <GearDialog gear={gear} onSave={onSave} onClose={() => setEditing(false)} />}
     </section>
   );
 }

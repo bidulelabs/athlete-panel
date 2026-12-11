@@ -298,9 +298,14 @@ export function proposalRows(
   visit(change.before ?? {}, change.after ?? {}, []);
   if (change.entity === 'racePlan') {
     const gearAfter = (change.after as RacePlan | null)?.gear ?? [];
-    for (const item of (change.before as RacePlan | null)?.gear ?? [])
+    ((change.before as RacePlan | null)?.gear ?? []).forEach((item, index) => {
       if (item.packed && !gearAfter.some((kept) => kept.id === item.id))
-        rows.push({ field: `Gear · ${item.name} · Packed`, before: 'Yes', after: 'Not kept' });
+        rows.push({
+          field: `${labels.gear} · ${listItemLabels.gear} ${index + 1} · Packed (${[item.name, item.where].filter(Boolean).join(', ')})`,
+          before: 'Yes',
+          after: 'Not kept',
+        });
+    });
   }
   const calendar = change.scheduledDates ?? {
     before: change.beforeEffectiveDate,

@@ -257,6 +257,7 @@ describe('gear checklist in a proposal', () => {
     const agentHeadlamp = (values: Record<string, unknown> = {}) =>
       agentGearItem(1, { id: id(101), name: 'Headlamp', where: 'Drop bag', ...values });
     const agentPoles = () => agentGearItem(2, { id: id(102), name: 'Poles' });
+    const headlampTickField = 'Gear · Gear item 1 · Packed (Headlamp, Drop bag)';
     const tickRowsAfterAgentWrites = (gear: Record<string, unknown>[]) => {
       const withTicks = run(workspaceWithRace(), [
         createRacePlan({ gear: [headlamp, poles] }),
@@ -266,18 +267,48 @@ describe('gear checklist in a proposal', () => {
         [updateRacePlan({ ...agentStrategy, gear })],
         'agent',
       ).changes;
-      return proposalRows(change!, 'metric').filter((row) => row.field.endsWith('Packed'));
+      return proposalRows(change!, 'metric').filter((row) => row.field.includes(' · Packed'));
     };
 
     it('shows the lost tick when the agent replaces the item with an identical one under a new id', () => {
       expect(tickRowsAfterAgentWrites([agentHeadlamp({ id: id(150) }), agentPoles()])).toEqual([
-        { field: 'Gear · Headlamp · Packed', before: 'Yes', after: 'Not kept' },
+        { field: headlampTickField, before: 'Yes', after: 'Not kept' },
+      ]);
+    });
+
+    it('names the row and the place of the item that loses its tick when two packed items share a name', () => {
+      const bagHeadlamp = gearItem(1, { name: 'Headlamp', where: 'Bag', packed: true });
+      const dropBagHeadlamp = gearItem(2, { name: 'Headlamp', where: 'Drop bag', packed: true });
+      const withTwinTicks = run(workspaceWithRace(), [
+        createRacePlan({ gear: [bagHeadlamp, dropBagHeadlamp] }),
+      ]).state;
+      const [change] = run(
+        withTwinTicks,
+        [
+          updateRacePlan({
+            ...agentStrategy,
+            gear: [
+              agentGearItem(1, { id: id(101), name: 'Headlamp', where: 'Bag' }),
+              agentGearItem(2, { id: id(150), name: 'Headlamp', where: 'Drop bag' }),
+            ],
+          }),
+        ],
+        'agent',
+      ).changes;
+      expect(
+        proposalRows(change!, 'metric').filter((row) => row.field.includes(' · Packed')),
+      ).toEqual([
+        {
+          field: 'Gear · Gear item 2 · Packed (Headlamp, Drop bag)',
+          before: 'Yes',
+          after: 'Not kept',
+        },
       ]);
     });
 
     it('shows the lost tick when the agent removes the item', () => {
       expect(tickRowsAfterAgentWrites([agentPoles()])).toEqual([
-        { field: 'Gear · Headlamp · Packed', before: 'Yes', after: 'Not kept' },
+        { field: headlampTickField, before: 'Yes', after: 'Not kept' },
       ]);
     });
 

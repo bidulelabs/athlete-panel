@@ -209,6 +209,8 @@ test('shows the gear saved elsewhere after a stale save, so saving again keeps i
   });
   await dialog.getByRole('button', { name: 'Save gear', exact: true }).click();
   await dialog.getByRole('button', { name: 'Reload saved data', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Save gear', exact: true })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Load the saved list', exact: true }).click();
   const secondItemName = dialog
     .getByRole('group', { name: 'Gear item 2' })
     .getByLabel('Item', { exact: true });
@@ -219,4 +221,32 @@ test('shows the gear saved elsewhere after a stale save, so saving again keeps i
   await expect(page.locator('.race-gear-list li')).toHaveCount(2);
   await expect(gearRowNamed(page, 'Rain jacket')).toHaveCount(1);
   await expect(gearRowNamed(page, 'Spare headlamp')).toContainText('Drop bag');
+});
+
+test('keeps an unsaved gear draft when the saved list changes in the background, and blocks saving over it', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const jacket = gearItem('Waterproof jacket');
+  const { racePlanId } = await seedRaceWithGear(page, baseURL!, [jacket]);
+  await page.getByRole('button', { name: 'Edit gear', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit gear' });
+  const firstItemName = dialog
+    .getByRole('group', { name: 'Gear item 1' })
+    .getByLabel('Item', { exact: true });
+  await fillGearRow(page, 1, { name: 'Rain jacket' });
+  await ownerCommand(page, baseURL!, {
+    action: 'racePlan.update',
+    id: racePlanId,
+    expectedRevision: 1,
+    values: { gear: [{ ...jacket, packed: true }] },
+  });
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(dialog.getByText('The saved gear changed while you were editing.')).toBeVisible();
+  await expect(firstItemName).toHaveValue('Rain jacket');
+  await expect(dialog.getByRole('button', { name: 'Save gear', exact: true })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Load the saved list', exact: true }).click();
+  await expect(firstItemName).toHaveValue('Waterproof jacket');
+  await expect(dialog.getByRole('button', { name: 'Save gear', exact: true })).toBeEnabled();
 });

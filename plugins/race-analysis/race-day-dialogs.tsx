@@ -24,7 +24,7 @@ import {
 } from './race-plan-form';
 
 type Station = RacePlan['stations'][number];
-type ActionState = ReturnType<typeof useAction>;
+export type ActionState = ReturnType<typeof useAction>;
 
 function DropBagFields({
   dropBag,

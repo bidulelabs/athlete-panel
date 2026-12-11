@@ -58,6 +58,8 @@ const labels: Record<string, string> = {
   startTime: 'Start time',
   finishCutoff: 'Finish cutoff',
   stations: 'Aid stations',
+  gear: 'Gear',
+  where: 'Where',
   dayOffset: 'Days after race day',
   stopSeconds: 'Planned stop',
   verified: 'Confirmed',
@@ -82,6 +84,7 @@ const listItemLabels: Record<string, string> = {
   assumptions: 'Assumption',
   openQuestions: 'Open question',
   stations: 'Aid station',
+  gear: 'Gear item',
   dropBag: 'Item',
   schedule: 'Row',
   cues: 'Cue',
@@ -226,7 +229,9 @@ export function proposalRows(
       return;
     }
     if (path.length === 1 && ['id', 'revision'].includes(key)) return;
-    if ((path[0] === 'stations' || path[0] === 'exercises') && key === 'id') return;
+    if ((path[0] === 'stations' || path[0] === 'exercises' || path[0] === 'gear') && key === 'id')
+      return;
+    if (path[0] === 'gear' && key === 'packed') return;
     if (path[1] === 'products' && key === 'id') return;
     if (
       before === undefined &&

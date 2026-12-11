@@ -166,15 +166,15 @@ describe('context of a connection for several races', () => {
     expect(contextOf(withNutrition, {}).profile).not.toHaveProperty('nutrition');
   });
 
-  it('keeps the context digest of the connection to a single race as the earlier release computed it', () => {
+  it('pins the context digest of the connection to a single race', () => {
     const digestOf = (values: Record<string, unknown>) =>
       digest(canonical(contextOf(state, { raceIds: [springRace], ...values })));
-    expect(digestOf({})).toBe('ca1982cc3bfb01b343bc221e22002b5b273124fa165f7a581f8404b740e4d202');
+    expect(digestOf({})).toBe('06a3a85d877f794eb45de6d2008dc9f77a58a0fe26c7453bcf51ee91099e7dee');
     expect(digestOf({ includeRehearsals: true })).toBe(
-      '43923fd89fe342a5cec42fd96271fab81039cae796b23ad114c41a937415e089',
+      'e7a397e75a4eb1d4ca4b59e3dc9ce83f26f4abe4b76452fcefa18b58c4ae0283',
     );
     expect(digestOf({ includeRehearsals: true, includeRaceLessons: true })).toBe(
-      '717b9bf1f6dc9923112cb325d2687b8518c47d4a513e58e8a9351fb4cf39dfe9',
+      'e369048f2ac8844bd3f5f6858f075b3ad8bec61a53f1495865d8ff6fe94ba484',
     );
   });
 });

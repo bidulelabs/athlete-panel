@@ -492,9 +492,9 @@ it('reads a plan stored before race day fields with none of them', async () => {
   await createOwnerRacePlan(raceId, 'Finish comfortably');
   const { token } = await grantWithRace();
   const written = await contextForToken(token);
-  await connection()`update training.records set data = data - 'startTime' - 'finishCutoff' - 'stations' - 'nutrition' where kind = 'racePlan'`;
+  await connection()`update training.records set data = data - 'startTime' - 'finishCutoff' - 'stations' - 'nutrition' - 'gear' where kind = 'racePlan'`;
   expect((await loadWorkspace()).racePlans).toMatchObject([
-    { startTime: null, finishCutoff: null, stations: [], nutrition: emptyRaceNutrition },
+    { startTime: null, finishCutoff: null, stations: [], nutrition: emptyRaceNutrition, gear: [] },
   ]);
   expect((await contextForToken(token)).contextDigest).toBe(written.contextDigest);
 });
@@ -639,6 +639,90 @@ it('applies and undoes aid stations, targets and a food schedule from the agent'
   expect(racePlan!.stations.every((station) => /^[0-9a-f-]{36}$/.test(station.id))).toBe(true);
   await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
   expect((await loadWorkspace()).racePlans).toHaveLength(0);
+});
+
+it('applies and undoes a gear checklist from the agent, keeps the ticks of the owner and refuses a tick from the agent', async () => {
+  const racePlanId = await createOwnerRacePlan(raceId, 'Finish comfortably');
+  const headlampId = randomUUID();
+  const shoesId = randomUUID();
+  await owner([
+    {
+      action: 'racePlan.update',
+      id: racePlanId,
+      expectedRevision: 1,
+      values: {
+        gear: [
+          { id: headlampId, name: 'Headlamp', where: 'On me', mandatory: true, packed: true },
+          { id: shoesId, name: 'Spare shoes', where: 'Drop bag', mandatory: false, packed: true },
+        ],
+      },
+    },
+  ]);
+  const { token } = await grantWithRace();
+  const written = await contextForToken(token);
+  expect(written.context.racePlans?.[0]?.gear).toMatchObject([
+    { id: headlampId, packed: true },
+    { id: shoesId, packed: true },
+  ]);
+  const submitted = await submit(token, [
+    {
+      action: 'racePlan.update',
+      id: racePlanId,
+      expectedRevision: 2,
+      values: {
+        courseId,
+        gear: [
+          { id: shoesId, name: 'Spare shoes', where: 'Bag', mandatory: false },
+          { name: 'Poles', where: 'On me', mandatory: true },
+        ],
+      },
+    },
+  ]);
+  const applied = await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+  const [racePlan] = (await loadWorkspace()).racePlans;
+  expect(racePlan!.gear).toMatchObject([
+    { id: shoesId, where: 'Bag', packed: true },
+    { name: 'Poles', mandatory: true, packed: false },
+  ]);
+  expect(racePlan!.gear[1]!.id).toMatch(/^[0-9a-f-]{36}$/);
+  await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).racePlans[0]!.gear).toMatchObject([
+    { id: headlampId, packed: true },
+    { id: shoesId, where: 'Drop bag', packed: true },
+  ]);
+  await expect(
+    submit(token, [
+      {
+        action: 'racePlan.update',
+        id: racePlanId,
+        expectedRevision: 2,
+        values: {
+          courseId,
+          gear: [{ id: headlampId, name: 'Headlamp', where: '', mandatory: true, packed: false }],
+        },
+      },
+    ]),
+  ).rejects.toMatchObject({ issues: [{ code: 'unrecognized_keys', keys: ['packed'] }] });
+});
+
+it('creates a plan with gear from the agent, every item unticked and with an id from the server', async () => {
+  const { token } = await grantWithRace();
+  const submitted = await submit(token, [
+    {
+      action: 'racePlan.create',
+      values: {
+        eventId: raceId,
+        ...agentWrites(),
+        gear: [{ name: 'Headlamp', where: 'On me', mandatory: true }],
+      },
+    },
+  ]);
+  await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+  const [racePlan] = (await loadWorkspace()).racePlans;
+  expect(racePlan!.gear).toMatchObject([
+    { name: 'Headlamp', where: 'On me', mandatory: true, packed: false },
+  ]);
+  expect(racePlan!.gear[0]!.id).toMatch(/^[0-9a-f-]{36}$/);
 });
 
 it('keeps the owner confirmation unless the agent renames or moves the station', async () => {

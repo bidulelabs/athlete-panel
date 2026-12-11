@@ -101,8 +101,8 @@ export async function contextForToken(token: string) {
     };
   });
 }
-const stationsWithIds = <Station extends { id?: string }>(stations: Station[]) =>
-  stations.map((station) => ({ ...station, id: station.id ?? randomUUID() }));
+const rowsWithIds = <Row extends { id?: string }>(rows: Row[]) =>
+  rows.map((row) => ({ ...row, id: row.id ?? randomUUID() }));
 function assignIds(agentCommands: AgentCommand[]): Command[] {
   return agentCommands.map((command) => {
     if (command.action === 'racePlan.update')
@@ -110,7 +110,8 @@ function assignIds(agentCommands: AgentCommand[]): Command[] {
         ...command,
         values: {
           ...command.values,
-          stations: command.values.stations && stationsWithIds(command.values.stations),
+          stations: command.values.stations && rowsWithIds(command.values.stations),
+          gear: command.values.gear && rowsWithIds(command.values.gear),
         },
       };
     if (command.action === 'racePlan.create')
@@ -118,7 +119,8 @@ function assignIds(agentCommands: AgentCommand[]): Command[] {
         ...command,
         values: {
           ...command.values,
-          stations: command.values.stations && stationsWithIds(command.values.stations),
+          stations: command.values.stations && rowsWithIds(command.values.stations),
+          gear: command.values.gear && rowsWithIds(command.values.gear),
           id: command.values.id ?? randomUUID(),
         },
       };

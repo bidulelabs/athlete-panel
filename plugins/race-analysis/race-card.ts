@@ -35,7 +35,9 @@ const joinNonEmpty = (parts: readonly (string | null | false)[], separator: stri
   parts.filter(Boolean).join(separator);
 
 export const raceCardHasContent = (racePlan: RacePlan) =>
-  racePlan.stations.length > 0 || nutritionIsWritten(racePlan.nutrition);
+  racePlan.stations.length > 0 ||
+  nutritionIsWritten(racePlan.nutrition) ||
+  racePlan.gear.length > 0;
 
 const cutoffOf = (arrival: StopArrival) =>
   arrival.cutoffSeconds === null
@@ -198,6 +200,7 @@ export function raceCardContent({
     foodRates: foodRates(racePlan.nutrition),
     foodSchedule: foodSchedule(racePlan.nutrition, products),
     recovery: racePlan.nutrition.recovery.trim(),
+    gear: racePlan.gear,
   };
 }
 

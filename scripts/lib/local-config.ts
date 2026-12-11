@@ -21,6 +21,12 @@ function port(value: string, name: string) {
   return result;
 }
 
+export function suggestWebPort(webPort: number, databasePort = 55440): number {
+  const next = (port: number) => (port === 65535 ? 3001 : port + 1);
+  const candidate = next(webPort);
+  return candidate === databasePort ? next(candidate) : candidate;
+}
+
 export function requestedWebPort(
   source: Partial<NodeJS.ProcessEnv> = process.env,
 ): number | undefined {

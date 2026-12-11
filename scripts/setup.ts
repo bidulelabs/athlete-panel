@@ -7,6 +7,7 @@ import {
   newLocalConfig,
   readLocalConfig,
   requestedWebPort,
+  suggestWebPort,
   systemEnvironment,
 } from './lib/local-config';
 import {
@@ -51,7 +52,7 @@ try {
         );
       const webPort = requestedWebPort();
       config = newLocalConfig(webPort === undefined ? {} : { webPort });
-      const nextWebPort = config.webPort === 65535 ? 3001 : config.webPort + 1;
+      const nextWebPort = suggestWebPort(config.webPort, config.databasePort);
       await requireFreePort(config.databasePort, 'PostgreSQL');
       await requireFreePort(
         config.webPort,

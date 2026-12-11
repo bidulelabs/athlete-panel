@@ -6,6 +6,7 @@ import {
   LocalError,
   readLocalConfig,
   runtimeEnvironment,
+  suggestWebPort,
   systemEnvironment,
 } from './lib/local-config';
 import { verifyRuntime } from './lib/local-database';
@@ -34,7 +35,7 @@ try {
   unlock = await acquireLocalLock(root);
   const config = await readLocalConfig(root);
   if (!config) throw new LocalError('Local configuration is missing. Run pnpm run setup first.');
-  const nextWebPort = config.webPort === 65535 ? 3001 : config.webPort + 1;
+  const nextWebPort = suggestWebPort(config.webPort, config.databasePort);
   await requireFreePort(
     config.webPort,
     'the web application',

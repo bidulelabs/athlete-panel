@@ -499,6 +499,31 @@ docker compose --profile backup up -d backup
 
 The password file is temporary and mode 0600; remove it after bootstrap. The image contains web/worker builds, source for matched backups, runtime dependencies and PostgreSQL 17 client tools. Manual backups without a registered storage policy remain explicitly labelled as having unverified off-host protection.
 
+#### Moving manual backups to a non-root service account
+
+Before replacing a manual Compose release that ran backups as root, [create and verify a final archive with the installed image](#backup-policy-and-monitoring). Record its basename, stop the old backup scheduler, and retain the old image, Compose configuration, keys and an independent copy of the archive until the candidate can authenticate it.
+
+1. Choose a non-root host account for both backup and recovery. Set its numeric `BACKUP_UID` and `BACKUP_GID` in the candidate’s protected `.env` (defaults are both 1000). Use the same backup destination, backup key and application encryption key as the installed release. Resolve relative bind paths against the candidate Compose directory so they still point to the existing files.
+2. On the storage host, give that account ownership of the dedicated backup directory, its retained archives and the separate backup key. Keep the directory mode 0700 and the files mode 0600. The Linux example below uses UID and GID 1000. Replace both numbers and paths with the actual values. On network storage, apply equivalent ownership on the storage server if required.
+
+   ```sh
+   backup_dir=/absolute/path/to/this-installations-backups
+   key_file=/absolute/path/to/this-installations-backup-key
+   sudo chown 1000:1000 "$backup_dir" "$key_file"
+   sudo chmod 0700 "$backup_dir"
+   sudo chmod 0600 "$key_file"
+   sudo find "$backup_dir" -maxdepth 1 -type f -name '*.fgr' -exec chown 1000:1000 {} +
+   sudo find "$backup_dir" -maxdepth 1 -type f -name '*.fgr' -exec chmod 0600 {} +
+   ```
+
+3. From the candidate checkout with its image built or pulled, verify the recorded **pre-upgrade** archive using the candidate recovery service. Substitute its exact basename. This checks both keys and does not restore a database.
+
+   ```sh
+   docker compose run --rm --no-deps recovery pnpm backup:verify /backups/recorded-archive.fgr
+   ```
+
+   If verification fails, stop before migrating or retiring the old setup. Check the bind paths, numeric ownership, retained keys and archive. Use the same service account for the [restore output directory](#advanced-manual-restore-and-owner-recovery).
+
 ### Content security policy and the optional race base map
 
 The shipped `Caddyfile` sends `Referrer-Policy same-origin` and a `Content-Security-Policy` whose `img-src` is `'self' https://data.geopf.fr`. Race analysis can draw the course route over the Plan IGN v2 map. The owner turns it on per browser from the route figure and it is off by default (see [race analysis](features/race-analysis.md)). While it is on, that browser loads map tiles from `data.geopf.fr`, so IGN sees the browser's IP address, its user agent and the tile coordinates, which show the area of the course. With the shipped `Referrer-Policy` the browser sends no `Referer`, so the address of your server is not disclosed. With the map off, no request goes to that host.
@@ -918,17 +943,18 @@ docker compose exec db createdb -U athlete_panel athlete_panel_recovery_20261024
 After selecting `POSTGRES_DB=athlete_panel_recovery_20261024`, make a protected host recovery directory and mount it into the one-off recovery service. Substitute the recorded archive basename:
 
 ```sh
-umask 077
-mkdir -p recovery
+# Choose a new directory. Replace 1000:1000 with the configured backup UID:GID.
+recovery_dir=$(mktemp -d "$PWD/recovery.XXXXXX") &&
+  sudo chown 1000:1000 "$recovery_dir" &&
 docker compose --profile backup run --rm --no-deps \
-  -v "$PWD/recovery:/recovery" recovery \
+  -v "$recovery_dir:/recovery" recovery \
   pnpm restore /backups/recorded-archive.fgr \
   --confirm-replace --source-dir /recovery/matched-source
 ```
 
 The entire archive authenticates before source extraction or target database modification. A missing/wrong key, tampered archive, mismatched application key or migration checksum fails before replacement. `pg_restore` applies its work in one transaction. If a later verification fails, leave services stopped and investigate. The successful restore sets maintenance on, clears sessions and previous-machine worker/backup status, revokes agent grants and requeues interrupted jobs; the original owner password and encrypted provider credentials are retained.
 
-Use the recovered `matched-source` as the release source. The one-off container runs as root to read the protected mounted backup key; recovery files can therefore be root-owned. Assign them to the intended deployment owner before using host development tooling, without relaxing secret file permissions. Recover `.env` and keys separately, retain the same Compose project name/volume mapping, select the recovered database, install pinned dependencies and build that source. Run `docker compose run --rm --no-deps admin pnpm db:migrate` from that matching source to restore runtime grants (dumps deliberately contain no ACLs). Verify composition/schema before serving it. Start web/worker, inspect HTTPS health and saved workspace/history in maintenance, then disable maintenance using the documented operation. Restart the backup sidecar with the recovered release. Keep the old database until the owner has verified the recovery; deleting it is a separate explicit action.
+Use the recovered `matched-source` as the release source. The one-off recovery service writes files as the configured backup UID and GID. Keep the output directory private and transfer the recovered source to the deployment owner if it is a different account. Recover `.env` and keys separately, retain the same Compose project name/volume mapping, select the recovered database, install pinned dependencies and build that source. Run `docker compose run --rm --no-deps admin pnpm db:migrate` from that matching source to restore runtime grants (dumps deliberately contain no ACLs). Verify composition/schema before serving it. Start web/worker, inspect HTTPS health and saved workspace/history in maintenance, then disable maintenance using the documented operation. Restart the backup sidecar with the recovered release. Keep the old database until the owner has verified the recovery; deleting it is a separate explicit action.
 
 If only the owner password is lost, use `pnpm run owner recover --password-stdin` through the installed `admin` service with protected stdin, then log in again. This invalidates all sessions and grants but does not erase training data. If the application encryption key is lost, encrypted Garmin credentials cannot be recovered from the database alone; restore the matching key or deliberately reconfigure provider credentials through an authorized recovery process.
 

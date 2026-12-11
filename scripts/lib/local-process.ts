@@ -5,7 +5,7 @@ import { connect, createServer } from 'node:net';
 import { basename, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import semver from 'semver';
-import { LocalError, systemEnvironment, type LocalConfig } from './local-config';
+import { LocalError, suggestWebPort, systemEnvironment, type LocalConfig } from './local-config';
 
 const MAX_STDOUT_BYTES = 262_144;
 const MAX_STDERR_BYTES = 32_768;
@@ -335,7 +335,7 @@ export async function runCommand(
 }
 
 export async function requireFreePort(port: number, purpose: string, hint?: string) {
-  const suggestedPort = port === 65535 ? 3001 : port + 1;
+  const suggestedPort = suggestWebPort(port);
   const extraHint =
     hint ??
     (purpose === 'the web application'

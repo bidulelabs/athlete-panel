@@ -12,6 +12,7 @@ import {
   readLocalConfig,
   requestedWebPort,
   runtimeEnvironment,
+  suggestWebPort,
   systemEnvironment,
   validateLocalConfig,
 } from '../../scripts/lib/local-config';
@@ -37,6 +38,12 @@ afterEach(async () => {
 });
 
 describe('private local configuration', () => {
+  it('suggests a valid replacement web port distinct from PostgreSQL', () => {
+    expect(suggestWebPort(55439)).toBe(55441);
+    expect(suggestWebPort(65534, 65535)).toBe(3001);
+    expect(suggestWebPort(65535, 3001)).toBe(3002);
+  });
+
   it('generates independent secrets and consistent localhost URLs, publishes privately and never replaces existing bytes', async () => {
     const root = await temporary(),
       config = newLocalConfig();
@@ -390,7 +397,7 @@ describe('local port checks', () => {
     const server = createServer();
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const port = (server.address() as { port: number }).port;
-    const nextPort = port === 65535 ? 3001 : port + 1;
+    const nextPort = suggestWebPort(port);
     try {
       await expect(requireFreePort(port, 'the web application')).rejects.toThrow(
         `ATHLETE_PANEL_LOCAL_WEB_PORT=${nextPort}`,

@@ -144,3 +144,5 @@ The primary hosted environment is Linux with Docker Compose, Buildx and Python 3
 Public DNS/CA renewal, actual remote filesystem behavior, remote retention and restore after losing a physical server require operator acceptance. Source rebuilds still depend on available base images/package registries; retained local images and registry digests reduce rebuild dependence but do not replace a disaster rehearsal. No official registry/bundle is published by this implementation. Finish pending older-controller operations with their original controller before upgrading tooling. PostgreSQL major upgrades and automatic data cleanup are excluded.
 
 Commands are canonical in [development](../development.md#private-server-installation). Individual checks, failures and outcomes belong in the [execution record](../plans/mvp-execution.md), separately from real deployment.
+
+Managed Caddy reads its active and candidate configuration through read-only file mounts. The controller keeps their parent directories private and makes the mounted Caddyfiles readable even when the operator uses umask 077. An adopted installation retains its operator-managed ingress.

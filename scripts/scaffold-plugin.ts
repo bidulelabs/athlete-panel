@@ -103,6 +103,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
         .join(' '),
   );
   console.log(
-    `Created ${directory}. Review the source, add its pinned entry to instance/composition.json, then follow the documented verification and activation procedure.`,
+    [
+      `Created ${directory}. Review the source before bundling it.`,
+      `Add {"path":"personal-plugins/${args[0]}","version":"0.1.0","enabled":false} to the plugins in instance/composition.json.`,
+      'Run pnpm registry:generate, verify and deploy the build, then enable the page in Plugins.',
+    ].join('\n'),
   );
 }

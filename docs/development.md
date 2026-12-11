@@ -140,7 +140,7 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 | `pnpm registry:generate` | Validates pinned manifests/dependencies and rewrites derived client/server/metadata registries. |
 | `pnpm registry:generate --check` | Rejects drift without writing registry files. |
 | `pnpm plugins stage` | Writes validated desired enable/disable settings from the database into the source composition. It does not activate them. |
-| `pnpm plugin:scaffold activity-report "Activity report"` | Creates a new personal source plugin; refuses overwrite and does not edit composition. |
+| `pnpm plugin:scaffold activity-report "Activity report"` | Creates a client-only page with live activation and refuses to overwrite an existing plugin. Review the files, pin the generated version in `instance/composition.json` with `enabled: false`, run `pnpm registry:generate`, verify and deploy the build, then enable the page in **Plugins**. |
 | `pnpm skills:sync` | Generates Claude adapters from canonical `.agents/skills` instructions. |
 | `pnpm skills:sync --check` | Checks adapter drift and refuses conflicting user-authored copies. |
 | `pnpm contracts:generate` | Regenerates `docs/reference/contracts.json` from runtime schemas. Add `--check` for read-only drift validation. |

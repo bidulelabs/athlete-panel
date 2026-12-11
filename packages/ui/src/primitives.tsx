@@ -228,8 +228,13 @@ export function ErrorMessage({
 }: {
   error: string | ReloadableRequestError | null | undefined;
 }) {
+  const alert = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error && alert.current?.closest('.ui-modal'))
+      alert.current.scrollIntoView({ block: 'nearest' });
+  }, [error]);
   return error ? (
-    <Alert variant="destructive" className="error-message">
+    <Alert ref={alert} variant="destructive" className="error-message">
       <AlertCircle size={17} />
       <AlertDescription>
         {error instanceof ReloadableRequestError ? error.message : error}

@@ -4,6 +4,14 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Editing
+
+- In a dialog taller than the screen, such as editing a workout with several repeat groups, **Save** and **Cancel** now stay at the bottom of the dialog while the form scrolls, on desktop and on a phone, so you no longer scroll to the end to save. If a save fails, the error and its **Reload saved data** action scroll into view above them. Dialogs that fit on the screen look almost the same. [Shared UI](features/shared-ui.md)
+
+### Workout editing
+
+- Saving a workout or your setup preferences without changing anything no longer adds an empty **Updated training, 0 items** entry to **Recent changes**. For an athlete using feet, saving a workout whose title you changed no longer nudges its planned elevation by a fraction of a meter (a 100 m climb used to be saved as 99.99878 m and listed as a change): the **Elevation gain** field now shows feet to three decimals, so a 100 m climb reads `328.084`, and keeps the stored value when you leave it alone. [Training workspace](features/training-workspace.md)
+
 ### Accessibility
 
 - Every page now names itself in the browser tab, for example **Calendar · Athlete Panel**, **Training plans · Athlete Panel**, **Settings · Athlete Panel** and **Plugins · Athlete Panel**, with the same names as the sidebar. Before, every tab read **Athlete Panel · Your training workspace**, so open tabs and the phone tab switcher could not be told apart. The title follows you when you change page without reloading. [Shared interface](features/shared-ui.md)
@@ -15,6 +23,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Workspace shell
 
+- Keyboard and screen reader use of the navigation: **Skip to main content** is now the first Tab stop on every page, shown only while focused, and takes focus to the page content so the sidebar's links no longer have to be tabbed through first. The link of the open page is announced as the current page, and the dot on **Plugins** is announced as "A plugin change is waiting". No upgrade steps.
 - The light or dark theme you chose is now applied before the page first draws, on every page including the login page and the offline Calendar page, so a light choice no longer flashes dark each time the page loads or the home-screen app opens. A device with nothing saved still opens dark. No upgrade steps.
 
 ### Race preparation and season planning

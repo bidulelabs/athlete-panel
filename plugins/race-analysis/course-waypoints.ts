@@ -28,33 +28,32 @@ export function waypointsOnRoute({ points, waypoints }: ParsedTrack): CourseWayp
       if (nearestPass) found.push({ name, distanceMeters: Math.round(nearestPass.distanceMeters) });
       nearestPass = null;
     };
-    let ax = eastMetersOf(points[0]!),
-      ay = northMetersOf(points[0]!);
     for (let i = 1; i < points.length; i++) {
-      const bx = eastMetersOf(points[i]!),
-        by = northMetersOf(points[i]!);
-      const edgeStart = { x: ax, y: ay };
-      ax = bx;
-      ay = by;
+      const from = points[i - 1]!,
+        to = points[i]!;
+      const startX = eastMetersOf(from),
+        startY = northMetersOf(from);
+      const endX = startX + wrapDegrees(to.longitude - from.longitude) * metersPerLongitude,
+        endY = northMetersOf(to);
       if (
-        points[i - 1]!.segment !== points[i]!.segment ||
-        Math.min(edgeStart.x, bx) > maxOffRouteMeters ||
-        Math.max(edgeStart.x, bx) < -maxOffRouteMeters ||
-        Math.min(edgeStart.y, by) > maxOffRouteMeters ||
-        Math.max(edgeStart.y, by) < -maxOffRouteMeters
+        from.segment !== to.segment ||
+        Math.min(startX, endX) > maxOffRouteMeters ||
+        Math.max(startX, endX) < -maxOffRouteMeters ||
+        Math.min(startY, endY) > maxOffRouteMeters ||
+        Math.max(startY, endY) < -maxOffRouteMeters
       ) {
         endPass();
         continue;
       }
-      if (Math.hypot(edgeStart.x, edgeStart.y) > maxOffRouteMeters) endPass();
-      const dx = bx - edgeStart.x,
-        dy = by - edgeStart.y;
+      if (Math.hypot(startX, startY) > maxOffRouteMeters) endPass();
+      const dx = endX - startX,
+        dy = endY - startY;
       const lengthSquared = dx * dx + dy * dy;
       const along =
         lengthSquared === 0
           ? 0
-          : Math.min(1, Math.max(0, -(edgeStart.x * dx + edgeStart.y * dy) / lengthSquared));
-      const offRoute = Math.hypot(edgeStart.x + along * dx, edgeStart.y + along * dy);
+          : Math.min(1, Math.max(0, -(startX * dx + startY * dy) / lengthSquared));
+      const offRoute = Math.hypot(startX + along * dx, startY + along * dy);
       if (offRoute > maxOffRouteMeters) {
         endPass();
         continue;

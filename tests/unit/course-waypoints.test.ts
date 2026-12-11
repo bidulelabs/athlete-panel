@@ -153,6 +153,19 @@ describe('waypoints of a GPX course', () => {
       { name: 'East of it', distanceMeters: near(1180) },
     ]);
   });
+  it('does not match a waypoint on the opposite meridian or one with an out of range position', () => {
+    const route =
+      '<trk><trkseg><trkpt lat="45" lon="-0.01"/><trkpt lat="45" lon="0.01"/></trkseg></trk>';
+    const waypoints = [
+      '<wpt lat="45" lon="180"><name>Opposite meridian</name></wpt>',
+      '<wpt lat="45" lon="360"><name>Full turn</name></wpt>',
+      '<wpt lat="135" lon="0"><name>Past the pole</name></wpt>',
+      '<wpt lat="45" lon="0"><name>On the route</name></wpt>',
+    ];
+    expect(read(`<gpx>${waypoints.join('')}${route}</gpx>`)).toEqual([
+      { name: 'On the route', distanceMeters: near(786) },
+    ]);
+  });
   it('does not join two track segments and counts distance the way the analysis does', () => {
     const gpx = profileGpx(
       [

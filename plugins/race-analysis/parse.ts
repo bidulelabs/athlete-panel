@@ -84,7 +84,13 @@ function namedWaypoints(values: unknown[]): SourceWaypoint[] {
             .replace(/\s+/g, ' ')
             .trim()
         : '';
-    if (latitude === null || longitude === null || name === '' || name.length > waypointNameLimit)
+    if (
+      latitude === null ||
+      longitude === null ||
+      Math.abs(longitude) > 180 ||
+      name === '' ||
+      name.length > waypointNameLimit
+    )
       continue;
     waypoints.push({ name, latitude, longitude });
     if (waypoints.length === courseWaypointLimit) break;

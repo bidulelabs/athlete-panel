@@ -1778,6 +1778,7 @@ function calendarRange(scope: { from: string; to: string }, years: number, ctx: 
       message: `Choose an end date from ${scope.from} through ${latest}, inclusive (at most ${years} calendar ${years === 1 ? 'year' : 'years'}).`,
     });
 }
+export const MAX_RACES_PER_CONNECTION = 5;
 export const planningScopeSchema = z
   .object({
     ...agentScopeFields,
@@ -1787,20 +1788,25 @@ export const planningScopeSchema = z
     allowNutritionChanges: z.boolean().optional(),
     allowStrengthLogs: z.boolean().optional(),
     allowWorkoutLogs: z.boolean().optional(),
-    raceId: idSchema.optional(),
+    raceIds: z
+      .array(idSchema)
+      .min(1)
+      .max(MAX_RACES_PER_CONNECTION)
+      .refine((ids) => new Set(ids).size === ids.length, 'Choose each race once.')
+      .optional(),
     includeRehearsals: z.boolean().optional(),
     includeRaceLessons: z.boolean().optional(),
   })
   .strict()
   .superRefine((scope, ctx) => {
     calendarRange(scope, 1, ctx);
-    if (scope.includeRaceLessons !== undefined && !scope.raceId)
+    if (scope.includeRaceLessons !== undefined && !scope.raceIds)
       ctx.addIssue({
         code: 'custom',
         path: ['includeRaceLessons'],
         message: 'Lessons from past race reviews can only be shared with a race connection.',
       });
-    if (scope.allowNutritionChanges !== undefined && !scope.raceId)
+    if (scope.allowNutritionChanges !== undefined && !scope.raceIds)
       ctx.addIssue({
         code: 'custom',
         path: ['allowNutritionChanges'],
@@ -1915,7 +1921,19 @@ export const agentConnectionStatusSchema = z.object({
 });
 export type AgentConnectionStatus = z.infer<typeof agentConnectionStatusSchema>;
 
-export function describeAgentAccess(scope: GrantScope): string[] {
+const joinedRaceTitles = (
+  raceIds: readonly string[],
+  raceTitles: Readonly<Record<string, string>>,
+) =>
+  raceIds.every((id) => raceTitles[id])
+    ? new Intl.ListFormat('en').format(raceIds.map((id) => raceTitles[id]!))
+    : raceIds.length === 1
+      ? 'the selected race'
+      : `the ${raceIds.length} selected races`;
+export function describeAgentAccess(
+  scope: GrantScope,
+  raceTitles: Readonly<Record<string, string>> = {},
+): string[] {
   const planning = planningScope(scope),
     history = historicalScope(scope);
   return [
@@ -1932,7 +1950,9 @@ export function describeAgentAccess(scope: GrantScope): string[] {
           planning.allowWorkoutLogs
             ? 'Log workouts: permitted for workouts performed within the proposal dates, including weights, sets and reps.'
             : `Log strength loads: ${planning.allowStrengthLogs === true ? 'permitted for workouts performed within the proposal dates' : 'not permitted'}.`,
-          `Race preparation: ${planning.raceId ? `course summary and race plan of the selected race, ${planning.includeRehearsals === true ? 'its fueling rehearsals, ' : ''}${planning.includeRaceLessons === true ? 'your lessons from past race reviews (with the titles and dates of your other races), ' : ''}your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for) shared, race plan proposals permitted` : 'not permitted'}.`,
+          planning.raceIds
+            ? `Race preparation for ${joinedRaceTitles(planning.raceIds, raceTitles)}: course summary, race plan, ${planning.includeRehearsals === true ? 'fueling rehearsals, ' : ''}${planning.includeRaceLessons === true ? 'your lessons from past race reviews (with the titles and dates of your other races), ' : ''}your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for) shared, race plan proposals permitted.`
+            : 'Race preparation: not permitted.',
           `Change nutrition settings: ${planning.allowNutritionChanges === true ? 'permitted, to add or change products, carry capacity, preferences and the hourly amounts you take and aim for (never to remove a product)' : 'not permitted'}.`,
         ]
       : ['Proposal submission is not permitted.']),

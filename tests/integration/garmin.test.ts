@@ -474,6 +474,9 @@ describe('durable Garmin worker with synthetic Personal API', () => {
       await connection()`update host.jobs set status='completed' where kind='garmin-late-uploads'`;
       await scheduleRecent();
       expect(await lateChecks()).toHaveLength(1);
+      await connection()`update host.jobs set status='failed' where kind='garmin-late-uploads'`;
+      await scheduleRecent();
+      expect(await lateChecks()).toHaveLength(1);
 
       await connection()`update host.jobs set created_at=created_at - interval '1 day' where kind='garmin-late-uploads'`;
       await pause({ paused: true });
@@ -481,7 +484,7 @@ describe('durable Garmin worker with synthetic Personal API', () => {
       expect(await lateChecks()).toHaveLength(1);
       await pause({ paused: false });
       await scheduleRecent();
-      expect((await lateChecks()).map((job) => job.status)).toEqual(['completed', 'queued']);
+      expect((await lateChecks()).map((job) => job.status)).toEqual(['failed', 'queued']);
 
       await connection()`update host.jobs set created_at=created_at - interval '1 day' where kind='garmin-late-uploads'`;
       await scheduleRecent();

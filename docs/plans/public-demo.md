@@ -79,3 +79,5 @@ After rebasing onto the security-header changes, `pnpm check` passed (1,801 unit
 - `tests/unit/upload-route.test.ts`
 
 Review verification used an isolated PostgreSQL database to check that the 501st login evicts only the oldest session and that reaching the shared login limit leaves existing sessions usable. The same run exercised ordinary writes and undo with deleted note bodies near the byte cap and verified transaction rollback. The demo and offline-calendar regression suites and TypeScript checks passed locally.
+
+The follow-up PostgreSQL test fills the stored payloads to exactly 1,500,000 bytes. Deleting a note and undoing another note’s creation both succeed at the boundary. An update and an undo that would increase the retained bytes both roll back. The focused integration and unit tests, strict TypeScript and formatting checks passed after rebasing the workspace on main.

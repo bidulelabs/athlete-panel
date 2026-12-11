@@ -38,47 +38,12 @@ export type DemoWorkspaceUsage = {
   serializedBytes: number;
 };
 
-export function measureDemoWorkspaceUsage(state: WorkspaceState): DemoWorkspaceUsage {
-  const collections = {
-    plans: state.plans,
-    workouts: state.workouts,
-    notes: state.notes,
-    events: state.events,
-    periods: state.periods,
-    injuries: state.injuries,
-    racePlans: state.racePlans,
-    raceScenarios: state.raceScenarios,
-    raceReviews: state.raceReviews,
-    rehearsals: state.rehearsals,
-  };
-  const entityCount =
-    collections.plans.length +
-    collections.workouts.length +
-    collections.notes.length +
-    collections.events.length +
-    collections.periods.length +
-    collections.injuries.length +
-    collections.racePlans.length +
-    collections.raceScenarios.length +
-    collections.raceReviews.length +
-    collections.rehearsals.length;
-  const serializedBytes = Buffer.byteLength(
-    JSON.stringify({ profile: state.profile, ...collections }),
-    'utf8',
-  );
-  return { entityCount, serializedBytes };
-}
-
-export function assertPublicDemoWorkspaceWithinLimits(
-  state: WorkspaceState,
-  deleted: DemoWorkspaceUsage = { entityCount: 0, serializedBytes: 0 },
-): void {
+export function assertPublicDemoWorkspaceWithinLimits({
+  entityCount,
+  serializedBytes,
+}: DemoWorkspaceUsage) {
   if (!isPublicDemo()) return;
-  const { entityCount, serializedBytes } = measureDemoWorkspaceUsage(state);
-  if (
-    entityCount + deleted.entityCount > PUBLIC_DEMO_MAX_ENTITIES ||
-    serializedBytes + deleted.serializedBytes > PUBLIC_DEMO_MAX_WORKSPACE_BYTES
-  ) {
+  if (entityCount > PUBLIC_DEMO_MAX_ENTITIES || serializedBytes > PUBLIC_DEMO_MAX_WORKSPACE_BYTES) {
     throw new AppError(
       'public_demo_limit',
       'The shared public demo has reached its storage limit until the next reset.',
@@ -87,12 +52,13 @@ export function assertPublicDemoWorkspaceWithinLimits(
   }
 }
 
-// Read tombstones after persistence, so deletes and undo are reflected exactly once.
-async function checkRetainedDemoWorkspace(tx: Transaction, state: WorkspaceState) {
+// The profile contributes bytes but does not occupy a training record slot.
+// All payloads use the same PostgreSQL representation, even after a soft delete.
+async function checkRetainedDemoWorkspace(tx: Transaction) {
   if (!isPublicDemo()) return;
-  const training = await repositories.workout.deletedUsage(tx);
-  const athlete = await repositories.profile.deletedUsage(tx);
-  assertPublicDemoWorkspaceWithinLimits(state, {
+  const training = await repositories.workout.storedUsage(tx);
+  const athlete = await repositories.profile.storedUsage(tx, ['profile']);
+  assertPublicDemoWorkspaceWithinLimits({
     entityCount: training.entityCount + athlete.entityCount,
     serializedBytes: training.serializedBytes + athlete.serializedBytes,
   });
@@ -119,7 +85,7 @@ export async function applyOwnerCommands(
         auditActor,
       )
     : null;
-  if (result.changes.length) await checkRetainedDemoWorkspace(tx, result.state);
+  if (result.changes.length) await checkRetainedDemoWorkspace(tx);
   return { id, changes: result.changes };
 }
 export async function mutate(body: unknown) {
@@ -181,7 +147,6 @@ function checkUndoAgainstLaterChanges(state: WorkspaceState, changes: EntityChan
       throw new AppError('undo_conflict', `${error.message} No records were changed.`, 409);
     throw error;
   }
-  return restoredState;
 }
 export async function undoChange(body: unknown) {
   const input = z.object({ id: z.uuid(), idempotencyKey: z.uuid() }).strict().parse(body);
@@ -265,9 +230,9 @@ export async function undoChangeInTransaction(tx: Transaction, changeId: string)
         : {}),
     });
   }
-  const restoredState = checkUndoAgainstLaterChanges(state, changes);
+  checkUndoAgainstLaterChanges(state, changes);
   await persistChanges(changes, tx);
-  await checkRetainedDemoWorkspace(tx, restoredState);
+  await checkRetainedDemoWorkspace(tx);
   const id = await audit(
     tx,
     changes,

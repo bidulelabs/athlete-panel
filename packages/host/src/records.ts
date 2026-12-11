@@ -78,10 +78,11 @@ export class RecordRepository<T extends StoredRecord> {
         on conflict (kind,id) do update set revision=excluded.revision,data=excluded.data,deleted=false,updated_at=now()`;
     }
   }
-  async deletedUsage(tx: Transaction) {
+  async storedUsage(tx: Transaction, excludeFromCount: string[] = []) {
     const [usage] = await tx<{ count: number; bytes: string }[]>`
-      select count(*)::int as count, coalesce(sum(octet_length(data::text)), 0)::text as bytes
-      from ${tx(this.schema + '.records')} where deleted`;
+      select count(*) filter (where kind <> all(${excludeFromCount}::text[]))::int as count,
+             coalesce(sum(octet_length(data::text)), 0)::text as bytes
+      from ${tx(this.schema + '.records')}`;
     return { entityCount: usage!.count, serializedBytes: Number(usage!.bytes) };
   }
   async removeMany(kind: string, ids: readonly string[], tx: Transaction) {

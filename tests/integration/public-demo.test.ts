@@ -17,7 +17,6 @@ import { pluginStatus, setPluginActivation } from '../../packages/host/src/plugi
 import { PUBLIC_DEMO_PASSWORD } from '../../packages/host/src/public-demo';
 import { loadWorkspace } from '../../instance/services';
 import {
-  measureDemoWorkspaceUsage,
   PUBLIC_DEMO_MAX_ENTITIES,
   PUBLIC_DEMO_MAX_WORKSPACE_BYTES,
   undoChange,
@@ -129,6 +128,13 @@ async function checkSessionCap() {
   return token;
 }
 
+async function storedWorkspaceUsage() {
+  const [usage] = await connection()<{ bytes: number; count: number }[]>`
+    select sum(octet_length(data::text))::int as bytes, count(*) filter (where kind <> 'profile')::int as count
+    from (select kind,data from training.records union all select kind,data from athlete.records) workspace`;
+  return usage;
+}
+
 async function checkRetainedByteLimitOnUndo() {
   const sql = connection();
   const id = randomUUID();
@@ -143,21 +149,20 @@ async function checkRetainedByteLimitOnUndo() {
     { action: 'note.update', id, expectedRevision: 1, values: { body: 'x' } },
   ]);
 
-  // Size the deleted notes from their actual JSONB representation, leaving about 1 KiB free.
-  const active = measureDemoWorkspaceUsage(await loadWorkspace());
-  const [{ overhead, retained }] = await sql<{ overhead: number; retained: number }[]>`
-    select octet_length(data::text) - 1 as overhead,
-      (select coalesce(sum(octet_length(data::text)),0) from (
-         select data from training.records where deleted union all
-         select data from athlete.records where deleted
-       ) deleted)::int as retained
-    from training.records where id=${id}`;
+  const createSmall = (id: string) =>
+    submit([{ action: 'note.create', values: { ...note, id, body: 'x' } }]);
+  const removeId = randomUUID(),
+    filler = randomUUID();
+  await createSmall(removeId);
+  const created = await createSmall(randomUUID());
+  await createSmall(filler);
+  const usage = await storedWorkspaceUsage();
+  const [{ overhead }] = await sql<{ overhead: number }[]>`
+    select octet_length(data::text) - 1 as overhead from training.records where id=${id}`;
   const rows = 64;
-  expect(active.entityCount + rows).toBeLessThan(PUBLIC_DEMO_MAX_ENTITIES);
+  expect(usage.count + rows).toBeLessThan(PUBLIC_DEMO_MAX_ENTITIES);
   const chars = Math.floor(
-    ((PUBLIC_DEMO_MAX_WORKSPACE_BYTES - active.serializedBytes - retained - 1024) / rows -
-      overhead) /
-      2,
+    ((PUBLIC_DEMO_MAX_WORKSPACE_BYTES - usage.bytes - 1024) / rows - overhead) / 2,
   );
   const body = 'é'.repeat(chars);
   expect(body.length).toBeLessThan(20000);
@@ -166,6 +171,21 @@ async function checkRetainedByteLimitOnUndo() {
     await submit(ids.map((id) => ({ action: 'note.create', values: { ...note, id, body } })));
     await submit(ids.map((id) => ({ action: 'note.delete', id, expectedRevision: 1 })));
   }
+  // Fill the last bytes exactly. Deleting or undoing creation retains the payload unchanged.
+  const remaining = PUBLIC_DEMO_MAX_WORKSPACE_BYTES - (await storedWorkspaceUsage()).bytes;
+  expect(remaining).toBeGreaterThan(0);
+  await submit([
+    {
+      action: 'note.update',
+      id: filler,
+      expectedRevision: 1,
+      values: { body: 'x'.repeat(1 + remaining) },
+    },
+  ]);
+  expect((await storedWorkspaceUsage()).bytes).toBe(PUBLIC_DEMO_MAX_WORKSPACE_BYTES);
+  await submit([{ action: 'note.delete', id: removeId, expectedRevision: 1 }]);
+  await undoChange({ id: created.id, idempotencyKey: randomUUID() });
+  expect((await storedWorkspaceUsage()).bytes).toBe(PUBLIC_DEMO_MAX_WORKSPACE_BYTES);
   await expect(undoChange({ id: edit.id, idempotencyKey: randomUUID() })).rejects.toMatchObject({
     code: 'public_demo_limit',
   });
@@ -181,8 +201,7 @@ async function checkRetainedByteLimitOnUndo() {
 }
 
 async function checkRetainedRecordLimit() {
-  const available =
-    PUBLIC_DEMO_MAX_ENTITIES - measureDemoWorkspaceUsage(await loadWorkspace()).entityCount;
+  const available = PUBLIC_DEMO_MAX_ENTITIES - (await storedWorkspaceUsage()).count;
   const create = (id: string) => ({
     action: 'note.create',
     values: {

@@ -1,11 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  emptyWorkspace,
-  operationContract,
-  type Note,
-  type Workout,
-} from '@athlete-panel/contracts';
+import { operationContract } from '@athlete-panel/contracts';
 import {
   PUBLIC_DEMO_MUTATION_BUDGET,
   requireDemoOperationAllowed,
@@ -119,7 +114,6 @@ const { idempotent, PUBLIC_DEMO_MAX_IDEMPOTENCY_ROWS } =
 const { audit, PUBLIC_DEMO_MAX_AUDIT_ROWS } = await import('../../packages/host/src/audit');
 const {
   assertPublicDemoWorkspaceWithinLimits,
-  measureDemoWorkspaceUsage,
   PUBLIC_DEMO_MAX_ENTITIES,
   PUBLIC_DEMO_MAX_WORKSPACE_BYTES,
 } = await import('../../plugins/training/service');
@@ -492,79 +486,19 @@ describe('demo idempotency and audit table pruning', () => {
 });
 
 describe('public demo workspace record-count and byte-size caps', () => {
-  function sampleNote(index: number, body = ''): Note {
-    return {
-      id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
-      revision: 1,
-      title: `Note ${index}`,
-      body,
-      schedule: { kind: 'independent', date: '2026-04-01' },
-    };
-  }
-
-  function sampleWorkout(index: number, notes = ''): Workout {
-    return {
-      id: `10000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
-      revision: 1,
-      title: `Workout ${index}`,
-      sport: 'running',
-      schedule: { kind: 'independent', date: '2026-04-01' },
-      durationSeconds: 3600,
-      distanceMeters: null,
-      order: index,
-      notes,
-      steps: [],
-      completion: null,
-    };
-  }
-
-  it('allows workspaces at or below 250 entities and 1.5 MB serialized UTF-8 bytes', () => {
-    vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
-    const state = emptyWorkspace();
-    for (let i = 1; i <= PUBLIC_DEMO_MAX_ENTITIES; i++) {
-      state.notes.push(sampleNote(i));
-    }
-    const usage = measureDemoWorkspaceUsage(state);
-    expect(usage.entityCount).toBe(PUBLIC_DEMO_MAX_ENTITIES);
-    expect(usage.serializedBytes).toBeLessThan(PUBLIC_DEMO_MAX_WORKSPACE_BYTES);
-    expect(() => assertPublicDemoWorkspaceWithinLimits(state)).not.toThrow();
-  });
-
-  it('rejects workspaces exceeding 250 non-deleted entities in public demo mode', () => {
-    vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
-    const state = emptyWorkspace();
-    for (let i = 1; i <= 200; i++) state.notes.push(sampleNote(i));
-    for (let i = 1; i <= 51; i++) state.workouts.push(sampleWorkout(i));
-    expect(measureDemoWorkspaceUsage(state).entityCount).toBe(251);
-    expect(() => assertPublicDemoWorkspaceWithinLimits(state)).toThrow(
-      expect.objectContaining({
-        code: 'public_demo_limit',
-        status: 429,
-      }),
-    );
-  });
-
-  it('rejects workspaces exceeding 1.5 MB serialized UTF-8 bytes even with few entities', () => {
-    vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
-    const state = emptyWorkspace();
-    // 4-byte emoji forces UTF-8 byte count well past 1_500_000 while keeping entity count small.
-    const bigBody = '🏔'.repeat(20_000); // ~80 KB UTF-8 per note
-    for (let i = 1; i <= 20; i++) state.notes.push(sampleNote(i, bigBody));
-    const usage = measureDemoWorkspaceUsage(state);
-    expect(usage.entityCount).toBe(20);
-    expect(usage.serializedBytes).toBeGreaterThan(PUBLIC_DEMO_MAX_WORKSPACE_BYTES);
-    expect(() => assertPublicDemoWorkspaceWithinLimits(state)).toThrow(
-      expect.objectContaining({
-        code: 'public_demo_limit',
-        status: 429,
-      }),
-    );
-  });
-
-  it('does not enforce demo caps when ATHLETE_PANEL_PUBLIC_DEMO is not true', () => {
-    vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'false');
-    const state = emptyWorkspace();
-    for (let i = 1; i <= PUBLIC_DEMO_MAX_ENTITIES + 50; i++) state.notes.push(sampleNote(i));
-    expect(() => assertPublicDemoWorkspaceWithinLimits(state)).not.toThrow();
-  });
+  it.each([
+    [true, PUBLIC_DEMO_MAX_ENTITIES, PUBLIC_DEMO_MAX_WORKSPACE_BYTES, true],
+    [true, PUBLIC_DEMO_MAX_ENTITIES + 1, 0, false],
+    [true, 3, PUBLIC_DEMO_MAX_WORKSPACE_BYTES + 1, false],
+    [false, PUBLIC_DEMO_MAX_ENTITIES + 1, PUBLIC_DEMO_MAX_WORKSPACE_BYTES + 1, true],
+  ] as const)(
+    'checks stored records and bytes under the configured limits',
+    (demo, entityCount, serializedBytes, allowed) => {
+      vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', String(demo));
+      const check = () => assertPublicDemoWorkspaceWithinLimits({ entityCount, serializedBytes });
+      if (allowed) expect(check).not.toThrow();
+      else
+        expect(check).toThrow(expect.objectContaining({ code: 'public_demo_limit', status: 429 }));
+    },
+  );
 });

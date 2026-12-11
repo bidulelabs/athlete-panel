@@ -40,10 +40,19 @@ const sourceRoots = [
   'DESIGN.md',
   '.impeccable/design.json',
   'LICENSE',
+  'THIRD_PARTY_NOTICES.md',
   'SECURITY.md',
   'CONTRIBUTING.md',
 ];
 const excluded = new Set(privateFiles.names);
+const excludedPaths = privateFiles.paths.map((entry) => entry.replace(/^\/+|\/+$/g, ''));
+const isExcludedPath = (relative: string) =>
+  excludedPaths.some(
+    (prefix) =>
+      relative === prefix ||
+      relative.startsWith(`${prefix}/`) ||
+      `/${relative}/`.includes(`/${prefix}/`),
+  );
 const generatedWebAssets = new Set([
   'apps/web/public/offline-calendar.html',
   'apps/web/public/sw.js',
@@ -59,6 +68,7 @@ export async function sourceFiles(root: string): Promise<Array<{ path: string; f
     if (
       generatedWebAssets.has(relative) ||
       excluded.has(basename(relative)) ||
+      isExcludedPath(relative) ||
       privateFiles.suffixes.some((suffix) => relative.endsWith(suffix)) ||
       (basename(relative).startsWith('.env') && basename(relative) !== '.env.example')
     )

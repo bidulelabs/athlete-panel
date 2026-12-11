@@ -130,7 +130,7 @@ export function ReviewCard({
       </span>
       <strong>{workout.title}</strong>
       <span id={description} className="calendar-session-details">
-        <WorkoutStatusBadge status={workout.status} />
+        {workout.status !== 'planned' && <WorkoutStatusBadge status={workout.status} />}
         {recorded && (
           <span className="calendar-session-recorded">
             <span className="calendar-session-measure-label">Recorded</span>{' '}

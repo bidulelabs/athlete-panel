@@ -17,6 +17,7 @@ import {
   NativeSelect,
   PageHeader,
   startOfWeek,
+  useAddressValue,
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
@@ -70,7 +71,12 @@ export default function ChartsPage({ data }: PluginPageProps) {
         : null,
     [data.periods],
   );
-  const [period, setPeriod] = useState<Period>('12');
+  const [chosenPeriod, setPeriod] = useAddressValue('period', '12');
+  const period = (
+    Object.hasOwn(periods, chosenPeriod) && (chosenPeriod !== 'phases' || phaseDates)
+      ? chosenPeriod
+      : '12'
+  ) as Period;
   const [customFrom, setCustomFrom] = useState(addDays(currentWeek, -7 * 11));
   const [customTo, setCustomTo] = useState(today);
   const selection: Pick<ChartsSummaryInput, 'weekStart' | 'weeks'> | string = useMemo(() => {
@@ -97,10 +103,7 @@ export default function ChartsPage({ data }: PluginPageProps) {
       <PageHeader title="Charts" />
       <div className="charts-filters">
         <Field label="Period">
-          <NativeSelect
-            value={period}
-            onChange={(event) => setPeriod(event.target.value as Period)}
-          >
+          <NativeSelect value={period} onChange={(event) => setPeriod(event.target.value)}>
             {Object.entries(periods)
               .filter(([value]) => value !== 'phases' || phaseDates)
               .map(([value, label]) => (

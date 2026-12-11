@@ -247,6 +247,9 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                               ...(form.get('allowNutritionChanges') === 'on'
                                 ? { allowNutritionChanges: true }
                                 : {}),
+                              ...(form.get('allowRaceScenarios') === 'on'
+                                ? { allowRaceScenarios: true }
+                                : {}),
                             }
                           : {}),
                       },

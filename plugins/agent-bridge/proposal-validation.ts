@@ -12,6 +12,7 @@ import {
   type PlanningScope,
   type RaceLesson,
   type Profile,
+  type RaceCourseBaseline,
   type TrainingEvent,
 } from '../../packages/contracts/src';
 import { assert } from '../../packages/host/src/errors';
@@ -135,7 +136,16 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
       ? {
           racePlans: state.racePlans
             .filter((racePlan) => scope.raceIds!.includes(racePlan.eventId))
-            .map(withoutEffortAndWeather),
+            .map((racePlan) =>
+              scope.allowRaceScenarios ? racePlan : withoutEffortAndWeather(racePlan),
+            ),
+        }
+      : {}),
+    ...(scope.raceIds && scope.allowRaceScenarios
+      ? {
+          raceScenarios: state.raceScenarios.filter((scenario) =>
+            scope.raceIds!.includes(scenario.eventId),
+          ),
         }
       : {}),
     ...(scope.raceIds && scope.includeRehearsals
@@ -155,7 +165,9 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
     health: state.health.filter((h) => within(h.localDate)),
   };
 }
-export type BoundedContext = ReturnType<typeof boundedContext>;
+export type BoundedContext = ReturnType<typeof boundedContext> & {
+  raceCourseBaselines?: RaceCourseBaseline[];
+};
 export function assertKnownProducts(commands: Command[], state: WorkspaceState) {
   const savedOrAddedProductIds = new Set([
     ...(state.profile?.nutrition?.products ?? []).map((product) => product.id),

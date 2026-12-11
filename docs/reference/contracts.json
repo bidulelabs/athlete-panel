@@ -2098,20 +2098,23 @@
                           "allowNutritionChanges": {
                             "$ref": "#/$defs/__schema135"
                           },
-                          "allowStrengthLogs": {
+                          "allowRaceScenarios": {
                             "$ref": "#/$defs/__schema136"
                           },
-                          "allowWorkoutLogs": {
+                          "allowStrengthLogs": {
                             "$ref": "#/$defs/__schema137"
                           },
-                          "raceIds": {
+                          "allowWorkoutLogs": {
                             "$ref": "#/$defs/__schema138"
                           },
-                          "includeRehearsals": {
+                          "raceIds": {
                             "$ref": "#/$defs/__schema139"
                           },
-                          "includeRaceLessons": {
+                          "includeRehearsals": {
                             "$ref": "#/$defs/__schema140"
+                          },
+                          "includeRaceLessons": {
+                            "$ref": "#/$defs/__schema141"
                           }
                         },
                         "required": [
@@ -2187,16 +2190,16 @@
           }
         },
         "pendingProposalsPage": {
-          "$ref": "#/$defs/__schema141"
+          "$ref": "#/$defs/__schema142"
         },
         "agentArchives": {
           "type": "object",
           "properties": {
             "pastProposals": {
-              "$ref": "#/$defs/__schema141"
+              "$ref": "#/$defs/__schema142"
             },
             "inactiveGrants": {
-              "$ref": "#/$defs/__schema141"
+              "$ref": "#/$defs/__schema142"
             }
           },
           "required": [
@@ -2312,10 +2315,10 @@
             "type": "object",
             "properties": {
               "key": {
-                "$ref": "#/$defs/__schema142"
+                "$ref": "#/$defs/__schema143"
               },
               "value": {
-                "$ref": "#/$defs/__schema143"
+                "$ref": "#/$defs/__schema144"
               }
             },
             "required": [
@@ -4183,6 +4186,9 @@
           "type": "boolean"
         },
         "__schema138": {
+          "type": "boolean"
+        },
+        "__schema139": {
           "minItems": 1,
           "maxItems": 5,
           "type": "array",
@@ -4190,13 +4196,13 @@
             "$ref": "#/$defs/__schema7"
           }
         },
-        "__schema139": {
-          "type": "boolean"
-        },
         "__schema140": {
           "type": "boolean"
         },
         "__schema141": {
+          "type": "boolean"
+        },
+        "__schema142": {
           "type": "object",
           "properties": {
             "remaining": {
@@ -4223,10 +4229,10 @@
           ],
           "additionalProperties": false
         },
-        "__schema142": {
+        "__schema143": {
           "type": "string"
         },
-        "__schema143": {}
+        "__schema144": {}
       }
     },
     "onboarding": {
@@ -25973,20 +25979,23 @@
                             "allowNutritionChanges": {
                               "$ref": "#/$defs/__schema8"
                             },
-                            "allowStrengthLogs": {
+                            "allowRaceScenarios": {
                               "$ref": "#/$defs/__schema9"
                             },
-                            "allowWorkoutLogs": {
+                            "allowStrengthLogs": {
                               "$ref": "#/$defs/__schema10"
                             },
-                            "raceIds": {
+                            "allowWorkoutLogs": {
                               "$ref": "#/$defs/__schema11"
                             },
+                            "raceIds": {
+                              "$ref": "#/$defs/__schema12"
+                            },
                             "includeRehearsals": {
-                              "$ref": "#/$defs/__schema13"
+                              "$ref": "#/$defs/__schema14"
                             },
                             "includeRaceLessons": {
-                              "$ref": "#/$defs/__schema14"
+                              "$ref": "#/$defs/__schema15"
                             }
                           },
                           "required": [
@@ -26002,13 +26011,13 @@
                       ]
                     },
                     "id": {
-                      "$ref": "#/$defs/__schema12"
+                      "$ref": "#/$defs/__schema13"
                     },
                     "label": {
                       "type": "string"
                     },
                     "expiresAt": {
-                      "$ref": "#/$defs/__schema15"
+                      "$ref": "#/$defs/__schema16"
                     }
                   },
                   "required": [
@@ -26038,13 +26047,13 @@
                       "$ref": "#/$defs/__schema2"
                     },
                     "id": {
-                      "$ref": "#/$defs/__schema12"
+                      "$ref": "#/$defs/__schema13"
                     },
                     "label": {
                       "type": "string"
                     },
                     "expiresAt": {
-                      "$ref": "#/$defs/__schema15"
+                      "$ref": "#/$defs/__schema16"
                     }
                   },
                   "required": [
@@ -26113,25 +26122,28 @@
               "type": "boolean"
             },
             "__schema11": {
+              "type": "boolean"
+            },
+            "__schema12": {
               "minItems": 1,
               "maxItems": 5,
               "type": "array",
               "items": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               }
             },
-            "__schema12": {
+            "__schema13": {
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-            },
-            "__schema13": {
-              "type": "boolean"
             },
             "__schema14": {
               "type": "boolean"
             },
             "__schema15": {
+              "type": "boolean"
+            },
+            "__schema16": {
               "type": "string",
               "format": "date-time",
               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
@@ -26637,20 +26649,23 @@
                     "allowNutritionChanges": {
                       "$ref": "#/$defs/__schema12"
                     },
-                    "allowStrengthLogs": {
+                    "allowRaceScenarios": {
                       "$ref": "#/$defs/__schema13"
                     },
-                    "allowWorkoutLogs": {
+                    "allowStrengthLogs": {
                       "$ref": "#/$defs/__schema14"
                     },
-                    "raceIds": {
+                    "allowWorkoutLogs": {
                       "$ref": "#/$defs/__schema15"
                     },
+                    "raceIds": {
+                      "$ref": "#/$defs/__schema16"
+                    },
                     "includeRehearsals": {
-                      "$ref": "#/$defs/__schema17"
+                      "$ref": "#/$defs/__schema18"
                     },
                     "includeRaceLessons": {
-                      "$ref": "#/$defs/__schema18"
+                      "$ref": "#/$defs/__schema19"
                     }
                   },
                   "required": [
@@ -26681,22 +26696,25 @@
               "type": "boolean"
             },
             "__schema15": {
+              "type": "boolean"
+            },
+            "__schema16": {
               "minItems": 1,
               "maxItems": 5,
               "type": "array",
               "items": {
-                "$ref": "#/$defs/__schema16"
+                "$ref": "#/$defs/__schema17"
               }
             },
-            "__schema16": {
+            "__schema17": {
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             },
-            "__schema17": {
+            "__schema18": {
               "type": "boolean"
             },
-            "__schema18": {
+            "__schema19": {
               "type": "boolean"
             }
           }
@@ -26775,20 +26793,23 @@
                             "allowNutritionChanges": {
                               "$ref": "#/$defs/__schema7"
                             },
-                            "allowStrengthLogs": {
+                            "allowRaceScenarios": {
                               "$ref": "#/$defs/__schema8"
                             },
-                            "allowWorkoutLogs": {
+                            "allowStrengthLogs": {
                               "$ref": "#/$defs/__schema9"
                             },
-                            "raceIds": {
+                            "allowWorkoutLogs": {
                               "$ref": "#/$defs/__schema10"
                             },
+                            "raceIds": {
+                              "$ref": "#/$defs/__schema11"
+                            },
                             "includeRehearsals": {
-                              "$ref": "#/$defs/__schema12"
+                              "$ref": "#/$defs/__schema13"
                             },
                             "includeRaceLessons": {
-                              "$ref": "#/$defs/__schema13"
+                              "$ref": "#/$defs/__schema14"
                             }
                           },
                           "required": [
@@ -26804,13 +26825,13 @@
                       ]
                     },
                     "id": {
-                      "$ref": "#/$defs/__schema11"
+                      "$ref": "#/$defs/__schema12"
                     },
                     "label": {
                       "type": "string"
                     },
                     "expiresAt": {
-                      "$ref": "#/$defs/__schema14"
+                      "$ref": "#/$defs/__schema15"
                     }
                   },
                   "required": [
@@ -26840,13 +26861,13 @@
                       "$ref": "#/$defs/__schema1"
                     },
                     "id": {
-                      "$ref": "#/$defs/__schema11"
+                      "$ref": "#/$defs/__schema12"
                     },
                     "label": {
                       "type": "string"
                     },
                     "expiresAt": {
-                      "$ref": "#/$defs/__schema14"
+                      "$ref": "#/$defs/__schema15"
                     }
                   },
                   "required": [
@@ -26925,25 +26946,28 @@
               "type": "boolean"
             },
             "__schema10": {
+              "type": "boolean"
+            },
+            "__schema11": {
               "minItems": 1,
               "maxItems": 5,
               "type": "array",
               "items": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               }
             },
-            "__schema11": {
+            "__schema12": {
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-            },
-            "__schema12": {
-              "type": "boolean"
             },
             "__schema13": {
               "type": "boolean"
             },
             "__schema14": {
+              "type": "boolean"
+            },
+            "__schema15": {
               "type": "string",
               "format": "date-time",
               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
@@ -38627,20 +38651,23 @@
                                 "allowNutritionChanges": {
                                   "$ref": "#/$defs/__schema9"
                                 },
-                                "allowStrengthLogs": {
+                                "allowRaceScenarios": {
                                   "$ref": "#/$defs/__schema10"
                                 },
-                                "allowWorkoutLogs": {
+                                "allowStrengthLogs": {
                                   "$ref": "#/$defs/__schema11"
                                 },
-                                "raceIds": {
+                                "allowWorkoutLogs": {
                                   "$ref": "#/$defs/__schema12"
                                 },
-                                "includeRehearsals": {
+                                "raceIds": {
                                   "$ref": "#/$defs/__schema13"
                                 },
-                                "includeRaceLessons": {
+                                "includeRehearsals": {
                                   "$ref": "#/$defs/__schema14"
+                                },
+                                "includeRaceLessons": {
+                                  "$ref": "#/$defs/__schema15"
                                 }
                               },
                               "required": [
@@ -38787,6 +38814,9 @@
               "type": "boolean"
             },
             "__schema12": {
+              "type": "boolean"
+            },
+            "__schema13": {
               "minItems": 1,
               "maxItems": 5,
               "type": "array",
@@ -38794,10 +38824,10 @@
                 "$ref": "#/$defs/__schema0"
               }
             },
-            "__schema13": {
+            "__schema14": {
               "type": "boolean"
             },
-            "__schema14": {
+            "__schema15": {
               "type": "boolean"
             }
           }
@@ -38878,20 +38908,23 @@
                         "allowNutritionChanges": {
                           "$ref": "#/$defs/__schema9"
                         },
-                        "allowStrengthLogs": {
+                        "allowRaceScenarios": {
                           "$ref": "#/$defs/__schema10"
                         },
-                        "allowWorkoutLogs": {
+                        "allowStrengthLogs": {
                           "$ref": "#/$defs/__schema11"
                         },
-                        "raceIds": {
+                        "allowWorkoutLogs": {
                           "$ref": "#/$defs/__schema12"
                         },
+                        "raceIds": {
+                          "$ref": "#/$defs/__schema13"
+                        },
                         "includeRehearsals": {
-                          "$ref": "#/$defs/__schema14"
+                          "$ref": "#/$defs/__schema15"
                         },
                         "includeRaceLessons": {
-                          "$ref": "#/$defs/__schema15"
+                          "$ref": "#/$defs/__schema16"
                         }
                       },
                       "required": [
@@ -38907,10 +38940,10 @@
                   ]
                 },
                 "id": {
-                  "$ref": "#/$defs/__schema13"
+                  "$ref": "#/$defs/__schema14"
                 },
                 "code": {
-                  "$ref": "#/$defs/__schema16"
+                  "$ref": "#/$defs/__schema17"
                 }
               },
               "required": [
@@ -38943,10 +38976,10 @@
                   "$ref": "#/$defs/__schema3"
                 },
                 "id": {
-                  "$ref": "#/$defs/__schema13"
+                  "$ref": "#/$defs/__schema14"
                 },
                 "code": {
-                  "$ref": "#/$defs/__schema16"
+                  "$ref": "#/$defs/__schema17"
                 }
               },
               "required": [
@@ -39026,25 +39059,28 @@
               "type": "boolean"
             },
             "__schema12": {
+              "type": "boolean"
+            },
+            "__schema13": {
               "minItems": 1,
               "maxItems": 5,
               "type": "array",
               "items": {
-                "$ref": "#/$defs/__schema13"
+                "$ref": "#/$defs/__schema14"
               }
             },
-            "__schema13": {
+            "__schema14": {
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-            },
-            "__schema14": {
-              "type": "boolean"
             },
             "__schema15": {
               "type": "boolean"
             },
             "__schema16": {
+              "type": "boolean"
+            },
+            "__schema17": {
               "type": "string",
               "pattern": "^[A-F0-9]{4}-[A-F0-9]{4}$"
             }
@@ -39162,20 +39198,23 @@
                                 "allowNutritionChanges": {
                                   "$ref": "#/$defs/__schema9"
                                 },
-                                "allowStrengthLogs": {
+                                "allowRaceScenarios": {
                                   "$ref": "#/$defs/__schema10"
                                 },
-                                "allowWorkoutLogs": {
+                                "allowStrengthLogs": {
                                   "$ref": "#/$defs/__schema11"
                                 },
-                                "raceIds": {
+                                "allowWorkoutLogs": {
                                   "$ref": "#/$defs/__schema12"
                                 },
-                                "includeRehearsals": {
+                                "raceIds": {
                                   "$ref": "#/$defs/__schema13"
                                 },
-                                "includeRaceLessons": {
+                                "includeRehearsals": {
                                   "$ref": "#/$defs/__schema14"
+                                },
+                                "includeRaceLessons": {
+                                  "$ref": "#/$defs/__schema15"
                                 }
                               },
                               "required": [
@@ -39322,6 +39361,9 @@
               "type": "boolean"
             },
             "__schema12": {
+              "type": "boolean"
+            },
+            "__schema13": {
               "minItems": 1,
               "maxItems": 5,
               "type": "array",
@@ -39329,10 +39371,10 @@
                 "$ref": "#/$defs/__schema0"
               }
             },
-            "__schema13": {
+            "__schema14": {
               "type": "boolean"
             },
-            "__schema14": {
+            "__schema15": {
               "type": "boolean"
             }
           }
@@ -39466,20 +39508,23 @@
                                 "allowNutritionChanges": {
                                   "$ref": "#/$defs/__schema9"
                                 },
-                                "allowStrengthLogs": {
+                                "allowRaceScenarios": {
                                   "$ref": "#/$defs/__schema10"
                                 },
-                                "allowWorkoutLogs": {
+                                "allowStrengthLogs": {
                                   "$ref": "#/$defs/__schema11"
                                 },
-                                "raceIds": {
+                                "allowWorkoutLogs": {
                                   "$ref": "#/$defs/__schema12"
                                 },
-                                "includeRehearsals": {
+                                "raceIds": {
                                   "$ref": "#/$defs/__schema13"
                                 },
-                                "includeRaceLessons": {
+                                "includeRehearsals": {
                                   "$ref": "#/$defs/__schema14"
+                                },
+                                "includeRaceLessons": {
+                                  "$ref": "#/$defs/__schema15"
                                 }
                               },
                               "required": [
@@ -39626,6 +39671,9 @@
               "type": "boolean"
             },
             "__schema12": {
+              "type": "boolean"
+            },
+            "__schema13": {
               "minItems": 1,
               "maxItems": 5,
               "type": "array",
@@ -39633,10 +39681,10 @@
                 "$ref": "#/$defs/__schema0"
               }
             },
-            "__schema13": {
+            "__schema14": {
               "type": "boolean"
             },
-            "__schema14": {
+            "__schema15": {
               "type": "boolean"
             }
           }
@@ -39932,6 +39980,9 @@
                     "other"
                   ]
                 },
+                "recordedElevationLossMeters": {
+                  "$ref": "#/$defs/__schema2"
+                },
                 "runningClimb": {
                   "type": "object",
                   "properties": {
@@ -39974,6 +40025,7 @@
                 "recordedSeconds",
                 "recordedSecondsBySport",
                 "recordedElevationMetersBySport",
+                "recordedElevationLossMeters",
                 "runningClimb",
                 "targetSeconds",
                 "targetElevationMeters"
@@ -58881,20 +58933,23 @@
               "allowNutritionChanges": {
                 "$ref": "#/$defs/__schema12"
               },
-              "allowStrengthLogs": {
+              "allowRaceScenarios": {
                 "$ref": "#/$defs/__schema13"
               },
-              "allowWorkoutLogs": {
+              "allowStrengthLogs": {
                 "$ref": "#/$defs/__schema14"
               },
-              "raceIds": {
+              "allowWorkoutLogs": {
                 "$ref": "#/$defs/__schema15"
               },
+              "raceIds": {
+                "$ref": "#/$defs/__schema16"
+              },
               "includeRehearsals": {
-                "$ref": "#/$defs/__schema17"
+                "$ref": "#/$defs/__schema18"
               },
               "includeRaceLessons": {
-                "$ref": "#/$defs/__schema18"
+                "$ref": "#/$defs/__schema19"
               }
             },
             "required": [
@@ -58925,22 +58980,25 @@
         "type": "boolean"
       },
       "__schema15": {
+        "type": "boolean"
+      },
+      "__schema16": {
         "minItems": 1,
         "maxItems": 5,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema16"
+          "$ref": "#/$defs/__schema17"
         }
       },
-      "__schema16": {
+      "__schema17": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "__schema17": {
+      "__schema18": {
         "type": "boolean"
       },
-      "__schema18": {
+      "__schema19": {
         "type": "boolean"
       }
     }
@@ -60495,20 +60553,23 @@
                     "allowNutritionChanges": {
                       "$ref": "#/$defs/__schema9"
                     },
-                    "allowStrengthLogs": {
+                    "allowRaceScenarios": {
                       "$ref": "#/$defs/__schema10"
                     },
-                    "allowWorkoutLogs": {
+                    "allowStrengthLogs": {
                       "$ref": "#/$defs/__schema11"
                     },
-                    "raceIds": {
+                    "allowWorkoutLogs": {
                       "$ref": "#/$defs/__schema12"
                     },
+                    "raceIds": {
+                      "$ref": "#/$defs/__schema13"
+                    },
                     "includeRehearsals": {
-                      "$ref": "#/$defs/__schema14"
+                      "$ref": "#/$defs/__schema15"
                     },
                     "includeRaceLessons": {
-                      "$ref": "#/$defs/__schema15"
+                      "$ref": "#/$defs/__schema16"
                     }
                   },
                   "required": [
@@ -60524,10 +60585,10 @@
               ]
             },
             "id": {
-              "$ref": "#/$defs/__schema13"
+              "$ref": "#/$defs/__schema14"
             },
             "code": {
-              "$ref": "#/$defs/__schema16"
+              "$ref": "#/$defs/__schema17"
             }
           },
           "required": [
@@ -60560,10 +60621,10 @@
               "$ref": "#/$defs/__schema3"
             },
             "id": {
-              "$ref": "#/$defs/__schema13"
+              "$ref": "#/$defs/__schema14"
             },
             "code": {
-              "$ref": "#/$defs/__schema16"
+              "$ref": "#/$defs/__schema17"
             }
           },
           "required": [
@@ -60643,25 +60704,28 @@
           "type": "boolean"
         },
         "__schema12": {
+          "type": "boolean"
+        },
+        "__schema13": {
           "minItems": 1,
           "maxItems": 5,
           "type": "array",
           "items": {
-            "$ref": "#/$defs/__schema13"
+            "$ref": "#/$defs/__schema14"
           }
         },
-        "__schema13": {
+        "__schema14": {
           "type": "string",
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-        },
-        "__schema14": {
-          "type": "boolean"
         },
         "__schema15": {
           "type": "boolean"
         },
         "__schema16": {
+          "type": "boolean"
+        },
+        "__schema17": {
           "type": "string",
           "pattern": "^[A-F0-9]{4}-[A-F0-9]{4}$"
         }
@@ -60779,20 +60843,23 @@
                             "allowNutritionChanges": {
                               "$ref": "#/$defs/__schema9"
                             },
-                            "allowStrengthLogs": {
+                            "allowRaceScenarios": {
                               "$ref": "#/$defs/__schema10"
                             },
-                            "allowWorkoutLogs": {
+                            "allowStrengthLogs": {
                               "$ref": "#/$defs/__schema11"
                             },
-                            "raceIds": {
+                            "allowWorkoutLogs": {
                               "$ref": "#/$defs/__schema12"
                             },
-                            "includeRehearsals": {
+                            "raceIds": {
                               "$ref": "#/$defs/__schema13"
                             },
-                            "includeRaceLessons": {
+                            "includeRehearsals": {
                               "$ref": "#/$defs/__schema14"
+                            },
+                            "includeRaceLessons": {
+                              "$ref": "#/$defs/__schema15"
                             }
                           },
                           "required": [
@@ -60939,6 +61006,9 @@
           "type": "boolean"
         },
         "__schema12": {
+          "type": "boolean"
+        },
+        "__schema13": {
           "minItems": 1,
           "maxItems": 5,
           "type": "array",
@@ -60946,10 +61016,10 @@
             "$ref": "#/$defs/__schema0"
           }
         },
-        "__schema13": {
+        "__schema14": {
           "type": "boolean"
         },
-        "__schema14": {
+        "__schema15": {
           "type": "boolean"
         }
       }

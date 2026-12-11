@@ -168,6 +168,7 @@ describe('charts climbing', () => {
       durationSeconds?: number;
       distanceMeters: number | null;
       elevationMeters: number | null;
+      elevationLossMeters?: number | null;
       averageHeartRateBpm: number | null;
       sportSubgroup?: string;
     },
@@ -313,6 +314,119 @@ describe('charts climbing', () => {
     expect(volumeWeeks(summary, chartsToday, 'imperial')[0]).toMatchObject({
       runningElevationLabel: '656 ft (1 of 2 sessions without elevation)',
       runningClimb: '106 ft/mi (partial)',
+    });
+  });
+
+  describe('descent', () => {
+    const lossOf = (elevationLossMeters?: number | null) => ({
+      distanceMeters: 10000,
+      elevationMeters: 200,
+      averageHeartRateBpm: null,
+      ...(elevationLossMeters === undefined ? {} : { elevationLossMeters }),
+    });
+    const firstWeek = (activities: ReturnType<typeof activityWithMeasures>[], units = 'metric') => {
+      const data = emptyWorkspace();
+      data.activities = activities;
+      const summary = chartsSummary(data, selection);
+      return {
+        bucket: summary.volume!.buckets[0]!,
+        week: volumeWeeks(summary, chartsToday, units as 'metric' | 'imperial')[0]!,
+      };
+    };
+
+    it('adds the descent of every sport and leaves a session without descent out of the total', () => {
+      const { bucket, week } = firstWeek([
+        activityWithMeasures(920, 1, 'running', lossOf(180)),
+        activityWithMeasures(921, 2, 'cycling', lossOf(500)),
+        activityWithMeasures(922, 3, 'running', lossOf(null)),
+      ]);
+      expect(bucket.recordedElevationLossMeters).toEqual({
+        value: 680,
+        knownCount: 2,
+        missingCount: 1,
+      });
+      expect(week).toMatchObject({
+        elevationLoss: 680,
+        elevationLossMark: 'partial',
+        elevationLossLabel: '680 m (partial)',
+      });
+    });
+
+    it('reads Not measured when no session has descent, for an Apple Health activity without it too', () => {
+      const appleHealthRun = activitySchema.parse({
+        ...activityWithMeasures(923, 2, 'running', lossOf()),
+        provider: 'apple-health',
+        externalId: 'synthetic-apple-health-923',
+      });
+      const { bucket, week } = firstWeek([
+        activityWithMeasures(924, 1, 'running', lossOf(null)),
+        appleHealthRun,
+      ]);
+      expect(bucket.recordedElevationLossMeters).toEqual({
+        value: null,
+        knownCount: 0,
+        missingCount: 2,
+      });
+      expect(week).toMatchObject({
+        elevationLoss: null,
+        elevationLossMark: 'missing',
+        elevationLossLabel: 'Not measured',
+      });
+    });
+
+    it('shows a measured zero descent as 0 and not as missing', () => {
+      const { bucket, week } = firstWeek([activityWithMeasures(925, 1, 'running', lossOf(0))]);
+      expect(bucket.recordedElevationLossMeters).toEqual({
+        value: 0,
+        knownCount: 1,
+        missingCount: 0,
+      });
+      expect(week).toMatchObject({
+        elevationLoss: 0,
+        elevationLossMark: null,
+        elevationLossLabel: '0 m',
+      });
+    });
+
+    it('counts a manually logged workout as a session without descent', () => {
+      const data = emptyWorkspace();
+      data.activities = [activityWithMeasures(926, 1, 'running', lossOf(300))];
+      data.workouts = [
+        manuallyCompletedWorkout(
+          927,
+          addDays(chartsFirstWeek, 2),
+          addDays(chartsFirstWeek, 2),
+          1800,
+        ),
+      ];
+      const summary = chartsSummary(data, selection);
+      expect(summary.volume!.buckets[0]!.recordedElevationLossMeters).toEqual({
+        value: 300,
+        knownCount: 1,
+        missingCount: 1,
+      });
+      expect(volumeWeeks(summary, chartsToday, 'metric')[0]!.elevationLossLabel).toBe(
+        '300 m (partial)',
+      );
+    });
+
+    it('says No sessions recorded for an empty week and Upcoming for a week after today', () => {
+      const data = emptyWorkspace();
+      data.activities = [activityWithMeasures(928, 1, 'running', lossOf(300))];
+      const weeks = volumeWeeks(chartsSummary(data, selection), chartsToday, 'metric');
+      expect(weeks[1]).toMatchObject({
+        elevationLoss: null,
+        elevationLossLabel: 'No sessions recorded',
+      });
+      expect(weeks[13]).toMatchObject({ elevationLoss: null, elevationLossLabel: 'Upcoming' });
+    });
+
+    it('shows descent in feet for imperial units', () => {
+      const { week } = firstWeek(
+        [activityWithMeasures(929, 1, 'running', lossOf(500))],
+        'imperial',
+      );
+      expect(week).toMatchObject({ elevationLoss: 1640.42, elevationLossLabel: '1,640 ft' });
     });
   });
 

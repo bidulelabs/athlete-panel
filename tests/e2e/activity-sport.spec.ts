@@ -104,9 +104,7 @@ for (const theme of ['light', 'dark'] as const) {
       await confirmation.getByRole('button', { name: 'Unlink and save' }).click();
       const tour = page.getByRole('dialog', { name: 'Ski touring', exact: true });
       await expect(tour.getByText('Recorded as Hiking by Apple Health')).toBeVisible();
-      await expect(tour.getByRole('combobox', { name: 'Link to a planned workout' })).toHaveValue(
-        '',
-      );
+      await expect(tour.getByText('No workout linked.')).toBeVisible();
       await tour.screenshot({ path: info.outputPath('corrected-activity.png') });
       await page.goto('/calendar');
       await goToCalendarDate(page, date);

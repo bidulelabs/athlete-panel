@@ -7,6 +7,11 @@ Use the documentation link for the version you installed. Each release page incl
 ### Security
 
 - **Settings** now has a **Signed-in devices** section under **Profile & zones** with **Sign out other devices**. It ends the login of every other browser and phone and keeps this one signed in, so a lost or sold device no longer stays signed in until the password is recovered at the console. A saved offline calendar already on another device stays readable for up to 7 days. Agent access grants are not touched: each keeps its own **Disconnect**. The public demo does not offer it. [Owner sessions](features/owner-sessions.md)
+
+### Interface
+
+- The same gesture now has the same name everywhere. **Add** creates (**Add aid station**, **Add scenario**, **Add key expiry date**), **Save** with the name of what you edit replaces **Save changes** (**Save aid station**, **Save targets per hour**, **Save terrain**, **Save product**, **Save note**), **Link a workout** and **Link an activity** replace **Link workout** and **Link activity** on their buttons, and **Open course analysis** and **Open calendar** replace **View course analysis** and **View calendar**. Windows keep their titles. Nothing to do when upgrading: no stored data, plugin version or permission changes.
+
 ### Phases
 
 - When a new phase overlaps another, the refusal now names both phases and their dates (`Phases cannot overlap. "Base" runs 2026-11-02 to 2026-12-27 and "Build" runs 2026-12-01 to 2027-01-10.`) instead of only saying that phases cannot overlap. This helps when the other phase belongs to a plan you deleted: phases stay on their calendar dates when a plan goes, and no plan window shows one dated before every remaining plan. [Plan phases](features/plan-phases.md)
@@ -41,6 +46,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Charts
 
+- **Charts** has a fourth chart, **Time in heart rate zones**: one stacked bar per week with the hours spent in each of the five Garmin heart rate zones, in the same period as the other charts. A sentence above it gives the share spent in zones 1 and 2, and **View values** lists each week with its sessions. A week where no activity has zone data reads `No zone data` instead of showing an empty bar, and an activity without zones is left out and counted. The zones are Garmin's own, not the ones in **Settings**. Only imported Garmin activities have zones. No upgrade steps. [Charts](features/charts.md)
 - **Calendar** now has a button named after the year, such as **Your 2026**, in December (the year so far) and in January (the year that just ended). It opens a recap of the year: the number of activities, active days, hours, distance and climbing with the change against the same days of the year before, a row per sport, a map of every day of the year, your longest run, longest outing, biggest climb, record week and longest streak, and your races with their results. It uses the workouts and activities you already have. From February to November there is no button. Upgrade through the coordinated upgrade (Charts 2.4.0, no migration). [Your year recap](features/year-recap.md)
 - **Charts** now reads only the workouts each chart needs: none for **Resting heart rate and HRV**, those of the chosen weeks for **Volume and climbing**, and those of the chosen weeks plus the 41 days before for **Estimated training load**. With years of saved workouts the three charts load faster. The numbers do not change. No upgrade steps. [Charts](features/charts.md)
 - **Charts** says less. The line under the title is gone, and the readout under **Volume and climbing** no longer repeats **No sessions recorded** for **Climbing**, **Running climb** and the running and other sports split of a week with no recorded session. The values are still in **View values**. No upgrade steps. [Charts](features/charts.md)

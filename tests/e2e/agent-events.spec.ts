@@ -224,7 +224,7 @@ for (const theme of ['light', 'dark']) {
         .click();
       await expect(receipt).toContainText('Proposal undone');
       undone = true;
-      await receipt.getByRole('button', { name: 'View calendar', exact: true }).click();
+      await receipt.getByRole('button', { name: 'Open calendar', exact: true }).click();
       await expect(page).toHaveURL(new URL('/calendar?date=' + date, baseURL).href);
       if (info.project.name === 'mobile') await expectPhoneDayAtTop(page, date);
       await expect(

@@ -5,6 +5,7 @@ import {
   chartsUsualRangeLookbackNights,
   emptyWorkspace,
   type Activity,
+  type ChartsSummaryInput,
   type HealthRecord,
   type Period,
   type Plan,
@@ -28,6 +29,11 @@ async function plansAndWorkoutsInRange(tx: Transaction, range: { from: string; t
   };
 }
 
+const withoutWorkouts: ChartsSummaryInput['template'][] = [
+  'resting-heart-rate-hrv',
+  'weekly-heart-rate-zones',
+];
+
 async function summary(body: unknown) {
   const input = chartsSummaryInputSchema.parse(body);
   const range = { from: input.weekStart, to: addDays(input.weekStart, input.weeks * 7 - 1) };
@@ -38,7 +44,7 @@ async function summary(body: unknown) {
     'isolation level repeatable read read only',
     async (tx) => ({
       ...emptyWorkspace(),
-      ...(input.template === 'resting-heart-rate-hrv'
+      ...(withoutWorkouts.includes(input.template)
         ? {}
         : await plansAndWorkoutsInRange(tx, sessionRange)),
       events: (await repositories.event.list('event', tx)) as TrainingEvent[],

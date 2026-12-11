@@ -392,13 +392,13 @@ export const registry = [
   {
     "path": "plugins/charts",
     "enabled": true,
-    "version": "2.3.0",
+    "version": "2.4.0",
     "manifest": {
       "id": "charts",
       "name": "Charts",
       "description": "Volume, training load and recovery over one period",
-      "version": "2.3.0",
-      "hostApi": "^1.3.0",
+      "version": "2.4.0",
+      "hostApi": "^1.6.0",
       "dependencies": {
         "training": "^2.3.0"
       },
@@ -415,7 +415,13 @@ export const registry = [
           "icon": "ChartColumn"
         }
       ],
-      "slots": [],
+      "slots": [
+        {
+          "id": "year-recap",
+          "kind": "calendar-header",
+          "title": "Your year"
+        }
+      ],
       "migrations": [],
       "services": [],
       "jobs": [],

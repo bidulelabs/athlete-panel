@@ -23,6 +23,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Charts
 
+- **Calendar** now has a button named after the year, such as **Your 2026**, in December (the year so far) and in January (the year that just ended). It opens a recap of the year: the number of activities, active days, hours, distance and climbing with the change against the same days of the year before, a row per sport, a map of every day of the year, your longest run, longest outing, biggest climb, record week and longest streak, and your races with their results. It uses the workouts and activities you already have. From February to November there is no button. Upgrade through the coordinated upgrade (Charts 2.4.0, no migration). [Your year recap](features/year-recap.md)
 - **Charts** now reads only the workouts each chart needs: none for **Resting heart rate and HRV**, those of the chosen weeks for **Volume and climbing**, and those of the chosen weeks plus the 41 days before for **Estimated training load**. With years of saved workouts the three charts load faster. The numbers do not change. No upgrade steps. [Charts](features/charts.md)
 - **Charts** says less. The line under the title is gone, and the readout under **Volume and climbing** no longer repeats **No sessions recorded** for **Climbing**, **Running climb** and the running and other sports split of a week with no recorded session. The values are still in **View values**. No upgrade steps. [Charts](features/charts.md)
 

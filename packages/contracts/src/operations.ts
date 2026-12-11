@@ -35,6 +35,7 @@ import {
   raceFileLimit,
   raceAnalysisSchema,
   raceSelectionSchema,
+  courseWaypointsSchema,
   raceSettingsInputSchema,
   raceReferenceUpdateSchema,
   raceReferenceRemoveSchema,
@@ -232,6 +233,10 @@ export const operationContracts = {
   },
   'race-analysis': {
     analysis: { ...operation(raceSelectionSchema, raceAnalysisSchema), readOnly: true },
+    'course-waypoints': {
+      ...operation(raceSelectionSchema, courseWaypointsSchema),
+      readOnly: true,
+    },
     settings: operation(raceSettingsInputSchema, raceMutationResultSchema),
     'reference-update': operation(raceReferenceUpdateSchema, raceMutationResultSchema),
     'reference-remove': operation(raceReferenceRemoveSchema, raceMutationResultSchema),

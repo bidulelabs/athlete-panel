@@ -373,7 +373,11 @@ test('offers no waypoint suggestion for a course without waypoints', async ({ pa
   await page.goto(`/races?race=${raceId}`);
   await uploadCourse(page, syntheticGpx());
   await openRaceDay(page);
+  const answer = page.waitForResponse((response) =>
+    response.url().endsWith('/api/plugins/race-analysis/course-waypoints'),
+  );
   await page.getByRole('button', { name: 'Add the first station', exact: true }).click();
+  expect(await (await answer).json()).toEqual({ waypoints: [] });
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('Name', { exact: true })).toBeVisible();
   await expect(dialog.getByText('From the course file', { exact: true })).toHaveCount(0);

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Button, type PluginPageProps } from '@athlete-panel/ui';
-import { courseWaypointsSchema, type CourseWaypoint } from '@athlete-panel/contracts';
+import type { CourseWaypoint } from '@athlete-panel/contracts';
 import { distanceFieldText } from './race-plan-form';
 
 export function CourseWaypointSuggestions({
@@ -23,7 +23,7 @@ export function CourseWaypointSuggestions({
     let current = true;
     latestRequest
       .current('race-analysis', 'course-waypoints', { raceId })
-      .then((result) => courseWaypointsSchema.parse(result).waypoints)
+      .then(({ waypoints: read }) => read)
       .catch(() => 'unreadable' as const)
       .then((read) => current && setWaypoints(read));
     return () => {

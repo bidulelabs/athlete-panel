@@ -134,6 +134,25 @@ describe('waypoints of a GPX course', () => {
       { name: 'Aid', distanceMeters: near(8000) },
     ]);
   });
+  it('offers both passes of a sparse out-and-back that has only a turnaround point', () => {
+    const route = `<gpx><rte>${[0, 4, 0]
+      .map((km) => `<rtept lat="${northLatitude(km).toFixed(7)}" lon="6"/>`)
+      .join('')}</rte></gpx>`;
+    expect(read(route.replace('<rte>', `${waypoint('Aid', 2, 50)}<rte>`))).toEqual([
+      { name: 'Aid', distanceMeters: near(2000) },
+      { name: 'Aid', distanceMeters: near(6000) },
+    ]);
+  });
+  it('finds a waypoint on the other side of longitude 180', () => {
+    const route =
+      '<gpx><trk><trkseg><trkpt lat="45" lon="179.99"/><trkpt lat="45" lon="-179.99"/></trkseg></trk></gpx>';
+    const crossing = '<wpt lat="45" lon="180"><name>Date line</name></wpt>';
+    const eastOfIt = '<wpt lat="45" lon="-179.995"><name>East of it</name></wpt>';
+    expect(read(withWaypoints(route, crossing, eastOfIt))).toEqual([
+      { name: 'Date line', distanceMeters: near(787) },
+      { name: 'East of it', distanceMeters: near(1180) },
+    ]);
+  });
   it('does not join two track segments and counts distance the way the analysis does', () => {
     const gpx = profileGpx(
       [

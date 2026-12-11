@@ -1,6 +1,6 @@
 import {
   proposalApplyInputSchema,
-  proposalReviewInputSchema,
+  proposalReviewRequestSchema,
   proposalReviewSchema,
 } from './proposal-review';
 import { z } from 'zod';
@@ -219,7 +219,7 @@ export const operationContracts = {
     revoke: operation(id, ok),
     reject: operation(id, ok),
     undo: operation(undo, mutationResponseSchema),
-    review: operation(proposalReviewInputSchema, proposalReviewSchema),
+    review: operation(proposalReviewRequestSchema, proposalReviewSchema),
     apply: operation(
       proposalApplyInputSchema,
       mutationResponseSchema.extend({ proposalId: z.uuid() }),

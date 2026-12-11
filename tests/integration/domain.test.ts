@@ -10,6 +10,7 @@ import {
   findActiveSession,
   login,
   logout,
+  logoutOtherDevices,
   requireSession,
 } from '../../packages/host/src/auth';
 import { loadWorkspace } from '../../instance/services';
@@ -69,6 +70,41 @@ describe('transactional training and external-agent workflow', () => {
     expect(JSON.stringify(await connection()`select * from host.sessions`)).not.toContain(token);
     await logout(token);
     await expect(requireSession(token)).rejects.toMatchObject({ code: 'unauthorized' });
+  });
+
+  it('signs out every other device and keeps the one that asked', async () => {
+    const password = 'synthetic-owner-password';
+    await bootstrapOwner(password);
+    const thisDevice = await login(password);
+    const phone = await login(password);
+    const laptop = await login(password);
+    const grant = await createGrant({ label: 'Kept', from: '2026-10-19', to: '2026-10-25' });
+    await expect(logoutOtherDevices(undefined)).rejects.toMatchObject({ code: 'unauthorized' });
+    await logoutOtherDevices(thisDevice);
+    await expect(requireSession(thisDevice)).resolves.toBeUndefined();
+    await expect(requireSession(phone)).rejects.toMatchObject({ code: 'unauthorized' });
+    await expect(requireSession(laptop)).rejects.toMatchObject({ code: 'unauthorized' });
+    await expect(contextForToken(grant.token)).resolves.toBeDefined();
+    await expect(logoutOtherDevices(phone)).rejects.toMatchObject({ code: 'unauthorized' });
+    await expect(requireSession(thisDevice)).resolves.toBeUndefined();
+  });
+
+  it('keeps exactly one of two devices signed in when both sign out the others at once', async () => {
+    const password = 'synthetic-owner-password';
+    await bootstrapOwner(password);
+    for (let round = 0; round < 5; round++) {
+      const first = await login(password);
+      const second = await login(password);
+      const results = await Promise.allSettled([
+        logoutOtherDevices(first),
+        logoutOtherDevices(second),
+      ]);
+      expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+      const rejected = results.find((result) => result.status === 'rejected');
+      expect(rejected).toMatchObject({ reason: { code: 'unauthorized' } });
+      const survivors = await Promise.allSettled([requireSession(first), requireSession(second)]);
+      expect(survivors.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    }
   });
 
   it('keeps new private sessions open and respects previously issued deadlines', async () => {

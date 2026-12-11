@@ -35,6 +35,7 @@ import { OnboardingDialog, OnboardingResume } from './onboarding-client';
 import { PreferenceFields, suggestedPreferences } from './preferences';
 import { NutritionSettings } from './nutrition-settings';
 import { ActivitySourceOptions } from './activity-sources-client';
+import { SignOutOtherDevices } from './sign-out-other-devices';
 export const contributions = { welcome: OnboardingDialog };
 
 import { ContextEditor, type ContextKind } from './context-editor';
@@ -240,7 +241,7 @@ const settingsTabIds = Object.keys(settingsTabs) as [
 
 export default function AthletePage(props: PluginPageProps) {
   const confirm = useConfirm();
-  const { envelope } = useWorkspace();
+  const { envelope, publicDemo } = useWorkspace();
   const { data, request } = props;
   const [tab, setTab] = useTabInAddress(settingsTabIds);
   const [editing, setEditing] = useState<{ kind: ContextKind; record?: any } | null>(null);
@@ -273,6 +274,7 @@ export default function AthletePage(props: PluginPageProps) {
             <>
               {!existingOwner && <OnboardingResume />}
               <ProfileForm key={`setup-${envelope.onboarding?.revision ?? 0}`} {...props} />
+              {!publicDemo && <SignOutOtherDevices />}
               <details>
                 <summary>
                   {existingOwner

@@ -68,6 +68,18 @@ export async function mutate(
   return request('training', 'mutate', { commands, idempotencyKey });
 }
 
+function withoutDefaultsStoredAsAbsent(values: Record<string, unknown>, stored: Workout) {
+  const storedAsAbsent = (key: string, value: unknown) =>
+    (stored as Record<string, unknown>)[key] === undefined &&
+    (value === null ||
+      value === '' ||
+      value === 'workout' ||
+      (Array.isArray(value) && value.length === 0));
+  return Object.fromEntries(
+    Object.entries(values).filter(([key, value]) => !storedAsAbsent(key, value)),
+  );
+}
+
 const importPages = {
   garmin: { path: '/garmin', label: 'Open Garmin import' },
   'apple-health': { path: '/apple-health', label: 'Open Apple Health' },
@@ -353,12 +365,13 @@ export function WorkoutEditor({
   ]);
   const issues = feedback.flatMap((item) => item.issues);
   const rest = kind === 'rest';
-  const imperial = data.profile?.units === 'imperial';
+  const [imperial] = useState(data.profile?.units === 'imperial');
   const [showStructure, setShowStructure] = useState(Boolean(workout?.steps.length));
   const [key] = useState(requestId);
   const [createId] = useState(requestId);
   const action = useAction();
   const [factor] = useState(data.profile?.units === 'imperial' ? 1609.344 : 1000);
+  const metersPerElevationUnit = imperial ? 0.3048 : 1;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
@@ -374,10 +387,13 @@ export function WorkoutEditor({
       distanceMeters: rest
         ? null
         : storedFromUnitField(values.get('distance'), workout?.distanceMeters, factor),
-      plannedElevationGainMeters:
-        rest || values.get('elevation') === ''
-          ? null
-          : Number(values.get('elevation')) / (imperial ? 3.28084 : 1),
+      plannedElevationGainMeters: rest
+        ? null
+        : storedFromUnitField(
+            values.get('elevation'),
+            workout?.plannedElevationGainMeters,
+            metersPerElevationUnit,
+          ),
       steps: rest ? [] : steps,
       exercises: rest ? [] : (editedExercises ?? workout?.exercises ?? []),
       notes: String(values.get('notes') ?? ''),
@@ -399,7 +415,7 @@ export function WorkoutEditor({
                   action: 'workout.update',
                   id: workout.id,
                   expectedRevision: workout.revision,
-                  values: payload,
+                  values: withoutDefaultsStoredAsAbsent(payload, workout) as typeof payload,
                 }
               : { action: 'workout.create', values: { ...payload, id: createId } },
           ],
@@ -478,13 +494,10 @@ export function WorkoutEditor({
                 min="0"
                 step="any"
                 placeholder="Unknown"
-                defaultValue={
-                  workout?.plannedElevationGainMeters == null
-                    ? ''
-                    : Number(
-                        (workout.plannedElevationGainMeters * (imperial ? 3.28084 : 1)).toFixed(2),
-                      )
-                }
+                defaultValue={unitFieldText(
+                  workout?.plannedElevationGainMeters,
+                  metersPerElevationUnit,
+                )}
               />
             </Field>
           </>

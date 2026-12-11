@@ -12,7 +12,7 @@
   --calendar-injury-fill: light-dark(#f9ecee, #36252c);
   --calendar-injury-ink: light-dark(#985566, #dfa5b7);
   --calendar-sleep-fill: light-dark(#edf0fc, #25293b);
-  --calendar-sleep-ink: light-dark(#626d9e, #adb7e4);
+  --calendar-sleep-ink: light-dark(#5b6696, #adb7e4);
   --calendar-card-muted: light-dark(#59636e, #a0a8b0);
 }
 .calendar-session {

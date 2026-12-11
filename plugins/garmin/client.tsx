@@ -34,6 +34,7 @@ import { AutomaticRecovery, ImportActivity } from './details-client';
 import './page.css';
 import {
   addDays,
+  dateTimeLabel,
   operationalHealth,
   ErrorMessage,
   Field,
@@ -213,10 +214,7 @@ export default function GarminPage() {
                 <span className="garmin-last-sync">
                   <span aria-hidden="true">· </span>
                   {garmin.lastSync ? (
-                    <time
-                      dateTime={garmin.lastSync}
-                      title={new Date(garmin.lastSync).toLocaleString('en-GB')}
-                    >
+                    <time dateTime={garmin.lastSync} title={dateTimeLabel(garmin.lastSync)}>
                       Last synced {syncTime(garmin.lastSync)}
                     </time>
                   ) : (

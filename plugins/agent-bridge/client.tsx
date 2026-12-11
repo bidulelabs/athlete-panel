@@ -12,6 +12,7 @@ import {
   EmptyState,
   PageHeader,
   dateLabel,
+  dateTimeLabel,
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
@@ -42,13 +43,7 @@ function ProposalRow({ item, onReview }: { item: ProposalSummary; onReview: () =
           <span>
             {item.affectedCount} change{item.affectedCount === 1 ? '' : 's'}
           </span>
-          <span>
-            Submitted{' '}
-            {new Date(item.createdAt).toLocaleString('en-GB', {
-              dateStyle: 'medium',
-              timeStyle: 'short',
-            })}
-          </span>
+          <span>Submitted {dateTimeLabel(item.createdAt)}</span>
         </p>
       </div>
       <div className="agent-row-actions">

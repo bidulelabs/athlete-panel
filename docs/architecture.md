@@ -4,7 +4,7 @@
 
 Athlete Panel serves one owner on one independent private instance. It owns manual training, normalized imported records, scoped proposal review, and operational state. Garmin supplies workout and daily health records. Sync for Health uploads Apple Watch workouts from the athlete’s iPhone. An external development harness may create source plugins or propose training changes for owner approval. No author-operated backend or model API is required.
 
-Authority: the owner approved implementation of the private MVP plan in this chat on 2026-10-24. The [execution record](plans/mvp-execution.md) preserves that dated statement; no durable conversation URL is available.
+Authority: the owner approved implementation of the private MVP plan on 2026-10-24. The [execution record](plans/mvp-execution.md) preserves that dated statement.
 
 ## Current structure
 
@@ -33,8 +33,9 @@ The packaged worker enables Docker's init process as PID 1 to forward signals an
 | Activity imports   | Normalized facts and private GPX, Garmin Personal API, Apple Health uploads                     | [Records](../plugins/activity-records), [Garmin](../plugins/garmin), [Apple Health](../plugins/apple-health) |
 | Calendar/health  | Workspace and factual daily projections                                                    | [Calendar](../plugins/calendar), [health](../plugins/health)                  |
 | Charts           | Volume and climbing, load and recovery charts over Calendar week totals                                   | [Charts](../plugins/charts)                                                   |
-| Agent bridge     | Browser-approved CLI pairing, scoped exports, immutable proposal review, atomic apply/undo | [Bridge](../plugins/agent-bridge/service.ts)                                  |
-| Owner extension  | Optional printable planned week (disabled by default)                                      | [Personal plugin](../personal-plugins/printable-training-week)                          |
+| Race analysis    | GPX/FIT course analysis, moving-time estimates, optional Plan IGN v2 map and 7-tab race preparation UI    | [Race analysis](../plugins/race-analysis)                                     |
+| Agent bridge     | Browser-approved CLI pairing, scoped exports, immutable proposal review, atomic apply/undo                | [Bridge](../plugins/agent-bridge/service.ts)                                  |
+| Owner extensions | Optional live-activated personal plugins (disabled by default): printable week, Zwift ZWO export and Web Bluetooth FTMS trainer control | [Printable week](../personal-plugins/printable-training-week), [Cycling ZWO export](../personal-plugins/cycling-zwo-export), [Smart trainer control](../personal-plugins/trainer-control) |
 
 The web root installs the shared UI provider and Tailwind discovers the UI package source. Shared semantic styles map to the existing `data-theme` palette through prefixed tokens. Plugins import public components and retain all domain composition and calculations. Shared `HistorySheet` owns the history panel layout and confirmation-aware dismissal for Training and Agent Bridge; plugins retain record rendering, detail loading and undo requests. Its confirmation guard reads the existing UI provider state rather than querying the document. Workout editors mount above responsive inspector boundaries; a nested editor defers its inspector's 1536px mode switch. See [shared UI](features/shared-ui.md) and [ADR 007](decisions/007-shared-shadcn-ui.md).
 

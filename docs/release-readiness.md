@@ -2,7 +2,7 @@
 
 This is a reproducible release gate, not evidence that a release has already passed. Record actual outcomes against the exact commit and image digest in the release/task record. Checks use synthetic data. The workflow publishes only for a version-tag push/manual dispatch on that tag after all gates succeed; ordinary checks do not publish.
 
-For v0.3.0, the [published verification report](https://github.com/bidulelabs/athlete-panel/releases/download/v0.3.0/verification.json) records successful release, hosted installation and hosted registry rehearsals. For checks that require an actual domain, a replacement server or the owner's Garmin account, use the [operator checklist](#operator-acceptance-on-the-intended-server).
+The [latest published verification report](https://github.com/bidulelabs/athlete-panel/releases/latest/download/verification.json) records the most recent stable release, hosted installation and hosted registry rehearsals. For checks that require an actual domain, a replacement server or the owner's Garmin account, use the [operator checklist](#operator-acceptance-on-the-intended-server).
 
 ## Before committing or publishing
 
@@ -48,10 +48,8 @@ The local rehearsal cannot verify these external conditions. Complete and record
 
 A local restore into a second database demonstrates the restore mechanism, not off-host durability or recovery after losing the server.
 
-## Publication and image follow-up
+## Asset provenance and release gate
 
-The 2026-10-25 audit findings concern exact source/index/image bytes, not all future releases. The owner reconciled the previously flagged staged documents before the priority-fix implementation began: all 229 indexed files passed the pattern check. Re-run both staged and committed scans after applying this candidate; no source publication or GitHub setting change has been performed.
+The obsolete pre-MVP AI mockups (`docs/design/mockups/01-03*.png`) were retired in favor of live application captures (`docs/assets/hero-*.png`). All committed product screenshots are synthetic captures using the fictional `Alex Morgan` demo profile, fictional races and non-circular synthetic GPX routes, and must not be represented as Garmin, Apple or IGN endorsement. Historical visual references retained under `docs/design/mockups/workout-details/` remain reference material rather than capability claims.
 
-The priority-fix runtime removes the PostgreSQL server/gosu and Debian utility dependency surface from application processes, prunes development packages, removes bundled npm/Yarn and updates the pinned pnpm release to remove its vulnerable undici copy. The database service remains a separate PostgreSQL 17 service; application-image changes do not upgrade an existing database. The esbuild override keeps the existing build toolchain on one pinned version. Functional container and backup/restore rehearsals remain mandatory after base-image or tooling changes. No blanket vulnerability exclusions are introduced.
-
-Screenshots and mockups remain review items: synthetic calendar screenshots and design references must not be represented as proof of asset ownership or Garmin endorsement. Confirm mockup/avatar provenance and redistribution rights before publication. Pattern scans cannot establish those rights or identify every personal fact. Recheck repository settings before each release. Public TLS, off-host delivery, second-machine recovery and owner-authorized Garmin checks require evidence from the intended installation.
+Third-party software, vendored dataset licenses and trademark notices are maintained in [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md). Every release is gated by `python3 scripts/publication-check.py --ref HEAD` (exact committed bytes and commit-email policy), Gitleaks reachable-history scanning, and Trivy locked-dependency and runtime-image vulnerability scans. Pattern scanners cannot replace manual rights review for new media or establish live server readiness; recheck repository settings before each release and complete the [operator checklist](#operator-acceptance-on-the-intended-server) on the intended installation.

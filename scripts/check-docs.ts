@@ -53,7 +53,14 @@ function outsideCodeFences(markdown: string) {
 }
 
 const errors: string[] = [];
+const decisionNumbers = new Map<string, string>();
 for (const file of files) {
+  const number = /^docs\/decisions\/(\d+)-/.exec(file)?.[1];
+  if (number) {
+    const previous = decisionNumbers.get(number);
+    if (previous) errors.push(`Duplicate ADR ${number} in ${previous} and ${file}`);
+    decisionNumbers.set(number, file);
+  }
   const text = await readFile(file, 'utf8');
   if (/\{\{[A-Z_]+\}\}/.test(text)) errors.push(`${file}: unresolved template placeholder`);
   const markdown = outsideCodeFences(text);

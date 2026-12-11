@@ -94,7 +94,7 @@ Framework validation covers the readiness contract and acceptance scenario, arch
 
 ## Deployment health client follow-up
 
-On 2026-10-31 the owner requested a controller fix after a v0.2.0 deployment encountered HTTP 403 / Cloudflare error 1010 with Python's default User-Agent during maintenance. The reported request succeeded with `AthletePanelDeployment/0.2.0`. Authorized scope is implementation and synthetic local verification, explicitly excluding deployment and publication.
+On 2026-10-31 the owner requested a controller fix to avoid HTTP 403 / WAF rejections against Python's default User-Agent during maintenance readiness probes, identifying requests with `AthletePanelDeployment/<version>`. Authorized scope is implementation and synthetic local verification, explicitly excluding deployment and publication.
 
 The official controller now shares one public readiness client between the current-app upgrade preflight and candidate checks. Requests identify the deployment probe and checked release version, with a product-only fallback for absent or unsafe custom metadata. Rejections include only a bounded HTTP status diagnostic, including explicit 403/proxy wording. TLS verification, redirect rejection, retry/request bounds, response size/content validation, image identity and fresh-worker checks remain intact.
 
@@ -113,10 +113,10 @@ The initial full Python run failed one existing cancellation test because its pr
 
 | Topic | Canonical document | Coverage completed | Remaining gaps |
 | --- | --- | --- | --- |
-| Public health identification and rejection | Hosted operations; architecture | Shared truthful User-Agent, sanitized HTTP status, unchanged readiness safeguards | Actual Cloudflare/public HTTPS acceptance |
+| Public health identification and rejection | Hosted operations; architecture | Shared truthful User-Agent, sanitized HTTP status, unchanged readiness safeguards | Actual CDN/WAF and public HTTPS acceptance |
 | Upgrade and interrupted resume | Development upgrade procedure; hosted operations | Pre-maintenance current-app check, repeated preparation checks, cancellation and safe recreation-stage resume | Docker-backed hosted/recovery rehearsal |
 
-Tests use synthetic loopback responses and mocked deployment side effects; no real private server, proxy rules, credentials or athlete records are involved. Docker is not running, so container rehearsals and database integration checks were not run. No UI behavior changed, and browser checks were not repeated. Local checks do not establish live Cloudflare behavior. No deployment or publication was performed.
+Tests use synthetic loopback responses and mocked deployment side effects; no real private server, proxy rules, credentials or athlete records are involved. Docker is not running, so container rehearsals and database integration checks were not run. No UI behavior changed, and browser checks were not repeated. Local checks do not establish live CDN/WAF proxy behavior. No deployment or publication was performed.
 
 The owner subsequently authorized committing the fix and opening a pull request with a title and description. This authorizes pushing the source branch for review; deployment and release publication remain outside scope.
 

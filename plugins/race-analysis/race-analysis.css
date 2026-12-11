@@ -1220,13 +1220,14 @@
     gap: 8px;
   }
   .race-selector {
+    flex-wrap: wrap;
     align-items: center;
     margin-bottom: 0;
     padding-top: 18px;
     gap: 8px;
   }
   .race-selector .field {
-    flex: 1;
+    flex: 1 1 100%;
     min-width: 0;
   }
   .race-selector > [data-slot='button'] {

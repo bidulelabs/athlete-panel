@@ -51,9 +51,9 @@ export const withoutEffortAndWeather = ({
   ...racePlan
 }: RacePlan): RacePlanWithoutEffortAndWeather => racePlan;
 const RACE_LESSON_RACE_LIMIT = 10;
-function raceLessonsOf(state: WorkspaceState, raceId: string): RaceLesson[] {
+function raceLessonsOf(state: WorkspaceState, grantedRaceIds: readonly string[]): RaceLesson[] {
   return [...state.raceReviews]
-    .filter((review) => review.eventId !== raceId && review.lessons.length > 0)
+    .filter((review) => !grantedRaceIds.includes(review.eventId) && review.lessons.length > 0)
     .sort((first, second) => second.raceDate.localeCompare(first.raceDate))
     .slice(0, RACE_LESSON_RACE_LIMIT)
     .flatMap((review) => {
@@ -82,7 +82,7 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
     : [];
   for (const note of notes) if (note.schedule.kind === 'plan') planIds.add(note.schedule.planId);
   return {
-    profile: state.profile && !scope.raceId ? withoutNutrition(state.profile) : state.profile,
+    profile: state.profile && !scope.raceIds ? withoutNutrition(state.profile) : state.profile,
     plans: state.plans
       .filter((p) => planIds.has(p.id) || within(p.startDate))
       .map((p) => (scope.includeNotes ? p : { ...p, description: '' })),
@@ -131,18 +131,22 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
       .filter((e) => within(e.date))
       .map((e) => (scope.includeNotes ? e : { ...e, notes: '' })),
     periods: state.periods.filter((p) => p.startDate <= scope.to && p.endDate >= scope.from),
-    ...(scope.raceId
+    ...(scope.raceIds
       ? {
           racePlans: state.racePlans
-            .filter((racePlan) => racePlan.eventId === scope.raceId)
+            .filter((racePlan) => scope.raceIds!.includes(racePlan.eventId))
             .map(withoutEffortAndWeather),
         }
       : {}),
-    ...(scope.raceId && scope.includeRehearsals
-      ? { rehearsals: state.rehearsals.filter((rehearsal) => rehearsal.eventId === scope.raceId) }
+    ...(scope.raceIds && scope.includeRehearsals
+      ? {
+          rehearsals: state.rehearsals.filter((rehearsal) =>
+            scope.raceIds!.includes(rehearsal.eventId),
+          ),
+        }
       : {}),
-    ...(scope.raceId && scope.includeRaceLessons
-      ? { raceLessons: raceLessonsOf(state, scope.raceId) }
+    ...(scope.raceIds && scope.includeRaceLessons
+      ? { raceLessons: raceLessonsOf(state, scope.raceIds) }
       : {}),
     injuries: state.injuries
       .filter((i) => i.startDate <= scope.to && (i.endDate === null || i.endDate >= scope.from))
@@ -249,7 +253,7 @@ export function assertReadableSources(
     }
     if (command.action === 'racePlan.create')
       assert(
-        command.values.eventId === scope.raceId,
+        scope.raceIds?.includes(command.values.eventId) === true,
         'forbidden',
         'This grant does not allow race plan changes for this race. Approve a new connection with this race selected.',
         403,

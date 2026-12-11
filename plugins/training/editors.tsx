@@ -40,7 +40,8 @@ import {
 } from '@athlete-panel/ui';
 import { ArrowDown, ArrowUp, Copy, Edit3, Link2, Plus, Repeat2, Trash2, X } from 'lucide-react';
 import { useContext, useMemo, useRef, useState, type FormEvent } from 'react';
-import { effectiveDate } from './dates';
+import { effectiveDate, todayInTimeZone } from './dates';
+import { sortPlans } from './plan-order';
 import { workoutDeleteQuestion } from './delete-questions';
 import { matchingDate } from './activity-matching';
 import { WorkoutStatus, WorkoutSource } from './completion-state';
@@ -232,6 +233,8 @@ export function ScheduleFields({
   onChange: (schedule: Schedule) => void;
   plans: Plan[];
 }) {
+  const { data } = useWorkspace();
+  const orderedPlans = sortPlans(plans, todayInTimeZone(data.profile?.timezone));
   return (
     <>
       <ToggleGroup
@@ -243,7 +246,7 @@ export function ScheduleFields({
           if (value === 'independent' && schedule.kind !== value)
             onChange({ kind: 'independent', date: localDate() });
           if (value === 'plan' && schedule.kind !== value)
-            onChange({ kind: 'plan', planId: plans[0]?.id ?? '', day: 1 });
+            onChange({ kind: 'plan', planId: orderedPlans[0]?.id ?? '', day: 1 });
         }}
       >
         <ToggleGroupItem value="independent">Calendar date</ToggleGroupItem>
@@ -267,7 +270,7 @@ export function ScheduleFields({
               value={schedule.planId}
               onChange={(event) => onChange({ ...schedule, planId: event.target.value })}
             >
-              {plans.map((plan) => (
+              {orderedPlans.map((plan) => (
                 <option value={plan.id} key={plan.id}>
                   {plan.title}
                   {!plan.startDate ? ' · undated' : ''}

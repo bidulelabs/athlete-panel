@@ -392,13 +392,13 @@ export const registry = [
   {
     "path": "plugins/charts",
     "enabled": true,
-    "version": "2.3.0",
+    "version": "2.4.0",
     "manifest": {
       "id": "charts",
       "name": "Charts",
       "description": "Volume, training load and recovery over one period",
-      "version": "2.3.0",
-      "hostApi": "^1.3.0",
+      "version": "2.4.0",
+      "hostApi": "^1.6.0",
       "dependencies": {
         "training": "^2.3.0"
       },
@@ -415,7 +415,13 @@ export const registry = [
           "icon": "ChartColumn"
         }
       ],
-      "slots": [],
+      "slots": [
+        {
+          "id": "year-recap",
+          "kind": "calendar-header",
+          "title": "Your year"
+        }
+      ],
       "migrations": [],
       "services": [],
       "jobs": [],
@@ -426,12 +432,12 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.16.0",
+    "version": "2.17.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.16.0",
+      "version": "2.17.0",
       "hostApi": "^1.9.0",
       "dependencies": {
         "training": "^2.24.0",
@@ -458,7 +464,8 @@ export const registry = [
       "migrations": [
         "migrations/001-connections.sql",
         "migrations/002-planning-reads.sql",
-        "migrations/003-requested-workout-log.sql"
+        "migrations/003-requested-workout-log.sql",
+        "migrations/004-race-ids.sql"
       ],
       "services": [],
       "jobs": [],
@@ -585,4 +592,4 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="da2c56839e8c96767923469251f4737f354972e938fb703aa640d650b7152262";
+export const schemaSignature="6a33b49e0797d3164c61ea3dbcd0b2ae473b83b1dd87704df8da07a4f1a29a95";

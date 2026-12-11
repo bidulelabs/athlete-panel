@@ -779,45 +779,82 @@ describe('race nutrition field limits', () => {
 
 describe('race plan scope', () => {
   const scope = { from: '2026-11-01', to: '2027-06-30', includeNotes: false };
+  const raceIds = [raceId, otherRaceId];
+  const access = (planning: Record<string, unknown>, raceTitles?: Record<string, string>) =>
+    describeAgentAccess(
+      grantScopeSchema.parse({ version: 2, history: null, planning }),
+      raceTitles,
+    );
+  const nutritionProfile =
+    'your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for) shared, race plan proposals permitted.';
 
-  it('keeps a scope without a race unchanged and accepts a race id', () => {
+  it('keeps a scope without a race unchanged and accepts one to five race ids', () => {
     expect(planningScopeSchema.parse(scope)).toEqual(scope);
-    expect(planningScopeSchema.parse({ ...scope, raceId })).toEqual({ ...scope, raceId });
+    expect(planningScopeSchema.parse({ ...scope, raceIds })).toEqual({ ...scope, raceIds });
+    const five = [1, 2, 3, 4, 5].map(id);
+    expect(planningScopeSchema.parse({ ...scope, raceIds: five }).raceIds).toEqual(five);
   });
 
-  it('refuses a race id that is not a uuid, and a race id on a legacy scope', () => {
-    expect(planningScopeSchema.safeParse({ ...scope, raceId: 'race' }).success).toBe(false);
-    expect(grantScopeSchema.safeParse({ ...scope, raceId }).success).toBe(false);
+  it.each([
+    ['no race', []],
+    ['six races', [1, 2, 3, 4, 5, 6].map(id)],
+    ['the same race twice', [raceId, raceId]],
+    ['an id that is not a uuid', ['race']],
+  ])('refuses %s', (_name, raceIds) => {
+    expect(planningScopeSchema.safeParse({ ...scope, raceIds }).success).toBe(false);
   });
 
-  it('refuses a race id on historical review', () => {
-    const history = { ...scope, categories: ['training'], weekStartsOn: 1, raceId };
+  it('refuses the single raceId of earlier grants, which the migration rewrites', () => {
+    expect(planningScopeSchema.safeParse({ ...scope, raceId }).success).toBe(false);
+  });
+
+  it('refuses race ids on a legacy scope', () => {
+    expect(grantScopeSchema.safeParse({ ...scope, raceIds }).success).toBe(false);
+  });
+
+  it('refuses race ids on historical review', () => {
+    const history = { ...scope, categories: ['training'], weekStartsOn: 1, raceIds };
     expect(grantScopeSchema.safeParse({ version: 2, history, planning: null }).success).toBe(false);
-    const { raceId: _raceId, ...withoutRace } = history;
+    const { raceIds: _raceIds, ...withoutRace } = history;
     expect(
       grantScopeSchema.safeParse({ version: 2, history: withoutRace, planning: null }).success,
     ).toBe(true);
   });
 
   it('says whether race preparation is permitted', () => {
-    const access = (planning: Record<string, unknown>) =>
-      describeAgentAccess(grantScopeSchema.parse({ version: 2, history: null, planning }));
-    expect(access({ ...scope, raceId, includeRehearsals: true })).toContain(
-      'Race preparation: course summary and race plan of the selected race, its fueling rehearsals, your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for) shared, race plan proposals permitted.',
+    expect(access({ ...scope, raceIds: [raceId], includeRehearsals: true })).toContain(
+      `Race preparation for the selected race: course summary, race plan, fueling rehearsals, ${nutritionProfile}`,
     );
-    expect(access({ ...scope, raceId })).toContain(
-      'Race preparation: course summary and race plan of the selected race, your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for) shared, race plan proposals permitted.',
+    expect(access({ ...scope, raceIds: [raceId] })).toContain(
+      `Race preparation for the selected race: course summary, race plan, ${nutritionProfile}`,
     );
     expect(access(scope)).toContain('Race preparation: not permitted.');
   });
 
-  it('says that lessons from past race reviews are shared with the titles and dates of other races', () => {
-    const access = (planning: Record<string, unknown>) =>
-      describeAgentAccess(grantScopeSchema.parse({ version: 2, history: null, planning }));
-    expect(access({ ...scope, raceId, includeRaceLessons: true })).toContain(
-      'Race preparation: course summary and race plan of the selected race, your lessons from past race reviews (with the titles and dates of your other races), your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for) shared, race plan proposals permitted.',
+  it('names the chosen races when their titles are known, in the order chosen', () => {
+    const titles = { [raceId]: 'Valley Trail 30', [otherRaceId]: 'Ridge Sky 25' };
+    expect(access({ ...scope, raceIds }, titles)).toContain(
+      `Race preparation for Valley Trail 30 and Ridge Sky 25: course summary, race plan, ${nutritionProfile}`,
     );
-    expect(access({ ...scope, raceId }).join(' ')).not.toContain('lessons');
+    expect(access({ ...scope, raceIds: [otherRaceId, raceId] }, titles)).toContain(
+      `Race preparation for Ridge Sky 25 and Valley Trail 30: course summary, race plan, ${nutritionProfile}`,
+    );
+  });
+
+  it('counts the races instead of naming them when a title is unknown', () => {
+    expect(access({ ...scope, raceIds }, { [raceId]: 'Valley Trail 30' })).toContain(
+      `Race preparation for the 2 selected races: course summary, race plan, ${nutritionProfile}`,
+    );
+    expect(access({ ...scope, raceIds })).toContain(
+      `Race preparation for the 2 selected races: course summary, race plan, ${nutritionProfile}`,
+    );
+  });
+
+  it('says that lessons from past race reviews are shared with the titles and dates of other races', () => {
+    expect(access({ ...scope, raceIds, includeRaceLessons: true })).toContain(
+      `Race preparation for the 2 selected races: course summary, race plan, your lessons from past race reviews (with the titles and dates of your other races), ${nutritionProfile}`,
+    );
+    expect(access({ ...scope, raceIds }).join(' ')).not.toContain('lessons');
   });
 
   it.each([true, false])('refuses includeRaceLessons %s without a race', (includeRaceLessons) => {
@@ -832,7 +869,7 @@ describe('race plan scope', () => {
       grantScopeSchema.safeParse({
         version: 2,
         history: null,
-        planning: { ...scope, raceId, includeRaceLessons },
+        planning: { ...scope, raceIds, includeRaceLessons },
       }).success,
     ).toBe(true);
   });

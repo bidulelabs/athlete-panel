@@ -26,7 +26,10 @@ import { TrainingLoadFigure } from './training-load-figure';
 import { useChartsSummary } from './use-charts-summary';
 import { VolumeAndClimbingFigure } from './volume-and-climbing-figure';
 import { WeeklyHeartRateZonesFigure } from './weekly-heart-rate-zones-figure';
+import { YearRecapEntry } from './year-recap-entry';
 import './charts.css';
+
+export const contributions = { 'year-recap': YearRecapEntry };
 
 type SectionFigure = ComponentType<{ summary: ChartsSummary; today: string; loading: boolean }>;
 const sections: { template: ChartsSummaryInput['template']; Figure: SectionFigure }[] = [

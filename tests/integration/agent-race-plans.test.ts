@@ -1468,6 +1468,16 @@ describe('race scenario drafts', () => {
     ]);
   });
 
+  it('tells the assistant to ask for a new connection when the grant does not share race scenarios', async () => {
+    await planWithStations();
+    const { token } = await grantWithRace({ raceIds: [raceId] });
+    await expect(submit(token, [draft()])).rejects.toMatchObject({
+      code: 'forbidden',
+      message: expect.stringContaining('Approve a new connection with this race selected'),
+    });
+    expect(await connection()`select id from host.proposals`).toHaveLength(0);
+  });
+
   it.each([
     ['a grant without the flag', { raceIds: [raceId] }, {}, 'forbidden'],
     [
@@ -1559,6 +1569,65 @@ describe('race scenario drafts', () => {
     expect(
       scenarioOutdatedReasons(racePlans[0]!, courseId, estimate, raceScenarios[0]!, 'metric'),
     ).toEqual(['The course estimate changed.']);
+  });
+
+  it('applies a draft after the course was replaced and saves it with the course it was written for', async () => {
+    await planWithStations();
+    const { token } = await grantWithRace(withScenarios);
+    const submitted = await submit(token, [draft()]);
+    const courseAtSubmission = courseId;
+    courseId = await uploadCourse(1, { km: 30, salt: 'replacement' });
+    expect((await reviewProposal(submitted)).applicability).toBe('ready');
+    await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+    const { raceScenarios, racePlans } = await loadWorkspace();
+    expect(raceScenarios).toHaveLength(1);
+    expect(raceScenarios[0]!.basedOn.courseId).toBe(courseAtSubmission);
+    const { estimate } = await analysis({ raceId });
+    expect(
+      scenarioOutdatedReasons(racePlans[0]!, courseId, estimate, raceScenarios[0]!, 'metric'),
+    ).toEqual(['The course changed.']);
+  });
+
+  it('reviews and applies a pending draft saved with the course id and estimate as its course baseline', async () => {
+    await planWithStations();
+    await addReferences();
+    const { token } = await grantWithRace(withScenarios);
+    const submitted = await submit(token, [draft()]);
+    const [stored] = await connection()<
+      {
+        context: { snapshot: object; requirements?: object };
+        commands: { values: { basedOn: { courseEstimate: object } } }[];
+        changes: unknown;
+        summary: string;
+      }[]
+    >`select context,commands,changes,summary from host.proposals where id=${submitted.id}`;
+    const snapshot = {
+      ...stored!.context.snapshot,
+      raceCourseBaselines: [
+        {
+          eventId: raceId,
+          courseId,
+          courseEstimate: stored!.commands[0]!.values.basedOn.courseEstimate,
+        },
+      ],
+    };
+    const contextDigest = digest(canonical(snapshot));
+    const proposalDigest = digest(
+      canonical({
+        ...('requirements' in stored!.context
+          ? { requirements: stored!.context.requirements }
+          : {}),
+        commands: stored!.commands,
+        changes: stored!.changes,
+        contextDigest,
+        summary: stored!.summary,
+      }),
+    );
+    await connection()`update host.proposals set digest=${proposalDigest},context=${connection().json({ ...stored!.context, digest: contextDigest, snapshot } as never)} where id=${submitted.id}`;
+    const pending = { id: submitted.id, digest: proposalDigest };
+    expect((await reviewProposal(pending)).applicability).toBe('ready');
+    await applyProposal({ ...pending, idempotencyKey: randomUUID() });
+    expect((await loadWorkspace()).raceScenarios).toHaveLength(1);
   });
 
   it('refuses a draft for a race without a saved plan', async () => {

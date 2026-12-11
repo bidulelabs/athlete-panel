@@ -9,7 +9,6 @@ import {
   Field,
   NativeSelect,
   PageHeader,
-  ReloadableRequestError,
   addDays,
   dateLabel,
   duration,
@@ -28,6 +27,7 @@ import {
 } from '@athlete-panel/contracts';
 import { mutate } from '../training/public/client';
 import { ResultDialog } from './race-review-dialog';
+import { withAnalysisReload } from './use-analysis';
 import { RaceLessons } from './race-review-lessons';
 import { ReviewComparisonView } from './race-review-comparison-view';
 import { reviewComparison } from './race-review-comparison';
@@ -297,11 +297,7 @@ export function RaceReviewTab({
         },
       });
     } catch (error) {
-      if (!(error instanceof ReloadableRequestError)) throw error;
-      throw new ReloadableRequestError(error.message, async () => {
-        await error.reload();
-        if (!(await reloadAnalysis())) throw new Error('Unable to reload course analysis.');
-      });
+      throw withAnalysisReload(error, reloadAnalysis);
     }
   };
   if (!review && !raceHasRun)

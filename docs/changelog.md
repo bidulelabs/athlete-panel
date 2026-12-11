@@ -4,12 +4,22 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Race preparation
+
+- **Copy from another race** can now copy the **past efforts used for the estimate**. The new choice is unchecked by default (they change this race's finish estimate at once, and whether another race's efforts are comparable is yours to decide) and reads how many efforts it would add. The copy points at the files already stored, so nothing is stored twice and the 512 MiB limit does not move; an effort whose file the race already uses is skipped; and a copy that would pass the 20 efforts of a race is refused before it starts, never cut to fit. The race can be one that has past efforts and no food plan or briefing. **Undo** removes the copied efforts together with the food plan or briefing the same copy wrote, and is refused, with nothing changed, when the efforts or the course of the race changed since. When a copy also wrote the food plan or the briefing, that entry in **Recent changes** shows **Undo unavailable**, so the plan never comes back without the efforts. [Copy from another race](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/race-preparation.md#copy-from-another-race) · [Past efforts copy upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#past-efforts-copy-upgrade)
+### Security
+
+- **Settings** now has a **Signed-in devices** section under **Profile & zones** with **Sign out other devices**. It ends the login of every other browser and phone and keeps this one signed in, so a lost or sold device no longer stays signed in until the password is recovered at the console. A saved offline calendar already on another device stays readable for up to 7 days. Agent access grants are not touched: each keeps its own **Disconnect**. The public demo does not offer it. [Owner sessions](features/owner-sessions.md)
+
 ### Interface
 
 - The same gesture now has the same name everywhere. **Add** creates (**Add aid station**, **Add scenario**, **Add key expiry date**), **Save** with the name of what you edit replaces **Save changes** (**Save aid station**, **Save targets per hour**, **Save terrain**, **Save product**, **Save note**), **Link a workout** and **Link an activity** replace **Link workout** and **Link activity** on their buttons, and **Open course analysis** and **Open calendar** replace **View course analysis** and **View calendar**. Windows keep their titles. Nothing to do when upgrading: no stored data, plugin version or permission changes.
+- On a phone, the **Your 2026** button on the Calendar is now 44 px tall (40 px on a larger screen, as intended since it was added), the plugin switches on **Plugins** can be hit 44 px around their centre, and **View applied migrations** is a 44 px line. Nothing else changes. No upgrade steps. [Year recap](features/year-recap.md)
+
 ### Phases
 
 - When a new phase overlaps another, the refusal now names both phases and their dates (`Phases cannot overlap. "Base" runs 2026-11-02 to 2026-12-27 and "Build" runs 2026-12-01 to 2027-01-10.`) instead of only saying that phases cannot overlap. This helps when the other phase belongs to a plan you deleted: phases stay on their calendar dates when a plan goes, and no plan window shows one dated before every remaining plan. [Plan phases](features/plan-phases.md)
+
 ### Agent workspace
 
 - **Past proposals** now show **Undone** on a proposal you applied and later undid, in the list and in its details, as **Change history** already did. Before, the proposal still said **Applied**. No upgrade steps.
@@ -24,6 +34,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Workout editing
 
+- Pressing **Escape** or tapping outside the workout editor after you changed something now asks **Discard your changes?** before closing it: **Cancel** takes you back to the form with every edit, **Discard changes** closes it without saving. Nothing is asked when you changed nothing, or when you use the editor's own **Cancel** or close button. [Training workspace](features/training-workspace.md)
 - Saving a workout or your setup preferences without changing anything no longer adds an empty **Updated training, 0 items** entry to **Recent changes**. For an athlete using feet, saving a workout whose title you changed no longer nudges its planned elevation by a fraction of a meter (a 100 m climb used to be saved as 99.99878 m and listed as a change): the **Elevation gain** field now shows feet to three decimals, so a 100 m climb reads `328.084`, and keeps the stored value when you leave it alone. [Training workspace](features/training-workspace.md)
 
 ### Accessibility
@@ -34,10 +45,17 @@ Use the documentation link for the version you installed. Each release page incl
 ### Activities
 
 - On a phone, the **Garmin import** and **Apple Health** buttons on **Activities** no longer sit on top of the page title: they now wrap under it, above the summary. Nothing changes on a larger screen. No upgrade steps. [Activity summary](features/activity-summary.md)
+- **Apple Health** is quieter before an iPhone is paired: it shows **Not connected**, the three setup steps and **Create upload token**, without **Refresh status** or **Recording sources**. Once paired, the connection status leads and **Set up the iPhone** (including **Rotate upload token** and **Disconnect**) moves into a closed fold. Nothing is removed. No upgrade steps. [Apple Health import](features/apple-health-import.md)
+- **Activities** hides the sport filter when the three weeks on screen hold only one kind of activity (it stays while a filter is selected), and an empty period now reads **No activities from 1 Dec to 21 Dec** instead of the first-run message. No upgrade steps. [Activity summary](features/activity-summary.md)
 
 ### Recent changes
 
 - **Recent changes** now says which race, phase or profile a change is about. After you edit a race plan, a fueling rehearsal or a race review, the entry reads, for example, **Updated race plan: Alpine Trail 42** instead of the same **Updated race plan** for every race. Adding a phase named Base reads **Created phase: Base** instead of **Created Period**, and saving your profile reads **Updated your profile** instead of **Updated training**. Entries of a race you deleted keep the plain wording. Undo works as before. No upgrade steps.
+
+### Calendar
+
+- In a week of the **Calendar**, **Show details** no longer ends with three more blocks about recorded elevation, sleep and HRV. They sit under one closed line, **Sleep, HRV and elevation coverage**, with the same content (including the notes about unavailable, upcoming and excluded nights). No upgrade steps. [Training workspace](features/training-workspace.md)
+- On the **Calendar**, a planned workout card no longer carries a **Planned** badge: it reads sport, title and **Planned 1h**. **Completed**, **Partial**, **Skipped** and **Rest** cards keep their badge, so they stand out from the cards still to do. Screen readers still read the status. No upgrade steps. [Training workspace](features/training-workspace.md)
 
 ### Charts
 
@@ -56,9 +74,14 @@ Use the documentation link for the version you installed. Each release page incl
 
 - The hosted public demo now enables **Cycling ZWO export** and **Smart trainer control** automatically on every deployment and nightly reset (while keeping **Printable training week** off and private self-hosted installations opt-in), renders **Plugins** controls read-only with a demo notice while blocking `host/plugins` (`403`) on the server, and upgrades the seeded three-week cycling plan so every weekly ride is ready for **Preview ride**, **Download ZWO** and **Ride on trainer** using ramps, percentage-of-FTP blocks, fixed watts, watt bands and cues. [Public demo](features/public-demo.md)
 
+### Agent proposals
+
+- Reviewing a pending proposal now shows the **planned load** of each week it touches, as soon as the week is open: **Duration**, and **Running** and **Cycling** distance when the week has such workouts, each as `now → after proposal` (for example `1h → 3h 30m`). The "after" figure applies the proposal's workout creations, changes and deletions, and plan start moves, to what is saved; nothing is stored and the proposal itself does not change. A week a workout moves out of is listed too, as `1 workout moved out`, with its load. The figures come from your saved calendar when the review loads, so they include workouts saved on another device, and retrying the review refreshes them. Nothing is shown for a proposal that can no longer be applied. A week the proposal leaves at the same load says so. A workout with no duration or distance gives a total marked `+` ("some planned sessions have no value"), or `unknown` when none has one. Applied and rejected proposals do not show it. [Proposal review presentation](features/agent-training.md#proposal-review-presentation)
+
 ### Races
 
 - On a phone, the **Race** selector on **Races** now has a row of its own above **Add a race** and **Open calendar**, so the name of the selected race is no longer cut to a few letters. No upgrade steps.
+- On **Races**, **Nutrition**, **During the race** now starts straight with **Targets per hour**: the banner "Your plan, not a prescription" above it is gone. No upgrade steps. [Race preparation](features/race-preparation.md)
 
 ### Settings
 
@@ -67,7 +90,12 @@ Use the documentation link for the version you installed. Each release page incl
 ### Workspace shell
 
 - Keyboard and screen reader use of the navigation: **Skip to main content** is now the first Tab stop on every page, shown only while focused, and takes focus to the page content so the sidebar's links no longer have to be tabbed through first. The link of the open page is announced as the current page, and the dot on **Plugins** is announced as "A plugin change is waiting". No upgrade steps.
+- **Agent workspace** in the navigation now shows an orange dot while proposals from a connected assistant wait for review, on every page, in the desktop sidebar and in the phone navigation menu. Screen readers hear "N proposals waiting for review" with the link. An open page checks the count again about every 30 seconds while the tab is visible, without reloading or changing what the page shows, so the dot appears and goes on its own. No upgrade steps.
 - The light or dark theme you chose is now applied before the page first draws, on every page including the login page and the offline Calendar page, so a light choice no longer flashes dark each time the page loads or the home-screen app opens. A device with nothing saved still opens dark. No upgrade steps.
+
+### Garmin import
+
+- Garmin activities uploaded late are now imported. Once a day, **Garmin import** reads the activities of the last 30 days again (activities only, never health data), so a watch left unsynced for two weeks no longer needs **Refresh date range**: the missing activities appear in **Activities** and **Calendar** and link to their planned workout like any new activity, and an activity already imported is not duplicated. The check adds about two Garmin requests a day to the roughly 200 of the hourly import. Activities older than 30 days and health data older than seven days still need **Refresh date range**, and **How Garmin updates** on the Garmin page now says so. Upgrade through the [coordinated upgrade procedure](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation): its `pnpm db:migrate` step records the new plugin versions (Garmin 2.7.0, Activity Records 2.7.0) in the stored composition, which web readiness and the worker check at startup, before the web app and worker restart. The release adds no SQL migration. [Late upload check](features/garmin-import.md#late-upload-check)
 
 ### Race preparation and season planning
 
@@ -75,7 +103,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Upgrade steps
 
-- Upgrade the web app, worker and agent CLI together through the normal [coordinated upgrade procedure](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation) (or [local update procedure](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#updating-a-local-checkout)), which runs `pnpm db:migrate` to record Agent Bridge 2.17 and contracts 2.32 and to apply the Agent Bridge migration `004-race-ids.sql`. It rewrites the single race of an existing connection, of a proposal waiting for review and of a pending approval into a list of one race, so these connections and proposals keep working and a waiting proposal stays valid; running it again changes nothing.
+- Upgrade the web app, worker and agent CLI together through the normal [coordinated upgrade procedure](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation) (or [local update procedure](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#updating-a-local-checkout)), which runs `pnpm db:migrate` to record Agent Bridge 2.17 and contracts 2.33 and to apply the Agent Bridge migration `004-race-ids.sql`. It rewrites the single race of an existing connection, of a proposal waiting for review and of a pending approval into a list of one race, so these connections and proposals keep working and a waiting proposal stays valid; running it again changes nothing.
+- The same step records Race analysis `1.22.0` and Training `2.25.0`, with Contracts `2.33.0`. Copying past efforts adds no SQL migration. Stored races, plans and past efforts are unchanged.
 - An assistant connected for one race before the upgrade now reads `raceIds` and `raceCourses` instead of `raceId` and `raceCourse`: update the checkout the assistant runs in so its skills read the new names.
 - Roll back only by restoring the matching pre-upgrade backup and release after approving a connection for several races or after the migration, because earlier releases reject a scope or proposal that holds `raceIds`. [Race ids upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#race-ids-upgrade)
 

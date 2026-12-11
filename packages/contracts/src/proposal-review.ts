@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   agentCommandsSchema,
   agentScopeSchema,
+  idSchema,
   planningScopeSchema,
   raceLessonSchema,
   sharedWorkoutSchema,
@@ -12,9 +13,20 @@ import { contextChangeSchema } from './responses';
 export const PROPOSAL_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 export const proposalExpiresAt = (createdAt: Date | string) =>
   new Date(new Date(createdAt).getTime() + PROPOSAL_LIFETIME_MS).toISOString();
+const raceCourseBaselineSchema = z
+  .object({
+    eventId: idSchema,
+    courseId: z.string().nullable(),
+    courseEstimate: z
+      .object({ seconds: z.number(), lowSeconds: z.number(), highSeconds: z.number() })
+      .nullable(),
+  })
+  .strict();
+export type RaceCourseBaseline = z.infer<typeof raceCourseBaselineSchema>;
 const contextSnapshotSchema = workspaceStateSchema.extend({
   workouts: z.array(sharedWorkoutSchema),
   raceLessons: z.array(raceLessonSchema).optional(),
+  raceCourseBaselines: z.array(raceCourseBaselineSchema).optional(),
 });
 export const proposalRequirementsSchema = z
   .object({

@@ -22,8 +22,13 @@ import { applyCommands } from '../training/public/server';
 import { idempotent, undoChange } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
 import { recentHealthAndWeeklyAverages } from './health-weeks';
+import { assertRacesUpToOneYearAhead } from './connections';
 import { proposalBaseline, rememberPlanningRead } from './planning-reads';
-import { readRaceCourseIfEnabled, readRaceCoursesInDateOrder } from '../../instance/race-context';
+import {
+  raceCourseBaselines,
+  readRaceCourseIfEnabled,
+  readRaceCoursesInDateOrder,
+} from '../../instance/race-context';
 
 import {
   boundedContext,
@@ -41,7 +46,9 @@ export async function createGrant(body: unknown) {
   const id = randomUUID(),
     token = randomToken();
   const expiresAt = new Date(Date.now() + input.expiresInHours * 3600000).toISOString();
+  const planning = planningScope(scope);
   await transaction(async (tx) => {
+    if (planning?.allowRaceScenarios) await assertRacesUpToOneYearAhead(planning.raceIds!, tx);
     await tx`insert into host.grants(id,token_hash,label,scope,expires_at) values(${id},${digest(token)},${input.label},${tx.json(scope)},${expiresAt})`;
   });
   return { grant: { id, label: input.label, ...scope, expiresAt, revoked: false }, token };
@@ -81,6 +88,9 @@ export async function contextForToken(token: string) {
     );
     const state = await loadWorkspace(tx, scope);
     const context = boundedContext(state, scope);
+    const raceCourses = scope.raceIds
+      ? await readRaceCoursesInDateOrder(scope.raceIds, state.events, tx)
+      : undefined;
     return {
       version: 1,
       capabilities: { zwiftWorkouts: Boolean(await zwiftValidator(tx)) },
@@ -92,11 +102,15 @@ export async function contextForToken(token: string) {
           scope,
           todayInTimeZone(context.profile?.timezone),
         ),
-        ...(scope.raceIds
-          ? { raceCourses: await readRaceCoursesInDateOrder(scope.raceIds, state.events, tx) }
-          : {}),
+        ...(raceCourses ? { raceCourses } : {}),
       },
-      contextDigest: await rememberPlanningRead(tx, grant.id, context),
+      contextDigest: await rememberPlanningRead(
+        tx,
+        grant.id,
+        raceCourses && scope.allowRaceScenarios
+          ? { ...context, raceCourseBaselines: raceCourseBaselines(raceCourses) }
+          : context,
+      ),
       expiresAt: grant.expires_at,
     };
   });
@@ -143,7 +157,19 @@ async function simulateProposal(
 ) {
   const before = await loadWorkspace(tx, scope),
     context = boundedContext(before, scope);
-  const snapshot = await proposalBaseline(tx, grantId, input.contextDigest, context);
+  const snapshot = await proposalBaseline(
+    tx,
+    grantId,
+    input.contextDigest,
+    scope.raceIds && scope.allowRaceScenarios
+      ? {
+          ...context,
+          raceCourseBaselines: raceCourseBaselines(
+            await readRaceCoursesInDateOrder(scope.raceIds, before.events, tx),
+          ),
+        }
+      : context,
+  );
   const commands = assignIds(input.commands);
   assertReadableSources(commands, before, scope);
   assertKnownProducts(commands, before);

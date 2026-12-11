@@ -1,14 +1,19 @@
 import type { PlannedLoad, ProposalDetails, WorkspaceState } from '@athlete-panel/contracts';
-import { startOfWeek, type WeekStartsOn } from '../../packages/ui/src/calendar-dates';
-import { scheduleDate, weeklySummary } from '../training/public/shared';
+import type { WeekStartsOn } from '../../packages/ui/src/calendar-dates';
+import { addDays, scheduleDate, weeklySummary } from '../training/public/shared';
 import { groupChangesByWeek, withPlanScheduleDates } from './proposal-weeks';
 
-function plannedLoadByWeek(state: WorkspaceState, weekStartsOn: WeekStartsOn) {
+function plannedLoadByWeek(state: WorkspaceState, weekStarts: string[]) {
+  const weekOfDate = new Map(
+    weekStarts.flatMap((weekStart) =>
+      Array.from({ length: 7 }, (_, offset) => [addDays(weekStart, offset), weekStart] as const),
+    ),
+  );
   const workoutsByWeek = new Map<string, WorkspaceState['workouts']>();
   for (const workout of state.workouts) {
     const date = scheduleDate(workout.schedule, state.plans);
-    if (!date) continue;
-    const weekStart = startOfWeek(date, weekStartsOn);
+    const weekStart = date && weekOfDate.get(date);
+    if (!weekStart) continue;
     const sameWeek = workoutsByWeek.get(weekStart) ?? [];
     sameWeek.push(workout);
     workoutsByWeek.set(weekStart, sameWeek);
@@ -38,8 +43,8 @@ export function plannedLoadOfProposal(
     weekStartsOn,
     movedOutWorkouts.map(({ date }) => date),
   ).flatMap(({ weekStart }) => (weekStart ? [weekStart] : []));
-  const nowByWeek = plannedLoadByWeek(saved, weekStartsOn);
-  const afterProposalByWeek = plannedLoadByWeek(afterProposal, weekStartsOn);
+  const nowByWeek = plannedLoadByWeek(saved, weeks);
+  const afterProposalByWeek = plannedLoadByWeek(afterProposal, weeks);
   return {
     weeks: weeks.map((weekStart) => ({
       weekStart,

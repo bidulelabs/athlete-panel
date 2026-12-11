@@ -203,6 +203,19 @@ describe('planned weekly load of a proposal', () => {
     expect(sundayWeeks[0]!.afterProposal.sessions).toBe(2);
   });
 
+  it('returns the weeks the proposal touches when an unrelated workout sits on a boundary date', () => {
+    const firstDayRun = workout(10, { schedule: onDate('0000-01-01') });
+    const lastDayRun = workout(11, { schedule: onDate('9999-12-31') });
+    const longerRun = workout(1, { durationSeconds: 5400, schedule: onDate('2026-11-03') });
+    const state = { ...data(), workouts: [...data().workouts, firstDayRun, lastDayRun] };
+    for (const weekStartsOn of [0, 1] as const) {
+      const { weeks } = plannedLoadOf(state, [workoutChange(tuesdayRun, longerRun)], weekStartsOn);
+      expect(weeks).toHaveLength(1);
+      expect(weeks[0]!.now.durationSeconds.value).toBe(10800);
+      expect(weeks[0]!.afterProposal.durationSeconds.value).toBe(12600);
+    }
+  });
+
   it('does not change the saved workspace', () => {
     const saved = data();
     const snapshot = JSON.stringify(saved);

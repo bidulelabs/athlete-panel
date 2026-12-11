@@ -15,7 +15,7 @@ if (!password) throw new Error('E2E_PASSWORD is required for the isolated synthe
 test.use({ locale: 'fr-FR' });
 
 const expiresAt = new Date(Date.now() + 3 * 86_400_000).toISOString();
-const dayMonthYearTime = /\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}/;
+const dayMonthYearTime = /\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2}/;
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/login');
@@ -73,10 +73,11 @@ test('a connected agent shows its expiry with the same date and time format in b
   );
 });
 
-test('a proposal to review shows when it must be applied by with the same date and time format', async ({
+test('a proposal to review shows when it must be applied by with the same date and time format, September included', async ({
   page,
 }) => {
   const id = randomUUID();
+  const septemberExpiry = '2026-09-15T14:24:00.000Z';
   const details = proposalDetailsSchema.parse({
     id,
     digest: 'a'.repeat(64),
@@ -84,7 +85,7 @@ test('a proposal to review shows when it must be applied by with the same date a
     status: 'pending',
     warnings: [],
     createdAt: new Date().toISOString(),
-    expiresAt,
+    expiresAt: septemberExpiry,
     changes: [
       {
         entity: 'plan',
@@ -111,7 +112,7 @@ test('a proposal to review shows when it must be applied by with the same date a
     route.fulfill({
       json: {
         id,
-        expiresAt,
+        expiresAt: septemberExpiry,
         applicability: 'ready',
         currentContextDigest: null,
         contextChanges: [],
@@ -122,7 +123,7 @@ test('a proposal to review shows when it must be applied by with the same date a
   await openAgentWorkspace(page, { grants: [], proposals: [proposal] });
   await page.getByRole('button', { name: 'Review', exact: true }).click();
   await expect(page.getByRole('dialog').locator('.proposal-expiration')).toHaveText(
-    new RegExp(`^Apply before ${dayMonthYearTime.source}$`),
+    'Apply before 15 Sept 2026, 16:24',
   );
 });
 
@@ -161,4 +162,7 @@ test('Health writes a count with a comma as the thousands separator', async ({ p
   await expect(
     page.locator('.health-metric').filter({ hasText: 'Daily steps' }).locator('strong'),
   ).toHaveText('8,000 steps');
+  await page.getByLabel('Health metric').selectOption('steps');
+  await expect(page.locator('.bar-value', { hasText: '8,000' })).toBeAttached();
+  await expect(page.locator('[aria-label*=": 8,000"]')).toBeAttached();
 });

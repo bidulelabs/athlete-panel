@@ -22,6 +22,10 @@ describe('dateTimeLabel', () => {
     expect(dateTimeLabel('2026-07-14T21:05:00Z', 'UTC')).toBe('14 Jul 2026, 21:05');
   });
 
+  it('writes September as Sept', () => {
+    expect(dateTimeLabel('2026-09-15T14:24:00Z', 'Europe/Paris')).toBe('15 Sept 2026, 16:24');
+  });
+
   it('keeps the browser zone when none is given', () => {
     expect(dateTimeLabel('2026-12-05T14:24:11Z')).toBe('5 Dec 2026, 15:24');
     expect(dateTimeLabel('2026-07-14T21:05:00Z')).toBe('14 Jul 2026, 23:05');

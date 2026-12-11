@@ -132,7 +132,9 @@ export default function HealthPage({ data }: PluginPageProps) {
                   )}
                   labels={dates.map((date) => dateLabel(date))}
                   formatter={(value) =>
-                    selected.format ? selected.format(value) : String(Math.round(value))
+                    selected.format
+                      ? selected.format(value)
+                      : Math.round(value).toLocaleString('en-GB')
                   }
                   empty={`No ${selected.label.toLowerCase()} recorded for this period.`}
                 />

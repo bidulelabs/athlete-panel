@@ -284,7 +284,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
               racesToPrepare={racesToPrepare}
             />
             <p className="form-footnote">
-              This connection request expires at {dateTimeLabel(connection.expiresAt)}. You can
+              This connection request expires on {dateTimeLabel(connection.expiresAt)}. You can
               disconnect the agent at any time.
             </p>
             <ErrorMessage error={action.error} />

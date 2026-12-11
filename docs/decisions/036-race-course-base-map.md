@@ -1,10 +1,10 @@
-# ADR 033: Offer an optional Plan IGN base map on the race route
+# ADR 036: Offer an optional Plan IGN base map on the race route
 
 ## Record
 
-Status: proposed.
+Status: accepted.
 Recorded on: 2026-12-05.
-Status basis: proposed by a contributor for the owner's review in the pull request that adds the map. It relaxes a rule the owner wrote in [issue 113](https://github.com/bidulelabs/athlete-panel/issues/113) and needs the owner's explicit agreement, which does not exist yet. The pull request stays a draft until it does. Acceptance needs that agreement and a check of the shipped ingress on a real installation, which has not been done.
+Status basis: accepted and shipped in [v0.9.0](../changelog.md#v090-2026-12-07) (2026-12-07), relaxing the self-hosted-only base map rule from [issue 113](https://github.com/bidulelabs/athlete-panel/issues/113) for this opt-in, off-by-default layer. (Originally drafted as ADR 033 and renumbered to ADR 036 to avoid collision with [ADR 033](033-private-owner-sessions.md).)
 
 ## Context
 
@@ -16,7 +16,7 @@ A tile request tells its host the browser's IP address, its user agent and the t
 
 ## Decision and rationale
 
-Proposed: relax the rule of issue 113 for one option that is off by default, and keep it everywhere else. The browser loads Plan IGN v2 tiles directly from `data.geopf.fr` only after the owner ticks a checkbox under the route. The sentence beside the checkbox says what leaves the browser. The choice is kept in that browser's local storage, so it needs no migration or contract change. The picture is a fixed mosaic of at most 4 × 4 tiles drawn under the existing route, with no zoom or pan and no map library. The shipped `Caddyfile` gains `img-src 'self' https://data.geopf.fr`. A second checkbox, shown only once the map is on, adds the IGN relief shading layer from the same host: it adds no recipient and nothing more than tile coordinates to what leaves the browser. The tile URLs, layer names and attribution are set in one place in code so an operator can point to another provider that needs no key. No account is created, no key is stored, and SCAN 25 and the shared `ign_scan_ws` key are not used.
+Relax the rule of issue 113 for one option that is off by default, and keep it everywhere else. The browser loads Plan IGN v2 tiles directly from `data.geopf.fr` only after the owner ticks a checkbox under the route. The sentence beside the checkbox says what leaves the browser. The choice is kept in that browser's local storage, so it needs no migration or contract change. The picture is a fixed mosaic of at most 4 × 4 tiles drawn under the existing route, with no zoom or pan and no map library. The shipped `Caddyfile` gains `img-src 'self' https://data.geopf.fr`. A second checkbox, shown only once the map is on, adds the IGN relief shading layer from the same host: it adds no recipient and nothing more than tile coordinates to what leaves the browser. The tile URLs, layer names and attribution are set in one place in code so an operator can point to another provider that needs no key. No account is created, no key is stored, and SCAN 25 and the shared `ign_scan_ws` key are not used.
 
 Direct loading is the smallest change that gives the owner the map. It adds no server code, no storage and no dependency, it fails soft (a missing tile leaves the route as it was), and the privacy cost exists only while the owner chooses it.
 
@@ -28,8 +28,8 @@ Direct loading is the smallest change that gives the owner the map. It adds no s
 
 ## Alternatives
 
-1. Direct loading, off by default (proposed above).
-2. Same-origin proxy: the instance's server fetches the tile and the browser talks only to the instance. The rule of issue 113 holds, and the IP address and user agent no longer reach IGN, but the tile coordinates still do. It needs a GET route authenticated by the owner session for `<img src>` (plugin operations are JSON POSTs, so this is a change to the host SDK to coordinate with the integration owner), a review of server-side request forgery (fixed host, bounded integer zoom and tile numbers), outbound access from the server and a cache decision. It could replace option 1 later by changing only the tile URL.
+1. Direct loading, off by default (selected above).
+2. Same-origin proxy: the instance's server fetches the tile and the browser talks only to the instance. The rule of issue 113 holds, and the IP address and user agent no longer reach IGN, but the tile coordinates still do. It needs a GET route authenticated by the owner session for `<img src>` (plugin operations are JSON POSTs, so this requires a coordinated host SDK change), a review of server-side request forgery (fixed host, bounded integer zoom and tile numbers), outbound access from the server and a cache decision. It could replace option 1 later by changing only the tile URL.
 3. Self-hosted tiles (vector tiles in a PMTiles archive served by the instance): no third-party request at run time. It costs storage (a country extract is gigabytes, an estimate not a measurement), extraction work, a map library and a style, and gives no contour lines or shading without an elevation layer. The weight is out of proportion to a preview.
 
 Rejected sources: SCAN 25 (needs a key tied to an organisation and is not under the Licence Ouverte), standard OpenStreetMap tiles (their policy asks for a valid `Referer`, which the shipped policy removes, and the style has no relief), and keyed commercial providers (the key would be visible in every browser).

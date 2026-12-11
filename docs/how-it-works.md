@@ -17,7 +17,7 @@ For a private server, the supplied Compose configuration runs **Caddy → web ap
 | Web interface        | TypeScript, React, Next.js, Tailwind CSS, shared shadcn/Radix primitives and Lucide icons              |
 | Data and validation  | PostgreSQL 17, postgres.js, explicit SQL transactions and Zod runtime contracts              |
 | Background work      | Database-backed jobs with leases, retries and persistent checkpoints                         |
-| Extensions           | Build-time plugin composition with validated dependencies and separate client/server entries |
+| Extensions           | Build-time plugin composition with validated dependencies and separate client/server entries, plus instant live toggling (`activation: "live"`) in **Plugins** for bundled optional client plugins ([ADR 029](decisions/029-live-plugin-pages.md), [ADR 035](decisions/035-live-workout-actions.md)) |
 | Agent access         | Local TypeScript CLI and scoped JSON HTTP API; owner approval in the browser                 |
 | Packaging and checks | pnpm, Docker Compose, Caddy, Vitest, Playwright and a GitHub Actions verification workflow   |
 

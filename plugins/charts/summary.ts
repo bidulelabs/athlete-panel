@@ -101,7 +101,9 @@ export function chartsSummary(
         averageHeartRateBpm: activity?.averageHeartRateBpm ?? null,
         durationSeconds: session.durationSeconds,
         distanceMeters: activity ? activity.distanceMeters : completion!.distanceMeters,
-        elevationMeters: activity?.elevationMeters ?? null,
+        elevationMeters: activity
+          ? activity.elevationMeters
+          : (completion!.elevationGainMeters ?? null),
       };
     });
   const calendarWeeks = Array.from({ length: weeks }, (_, index) =>
@@ -128,6 +130,9 @@ export function chartsSummary(
       recordedElevationMetersBySport: sumBySport(
         period.sportBreakdown,
         (value) => value.elevationMeters,
+      ),
+      recordedElevationLossMeters: sum(
+        sumBySport(period.sportBreakdown, (value) => value.elevationLossMeters),
       ),
       runningClimb: {
         sessionCount: runs.length,

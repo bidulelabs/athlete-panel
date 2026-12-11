@@ -10,4 +10,4 @@ The [operator checklist](release-readiness.md#operator-acceptance-on-the-intende
 - Record real harness discovery and browser-launch behavior on supported environments.
 - Measure representative history performance and restore times.
 
-Workout libraries, advanced training-load/recovery calculations, automatic Garmin FIT/GPS import, offline editing, native notifications and MCP remain deferred. They are not release commitments. The English-language workspace supports one athlete, with online planning and logging and a read-only saved calendar.
+Workout libraries, advanced training-load/recovery calculations (beyond the existing Banister TRIMP estimate and RHR/HRV usual-range trends in [Charts](features/charts.md)), automatic Garmin FIT/GPS import, offline editing, native notifications and MCP remain deferred. They are not release commitments. The English-language workspace supports one athlete, with online planning and logging and a read-only saved calendar.

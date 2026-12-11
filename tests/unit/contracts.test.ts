@@ -191,6 +191,24 @@ describe('versioned domain contracts', () => {
       completionSchema.safeParse({ ...values, status: 'skipped', durationSeconds: 60 }).success,
     ).toBe(false);
   });
+  it('reads a completion saved without elevation gain unchanged and refuses a negative or skipped one', () => {
+    const values = {
+      status: 'completed',
+      performedDate: '2026-10-24',
+      source: 'manual',
+      activityId: null,
+    };
+    expect(completionSchema.parse(values)).not.toHaveProperty('elevationGainMeters');
+    expect(completionSchema.safeParse({ ...values, status: 'skipped' }).success).toBe(true);
+    expect(
+      completionSchema.parse({ ...values, elevationGainMeters: 600 }).elevationGainMeters,
+    ).toBe(600);
+    expect(completionSchema.safeParse({ ...values, elevationGainMeters: -1 }).success).toBe(false);
+    expect(
+      completionSchema.safeParse({ ...values, status: 'skipped', elevationGainMeters: 600 })
+        .success,
+    ).toBe(false);
+  });
   it.each(['manual', 'automatic'] as const)(
     'restricts %s linking provenance to Garmin completions',
     (linkMethod) => {

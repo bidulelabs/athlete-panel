@@ -14,6 +14,10 @@ export const workoutScopes: Record<string, WorkspaceWorkoutScope> = {
   '/settings': 'calendar',
 };
 const priority = Object.keys(workoutScopes);
+const rank = (path: string) => {
+  const index = priority.indexOf(path);
+  return index === -1 ? priority.length : index;
+};
 export function sortedNavigation<T extends { path: string }>(pages: readonly T[]): T[] {
-  return [...pages].sort((a, b) => priority.indexOf(a.path) - priority.indexOf(b.path));
+  return [...pages].sort((a, b) => rank(a.path) - rank(b.path));
 }

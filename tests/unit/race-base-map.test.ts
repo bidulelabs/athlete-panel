@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RacePoint } from '@athlete-panel/contracts';
+import nextConfig, { contentSecurityPolicy, securityHeaders } from '../../apps/web/next.config';
 import {
   baseMapHost,
   baseMapLayer,
@@ -182,11 +183,69 @@ describe('base map tiles', () => {
 });
 
 describe('shipped ingress', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('defers Caddy response headers so upstream app headers are overwritten without duplicates', () => {
+    const caddyfile = readFileSync('Caddyfile', 'utf8');
+    const headerBlock = caddyfile.match(/header\s*\{([\s\S]*?)\}/)?.[1];
+    expect(headerBlock).toBeDefined();
+    expect(headerBlock).toMatch(/^\s*defer\s*$/m);
+    expect(headerBlock).toContain('X-Content-Type-Options nosniff');
+    expect(headerBlock).toContain('Referrer-Policy same-origin');
+    expect(headerBlock).toContain('X-Frame-Options DENY');
+    expect(headerBlock).toContain('Strict-Transport-Security "max-age=31536000"');
+  });
+
   it('lets images load from the tile host and nowhere else', () => {
     const policy = readFileSync('Caddyfile', 'utf8').match(
       /Content-Security-Policy "([^"]+)"/,
     )![1]!;
     expect(policy.split('; ')).toContain(`img-src 'self' https://${baseMapHost}`);
     expect(policy).toContain("default-src 'self'");
+  });
+
+  it('emits baseline security headers and the Caddyfile CSP from Next.js in production', async () => {
+    const caddyPolicy = readFileSync('Caddyfile', 'utf8').match(
+      /Content-Security-Policy "([^"]+)"/,
+    )![1]!;
+    vi.stubEnv('NODE_ENV', 'production');
+    const rules = await nextConfig.headers!();
+    expect(rules).toHaveLength(1);
+    expect(rules[0]!.source).toBe('/(.*)');
+    const byKey = new Map(rules[0]!.headers.map((header) => [header.key, header.value]));
+    expect(byKey.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(byKey.get('Referrer-Policy')).toBe('same-origin');
+    expect(byKey.get('X-Frame-Options')).toBe('DENY');
+    expect(byKey.has('Strict-Transport-Security')).toBe(false);
+    expect(byKey.get('Content-Security-Policy')).toBe(caddyPolicy);
+    expect(byKey.get('Content-Security-Policy')!.split('; ')).toContain(
+      `img-src 'self' https://${baseMapHost}`,
+    );
+    expect(byKey.get('Content-Security-Policy')).not.toContain("'unsafe-eval'");
+    expect(securityHeaders('production')).toEqual(rules[0]!.headers);
+  });
+
+  it('keeps unsafe-eval disabled for unrecognized and missing environment settings', () => {
+    vi.stubEnv('NODE_ENV', undefined);
+    expect(contentSecurityPolicy()).not.toContain("'unsafe-eval'");
+    expect(contentSecurityPolicy('preview')).not.toContain("'unsafe-eval'");
+  });
+
+  it('keeps CSP active in development while allowing unsafe-eval for Fast Refresh', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const rules = await nextConfig.headers!();
+    const byKey = new Map(rules[0]!.headers.map((header) => [header.key, header.value]));
+    const devPolicy = byKey.get('Content-Security-Policy')!;
+    expect(devPolicy).toBe(contentSecurityPolicy('development'));
+    expect(devPolicy.split('; ')).toContain("script-src 'self' 'unsafe-inline' 'unsafe-eval'");
+    expect(devPolicy.split('; ')).toContain(`img-src 'self' https://${baseMapHost}`);
+    expect(devPolicy.split('; ')).toContain("default-src 'self'");
+    expect(devPolicy.split('; ')).toContain("frame-ancestors 'none'");
+    expect(byKey.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(byKey.get('Referrer-Policy')).toBe('same-origin');
+    expect(byKey.get('X-Frame-Options')).toBe('DENY');
+    expect(byKey.has('Strict-Transport-Security')).toBe(false);
   });
 });

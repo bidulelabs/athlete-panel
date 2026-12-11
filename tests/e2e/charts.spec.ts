@@ -115,6 +115,7 @@ for (const theme of ['dark', 'light'] as const)
       'Planned',
       'Elevation gain',
       'Running elevation gain',
+      'Elevation loss',
       'Running climb',
       'Races',
     ]);
@@ -163,6 +164,7 @@ test('choosing a week fills the readout under the chart', async ({ page }, info)
   const readout = figure.locator('.charts-readout');
   await expect(readout).toContainText('Week of 7 January');
   await expect(readout).toContainText('Running climb');
+  await expect(readout).toContainText('Descent');
   const hours = figure.getByRole('application').first();
   await expect(figure.locator('.recharts-bar-rectangle').first()).toBeVisible();
   await hours.scrollIntoViewIfNeeded();
@@ -179,6 +181,7 @@ test('choosing a week fills the readout under the chart', async ({ page }, info)
   await expect(readout).toContainText('Week of 5 November');
   await expect(readout).toContainText('No sessions recorded');
   await expect(readout).not.toContainText('Running climb');
+  await expect(readout).not.toContainText('Descent');
   await expect(readout).not.toContainText('Climbing');
   await expect(page.getByText('Three questions about your training')).toHaveCount(0);
 });
@@ -203,6 +206,48 @@ test('the period asks the server for the season and custom weeks and refuses a r
   await page.getByRole('textbox', { name: 'To' }).fill('2029-11-01');
   await expect(page.getByText('Choose an end date on or after the start date.')).toBeVisible();
   await expect(page.getByRole('figure')).toHaveCount(0);
+});
+
+test('the period stays in the address and an unknown one opens the default', async ({ page }) => {
+  await openCharts(page, 'dark');
+  const period = page.getByRole('combobox', { name: 'Period' });
+  await period.selectOption('season');
+  await expect(page).toHaveURL(/\/charts\?period=season$/);
+  await page.reload();
+  await expect(period).toHaveValue('season');
+  await period.selectOption('12');
+  await expect(page).toHaveURL(/\/charts$/);
+
+  for (const unknown of ['bogus', 'toString', 'phases']) {
+    await page.goto(`/charts?period=${unknown}`);
+    await expect(period).toHaveValue('12');
+  }
+});
+
+test('the period follows the sidebar link to the same page and the browser history', async ({
+  page,
+}) => {
+  await openCharts(page, 'dark');
+  const period = page.getByRole('combobox', { name: 'Period' });
+  await period.selectOption('season');
+  await expect(page).toHaveURL(/\/charts\?period=season$/);
+
+  const menu = page.getByRole('button', { name: 'Open navigation' });
+  if (await menu.isVisible()) await menu.click();
+  await page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('link', { name: 'Charts', exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/charts$/);
+  await expect(period).toHaveValue('12');
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/charts\?period=season$/);
+  await expect(period).toHaveValue('season');
+  await page.goForward();
+  await expect(page).toHaveURL(/\/charts$/);
+  await expect(period).toHaveValue('12');
+  await page.waitForLoadState('networkidle');
 });
 
 test('changing the period loads only the charts, without reloading the workspace or announcing a save', async ({

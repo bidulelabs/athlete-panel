@@ -9,4 +9,4 @@ A read-only personal plugin that prints one week of planned sessions, intervals 
 
 Notes start excluded. The checkbox includes workout notes, interval notes and exercise instructions. Completion notes and unrelated athlete context never enter the sheet.
 
-Follow the [development guide](../../docs/development.md#printable-training-week-example) for synthetic preview, explicit composition activation, build/restart and rollback. The [feature specification](../../docs/features/printable-training-week.md) defines behavior and the [task record](../../docs/plans/printable-training-week.md) records verification.
+Turn it on or off immediately in **Plugins** (it declares `"activation": "live"` in `manifest.json`, requiring no rebuild or restart on the standard release). Follow the [development guide](../../docs/development.md#printable-training-week-example) for synthetic preview, custom compositions and upgrade details. The [feature specification](../../docs/features/printable-training-week.md) defines behavior and the [task record](../../docs/plans/printable-training-week.md) records verification.

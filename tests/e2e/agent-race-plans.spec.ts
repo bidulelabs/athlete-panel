@@ -90,6 +90,15 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
       'your lessons from past race reviews (with the titles and dates of your other races)',
     );
+    const scenariosBox = page.getByRole('checkbox', { name: /^Share race scenarios/ });
+    await expect(scenariosBox).not.toBeChecked();
+    await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
+      'Race scenarios: not shared',
+    );
+    await scenariosBox.check();
+    await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
+      'Race scenarios: shared, with the effort, weather and weather note of the race plan',
+    );
     await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
     const approval = page.waitForResponse((r) =>
       r.url().endsWith('/agent-bridge/approve-connection'),
@@ -101,6 +110,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
       raceIds: [raceId],
       includeRehearsals: true,
       includeRaceLessons: true,
+      allowRaceScenarios: true,
       to: raceDate,
     });
 
@@ -111,6 +121,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     expect(context.raceCourses[0].eventId).toBe(raceId);
     expect(context.raceCourses[0].sections.length).toBeGreaterThan(1);
     expect(context.racePlans).toEqual([]);
+    expect(context.raceScenarios).toEqual([]);
     expect(Array.isArray(context.raceLessons)).toBe(true);
     expect(JSON.stringify(context.raceCourses)).not.toMatch(/latitude|longitude|synthetic-course/);
     const summary = `Prepare ${raceTitle}`;
@@ -301,10 +312,13 @@ test('a race connection approved without the lessons box shares no lessons', asy
     grantId = approved.grant.id;
     expect(approved.grant.planning).toMatchObject({ raceIds: [raceId], includeRehearsals: true });
     expect(approved.grant.planning).not.toHaveProperty('includeRaceLessons');
+    expect(approved.grant.planning).not.toHaveProperty('allowRaceScenarios');
     const read = await request.get('/api/agent/context', {
       headers: { Authorization: `Bearer ${pending.token}` },
     });
-    expect((await read.json()).context).not.toHaveProperty('raceLessons');
+    const { context } = await read.json();
+    expect(context).not.toHaveProperty('raceLessons');
+    expect(context).not.toHaveProperty('raceScenarios');
   } finally {
     if (grantId) await owner('agent-bridge/revoke', { id: grantId });
     else

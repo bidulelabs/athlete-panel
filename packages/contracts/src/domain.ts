@@ -351,6 +351,7 @@ const completionFields = z
     performedDate: dateSchema,
     durationSeconds: nullableNumber.default(null),
     distanceMeters: nullableNumber.default(null),
+    elevationGainMeters: nullableNumber.optional(),
     rpe: z.number().finite().min(1).max(10).nullable().default(null),
     reason: narrativeSchema.default(''),
     notes: narrativeSchema.optional(),
@@ -375,6 +376,9 @@ export const completionInputSchema = z
     distanceMeters: nullableNumber
       .optional()
       .describe('Actual distance in meters for a manual session.'),
+    elevationGainMeters: nullableNumber
+      .optional()
+      .describe('Actual elevation gain in meters for a manual session.'),
     rpe: z
       .number()
       .finite()
@@ -418,6 +422,7 @@ const sharedCompletionSchema = completionFields
       (imported ||
         completion.durationSeconds !== null ||
         completion.distanceMeters !== null ||
+        completion.elevationGainMeters != null ||
         completion.rpe !== null ||
         Object.keys(completion.strengthLoads ?? {}).length > 0 ||
         Object.keys(completion.strengthSets ?? {}).length > 0)
@@ -1786,6 +1791,7 @@ export const planningScopeSchema = z
     allowEventCreation: z.boolean().optional(),
     allowPhaseChanges: z.boolean().optional(),
     allowNutritionChanges: z.boolean().optional(),
+    allowRaceScenarios: z.boolean().optional(),
     allowStrengthLogs: z.boolean().optional(),
     allowWorkoutLogs: z.boolean().optional(),
     raceIds: z
@@ -1811,6 +1817,12 @@ export const planningScopeSchema = z
         code: 'custom',
         path: ['allowNutritionChanges'],
         message: 'Nutrition changes can only be allowed for a race connection.',
+      });
+    if (scope.allowRaceScenarios !== undefined && !scope.raceIds)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['allowRaceScenarios'],
+        message: 'Race scenarios can only be shared with a race connection.',
       });
   });
 export const historyCategorySchema = z.enum(['activities', 'health', 'training', 'context']);
@@ -1954,6 +1966,7 @@ export function describeAgentAccess(
             ? `Race preparation for ${joinedRaceTitles(planning.raceIds, raceTitles)}: course summary, race plan, ${planning.includeRehearsals === true ? 'fueling rehearsals, ' : ''}${planning.includeRaceLessons === true ? 'your lessons from past race reviews (with the titles and dates of your other races), ' : ''}your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for) shared, race plan proposals permitted.`
             : 'Race preparation: not permitted.',
           `Change nutrition settings: ${planning.allowNutritionChanges === true ? 'permitted, to add or change products, carry capacity, preferences and the hourly amounts you take and aim for (never to remove a product)' : 'not permitted'}.`,
+          `Race scenarios: ${planning.allowRaceScenarios === true ? 'shared, with the effort, weather and weather note of the race plan' : 'not shared'}.`,
         ]
       : ['Proposal submission is not permitted.']),
     'Applying training changes requires your review and explicit approval in Athlete Panel.',

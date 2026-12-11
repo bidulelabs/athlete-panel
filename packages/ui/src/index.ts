@@ -15,6 +15,7 @@ export {
 
 export { operationalHealth } from './operational-status';
 export { useTabInAddress } from './hooks/use-tab-in-address';
+export { useAddressValue } from './hooks/use-address-value';
 
 export * from './components/button';
 export * from './components/input';
@@ -47,6 +48,7 @@ export {
 
 export { UiProvider, useConfirm } from './provider';
 export { HistorySheet } from './history-sheet';
+export { HistoryNavigation } from './history-navigation';
 
 export * from './components/tabs';
 export { MarkdownContent } from './markdown-content';

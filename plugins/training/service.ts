@@ -10,6 +10,7 @@ import {
 } from '../../packages/contracts/src';
 import { transaction, type Transaction } from '../../packages/host/src/db';
 import { canonical } from '../../packages/host/src/crypto';
+import { isPublicDemo } from '../../packages/host/src/public-demo';
 import { AppError, assert } from '../../packages/host/src/errors';
 import {
   loadWorkspace,
@@ -29,6 +30,40 @@ import { idempotent } from '../../packages/host/src/idempotency';
 export { audit } from '../../packages/host/src/audit';
 import { audit } from '../../packages/host/src/audit';
 import { persistAndAudit } from '../../instance/commit';
+export const PUBLIC_DEMO_MAX_ENTITIES = 250;
+export const PUBLIC_DEMO_MAX_WORKSPACE_BYTES = 1_500_000;
+
+export type DemoWorkspaceUsage = {
+  entityCount: number;
+  serializedBytes: number;
+};
+
+export function assertPublicDemoWorkspaceWithinLimits({
+  entityCount,
+  serializedBytes,
+}: DemoWorkspaceUsage) {
+  if (!isPublicDemo()) return;
+  if (entityCount > PUBLIC_DEMO_MAX_ENTITIES || serializedBytes > PUBLIC_DEMO_MAX_WORKSPACE_BYTES) {
+    throw new AppError(
+      'public_demo_limit',
+      'The shared public demo has reached its storage limit until the next reset.',
+      429,
+    );
+  }
+}
+
+// The profile contributes bytes but does not occupy a training record slot.
+// All payloads use the same PostgreSQL representation, even after a soft delete.
+async function checkRetainedDemoWorkspace(tx: Transaction) {
+  if (!isPublicDemo()) return;
+  const training = await repositories.workout.storedUsage(tx);
+  const athlete = await repositories.profile.storedUsage(tx, ['profile']);
+  assertPublicDemoWorkspaceWithinLimits({
+    entityCount: training.entityCount + athlete.entityCount,
+    serializedBytes: training.serializedBytes + athlete.serializedBytes,
+  });
+}
+
 export async function applyOwnerCommands(
   tx: Transaction,
   commands: Command[],
@@ -50,6 +85,7 @@ export async function applyOwnerCommands(
         auditActor,
       )
     : null;
+  if (result.changes.length) await checkRetainedDemoWorkspace(tx);
   return { id, changes: result.changes };
 }
 export async function mutate(body: unknown) {
@@ -196,6 +232,7 @@ export async function undoChangeInTransaction(tx: Transaction, changeId: string)
   }
   checkUndoAgainstLaterChanges(state, changes);
   await persistChanges(changes, tx);
+  await checkRetainedDemoWorkspace(tx);
   const id = await audit(
     tx,
     changes,

@@ -81,6 +81,7 @@ function contextChanges(
     ['events', 'event'],
     ['periods', 'period'],
     ['racePlans', 'racePlan'],
+    ['raceScenarios', 'raceScenario'],
     ['rehearsals', 'rehearsal'],
     ['injuries', 'injury'],
     ['activities', 'activity'],
@@ -169,7 +170,10 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       {
         ...context.snapshot,
         activities: context.snapshot.activities.map(planningActivity),
-        racePlans: context.snapshot.racePlans.map(withoutEffortAndWeather),
+        racePlans:
+          'allowRaceScenarios' in context.scope && context.scope.allowRaceScenarios
+            ? context.snapshot.racePlans
+            : context.snapshot.racePlans.map(withoutEffortAndWeather),
       },
       current,
     );

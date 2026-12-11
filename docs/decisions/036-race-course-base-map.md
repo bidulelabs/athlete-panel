@@ -2,13 +2,13 @@
 
 ## Record
 
-Status: accepted.
+Status: proposed.
 Recorded on: 2026-12-05.
-Status basis: accepted and shipped in [v0.9.0](../changelog.md#v090-2026-12-07) (2026-12-07), relaxing the self-hosted-only base map rule from [issue 113](https://github.com/bidulelabs/athlete-panel/issues/113) for this opt-in, off-by-default layer. (Originally drafted as ADR 033 and renumbered to ADR 036 to avoid collision with [ADR 033](033-private-owner-sessions.md).)
+Status basis: The optional map shipped in [v0.9.0](../changelog.md#v090-2026-12-07). Acceptance of the privacy exception remains pending until this record cites the owner’s explicit agreement to relax the [self-hosted tile requirement](https://github.com/bidulelabs/athlete-panel/issues/113) and a successful check of the shipped ingress on a real installation. This decision was originally numbered 033 and was renumbered to distinguish it from [ADR 033](033-private-owner-sessions.md).
 
 ## Context
 
-[Issue 113](https://github.com/bidulelabs/athlete-panel/issues/113) kept the course route without a base map, and said that a base map wanted later should use self-hosted tiles so that the browser makes no third-party request ([ADR 022](022-race-course-analysis.md), [race analysis specification](../features/race-analysis.md)). The shipped `Caddyfile` enforces the rule: `default-src 'self'` has no third-party `img-src`, and `Referrer-Policy` is `same-origin`.
+[Issue 113](https://github.com/bidulelabs/athlete-panel/issues/113) kept the course route without a base map, and said that a base map wanted later should use self-hosted tiles so that the browser makes no third-party request ([ADR 022](022-race-course-analysis.md), [race analysis specification](../features/race-analysis.md)). Before the map shipped, the `Caddyfile` enforced the rule: `default-src 'self'` had no third-party `img-src`, and `Referrer-Policy` was `same-origin`.
 
 A route drawn alone shows no road, path, ridge or valley, so the owner cannot place it on the ground. The Plan IGN v2 layer (`GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2` on `data.geopf.fr`) answers tile requests without a key, allows cross-origin image use, and is published under the Licence Ouverte with no use constraint in its metadata. It covers France and a border margin and answers 404 elsewhere. The cartes.gouv.fr terms of use state no attribution wording and defer to the licence attached to each layer, which asks for the source to be named, so the credit `© IGN` is used.
 

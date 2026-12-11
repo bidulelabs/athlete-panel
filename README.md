@@ -24,7 +24,7 @@
 
 Athlete Panel is a self-hosted training calendar and race-planning workspace built for a single athlete. Plan your weeks, compare prescriptions against what you actually did, and keep every workout, health log, and GPX course in a PostgreSQL database you own on your own computer or server.
 
-It imports multi-sport activities and daily health from Garmin's Personal API or Apple Watch, drives indoor smart trainers directly from your browser, and lets you connect an external AI assistant of your choice — bounded to what you allow, proposing exact diffs that change nothing until you approve them.
+Garmin’s Personal API imports multi-sport activities and daily health metrics. With Apple Watch, you can import workouts, workout heart rate and optional routes through Apple Health. You can also control an indoor smart trainer from your browser or connect an AI assistant that proposes changes for your approval.
 
 <p align="center">
   <a href="https://athlete-panel.bidulelabs.com">
@@ -110,12 +110,7 @@ Prebuilt GHCR container images target **Linux AMD64 (`x86-64`)**; ARM64 / Raspbe
 
 **Prerequisites:** Python 3.10+, Docker Engine with Compose v2 and Buildx, and a domain pointing at the server (TCP ports 80 and 443 open for built-in Caddy HTTPS). No Node, pnpm, or Git checkout is needed on the server.
 
-```sh
-release_url="https://github.com/bidulelabs/athlete-panel/releases/latest/download"
-curl -fLO "$release_url/athlete-panel-deploy.tgz" && curl -fLO "$release_url/athlete-panel-deploy.tgz.sha256"
-sha256sum -c athlete-panel-deploy.tgz.sha256 && tar -xzf athlete-panel-deploy.tgz
-python3 scripts/hosted.py install --domain training.example.com --backup-directory "$HOME/athlete-panel-backups"
-```
+Follow the [server installation steps](docs/development.md#download-the-release-bundle) to download the bundle into a new empty directory, verify its checksum, and install it for your domain.
 
 Already running **Traefik**, **Nginx Proxy Manager**, or your own **Caddy**? You can run behind an existing reverse proxy and manage upgrades through [adopted Compose installations](docs/development.md#adopting-an-existing-compose-installation) (`--ingress external`). Full options, off-host backups, and upgrades are in [Install and run](docs/install.md) and the [private-server install guide](docs/development.md#private-server-installation).
 

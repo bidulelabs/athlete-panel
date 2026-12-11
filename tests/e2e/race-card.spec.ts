@@ -254,7 +254,7 @@ for (const theme of ['light', 'dark']) {
     await expect(page.locator('.race-card-review-line')).toBeHidden();
     await page.emulateMedia({ media: 'print' });
     await expect(page.locator('.race-card-review-line')).toBeVisible();
-    await expect(page.locator('.race-review-notice')).toBeHidden();
+    await expect(page.locator('.race-review-notice:visible')).toBeHidden();
     await page.emulateMedia({ media: 'screen' });
     const [reviewDownload] = await Promise.all([
       page.waitForEvent('download'),

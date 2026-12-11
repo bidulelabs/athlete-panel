@@ -44,7 +44,7 @@ LABEL io.athlete-panel.hosted.protocol="1" org.opencontainers.image.title="Athle
 RUN apk upgrade --no-cache && apk add --no-cache postgresql17-client && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY --from=build /opt/pnpm/ /usr/local/
 WORKDIR /app
-COPY --from=build --chown=node:node /app /app
+COPY --from=build /app /app
 RUN mkdir -p apps/web/.next/standalone/apps/web/.next && cp -a apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static && if [ -d apps/web/public ]; then cp -a apps/web/public apps/web/.next/standalone/apps/web/public; fi
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 NEXT_TELEMETRY_DISABLED=1
 USER node

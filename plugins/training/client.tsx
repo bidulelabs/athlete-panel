@@ -31,13 +31,13 @@ import {
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import { ChevronRight, Copy, Edit3, Layers, Moon, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy, Edit3, Layers, Moon, Plus, Trash2 } from 'lucide-react';
 import { Fragment, useState, type ReactNode } from 'react';
 
 import { mutate, WorkoutEditor, WorkoutInspector } from './editors';
 import { addDays, todayInTimeZone } from './dates';
 import { planDeleteQuestion } from './delete-questions';
-import { planWeeks, plannedDuration } from './plan-workouts';
+import { planWeeks, plannedDuration, weekToOpen } from './plan-workouts';
 import { sortPlans } from './plan-order';
 import { prescriptionPreview } from './prescription';
 import { TrainingHistory } from './history';
@@ -275,6 +275,7 @@ function PlanWeek({
   week,
   days,
   target,
+  startsOpen,
   onOpen,
   onEdit,
 }: {
@@ -282,13 +283,26 @@ function PlanWeek({
   week: number;
   days: ReturnType<typeof planWeeks>[number]['days'];
   target?: ReactNode;
+  startsOpen: boolean;
   onOpen: (workout: Workout) => void;
   onEdit: (workout: Workout) => void;
 }) {
+  const [open, setOpen] = useState(startsOpen);
+  const shownDays = open ? days : [];
   return (
     <section className="plans-week" aria-label={`Week ${week}`}>
       <header className="plans-week-heading">
-        <h4>Week {week}</h4>
+        <h4>
+          <Button
+            variant="unstyled"
+            className="plans-week-toggle"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            <ChevronDown size={15} aria-hidden="true" />
+            Week {week}
+          </Button>
+        </h4>
         <span>
           {plan.startDate
             ? `${dateLabel(addDays(plan.startDate, (week - 1) * 7))} – ${dateLabel(addDays(plan.startDate, week * 7 - 1), { day: 'numeric', month: 'short', year: 'numeric' })}`
@@ -299,7 +313,7 @@ function PlanWeek({
           {target}
         </div>
       </header>
-      {days.map(([day, entries]) => (
+      {shownDays.map(([day, entries]) => (
         <div className="plans-day" key={day}>
           <h5 className="plans-day-label">
             <span>Day {day}</span>
@@ -375,6 +389,11 @@ function PlanDetails({
   const selected = workouts.find((workout) => workout.id === selectedId);
   const weeks = planWeeks(workouts);
   const phases = planPhases(plan, data.plans, data.periods);
+  const openWeek = weekToOpen(
+    weeks.map(({ week }) => week),
+    plan.startDate,
+    todayInTimeZone(data.profile?.timezone),
+  );
   const sections = planSections(
     phases,
     plan,
@@ -482,6 +501,7 @@ function PlanDetails({
                 week={week}
                 days={weeks.find((entry) => entry.week === week)?.days ?? []}
                 target={target}
+                startsOpen={week === openWeek}
                 onOpen={(workout) => setSelectedId(workout.id)}
                 onEdit={setWorkoutEdit}
               />

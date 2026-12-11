@@ -26,6 +26,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Training plans
 
+- A training plan now opens with one week expanded, the week that holds today (the first week for a plan that has not started, the last once it is over), instead of every week at once. The other weeks show their dates, planned duration and phase target on a **Week N** button that expands them, so a long plan opens fast and on a short screen. Nothing is removed. No upgrade steps. [Training workspace](features/training-workspace.md)
 - **Training plans** now lists plans in a fixed order: plans starting today or later (soonest first), then plans that already started (latest start first), then unscheduled plans, with ties by title. Before, the order followed an internal id, so it changed as plans were created. The **Training plan** choice in the workout and note editors uses the same order. [Training plan overview and review](features/training-workspace.md#training-plan-overview-and-review)
 
 ### Editing

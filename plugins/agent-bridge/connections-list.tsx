@@ -20,6 +20,7 @@ import {
   type GrantSummary,
 } from '@athlete-panel/contracts';
 import { AgentList, useAgentList } from './agent-list';
+import { eventTitlesById } from './connection-periods';
 
 function ConnectionRow({
   grant,
@@ -30,7 +31,7 @@ function ConnectionRow({
   now: number;
   onRevoked: (id: string) => void;
 }) {
-  const { request } = useWorkspace();
+  const { request, data } = useWorkspace();
   const action = useAction();
   const confirm = useConfirm();
   const history = historicalScope(grant);
@@ -90,7 +91,7 @@ function ConnectionRow({
       </div>
       <ErrorMessage error={action.error} />
       <CollapsibleContent className="agent-access-details">
-        {describeAgentAccess(grant).map((line) => (
+        {describeAgentAccess(grant, eventTitlesById(data.events)).map((line) => (
           <p key={line}>{line}</p>
         ))}
         <p>Access expiry: {new Date(grant.expiresAt).toLocaleString('en-GB')}</p>

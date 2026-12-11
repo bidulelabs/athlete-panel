@@ -87,7 +87,7 @@ const raceGrant = () =>
     label: 'Synthetic race preparation',
     version: 2,
     history: null,
-    planning: { from: '2027-06-01', to: '2027-12-31', includeNotes: false, raceId },
+    planning: { from: '2027-06-01', to: '2027-12-31', includeNotes: false, raceIds: [raceId] },
   });
 
 it('applies a scenario as one change and gives the plan back on undo', async () => {

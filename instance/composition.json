@@ -9,7 +9,7 @@
     {
       "path": "plugins/training",
       "enabled": true,
-      "version": "2.25.0"
+      "version": "2.26.0"
     },
     {
       "path": "plugins/activity-records",
@@ -44,7 +44,7 @@
     {
       "path": "plugins/charts",
       "enabled": true,
-      "version": "2.4.0"
+      "version": "2.5.0"
     },
     {
       "path": "plugins/agent-bridge",

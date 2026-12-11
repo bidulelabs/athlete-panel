@@ -23,7 +23,7 @@ import { idempotent, undoChange } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
 import { recentHealthAndWeeklyAverages } from './health-weeks';
 import { proposalBaseline, rememberPlanningRead } from './planning-reads';
-import { readRaceCourseIfEnabled } from '../../instance/race-context';
+import { readRaceCourseIfEnabled, readRaceCoursesInDateOrder } from '../../instance/race-context';
 
 import {
   boundedContext,
@@ -79,7 +79,8 @@ export async function contextForToken(token: string) {
       'This agent grant is expired or revoked.',
       401,
     );
-    const context = boundedContext(await loadWorkspace(tx, scope), scope);
+    const state = await loadWorkspace(tx, scope);
+    const context = boundedContext(state, scope);
     return {
       version: 1,
       capabilities: { zwiftWorkouts: Boolean(await zwiftValidator(tx)) },
@@ -91,7 +92,9 @@ export async function contextForToken(token: string) {
           scope,
           todayInTimeZone(context.profile?.timezone),
         ),
-        ...(scope.raceId ? { raceCourse: await readRaceCourseIfEnabled(scope.raceId, tx) } : {}),
+        ...(scope.raceIds
+          ? { raceCourses: await readRaceCoursesInDateOrder(scope.raceIds, state.events, tx) }
+          : {}),
       },
       contextDigest: await rememberPlanningRead(tx, grant.id, context),
       expiresAt: grant.expires_at,
@@ -147,10 +150,17 @@ async function simulateProposal(
   const racePlanCommands = commands.filter(
     (command) => command.action === 'racePlan.create' || command.action === 'racePlan.update',
   );
-  if (racePlanCommands.length) {
-    const courseId = (await readRaceCourseIfEnabled(scope.raceId!, tx))?.courseId ?? null;
+  const raceIdOf = (command: (typeof racePlanCommands)[number]) =>
+    command.action === 'racePlan.create'
+      ? command.values.eventId
+      : before.racePlans.find((racePlan) => racePlan.id === command.id)!.eventId;
+  const courseIdByRaceId = new Map<string, string | null>();
+  for (const command of racePlanCommands) {
+    const raceId = raceIdOf(command);
+    if (!courseIdByRaceId.has(raceId))
+      courseIdByRaceId.set(raceId, (await readRaceCourseIfEnabled(raceId, tx))?.courseId ?? null);
     assert(
-      racePlanCommands.every((command) => command.values.courseId === courseId),
+      command.values.courseId === courseIdByRaceId.get(raceId),
       'stale_context',
       'The race course changed. Read the training context again and review your race plan.',
       409,

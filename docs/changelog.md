@@ -56,6 +56,16 @@ Use the documentation link for the version you installed. Each release page incl
 - Keyboard and screen reader use of the navigation: **Skip to main content** is now the first Tab stop on every page, shown only while focused, and takes focus to the page content so the sidebar's links no longer have to be tabbed through first. The link of the open page is announced as the current page, and the dot on **Plugins** is announced as "A plugin change is waiting". No upgrade steps.
 - The light or dark theme you chose is now applied before the page first draws, on every page including the login page and the offline Calendar page, so a light choice no longer flashes dark each time the page loads or the home-screen app opens. A device with nothing saved still opens dark. No upgrade steps.
 
+### Race preparation and season planning
+
+- One assistant connection can now prepare up to five races. The approval screen shows **Races to prepare** as checkboxes, each with its priority letter, in place of the single **Race to prepare** list. The dates run from today to the last race you choose and stay editable, and the approval summary and the connection details name the races. The assistant reads the plan, fueling rehearsals and course summary of each chosen race and may propose a race plan for any of them; lessons from past race reviews stay one list, taken from the races you did not choose. Approval refuses a race that is not a race event within the next year. [Agent training](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/agent-training.md)
+
+### Upgrade steps
+
+- Upgrade the web app, worker and agent CLI together through the normal [coordinated upgrade procedure](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation) (or [local update procedure](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#updating-a-local-checkout)), which runs `pnpm db:migrate` to record Agent Bridge 2.17 and contracts 2.32 and to apply the Agent Bridge migration `004-race-ids.sql`. It rewrites the single race of an existing connection, of a proposal waiting for review and of a pending approval into a list of one race, so these connections and proposals keep working and a waiting proposal stays valid; running it again changes nothing.
+- An assistant connected for one race before the upgrade now reads `raceIds` and `raceCourses` instead of `raceId` and `raceCourse`: update the checkout the assistant runs in so its skills read the new names.
+- Roll back only by restoring the matching pre-upgrade backup and release after approving a connection for several races or after the migration, because earlier releases reject a scope or proposal that holds `raceIds`. [Race ids upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#race-ids-upgrade)
+
 ## v0.11.0 (2026-12-10)
 
 ### Race preparation and season planning

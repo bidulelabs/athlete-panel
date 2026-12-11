@@ -124,7 +124,9 @@ it('moves no revision when the same update is sent again', async () => {
 it('names the review in history', async () => {
   await raceWithoutPlan();
   await run(review());
-  expect((await recentChanges()).map((entry) => entry.title)).toContain('Created race review');
+  expect((await recentChanges()).map((entry) => entry.title)).toContain(
+    'Created race review: Alpine Trail 42',
+  );
 });
 
 it('reads a race plan, a proposal and an undo from before race reviews existed', async () => {
@@ -142,7 +144,7 @@ it('reads a race plan, a proposal and an undo from before race reviews existed',
     label: 'Synthetic race preparation',
     version: 2,
     history: null,
-    planning: { from: '2025-06-01', to: '2025-12-31', includeNotes: false, raceId },
+    planning: { from: '2025-06-01', to: '2025-12-31', includeNotes: false, raceIds: [raceId] },
   });
   const context = await contextForToken(token);
   const proposal = await submitProposal(token, {
@@ -168,7 +170,7 @@ it('shares no review with an assistant and refuses its proposal to write one', a
     label: 'Synthetic race preparation',
     version: 2,
     history: null,
-    planning: { from: '2025-06-01', to: '2025-12-31', includeNotes: false, raceId },
+    planning: { from: '2025-06-01', to: '2025-12-31', includeNotes: false, raceIds: [raceId] },
   });
   const context = await contextForToken(token);
   expect(JSON.stringify(context)).not.toContain('Private explanation');

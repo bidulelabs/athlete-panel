@@ -4,6 +4,7 @@ import { activityProviderLabel, type ActivityProvider } from '@athlete-panel/con
 export function auditTitle(summary: string, subject?: string, provider?: ActivityProvider) {
   if (summary.startsWith('Undo:')) return 'Reverted training changes';
   if (summary === 'workout.reorder') return 'Reordered workouts';
+  if (summary === 'profile.set') return 'Updated your profile';
   const verbs: Record<string, string> = {
     create: 'Created',
     update: 'Updated',

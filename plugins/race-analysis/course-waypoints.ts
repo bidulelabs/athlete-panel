@@ -19,6 +19,7 @@ export function waypointsOnRoute({ points, waypoints }: ParsedTrack): CourseWayp
   for (const { name, latitude, longitude } of waypoints) {
     const metersPerLongitude =
       metersPerDegree * Math.max(0.01, Math.cos((latitude * Math.PI) / 180));
+    const fullTurnMeters = 360 * metersPerLongitude;
     const eastMetersOf = ({ longitude: pointLongitude }: { longitude: number }) =>
       wrapDegrees(pointLongitude - longitude) * metersPerLongitude;
     const northMetersOf = ({ latitude: pointLatitude }: { latitude: number }) =>
@@ -31,10 +32,15 @@ export function waypointsOnRoute({ points, waypoints }: ParsedTrack): CourseWayp
     for (let i = 1; i < points.length; i++) {
       const from = points[i - 1]!,
         to = points[i]!;
-      const startX = eastMetersOf(from),
+      const unwrappedStartX = eastMetersOf(from),
         startY = northMetersOf(from);
-      const endX = startX + wrapDegrees(to.longitude - from.longitude) * metersPerLongitude,
+      const unwrappedEndX =
+          unwrappedStartX + wrapDegrees(to.longitude - from.longitude) * metersPerLongitude,
         endY = northMetersOf(to);
+      const nearestTurnMeters =
+        Math.round((unwrappedStartX + unwrappedEndX) / 2 / fullTurnMeters) * fullTurnMeters;
+      const startX = unwrappedStartX - nearestTurnMeters,
+        endX = unwrappedEndX - nearestTurnMeters;
       if (
         from.segment !== to.segment ||
         Math.min(startX, endX) > maxOffRouteMeters ||

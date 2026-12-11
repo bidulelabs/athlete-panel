@@ -10,6 +10,7 @@ import {
   removeReference,
   startReview,
 } from './service';
+import { copyFromRace, readPastEffortsToCopy, undoCopyFromRace } from './copy-past-efforts';
 
 const ownerOperation =
   (handler: (body: unknown) => Promise<unknown>): ServerPlugin['operations'][string] =>
@@ -30,6 +31,9 @@ export default {
     'reference-update': ownerOperation(updateReference),
     'reference-remove': ownerOperation(removeReference),
     'review-start': ownerOperation(startReview),
+    'past-efforts-to-copy': ownerOperation(readPastEffortsToCopy),
+    'copy-from-race': ownerOperation(copyFromRace),
+    'copy-from-race-undo': ownerOperation(undoCopyFromRace),
   },
   uploads: {
     track: {

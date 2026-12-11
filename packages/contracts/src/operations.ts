@@ -41,6 +41,10 @@ import {
   raceReferenceRemoveSchema,
   raceMutationResultSchema,
   raceReviewStartSchema,
+  racePastEffortsToCopySchema,
+  raceCopyFromSchema,
+  raceCopyFromResultSchema,
+  raceCopyFromUndoSchema,
 } from './race-analysis';
 import {
   mutationResponseSchema,
@@ -241,6 +245,12 @@ export const operationContracts = {
     'reference-update': operation(raceReferenceUpdateSchema, raceMutationResultSchema),
     'reference-remove': operation(raceReferenceRemoveSchema, raceMutationResultSchema),
     'review-start': operation(raceReviewStartSchema, savedCommandsResponseSchema),
+    'past-efforts-to-copy': {
+      ...operation(raceSelectionSchema, racePastEffortsToCopySchema),
+      readOnly: true,
+    },
+    'copy-from-race': operation(raceCopyFromSchema, raceCopyFromResultSchema),
+    'copy-from-race-undo': operation(raceCopyFromUndoSchema, raceMutationResultSchema),
   },
 } as const;
 type Contracts = typeof operationContracts;

@@ -87,6 +87,7 @@ function namedWaypoints(values: unknown[]): SourceWaypoint[] {
     if (
       latitude === null ||
       longitude === null ||
+      Math.abs(latitude) > 90 ||
       Math.abs(longitude) > 180 ||
       name === '' ||
       name.length > waypointNameLimit

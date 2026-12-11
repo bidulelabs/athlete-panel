@@ -166,6 +166,25 @@ describe('waypoints of a GPX course', () => {
       { name: 'On the route', distanceMeters: near(786) },
     ]);
   });
+  it('finds a waypoint at the end of an edge that runs over most of the longitudes, in both directions', () => {
+    const waypoints = '<wpt lat="89.99" lon="0"><name>Pole</name></wpt>';
+    const forward = `<gpx>${waypoints}<trk><trkseg><trkpt lat="89.99" lon="179.999"/><trkpt lat="89.99" lon="-0.002"/></trkseg></trk></gpx>`;
+    const backward = `<gpx>${waypoints}<trk><trkseg><trkpt lat="89.99" lon="-0.002"/><trkpt lat="89.99" lon="179.999"/></trkseg></trk></gpx>`;
+    expect(read(forward)).toMatchObject([
+      { name: 'Pole', distanceMeters: expect.closeTo(2224, -2) },
+    ]);
+    expect(read(backward)).toMatchObject([{ name: 'Pole', distanceMeters: 0 }]);
+  });
+  it('keeps reading valid waypoints after many with an impossible latitude', () => {
+    const impossible = Array.from(
+      { length: courseWaypointLimit },
+      (_, i) => `<wpt lat="135" lon="0"><name>Nowhere ${i}</name></wpt>`,
+    ).join('');
+    const gpx = withWaypoints(straightRoute(), impossible, waypoint('Real', 5));
+    expect(
+      parseTrack({ name: 'course.gpx', bytes: Buffer.from(gpx) }, 'course').waypoints,
+    ).toMatchObject([{ name: 'Real' }]);
+  });
   it('does not join two track segments and counts distance the way the analysis does', () => {
     const gpx = profileGpx(
       [

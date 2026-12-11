@@ -147,12 +147,24 @@ describe('review rows of a new race plan', () => {
           before: {
             id: id(70),
             title: 'Tempo',
-            target: { kind: 'paceSecondsPerKilometer', min: 300, max: 330 },
+            steps: [
+              {
+                kind: 'work',
+                durationSeconds: 600,
+                target: { kind: 'paceSecondsPerKilometer', min: 300, max: 330 },
+              },
+            ],
           },
           after: {
             id: id(70),
             title: 'Tempo',
-            target: { kind: 'paceSecondsPerKilometer', min: 285, max: 330 },
+            steps: [
+              {
+                kind: 'work',
+                durationSeconds: 600,
+                target: { kind: 'paceSecondsPerKilometer', min: 285, max: 330 },
+              },
+            ],
           },
         } as never,
         units,

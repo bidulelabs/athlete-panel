@@ -95,7 +95,6 @@ function PaceField({
       <Input
         required
         type="text"
-        inputMode="numeric"
         autoComplete="off"
         maxLength={6}
         placeholder="m:ss"

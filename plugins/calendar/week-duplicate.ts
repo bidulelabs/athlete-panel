@@ -4,7 +4,7 @@ import { scheduleOnDate } from './workout-move';
 
 export type WeekDuplicate = {
   commands: CommandInput[];
-  notPlaced: { title: string; date: string; reason: string }[];
+  notPlaced: { id: string; title: string; date: string; reason: string }[];
 };
 
 export function weekDuplicateCommands(
@@ -30,7 +30,7 @@ export function weekDuplicateCommands(
   for (const { workout, date } of sourceWorkouts) {
     const schedule = scheduleOnDate(workout, data.plans, addDays(date, shiftDays));
     if (typeof schedule === 'string')
-      duplicate.notPlaced.push({ title: workout.title, date, reason: schedule });
+      duplicate.notPlaced.push({ id: workout.id, title: workout.title, date, reason: schedule });
     else
       duplicate.commands.push({
         action: 'workout.duplicate',

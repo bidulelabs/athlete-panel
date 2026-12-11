@@ -116,8 +116,18 @@ it('lists a plan workout that would land before the plan starts as not placed', 
   const earlier = weekDuplicateCommands(data, sourceStart, '2026-03-16');
   expect(earlier.commands).toHaveLength(2);
   expect(earlier.notPlaced).toEqual([
-    { title: 'Plan day one', date: '2026-03-25', reason: 'This plan starts on 2026-03-25.' },
-    { title: 'Plan day five', date: '2026-03-29', reason: 'This plan starts on 2026-03-25.' },
+    {
+      id: calendarId(12),
+      title: 'Plan day one',
+      date: '2026-03-25',
+      reason: 'This plan starts on 2026-03-25.',
+    },
+    {
+      id: calendarId(13),
+      title: 'Plan day five',
+      date: '2026-03-29',
+      reason: 'This plan starts on 2026-03-25.',
+    },
   ]);
 });
 

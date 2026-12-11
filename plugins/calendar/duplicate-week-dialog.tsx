@@ -33,7 +33,7 @@ export function DuplicateWeekDialog({
   const { data, request, disconnected, weekStartsOn, setFrom } = useWorkspace();
   const action = useAction();
   const [pickedDate, setPickedDate] = useState(addDays(sourceStart, 7));
-  const [duplicatedCount, setDuplicatedCount] = useState<number | null>(null);
+  const [duplicated, setDuplicated] = useState<{ added: number; notPlaced: number } | null>(null);
   const targetStart = pickedDate ? startOfWeek(pickedDate, weekStartsOn) : null;
   const targetEnd = targetStart ? addDays(targetStart, 6) : null;
   const sameWeek = targetStart === sourceStart;
@@ -52,10 +52,13 @@ export function DuplicateWeekDialog({
       title="Duplicate week"
       description={`Copy the workouts of ${formatWeekRange(sourceStart, sourceEnd)} to another week.`}
     >
-      {duplicatedCount !== null && targetStart && targetEnd ? (
+      {duplicated && targetStart && targetEnd ? (
         <div className="dialog-body">
           <p role="status">
-            Duplicated {workoutCount(duplicatedCount)} to {formatWeekRange(targetStart, targetEnd)}.
+            Duplicated {workoutCount(duplicated.added)} to {formatWeekRange(targetStart, targetEnd)}
+            .
+            {duplicated.notPlaced > 0 &&
+              ` ${workoutCount(duplicated.notPlaced)} could not be placed.`}
           </p>
           <div className="dialog-actions">
             <Button variant="outline" type="button" onClick={onClose}>
@@ -79,7 +82,11 @@ export function DuplicateWeekDialog({
             event.preventDefault();
             void action.run(
               () => mutate(request, duplicate.commands, idempotencyKey),
-              () => setDuplicatedCount(duplicate.commands.length),
+              () =>
+                setDuplicated({
+                  added: duplicate.commands.length,
+                  notPlaced: duplicate.notPlaced.length,
+                }),
             );
           }}
         >
@@ -107,7 +114,7 @@ export function DuplicateWeekDialog({
               <p>These cannot be placed in that week:</p>
               <ul>
                 {duplicate.notPlaced.map((entry) => (
-                  <li key={`${entry.date}:${entry.title}`}>
+                  <li key={entry.id}>
                     {entry.title} ({entry.date}): {entry.reason}
                   </li>
                 ))}

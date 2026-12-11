@@ -17,7 +17,7 @@ import {
 const nothingElseToReload = async () => {};
 const uploadNotConfirmedError = () =>
   new ReloadableRequestError(
-    'The server did not answer. The file may have been saved. Reload saved data to check before trying again.',
+    'The server did not confirm the upload. The file may have been saved. Reload saved data to check before trying again.',
     nothingElseToReload,
   );
 export function withAnalysisReload(error: unknown, reloadAnalysis: () => Promise<unknown>) {
@@ -82,12 +82,14 @@ export async function uploadRaceFile(file: File, input: RaceUploadInput) {
     throw uploadNotConfirmedError();
   });
   const body: unknown = await response.json().catch(() => null);
-  if (body === null) throw uploadNotConfirmedError();
+  if (body === null || response.status >= 500) throw uploadNotConfirmedError();
   if (!response.ok) {
     const message = responseError(body, 'The upload failed. Your file selection has been kept.');
     throw responseErrorCode(body) === 'STALE_REVISION'
       ? new ReloadableRequestError(message, nothingElseToReload)
       : new Error(message);
   }
-  return raceMutationResultSchema.parse(body);
+  const mutationResult = raceMutationResultSchema.safeParse(body);
+  if (!mutationResult.success) throw uploadNotConfirmedError();
+  return mutationResult.data;
 }

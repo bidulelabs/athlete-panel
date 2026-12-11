@@ -805,11 +805,26 @@ test('a past effort faster than 2:00/km shows its reason and no Reload saved dat
   expect((await readAnalysis(page, baseURL!, raceId)).references).toHaveLength(0);
 });
 
-for (const [reply, answer] of [
-  ['no reply', (route: Route) => route.abort()],
+const committedThenReplaced = (status: number, body: string) => async (route: Route) => {
+  await route.fetch();
+  await route.fulfill({ status, contentType: 'application/json', body });
+};
+for (const [reply, answer, saved] of [
+  ['no reply', (route: Route) => route.abort(), false],
   [
     'an unreadable reply',
     (route: Route) => route.fulfill({ status: 502, contentType: 'text/html', body: 'Bad gateway' }),
+    false,
+  ],
+  [
+    'a server error after it was saved',
+    committedThenReplaced(500, JSON.stringify({ error: { code: 'internal', message: 'Failed' } })),
+    true,
+  ],
+  [
+    'a success reply that is not a saved result, after it was saved',
+    committedThenReplaced(200, JSON.stringify({ unexpected: true })),
+    true,
   ],
 ] as const)
   test(`an upload with ${reply} still offers Reload saved data`, async ({ page, baseURL }) => {
@@ -820,10 +835,11 @@ for (const [reply, answer] of [
     await uploadCourse(page, syntheticGpx());
     const dialog = page.getByRole('dialog');
     await expect(
-      dialog.getByText(/The server did not answer\. The file may have been saved/),
+      dialog.getByText(/The server did not confirm the upload\. The file may have been saved/),
     ).toBeVisible();
     await dialog.getByRole('button', { name: 'Reload saved data', exact: true }).click();
     await expect(
       dialog.getByText('Saved data reloaded. Review it before saving again.'),
     ).toBeVisible();
+    expect((await readAnalysis(page, baseURL!, raceId)).course !== null).toBe(saved);
   });

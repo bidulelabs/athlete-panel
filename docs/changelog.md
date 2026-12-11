@@ -10,7 +10,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Race analysis
 
-- A course or past effort file that is rejected (not a valid GPX file, a wrong file type, a moving time faster than 2:00/km) now shows its reason without the **Reload saved data** button, which used to appear with it although nothing had changed. The button now appears only when the saved data may have changed or the server did not answer. [Race analysis](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/race-analysis.md)
+- A course or past effort file that is rejected (not a valid GPX file, a wrong file type, a moving time faster than 2:00/km) now shows its reason without the **Reload saved data** button, which used to appear with it although nothing had changed. The button now appears only when the saved data may have changed: the saved data was changed elsewhere, or the server did not answer, answered with a server error or sent a reply the page cannot read. [Race analysis](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/race-analysis.md)
 
 ### Security
 

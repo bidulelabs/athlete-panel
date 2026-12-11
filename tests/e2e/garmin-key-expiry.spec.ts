@@ -81,7 +81,7 @@ for (const theme of ['light', 'dark']) {
       await page.getByRole('button', { name: 'Edit key expiry date' }).click();
       await expect(date).toHaveValue('2027-05-15');
       await date.fill('2027-05-08');
-      await dialog.getByRole('button', { name: 'Save date' }).click();
+      await dialog.getByRole('button', { name: 'Save key expiry date' }).click();
       await expect(reminder).toContainText('Expires today (8 May 2027)');
       await expect(otherReminder).toContainText('Expires today (8 May 2027)');
       const menu = page.getByRole('button', { name: 'Open navigation' });
@@ -99,7 +99,7 @@ for (const theme of ['light', 'dark']) {
       await reminder.getByRole('link').click();
       await page.getByRole('button', { name: 'Edit key expiry date' }).click();
       await date.fill('');
-      await dialog.getByRole('button', { name: 'Save date' }).click();
+      await dialog.getByRole('button', { name: 'Save key expiry date' }).click();
       await expect(page.getByRole('button', { name: 'Add key expiry date' })).toBeVisible();
       await expect(reminder).toHaveCount(0);
       await expect(otherReminder).toHaveCount(0);
@@ -154,7 +154,7 @@ for (const theme of ['light', 'dark']) {
         await edit.click();
         const editor = page.getByRole('dialog', { name: 'Key expiry date' });
         const date = editor.getByLabel('Key expiry date (optional)');
-        const save = editor.getByRole('button', { name: 'Save date' });
+        const save = editor.getByRole('button', { name: 'Save key expiry date' });
         await date.fill(draftDate);
 
         await other.goto('/garmin');

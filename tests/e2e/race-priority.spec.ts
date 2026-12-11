@@ -101,7 +101,7 @@ test('the Calendar event window sets, changes and clears the priority of an exis
     await page.getByRole('button', { name: `Open event ${title}`, exact: true }).click();
     await dialog.getByRole('button', { name: 'Edit', exact: true }).click();
     await dialog.getByLabel('Priority').selectOption(priority);
-    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await dialog.getByRole('button', { name: 'Save event' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   };
   try {
@@ -128,7 +128,7 @@ test('the Calendar event window sets, changes and clears the priority of an exis
     await page.getByRole('button', { name: `Open event ${title}`, exact: true }).click();
     await dialog.getByRole('button', { name: 'Edit', exact: true }).click();
     await dialog.getByLabel('Event type').selectOption('goal');
-    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await dialog.getByRole('button', { name: 'Save event' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect.poll(storedEvent).toEqual({ kind: 'goal' });
   } finally {

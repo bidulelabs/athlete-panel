@@ -136,7 +136,7 @@ export function DialogActions({
 }: {
   action: ActionState;
   onClose: () => void;
-  submitLabel?: string;
+  submitLabel: string;
   submitDisabled?: boolean;
   children?: ReactNode;
 }) {
@@ -198,7 +198,11 @@ export function StartAndCutoffDialog({
           cutoff={racePlan?.finishCutoff ?? null}
           readOnly={action.busy}
         />
-        <DialogActions action={action} onClose={onClose} />
+        <DialogActions
+          action={action}
+          onClose={onClose}
+          submitLabel="Save start and finish cutoff"
+        />
       </form>
     </Modal>
   );
@@ -311,7 +315,7 @@ export function EffortAndWeatherDialog({
           weatherNote={opened?.weatherNote ?? ''}
           readOnly={action.busy}
         />
-        <DialogActions action={action} onClose={onClose} />
+        <DialogActions action={action} onClose={onClose} submitLabel="Save effort and weather" />
       </form>
     </Modal>
   );
@@ -463,7 +467,11 @@ export function StationDialog({
             Confirmed by the organizer or the race guide
           </label>
         </fieldset>
-        <DialogActions action={action} onClose={onClose} />
+        <DialogActions
+          action={action}
+          onClose={onClose}
+          submitLabel={existingStation ? 'Save aid station' : 'Add aid station'}
+        />
       </form>
     </Modal>
   );

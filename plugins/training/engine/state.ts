@@ -74,8 +74,13 @@ export function assertReferences(state: WorkspaceState): void {
     a.startDate.localeCompare(b.startDate),
   );
   periodsByStartDate.forEach((period, index) => {
-    if (index > 0 && period.startDate <= periodsByStartDate[index - 1]!.endDate)
-      fail('PERIOD_OVERLAP', 'Phases cannot overlap.', { id: period.id });
+    const earlierPeriod = periodsByStartDate[index - 1];
+    if (earlierPeriod && period.startDate <= earlierPeriod.endDate)
+      fail(
+        'PERIOD_OVERLAP',
+        `Phases cannot overlap. "${earlierPeriod.name}" runs ${earlierPeriod.startDate} to ${earlierPeriod.endDate} and "${period.name}" runs ${period.startDate} to ${period.endDate}.`,
+        { id: period.id },
+      );
   });
   const raceIdsWithPlan = new Set<string>();
   for (const racePlan of state.racePlans) {

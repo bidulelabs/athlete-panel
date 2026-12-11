@@ -250,8 +250,29 @@ describe('manual elevation gain in Recent changes', () => {
     expect(elevationEdit(600.10001, 600.10002, 'imperial')).toEqual([
       {
         label: 'Recorded elevation gain',
-        before: '1968.8320538058 ft',
-        after: '1968.8320866142 ft',
+        before: '1968.8320538057742 ft',
+        after: '1968.832086614173 ft',
+      },
+    ]);
+  });
+  it('tells apart two elevation gains that collide at ten decimals', () => {
+    expect(elevationEdit(600.10000000001, 600.10000000002, 'metric')).toEqual([
+      { label: 'Recorded elevation gain', before: '600.10000000001 m', after: '600.10000000002 m' },
+    ]);
+    expect(elevationEdit(600.10000000001, 600.10000000002, 'imperial')).toEqual([
+      {
+        label: 'Recorded elevation gain',
+        before: '1968.832020997408 ft',
+        after: '1968.8320209974408 ft',
+      },
+    ]);
+  });
+  it('shows the stored metres when two elevation gains give the same feet', () => {
+    expect(elevationEdit(1000.0000000000003, 1000.0000000000005, 'imperial')).toEqual([
+      {
+        label: 'Recorded elevation gain',
+        before: '1000.0000000000003 m',
+        after: '1000.0000000000005 m',
       },
     ]);
   });

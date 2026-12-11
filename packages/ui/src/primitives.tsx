@@ -18,6 +18,7 @@ import { Field as ShadcnField, FieldLabel, FieldDescription } from './components
 import { Alert, AlertDescription } from './components/alert';
 import { startOfWeek } from './calendar-dates';
 import { ReloadableRequestError } from './request-error';
+import { useConfirm } from './provider';
 export { addDays, localDate } from './calendar-dates';
 
 export function PageHeader({
@@ -76,6 +77,7 @@ export function Modal({
   closeOnBackdrop = true,
   focusHeading = false,
   initialFocusRef,
+  hasUnsavedChanges,
 }: {
   open: boolean;
   onClose: () => void;
@@ -88,15 +90,21 @@ export function Modal({
   closeOnBackdrop?: boolean;
   focusHeading?: boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
+  hasUnsavedChanges?: () => boolean;
 }) {
+  const confirm = useConfirm();
   const trigger = useRef<HTMLElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const descriptionId = useId();
+  async function dismiss() {
+    if (!hasUnsavedChanges?.() || (await confirm('Discard your changes?', 'Discard changes')))
+      onClose();
+  }
   return (
     <Dialog
       open={open}
       onOpenChange={(value) => {
-        if (!value) onClose();
+        if (!value) void dismiss();
       }}
     >
       <DialogContent
@@ -123,7 +131,7 @@ export function Modal({
           ) {
             event.preventDefault();
             event.stopPropagation();
-            if (!document.querySelector('[role="alertdialog"][data-state="open"]')) onClose();
+            if (!document.querySelector('[role="alertdialog"][data-state="open"]')) void dismiss();
           }
         }}
         onOpenAutoFocus={(event) => {

@@ -187,6 +187,10 @@ test('overlay contains keyboard focus, closes one layer at a time, and preserves
   );
   expect(await editor.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.keyboard.press('Escape');
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Discard changes', exact: true })
+    .click();
   await expect(editor).not.toBeVisible();
   await expect(inspector).toBeVisible();
   await expect
@@ -546,6 +550,17 @@ const longWorkoutSteps = [
   },
 ];
 
+async function openWorkoutEditor(page: Page) {
+  await page.getByRole('button', { name: 'Threshold intervals' }).click();
+  await page
+    .getByRole('complementary', { name: 'Workout details' })
+    .getByRole('button', { name: 'Edit', exact: true })
+    .click();
+  const editor = page.getByRole('dialog', { name: 'Edit workout' });
+  await expect(editor.getByLabel('Workout title')).toBeVisible();
+  return editor;
+}
+
 async function openLongWorkoutEditor(page: Page) {
   const { data } = await preview(page);
   const workout = data.workouts.find((candidate) => candidate.title === 'Threshold intervals')!;
@@ -555,13 +570,7 @@ async function openLongWorkoutEditor(page: Page) {
   });
   await page.reload();
   await expect(page.locator('.page-content')).toBeVisible();
-  await page.getByRole('button', { name: 'Threshold intervals' }).click();
-  await page
-    .getByRole('complementary', { name: 'Workout details' })
-    .getByRole('button', { name: 'Edit', exact: true })
-    .click();
-  const editor = page.getByRole('dialog', { name: 'Edit workout' });
-  await expect(editor.getByLabel('Workout title')).toBeVisible();
+  const editor = await openWorkoutEditor(page);
   expect(await editor.evaluate((node) => node.scrollHeight > node.clientHeight + 400)).toBe(true);
   return editor;
 }
@@ -611,4 +620,76 @@ test('a failed save from the top of a long workout editor shows its error and re
   const errorBox = (await error.boundingBox())!;
   const saveBox = (await save.boundingBox())!;
   expect(errorBox.y + errorBox.height).toBeLessThanOrEqual(saveBox.y);
+});
+
+async function tapOutside(page: Page) {
+  await page.mouse.click(4, 4);
+}
+
+for (const dismiss of [
+  { name: 'Escape', run: (page: Page) => page.keyboard.press('Escape') },
+  { name: 'a tap outside', run: tapOutside },
+]) {
+  test(`${dismiss.name} on a changed workout editor asks first, Cancel keeps the edits and Discard changes closes it`, async ({
+    page,
+  }) => {
+    const { writes } = await preview(page);
+    const editor = await openWorkoutEditor(page);
+    const title = editor.getByLabel('Workout title');
+    await title.fill('Threshold intervals, longer');
+    await dismiss.run(page);
+    const prompt = page.getByRole('alertdialog');
+    await expect(prompt).toContainText('Discard your changes?');
+    await prompt.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(prompt).toHaveCount(0);
+    await expect(editor).toBeVisible();
+    await expect(title).toHaveValue('Threshold intervals, longer');
+    await dismiss.run(page);
+    await prompt.getByRole('button', { name: 'Discard changes', exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    await page
+      .getByRole('complementary', { name: 'Workout details' })
+      .getByRole('button', { name: 'Edit', exact: true })
+      .click();
+    await expect(editor.getByLabel('Workout title')).toHaveValue('Threshold intervals');
+    expect(writes()).toBe(0);
+  });
+}
+
+test('a workout editor with nothing changed closes at once on Escape and on a tap outside', async ({
+  page,
+}) => {
+  const { writes } = await preview(page);
+  const editor = await openWorkoutEditor(page);
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
+  const inspector = page.getByRole('complementary', { name: 'Workout details' });
+  await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+  const title = editor.getByLabel('Workout title');
+  await title.fill('Threshold intervals, longer');
+  await title.fill('Threshold intervals');
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
+  await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+  await tapOutside(page);
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(writes()).toBe(0);
+});
+
+test('a new workout asks before Escape closes it once a title is typed', async ({ page }) => {
+  const { writes } = await preview(page);
+  await page.getByRole('button', { name: 'Add workout', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Add workout', exact: true });
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add workout', exact: true }).click();
+  await editor.getByLabel('Workout title').fill('Easy spin');
+  await page.keyboard.press('Escape');
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Discard changes', exact: true })
+    .click();
+  await expect(editor).toHaveCount(0);
+  expect(writes()).toBe(0);
 });

@@ -372,10 +372,11 @@ export function WorkoutEditor({
   const action = useAction();
   const [factor] = useState(data.profile?.units === 'imperial' ? 1609.344 : 1000);
   const metersPerElevationUnit = imperial ? 0.3048 : 1;
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    const payload = {
+  const form = useRef<HTMLFormElement>(null);
+  const openedValues = useRef('');
+  function readFormValues(element: HTMLFormElement) {
+    const values = new FormData(element);
+    return {
       title: String(values.get('title')),
       kind,
       sport: rest ? null : sport,
@@ -397,6 +398,12 @@ export function WorkoutEditor({
       steps: rest ? [] : steps,
       exercises: rest ? [] : (editedExercises ?? workout?.exercises ?? []),
       notes: String(values.get('notes') ?? ''),
+    };
+  }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const payload = {
+      ...readFormValues(event.currentTarget),
       order:
         workout?.order ??
         data.workouts.filter(
@@ -431,8 +438,19 @@ export function WorkoutEditor({
       title={workout ? 'Edit workout' : 'Add workout'}
       description="Build a session that fits your week."
       wide
+      hasUnsavedChanges={() =>
+        JSON.stringify(readFormValues(form.current!)) !== openedValues.current
+      }
     >
-      <WorkspaceDraftForm className="dialog-body" onSubmit={submit}>
+      <WorkspaceDraftForm
+        className="dialog-body"
+        onSubmit={submit}
+        ref={(element) => {
+          form.current = element;
+          if (element && !openedValues.current)
+            openedValues.current = JSON.stringify(readFormValues(element));
+        }}
+      >
         <CheckedField label="Workout title" path="title" issues={issues}>
           <Input
             required

@@ -10,6 +10,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Workout editing
 
+- Pressing **Escape** or tapping outside the workout editor after you changed something now asks **Discard your changes?** before closing it: **Cancel** takes you back to the form with every edit, **Discard changes** closes it without saving. Nothing is asked when you changed nothing, or when you use the editor's own **Cancel** or close button. [Training workspace](features/training-workspace.md)
 - Saving a workout or your setup preferences without changing anything no longer adds an empty **Updated training, 0 items** entry to **Recent changes**. For an athlete using feet, saving a workout whose title you changed no longer nudges its planned elevation by a fraction of a meter (a 100 m climb used to be saved as 99.99878 m and listed as a change): the **Elevation gain** field now shows feet to three decimals, so a 100 m climb reads `328.084`, and keeps the stored value when you leave it alone. [Training workspace](features/training-workspace.md)
 
 ### Accessibility

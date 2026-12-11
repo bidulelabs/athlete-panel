@@ -23,10 +23,8 @@ export function CourseWaypointSuggestions({
     let current = true;
     latestRequest
       .current('race-analysis', 'course-waypoints', { raceId })
-      .then(
-        (result) => courseWaypointsSchema.parse(result).waypoints,
-        () => 'unreadable' as const,
-      )
+      .then((result) => courseWaypointsSchema.parse(result).waypoints)
+      .catch(() => 'unreadable' as const)
       .then((read) => current && setWaypoints(read));
     return () => {
       current = false;

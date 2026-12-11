@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Editing
+
+- In a dialog taller than the screen, such as editing a workout with several repeat groups, **Save** and **Cancel** now stay at the bottom of the dialog while the form scrolls, on desktop and on a phone, so you no longer scroll to the end to save. If a save fails, the error and its **Reload saved data** action scroll into view above them. Dialogs that fit on the screen look almost the same. [Shared UI](features/shared-ui.md)
+
 ### Workout editing
 
 - Saving a workout or your setup preferences without changing anything no longer adds an empty **Updated training, 0 items** entry to **Recent changes**. For an athlete using feet, saving a workout whose title you changed no longer nudges its planned elevation by a fraction of a meter (a 100 m climb used to be saved as 99.99878 m and listed as a change): the **Elevation gain** field now shows feet to three decimals, so a 100 m climb reads `328.084`, and keeps the stored value when you leave it alone. [Training workspace](features/training-workspace.md)

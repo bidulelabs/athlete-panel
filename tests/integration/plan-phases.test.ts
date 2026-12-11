@@ -53,3 +53,32 @@ it('stores a phase and returns it in every workspace range', async () => {
   const after = await readWorkspaceResponse({ from: '2026-11-01', to: '2026-11-30' });
   expect(after.state.periods).toEqual([]);
 });
+
+it('keeps a phase when its plan is deleted and names it when a new phase overlaps it', async () => {
+  const planId = randomUUID();
+  const phase = (name: string, startDate: string, endDate: string) => ({
+    action: 'period.create' as const,
+    values: { id: randomUUID(), name, role: 'base' as const, startDate, endDate },
+  });
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [
+      { action: 'plan.create', values: { id: planId, title: 'Winter', startDate: '2026-11-02' } },
+      phase('Base', '2026-11-02', '2026-12-27'),
+    ],
+  });
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [{ action: 'plan.delete', id: planId, expectedRevision: 1 }],
+  });
+  const kept = await readWorkspaceResponse({ from: '2026-11-01', to: '2026-11-30' });
+  expect(kept.state.periods).toMatchObject([{ name: 'Base' }]);
+  await expect(
+    mutate({
+      idempotencyKey: randomUUID(),
+      commands: [phase('Build', '2026-12-01', '2027-01-10')],
+    }),
+  ).rejects.toThrow(
+    'Phases cannot overlap. "Base" runs 2026-11-02 to 2026-12-27 and "Build" runs 2026-12-01 to 2027-01-10.',
+  );
+});

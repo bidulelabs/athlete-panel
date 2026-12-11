@@ -35,6 +35,7 @@
 | [Activity summary and details](features/activity-summary.md) | Correct a recording’s sport, review recorded duration/distance and see filtered totals |
 | [Health history](features/health-history.md) | Recent health review, date presets and independent Calendar navigation |
 | [Charts](features/charts.md) | Volume and climbing against the plan, training load and recovery over one period, with exact values |
+| [Your year recap](features/year-recap.md) | A recap of the year on the Calendar in December and January: totals, sports, every day, highlights and races |
 | [Race course analysis](features/race-analysis.md) | GPX route/profile, terrain and personal finish estimates from uploaded efforts |
 | [Reviewed agent training](features/agent-training.md)      | History reads, planning permissions, owner review, apply and undo                                              |
 | [Printable training week](features/printable-training-week.md) | Optional read-only weekly print preview and browser PDF export, disabled by default |

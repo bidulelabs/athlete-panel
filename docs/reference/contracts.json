@@ -31731,6 +31731,15 @@
                   "scenarioId": {
                     "$ref": "#/$defs/__schema8"
                   },
+                  "eventId": {
+                    "$ref": "#/$defs/__schema8"
+                  },
+                  "raceTitle": {
+                    "type": "string"
+                  },
+                  "raceDate": {
+                    "$ref": "#/$defs/__schema19"
+                  },
                   "name": {
                     "type": "string"
                   },
@@ -31811,6 +31820,9 @@
                 },
                 "required": [
                   "scenarioId",
+                  "eventId",
+                  "raceTitle",
+                  "raceDate",
                   "name",
                   "planAssumption",
                   "assumption",

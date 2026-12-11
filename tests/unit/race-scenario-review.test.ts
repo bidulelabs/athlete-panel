@@ -67,6 +67,11 @@ const scenarioWith = (values: Partial<RaceScenario> = {}) =>
     ...values,
   }) as RaceScenario;
 const course = { courseId: 'course', estimate, sections };
+const race = {
+  id: '00000000-0000-4000-8000-0000000000aa',
+  title: 'Synthetic mountain race',
+  date: '2027-06-20',
+};
 const review = (
   scenario: RaceScenario,
   {
@@ -74,7 +79,7 @@ const review = (
     courseOf = course,
   }: { planOf?: RacePlan; courseOf?: Parameters<typeof scenarioReviewOutcome>[2] } = {},
 ) =>
-  scenarioReviewOutcome(scenario, planOf, courseOf, '2027-06-20', 'metric', {
+  scenarioReviewOutcome(scenario, planOf, courseOf, race, 'metric', {
     products: [],
     carryCapacityMillilitres: null,
   });
@@ -89,6 +94,14 @@ describe('scenario review outcome', () => {
     expect(finish.plan.main).toBe('08:45');
     expect(finish.draft.main).toBe('08:55');
     expect(finish.draft.notes).toContainEqual({ text: '10m later' });
+  });
+
+  it('names the race the draft is for', () => {
+    expect(review(scenarioWith())).toMatchObject({
+      eventId: race.id,
+      raceTitle: 'Synthetic mountain race',
+      raceDate: '2027-06-20',
+    });
   });
 
   it('says why the draft changes, and says nothing when it matches the plan', () => {

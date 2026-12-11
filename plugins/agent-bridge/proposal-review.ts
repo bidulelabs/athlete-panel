@@ -220,6 +220,20 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       return blocked('conflict', error.code, error.message, error.status);
     }
   }
+  try {
+    const raceScenarioOutcomes = await readDraftedScenarioOutcomes(
+      result.changes,
+      result.state,
+      tx,
+    );
+    if (raceScenarioOutcomes.length > 0) {
+      review.raceScenarioOutcomes = raceScenarioOutcomes;
+      review.currentContextDigest = digest(canonical({ context: current, raceScenarioOutcomes }));
+    }
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    return blocked('conflict', error.code, error.message, error.status);
+  }
   if (changed && !('snapshot' in context))
     return blocked(
       'replacement-required',
@@ -233,12 +247,7 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
 export async function reviewProposal(body: unknown): Promise<ProposalReview> {
   const input = proposalReviewInputSchema.parse(body);
   return transaction(async (tx) => {
-    const { result, review } = await evaluateProposal(tx, input);
-    const raceScenarioOutcomes = result
-      ? await readDraftedScenarioOutcomes(result.changes, result.state, tx)
-      : [];
-    return proposalReviewSchema.parse(
-      raceScenarioOutcomes.length > 0 ? { ...review, raceScenarioOutcomes } : review,
-    );
+    const { review } = await evaluateProposal(tx, input);
+    return proposalReviewSchema.parse(review);
   });
 }

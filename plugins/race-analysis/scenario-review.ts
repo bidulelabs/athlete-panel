@@ -3,6 +3,7 @@ import type {
   RacePlan,
   RaceScenario,
   RaceScenarioOutcome,
+  TrainingEvent,
 } from '@athlete-panel/contracts';
 import type { TimedSection } from './race-day';
 import { assumptionText, comparisonRows } from './scenario-comparison-rows';
@@ -24,7 +25,7 @@ export function scenarioReviewOutcome(
   scenario: RaceScenario,
   plan: RacePlan,
   course: ScenarioReviewCourse,
-  raceDate: string,
+  race: Pick<TrainingEvent, 'id' | 'title' | 'date'>,
   units: string,
   carryInputs: Parameters<typeof scenarioOutcome>[4],
 ): RaceScenarioOutcome {
@@ -35,11 +36,14 @@ export function scenarioReviewOutcome(
   const changes = scenarioChanges(planOutcome, outcome, plan, scenario);
   return {
     scenarioId: scenario.id,
+    eventId: race.id,
+    raceTitle: race.title,
+    raceDate: race.date,
     name: scenario.name,
     planAssumption: assumptionText(plan, planOutcome, 'Estimate as is'),
     assumption: assumptionText(scenario, outcome, 'No effort or weather change'),
     weatherSource: scenario.weatherSource
-      ? weatherSourceText(scenario.weatherSource, raceDate)
+      ? weatherSourceText(scenario.weatherSource, race.date)
       : null,
     rows: comparisonRows(planOutcome).map(({ label, cell }) => ({
       label,

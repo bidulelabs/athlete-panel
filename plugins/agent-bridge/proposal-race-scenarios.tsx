@@ -1,5 +1,5 @@
 'use client';
-import { Badge } from '@athlete-panel/ui';
+import { Badge, dateLabel } from '@athlete-panel/ui';
 import type { RaceScenarioOutcome } from '@athlete-panel/contracts';
 
 type Cell = RaceScenarioOutcome['rows'][number]['plan'];
@@ -25,6 +25,10 @@ function RaceScenarioCard({ outcome }: { outcome: RaceScenarioOutcome }) {
         {outcome.name}
         {outcome.outdatedReasons.length > 0 && <Badge variant="outline">Outdated</Badge>}
       </h4>
+      <p className="proposal-scenario-assumption">
+        {outcome.raceTitle},{' '}
+        {dateLabel(outcome.raceDate, { day: 'numeric', month: 'long', year: 'numeric' })}
+      </p>
       <p className="proposal-scenario-assumption">{outcome.assumption}</p>
       {outcome.weatherSource && (
         <p className="proposal-scenario-assumption">{outcome.weatherSource}</p>

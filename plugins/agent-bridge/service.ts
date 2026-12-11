@@ -235,7 +235,8 @@ async function simulateProposal(
     actor: 'agent',
     sql: tx,
   });
-  return { result, snapshot, commands };
+  const raceScenarioOutcomes = await readDraftedScenarioOutcomes(result.changes, result.state, tx);
+  return { result, snapshot, commands, raceScenarioOutcomes };
 }
 async function withProposal<T>(
   token: string,
@@ -269,13 +270,8 @@ async function withProposal<T>(
   });
 }
 export async function preflightProposal(token: string, body: unknown) {
-  return withProposal(token, body, async (tx, _grant, _scope, input, simulate) => {
-    const { result } = await simulate();
-    const raceScenarioOutcomes = await readDraftedScenarioOutcomes(
-      result.changes,
-      result.state,
-      tx,
-    );
+  return withProposal(token, body, async (_tx, _grant, _scope, input, simulate) => {
+    const { raceScenarioOutcomes } = await simulate();
     return {
       status: 'checked',
       readyForZwift: input.requirements?.zwiftWorkoutIds ?? [],

@@ -140,6 +140,15 @@ for (const theme of ['light', 'dark']) {
     await page.getByRole('button', { name: 'Mark as reviewed', exact: true }).click();
     await expect(needsReview(page)).toHaveCount(0);
     await expect(page.getByLabel('Target', { exact: true })).toHaveValue('Under 8 hours');
+
+    await page.goto('/plans');
+    await page.getByRole('button', { name: 'Recent changes', exact: true }).click();
+    await expect(
+      page
+        .getByRole('dialog', { name: 'Recent changes' })
+        .getByText('Updated race plan: Alpine Trail 42', { exact: true })
+        .first(),
+    ).toBeVisible();
   });
 }
 

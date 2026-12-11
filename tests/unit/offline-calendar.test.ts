@@ -32,7 +32,7 @@ describe('automatic offline calendar', () => {
     }
     base.notes = 'Follow the interval targets.';
     base.completion!.notes = 'PRIVATE COMPLETION NOTE';
-    const saved = offlineSnapshot(data, now, 'en-GB', now.getTime() + 1000);
+    const saved = offlineSnapshot(data, now, 'en-GB', now.getTime() + 1000, false);
     expect(saved.workouts.map((w) => w.title)).toEqual([from, base.title, to]);
     expect(saved.workouts[1]).toMatchObject({
       id: base.id,
@@ -52,6 +52,8 @@ describe('automatic offline calendar', () => {
       expect(JSON.stringify(saved)).not.toContain(excluded);
     }
     data.plans[0]!.startDate = null;
-    expect(offlineSnapshot(data, now, 'en-GB', now.getTime() + 1000).workouts).toHaveLength(2);
+    expect(offlineSnapshot(data, now, 'en-GB', now.getTime() + 1000, false).workouts).toHaveLength(
+      2,
+    );
   });
 });

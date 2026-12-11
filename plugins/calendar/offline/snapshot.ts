@@ -21,6 +21,7 @@ export function offlineSnapshot(
   now: Date,
   locale: string,
   expiresAt: number,
+  publicDemo: boolean,
 ) {
   const range = offlineRange(data.profile, now, locale);
   const workouts = data.workouts.flatMap((workout) => {
@@ -30,6 +31,7 @@ export function offlineSnapshot(
   workouts.sort((a, b) => a.date.localeCompare(b.date) || a.workout.order - b.workout.order);
   return {
     ...range,
+    publicDemo,
     savedAt: now.getTime(),
     expiresAt,
     units: data.profile?.units ?? 'metric',

@@ -174,7 +174,18 @@ async function loginPublicDemo(password: string, client: string): Promise<string
   const token = randomToken();
   const tokenHash = digest(token);
   await sql.begin(async (tx) => {
+    // Reset and console recovery take the exclusive form before replacing the owner.
+    await tx`select pg_advisory_xact_lock_shared(736147001)`;
     await tx`select pg_advisory_xact_lock(736147003, hashtext('public-demo-sessions'))`;
+    const [current] = await tx<
+      { password_hash: string }[]
+    >`select password_hash from host.owner where id='owner'`;
+    assert(
+      current?.password_hash === owner.password_hash,
+      'invalid_credentials',
+      'Incorrect password or owner not configured.',
+      401,
+    );
     await tx`delete from host.sessions where expires_at < now()`;
     await tx`insert into host.sessions (token_hash, expires_at)
       values (${tokenHash}, now() + interval '12 hours')`;

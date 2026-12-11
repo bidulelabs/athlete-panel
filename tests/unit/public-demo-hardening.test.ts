@@ -378,6 +378,29 @@ describe('demo auth hardening', () => {
     expect(verifyPasswordAsync).not.toHaveBeenCalled();
   });
 
+  it('rejects an in-flight sign-in when recovery replaces the verified hash', async () => {
+    vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
+    ownerHash = passwordHash(PUBLIC_DEMO_PASSWORD);
+    let notifyStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      notifyStarted = resolve;
+    });
+    let finish!: (value: boolean) => void;
+    const verified = new Promise<boolean>((resolve) => {
+      finish = resolve;
+    });
+    vi.mocked(verifyPasswordAsync).mockImplementationOnce(async () => {
+      notifyStarted();
+      return verified;
+    });
+    const signIn = login(PUBLIC_DEMO_PASSWORD);
+    await started;
+    ownerHash = passwordHash(randomUUID());
+    finish(true);
+    await expect(signIn).rejects.toMatchObject({ code: 'invalid_credentials' });
+    expect(queryLog.some(({ sql }) => sql.includes('insert into host.sessions'))).toBe(false);
+  });
+
   it('keeps login closed during nightly reset temporary randomUUID hash and caches demo hash once ready', async () => {
     vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
 
@@ -415,7 +438,7 @@ describe('demo auth hardening', () => {
     expect(verifyPasswordAsync).toHaveBeenCalledTimes(2);
 
     // Subsequent concurrent Enter Demo logins hit cache with zero scrypt, zero passwordChecks<2 throttling,
-    // zero domain write lock (736147001), 12-hour TTL, session cap pruning, and no budget deletion.
+    // a shared recovery lock, 12-hour TTL, session cap pruning, and no budget deletion.
     queryLog.length = 0;
     const burst = await Promise.all(
       Array.from({ length: 5 }, (_, i) => login(PUBLIC_DEMO_PASSWORD, `198.51.100.${i + 10}`)),
@@ -424,7 +447,9 @@ describe('demo auth hardening', () => {
     expect(verifyPasswordAsync).toHaveBeenCalledTimes(2);
 
     const sqlStatements = queryLog.map((entry) => entry.sql);
-    expect(sqlStatements.some((s) => s.includes('736147001'))).toBe(false);
+    expect(sqlStatements.some((s) => s.includes('pg_advisory_xact_lock_shared(736147001)'))).toBe(
+      true,
+    );
     expect(sqlStatements.some((s) => s.includes("interval '12 hours'"))).toBe(true);
     expect(
       queryLog.some(

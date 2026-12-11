@@ -69,16 +69,33 @@ export function measureDemoWorkspaceUsage(state: WorkspaceState): DemoWorkspaceU
   return { entityCount, serializedBytes };
 }
 
-export function assertPublicDemoWorkspaceWithinLimits(state: WorkspaceState): void {
+export function assertPublicDemoWorkspaceWithinLimits(
+  state: WorkspaceState,
+  deleted: DemoWorkspaceUsage = { entityCount: 0, serializedBytes: 0 },
+): void {
   if (!isPublicDemo()) return;
   const { entityCount, serializedBytes } = measureDemoWorkspaceUsage(state);
-  if (entityCount > PUBLIC_DEMO_MAX_ENTITIES || serializedBytes > PUBLIC_DEMO_MAX_WORKSPACE_BYTES) {
+  if (
+    entityCount + deleted.entityCount > PUBLIC_DEMO_MAX_ENTITIES ||
+    serializedBytes + deleted.serializedBytes > PUBLIC_DEMO_MAX_WORKSPACE_BYTES
+  ) {
     throw new AppError(
       'public_demo_limit',
       'The shared public demo has reached its storage limit until the next reset.',
       429,
     );
   }
+}
+
+// Read tombstones after persistence, so deletes and undo are reflected exactly once.
+async function checkRetainedDemoWorkspace(tx: Transaction, state: WorkspaceState) {
+  if (!isPublicDemo()) return;
+  const training = await repositories.workout.deletedUsage(tx);
+  const athlete = await repositories.profile.deletedUsage(tx);
+  assertPublicDemoWorkspaceWithinLimits(state, {
+    entityCount: training.entityCount + athlete.entityCount,
+    serializedBytes: training.serializedBytes + athlete.serializedBytes,
+  });
 }
 
 export async function applyOwnerCommands(
@@ -94,7 +111,6 @@ export async function applyOwnerCommands(
     commands,
     { actor: 'owner' },
   );
-  if (result.changes.length) assertPublicDemoWorkspaceWithinLimits(result.state);
   const id = result.changes.length
     ? await persistAndAudit(
         tx,
@@ -103,6 +119,7 @@ export async function applyOwnerCommands(
         auditActor,
       )
     : null;
+  if (result.changes.length) await checkRetainedDemoWorkspace(tx, result.state);
   return { id, changes: result.changes };
 }
 export async function mutate(body: unknown) {
@@ -249,8 +266,8 @@ export async function undoChangeInTransaction(tx: Transaction, changeId: string)
     });
   }
   const restoredState = checkUndoAgainstLaterChanges(state, changes);
-  assertPublicDemoWorkspaceWithinLimits(restoredState);
   await persistChanges(changes, tx);
+  await checkRetainedDemoWorkspace(tx, restoredState);
   const id = await audit(
     tx,
     changes,

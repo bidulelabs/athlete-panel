@@ -10,7 +10,11 @@ import { readOnboarding } from '../../packages/host/src/onboarding';
 import { pluginStatus, setPluginActivation } from '../../packages/host/src/plugins';
 import { PUBLIC_DEMO_PASSWORD } from '../../packages/host/src/public-demo';
 import { loadWorkspace } from '../../instance/services';
-import { mutate } from '../../plugins/training/service';
+import {
+  measureDemoWorkspaceUsage,
+  PUBLIC_DEMO_MAX_ENTITIES,
+  mutate,
+} from '../../plugins/training/service';
 import { analysis as readRaceAnalysis } from '../../plugins/race-analysis/service';
 import { proposalDetails, reviewProposal } from '../../plugins/agent-bridge/service';
 import { readAgentWorkspaceLists } from '../../plugins/agent-bridge/workspace-lists';
@@ -94,6 +98,42 @@ async function assertEnrichedPublicDemo() {
   return state;
 }
 
+async function checkRetainedRecordLimit() {
+  const available =
+    PUBLIC_DEMO_MAX_ENTITIES - measureDemoWorkspaceUsage(await loadWorkspace()).entityCount;
+  const create = (id: string) => ({
+    action: 'note.create',
+    values: {
+      id,
+      title: 'Temporary note',
+      body: 'Synthetic note',
+      schedule: { kind: 'independent', date: '2026-04-01' },
+    },
+  });
+  const sql = connection();
+  const deletedCount = async () =>
+    (
+      await sql`select count(*)::int as count from training.records where kind='note' and deleted`
+    )[0]!.count;
+  const initial = await deletedCount();
+  // Fill the remaining budget in small create/delete batches, leaving the active workspace unchanged.
+  for (let used = 0; used < available; used += 50) {
+    const ids = Array.from({ length: Math.min(50, available - used) }, () => randomUUID());
+    await mutate({ idempotencyKey: randomUUID(), commands: ids.map(create) });
+    await mutate({
+      idempotencyKey: randomUUID(),
+      commands: ids.map((id) => ({ action: 'note.delete', id, expectedRevision: 1 })),
+    });
+  }
+  expect(await deletedCount()).toBe(initial + available);
+  const rejectedId = randomUUID();
+  await expect(
+    mutate({ idempotencyKey: randomUUID(), commands: [create(rejectedId)] }),
+  ).rejects.toMatchObject({ code: 'public_demo_limit' });
+  expect(await sql`select id from training.records where id=${rejectedId}`).toHaveLength(0);
+  expect(await deletedCount()).toBe(initial + available);
+}
+
 it('rebuilds the enriched public demo and invalidates the previous visitor session', async () => {
   const source = new URL(isolatedDatabaseUrl());
   const admin = postgres(source.href, { max: 1 });
@@ -168,6 +208,8 @@ it('rebuilds the enriched public demo and invalidates the previous visitor sessi
     expect(await findActiveSession(await login(PUBLIC_DEMO_PASSWORD))).toMatchObject({
       persistent: false,
     });
+
+    await checkRetainedRecordLimit();
 
     // Local non-public demo seeding keeps optional live plugins disabled and E2E baseline intact.
     await closeDatabase();

@@ -13,6 +13,8 @@ export async function signIn(page: Page, theme: string) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
 }
+export const raceToPrepareBox = (page: Page, raceTitle: string) =>
+  page.getByRole('group', { name: 'Races to prepare' }).getByRole('checkbox', { name: raceTitle });
 export async function ownerCommand(page: Page, baseURL: string, command: Record<string, unknown>) {
   const response = await page.request.post('/api/plugins/training/mutate', {
     headers: { Origin: baseURL },

@@ -3,6 +3,7 @@ import {
   emptyWorkspace,
   eventSchema,
   healthRecordSchema,
+  planSchema,
   profileSchema,
   workoutSchema,
 } from '@athlete-panel/contracts';
@@ -40,6 +41,33 @@ export function plannedWorkout(id: number, date: string, durationSeconds: number
     sport: 'running',
     schedule: { kind: 'independent', date },
     durationSeconds,
+  });
+}
+export function manuallyCompletedWorkout(
+  id: number,
+  plannedDate: string,
+  performedDate: string,
+  durationSeconds: number,
+) {
+  return workoutSchema.parse({
+    ...plannedWorkout(id, plannedDate, durationSeconds),
+    completion: {
+      status: 'completed',
+      source: 'manual',
+      activityId: null,
+      performedDate,
+      durationSeconds,
+      distanceMeters: null,
+    },
+  });
+}
+export function trainingPlan(id: number, startDate: string) {
+  return planSchema.parse({ id: chartsId(id), revision: 1, title: 'Synthetic plan', startDate });
+}
+export function planWorkout(id: number, planId: number, day: number, durationSeconds: number) {
+  return workoutSchema.parse({
+    ...plannedWorkout(id, '2029-01-01', durationSeconds),
+    schedule: { kind: 'plan', planId: chartsId(planId), day },
   });
 }
 export function trainingEvent(id: number, date: string, title: string, kind = 'race') {

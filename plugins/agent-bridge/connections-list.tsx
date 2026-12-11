@@ -31,7 +31,7 @@ function ConnectionRow({
   now: number;
   onRevoked: (id: string) => void;
 }) {
-  const { request, data } = useWorkspace();
+  const { request, data, publicDemo } = useWorkspace();
   const action = useAction();
   const confirm = useConfirm();
   const history = historicalScope(grant);
@@ -46,6 +46,7 @@ function ConnectionRow({
         ? 'History only · analysis access'
         : 'Training proposals';
   const revoke = async () => {
+    if (publicDemo) return;
     if (
       await confirm(
         `${active ? 'Disconnect' : 'Revoke access for'} “${grant.label || 'Training agent'}”? This revokes its access and prevents applying any pending proposals associated with this connection.`,
@@ -84,7 +85,7 @@ function ConnectionRow({
           </Button>
         </CollapsibleTrigger>
         {active && (
-          <Button variant="outline" disabled={action.busy} onClick={revoke}>
+          <Button variant="outline" disabled={publicDemo || action.busy} onClick={revoke}>
             {action.busy ? 'Disconnecting…' : 'Disconnect'}
           </Button>
         )}
@@ -101,7 +102,7 @@ function ConnectionRow({
               Expired access stops new reads and proposals. Revoking also prevents applying existing
               pending proposals.
             </p>
-            <Button variant="outline" disabled={action.busy} onClick={revoke}>
+            <Button variant="outline" disabled={publicDemo || action.busy} onClick={revoke}>
               {action.busy ? 'Revoking…' : 'Revoke access'}
             </Button>
           </>
@@ -112,7 +113,7 @@ function ConnectionRow({
 }
 
 export function ConnectedAgents() {
-  const { envelope, request } = useWorkspace();
+  const { envelope, request, publicDemo } = useWorkspace();
   const [now, setNow] = useState(Date.now);
   const [revokedId, setRevokedId] = useState<string | null>(null);
   const inactiveSummary = useRef<HTMLElement>(null);
@@ -143,6 +144,11 @@ export function ConnectedAgents() {
   );
   return (
     <>
+      {publicDemo && (
+        <p className="muted-text">
+          Disconnecting or revoking agent access is disabled in the shared public demo.
+        </p>
+      )}
       {active.length ? (
         active.map(row)
       ) : (

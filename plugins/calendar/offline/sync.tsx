@@ -37,7 +37,7 @@ function publishSaved({ from, to, savedAt, expiresAt }: OfflineCalendarInfo, war
 }
 
 export function OfflineCalendarSync({ data, refresh }: PluginPageProps) {
-  const { envelope, read, readRange } = useWorkspace();
+  const { envelope, read, readRange, publicDemo } = useWorkspace();
   useEffect(() => {
     const controller = new AbortController();
     const canSave = () => !controller.signal.aborted && Date.now() < read.expiresAt;
@@ -69,6 +69,7 @@ export function OfflineCalendarSync({ data, refresh }: PluginPageProps) {
           new Date(source.read.receivedAt),
           locale,
           deadline,
+          publicDemo,
         );
         // A preference change or week rollover during the read can move the requested dates.
         if (
@@ -103,7 +104,7 @@ export function OfflineCalendarSync({ data, refresh }: PluginPageProps) {
     return () => {
       controller.abort();
     };
-  }, [data.profile, envelope, read, readRange]);
+  }, [data.profile, envelope, read, readRange, publicDemo]);
 
   useEffect(() => {
     const check = () => {

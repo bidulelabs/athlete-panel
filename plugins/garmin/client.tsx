@@ -57,7 +57,7 @@ function ImportControlsLink() {
 
 export default function GarminPage() {
   const confirm = useConfirm();
-  const { envelope, request, refresh } = useWorkspace();
+  const { envelope, request, refresh, publicDemo } = useWorkspace();
   const garmin = envelope.garmin;
   const action = useAction();
   const workerHealth = operationalHealth(
@@ -86,28 +86,36 @@ export default function GarminPage() {
   const [rangeTo, setRangeTo] = useState(localDate());
   const running = !!garmin.currentJob && ['running', 'queued'].includes(garmin.currentJob.status);
   const recentSyncActive = running && garmin.currentJob?.kind === 'garmin-recent';
-  const syncDisabled = !garmin.connected || action.busy || recentSyncActive || garmin.paused;
-  const syncReason = garmin.paused
-    ? 'Resume imports to sync the latest data.'
-    : recentSyncActive
-      ? garmin.currentJob?.status === 'running'
-        ? 'Sync in progress.'
-        : 'Sync already queued.'
-      : action.busy
-        ? 'Wait for the current request to finish.'
-        : null;
+  const syncDisabled =
+    publicDemo || !garmin.connected || action.busy || recentSyncActive || garmin.paused;
+  const syncReason = publicDemo
+    ? 'Disabled in the shared public demo.'
+    : garmin.paused
+      ? 'Resume imports to sync the latest data.'
+      : recentSyncActive
+        ? garmin.currentJob?.status === 'running'
+          ? 'Sync in progress.'
+          : 'Sync already queued.'
+        : action.busy
+          ? 'Wait for the current request to finish.'
+          : null;
   const historyBusy = [garmin.currentJob, ...envelope.jobs].some(
     (job) => job?.kind === 'garmin-history' && ['queued', 'running', 'paused'].includes(job.status),
   );
-  const refreshDisabled = !garmin.connected || garmin.paused || historyBusy || action.busy;
-  const refreshReason = garmin.paused
-    ? 'Resume imports to refresh a date range.'
-    : historyBusy
-      ? 'Available after the current history import finishes'
-      : action.busy
-        ? 'Wait for the current request to finish.'
-        : null;
-  const detail = connectionDetail(garmin, !workerHealth.workerWarning);
+  const refreshDisabled =
+    publicDemo || !garmin.connected || garmin.paused || historyBusy || action.busy;
+  const refreshReason = publicDemo
+    ? 'Disabled in the shared public demo.'
+    : garmin.paused
+      ? 'Resume imports to refresh a date range.'
+      : historyBusy
+        ? 'Available after the current history import finishes'
+        : action.busy
+          ? 'Wait for the current request to finish.'
+          : null;
+  const detail = publicDemo
+    ? 'Automatic imports and the background worker are switched off in the shared public demo.'
+    : connectionDetail(garmin, !workerHealth.workerWarning);
   const receiptStatus =
     receipt &&
     ((garmin.checkedAt && garmin.checkedAt !== receipt.previousCheckedAt
@@ -124,12 +132,12 @@ export default function GarminPage() {
     setRetrying(true);
   }
   useEffect(() => {
-    if (!running) return;
+    if (!running || publicDemo) return;
     const timer = setInterval(() => {
       if (!document.hidden) void refresh();
     }, 10000);
     return () => clearInterval(timer);
-  }, [running, refresh]);
+  }, [running, publicDemo, refresh]);
   return (
     <>
       <div className="garmin-page">
@@ -165,10 +173,18 @@ export default function GarminPage() {
                 </div>
               </div>
             ) : (
-              <Button onClick={() => setEditing(true)}>Connect Garmin</Button>
+              <Button disabled={publicDemo} onClick={() => setEditing(true)}>
+                Connect Garmin
+              </Button>
             )
           }
         />
+        {publicDemo && (
+          <Alert role="status" className="callout">
+            Garmin imports, background worker syncs and credential changes are disabled in the
+            shared public demo. Sample activities and health records are preloaded.
+          </Alert>
+        )}
         <ErrorMessage error={action.error} />
         {receipt && receiptStatus && (
           <Alert className="garmin-refresh-receipt" role="status">
@@ -209,9 +225,9 @@ export default function GarminPage() {
                 </span>
               )}
             </div>
-            {detail && <p role="status">{detail}</p>}
-            <KeyExpiryReminder />
-            {garmin.connected && garmin.keyGeneration && (
+            {detail && <p role={publicDemo ? undefined : 'status'}>{detail}</p>}
+            {!publicDemo && <KeyExpiryReminder />}
+            {!publicDemo && garmin.connected && garmin.keyGeneration && (
               <KeyExpiryEditor
                 keyGeneration={garmin.keyGeneration}
                 savedDate={garmin.keyExpiryDate}
@@ -223,21 +239,27 @@ export default function GarminPage() {
               <Button
                 id="garmin-import-control"
                 variant="outline"
-                disabled={action.busy}
-                onClick={() =>
-                  action.run(() => request('garmin', 'pause', { paused: !garmin.paused }))
-                }
+                disabled={publicDemo || action.busy}
+                onClick={() => {
+                  if (publicDemo) return;
+                  void action.run(() => request('garmin', 'pause', { paused: !garmin.paused }));
+                }}
               >
                 {garmin.paused ? <Play size={15} /> : <Pause size={15} />}
                 {garmin.paused ? 'Resume' : 'Pause'}
               </Button>
-              <Button variant="outline" disabled={action.busy} onClick={() => setEditing(true)}>
+              <Button
+                variant="outline"
+                disabled={publicDemo || action.busy}
+                onClick={() => setEditing(true)}
+              >
                 Replace API key
               </Button>
               <Button
                 variant="destructive"
-                disabled={action.busy}
+                disabled={publicDemo || action.busy}
                 onClick={async () => {
+                  if (publicDemo) return;
                   if (
                     await confirm(
                       'Remove your Garmin credentials? Imported activities and health records will be kept.',
@@ -252,7 +274,7 @@ export default function GarminPage() {
             </div>
           )}
         </section>
-        {garmin.lastError && garmin.lastError !== detail && (
+        {!publicDemo && garmin.lastError && garmin.lastError !== detail && (
           <ErrorMessage error={garmin.lastError} />
         )}
         <div className="garmin-overview">

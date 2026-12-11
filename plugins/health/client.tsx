@@ -1,6 +1,13 @@
 'use client';
 
-import { Button, NativeSelect, ErrorMessage, Skeleton, localDate } from '@athlete-panel/ui';
+import {
+  Button,
+  NativeSelect,
+  ErrorMessage,
+  HistoryNavigation,
+  Skeleton,
+  localDate,
+} from '@athlete-panel/ui';
 import { useState } from 'react';
 import { ArrowUpRight, Moon } from 'lucide-react';
 import {
@@ -12,10 +19,9 @@ import {
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import { HistoryNavigation } from './history-navigation';
 import { sleepAverageSeconds, sleepNights } from './sleep-duration';
 import { SleepDurationFigure } from './sleep-duration-figure';
-import { historyRange, type HistoryPeriod } from './history-range';
+import { historyRange, type HistoryPeriod } from '@athlete-panel/ui/history-range';
 import { useHealthHistory } from './use-history';
 import './history.css';
 
@@ -68,6 +74,7 @@ export default function HealthPage({ data }: PluginPageProps) {
         />
       </div>
       <HistoryNavigation
+        label="Health history dates"
         from={from}
         to={to}
         today={today}

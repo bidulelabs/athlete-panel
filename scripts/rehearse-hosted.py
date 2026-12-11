@@ -107,7 +107,11 @@ def main():
         # Hosted coordination uses its host flock and exclusive secret writes, not container PIDs.
         (instance.state/'.runtime').mkdir(mode=0o700)
         stale=instance.state/'.runtime/local-command.lock';stale.write_text('1');stale.chmod(0o600)
-        instance.install(None if remote else ROOT,'training.example.com',backup,password=password,image=None if remote else args.image,image_ref=remote,backup_mode='remote' if args.registry else None)
+        previous_umask = os.umask(0o077)
+        try:
+            instance.install(None if remote else ROOT,'training.example.com',backup,password=password,image=None if remote else args.image,image_ref=remote,backup_mode='remote' if args.registry else None)
+        finally:
+            os.umask(previous_umask)
         assert instance.backup_mode() == ('remote' if args.registry else 'local')
         base=instance.record['active'];images.add(base['image'])
         configuration=(instance.state/'.env').read_bytes();key=(instance.state/'.secrets/backup-key').read_bytes()

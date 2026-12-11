@@ -140,7 +140,7 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 | `pnpm registry:generate` | Validates pinned manifests/dependencies and rewrites derived client/server/metadata registries. |
 | `pnpm registry:generate --check` | Rejects drift without writing registry files. |
 | `pnpm plugins stage` | Writes validated desired enable/disable settings from the database into the source composition. It does not activate them. |
-| `pnpm plugin:scaffold activity-report "Activity report"` | Creates a new personal source plugin; refuses overwrite and does not edit composition. |
+| `pnpm plugin:scaffold activity-report "Activity report"` | Creates a client-only page with live activation and refuses to overwrite an existing plugin. Review the files, pin the generated version in `instance/composition.json` with `enabled: false`, run `pnpm registry:generate`, verify and deploy the build, then enable the page in **Plugins**. |
 | `pnpm skills:sync` | Generates Claude adapters from canonical `.agents/skills` instructions. |
 | `pnpm skills:sync --check` | Checks adapter drift and refuses conflicting user-authored copies. |
 | `pnpm contracts:generate` | Regenerates `docs/reference/contracts.json` from runtime schemas. Add `--check` for read-only drift validation. |
@@ -491,6 +491,8 @@ Pull, metadata and build failures occur before the upgrade maintenance window; d
 
 Existing manual deployments may continue using their protected `.env` and the checked-in Compose file. `pnpm configure:hosted` remains a configuration-only tool for fresh manual deployments; it does not start services or establish remote-storage protection. Its secrets are created exclusively and never overwrite an existing `.env` or backup key. This path requires host Node/pnpm for that generator. The managed controller above supplies those tools through its image instead.
 
+For a fresh manual install, run the generator as the non-root account that owns the private backup destination. It writes that account’s numeric UID and primary GID to `.env` and creates its backup key with mode 0600. Keep the dedicated destination mode 0700 and writable by that account on the storage host. When using the shipped ingress, check that the Caddyfile contains only the supplied non-secret configuration and run `chmod 0644 ./Caddyfile` inside the private release directory. Keep `.env` and the backup key at 0600.
+
 ```sh
 docker compose --profile backup config --quiet
 docker compose build web
@@ -498,10 +500,39 @@ docker compose up -d --wait db
 docker compose run --rm --no-deps admin pnpm db:migrate
 docker compose run --rm --no-deps -T admin pnpm run owner bootstrap --password-stdin < /secure/owner-password.txt
 docker compose up -d --wait web worker caddy
+docker compose --profile backup run --rm --no-deps backup pnpm backup
+# Substitute the exact /backups/... path printed by the preceding command.
+docker compose --profile tools run --rm --no-deps recovery pnpm backup:verify /backups/recorded-archive.fgr
+# Start scheduled backups only after the first archive verifies successfully.
 docker compose --profile backup up -d backup
 ```
 
 The password file is temporary and mode 0600; remove it after bootstrap. The image contains web/worker builds, source for matched backups, runtime dependencies and PostgreSQL 17 client tools. Manual backups without a registered storage policy remain explicitly labelled as having unverified off-host protection.
+
+#### Moving manual backups to a non-root service account
+
+Before replacing a manual Compose release that ran backups as root, [create and verify a final archive with the installed image](#backup-policy-and-monitoring). Record its basename, stop the old backup scheduler, and retain the old image, Compose configuration, keys and an independent copy of the archive until the candidate can authenticate it.
+
+1. Choose a non-root host account for both backup and recovery. Set its numeric `BACKUP_UID` and `BACKUP_GID` in the candidate’s protected `.env` (defaults are both 1000). Use the same backup destination, backup key and application encryption key as the installed release. Resolve relative bind paths against the candidate Compose directory so they still point to the existing files.
+2. On the storage host, give that account ownership of the dedicated backup directory, its retained archives and the separate backup key. Keep the directory mode 0700 and the files mode 0600. The Linux example below uses UID and GID 1000. Replace both numbers and paths with the actual values. On network storage, apply equivalent ownership on the storage server if required.
+
+   ```sh
+   backup_dir=/absolute/path/to/this-installations-backups
+   key_file=/absolute/path/to/this-installations-backup-key
+   sudo chown 1000:1000 "$backup_dir" "$key_file"
+   sudo chmod 0700 "$backup_dir"
+   sudo chmod 0600 "$key_file"
+   sudo find "$backup_dir" -maxdepth 1 -type f -name '*.fgr' -exec chown 1000:1000 {} +
+   sudo find "$backup_dir" -maxdepth 1 -type f -name '*.fgr' -exec chmod 0600 {} +
+   ```
+
+3. From the candidate checkout with its image built or pulled, verify the recorded **pre-upgrade** archive using the candidate recovery service. Substitute its exact basename. This checks both keys and does not restore a database.
+
+   ```sh
+   docker compose run --rm --no-deps recovery pnpm backup:verify /backups/recorded-archive.fgr
+   ```
+
+   If verification fails, stop before migrating or retiring the old setup. Check the bind paths, numeric ownership, retained keys and archive. Use the same service account for the [restore output directory](#advanced-manual-restore-and-owner-recovery).
 
 ### Content security policy and the optional race base map
 
@@ -922,17 +953,18 @@ docker compose exec db createdb -U athlete_panel athlete_panel_recovery_20261024
 After selecting `POSTGRES_DB=athlete_panel_recovery_20261024`, make a protected host recovery directory and mount it into the one-off recovery service. Substitute the recorded archive basename:
 
 ```sh
-umask 077
-mkdir -p recovery
+# Choose a new directory. Replace 1000:1000 with the configured backup UID:GID.
+recovery_dir=$(mktemp -d "$PWD/recovery.XXXXXX") &&
+  sudo chown 1000:1000 "$recovery_dir" &&
 docker compose --profile backup run --rm --no-deps \
-  -v "$PWD/recovery:/recovery" recovery \
+  -v "$recovery_dir:/recovery" recovery \
   pnpm restore /backups/recorded-archive.fgr \
   --confirm-replace --source-dir /recovery/matched-source
 ```
 
 The entire archive authenticates before source extraction or target database modification. A missing/wrong key, tampered archive, mismatched application key or migration checksum fails before replacement. `pg_restore` applies its work in one transaction. If a later verification fails, leave services stopped and investigate. The successful restore sets maintenance on, clears sessions and previous-machine worker/backup status, revokes agent grants and requeues interrupted jobs; the original owner password and encrypted provider credentials are retained.
 
-Use the recovered `matched-source` as the release source. The one-off container runs as root to read the protected mounted backup key; recovery files can therefore be root-owned. Assign them to the intended deployment owner before using host development tooling, without relaxing secret file permissions. Recover `.env` and keys separately, retain the same Compose project name/volume mapping, select the recovered database, install pinned dependencies and build that source. Run `docker compose run --rm --no-deps admin pnpm db:migrate` from that matching source to restore runtime grants (dumps deliberately contain no ACLs). Verify composition/schema before serving it. Start web/worker, inspect HTTPS health and saved workspace/history in maintenance, then disable maintenance using the documented operation. Restart the backup sidecar with the recovered release. Keep the old database until the owner has verified the recovery; deleting it is a separate explicit action.
+Use the recovered `matched-source` as the release source. The one-off recovery service writes files as the configured backup UID and GID. Keep the output directory private and transfer the recovered source to the deployment owner if it is a different account. With the shipped Caddy ingress, check that the recovered Caddyfile matches the verified, non-secret release configuration, then run `chmod 0644 "$recovery_dir/matched-source/Caddyfile"` before recreating Caddy. Leave its parent directory at 0700 and the keys and environment file at 0600. Recover `.env` and keys separately, retain the same Compose project name/volume mapping, select the recovered database, install pinned dependencies and build that source. Run `docker compose run --rm --no-deps admin pnpm db:migrate` from that matching source to restore runtime grants (dumps deliberately contain no ACLs). Verify composition/schema before serving it. Start web/worker, inspect HTTPS health and saved workspace/history in maintenance, then disable maintenance using the documented operation. Restart the backup sidecar with the recovered release. Keep the old database until the owner has verified the recovery; deleting it is a separate explicit action.
 
 If only the owner password is lost, use `pnpm run owner recover --password-stdin` through the installed `admin` service with protected stdin, then log in again. This invalidates all sessions and grants but does not erase training data. If the application encryption key is lost, encrypted Garmin credentials cannot be recovered from the database alone; restore the matching key or deliberately reconfigure provider credentials through an authorized recovery process.
 

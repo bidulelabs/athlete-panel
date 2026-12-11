@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import prettier from 'prettier';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   manifestSchema,
@@ -241,6 +242,42 @@ describe('plugin-development tooling', () => {
     expect(JSON.parse(await readFile(join(target, 'manifest.json'), 'utf8')).name).toBe(
       'Ride report',
     );
+  });
+  it('scaffolds a live-activatable manifest and Prettier-compliant client source', async () => {
+    const prettierConfig = JSON.parse(await readFile(resolve('.prettierrc.json'), 'utf8')) as {
+      singleQuote: boolean;
+      printWidth: number;
+      trailingComma: 'all';
+    };
+    const cases = [
+      { id: 'ride-report', name: 'Ride report' },
+      { id: 'athletes-notes', name: "Athlete's weekly summary" },
+      { id: 'long-title-view', name: 'A'.repeat(100) },
+    ];
+    for (const { id, name } of cases) {
+      const root = await temporary();
+      const target = await scaffoldPlugin(root, id, name);
+      const manifestRaw = await readFile(join(target, 'manifest.json'), 'utf8');
+      const clientSource = await readFile(join(target, 'client.tsx'), 'utf8');
+      const manifest = manifestSchema.parse(JSON.parse(manifestRaw));
+
+      expect(manifest.activation).toBe('live');
+      expect(manifest.hostApi).toBe('^1.7.0');
+      expect(
+        validatePluginBuild(
+          [plugin('activity-records', { version: '2.1.0' }), manifest],
+          ['activity-records'],
+        ).map((value) => value.id),
+      ).toEqual(['activity-records', id]);
+      expect(
+        await prettier.check(manifestRaw, { ...prettierConfig, parser: 'json' }),
+        `${id} manifest.json Prettier compliance`,
+      ).toBe(true);
+      expect(
+        await prettier.check(clientSource, { ...prettierConfig, parser: 'typescript' }),
+        `${id} client.tsx Prettier compliance`,
+      ).toBe(true);
+    }
   });
   it('generates discoverable Claude adapters, detects drift and preserves non-generated skills', async () => {
     const root = await temporary();

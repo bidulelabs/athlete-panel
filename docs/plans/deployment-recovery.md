@@ -171,3 +171,5 @@ The source-copy rehearsal now reads complete Dockerfile `COPY` instructions, inc
 ### Verification of older image-backed archives (2026-12-11)
 
 The archive reader now computes the release fingerprint from the source entries it authenticated during unpacking. A format-1 fixture containing a custom plugin GPX file verified successfully even though a new backup would exclude that path. Changing the fixture contents while retaining its original release fingerprint failed verification. The repository checks passed, including 1,757 unit tests. No production archive or installation was used.
+
+The managed setup regression was reproduced under UID 0 in a disposable application container. After moving the UID restriction to the manual CLI, the same test generated the managed configuration and a root-owned key with mode 0600, then checked that the manual command refused UID 0. The release rehearsal now runs both paths against the candidate image. The hosted setup unit tests and documentation checks passed locally.

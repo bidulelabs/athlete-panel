@@ -154,13 +154,26 @@ for (const theme of ['light', 'dark']) {
     await expect(await recordedSessionCount(page)).toHaveText(`${previousCount + 1} total`);
     if (process.env.E2E_PUBLIC_DEMO === 'true') {
       await page.goto('/garmin');
-      await page.getByRole('button', { name: 'Connect Garmin', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: 'Connect Garmin' });
-      await dialog.getByLabel('Garmin Personal API key').fill('synthetic-demo-browser-fixture');
-      await dialog.getByRole('button', { name: 'Save connection' }).click();
       await expect(
-        dialog.getByText('This action is unavailable in the public demo.'),
+        page.getByText(
+          'Garmin imports, background worker syncs and credential changes are disabled in the shared public demo.',
+          { exact: false },
+        ),
       ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Connect Garmin', exact: true }),
+      ).toBeDisabled();
+      const configureResponse = await page.request.post('/api/plugins/garmin/configure', {
+        headers: { Origin: new URL(page.url()).origin },
+        data: { apiKey: 'synthetic-demo-browser-fixture' },
+      });
+      expect(configureResponse.status()).toBe(403);
+      expect(await configureResponse.json()).toMatchObject({
+        error: {
+          code: 'public_demo_restricted',
+          message: 'This action is unavailable in the public demo.',
+        },
+      });
     }
   });
 }
@@ -297,6 +310,44 @@ test('agent grants cannot apply changes and owner mutations reject foreign origi
   expect(revokedContext.status()).toBe(401);
 });
 
+test('public demo saved workout notes keep external links as plain text', async ({ page }) => {
+  test.skip(process.env.E2E_PUBLIC_DEMO !== 'true');
+  await login(page);
+  const id = crypto.randomUUID();
+  const title = 'Saved demo workout ' + id;
+  const save = (commands: unknown[]) =>
+    page.request.post('/api/plugins/training/mutate', {
+      headers: { Origin: process.env.PLAYWRIGHT_BASE_URL! },
+      data: { idempotencyKey: crypto.randomUUID(), commands },
+    });
+  const response = await save([
+    {
+      action: 'workout.create',
+      values: {
+        id,
+        title,
+        sport: 'running',
+        schedule: { kind: 'independent', date: await today(page) },
+        notes: '[Workout reference](https://example.org/reference)',
+      },
+    },
+  ]);
+  expect(response.ok(), await response.text()).toBe(true);
+  try {
+    await page.reload();
+    await expect(page.getByRole('button', { name: title })).toBeVisible();
+    await expect(page.locator('.calendar-workspace footer').getByText(/^Saved /)).toBeAttached();
+    await page.goto('/offline-calendar.html');
+    await page.getByRole('button', { name: title }).click();
+    await expect(
+      page.getByText('Workout reference (https://example.org/reference)', { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Workout reference' })).toHaveCount(0);
+  } finally {
+    expect((await save([{ action: 'workout.delete', id, expectedRevision: 1 }])).ok()).toBe(true);
+  }
+});
+
 test('public demo workspace reads do not renew the session cookie', async ({ page }) => {
   test.skip(process.env.E2E_PUBLIC_DEMO !== 'true');
   await login(page);
@@ -331,7 +382,7 @@ test('public demo explains why a GPS course cannot be uploaded', async ({ page }
   await login(page);
   await page.goto('/races');
   await page.getByRole('tab', { name: 'Course', exact: true }).click();
-  await page.getByRole('button', { name: 'Upload GPX', exact: true }).click();
+  await page.getByRole('button', { name: 'Replace GPX', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('GPX course file', { exact: true }).setInputFiles({
     name: 'synthetic.gpx',

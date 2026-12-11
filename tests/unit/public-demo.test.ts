@@ -13,11 +13,11 @@ import { buildTrainerPlan } from '../../personal-plugins/trainer-control/timelin
 afterEach(() => vi.unstubAllEnvs());
 
 it.each([
-  { mode: 'public demo', flag: 'true', days: 7 },
-  { mode: 'private', flag: 'false', days: 400 },
-])('sets the $mode login cookie lifetime to $days days', ({ flag, days }) => {
+  { mode: 'public demo', flag: 'true', seconds: 12 * 3600 },
+  { mode: 'private', flag: 'false', seconds: 400 * 86400 },
+])('sets the $mode login cookie lifetime to $seconds seconds', ({ flag, seconds }) => {
   vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', flag);
-  expect(sessionCookie('synthetic-session').maxAge).toBe(days * 86400);
+  expect(sessionCookie('synthetic-session').maxAge).toBe(seconds);
 });
 
 describe('demo database safety', () => {

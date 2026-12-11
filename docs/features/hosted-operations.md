@@ -53,6 +53,8 @@ Ownership records use permanent shared storage under `/var/lib/athlete-panel/con
 
 Missing application containers are recoverable only at stages that recreate them: explicit recovery before reopening, or upgrade resume after the final verified recovery snapshot. Once normal use has reopened, resume may recreate only backup and must verify its new matching startup attempt, even if an earlier backup succeeded. Initial adoption, ordinary upgrade preparation and restore tests still require the complete installation. Missing or duplicated database/ingress containers, changed persistent volumes/networks, configuration, keys or backup-storage identity remain blockers at every stage. Recreated bind mounts must already exist; Compose must not create empty replacement directories.
 
+A fresh managed install creates its configuration and backup key as the controller account, including UID 0. The [manual Compose procedure](../development.md#advanced-manual-compose-installations) runs the backup and recovery services as the non-root account that generated the key. A fresh install creates and authenticates a first archive before starting the scheduler. After manual recovery, the verified non-secret Caddyfile must be readable through the bind mount. The recovered source directory remains private.
+
 ### Initial support matrix
 
 | Area | Supported | Blocker / operator action |
@@ -144,3 +146,5 @@ The primary hosted environment is Linux with Docker Compose, Buildx and Python 3
 Public DNS/CA renewal, actual remote filesystem behavior, remote retention and restore after losing a physical server require operator acceptance. Source rebuilds still depend on available base images/package registries; retained local images and registry digests reduce rebuild dependence but do not replace a disaster rehearsal. No official registry/bundle is published by this implementation. Finish pending older-controller operations with their original controller before upgrading tooling. PostgreSQL major upgrades and automatic data cleanup are excluded.
 
 Commands are canonical in [development](../development.md#private-server-installation). Individual checks, failures and outcomes belong in the [execution record](../plans/mvp-execution.md), separately from real deployment.
+
+Managed Caddy reads its active and candidate configuration through read-only file mounts. The controller keeps their parent directories private and makes the mounted Caddyfiles readable even when the operator uses umask 077. An adopted installation retains its operator-managed ingress.

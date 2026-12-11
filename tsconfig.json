@@ -31,6 +31,7 @@
     "personal-plugins/**/*.ts",
     "personal-plugins/**/*.tsx",
     "instance/**/*.ts",
+    "instance/**/*.tsx",
     "scripts/**/*.ts",
     "tests/**/*.ts",
     "*.ts"

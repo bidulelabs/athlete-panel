@@ -263,3 +263,6 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.activity-history-status {
+  padding: 24px 0;
+}

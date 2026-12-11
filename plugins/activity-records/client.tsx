@@ -1,6 +1,15 @@
 'use client';
 
-import { Button, NativeSelect, Input, Badge } from '@athlete-panel/ui';
+import {
+  Button,
+  NativeSelect,
+  Input,
+  Badge,
+  HistoryNavigation,
+  Skeleton,
+  localDate,
+} from '@athlete-panel/ui';
+import { historyRange, type HistoryPeriod } from '@athlete-panel/ui/history-range';
 import { useMemo, useState } from 'react';
 import {
   activityProviderLabel,
@@ -14,7 +23,6 @@ import {
 import { Activity, ArrowUpRight, Link2, Search, Unlink } from 'lucide-react';
 import {
   dateLabel,
-  DateNavigation,
   distance,
   duration,
   EmptyState,
@@ -31,6 +39,7 @@ import {
 import { LinkWorkoutDialog, mutate } from '../training/public/client';
 import { effectiveDate } from '../training/public/shared';
 import { activityMetricSummary } from './summary';
+import { useActivitiesInRange } from './use-activities-in-range';
 import { ActivityMetrics, ActivitySportControl, DownloadActivityRoute } from './public/client';
 import './client.css';
 
@@ -52,7 +61,12 @@ function metricCoverage(
 }
 
 export default function ActivitiesPage({ data }: PluginPageProps) {
-  const { from, to, navigate, envelope } = useWorkspace();
+  const { navigate, envelope } = useWorkspace();
+  const today = localDate(new Date(), data.profile?.timezone);
+  const [days, setDays] = useState<HistoryPeriod>(30);
+  const [endDate, setEndDate] = useState<string | null>(null);
+  const { from, to } = historyRange(endDate ?? today, days);
+  const history = useActivitiesInRange(from, to);
   const imports = [
     { id: 'garmin', path: '/garmin', label: 'Garmin import' },
     { id: 'apple-health', path: '/apple-health', label: 'Apple Health' },
@@ -68,11 +82,13 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
     ? chosenSubgroup
     : '';
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = data.activities.find((activity) => activity.id === selectedId);
+  const selected = history.activities?.find((activity) => activity.id === selectedId);
   const activitiesInPeriod = useMemo(
     () =>
-      data.activities.filter((activity) => activity.localDate >= from && activity.localDate <= to),
-    [data.activities, from, to],
+      (history.activities ?? []).filter(
+        (activity) => activity.localDate >= from && activity.localDate <= to,
+      ),
+    [history.activities, from, to],
   );
   const showSportFilter =
     sport !== 'all' ||
@@ -112,192 +128,235 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
           </Button>
         ))}
       />
-      <section className="summary-strip activity-summary" aria-label="Activity summary">
-        <Stat
-          label="Imported sessions"
-          value={activities.length}
-          hint={activities.length ? undefined : 'No activities in this selection'}
-        />
-        <Stat
-          label="Recorded time"
-          value={duration(time.value)}
-          hint={metricCoverage(time, 'duration')}
-        />
-        <Stat
-          label="Recorded distance"
-          value={distance(length.value, data.profile?.units)}
-          hint={metricCoverage(length, 'distance')}
-        />
-        <DateNavigation />
-      </section>
-      <div className="activity-filters" role="search" aria-label="Filter activities">
-        <div className="activity-search">
-          <Search size={16} aria-hidden="true" />
-          <Input
-            aria-label="Search activities"
-            placeholder="Search activities"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
+      <HistoryNavigation
+        label="Activity dates"
+        from={from}
+        to={to}
+        today={today}
+        days={days}
+        onDaysChange={setDays}
+        onEndChange={(date) => setEndDate(date === today ? null : date)}
+      />
+      {history.loading ? (
+        <div className="activity-history-status" role="status">
+          <Skeleton className="h-24 w-full" />
+          <p>Loading activities…</p>
         </div>
-        {showSportFilter && (
-          <div className="filter-row">
-            <NativeSelect
-              aria-label="Filter activities by sport"
-              value={sport}
-              onChange={(event) => {
-                setSport(event.target.value);
-                setSubgroup('');
-              }}
-            >
-              <option value="all">All sports</option>
-              {sportGroups.map((group) => (
-                <option key={group.typeKey} value={group.typeKey}>
-                  {sportTypeLabel(group.typeKey)}
-                </option>
-              ))}
-              <option value="unresolved">Unresolved classification</option>
-            </NativeSelect>
-            {sportSubgroups(sport).length > 0 && (
-              <NativeSelect
-                aria-label="Filter activities by subgroup"
-                value={subgroup}
-                onChange={(event) => setSubgroup(event.target.value)}
-              >
-                <option value="">All subgroups</option>
-                {sportSubgroups(sport).map((type) => (
-                  <option key={type.typeKey} value={type.typeKey}>
-                    {sportTypeLabel(type.typeKey)}
-                  </option>
-                ))}
-              </NativeSelect>
-            )}
-          </div>
-        )}
-        {hasFilters && (
-          <Button variant="ghost" onClick={clearFilters}>
-            Clear filters
+      ) : history.error ? (
+        <div className="activity-history-status">
+          <ErrorMessage error={history.error} />
+          <Button variant="outline" onClick={history.retry}>
+            Try again
           </Button>
-        )}
-      </div>
-      {activities.length ? (
-        <table className="activity-table">
-          <caption className="sr-only">Imported activities in this selection</caption>
-          <thead>
-            <tr>
-              <th scope="col">Activity</th>
-              <th scope="col">Date</th>
-              <th scope="col">Duration</th>
-              <th scope="col">Distance</th>
-              <th scope="col">Planned session</th>
-              <th scope="col">
-                <span className="sr-only">Details</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {activities.map((activity) => {
-              const linked = data.workouts.find(
-                (workout) => workout.completion?.activityId === activity.id,
-              );
-              const title = activity.title || `${sportSelectionLabel(activity)} activity`;
-              return (
-                <tr key={activity.id}>
-                  <td className="activity-name">
-                    <SportIcon sport={activity.sport} size={21} />
-                    <div>
-                      <strong>{title}</strong>
-                      <small>
-                        {sportSelectionLabel(activity)} · {activityProviderLabel(activity.provider)}
-                      </small>
-                    </div>
-                  </td>
-                  <td className="activity-date">
-                    <time dateTime={activity.localDate}>{dateLabel(activity.localDate)}</time>
-                  </td>
-                  <td className="activity-measurement">
-                    <span className="activity-mobile-label" aria-hidden="true">
-                      Duration
-                    </span>
-                    <span
-                      className={activity.durationSeconds === null ? 'activity-unknown' : undefined}
-                    >
-                      {activity.durationSeconds === null
-                        ? 'Not recorded'
-                        : duration(activity.durationSeconds)}
-                    </span>
-                  </td>
-                  <td className="activity-measurement">
-                    <span className="activity-mobile-label" aria-hidden="true">
-                      Distance
-                    </span>
-                    <span
-                      className={activity.distanceMeters === null ? 'activity-unknown' : undefined}
-                    >
-                      {activity.distanceMeters === null
-                        ? 'Not recorded'
-                        : distance(activity.distanceMeters, data.profile?.units)}
-                    </span>
-                  </td>
-                  <td className="activity-link-status">
-                    {linked ? (
-                      <Badge className="badge success">
-                        <Link2 size={12} aria-hidden="true" />
-                        Linked
-                      </Badge>
-                    ) : (
-                      <span>Unlinked</span>
-                    )}
-                  </td>
-                  <td className="activity-details-action">
-                    <Button
-                      variant="link"
-                      aria-label={`View ${title}`}
-                      onClick={() => setSelectedId(activity.id)}
-                    >
-                      View <ArrowUpRight size={14} aria-hidden="true" />
-                    </Button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        </div>
       ) : (
-        <EmptyState
-          icon={<Activity size={26} />}
-          title={
-            search || sport !== 'all'
-              ? 'No matching activities'
-              : `No activities from ${dateLabel(from)} to ${dateLabel(to)}`
-          }
-          action={
-            hasFilters ? (
-              <Button variant="outline" onClick={clearFilters}>
+        <>
+          <section className="summary-strip activity-summary" aria-label="Activity summary">
+            <Stat
+              label="Imported sessions"
+              value={activities.length}
+              hint={activities.length ? undefined : 'No activities in this selection'}
+            />
+            <Stat
+              label="Recorded time"
+              value={duration(time.value)}
+              hint={metricCoverage(time, 'duration')}
+            />
+            <Stat
+              label="Recorded distance"
+              value={distance(length.value, data.profile?.units)}
+              hint={metricCoverage(length, 'distance')}
+            />
+          </section>
+          <div className="activity-filters" role="search" aria-label="Filter activities">
+            <div className="activity-search">
+              <Search size={16} aria-hidden="true" />
+              <Input
+                aria-label="Search activities"
+                placeholder="Search activities"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </div>
+            {showSportFilter && (
+              <div className="filter-row">
+                <NativeSelect
+                  aria-label="Filter activities by sport"
+                  value={sport}
+                  onChange={(event) => {
+                    setSport(event.target.value);
+                    setSubgroup('');
+                  }}
+                >
+                  <option value="all">All sports</option>
+                  {sportGroups.map((group) => (
+                    <option key={group.typeKey} value={group.typeKey}>
+                      {sportTypeLabel(group.typeKey)}
+                    </option>
+                  ))}
+                  <option value="unresolved">Unresolved classification</option>
+                </NativeSelect>
+                {sportSubgroups(sport).length > 0 && (
+                  <NativeSelect
+                    aria-label="Filter activities by subgroup"
+                    value={subgroup}
+                    onChange={(event) => setSubgroup(event.target.value)}
+                  >
+                    <option value="">All subgroups</option>
+                    {sportSubgroups(sport).map((type) => (
+                      <option key={type.typeKey} value={type.typeKey}>
+                        {sportTypeLabel(type.typeKey)}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                )}
+              </div>
+            )}
+            {hasFilters && (
+              <Button variant="ghost" onClick={clearFilters}>
                 Clear filters
               </Button>
-            ) : imports.length === 1 && imports[0]?.id === 'garmin' ? (
-              <Button
-                variant="default"
-                className="button primary"
-                onClick={() => navigate('/garmin')}
-              >
-                Connect Garmin <ArrowUpRight size={15} />
-              </Button>
-            ) : undefined
-          }
-        >
-          {search || sport !== 'all'
-            ? 'Try another search, sport, or date range.'
-            : 'Connect an import source to see your recorded activities here.'}
-        </EmptyState>
+            )}
+          </div>
+          {activities.length ? (
+            <table className="activity-table">
+              <caption className="sr-only">Imported activities in this selection</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Activity</th>
+                  <th scope="col">Date</th>
+                  <th scope="col">Duration</th>
+                  <th scope="col">Distance</th>
+                  <th scope="col">Planned session</th>
+                  <th scope="col">
+                    <span className="sr-only">Details</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {activities.map((activity) => {
+                  const linked = data.workouts.find(
+                    (workout) => workout.completion?.activityId === activity.id,
+                  );
+                  const title = activity.title || `${sportSelectionLabel(activity)} activity`;
+                  return (
+                    <tr key={activity.id}>
+                      <td className="activity-name">
+                        <SportIcon sport={activity.sport} size={21} />
+                        <div>
+                          <strong>{title}</strong>
+                          <small>
+                            {sportSelectionLabel(activity)} ·{' '}
+                            {activityProviderLabel(activity.provider)}
+                          </small>
+                        </div>
+                      </td>
+                      <td className="activity-date">
+                        <time dateTime={activity.localDate}>{dateLabel(activity.localDate)}</time>
+                      </td>
+                      <td className="activity-measurement">
+                        <span className="activity-mobile-label" aria-hidden="true">
+                          Duration
+                        </span>
+                        <span
+                          className={
+                            activity.durationSeconds === null ? 'activity-unknown' : undefined
+                          }
+                        >
+                          {activity.durationSeconds === null
+                            ? 'Not recorded'
+                            : duration(activity.durationSeconds)}
+                        </span>
+                      </td>
+                      <td className="activity-measurement">
+                        <span className="activity-mobile-label" aria-hidden="true">
+                          Distance
+                        </span>
+                        <span
+                          className={
+                            activity.distanceMeters === null ? 'activity-unknown' : undefined
+                          }
+                        >
+                          {activity.distanceMeters === null
+                            ? 'Not recorded'
+                            : distance(activity.distanceMeters, data.profile?.units)}
+                        </span>
+                      </td>
+                      <td className="activity-link-status">
+                        {linked ? (
+                          <Badge className="badge success">
+                            <Link2 size={12} aria-hidden="true" />
+                            Linked
+                          </Badge>
+                        ) : (
+                          <span>Unlinked</span>
+                        )}
+                      </td>
+                      <td className="activity-details-action">
+                        <Button
+                          variant="link"
+                          aria-label={`View ${title}`}
+                          onClick={() => setSelectedId(activity.id)}
+                        >
+                          View <ArrowUpRight size={14} aria-hidden="true" />
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : (
+            <EmptyState
+              icon={<Activity size={26} />}
+              title={
+                search || sport !== 'all'
+                  ? 'No matching activities'
+                  : `No activities from ${dateLabel(from)} to ${dateLabel(to)}`
+              }
+              action={
+                hasFilters ? (
+                  <Button variant="outline" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                ) : imports.length === 1 && imports[0]?.id === 'garmin' ? (
+                  <Button
+                    variant="default"
+                    className="button primary"
+                    onClick={() => navigate('/garmin')}
+                  >
+                    Connect Garmin <ArrowUpRight size={15} />
+                  </Button>
+                ) : undefined
+              }
+            >
+              {search || sport !== 'all'
+                ? 'Try another search, sport, or date range.'
+                : 'Connect an import source to see your recorded activities here.'}
+            </EmptyState>
+          )}
+        </>
       )}
-      {selected && <ActivityDetail activity={selected} onClose={() => setSelectedId(null)} />}
+      {selected && (
+        <ActivityDetail
+          activity={selected}
+          refreshing={history.refreshing}
+          onClose={() => setSelectedId(null)}
+        />
+      )}
     </div>
   );
 }
 
-function ActivityDetail({ activity, onClose }: { activity: ActivityRecord; onClose: () => void }) {
+function ActivityDetail({
+  activity,
+  refreshing,
+  onClose,
+}: {
+  activity: ActivityRecord;
+  refreshing: boolean;
+  onClose: () => void;
+}) {
   const { data, request } = useWorkspace();
   const action = useAction();
   const [linking, setLinking] = useState(false);
@@ -313,7 +372,7 @@ function ActivityDetail({ activity, onClose }: { activity: ActivityRecord; onClo
         description={`${sportSelectionLabel(activity)} · ${dateLabel(activity.localDate, { day: 'numeric', month: 'long', year: 'numeric' })}`}
       >
         <div className="dialog-body">
-          <ActivitySportControl activity={activity} linkedWorkout={linked} />
+          <ActivitySportControl activity={activity} linkedWorkout={linked} disabled={refreshing} />
           <ActivityMetrics
             activity={activity}
             units={data.profile?.units}
@@ -357,7 +416,12 @@ function ActivityDetail({ activity, onClose }: { activity: ActivityRecord; onClo
           ) : (
             <>
               <p className="form-footnote">No workout linked.</p>
-              <Button variant="outline" className="button" onClick={() => setLinking(true)}>
+              <Button
+                variant="outline"
+                className="button"
+                disabled={refreshing}
+                onClick={() => setLinking(true)}
+              >
                 Link a workout
               </Button>
             </>

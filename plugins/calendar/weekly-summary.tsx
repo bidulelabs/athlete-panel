@@ -14,6 +14,7 @@ import {
   AlertCircle,
   CalendarCheck,
   Activity,
+  CopyPlus,
 } from 'lucide-react';
 import {
   dateLabel,
@@ -424,6 +425,7 @@ export function WeeklySummary({
   today,
   durationTarget,
   onSession,
+  onDuplicateWeek,
 }: {
   summary: TrainingSummary;
   sleep: WeeklySleep;
@@ -432,6 +434,7 @@ export function WeeklySummary({
   today: string;
   durationTarget: TargetRange | null;
   onSession: (session: RecordedSession) => void;
+  onDuplicateWeek: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [details, setDetails] = useState(false);
@@ -593,12 +596,20 @@ export function WeeklySummary({
           </p>
         )}
         <Collapsible open={details} onOpenChange={setDetails}>
-          <CollapsibleTrigger asChild>
-            <Button variant="ghost" className="week-details-toggle">
-              {details ? 'Hide details' : 'Show details'}
-              <ChevronDown size={14} />
-            </Button>
-          </CollapsibleTrigger>
+          <div className="week-band-actions">
+            <CollapsibleTrigger asChild>
+              <Button variant="ghost" className="week-details-toggle">
+                {details ? 'Hide details' : 'Show details'}
+                <ChevronDown size={14} />
+              </Button>
+            </CollapsibleTrigger>
+            {summary.planned.sessions > 0 && (
+              <Button variant="ghost" className="week-duplicate-button" onClick={onDuplicateWeek}>
+                <CopyPlus size={14} aria-hidden="true" />
+                Duplicate week
+              </Button>
+            )}
+          </div>
           <CollapsibleContent className="week-summary-details">
             <div
               role="table"

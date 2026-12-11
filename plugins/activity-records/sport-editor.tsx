@@ -28,6 +28,7 @@ import { recordedExerciseResultsText } from '../training/public/shared';
 import { correctActivitySport, type SportCorrectionSelection } from './sport-correction';
 
 type SportEditorProps = { activity: Activity; linkedWorkout?: Workout };
+type SportControlProps = SportEditorProps & { disabled?: boolean };
 
 function recordedLabel(activity: Activity) {
   const raw = activity.appleHealth?.workoutType ?? activity.garminActivityType?.typeKey;
@@ -37,7 +38,7 @@ function recordedLabel(activity: Activity) {
   return raw ? sportTypeLabel(raw) : sportSelectionLabel(imported);
 }
 
-export function ActivitySportControl({ activity, linkedWorkout }: SportEditorProps) {
+export function ActivitySportControl({ activity, linkedWorkout, disabled }: SportControlProps) {
   const [editing, setEditing] = useState(false);
   return (
     <div className="activity-sport-control">
@@ -46,7 +47,7 @@ export function ActivitySportControl({ activity, linkedWorkout }: SportEditorPro
           Recorded as {recordedLabel(activity)} by {activityProviderLabel(activity.provider)}
         </span>
       )}
-      <Button type="button" variant="outline" onClick={() => setEditing(true)}>
+      <Button type="button" variant="outline" disabled={disabled} onClick={() => setEditing(true)}>
         <Pencil size={14} /> Edit sport
       </Button>
       {editing && (

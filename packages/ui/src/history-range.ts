@@ -1,5 +1,5 @@
 import { dateSchema } from '@athlete-panel/contracts';
-import { addDays } from '@athlete-panel/ui/calendar-dates';
+import { addDays } from './calendar-dates';
 
 export const historyPeriods = [7, 30, 90] as const;
 export type HistoryPeriod = (typeof historyPeriods)[number];

@@ -30,6 +30,7 @@ export function syntheticGpx(
     namespace?: boolean;
     salt?: string;
     pauseSeconds?: number;
+    waypointNames?: string[];
   } = {},
 ) {
   const {
@@ -42,6 +43,7 @@ export function syntheticGpx(
     namespace = false,
     salt = '',
     pauseSeconds = 0,
+    waypointNames = [],
   } = options;
   const radius = (km * 1000) / (2 * Math.PI * 111195);
   const prefix = namespace ? 'g:' : '';
@@ -61,12 +63,20 @@ export function syntheticGpx(
       : '';
     return `<${prefix}trkpt lat="${lat.toFixed(7)}" lon="${lon.toFixed(7)}">${height}${time}</${prefix}trkpt>`;
   };
+  const waypoints = waypointNames
+    .map((name, i) => {
+      const angle = (2 * Math.PI * (i + 1)) / (waypointNames.length + 1);
+      const lat = latitude + radius * Math.cos(angle),
+        lon = 6 + (radius * Math.sin(angle)) / Math.cos((latitude * Math.PI) / 180);
+      return `<${prefix}wpt lat="${lat.toFixed(7)}" lon="${lon.toFixed(7)}"><${prefix}name>${name}</${prefix}name></${prefix}wpt>`;
+    })
+    .join('');
   const points = Array.from({ length: count }, (_, i) =>
     i === pauseAfter && pauseSeconds
       ? pointAt(i, 0) + pointAt(i, pauseSeconds)
       : pointAt(i, i > pauseAfter ? pauseSeconds : 0),
   ).join('');
-  return `<?xml version="1.0" encoding="UTF-8"?><${prefix}gpx version="1.1" creator="synthetic" ${namespace ? 'xmlns:g' : 'xmlns'}="http://www.topografix.com/GPX/1/1"><${prefix}metadata><${prefix}name>Synthetic ${salt}</${prefix}name></${prefix}metadata><${prefix}trk><${prefix}trkseg>${points}</${prefix}trkseg></${prefix}trk></${prefix}gpx>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><${prefix}gpx version="1.1" creator="synthetic" ${namespace ? 'xmlns:g' : 'xmlns'}="http://www.topografix.com/GPX/1/1"><${prefix}metadata><${prefix}name>Synthetic ${salt}</${prefix}name></${prefix}metadata>${waypoints}<${prefix}trk><${prefix}trkseg>${points}</${prefix}trkseg></${prefix}trk></${prefix}gpx>`;
 }
 export const courseReferences = [
   { title: 'Crêtes du Lac', km: 36, ascent: 1850, seconds: 5 * 3600 + 12 * 60 },

@@ -1,4 +1,5 @@
 import type { Workout } from '@athlete-panel/contracts';
+import { daysFrom } from './phase-targets';
 
 /** Plan weeks are seven-day blocks from day 1, independent of calendar week preference. */
 export function planWeeks(workouts: readonly Workout[]) {
@@ -16,6 +17,15 @@ export function planWeeks(workouts: readonly Workout[]) {
     days.set(day, [...(days.get(day) ?? []), workout]);
   }
   return [...weeks].map(([week, days]) => ({ week, days: [...days] }));
+}
+
+export function weekToOpen(
+  weekNumbers: readonly number[],
+  startDate: string | null,
+  today: string,
+) {
+  const currentWeek = startDate ? Math.floor(daysFrom(startDate, today) / 7) + 1 : 1;
+  return weekNumbers.find((week) => week >= currentWeek) ?? weekNumbers.at(-1) ?? 1;
 }
 
 export function plannedDuration(workouts: readonly Workout[]) {

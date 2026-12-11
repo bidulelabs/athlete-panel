@@ -31632,10 +31632,10 @@
                         "$ref": "#/$defs/__schema19"
                       },
                       "now": {
-                        "$ref": "#/$defs/__schema125"
+                        "$ref": "#/$defs/__schema126"
                       },
                       "afterProposal": {
-                        "$ref": "#/$defs/__schema125"
+                        "$ref": "#/$defs/__schema126"
                       }
                     },
                     "required": [
@@ -34650,7 +34650,7 @@
               ],
               "additionalProperties": false
             },
-            "__schema125": {
+            "__schema126": {
               "type": "object",
               "properties": {
                 "sessions": {
@@ -34659,19 +34659,19 @@
                   "maximum": 9007199254740991
                 },
                 "durationSeconds": {
-                  "$ref": "#/$defs/__schema126"
+                  "$ref": "#/$defs/__schema127"
                 },
                 "distanceMeters": {
                   "type": "object",
                   "properties": {
                     "cycling": {
-                      "$ref": "#/$defs/__schema126"
+                      "$ref": "#/$defs/__schema127"
                     },
                     "running": {
-                      "$ref": "#/$defs/__schema126"
+                      "$ref": "#/$defs/__schema127"
                     },
                     "other": {
-                      "$ref": "#/$defs/__schema126"
+                      "$ref": "#/$defs/__schema127"
                     }
                   },
                   "required": [
@@ -34689,7 +34689,7 @@
               ],
               "additionalProperties": false
             },
-            "__schema126": {
+            "__schema127": {
               "type": "object",
               "properties": {
                 "value": {

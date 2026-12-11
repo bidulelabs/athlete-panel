@@ -7,7 +7,9 @@ import {
 } from '@athlete-panel/contracts';
 import {
   copyFromRaceCommand,
+  copyNoticeText,
   partsInCommand,
+  pastEffortsOffer,
   racesToCopyFrom,
   replacedByCopy,
 } from '../../plugins/race-analysis/race-copy';
@@ -71,7 +73,7 @@ describe('races to copy from', () => {
       racePlanOf(nearAfter.id, { briefing: 'Short course' }),
       racePlanOf(farBefore.id, { openQuestions: ['Poles?'] }),
     ];
-    expect(racesToCopyFrom(events, plans, thisRace).map(({ race }) => race.title)).toEqual([
+    expect(racesToCopyFrom(events, plans, [], thisRace).map(({ race }) => race.title)).toEqual([
       'Race 04',
       'Race 02',
       'Race 05',
@@ -89,7 +91,7 @@ describe('races to copy from', () => {
       racePlanOf(goal.id, { nutrition: foodPlan }),
       racePlanOf(targetOnly.id),
     ];
-    expect(racesToCopyFrom(events, plans, thisRace)).toEqual([]);
+    expect(racesToCopyFrom(events, plans, [], thisRace)).toEqual([]);
   });
 });
 
@@ -212,5 +214,133 @@ describe('parts a copy command carries', () => {
 
   it('carries nothing when there is no command', () => {
     expect(partsInCommand(null)).toEqual({ foodPlan: false, briefing: false });
+  });
+});
+
+describe('races offered for their past efforts', () => {
+  const other = event('06', '2027-06-20');
+  const noEfforts = { toCopy: 0, skipped: 0 };
+
+  it('offers a race with past efforts and no plan, a race whose efforts are all in this one, and keeps the nearest first', () => {
+    const efforts = event('07', '2027-04-10');
+    const alreadyHere = event('08', '2027-04-20');
+    const events = [thisRace, other, efforts, alreadyHere];
+    const offered = racesToCopyFrom(
+      events,
+      [],
+      [
+        { raceId: efforts.id, revision: 4, toCopy: 3, skipped: 0 },
+        { raceId: alreadyHere.id, revision: 7, toCopy: 0, skipped: 2 },
+      ],
+      thisRace,
+    );
+    expect(offered).toEqual([
+      {
+        race: efforts,
+        racePlan: undefined,
+        pastEffortCounts: { toCopy: 3, skipped: 0 },
+        pastEffortsRevision: 4,
+      },
+      {
+        race: alreadyHere,
+        racePlan: undefined,
+        pastEffortCounts: { toCopy: 0, skipped: 2 },
+        pastEffortsRevision: 7,
+      },
+    ]);
+  });
+
+  it('leaves out a race with no plan and no past effort, and ignores the counts listed for this race', () => {
+    expect(
+      racesToCopyFrom(
+        [thisRace, other],
+        [],
+        [
+          { raceId: other.id, revision: 1, ...noEfforts },
+          { raceId: thisRaceId, revision: 1, toCopy: 4, skipped: 0 },
+        ],
+        thisRace,
+      ),
+    ).toEqual([]);
+  });
+
+  it('gives a race with a plan and efforts both', () => {
+    expect(
+      racesToCopyFrom(
+        [thisRace, sourceRace],
+        [source],
+        [{ raceId: sourceRace.id, revision: 3, toCopy: 2, skipped: 1 }],
+        thisRace,
+      ),
+    ).toEqual([
+      {
+        race: sourceRace,
+        racePlan: source,
+        pastEffortCounts: { toCopy: 2, skipped: 1 },
+        pastEffortsRevision: 3,
+      },
+    ]);
+  });
+});
+
+describe('what can be copied of the past efforts', () => {
+  it('tells apart no effort, all already in the race, over the limit and available', () => {
+    expect(pastEffortsOffer({ toCopy: 0, skipped: 0 }, 5)).toEqual({ kind: 'no-efforts' });
+    expect(pastEffortsOffer({ toCopy: 0, skipped: 3 }, 5)).toEqual({
+      kind: 'already-in-race',
+      skipped: 3,
+    });
+    expect(pastEffortsOffer({ toCopy: 4, skipped: 1 }, 5)).toEqual({
+      kind: 'available',
+      toCopy: 4,
+      skipped: 1,
+    });
+  });
+
+  it('allows exactly the room left and refuses one more', () => {
+    expect(pastEffortsOffer({ toCopy: 3, skipped: 0 }, 17).kind).toBe('available');
+    expect(pastEffortsOffer({ toCopy: 3, skipped: 0 }, 18)).toEqual({
+      kind: 'over-limit',
+      toCopy: 3,
+      room: 2,
+    });
+    expect(pastEffortsOffer({ toCopy: 1, skipped: 0 }, 20)).toMatchObject({
+      kind: 'over-limit',
+      room: 0,
+    });
+  });
+});
+
+describe('the notice after a copy', () => {
+  const plan = { foodPlan: true, briefing: false };
+  it('keeps the wording of a copy without past efforts', () => {
+    expect(copyNoticeText(plan, 0, 0, 'Lakeside 10K')).toBe(
+      'Copied the food plan from Lakeside 10K.',
+    );
+    expect(copyNoticeText(bothParts, 0, 0, 'Lakeside 10K')).toBe(
+      'Copied the food plan and the briefing from Lakeside 10K.',
+    );
+  });
+
+  it('names the past efforts alone, with the food plan, and with every part', () => {
+    const none = { foodPlan: false, briefing: false };
+    expect(copyNoticeText(none, 1, 0, 'Lakeside 10K')).toBe(
+      'Copied 1 past effort from Lakeside 10K.',
+    );
+    expect(copyNoticeText(plan, 3, 0, 'Lakeside 10K')).toBe(
+      'Copied the food plan and 3 past efforts from Lakeside 10K.',
+    );
+    expect(copyNoticeText(bothParts, 3, 0, 'Lakeside 10K')).toBe(
+      'Copied the food plan, the briefing and 3 past efforts from Lakeside 10K.',
+    );
+  });
+
+  it('says how many were already in the race', () => {
+    expect(copyNoticeText(plan, 2, 1, 'Lakeside 10K')).toBe(
+      'Copied the food plan and 2 past efforts from Lakeside 10K. 1 already in this race was skipped.',
+    );
+    expect(copyNoticeText(plan, 2, 3, 'Lakeside 10K')).toContain(
+      '3 already in this race were skipped.',
+    );
   });
 });

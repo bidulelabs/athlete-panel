@@ -1,10 +1,15 @@
 import { goToCalendarDate } from './calendar-picker';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { periodSchema } from '@athlete-panel/contracts';
 import { weeklyFixture } from '../fixtures/weekly';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
+
+async function showDetails(week: Locator) {
+  await week.getByRole('button', { name: 'Show details', exact: true }).click();
+  await week.getByText('Sleep, HRV and elevation coverage', { exact: true }).click();
+}
 
 async function preview(page: Page) {
   const data = weeklyFixture();
@@ -41,7 +46,7 @@ async function refresh(page: Page, expectedStart = '2030-01-07') {
   await expect(firstDay).toHaveAttribute('data-date', expectedStart);
   if (expanded === 'true' && (await firstDay.getAttribute('data-date')) === date) {
     await week.getByRole('button', { name: /^Expand summary/ }).click();
-    if (details) await week.getByRole('button', { name: 'Show details', exact: true }).click();
+    if (details) await showDetails(week);
   }
 }
 
@@ -66,6 +71,10 @@ test('each week expands independently with accurate volume, elevation, sleep and
     week.getByRole('table', { name: 'Planned and recorded training' }),
   ).not.toBeVisible();
   await week.getByRole('button', { name: 'Show details', exact: true }).click();
+  await expect(week.getByRole('region', { name: 'Recorded sleep' })).not.toBeVisible();
+  await expect(week.getByRole('region', { name: 'Recorded HRV' })).not.toBeVisible();
+  await expect(week.getByRole('region', { name: 'Recorded elevation gain' })).not.toBeVisible();
+  await week.getByText('Sleep, HRV and elevation coverage', { exact: true }).click();
   await expect(row(week, 'Training duration').getByRole('cell').nth(0)).toContainText('4h');
   await expect(row(week, 'Training duration').getByRole('cell').nth(1)).toContainText('5h');
   await expect(row(week, 'Training duration')).toContainText('80% of planned volume');
@@ -89,7 +98,7 @@ test('each week expands independently with accurate volume, elevation, sleep and
   );
   const second = page.locator('.calendar-week').nth(1);
   await second.getByRole('button', { name: /^Expand summary/ }).click();
-  await second.getByRole('button', { name: 'Show details', exact: true }).click();
+  await showDetails(second);
   await expect(second.getByRole('region', { name: 'Recorded sleep' })).toContainText('Upcoming');
   await expect(row(second, 'Training duration')).toContainText('No sessions recorded');
   await expect(week.locator('.week-summary-toggle')).toHaveAttribute('aria-expanded', 'true');
@@ -123,7 +132,7 @@ test('partial totals suppress comparisons, zero stays known, and unit/week chang
   const { data, mutations } = await preview(page);
   const week = page.locator('.calendar-week').first();
   await week.getByRole('button', { name: /^Expand summary/ }).click();
-  await week.getByRole('button', { name: 'Show details', exact: true }).click();
+  await showDetails(week);
   data.activities[0]!.durationSeconds = null;
   data.activities[1]!.distanceMeters = null;
   data.activities[0]!.elevationMeters = 0;
@@ -158,7 +167,7 @@ test('partial totals suppress comparisons, zero stays known, and unit/week chang
   await expect(page.locator('.calendar-day').first()).toHaveAttribute('data-date', '2030-01-06');
   await expect(week.locator('.week-summary-toggle')).toHaveAttribute('aria-expanded', 'false');
   await week.getByRole('button', { name: /^Expand summary/ }).click();
-  await week.getByRole('button', { name: 'Show details', exact: true }).click();
+  await showDetails(week);
   await expect(week.getByRole('region', { name: 'Recorded sleep' })).toContainText(
     '2 of 4 nights recorded · 2 unavailable',
   );
@@ -180,7 +189,7 @@ test('unavailable data, zero plans and refresh failures do not invent complete t
   await refresh(page);
   const week = page.locator('.calendar-week').first();
   await week.getByRole('button', { name: /^Expand summary/ }).click();
-  await week.getByRole('button', { name: 'Show details', exact: true }).click();
+  await showDetails(week);
   await expect(row(week, 'Training duration')).toContainText('Duration unavailable');
   await expect(row(week, 'Training duration')).toContainText('No planned volume');
   await expect(row(week, 'Training duration')).not.toContainText('%');
@@ -210,7 +219,7 @@ test('unavailable data, zero plans and refresh failures do not invent complete t
   await page.getByRole('button', { name: 'Previous week', exact: true }).click();
   await expect(page.locator('.calendar-day').first()).toHaveAttribute('data-date', '2030-01-07');
   await week.getByRole('button', { name: /^Expand summary/ }).click();
-  await week.getByRole('button', { name: 'Show details', exact: true }).click();
+  await showDetails(week);
   await expect(row(week, 'Training duration')).toContainText('1h');
   await expect(row(week, 'Training duration')).toContainText('Partial');
   expect(mutations()).toBe(0);
@@ -233,7 +242,7 @@ test('compact headers expose key metrics and open existing session details witho
     animations: 'disabled',
   });
   await toggle.click();
-  await week.getByRole('button', { name: 'Show details', exact: true }).click();
+  await showDetails(week);
   const status = week.getByRole('region', { name: 'Planned-session status' });
   for (const name of ['Completed', 'Partial', 'Skipped', 'Pending'])
     await expect(status.locator('dl > div').filter({ hasText: name })).toContainText('1');
@@ -300,7 +309,7 @@ test('preview is chronological and bounded, empty states stay explicit, and redu
   const week = page.locator('.calendar-week').first();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await week.locator('.week-summary-toggle').click();
-  await week.getByRole('button', { name: 'Show details', exact: true }).click();
+  await showDetails(week);
   const sessions = week.getByRole('region', { name: 'Recorded sessions' });
   await expect(sessions.getByRole('button')).toHaveCount(6);
   await expect(sessions.getByRole('button').first()).toHaveAccessibleName(

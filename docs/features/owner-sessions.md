@@ -6,7 +6,7 @@ An athlete can return to a signed-in browser or installed phone app without ente
 
 ## Intended behavior
 
-On 2026-12-06 the owner requested private logins with no automatic expiry. Each new login stays valid on the server until sign-out or revocation. Signing out ends that device’s session. Console password recovery revokes every session.
+On 2026-12-06 the owner requested private logins with no automatic expiry. Each new login stays valid on the server until sign-out or revocation. Signing out ends that device’s session. **Sign out other devices**, in **Settings** under **Profile & zones**, ends every other browser session after a confirmation and keeps the current one. Console password recovery revokes every session.
 
 ## Acceptance scenarios
 
@@ -15,11 +15,13 @@ On 2026-12-06 the owner requested private logins with no automatic expiry. Each 
 | Sign in to a private instance and reopen the workspace | The server records an open-ended session and the browser refreshes its persistent cookie | [Integration tests](../../tests/integration/domain.test.ts) and [browser tests](../../tests/e2e/workspace.spec.ts) |
 | Use a cookie issued before the upgrade | It works until its original deadline. The next login gets the new policy | [Integration tests](../../tests/integration/domain.test.ts) |
 | Sign out or recover the password | The server rejects the revoked token | [Integration tests](../../tests/integration/domain.test.ts) |
+| Choose **Sign out other devices** in Settings | Every other session is rejected, this device stays signed in, agent access grants are unchanged and a saved offline calendar on another device stays readable for up to seven days | [Integration tests](../../tests/integration/domain.test.ts), [route tests](../../tests/unit/logout-others-route.test.ts) and [browser test](../../tests/e2e/sign-out-other-devices.spec.ts) |
+| Call the operation without a session, from another origin or on the public demo | It is refused (401 without a session, 403 from another origin or on the public demo) and ends no session | [Integration tests](../../tests/integration/domain.test.ts) and [route tests](../../tests/unit/logout-others-route.test.ts) |
 | Stay offline more than seven days | Reopening Calendar online refreshes the saved workouts if the browser still holds a valid login | [Offline calendar](offline-calendar.md) |
 
 ## Observed implementation
 
-The host stores a token hash and uses PostgreSQL’s unbounded timestamp for new private sessions. Public demo logins keep a seven-day deadline and demo resets revoke them. [Host authentication](../../packages/host/src/auth.ts)
+The host stores a token hash and uses PostgreSQL’s unbounded timestamp for new private sessions. Public demo logins keep a seven-day deadline and demo resets revoke them. [Host authentication](../../packages/host/src/auth.ts) The sign-out-others operation deletes every stored session except the caller's token, requires the same browser-origin check as sign-out and refuses on the public demo, where one shared login serves every visitor. [Route](../../apps/web/app/api/auth/logout-others/route.ts)
 
 Login sets an HTTP-only cookie for 400 days. A successful authenticated workspace read renews it for another 400 days. A browser that clears the cookie, or lets it expire between visits, will ask the owner to sign in again. [Login](../../apps/web/app/api/auth/login/route.ts) and [workspace](../../apps/web/app/api/workspace/route.ts)
 

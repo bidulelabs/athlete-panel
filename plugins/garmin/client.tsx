@@ -263,12 +263,16 @@ export default function GarminPage() {
                 <strong>Recent data:</strong> The latest seven days refresh every hour.
               </li>
               <li>
+                <strong>Late uploads:</strong> Activities of the last 30 days are checked again once
+                a day.
+              </li>
+              <li>
                 <strong>History:</strong> Earlier data and dates not yet checked are imported
                 automatically.
               </li>
               <li>
-                <strong>Older changes:</strong> Use <strong>Refresh date range</strong> for
-                corrections or late uploads affecting previously checked dates older than seven
+                <strong>Older changes:</strong> Use <strong>Refresh date range</strong> for activity
+                corrections or late uploads older than 30 days, and for health data older than seven
                 days.
               </li>
             </ul>

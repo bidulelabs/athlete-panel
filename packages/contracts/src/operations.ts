@@ -42,6 +42,7 @@ import {
 } from './race-analysis';
 import {
   mutationResponseSchema,
+  savedCommandsResponseSchema,
   coveragePageSchema,
   grantSummarySchema,
   proposalSummarySchema,
@@ -75,7 +76,7 @@ export const operationContracts = {
   training: {
     mutate: operation(
       z.object({ commands: commandsSchema, idempotencyKey: z.uuid() }).strict(),
-      mutationResponseSchema,
+      savedCommandsResponseSchema,
     ),
     undo: operation(undo, mutationResponseSchema),
     'history-details': operation(id.strict(), auditEntrySchema),
@@ -230,7 +231,7 @@ export const operationContracts = {
     settings: operation(raceSettingsInputSchema, raceMutationResultSchema),
     'reference-update': operation(raceReferenceUpdateSchema, raceMutationResultSchema),
     'reference-remove': operation(raceReferenceRemoveSchema, raceMutationResultSchema),
-    'review-start': operation(raceReviewStartSchema, mutationResponseSchema),
+    'review-start': operation(raceReviewStartSchema, savedCommandsResponseSchema),
     'past-efforts-to-copy': {
       ...operation(raceSelectionSchema, racePastEffortsToCopySchema),
       readOnly: true,

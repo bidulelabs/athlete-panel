@@ -31,7 +31,7 @@ Evidence: [race scenario draft tests](../../tests/unit/race-scenario-draft.test.
 ## Consequences
 
 - Benefits: an assistant can offer alternatives the owner reviews as scenarios, with no new record type and no draft status in the list of scenarios.
-- Costs and risks: a second stored-command schema; an assistant that is granted the flag reads the effort and weather of the plan; an earlier release rejects a stored proposal or scenario that holds the new fields, so a rollback needs the matching pre-upgrade backup.
+- Costs and risks: a second stored-command schema; an assistant that is granted the flag reads the effort and weather of the plan; a connection approved with the flag before this release can propose drafts after the upgrade, since one box covers reading and proposing; an earlier release rejects a stored proposal or scenario that holds the new fields, so a rollback needs the matching pre-upgrade backup.
 - Reconsider when: assistants need to propose edits or deletions of saved scenarios, or a draft should be stored apart from saved scenarios.
 
 ## Alternatives

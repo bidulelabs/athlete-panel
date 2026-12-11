@@ -18,10 +18,21 @@ const raceCourseBaselineSchema = z
   .object({ eventId: idSchema, courseDigest: z.string().length(64) })
   .strict();
 export type RaceCourseBaseline = z.infer<typeof raceCourseBaselineSchema>;
+const courseIdAndEstimateBaselineSchema = z
+  .object({
+    eventId: idSchema,
+    courseId: z.string().nullable(),
+    courseEstimate: z
+      .object({ seconds: z.number(), lowSeconds: z.number(), highSeconds: z.number() })
+      .nullable(),
+  })
+  .strict();
 const contextSnapshotSchema = workspaceStateSchema.extend({
   workouts: z.array(sharedWorkoutSchema),
   raceLessons: z.array(raceLessonSchema).optional(),
-  raceCourseBaselines: z.array(raceCourseBaselineSchema).optional(),
+  raceCourseBaselines: z
+    .array(z.union([raceCourseBaselineSchema, courseIdAndEstimateBaselineSchema]))
+    .optional(),
 });
 export const proposalRequirementsSchema = z
   .object({

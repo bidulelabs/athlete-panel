@@ -779,7 +779,7 @@ test('Link an activity names its window and chooses the only activity of the day
   await page.getByRole('button', { name: 'Link an activity' }).click();
   await expect(page.getByRole('dialog', { name: 'Link activity', exact: true })).toBeVisible();
   await expect(watchChoice).toHaveValue(watchActivityId);
-  await page.getByRole('button', { name: 'Link activity', exact: true }).click();
+  await page.getByRole('button', { name: 'Link an activity', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect((await savedReviews(page, raceId))[0]!.activity.id).toBe(watchActivityId);
 

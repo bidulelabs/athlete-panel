@@ -4,6 +4,12 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Interface
+
+- The same gesture now has the same name everywhere. **Add** creates (**Add aid station**, **Add scenario**, **Add key expiry date**), **Save** with the name of what you edit replaces **Save changes** (**Save aid station**, **Save targets per hour**, **Save terrain**, **Save product**, **Save note**), **Link a workout** and **Link an activity** replace **Link workout** and **Link activity** on their buttons, and **Open course analysis** and **Open calendar** replace **View course analysis** and **View calendar**. Windows keep their titles. Nothing to do when upgrading: no stored data, plugin version or permission changes.
+### Phases
+
+- When a new phase overlaps another, the refusal now names both phases and their dates (`Phases cannot overlap. "Base" runs 2026-11-02 to 2026-12-27 and "Build" runs 2026-12-01 to 2027-01-10.`) instead of only saying that phases cannot overlap. This helps when the other phase belongs to a plan you deleted: phases stay on their calendar dates when a plan goes, and no plan window shows one dated before every remaining plan. [Plan phases](features/plan-phases.md)
 ### Agent workspace
 
 - **Past proposals** now show **Undone** on a proposal you applied and later undid, in the list and in its details, as **Change history** already did. Before, the proposal still said **Applied**. No upgrade steps.
@@ -35,6 +41,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Charts
 
+- **Charts** has a fourth chart, **Time in heart rate zones**: one stacked bar per week with the hours spent in each of the five Garmin heart rate zones, in the same period as the other charts. A sentence above it gives the share spent in zones 1 and 2, and **View values** lists each week with its sessions. A week where no activity has zone data reads `No zone data` instead of showing an empty bar, and an activity without zones is left out and counted. The zones are Garmin's own, not the ones in **Settings**. Only imported Garmin activities have zones. No upgrade steps. [Charts](features/charts.md)
+- **Calendar** now has a button named after the year, such as **Your 2026**, in December (the year so far) and in January (the year that just ended). It opens a recap of the year: the number of activities, active days, hours, distance and climbing with the change against the same days of the year before, a row per sport, a map of every day of the year, your longest run, longest outing, biggest climb, record week and longest streak, and your races with their results. It uses the workouts and activities you already have. From February to November there is no button. Upgrade through the coordinated upgrade (Charts 2.4.0, no migration). [Your year recap](features/year-recap.md)
 - **Charts** now reads only the workouts each chart needs: none for **Resting heart rate and HRV**, those of the chosen weeks for **Volume and climbing**, and those of the chosen weeks plus the 41 days before for **Estimated training load**. With years of saved workouts the three charts load faster. The numbers do not change. No upgrade steps. [Charts](features/charts.md)
 - **Charts** says less. The line under the title is gone, and the readout under **Volume and climbing** no longer repeats **No sessions recorded** for **Climbing**, **Running climb** and the running and other sports split of a week with no recorded session. The values are still in **View values**. No upgrade steps. [Charts](features/charts.md)
 
@@ -47,6 +55,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 - The hosted public demo now enables **Cycling ZWO export** and **Smart trainer control** automatically on every deployment and nightly reset (while keeping **Printable training week** off and private self-hosted installations opt-in), renders **Plugins** controls read-only with a demo notice while blocking `host/plugins` (`403`) on the server, and upgrades the seeded three-week cycling plan so every weekly ride is ready for **Preview ride**, **Download ZWO** and **Ride on trainer** using ramps, percentage-of-FTP blocks, fixed watts, watt bands and cues. [Public demo](features/public-demo.md)
 
+### Agent proposals
+
+- Reviewing a pending proposal now shows the **planned load** of each week it touches, as soon as the week is open: **Duration**, and **Running** and **Cycling** distance when the week has such workouts, each as `now → after proposal` (for example `1h → 3h 30m`). The "after" figure applies the proposal's workout creations, changes and deletions, and plan start moves, to what is saved; nothing is stored and the proposal itself does not change. A week a workout moves out of is listed too, as `1 workout moved out`, with its load. The figures come from your saved calendar when the review loads, so they include workouts saved on another device, and retrying the review refreshes them. Nothing is shown for a proposal that can no longer be applied. A week the proposal leaves at the same load says so. A workout with no duration or distance gives a total marked `+` ("some planned sessions have no value"), or `unknown` when none has one. Applied and rejected proposals do not show it. [Proposal review presentation](features/agent-training.md#proposal-review-presentation)
+
 ### Races
 
 - On a phone, the **Race** selector on **Races** now has a row of its own above **Add a race** and **Open calendar**, so the name of the selected race is no longer cut to a few letters. No upgrade steps.
@@ -58,6 +70,7 @@ Use the documentation link for the version you installed. Each release page incl
 ### Workspace shell
 
 - Keyboard and screen reader use of the navigation: **Skip to main content** is now the first Tab stop on every page, shown only while focused, and takes focus to the page content so the sidebar's links no longer have to be tabbed through first. The link of the open page is announced as the current page, and the dot on **Plugins** is announced as "A plugin change is waiting". No upgrade steps.
+- **Agent workspace** in the navigation now shows an orange dot while proposals from a connected assistant wait for review, on every page, in the desktop sidebar and in the phone navigation menu. Screen readers hear "N proposals waiting for review" with the link. An open page checks the count again about every 30 seconds while the tab is visible, without reloading or changing what the page shows, so the dot appears and goes on its own. No upgrade steps.
 - The light or dark theme you chose is now applied before the page first draws, on every page including the login page and the offline Calendar page, so a light choice no longer flashes dark each time the page loads or the home-screen app opens. A device with nothing saved still opens dark. No upgrade steps.
 
 ### Race preparation and season planning

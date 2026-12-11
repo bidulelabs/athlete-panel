@@ -79,7 +79,7 @@ for (const theme of ['light', 'dark']) {
         .selectOption('estimate');
       await dialog.getByLabel('Sodium · mg', { exact: true }).fill('50');
       await dialog.getByLabel('Caffeine · mg', { exact: true }).fill('75');
-      await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Save product', exact: true }).click();
       await expect(row.getByText('Poor', { exact: true })).toHaveClass(/tolerance-poor/);
       await expect(row.getByText(/Gel · your estimate/)).toBeVisible();
       await expect(row.getByText('50 mg', { exact: true })).toBeVisible();
@@ -279,12 +279,12 @@ test('refuses to save a product removed elsewhere', async ({ page }) => {
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Carbs · g', { exact: true }).fill('20');
     await setProfile(page, { nutrition: emptyNutrition });
-    await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save product', exact: true }).click();
     await dialog.getByRole('button', { name: 'Reload saved data', exact: true }).click();
     await expect(
       dialog.getByText('Saved data reloaded. Review it before saving again.'),
     ).toBeVisible();
-    await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save product', exact: true }).click();
     await expect(dialog.getByText('This product was removed elsewhere.')).toBeVisible();
     expect((await savedProfile(page)).nutrition.products).toEqual([]);
   } finally {

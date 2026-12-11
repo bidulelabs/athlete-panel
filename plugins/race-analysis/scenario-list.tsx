@@ -95,7 +95,7 @@ export function Scenarios({
       aria-describedby={atLimit ? 'race-scenario-limit' : undefined}
       onClick={() => setEditing('new')}
     >
-      New scenario
+      Add scenario
     </Button>
   );
   async function deleteScenario(scenario: RaceScenario) {

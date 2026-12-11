@@ -347,7 +347,7 @@ function AnalysisView({
                 Discard changes
               </Button>
               <Button onClick={saveTerrain} disabled={busy}>
-                {busy ? 'Saving…' : 'Save changes'}
+                {busy ? 'Saving…' : 'Save terrain'}
               </Button>
             </div>
           )}
@@ -674,7 +674,7 @@ function RaceCourseLink({ data, selection }: PluginPageProps & { selection?: Ext
       : undefined;
   return race ? (
     <Button asChild variant="outline">
-      <a href={`/races?race=${race.id}`}>View course analysis</a>
+      <a href={`/races?race=${race.id}`}>Open course analysis</a>
     </Button>
   ) : null;
 }

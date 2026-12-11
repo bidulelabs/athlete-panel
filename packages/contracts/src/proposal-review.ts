@@ -67,6 +67,9 @@ export const proposalContextSchema = z.union([
 export const proposalReviewInputSchema = z
   .object({ id: z.uuid(), digest: z.string().length(64) })
   .strict();
+export const proposalReviewRequestSchema = proposalReviewInputSchema
+  .extend({ weekStartsOn: z.union([z.literal(0), z.literal(1)]).optional() })
+  .strict();
 export const proposalApplyInputSchema = proposalReviewInputSchema
   .extend({
     idempotencyKey: z.uuid(),
@@ -105,6 +108,31 @@ export const raceScenarioOutcomeSchema = z.object({
   outdatedReasons: z.array(z.string()),
 });
 export type RaceScenarioOutcome = z.infer<typeof raceScenarioOutcomeSchema>;
+const metricTotalSchema = z.object({
+  value: z.number().nullable(),
+  knownCount: z.number().int().nonnegative(),
+  missingCount: z.number().int().nonnegative(),
+});
+const plannedVolumeSchema = z.object({
+  sessions: z.number().int().nonnegative(),
+  durationSeconds: metricTotalSchema,
+  distanceMeters: z.object({
+    cycling: metricTotalSchema,
+    running: metricTotalSchema,
+    other: metricTotalSchema,
+  }),
+});
+export const plannedLoadSchema = z.object({
+  weeks: z.array(
+    z.object({
+      weekStart: dateSchema,
+      now: plannedVolumeSchema,
+      afterProposal: plannedVolumeSchema,
+    }),
+  ),
+  movedOutWorkouts: z.array(z.object({ workoutId: idSchema, date: dateSchema })),
+});
+export type PlannedLoad = z.infer<typeof plannedLoadSchema>;
 export const proposalReviewSchema = z.object({
   id: z.uuid(),
   expiresAt: z.iso.datetime(),
@@ -119,6 +147,7 @@ export const proposalReviewSchema = z.object({
   ]),
   currentContextDigest: z.string().length(64).nullable(),
   contextChanges: z.array(contextChangeSchema),
+  plannedLoad: plannedLoadSchema.optional(),
   readyForZwift: z.array(z.uuid()).optional(),
   changedLessonRaces: z.array(z.object({ eventId: z.string(), raceTitle: z.string() })).optional(),
   raceScenarioOutcomes: z.array(raceScenarioOutcomeSchema).optional(),

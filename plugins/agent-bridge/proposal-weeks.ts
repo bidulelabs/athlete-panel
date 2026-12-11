@@ -79,18 +79,27 @@ export function isPerformedDateChange(change: ReviewEntityChange): boolean {
 export function groupChangesByWeek<Change extends EntityChange>(
   changes: readonly Change[],
   weekStartsOn: WeekStartsOn,
+  datesLeft: readonly string[] = [],
 ) {
-  const weeks = new Map<string | null, Change[]>();
-  const changesByDate = [...changes].sort((a, b) =>
-    (calendarDate(a) ?? '').localeCompare(calendarDate(b) ?? ''),
-  );
-  for (const change of changesByDate) {
+  const weeks = new Map<string | null, { changes: Change[]; datesLeft: string[] }>();
+  const groupOf = (weekStart: string | null) => {
+    if (!weeks.has(weekStart)) weeks.set(weekStart, { changes: [], datesLeft: [] });
+    return weeks.get(weekStart)!;
+  };
+  for (const change of changes) {
     const date = calendarDate(change);
-    const weekStart = date && startOfWeek(date, weekStartsOn);
-    if (!weeks.has(weekStart)) weeks.set(weekStart, []);
-    weeks.get(weekStart)!.push(change);
+    groupOf(date && startOfWeek(date, weekStartsOn)).changes.push(change);
   }
-  return [...weeks].map(([weekStart, weekChanges]) => ({ weekStart, changes: weekChanges }));
+  for (const date of datesLeft) groupOf(startOfWeek(date, weekStartsOn)).datesLeft.push(date);
+  return [...weeks]
+    .map(([weekStart, group]) => ({
+      weekStart,
+      changes: group.changes.sort((a, b) =>
+        (calendarDate(a) ?? '').localeCompare(calendarDate(b) ?? ''),
+      ),
+      datesLeft: group.datesLeft,
+    }))
+    .sort((a, b) => (a.weekStart ?? '').localeCompare(b.weekStart ?? ''));
 }
 
 export function planTitlesById(
@@ -176,16 +185,23 @@ function productNamesById(products: readonly ProductForName[]): Record<string, s
 
 /** Month membership follows each record's resulting date (previous date for deletions).
  * A week crossing a month is shown in both months, with only that month's records. */
-export function groupChangesByMonth<Change extends EntityChange>(changes: readonly Change[]) {
-  const months = new Map<string | null, Change[]>();
+export function groupChangesByMonth<Change extends EntityChange>(
+  changes: readonly Change[],
+  datesLeft: readonly string[] = [],
+) {
+  const months = new Map<string | null, { changes: Change[]; datesLeft: string[] }>();
+  const groupOf = (month: string | null) => {
+    if (!months.has(month)) months.set(month, { changes: [], datesLeft: [] });
+    return months.get(month)!;
+  };
   for (const change of [...changes].sort((a, b) =>
     (calendarDate(a) ?? '').localeCompare(calendarDate(b) ?? ''),
-  )) {
-    const month = calendarDate(change)?.slice(0, 7) ?? null;
-    if (!months.has(month)) months.set(month, []);
-    months.get(month)!.push(change);
-  }
-  return [...months].map(([month, items]) => ({ month, changes: items }));
+  ))
+    groupOf(calendarDate(change)?.slice(0, 7) ?? null).changes.push(change);
+  for (const date of datesLeft) groupOf(date.slice(0, 7)).datesLeft.push(date);
+  return [...months]
+    .map(([month, group]) => ({ month, changes: group.changes, datesLeft: group.datesLeft }))
+    .sort((a, b) => (a.month ?? '').localeCompare(b.month ?? ''));
 }
 
 export function summarizeProposal(changes: readonly EntityChange[]) {

@@ -323,6 +323,78 @@ it('rejects a further context change between review and apply without partial wr
     reviewedContextDigest: latest.currentContextDigest,
   });
 });
+async function saveRun(id: string, date: string, durationSeconds: number) {
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [
+      {
+        action: 'workout.create',
+        values: {
+          id,
+          title: 'Synthetic run',
+          sport: 'running',
+          schedule: { kind: 'independent', date },
+          durationSeconds,
+        },
+      },
+    ],
+  });
+}
+it('returns the planned load of the saved state the review reads, on every review', async () => {
+  const readByAgentId = '00000000-0000-4000-8000-000000000011';
+  const outsideGrantId = '00000000-0000-4000-8000-000000000012';
+  const savedAfterId = '00000000-0000-4000-8000-000000000013';
+  await saveRun(readByAgentId, '2026-10-22', 1800);
+  await saveRun(outsideGrantId, '2026-10-18', 1200);
+  const { input } = await proposal();
+  const review = await reviewProposal({ ...input, weekStartsOn: 0 });
+  expect(review.contextChanges).toEqual([]);
+  expect(review.plannedLoad?.weeks).toMatchObject([
+    {
+      weekStart: '2026-10-18',
+      now: { sessions: 3, durationSeconds: { value: 6600 } },
+      afterProposal: { sessions: 3, durationSeconds: { value: 4800 } },
+    },
+  ]);
+  expect(review.plannedLoad?.movedOutWorkouts).toEqual([]);
+  await saveRun(savedAfterId, '2026-10-21', 600);
+  const retried = await reviewProposal({ ...input, weekStartsOn: 0 });
+  expect(retried.contextChanges).toHaveLength(1);
+  expect(retried.plannedLoad?.weeks).toMatchObject([
+    {
+      now: { sessions: 4, durationSeconds: { value: 7200 } },
+      afterProposal: { sessions: 4, durationSeconds: { value: 5400 } },
+    },
+  ]);
+});
+it('cuts the weeks of the planned load where the client says weeks start', async () => {
+  const { input } = await proposal();
+  const weekOf = async (weekStartsOn: 0 | 1) =>
+    (await reviewProposal({ ...input, weekStartsOn })).plannedLoad?.weeks.map(
+      (week) => week.weekStart,
+    );
+  expect(await weekOf(1)).toEqual(['2026-10-19']);
+  expect(await weekOf(0)).toEqual(['2026-10-18']);
+});
+it('returns no planned load without the week start, or for a proposal that cannot apply', async () => {
+  const { input } = await proposal();
+  expect((await reviewProposal(input)).plannedLoad).toBeUndefined();
+  expect((await reviewProposal({ ...input, weekStartsOn: 1 })).plannedLoad).toBeDefined();
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [
+      {
+        action: 'workout.update',
+        id: workoutId,
+        expectedRevision: 1,
+        values: { title: 'Owner changed this' },
+      },
+    ],
+  });
+  const review = await reviewProposal({ ...input, weekStartsOn: 1 });
+  expect(review.applicability).toBe('conflict');
+  expect(review.plannedLoad).toBeUndefined();
+});
 it('requires replacement for conflicting mutations even with a fresh context digest', async () => {
   const { input } = await proposal();
   await mutate({

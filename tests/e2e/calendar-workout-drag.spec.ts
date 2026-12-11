@@ -370,6 +370,43 @@ test('reports the saved position when an unanswered move never reached the serve
   await expect(runner).not.toBeFocused();
 });
 
+test('a proposal count read during Reload saved data does not discard the reload', async ({
+  page,
+  sessions: { run },
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'The drag gesture uses a desktop pointer.');
+  await openCalendar(page, 'light', run);
+  await page.route(
+    mutationRoute,
+    async (route) => {
+      expect((await route.fetch()).ok()).toBe(true);
+      await route.fulfill({ status: 502, body: '' });
+    },
+    { times: 1 },
+  );
+  const runner = card(page, run);
+  await runner.dragTo(day(page, '2026-03-27'));
+  const reload = page.getByRole('button', { name: 'Reload saved data' });
+  await expect(reload).toBeVisible();
+  let proposalCountReads = 0;
+  page.on('request', (request) => {
+    const { pathname, searchParams } = new URL(request.url());
+    if (pathname === '/api/workspace' && searchParams.get('from') === searchParams.get('to'))
+      proposalCountReads++;
+  });
+  await page.clock.fastForward(20_000);
+  const heldReload = await holdResponse(page, '**/api/workspace?**');
+  await reload.click();
+  await heldReload.ready;
+  await page.clock.fastForward(11_000);
+  await expect.poll(() => proposalCountReads).toBeGreaterThan(0);
+  heldReload.release();
+  await expect(card(day(page, '2026-03-27'), run)).toBeFocused();
+  await expect(page.locator('.calendar-sticky [role="status"]')).toHaveText(
+    'The saved schedule shows Spring run on 27 Mar, position 1.',
+  );
+});
+
 test('keeps move recovery when returning to Calendar after a lost response', async ({
   page,
   sessions: { run, ride },

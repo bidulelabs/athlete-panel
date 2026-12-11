@@ -72,6 +72,7 @@ Requirement source: [issue #79](https://github.com/bidulelabs/athlete-panel/issu
 | Week without any recorded session | Its tooltip still opens, from the pointer or the keyboard | Browser tests |
 | Click on a week | The readout shows that week; it starts on the last finished week | Browser tests |
 | Running week with a run missing elevation, without elevation, without running; imperial units | `20 m/km (partial)`; **Not measured**; **No running**; feet and ft/mi | Unit tests |
+| Manual run with an elevation gain, then the same run without | Its gain joins the week's running elevation and the running climb; without a gain it counts as missing | Unit tests |
 | Runs with unequal distances and a run missing ascent | Period ratio uses eligible summed ascent/distance, with partial label | Volume unit tests |
 | Any template | `weeks` contains only the selected week starts; volume totals exist only for Volume and climbing, in `volume.buckets` | Volume unit tests and chart integration tests |
 | Request with `sports`, `grouping` or a removed template name | Request rejected before reading records | Volume unit and integration tests |

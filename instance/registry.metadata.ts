@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.24.0",
+    "version": "2.25.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.24.0",
+      "version": "2.25.0",
       "hostApi": "^1.9.0",
       "dependencies": {},
       "optionalDependencies": {},

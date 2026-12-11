@@ -97,6 +97,9 @@ export function handleCompletion(
       const values = completionValuesSchema.parse({
         durationSeconds: workout.completion?.durationSeconds ?? null,
         distanceMeters: workout.completion?.distanceMeters ?? null,
+        ...(workout.completion?.elevationGainMeters != null
+          ? { elevationGainMeters: workout.completion.elevationGainMeters }
+          : {}),
         rpe: workout.completion?.rpe ?? null,
         reason: workout.completion?.reason ?? '',
         ...(workout.completion?.notes !== undefined ? { notes: workout.completion.notes } : {}),
@@ -117,11 +120,12 @@ export function handleCompletion(
           (command.values.durationSeconds != null &&
             command.values.durationSeconds !== activity.durationSeconds) ||
           (command.values.distanceMeters != null &&
-            command.values.distanceMeters !== activity.distanceMeters)
+            command.values.distanceMeters !== activity.distanceMeters) ||
+          command.values.elevationGainMeters != null
         ) {
           fail(
             'HISTORY_CONFLICT',
-            `${activityProviderLabel(activity.provider)} supplies the actual date, duration and distance. Unlink before entering different manual actuals.`,
+            `${activityProviderLabel(activity.provider)} supplies the actual date, duration, distance and elevation gain. Unlink before entering different manual actuals.`,
           );
         }
         workout.completion = {
@@ -143,8 +147,10 @@ export function handleCompletion(
             'FUTURE_COMPLETION',
             'Record a completed or partial workout on today or an earlier date.',
           );
+        const { elevationGainMeters, ...otherValues } = values;
         workout.completion = {
-          ...values,
+          ...otherValues,
+          ...(!skipped && elevationGainMeters != null ? { elevationGainMeters } : {}),
           ...(!skipped && workout.completion?.strengthLoads
             ? { strengthLoads: workout.completion.strengthLoads }
             : {}),

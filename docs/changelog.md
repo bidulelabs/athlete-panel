@@ -8,6 +8,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 - **Past proposals** now show **Undone** on a proposal you applied and later undid, in the list and in its details, as **Change history** already did. Before, the proposal still said **Applied**. No upgrade steps.
 
+### Workout logging
+
+- **Log completion** now has an **Elevation gain** field, in metres or feet like the planned one, for a session you log by hand. The week summary (**Recorded elevation** in the header and in the details), the **By sport** table and **Volume and climbing** in **Charts** count it, so a run or ride logged by hand no longer reads as having no elevation; leave the field empty and the session still counts as not recorded. When you link the workout to an imported activity, the activity's elevation replaces the one you typed, as it does the duration and distance, and the link window lists it among the values it replaces. A connected assistant can propose an elevation gain with the completion it proposes. [Training workspace](features/training-workspace.md)
+
 ### Training plans
 
 - **Training plans** now lists plans in a fixed order: plans starting today or later (soonest first), then plans that already started (latest start first), then unscheduled plans, with ties by title. Before, the order followed an internal id, so it changed as plans were created. The **Training plan** choice in the workout and note editors uses the same order. [Training plan overview and review](features/training-workspace.md#training-plan-overview-and-review)
@@ -69,6 +73,8 @@ Use the documentation link for the version you installed. Each release page incl
 - Upgrade the web app, worker and agent CLI together through the normal [coordinated upgrade procedure](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation) (or [local update procedure](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#updating-a-local-checkout)), which runs `pnpm db:migrate` to record Agent Bridge 2.17 and contracts 2.32 and to apply the Agent Bridge migration `004-race-ids.sql`. It rewrites the single race of an existing connection, of a proposal waiting for review and of a pending approval into a list of one race, so these connections and proposals keep working and a waiting proposal stays valid; running it again changes nothing.
 - An assistant connected for one race before the upgrade now reads `raceIds` and `raceCourses` instead of `raceId` and `raceCourse`: update the checkout the assistant runs in so its skills read the new names.
 - Roll back only by restoring the matching pre-upgrade backup and release after approving a connection for several races or after the migration, because earlier releases reject a scope or proposal that holds `raceIds`. [Race ids upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#race-ids-upgrade)
+- Recording an elevation gain on a completion also records Training 2.25 and contracts 2.33 through the same upgrade procedure; no SQL migration is added, and stored completions, planning contexts and proposals waiting before the upgrade are read unchanged.
+- Roll back only by restoring the matching pre-upgrade backup and release after saving an elevation gain on a completion, because earlier releases reject a completion that holds `elevationGainMeters`. [Manual elevation gain upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#manual-elevation-gain-upgrade)
 
 ## v0.11.0 (2026-12-10)
 

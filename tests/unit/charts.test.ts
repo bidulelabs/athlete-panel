@@ -35,6 +35,7 @@ import {
   chartsFirstWeek,
   chartsId,
   chartsToday,
+  manuallyCompletedWorkout,
   nightRecord,
   trainingEvent,
 } from '../fixtures/charts';
@@ -234,6 +235,38 @@ describe('charts climbing', () => {
       elevationMeters: 200,
       distanceMeters: 10000,
     });
+  });
+
+  it('adds the elevation gain of a manual run to its week and to the running climb', () => {
+    const manualRun = (elevationGainMeters: number | null) => {
+      const data = climbingData();
+      const performedDate = addDays(chartsFirstWeek, 3);
+      const workout = manuallyCompletedWorkout(910, performedDate, performedDate, 2400);
+      data.workouts.push({
+        ...workout,
+        completion: { ...workout.completion!, distanceMeters: 6000, elevationGainMeters },
+      });
+      return chartsSummary(data, selection).volume!.buckets[0]!;
+    };
+    const measured = manualRun(300);
+    expect(measured.recordedElevationMetersBySport.running).toEqual({
+      value: 500,
+      knownCount: 2,
+      missingCount: 1,
+    });
+    expect(measured.runningClimb).toEqual({
+      sessionCount: 3,
+      measuredSessionCount: 2,
+      elevationMeters: 500,
+      distanceMeters: 16000,
+    });
+    const unmeasured = manualRun(null);
+    expect(unmeasured.recordedElevationMetersBySport.running).toEqual({
+      value: 200,
+      knownCount: 1,
+      missingCount: 2,
+    });
+    expect(unmeasured.runningClimb.measuredSessionCount).toBe(1);
   });
 
   it('splits hours and elevation into running and other sports, and keeps their sum equal to the week', () => {

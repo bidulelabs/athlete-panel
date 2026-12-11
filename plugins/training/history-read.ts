@@ -28,7 +28,12 @@ export async function recentChanges(
         (select coalesce(c#>>'{after,title}',c#>>'{before,title}',
           c#>>'{after,displayName}',c#>>'{before,displayName}',
           case when c->>'entity'='raceScenario' then coalesce(c#>>'{after,name}',c#>>'{before,name}') end,
-          case c->>'entity' when 'racePlan' then 'race plan' when 'rehearsal' then 'fueling rehearsal' when 'raceReview' then 'race review' else initcap(c->>'entity') end)
+          case when c->>'entity'='period' then 'phase: '||coalesce(c#>>'{after,name}',c#>>'{before,name}') end,
+          case when c->>'entity' in ('racePlan','rehearsal','raceReview') then concat_ws(': ',
+            case c->>'entity' when 'racePlan' then 'race plan' when 'rehearsal' then 'fueling rehearsal' else 'race review' end,
+            (select race.data->>'title' from training.records race where race.kind='event' and not race.deleted
+              and race.id=coalesce(c#>>'{after,eventId}',c#>>'{before,eventId}'))) end,
+          initcap(c->>'entity'))
         from visible where c->>'entity'=split_part(summary,'.',1)
           and case split_part(summary,'.',2)
             when 'create' then c->'before'='null'::jsonb

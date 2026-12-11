@@ -124,7 +124,9 @@ it('moves no revision when the same update is sent again', async () => {
 it('names the review in history', async () => {
   await raceWithoutPlan();
   await run(review());
-  expect((await recentChanges()).map((entry) => entry.title)).toContain('Created race review');
+  expect((await recentChanges()).map((entry) => entry.title)).toContain(
+    'Created race review: Alpine Trail 42',
+  );
 });
 
 it('reads a race plan, a proposal and an undo from before race reviews existed', async () => {

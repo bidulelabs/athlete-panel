@@ -306,6 +306,48 @@ describe('gear checklist in a proposal', () => {
       ]);
     });
 
+    it('shows the tick moving to the other entry when the agent swaps the ids of two items that read the same', () => {
+      const bagHeadlamp = gearItem(1, { name: 'Headlamp', where: 'Bag', packed: true });
+      const dropBagHeadlamp = gearItem(2, { name: 'Headlamp', where: 'Drop bag' });
+      const withOneTick = run(workspaceWithRace(), [
+        createRacePlan({ gear: [bagHeadlamp, dropBagHeadlamp] }),
+      ]).state;
+      const [change] = run(
+        withOneTick,
+        [
+          updateRacePlan({
+            ...agentStrategy,
+            gear: [
+              agentGearItem(1, { id: id(102), name: 'Headlamp', where: 'Bag' }),
+              agentGearItem(2, { id: id(101), name: 'Headlamp', where: 'Drop bag' }),
+            ],
+          }),
+        ],
+        'agent',
+      ).changes;
+      expect((change!.after as RacePlan).gear.map((item) => item.packed)).toEqual([false, true]);
+      expect(
+        proposalRows(change!, 'metric').filter((row) => row.field.includes(' · Packed')),
+      ).toEqual([
+        {
+          field: 'Gear · Gear item 1 · Packed (Headlamp, Bag)',
+          before: 'Yes',
+          after: 'Moved to gear item 2 (Headlamp, Drop bag)',
+        },
+      ]);
+    });
+
+    it('shows no moved tick when the ticked item is renamed in place or pushed down by a new item', () => {
+      expect(tickRowsAfterAgentWrites([agentHeadlamp({ name: 'Lamp' }), agentPoles()])).toEqual([]);
+      expect(
+        tickRowsAfterAgentWrites([
+          agentGearItem(3, { id: id(150), name: 'Gloves' }),
+          agentHeadlamp(),
+          agentPoles(),
+        ]),
+      ).toEqual([]);
+    });
+
     it('shows the lost tick when the agent removes the item', () => {
       expect(tickRowsAfterAgentWrites([agentPoles()])).toEqual([
         { field: headlampTickField, before: 'Yes', after: 'Not kept' },

@@ -298,12 +298,23 @@ export function proposalRows(
   visit(change.before ?? {}, change.after ?? {}, []);
   if (change.entity === 'racePlan') {
     const gearAfter = (change.after as RacePlan | null)?.gear ?? [];
+    const gearLabel = (item: RacePlan['gear'][number]) =>
+      [item.name, item.where].filter(Boolean).join(', ');
     ((change.before as RacePlan | null)?.gear ?? []).forEach((item, index) => {
-      if (item.packed && !gearAfter.some((kept) => kept.id === item.id))
+      if (!item.packed) return;
+      const afterIndex = gearAfter.findIndex((kept) => kept.id === item.id);
+      const tickMovesToAnotherEntry =
+        afterIndex !== -1 &&
+        afterIndex !== index &&
+        gearLabel(gearAfter[afterIndex]!) !== gearLabel(item);
+      if (afterIndex === -1 || tickMovesToAnotherEntry)
         rows.push({
-          field: `${labels.gear} · ${listItemLabels.gear} ${index + 1} · Packed (${[item.name, item.where].filter(Boolean).join(', ')})`,
+          field: `${labels.gear} · ${listItemLabels.gear} ${index + 1} · Packed (${gearLabel(item)})`,
           before: 'Yes',
-          after: 'Not kept',
+          after:
+            afterIndex === -1
+              ? 'Not kept'
+              : `Moved to gear item ${afterIndex + 1} (${gearLabel(gearAfter[afterIndex]!)})`,
         });
     });
   }

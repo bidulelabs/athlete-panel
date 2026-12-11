@@ -26,6 +26,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 - **Past proposals** now show **Undone** on a proposal you applied and later undid, in the list and in its details, as **Change history** already did. Before, the proposal still said **Applied**. No upgrade steps.
 
+### Workout logging
+
+- **Log completion** now has an **Elevation gain** field, in metres or feet like the planned one, for a session you log by hand. The week summary (**Recorded elevation** in the header and in the details), the **By sport** table, **Volume and climbing** in **Charts** and the climbing of **Your year recap** count it, so a run or ride logged by hand no longer reads as having no elevation; leave the field empty and the session still counts as not recorded. When you link the workout to an imported activity, the activity's elevation replaces the one you typed, as it does the duration and distance, and the link window lists it among the values it replaces. Recent changes lists an elevation gain as **Recorded elevation gain**. A connected assistant can propose an elevation gain with the completion it proposes, shown in metres or feet in the proposal review, and its history summaries count the elevation gain of manual completions. [Training workspace](features/training-workspace.md)
+
 ### Training plans
 
 - **Training plans** now lists plans in a fixed order: plans starting today or later (soonest first), then plans that already started (latest start first), then unscheduled plans, with ties by title. Before, the order followed an internal id, so it changed as plans were created. The **Training plan** choice in the workout and note editors uses the same order. [Training plan overview and review](features/training-workspace.md#training-plan-overview-and-review)
@@ -132,6 +136,8 @@ Use the documentation link for the version you installed. Each release page incl
 - The same step records Race analysis `1.22.0` and Training `2.25.0`, with Contracts `2.33.0`. Copying past efforts adds no SQL migration. Stored races, plans and past efforts are unchanged.
 - An assistant connected for one race before the upgrade now reads `raceIds` and `raceCourses` instead of `raceId` and `raceCourse`: update the checkout the assistant runs in so its skills read the new names.
 - Roll back only by restoring the matching pre-upgrade backup and release after approving a connection for several races or after the migration, because earlier releases reject a scope or proposal that holds `raceIds`. [Race ids upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#race-ids-upgrade)
+- Recording an elevation gain on a completion needs the same coordinated upgrade: `pnpm db:migrate` refreshes the stored composition with Training 2.27, Charts 2.6, Agent Bridge 2.19 and contracts 2.35. No SQL migration is added, and stored completions, planning contexts and proposals waiting before the upgrade are read unchanged.
+- Roll back only by restoring the matching pre-upgrade backup and release after saving an elevation gain on a completion or after an assistant submitted a proposal that holds one, because a submitted proposal stores the field in its commands and change records and earlier releases reject any record that holds `elevationGainMeters`. [Manual elevation gain upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#manual-elevation-gain-upgrade)
 - Race scenario sharing is part of that same coordinated upgrade (Agent Bridge `2.18.0`, contracts `2.34`) and adds no SQL migration. Existing connections keep their scopes, so re-approve a race connection with **Share race scenarios** checked to let an assistant read scenarios. [Race scenario sharing upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#race-scenario-sharing-upgrade)
 
 ## v0.11.0 (2026-12-10)

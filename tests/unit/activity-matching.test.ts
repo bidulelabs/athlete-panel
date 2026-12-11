@@ -10,6 +10,7 @@ import {
 import {
   automaticActivityMatches,
   isLinkableWorkout,
+  workoutLinkCandidates,
 } from '../../plugins/training/activity-matching';
 import { applyCommands } from '../../plugins/training/engine';
 
@@ -103,6 +104,30 @@ describe('automatic activity matching', () => {
       sportSubgroup: null,
     });
     expect(match(state, [id(2), id(4)])).toEqual([]);
+  });
+  it('lists the manual measurements a link would replace, with the elevation gain when there is one', () => {
+    const state = fixture();
+    const manualLog = (elevationGainMeters?: number) =>
+      workoutSchema.parse({
+        ...state.workouts[0],
+        completion: {
+          status: 'completed',
+          source: 'manual',
+          activityId: null,
+          performedDate: date,
+          durationSeconds: 1000,
+          distanceMeters: 2000,
+          ...(elevationGainMeters === undefined ? {} : { elevationGainMeters }),
+        },
+      });
+    const candidateCompletion = (workout: ReturnType<typeof manualLog>) =>
+      workoutLinkCandidates([workout], state.plans, state.activities[0]!)[0]!.completion;
+    expect(candidateCompletion(manualLog(600))).toEqual({
+      durationSeconds: 1000,
+      distanceMeters: 2000,
+      elevationGainMeters: 600,
+    });
+    expect(candidateCompletion(manualLog())?.elevationGainMeters).toBeUndefined();
   });
   it('uses performed date for manual logs and preserves partial status and annotations', () => {
     const state = fixture();

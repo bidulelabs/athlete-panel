@@ -36,7 +36,9 @@ function recordedSessionsBetween(
       sport: sportKey(activity ?? workout!),
       durationSeconds: session.durationSeconds,
       distanceMeters: activity ? activity.distanceMeters : workout!.completion!.distanceMeters,
-      elevationMeters: activity?.elevationMeters ?? null,
+      elevationMeters: activity
+        ? activity.elevationMeters
+        : (workout!.completion!.elevationGainMeters ?? null),
     };
   });
 }

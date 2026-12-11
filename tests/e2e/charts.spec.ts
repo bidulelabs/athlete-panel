@@ -4,6 +4,7 @@ import { chartsSummary } from '../../plugins/charts/summary';
 import {
   chartsWorkspace,
   elevationAndHeartRateWorkspace,
+  heartRateZonesWorkspace,
   nightsWorkspace,
   trainingLoadWorkspace,
 } from '../fixtures/charts';
@@ -91,6 +92,7 @@ for (const theme of ['dark', 'light'] as const)
       'estimated-training-load',
       'resting-heart-rate-hrv',
       'volume-and-climbing',
+      'weekly-heart-rate-zones',
     ]);
     for (const selection of selections)
       expect(selection).toEqual({
@@ -438,4 +440,59 @@ test('the page shows no pointer to Health when Health is disabled', async ({ pag
   await expect(figureTitled(page, 'Volume and climbing')).toBeVisible();
   await expect(page.getByText('are in Health.')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Open Health' })).toHaveCount(0);
+});
+
+for (const theme of ['dark', 'light'] as const)
+  test(`time in heart rate zones stacks the five zones per week and keeps weeks without zones apart (${theme})`, async ({
+    page,
+  }, info) => {
+    await openCharts(page, theme, heartRateZonesWorkspace());
+    const figure = figureTitled(page, 'Time in heart rate zones');
+    await expect(figure.getByRole('list', { name: 'Legend' })).toHaveText(
+      /^Zone 1\s*Zone 2\s*Zone 3\s*Zone 4\s*Zone 5$/,
+    );
+    await expect(figure).toContainText('in zones, ');
+    await expect(figure).toContainText('4 sessions without zone data are left out.');
+    await expect(figure.locator('.recharts-bar')).toHaveCount(5);
+    await figure.getByText('View values', { exact: true }).click();
+    await expect(figure.getByRole('columnheader')).toHaveText([
+      'Week',
+      'Zone 1',
+      'Zone 2',
+      'Zone 3',
+      'Zone 4',
+      'Zone 5',
+      'Sessions',
+    ]);
+    await expect(figure.getByRole('row')).toHaveCount(13);
+    await expect(valueRow(page, 'Week of 29 Oct').getByRole('cell')).toHaveText([
+      'Week of 29 Oct',
+      '1h 12m',
+      '3h 18m',
+      '54m',
+      '29m',
+      '7m',
+      '2 sessions',
+    ]);
+    await expect(valueRow(page, 'Week of 5 Nov').getByRole('cell').last()).toHaveText(
+      'No sessions recorded',
+    );
+    await expect(valueRow(page, 'Week of 12 Nov').getByRole('cell')).toHaveText([
+      'Week of 12 Nov',
+      '—',
+      '—',
+      '—',
+      '—',
+      '—',
+      'No zone data (2 sessions)',
+    ]);
+    await expect(valueRow(page, 'Week of 26 Nov')).toContainText('1 of 2 sessions with zone data');
+    await takeScreenshots(page, 'heart-rate-zones', info.project.name, theme);
+  });
+
+test('time in heart rate zones shows an empty state without zone data', async ({ page }) => {
+  await openCharts(page, 'dark', chartsWorkspace());
+  await expect(
+    page.getByRole('heading', { name: 'No heart rate zones in this period' }),
+  ).toBeVisible();
 });

@@ -5,6 +5,7 @@ import {
   CartesianGrid,
   Cell,
   ComposedChart,
+  DefaultZIndexes,
   ReferenceArea,
   ReferenceLine,
   XAxis,
@@ -266,6 +267,7 @@ function descentTicks(weeks: VolumeWeek[], panel: Panel) {
           y1={loss}
           y2={loss}
           ifOverflow="extendDomain"
+          zIndex={DefaultZIndexes.line}
           shape={(tick: Record<'x' | 'y' | 'width', number>) => (
             <DescentTick {...tick} partial={week.elevationLossMark === 'partial'} />
           )}

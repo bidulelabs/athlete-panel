@@ -156,6 +156,40 @@ it('reads sessions from 41 days before the period for Estimated training load on
   expect(hours.volume!.buckets[0]!.recordedSeconds.value).toBe(3600);
 });
 
+it('reads only the activities of the period, and no workouts, for Time in heart rate zones', async () => {
+  const sql = connection();
+  const records = [
+    { ...activity(20, '2029-01-09', 3600), heartRateZoneSeconds: [60, 120, 180, 240, 300] },
+    { ...activity(21, '2029-01-10', 3600), heartRateZoneSeconds: null },
+    { ...activity(22, '2029-01-07', 3600), heartRateZoneSeconds: [999, 0, 0, 0, 0] },
+  ];
+  for (const record of records)
+    await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${record.id},1,${sql.json(record)})`;
+  const workout = plannedWorkout(23, '2029-01-09', 5400);
+  await sql`insert into training.records(kind,id,revision,data) values('workout',${workout.id},1,${sql.json(workout)})`;
+  const select = vi.spyOn(repositories.workout, 'select');
+  try {
+    const summary = await charts.operations.summary({
+      template: 'weekly-heart-rate-zones',
+      weekStart: '2029-01-08',
+      weeks: 1,
+    });
+    expect(chartsSummarySchema.parse(summary)).toEqual(summary);
+    expect(summary.heartRateZoneWeeks).toEqual([
+      {
+        startDate: '2029-01-08',
+        endDate: '2029-01-14',
+        zoneSeconds: [60, 120, 180, 240, 300],
+        activitiesWithZones: 1,
+        activitiesWithoutZones: 1,
+      },
+    ]);
+    expect(select).not.toHaveBeenCalled();
+  } finally {
+    select.mockRestore();
+  }
+});
+
 it('refuses a selection longer than 53 weeks', async () => {
   await expect(
     charts.operations.summary({

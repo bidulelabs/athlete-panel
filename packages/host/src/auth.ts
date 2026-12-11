@@ -25,6 +25,7 @@ export const PUBLIC_DEMO_LOGIN_BUDGET: RequestBudget = {
   windowSeconds: 900,
   clientLimit: 30,
   totalLimit: 300,
+  limitMessage: 'Public demo sign-ins are temporarily limited.',
 };
 
 export function sessionCookie(token: string) {
@@ -261,8 +262,7 @@ async function createVerifiedSession(password: string, attemptKey: string): Prom
       await tx`delete from host.login_attempts where key=${attemptKey}`;
       await tx`delete from host.sessions where expires_at<now()`;
       await tx`insert into host.sessions (token_hash,expires_at)
-        values (${digest(token)}, case when ${isPublicDemo()} then now() + interval '12 hours'
-                                   else 'infinity'::timestamptz end)`;
+        values (${digest(token)}, 'infinity'::timestamptz)`;
       return token;
     });
     if (token) return token;

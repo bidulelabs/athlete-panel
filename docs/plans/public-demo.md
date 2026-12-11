@@ -77,3 +77,5 @@ After rebasing onto the security-header changes, `pnpm check` passed (1,801 unit
 - `tests/unit/public-demo-route.test.ts`
 - `tests/unit/public-demo.test.ts`
 - `tests/unit/upload-route.test.ts`
+
+Review verification used an isolated PostgreSQL database to check that the 501st login evicts only the oldest session and that reaching the shared login limit leaves existing sessions usable. The same run exercised ordinary writes and undo with deleted note bodies near the byte cap and verified transaction rollback. The demo and offline-calendar regression suites and TypeScript checks passed locally.

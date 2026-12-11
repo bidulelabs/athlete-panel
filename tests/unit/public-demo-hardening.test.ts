@@ -7,8 +7,6 @@ import {
   type Workout,
 } from '@athlete-panel/contracts';
 import {
-  demoReadOnlyOperations,
-  isDemoMutatingOperation,
   PUBLIC_DEMO_MUTATION_BUDGET,
   requireDemoOperationAllowed,
   restrictedDemoOperations,
@@ -187,13 +185,13 @@ describe('public demo restricted & read-only operations', () => {
   });
 
   it('classifies read-only display operations vs mutating operations accurately', () => {
-    for (const key of demoReadOnlyOperations) {
-      const [plugin, operation] = key.split('/');
-      expect(
-        isDemoMutatingOperation(plugin!, operation!, operationContract(plugin!, operation!)),
-      ).toBe(false);
-    }
     for (const [plugin, operation] of [
+      ['training', 'history-details'],
+      ['garmin', 'coverage'],
+      ['agent-bridge', 'review'],
+      ['agent-bridge', 'connection'],
+      ['charts', 'summary'],
+      ['charts', 'year-recap'],
       ['training', 'link-candidates'],
       ['apple-health', 'status'],
       ['apple-health', 'heart-rate-zones'],
@@ -204,9 +202,7 @@ describe('public demo restricted & read-only operations', () => {
       ['agent-bridge', 'inactive-grants'],
       ['race-analysis', 'analysis'],
     ] as const) {
-      expect(isDemoMutatingOperation(plugin, operation, operationContract(plugin, operation))).toBe(
-        false,
-      );
+      expect(operationContract(plugin, operation)?.readOnly, `${plugin}/${operation}`).toBe(true);
     }
     for (const [plugin, operation] of [
       ['training', 'mutate'],
@@ -217,9 +213,7 @@ describe('public demo restricted & read-only operations', () => {
       ['race-analysis', 'review-start'],
       ['custom', 'write'],
     ] as const) {
-      expect(isDemoMutatingOperation(plugin, operation, operationContract(plugin, operation))).toBe(
-        true,
-      );
+      expect(operationContract(plugin, operation)?.readOnly, `${plugin}/${operation}`).toBeFalsy();
     }
   });
 });

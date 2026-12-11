@@ -1,9 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { workoutSchema } from '@athlete-panel/contracts';
-import { offlineRange, offlineSnapshot } from '../../plugins/calendar/offline/snapshot';
+import {
+  offlineRange,
+  offlineSnapshot,
+  restrictSavedLinks,
+} from '../../plugins/calendar/offline/snapshot';
 import { calendarFixture, calendarId } from '../fixtures/calendar';
 
 describe('automatic offline calendar', () => {
+  it.each([
+    [false, undefined, true],
+    [false, true, true],
+    [false, false, false],
+    [true, false, true],
+  ] as const)(
+    'uses the live (%s) and saved (%s) demo flags to restrict links (%s)',
+    (live, saved, restricted) => {
+      expect(restrictSavedLinks(live, saved)).toBe(restricted);
+    },
+  );
+
   it('anchors 35 floating dates to the athlete timezone and preferred or locale week start', () => {
     const profile = calendarFixture().profile!;
     const now = new Date('2026-03-30T00:30:00Z');

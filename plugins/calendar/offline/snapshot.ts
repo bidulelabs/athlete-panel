@@ -7,6 +7,11 @@ import {
 } from '@athlete-panel/ui/calendar-dates';
 import { effectiveDate, reviewWorkout } from '../../training/public/shared';
 
+/** An unlabelled saved copy may come from the shared demo, even on a standalone offline page. */
+export function restrictSavedLinks(liveDemo: boolean, savedDemo?: boolean) {
+  return liveDemo || savedDemo !== false;
+}
+
 export function offlineRange(profile: WorkspaceState['profile'], now: Date, locale: string) {
   const week = startOfWeek(
     localDate(now, profile?.timezone),

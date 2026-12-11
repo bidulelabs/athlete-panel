@@ -5,7 +5,13 @@ import postgres from 'postgres';
 import { expect, it, vi } from 'vitest';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
-import { findActiveSession, login } from '../../packages/host/src/auth';
+import { digest } from '../../packages/host/src/crypto';
+import {
+  findActiveSession,
+  login,
+  PUBLIC_DEMO_LOGIN_BUDGET,
+  PUBLIC_DEMO_MAX_SESSIONS,
+} from '../../packages/host/src/auth';
 import { readOnboarding } from '../../packages/host/src/onboarding';
 import { pluginStatus, setPluginActivation } from '../../packages/host/src/plugins';
 import { PUBLIC_DEMO_PASSWORD } from '../../packages/host/src/public-demo';
@@ -13,6 +19,8 @@ import { loadWorkspace } from '../../instance/services';
 import {
   measureDemoWorkspaceUsage,
   PUBLIC_DEMO_MAX_ENTITIES,
+  PUBLIC_DEMO_MAX_WORKSPACE_BYTES,
+  undoChange,
   mutate,
 } from '../../plugins/training/service';
 import { analysis as readRaceAnalysis } from '../../plugins/race-analysis/service';
@@ -98,6 +106,80 @@ async function assertEnrichedPublicDemo() {
   return state;
 }
 
+async function checkSessionCap() {
+  const sql = connection();
+  const hashes = Array.from({ length: PUBLIC_DEMO_MAX_SESSIONS }, () => digest(randomUUID()));
+  await sql`insert into host.sessions(token_hash, expires_at)
+    select hash, now() + n * interval '1 minute'
+    from unnest(${hashes}::text[]) with ordinality as sessions(hash,n)`;
+  const token = await login(PUBLIC_DEMO_PASSWORD);
+  const rows = await sql<{ token_hash: string }[]>`select token_hash from host.sessions`;
+  expect(rows).toHaveLength(PUBLIC_DEMO_MAX_SESSIONS);
+  expect(new Set(rows.map((row) => row.token_hash))).toEqual(
+    new Set([...hashes.slice(1), digest(token)]),
+  );
+  await sql`update host.request_budgets set count=${PUBLIC_DEMO_LOGIN_BUDGET.totalLimit}
+    where namespace=${PUBLIC_DEMO_LOGIN_BUDGET.namespace} and key='global'`;
+  await expect(login(PUBLIC_DEMO_PASSWORD, 'another-client')).rejects.toMatchObject({
+    status: 429,
+    message: expect.stringContaining('Public demo sign-ins are temporarily limited'),
+    retryAfterSeconds: expect.any(Number),
+  });
+  expect(await findActiveSession(token)).toMatchObject({ persistent: false });
+  return token;
+}
+
+async function checkRetainedByteLimitOnUndo() {
+  const sql = connection();
+  const id = randomUUID();
+  const largeBody = 'é'.repeat(8000);
+  const note = {
+    title: 'Byte budget fixture',
+    schedule: { kind: 'independent', date: '2026-04-01' },
+  };
+  const submit = (commands: unknown[]) => mutate({ idempotencyKey: randomUUID(), commands });
+  await submit([{ action: 'note.create', values: { ...note, id, body: largeBody } }]);
+  const edit = await submit([
+    { action: 'note.update', id, expectedRevision: 1, values: { body: 'x' } },
+  ]);
+
+  // Size the deleted notes from their actual JSONB representation, leaving about 1 KiB free.
+  const active = measureDemoWorkspaceUsage(await loadWorkspace());
+  const [{ overhead, retained }] = await sql<{ overhead: number; retained: number }[]>`
+    select octet_length(data::text) - 1 as overhead,
+      (select coalesce(sum(octet_length(data::text)),0) from (
+         select data from training.records where deleted union all
+         select data from athlete.records where deleted
+       ) deleted)::int as retained
+    from training.records where id=${id}`;
+  const rows = 64;
+  expect(active.entityCount + rows).toBeLessThan(PUBLIC_DEMO_MAX_ENTITIES);
+  const chars = Math.floor(
+    ((PUBLIC_DEMO_MAX_WORKSPACE_BYTES - active.serializedBytes - retained - 1024) / rows -
+      overhead) /
+      2,
+  );
+  const body = 'é'.repeat(chars);
+  expect(body.length).toBeLessThan(20000);
+  for (let offset = 0; offset < rows; offset += 16) {
+    const ids = Array.from({ length: 16 }, () => randomUUID());
+    await submit(ids.map((id) => ({ action: 'note.create', values: { ...note, id, body } })));
+    await submit(ids.map((id) => ({ action: 'note.delete', id, expectedRevision: 1 })));
+  }
+  await expect(undoChange({ id: edit.id, idempotencyKey: randomUUID() })).rejects.toMatchObject({
+    code: 'public_demo_limit',
+  });
+  await expect(
+    submit([{ action: 'note.update', id, expectedRevision: 2, values: { body: largeBody } }]),
+  ).rejects.toMatchObject({ code: 'public_demo_limit' });
+  expect(
+    await sql`select data->>'body' as body, revision from training.records where id=${id}`,
+  ).toEqual([{ body: 'x', revision: 2 }]);
+  expect(await sql`select undone_at from host.changes where id=${edit.id!}`).toEqual([
+    { undone_at: null },
+  ]);
+}
+
 async function checkRetainedRecordLimit() {
   const available =
     PUBLIC_DEMO_MAX_ENTITIES - measureDemoWorkspaceUsage(await loadWorkspace()).entityCount;
@@ -170,7 +252,7 @@ it('rebuilds the enriched public demo and invalidates the previous visitor sessi
     });
     const state = await assertEnrichedPublicDemo();
 
-    const token = await login(PUBLIC_DEMO_PASSWORD);
+    const token = await checkSessionCap();
     const fixtures = () =>
       connection()`select id, data->>'title' as title from training.records where kind='workout' and not deleted order by id`;
     const before = await fixtures();
@@ -191,6 +273,7 @@ it('rebuilds the enriched public demo and invalidates the previous visitor sessi
     await connection()`create schema "visitor.sentinel"`;
     expect(await findActiveSession(token)).toMatchObject({ persistent: false });
 
+    await checkRetainedByteLimitOnUndo();
     await refresh();
     expect(await livePlugins()).toEqual({
       'printable-training-week': false,

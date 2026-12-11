@@ -16,6 +16,7 @@ import { CalendarDayCell, CalendarGrid } from '../grid';
 import { readPhoneCalendarPosition, type PhoneCalendarPosition } from '../navigation';
 import { SavedWeekSummary } from '../weekly-summary';
 import { OfflineCalendarDetails } from './details';
+import { restrictSavedLinks } from './snapshot';
 import { useSavedCalendar } from './use-saved-calendar';
 
 export function SavedCalendar({
@@ -103,7 +104,7 @@ export function SavedCalendar({
   const { workouts } = calendar;
   const selected = workouts.find((w) => w.id === selectedId);
   return (
-    <PublicDemoContext.Provider value={liveDemo || calendar.publicDemo !== false}>
+    <PublicDemoContext.Provider value={restrictSavedLinks(liveDemo, calendar.publicDemo)}>
       <CalendarGrid
         calendarRef={calendarRef}
         phonePosition={phonePosition}

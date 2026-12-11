@@ -7,6 +7,7 @@ export type RequestBudget = {
   windowSeconds: number;
   clientLimit: number;
   totalLimit: number;
+  limitMessage?: string;
 };
 
 /** Admission commits independently of the subsequent operation and domain lock. */
@@ -30,5 +31,5 @@ export async function consumeRequestBudget(policy: RequestBudget, client: string
     }
     return 0;
   });
-  if (retryAfter) throw new RateLimitError(retryAfter);
+  if (retryAfter) throw new RateLimitError(retryAfter, policy.limitMessage);
 }

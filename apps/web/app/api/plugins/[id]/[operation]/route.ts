@@ -1,5 +1,4 @@
 import {
-  isDemoMutatingOperation,
   PUBLIC_DEMO_MUTATION_BUDGET,
   requireDemoOperationAllowed,
 } from '../../../../../../../instance/public-demo';
@@ -32,7 +31,7 @@ export async function POST(
     const { id, operation } = await params;
     requireDemoOperationAllowed(id, operation);
     const contract = operationContract(id, operation);
-    if (isPublicDemo() && isDemoMutatingOperation(id, operation, contract)) {
+    if (isPublicDemo() && !contract?.readOnly) {
       await consumeRequestBudget(PUBLIC_DEMO_MUTATION_BUDGET, loginClient(request));
     }
     const body = await readJson(request);

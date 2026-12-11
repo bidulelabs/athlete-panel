@@ -152,7 +152,7 @@ function ProductDialog({
           <Button variant="outline" type="button" className="button" onClick={onClose}>
             Cancel
           </Button>
-          <SubmitButton busy={busy}>{product ? 'Save changes' : 'Add product'}</SubmitButton>
+          <SubmitButton busy={busy}>{product ? 'Save product' : 'Add product'}</SubmitButton>
         </div>
       </form>
     </Modal>

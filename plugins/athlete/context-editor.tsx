@@ -222,7 +222,7 @@ export function ContextEditor({
             Cancel
           </Button>
           <SubmitButton busy={action.busy} disabled={disconnected}>
-            {record ? 'Save changes' : `Add ${kind}`}
+            {record ? `Save ${kind}` : `Add ${kind}`}
           </SubmitButton>
         </div>
       </WorkspaceDraftForm>

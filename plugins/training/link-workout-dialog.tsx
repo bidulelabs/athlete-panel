@@ -202,7 +202,7 @@ export function LinkWorkoutDialog({
             Cancel
           </Button>
           <Button type="submit" disabled={disconnected || action.busy || !candidate}>
-            {action.busy ? 'Linking…' : 'Link workout'}
+            {action.busy ? 'Linking…' : 'Link a workout'}
           </Button>
         </div>
       </WorkspaceDraftForm>

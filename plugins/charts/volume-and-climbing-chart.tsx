@@ -25,6 +25,7 @@ type Panel = {
   otherSports: 'otherSportsHours' | 'otherSportsElevation';
   recorded: 'recordedHours' | 'recordedElevation';
   planned: 'plannedHours' | null;
+  descent: 'elevationLoss' | null;
   target: 'targetHours' | 'targetElevation';
   mark: 'hoursMark' | 'elevationMark';
   tooltipRows: (week: VolumeWeek) => [label: string, value: string][];
@@ -38,6 +39,7 @@ function panels(unit: string): Record<'hours' | 'elevation', Panel> {
       otherSports: 'otherSportsHours',
       recorded: 'recordedHours',
       planned: 'plannedHours',
+      descent: null,
       target: 'targetHours',
       mark: 'hoursMark',
       tooltipRows: (week) => [
@@ -53,11 +55,13 @@ function panels(unit: string): Record<'hours' | 'elevation', Panel> {
       otherSports: 'otherSportsElevation',
       recorded: 'recordedElevation',
       planned: null,
+      descent: 'elevationLoss',
       target: 'targetElevation',
       mark: 'elevationMark',
       tooltipRows: (week) => [
         ['Running', week.runningElevationLabel],
         ['All sports', week.recordedElevationLabel],
+        ['Descent', week.elevationLossLabel],
         ...(week.targetElevation
           ? [['Target', week.targetElevationLabel] as [string, string]]
           : []),
@@ -119,6 +123,27 @@ function PlannedTick({ x, y, width }: Record<'x' | 'y' | 'width', number>) {
       strokeWidth={2}
       strokeLinecap="round"
     />
+  );
+}
+
+function DescentTick({
+  x,
+  y,
+  width,
+  partial,
+}: Record<'x' | 'y' | 'width', number> & { partial: boolean }) {
+  const inset = Math.max(2, (width - 32) / 2);
+  const tick = { x1: x + inset, x2: x + width - inset, y1: y, y2: y };
+  return (
+    <g>
+      <line {...tick} stroke="var(--surface)" strokeWidth={5} />
+      <line
+        {...tick}
+        stroke="var(--chart-descent)"
+        strokeWidth={3}
+        strokeDasharray={partial ? '5 3' : undefined}
+      />
+    </g>
   );
 }
 
@@ -227,6 +252,29 @@ function plannedTicks(weeks: VolumeWeek[], panel: Panel) {
   });
 }
 
+function descentTicks(weeks: VolumeWeek[], panel: Panel) {
+  const descent = panel.descent;
+  if (!descent) return null;
+  return weeks.map((week) => {
+    const loss = week[descent];
+    return (
+      loss !== null && (
+        <ReferenceArea
+          key={`descent-${week.startDate}`}
+          x1={week.startDate}
+          x2={week.startDate}
+          y1={loss}
+          y2={loss}
+          ifOverflow="extendDomain"
+          shape={(tick: Record<'x' | 'y' | 'width', number>) => (
+            <DescentTick {...tick} partial={week.elevationLossMark === 'partial'} />
+          )}
+        />
+      )
+    );
+  });
+}
+
 function incompleteMarks(weeks: VolumeWeek[], panel: Panel) {
   return weeks.map((week) => {
     const mark = week[panel.mark];
@@ -314,6 +362,7 @@ function VolumePanel({
           {raceLines(weeks, withRaceTitles)}
           {sportBars(weeks, panel)}
           {plannedTicks(weeks, panel)}
+          {descentTicks(weeks, panel)}
           {incompleteMarks(weeks, panel)}
         </ComposedChart>
       </ChartContainer>

@@ -34,6 +34,9 @@ export type VolumeWeek = {
   recordedElevation: number | null;
   targetElevation: [number, number] | null;
   elevationMark: WeekMark;
+  elevationLoss: number | null;
+  elevationLossMark: WeekMark;
+  elevationLossLabel: string;
   recordedElevationLabel: string;
   runningElevationLabel: string;
   targetElevationLabel: string;
@@ -84,6 +87,14 @@ function measureLabel(
 const knownValue = (measure: MetricTotal, upcoming: boolean) =>
   upcoming || sessionCount(measure) === 0 ? null : measure.value;
 
+function elevationLossLabel(measure: MetricTotal, units: UnitSystem, upcoming: boolean) {
+  if (upcoming) return 'Upcoming';
+  if (sessionCount(measure) === 0) return 'No sessions recorded';
+  if (measure.value === null) return 'Not measured';
+  const knownLoss = elevation(measure.value, units);
+  return measure.missingCount ? `${knownLoss} (partial)` : knownLoss;
+}
+
 function runningClimbLabel(climb: ChartsBucket['runningClimb'], units: UnitSystem) {
   if (!climb.sessionCount) return 'No running';
   if (!climb.measuredSessionCount) return 'Not measured';
@@ -108,6 +119,7 @@ export function volumeWeeks(
     const runningSeconds = bucket.recordedSecondsBySport.running;
     const runningElevationMeasure = bucket.recordedElevationMetersBySport.running;
     const totalElevation = sumMeasures(Object.values(bucket.recordedElevationMetersBySport));
+    const elevationLossMeasure = bucket.recordedElevationLossMeters;
     const hours = (measure: MetricTotal) => {
       const seconds = knownValue(measure, upcoming);
       return seconds === null ? null : seconds / 3600;
@@ -149,6 +161,9 @@ export function volumeWeeks(
         toUnits(bucket.targetElevationMeters.max),
       ],
       elevationMark: markOf(totalElevation, upcoming),
+      elevationLoss: metersToUnits(elevationLossMeasure),
+      elevationLossMark: markOf(elevationLossMeasure, upcoming),
+      elevationLossLabel: elevationLossLabel(elevationLossMeasure, units, upcoming),
       recordedElevationLabel: measureLabel(
         totalElevation,
         (meters) => elevation(meters, units),

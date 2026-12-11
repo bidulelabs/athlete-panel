@@ -113,6 +113,7 @@ for (const theme of ['dark', 'light'] as const)
       'Planned',
       'Elevation gain',
       'Running elevation gain',
+      'Elevation loss',
       'Running climb',
       'Races',
     ]);
@@ -161,6 +162,7 @@ test('choosing a week fills the readout under the chart', async ({ page }, info)
   const readout = figure.locator('.charts-readout');
   await expect(readout).toContainText('Week of 7 January');
   await expect(readout).toContainText('Running climb');
+  await expect(readout).toContainText('Descent');
   const hours = figure.getByRole('application').first();
   await expect(figure.locator('.recharts-bar-rectangle').first()).toBeVisible();
   await hours.scrollIntoViewIfNeeded();
@@ -177,6 +179,7 @@ test('choosing a week fills the readout under the chart', async ({ page }, info)
   await expect(readout).toContainText('Week of 5 November');
   await expect(readout).toContainText('No sessions recorded');
   await expect(readout).not.toContainText('Running climb');
+  await expect(readout).not.toContainText('Descent');
   await expect(readout).not.toContainText('Climbing');
   await expect(page.getByText('Three questions about your training')).toHaveCount(0);
 });

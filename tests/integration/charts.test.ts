@@ -81,12 +81,13 @@ it('returns the recorded duration of every chart sport', async () => {
   });
 });
 
-it('returns elevation and running climb inputs from stored activities', async () => {
+it('returns elevation, descent and running climb inputs from stored activities', async () => {
   const sql = connection();
   const run = {
     ...activity(6, '2029-01-10', 3600),
     distanceMeters: 10000,
     elevationMeters: 250,
+    elevationLossMeters: 180,
   };
   await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${run.id},1,${sql.json(run)})`;
   const summary = await charts.operations.summary({
@@ -97,6 +98,7 @@ it('returns elevation and running climb inputs from stored activities', async ()
   expect(chartsSummarySchema.parse(summary)).toEqual(summary);
   expect(summary.volume!.buckets[0]).toMatchObject({
     recordedElevationMetersBySport: { running: { value: 250, knownCount: 1, missingCount: 0 } },
+    recordedElevationLossMeters: { value: 180, knownCount: 1, missingCount: 0 },
     runningClimb: {
       sessionCount: 1,
       measuredSessionCount: 1,

@@ -39697,6 +39697,9 @@
                     "other"
                   ]
                 },
+                "recordedElevationLossMeters": {
+                  "$ref": "#/$defs/__schema2"
+                },
                 "runningClimb": {
                   "type": "object",
                   "properties": {
@@ -39739,6 +39742,7 @@
                 "recordedSeconds",
                 "recordedSecondsBySport",
                 "recordedElevationMetersBySport",
+                "recordedElevationLossMeters",
                 "runningClimb",
                 "targetSeconds",
                 "targetElevationMeters"

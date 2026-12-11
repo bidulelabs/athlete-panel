@@ -2,10 +2,10 @@
   "id": "garmin",
   "name": "Garmin import",
   "description": "Personal API activities and health imports",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "hostApi": "^1.7.0",
   "dependencies": {
-    "activity-records": "^2.5.0",
+    "activity-records": "^2.7.0",
     "training": "^2.14.0"
   },
   "required": false,
@@ -29,6 +29,7 @@
     "garmin-history",
     "garmin-recent",
     "garmin-catchup",
+    "garmin-late-uploads",
     "garmin-reconcile",
     "garmin-match-activities"
   ],

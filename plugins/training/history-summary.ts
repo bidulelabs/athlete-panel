@@ -69,6 +69,10 @@ function sportSource(record: EntityChange['before']) {
   return `Athlete correction · Recorded as ${sportSelectionLabel(recorded)}`;
 }
 
+function elevationGainText(meters: number, units: 'metric' | 'imperial', decimals: number) {
+  return `${Number((meters / (units === 'imperial' ? 0.3048 : 1)).toFixed(decimals))} ${units === 'imperial' ? 'ft' : 'm'}`;
+}
+
 function valueText(
   value: unknown,
   key: string,
@@ -89,8 +93,7 @@ function valueText(
     if (key === 'rpe') return `${value} / 10`;
     if (key.endsWith('Seconds')) return duration(value);
     if (key === 'distanceMeters') return distance(value, units);
-    if (key === 'elevationGainMeters')
-      return `${Number((value / (units === 'imperial' ? 0.3048 : 1)).toFixed(3))} ${units === 'imperial' ? 'ft' : 'm'}`;
+    if (key === 'elevationGainMeters') return elevationGainText(value, units, 3);
     if (key === 'plannedElevationGainMeters')
       return `${Math.round(value * (units === 'imperial' ? 3.28084 : 1))} ${units === 'imperial' ? 'ft' : 'm'}`;
   }
@@ -126,6 +129,22 @@ function completionFields(
   return fields.flatMap(([key, label]) => {
     const previous = describe(before, key);
     const next = describe(after, key);
+    const beforeElevation = before?.elevationGainMeters;
+    const afterElevation = after?.elevationGainMeters;
+    if (
+      key === 'elevationGainMeters' &&
+      previous === next &&
+      typeof beforeElevation === 'number' &&
+      typeof afterElevation === 'number' &&
+      beforeElevation !== afterElevation
+    )
+      return [
+        {
+          label,
+          before: elevationGainText(beforeElevation, units, 10),
+          after: elevationGainText(afterElevation, units, 10),
+        },
+      ];
     return previous === next ? [] : [{ label, before: previous, after: next }];
   });
 }

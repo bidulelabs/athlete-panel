@@ -243,6 +243,18 @@ describe('manual elevation gain in Recent changes', () => {
       { label: 'Recorded elevation gain', before: '1968.504 ft', after: '1968.832 ft' },
     ]);
   });
+  it('tells apart two elevation gains that still collide at three decimals', () => {
+    expect(elevationEdit(600.10001, 600.10002, 'metric')).toEqual([
+      { label: 'Recorded elevation gain', before: '600.10001 m', after: '600.10002 m' },
+    ]);
+    expect(elevationEdit(600.10001, 600.10002, 'imperial')).toEqual([
+      {
+        label: 'Recorded elevation gain',
+        before: '1968.8320538058 ft',
+        after: '1968.8320866142 ft',
+      },
+    ]);
+  });
 });
 
 describe('manual elevation gain', () => {

@@ -2,9 +2,9 @@
 
 ## Record
 
-Status: proposed. Recorded on: 2026-11-29.
+Status: accepted. Recorded on: 2026-11-29.
 
-Status basis: the decisions posted on [issue #124](https://github.com/bidulelabs/athlete-panel/issues/124) on 2026-11-29, not yet confirmed by the owner.
+Status basis: accepted and shipped in [v0.8.0](../changelog.md#v080-2026-12-04) (2026-12-04), implementing [issue #124](https://github.com/bidulelabs/athlete-panel/issues/124).
 
 ## Context
 

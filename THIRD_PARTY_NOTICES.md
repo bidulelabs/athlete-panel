@@ -95,4 +95,4 @@ The summary below records notable license terms and notices observed in the inst
 
 ## Trademarks
 
-Garmin, FIT and Body Battery are trademarks of Garmin Ltd. or its subsidiaries. Apple, Apple Watch and Apple Health are trademarks of Apple Inc. Athlete Panel is an independent project and is not affiliated with or endorsed by Garmin, Apple or IGN.
+Garmin, FIT, and Body Battery are trademarks of Garmin Ltd. or its subsidiaries. Apple, Apple Watch, Apple Health, and iPhone are trademarks of Apple Inc. Zwift and Zwift Cog are trademarks of Zwift, Inc. Wahoo and KICKR CORE are trademarks of Wahoo Fitness L.L.C. Sync for Health and IGN belong to their respective owners. Athlete Panel is an independent project and is not affiliated with or endorsed by any of these organizations.

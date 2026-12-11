@@ -393,15 +393,15 @@ export const registry = [
   {
     "path": "plugins/charts",
     "enabled": true,
-    "version": "2.4.0",
+    "version": "2.5.0",
     "manifest": {
       "id": "charts",
       "name": "Charts",
       "description": "Volume, training load and recovery over one period",
-      "version": "2.4.0",
+      "version": "2.5.0",
       "hostApi": "^1.6.0",
       "dependencies": {
-        "training": "^2.3.0"
+        "training": "^2.26.0"
       },
       "optionalDependencies": {},
       "required": false,

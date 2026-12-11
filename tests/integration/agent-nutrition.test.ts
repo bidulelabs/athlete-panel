@@ -71,7 +71,13 @@ const grant = (planning: Record<string, unknown> = {}) =>
     label: 'Synthetic race preparation',
     version: 2,
     history: null,
-    planning: { ...range, includeNotes: false, raceId, includeRehearsals: true, ...planning },
+    planning: {
+      ...range,
+      includeNotes: false,
+      raceIds: [raceId],
+      includeRehearsals: true,
+      ...planning,
+    },
   });
 const grantWithPermission = () => grant({ allowNutritionChanges: true });
 const nutritionUpdate = (values: object, expectedRevision?: number) => ({

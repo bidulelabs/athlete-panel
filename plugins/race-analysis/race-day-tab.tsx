@@ -102,6 +102,7 @@ function RaceDaySummary({
 }) {
   const { finish } = raceDay;
   const finishRange = arrivalRangeLabel(finish);
+  const hasStartOrCutoff = startTime !== null || finish.cutoffSeconds !== null;
   return (
     <section className="race-estimate race-day-summary" aria-label="Race day timing">
       {target && <p className="race-day-target">Target {target}</p>}
@@ -120,27 +121,41 @@ function RaceDaySummary({
       )}
       <FinishCutoff finish={finish} />
       <div className="race-day-start">
-        <span>
-          {startTime ? (
-            <>
-              Start <strong>{startTime}</strong>
-              {timezone && ` · ${timezone}`}
-            </>
-          ) : (
-            'No start time yet'
-          )}
-        </span>
-        <Button variant="outline" onClick={onChangeStart} disabled={busy}>
-          Change start time
+        {hasStartOrCutoff && (
+          <span>
+            {startTime ? (
+              <>
+                Start <strong>{startTime}</strong>
+                {timezone && ` · ${timezone}`}
+              </>
+            ) : (
+              'No start time yet'
+            )}
+          </span>
+        )}
+        <Button
+          variant="outline"
+          aria-label={hasStartOrCutoff ? 'Change start time' : undefined}
+          onClick={onChangeStart}
+          disabled={busy}
+        >
+          {hasStartOrCutoff ? 'Change' : 'Set start and cutoff'}
         </Button>
       </div>
       <div className="race-day-effort-weather">
-        <span>
-          {effortAndWeather ?? 'No effort or weather assumption'}
-          {effortAndWeather && weatherNote && <small className="race-hint"> {weatherNote}</small>}
-        </span>
-        <Button variant="outline" onClick={onChangeEffortAndWeather} disabled={busy}>
-          Change effort and weather
+        {effortAndWeather && (
+          <span>
+            {effortAndWeather}
+            {weatherNote && <small className="race-hint"> {weatherNote}</small>}
+          </span>
+        )}
+        <Button
+          variant="outline"
+          aria-label={effortAndWeather ? 'Change effort and weather' : undefined}
+          onClick={onChangeEffortAndWeather}
+          disabled={busy}
+        >
+          {effortAndWeather ? 'Change' : 'Set effort and weather'}
         </Button>
       </div>
     </section>
@@ -332,11 +347,9 @@ export function RaceDay({
       {!estimate ? (
         <div className="race-data-notice" role="status">
           <strong>Arrival times are unknown</strong>
-          {estimateReasons.map((reason) => (
+          {estimateReasons.slice(0, 1).map((reason) => (
             <p key={reason}>{reason}</p>
           ))}
-          <p>Cutoffs and stops still show.</p>
-          <p>Carry amounts need leg times, so they are hidden.</p>
           <Button variant="outline" onClick={onOpenCourse}>
             Add past efforts on Course
           </Button>

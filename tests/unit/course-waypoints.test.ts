@@ -175,6 +175,20 @@ describe('waypoints of a GPX course', () => {
     ]);
     expect(read(backward)).toMatchObject([{ name: 'Pole', distanceMeters: 0 }]);
   });
+  it('finds a waypoint at the pole on an edge that spans exactly 180 degrees, in both directions', () => {
+    const waypoints = [
+      '<wpt lat="90" lon="90"><name>East of the pole</name></wpt>',
+      '<wpt lat="90" lon="-90"><name>West of the pole</name></wpt>',
+    ].join('');
+    const forward = `<gpx>${waypoints}<trk><trkseg><trkpt lat="89.999" lon="0"/><trkpt lat="89.999" lon="180"/></trkseg></trk></gpx>`;
+    const backward = `<gpx>${waypoints}<trk><trkseg><trkpt lat="89.999" lon="180"/><trkpt lat="89.999" lon="0"/></trkseg></trk></gpx>`;
+    const middle = [
+      { name: 'East of the pole', distanceMeters: expect.closeTo(111, -1) },
+      { name: 'West of the pole', distanceMeters: expect.closeTo(111, -1) },
+    ];
+    expect(read(forward)).toMatchObject(middle);
+    expect(read(backward)).toMatchObject(middle);
+  });
   it('keeps reading valid waypoints after many with an impossible latitude', () => {
     const impossible = Array.from(
       { length: courseWaypointLimit },

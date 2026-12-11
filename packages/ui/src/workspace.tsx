@@ -226,11 +226,11 @@ export function WorkspaceApp({
   const envelope = loaded?.envelope ?? null;
   const [proposalCountRead, setProposalCountRead] = useState<{
     count: number;
-    receivedAt: number;
+    startedAt: number;
   }>();
   const pendingProposals = !loaded
     ? 0
-    : proposalCountRead && proposalCountRead.receivedAt > loaded.read.receivedAt
+    : proposalCountRead && proposalCountRead.startedAt > loaded.read.startedAt
       ? proposalCountRead.count
       : pendingProposalCount(loaded.envelope);
   // A response can supply the live week preference before its range is ready to display.
@@ -436,7 +436,7 @@ export function WorkspaceApp({
         ({ envelope: latest, read }) =>
           setProposalCountRead({
             count: pendingProposalCount(latest),
-            receivedAt: read.receivedAt,
+            startedAt: read.startedAt,
           }),
         () => {},
       );

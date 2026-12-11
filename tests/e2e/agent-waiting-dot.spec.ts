@@ -26,6 +26,27 @@ async function openCalendarWithFakeClock(page: Page) {
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
 }
 
+async function holdFirstCountRead(page: Page) {
+  let markHeld!: () => void;
+  let release!: () => void;
+  let markDelivered!: () => void;
+  const held = new Promise<void>((resolve) => (markHeld = resolve));
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const delivered = new Promise<void>((resolve) => (markDelivered = resolve));
+  let taken = false;
+  await page.route('**/api/workspace?**', async (route) => {
+    const { searchParams } = new URL(route.request().url());
+    if (taken || searchParams.get('from') !== searchParams.get('to')) return route.fallback();
+    taken = true;
+    const response = await route.fetch();
+    markHeld();
+    await released;
+    await route.fulfill({ response });
+    markDelivered();
+  });
+  return { held, release, delivered };
+}
+
 async function connectAgent(page: Page, request: APIRequestContext, label: string) {
   const origin = new URL(page.url()).origin;
   const owner = (operation: string, data: unknown) =>
@@ -127,6 +148,44 @@ test('the count follows new proposals while Agent workspace stays open and keeps
     await expect.poll(() => proposalsWaiting(page)).toBe(waitingBefore + 1);
     await expect(row).toBeVisible();
     await expect(page).toHaveURL(/\/agent$/);
+  } finally {
+    await agent.disconnect();
+  }
+});
+
+test('a count read that started before the last review cannot bring the dot back', async ({
+  page,
+  request,
+}, info) => {
+  await openCalendarWithFakeClock(page);
+  const waitingBefore = await proposalsWaiting(page);
+  const agent = await connectAgent(page, request, 'Synthetic stale count');
+  try {
+    const summary = `Waiting dot stale ${info.project.name} ${randomUUID().slice(0, 6)}`;
+    await agent.submit(summary);
+    const staleRead = await holdFirstCountRead(page);
+    await page.clock.fastForward(31_000);
+    await staleRead.held;
+
+    await proposalsWaiting(page);
+    await page.getByRole('link', { name: 'Agent workspace', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Agent workspace', exact: true })).toBeVisible();
+    await page
+      .locator('.proposal-row')
+      .filter({ hasText: summary })
+      .getByRole('button', { name: 'Review', exact: true })
+      .click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Reject proposal' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    agent.pending.length = 0;
+    await expect.poll(() => proposalsWaiting(page)).toBe(waitingBefore);
+
+    staleRead.release();
+    await staleRead.delivered;
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    expect(await proposalsWaiting(page)).toBe(waitingBefore);
   } finally {
     await agent.disconnect();
   }

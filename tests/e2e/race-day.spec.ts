@@ -57,10 +57,15 @@ for (const theme of ['light', 'dark']) {
     );
     await expect(page.getByRole('heading', { name: 'No aid stations yet' })).toBeVisible();
     await expect(page.getByText('Arrival times are unknown', { exact: true })).toBeVisible();
-    await expect(page.getByText('Cutoffs and stops still show.', { exact: true })).toBeVisible();
+    await expect(
+      page.locator('.race-data-notice', { hasText: 'Arrival times are unknown' }).locator('p'),
+    ).toHaveCount(1);
+    await expect(page.getByText('Cutoffs and stops still show.', { exact: true })).toHaveCount(0);
     await expect(
       page.getByText('Carry amounts need leg times, so they are hidden.', { exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
+    await expect(page.locator('.race-day-start')).toHaveText('Set start and cutoff');
+    await expect(page.locator('.race-day-effort-weather')).toHaveText('Set effort and weather');
     await expect(page.getByRole('heading', { name: 'What to carry' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Add past efforts on Course', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Course', exact: true })).toHaveAttribute(
@@ -112,12 +117,15 @@ for (const theme of ['light', 'dark']) {
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(stationNames(page)).toHaveText(['Les Pins', 'Grand Col']);
 
-    await page.getByRole('button', { name: 'Change start time', exact: true }).click();
+    await page.getByRole('button', { name: 'Set start and cutoff', exact: true }).click();
     await dialog.getByLabel('Start time', { exact: true }).fill('07:00');
     await dialog.getByLabel('Time', { exact: true }).fill('15:00');
     await dialog.getByLabel('Start time', { exact: true }).press('Enter');
     await expect(dialog).toHaveCount(0);
     await expect(page.locator('.race-day-start')).toContainText('Start 07:00');
+    await expect(page.getByRole('button', { name: 'Change start time', exact: true })).toHaveText(
+      'Change',
+    );
     await expect(page.locator('.race-day-headline')).toHaveText(/^Start 07:00 → finish \d\d:\d\d$/);
     await expect(page.locator('.race-day-cutoff')).toContainText('Finish cutoff 15:00 · ');
     await expect(page.getByText(/^aim \d\d:\d\d$/).first()).toBeVisible();
@@ -153,7 +161,7 @@ const minutesOf = (text: string) => {
   return Number(hours) * 60 + Number(minutes);
 };
 const effortDialogButton = (page: Page) =>
-  page.getByRole('button', { name: 'Change effort and weather', exact: true });
+  page.getByRole('button', { name: /^(Set|Change) effort and weather$/ });
 const raceDayEffortWeather = (page: Page) => page.locator('.race-day-effort-weather');
 
 for (const theme of ['light', 'dark']) {
@@ -199,7 +207,7 @@ for (const theme of ['light', 'dark']) {
     await expect(page.locator('.race-card-finish')).toHaveText(courseFinish);
     await expect(page.getByText(/your assumption/i)).toHaveCount(0);
     await openRaceDay(page);
-    await expect(raceDayEffortWeather(page)).toContainText('No effort or weather assumption');
+    await expect(raceDayEffortWeather(page)).toHaveText('Set effort and weather');
 
     await effortDialogButton(page).focus();
     await page.keyboard.press('Enter');
@@ -207,7 +215,7 @@ for (const theme of ['light', 'dark']) {
     await expect(dialog.getByLabel('Effort (%)', { exact: true })).toHaveValue('0');
     await dialog.getByLabel('Effort (%)', { exact: true }).press('Enter');
     await expect(dialog).toHaveCount(0);
-    await expect(raceDayEffortWeather(page)).toContainText('No effort or weather assumption');
+    await expect(raceDayEffortWeather(page)).toHaveText('Set effort and weather');
 
     await effortDialogButton(page).click();
     const viewport = page.viewportSize()!;

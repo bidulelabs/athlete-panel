@@ -8,6 +8,7 @@ export const chartsTemplates = [
   'volume-and-climbing',
   'resting-heart-rate-hrv',
   'estimated-training-load',
+  'weekly-heart-rate-zones',
 ] as const;
 export const chartsLongLoadAverageDays = 42;
 export const chartsSports = [
@@ -67,12 +68,21 @@ export const chartsLoadSessionSchema = z.object({
   averageHeartRateBpm: z.number().nullable(),
   durationSeconds: z.number().nullable(),
 });
+export const chartsHeartRateZoneWeekSchema = z.object({
+  startDate: dateSchema,
+  endDate: dateSchema,
+  zoneSeconds: z.array(z.number()).length(5),
+  activitiesWithZones: z.number().int(),
+  activitiesWithoutZones: z.number().int(),
+});
+export type ChartsHeartRateZoneWeek = z.infer<typeof chartsHeartRateZoneWeekSchema>;
 export const chartsSummarySchema = z.object({
   weeks: z.array(chartsWeekSchema),
   volume: chartsVolumeSchema.nullable(),
   races: z.array(chartsRaceSchema),
   nights: z.array(chartsNightSchema),
   trainingLoadSessions: z.array(chartsLoadSessionSchema),
+  heartRateZoneWeeks: z.array(chartsHeartRateZoneWeekSchema).nullable(),
 });
 export type ChartsSummaryInput = z.infer<typeof chartsSummaryInputSchema>;
 export type ChartsSummary = z.infer<typeof chartsSummarySchema>;

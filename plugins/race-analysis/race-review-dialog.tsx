@@ -329,7 +329,7 @@ export function ResultDialog({
         <DialogActions
           action={action}
           onClose={onClose}
-          submitLabel={linkingActivity ? 'Link activity' : 'Save result'}
+          submitLabel={linkingActivity ? 'Link an activity' : 'Save result'}
         />
       </form>
     </Modal>

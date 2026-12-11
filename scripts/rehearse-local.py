@@ -28,7 +28,8 @@ def main():
     project = 'athlete-panel-local-check-' + secrets.token_hex(5)
     processes = []
     env = {key: value for key, value in os.environ.items() if key in {
-        'PATH', 'HOME', 'USER', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'PNPM_HOME',
+        'PATH', 'HOME', 'USER', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'PNPM_HOME', 'COREPACK_HOME',
+        'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_CONFIG_HOME',
         'PG_BIN_DIR', 'DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_CONFIG', 'DOCKER_CERT_PATH', 'DOCKER_TLS_VERIFY', 'SSH_AUTH_SOCK'}}
     env['NEXT_TELEMETRY_DISABLED'] = '1'
     compose = ['docker', 'compose', '--env-file', '.env', '-p', project, '-f', 'compose.local.yml']
@@ -93,7 +94,9 @@ def main():
         print('Preparing isolated source and dependencies…', flush=True)
         for directory in ['apps', 'packages', 'plugins', 'personal-plugins', 'instance', 'scripts', 'tests', 'docs', '.agents', '.claude', '.github']:
             shutil.copytree(ROOT / directory, stage / directory, ignore=shutil.ignore_patterns('node_modules', '.next', 'dist', '__pycache__', '.env', '.env.*', '*.tsbuildinfo'))
-        for name in ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'compose.local.yml', 'compose.yml', 'compose.test.yml', 'Dockerfile', 'Caddyfile', '.env.example', '.dockerignore', '.gitignore', 'vitest.config.ts', 'playwright.config.ts', 'README.md', 'AGENTS.md', 'LICENSE', 'SECURITY.md', 'CONTRIBUTING.md']:
+        for generated_asset in ['apps/web/public/sw.js', 'apps/web/public/offline-calendar.html']:
+            (stage / generated_asset).unlink(missing_ok=True)
+        for name in ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'compose.local.yml', 'compose.yml', 'compose.test.yml', 'Dockerfile', 'Caddyfile', '.env.example', '.dockerignore', '.gitignore', 'vitest.config.ts', 'playwright.config.ts', 'README.md', 'AGENTS.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'SECURITY.md', 'CONTRIBUTING.md']:
             shutil.copyfile(ROOT / name, stage / name)
         run(['pnpm', 'install', '--offline', '--frozen-lockfile'])
         database_port, web_port = port(), port()
@@ -128,6 +131,18 @@ def main():
                 if response.getheader('Set-Cookie'): cookie = response.getheader('Set-Cookie').split(';')[0]
                 return json.loads(body)
             finally: client.close()
+        def request_asset(path, expected_content_type):
+            client = http.client.HTTPConnection('127.0.0.1', web_port, timeout=20)
+            try:
+                client.request('GET', path, headers={'Host': origin.split('://', 1)[1]})
+                response = client.getresponse(); body = response.read()
+                if response.status != 200:
+                    raise HttpCheckError(f'Asset {path} returned {response.status}, expected 200.')
+                content_type = (response.getheader('Content-Type') or '').lower()
+                if expected_content_type not in content_type or not body.strip():
+                    raise HttpCheckError(f'Asset {path} returned unexpected content ({content_type!r}, {len(body)} bytes).')
+                return body
+            finally: client.close()
         def start():
             log = open(stage / 'local.log', 'ab')
             process = subprocess.Popen(['pnpm', 'run', 'local'], cwd=stage, env=env, stdout=log, stderr=log, start_new_session=True)
@@ -145,6 +160,12 @@ def main():
             if sql("select count(*) from pg_stat_activity where usename='athlete_panel_app'") != '0':
                 raise RuntimeError('An application database connection survived shutdown.')
         process = start()
+        sw = request_asset('/sw.js', 'javascript')
+        if b'OFFLINE_READER_SHA256' in sw or b'/offline-calendar.html' not in sw:
+            raise RuntimeError('Built service worker did not contain the offline reader digest.')
+        offline_html = request_asset('/offline-calendar.html', 'text/html')
+        if b'<!doctype html>' not in offline_html.lower():
+            raise RuntimeError('Built offline calendar page did not contain HTML.')
         request('/api/workspace?from=2026-10-19&to=2026-10-25', expected=401)
         request('/api/auth/login', {'password': password})
         request('/api/auth/logout', {})
@@ -165,7 +186,7 @@ def main():
         active_guard = run(['pnpm', 'local:ops', 'maintenance', 'on'], ok=False)
         if active_guard.returncode == 0: raise RuntimeError('Local maintenance changed a running instance.')
         stop(process); stopped()
-        print('Verified both localhost/127.0.0.1 logins, rejection of foreign origins, manual save, worker heartbeat, Ctrl+C cleanup and persistence after local restart.', flush=True)
+        print('Verified offline calendar assets (/sw.js and /offline-calendar.html), both localhost/127.0.0.1 logins, rejection of foreign origins, manual save, worker heartbeat, Ctrl+C cleanup and persistence after local restart.', flush=True)
 
         # Exercise the documented local upgrade with an actual forward migration and verified backup.
         backup_key = stage / 'backup-key'

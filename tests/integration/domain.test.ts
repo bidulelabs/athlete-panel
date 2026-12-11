@@ -190,6 +190,40 @@ describe('transactional training and external-agent workflow', () => {
     expect(state.activities).toEqual([]);
   });
 
+  it('stores a manual elevation gain, adds no history entry when it is saved again or left empty, and undoes it', async () => {
+    const historyRows = async () => (await connection()`select id from host.changes`).length;
+    const rideValues = {
+      status: 'completed',
+      performedDate: '2026-10-24',
+      durationSeconds: 4000,
+    } as const;
+    const complete = (expectedRevision: number, elevationGainMeters?: number | null) =>
+      mutate({
+        commands: [
+          {
+            action: 'workout.complete',
+            id: id(2),
+            expectedRevision,
+            values: { ...rideValues, elevationGainMeters },
+          },
+        ],
+        idempotencyKey: randomUUID(),
+      });
+    const completion = async () => (await loadWorkspace()).workouts[0]!.completion;
+    await save([{ action: 'workout.create', values: workout() as never }]);
+    await complete(1);
+    const rowsAfterLog = await historyRows();
+    expect(await complete(2, null)).toEqual({ id: null, changes: [] });
+    expect(await historyRows()).toBe(rowsAfterLog);
+    expect(await completion()).not.toHaveProperty('elevationGainMeters');
+    const withElevation = await complete(2, 600);
+    expect(await completion()).toMatchObject({ elevationGainMeters: 600 });
+    expect(await complete(3, 600)).toEqual({ id: null, changes: [] });
+    expect(await historyRows()).toBe(rowsAfterLog + 1);
+    await undoChange({ id: withElevation.id!, idempotencyKey: randomUUID() });
+    expect(await completion()).not.toHaveProperty('elevationGainMeters');
+  });
+
   it('rolls back the entire failed batch including audit and idempotency records', async () => {
     await expect(
       save([

@@ -47,3 +47,5 @@ The workspace response carries the offline access deadline in its `X-Athlete-Ses
 Use HTTPS on the private server, or localhost for development. On a phone use the browser’s **Add to Home Screen** or **Install app** action, then open the installed app online while signed in. Saving starts automatically. The feature also works in a supported browser tab. [Development and coordinated upgrades](../development.md#coordinated-upgrades-and-plugin-activation)
 
 Calendar 2.7, Training 2.17 and Activity Records 2.6.2 need the matched composition and normal build/restart. The local device format is versioned independently of PostgreSQL. There are no new SQL migrations. Use the previous release’s matched recovery point to restore its composition metadata on rollback. The private browser copy can be removed from Calendar or through the browser’s site-data controls. [Execution record](../plans/offline-calendar.md)
+
+Saved calendars retain the installation’s public demo flag. In the demo, workout notes show external links as text, including when a visitor opens the saved reader online. Older copies without the flag keep this restriction until refreshed.

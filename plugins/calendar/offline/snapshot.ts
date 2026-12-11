@@ -7,6 +7,11 @@ import {
 } from '@athlete-panel/ui/calendar-dates';
 import { effectiveDate, reviewWorkout } from '../../training/public/shared';
 
+/** An unlabelled saved copy may come from the shared demo, even on a standalone offline page. */
+export function restrictSavedLinks(liveDemo: boolean, savedDemo?: boolean) {
+  return liveDemo || savedDemo !== false;
+}
+
 export function offlineRange(profile: WorkspaceState['profile'], now: Date, locale: string) {
   const week = startOfWeek(
     localDate(now, profile?.timezone),
@@ -21,6 +26,7 @@ export function offlineSnapshot(
   now: Date,
   locale: string,
   expiresAt: number,
+  publicDemo: boolean,
 ) {
   const range = offlineRange(data.profile, now, locale);
   const workouts = data.workouts.flatMap((workout) => {
@@ -30,6 +36,7 @@ export function offlineSnapshot(
   workouts.sort((a, b) => a.date.localeCompare(b.date) || a.workout.order - b.workout.order);
   return {
     ...range,
+    publicDemo,
     savedAt: now.getTime(),
     expiresAt,
     units: data.profile?.units ?? 'metric',

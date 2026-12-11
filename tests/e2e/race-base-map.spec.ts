@@ -3,6 +3,21 @@ import { test, expect, type Page } from '@playwright/test';
 import { syntheticGpx } from '../fixtures/race-analysis';
 import { createRace, signIn, uploadCourse } from './race-helpers';
 
+test('the production web server sends security headers without an HTTPS proxy', async ({
+  request,
+}) => {
+  for (const path of ['/login', '/api/health']) {
+    const response = await request.get(path);
+    expect(response.ok()).toBe(true);
+    const headers = response.headers();
+    expect(headers['x-content-type-options']).toBe('nosniff');
+    expect(headers['x-frame-options']).toBe('DENY');
+    expect(headers['referrer-policy']).toBe('same-origin');
+    expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(headers['content-security-policy']).not.toContain("'unsafe-eval'");
+  }
+});
+
 const storageKey = 'athlete-panel-race-base-map';
 const tilePng = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',

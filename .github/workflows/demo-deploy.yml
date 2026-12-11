@@ -3,7 +3,8 @@ on:
   release:
     types: [published]
   schedule:
-    - cron: '0 4 * * *'
+    # Every 4 hours for launch-week hygiene; adjustable back to daily (e.g. '0 4 * * *') post-launch.
+    - cron: '0 */4 * * *'
   workflow_dispatch:
     inputs:
       redeploy_app:
@@ -23,6 +24,7 @@ on:
         required: true
     secrets:
       DEMO_DATABASE_URL: { required: true }
+      DEMO_APP_DATABASE_PASSWORD: { required: false }
       VERCEL_TOKEN: { required: true }
       VERCEL_PROJECT_ID: { required: true }
       VERCEL_ORG_ID: { required: true }
@@ -86,12 +88,23 @@ jobs:
         working-directory: source
         env:
           DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+          DEMO_APP_DATABASE_PASSWORD: ${{ secrets.DEMO_APP_DATABASE_PASSWORD }}
         run: |
-          unset ADMIN_DATABASE_URL APP_DATABASE_PASSWORD ATHLETE_PANEL_DEMO
+          unset ADMIN_DATABASE_URL ATHLETE_PANEL_DEMO
           # A reset-only *_test target may be valid for local tests but ineligible for a public seed.
           node --import tsx --input-type=module -e "import { demoDatabaseTarget } from './scripts/lib/demo-database.ts'; demoDatabaseTarget('seed')"
+          if [[ -n "$DEMO_APP_DATABASE_PASSWORD" && ! "$DEMO_APP_DATABASE_PASSWORD" =~ ^[a-f0-9]{32,128}$ ]]; then
+            echo 'DEMO_APP_DATABASE_PASSWORD must contain 32–128 lowercase hexadecimal characters.' >&2
+            exit 1
+          fi
           DEMO_DATABASE_RESET_CONFIRM=reset-public-demo pnpm demo:reset
+          if [ -n "$DEMO_APP_DATABASE_PASSWORD" ]; then
+            export APP_DATABASE_PASSWORD="$DEMO_APP_DATABASE_PASSWORD"
+          else
+            unset APP_DATABASE_PASSWORD
+          fi
           pnpm db:migrate
+          unset APP_DATABASE_PASSWORD DEMO_APP_DATABASE_PASSWORD
           pnpm demo:seed
           echo "Database refresh took ${SECONDS}s." >> "$GITHUB_STEP_SUMMARY"
       - name: Promote staged build

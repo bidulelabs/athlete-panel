@@ -101,7 +101,9 @@ export function chartsSummary(
         averageHeartRateBpm: activity?.averageHeartRateBpm ?? null,
         durationSeconds: session.durationSeconds,
         distanceMeters: activity ? activity.distanceMeters : completion!.distanceMeters,
-        elevationMeters: activity?.elevationMeters ?? null,
+        elevationMeters: activity
+          ? activity.elevationMeters
+          : (completion!.elevationGainMeters ?? null),
       };
     });
   const calendarWeeks = Array.from({ length: weeks }, (_, index) =>

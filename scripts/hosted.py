@@ -13,6 +13,7 @@ import re
 import secrets
 import socket
 import ssl
+import stat
 import subprocess
 import sys
 import time
@@ -125,6 +126,17 @@ def private_directory(path):
     if path.is_symlink() or not path.is_dir() or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise OperationError('Use a private state directory owned by your account (mode 0700), without symlinks.')
     return path.resolve()
+
+
+def allow_caddy_read(path):
+    # Only the managed, non-secret template is shared through the read-only bind.
+    private_directory(path.parent)
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as config:
+        info = os.fstat(config.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+            raise OperationError('Expected a regular managed Caddyfile owned by the controller.')
+        if stat.S_IMODE(info.st_mode) != 0o644:
+            os.fchmod(config.fileno(), 0o644)
 
 
 def write_json(path, value):
@@ -559,6 +571,8 @@ class Hosted:
             source = Path(current['controls']) / 'Caddyfile'
             if not source.exists(): source = Path(release['controls']) / 'Caddyfile'
             ingress.write_bytes(source.read_bytes())
+        allow_caddy_read(ingress)
+        allow_caddy_read(controls / 'Caddyfile')  # Also mounted for candidate validation.
         for volume in config['services']['caddy'].get('volumes', []):
             if volume.get('target') == '/etc/caddy/Caddyfile': volume['source'] = str(ingress)
         if self.test:

@@ -1,6 +1,6 @@
 # Working in Athlete Panel
 
-Read [the development guide](docs/development.md), [architecture](docs/architecture.md), and the relevant [feature specification](docs/README.md) before changing behavior. Use pnpm. This is the new single-athlete private application; never modify the legacy checkout.
+Read [the development guide](docs/development.md), [architecture](docs/architecture.md), and the relevant [feature specification](docs/README.md) before changing behavior. Use pnpm. This is a self-hosted single-athlete application.
 
 Use the canonical [plugin-development skill](.agents/skills/athlete-panel-plugin-development/SKILL.md) for extensions and [training-planning skill](.agents/skills/athlete-panel-training-planning/SKILL.md) for scoped proposals. Training planning uses the [training-coaching skill](.agents/skills/athlete-panel-training-coaching/SKILL.md) to clarify material gaps before creating programs or adapting workouts. Claude adapters are generated from those sources.
 
@@ -8,7 +8,7 @@ For UI work, read [product context](PRODUCT.md) and the [design system](DESIGN.m
 
 ## Boundaries
 
-- Preserve the framework guides, templates and design references.
+- Preserve the framework guides, templates, and retained visual references (`docs/design/mockups/workout-details/` and the live synthetic captures in `docs/assets/hero-*.png`; the obsolete pre-MVP AI mockups `01-03*.png` were retired).
 - Feature code belongs in plugins. Public runtime schemas/types belong in `packages/contracts`; host services contain no training rules. Plugins are trusted code, not sandboxes.
 - Keep client entry points free of server imports/secrets. Use domain services for training edits; no agent SQL workflow.
 - Garmin is Personal API import only. Use synthetic fixtures for routine tests; never production credentials/data by default.

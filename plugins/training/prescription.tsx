@@ -2,6 +2,7 @@
 
 import type { WorkoutStep } from '@athlete-panel/contracts';
 import { distance } from '@athlete-panel/ui';
+import { formatPace } from './pace';
 
 type Interval = Exclude<WorkoutStep, { kind: 'repeat' }>;
 const phaseLabels = {
@@ -20,10 +21,6 @@ function timeLabel(seconds: number) {
       .join(' ') || '<1 sec'
   );
 }
-function paceLabel(seconds: number) {
-  const rounded = Math.round(seconds);
-  return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, '0')}`;
-}
 function endLabel(step: Interval, units: 'metric' | 'imperial') {
   if (step.endsOnLapButton) return 'Until lap button';
   return step.durationSeconds !== null
@@ -37,7 +34,7 @@ function targetLabel(target: NonNullable<Interval['target']>, units: 'metric' | 
   const range = (format: (value: number) => string) =>
     target.min === target.max ? format(target.min) : `${format(target.min)}–${format(target.max)}`;
   if (target.kind === 'paceSecondsPerKilometer') {
-    return `${range((value) => paceLabel(value * (units === 'imperial' ? 1.609344 : 1)))} / ${units === 'imperial' ? 'mi' : 'km'}`;
+    return `${range((value) => formatPace(value, units))} / ${units === 'imperial' ? 'mi' : 'km'}`;
   }
   const value = range((value) => String(value));
   return target.kind === 'powerWatts'

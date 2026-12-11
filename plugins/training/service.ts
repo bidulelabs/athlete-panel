@@ -37,7 +37,9 @@ export async function applyOwnerCommands(tx: Transaction, commands: Command[]) {
     commands,
     { actor: 'owner' },
   );
-  const id = await persistAndAudit(tx, result.changes, commands.map((c) => c.action).join(', '));
+  const id = result.changes.length
+    ? await persistAndAudit(tx, result.changes, commands.map((c) => c.action).join(', '))
+    : null;
   return { id, changes: result.changes };
 }
 export async function mutate(body: unknown) {

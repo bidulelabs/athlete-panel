@@ -6,7 +6,7 @@ import { weeklyFixture } from '../fixtures/weekly';
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
 
-async function preview(page: Page) {
+async function preview(page: Page, sessionExpires?: string) {
   if (test.info().project.name === 'desktop')
     await page.setViewportSize({ width: 1600, height: 1000 });
   const data = weeklyFixture();
@@ -47,7 +47,13 @@ async function preview(page: Page) {
   await page.clock.setFixedTime(new Date('2030-01-09T12:00:00Z'));
   await page.route('**/api/workspace?**', async (route) => {
     const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), state: data } });
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), state: data },
+      headers: sessionExpires
+        ? { ...response.headers(), 'x-athlete-session-expires': sessionExpires }
+        : undefined,
+    });
   });
   await page.goto('/login');
   await page.getByLabel('Password', { exact: true }).fill(password!);
@@ -725,6 +731,22 @@ test('an unfinished entry in a blank number field counts as a change', async ({ 
   ).toEqual(['', true]);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('alertdialog')).toContainText('Discard your changes?');
+});
+
+test('the discard prompt goes away when the editor is replaced while it is open', async ({
+  page,
+  context,
+}) => {
+  await preview(page, '2030-01-09T12:00:04Z');
+  const editor = await openWorkoutEditor(page);
+  await editor.getByLabel('Workout title').fill('Threshold intervals, longer');
+  await context.setOffline(true);
+  await expect(editor.getByRole('status')).toContainText('You’re offline');
+  await page.keyboard.press('Escape');
+  const prompt = page.getByRole('alertdialog');
+  await expect(prompt).toContainText('Discard your changes?');
+  await expect(page.getByText('You’re offline', { exact: true })).toBeVisible();
+  await expect(prompt).toHaveCount(0);
 });
 
 test('a new workout asks before Escape closes it once a title is typed', async ({ page }) => {

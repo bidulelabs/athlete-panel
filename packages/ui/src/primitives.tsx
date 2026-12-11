@@ -18,7 +18,7 @@ import { Field as ShadcnField, FieldLabel, FieldDescription } from './components
 import { Alert, AlertDescription } from './components/alert';
 import { startOfWeek } from './calendar-dates';
 import { ReloadableRequestError } from './request-error';
-import { useConfirm } from './provider';
+import { useConfirm, useConfirmationLayer } from './provider';
 export { addDays, localDate } from './calendar-dates';
 
 export function PageHeader({
@@ -95,13 +95,26 @@ export function Modal({
   blockDismiss?: boolean;
 }) {
   const confirm = useConfirm();
+  const confirmationLayer = useConfirmationLayer();
+  const askingToDiscard = useRef(false);
   const trigger = useRef<HTMLElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const descriptionId = useId();
+  useEffect(
+    () => () => {
+      if (askingToDiscard.current) confirmationLayer.cancel();
+    },
+    [open, confirmationLayer],
+  );
   async function dismiss() {
     if (blockDismiss) return;
-    if (!hasUnsavedChanges?.() || (await confirm('Discard your changes?', 'Discard changes')))
-      onClose();
+    if (hasUnsavedChanges?.()) {
+      askingToDiscard.current = true;
+      const discard = await confirm('Discard your changes?', 'Discard changes');
+      askingToDiscard.current = false;
+      if (!discard) return;
+    }
+    onClose();
   }
   return (
     <Dialog

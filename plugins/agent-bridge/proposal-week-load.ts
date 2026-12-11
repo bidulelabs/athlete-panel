@@ -1,27 +1,30 @@
 import type { PlannedLoad, ProposalDetails, WorkspaceState } from '@athlete-panel/contracts';
 import type { WeekStartsOn } from '../../packages/ui/src/calendar-dates';
-import { addDays, scheduleDate, weeklySummary } from '../training/public/shared';
+import { addDays, scheduleDate, summarizeRange } from '../training/public/shared';
 import { groupChangesByWeek, withPlanScheduleDates } from './proposal-weeks';
 
+const lastSupportedDate = '9999-12-31';
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
+const lastDateOfWeek = (weekStart: string) =>
+  addDays(weekStart, Math.min(6, daysBetween(weekStart, lastSupportedDate)));
+
 function plannedLoadByWeek(state: WorkspaceState, weekStarts: string[]) {
-  const weekOfDate = new Map(
-    weekStarts.flatMap((weekStart) =>
-      Array.from({ length: 7 }, (_, offset) => [addDays(weekStart, offset), weekStart] as const),
-    ),
-  );
+  const weeks = weekStarts.map((weekStart) => ({ weekStart, endDate: lastDateOfWeek(weekStart) }));
   const workoutsByWeek = new Map<string, WorkspaceState['workouts']>();
   for (const workout of state.workouts) {
     const date = scheduleDate(workout.schedule, state.plans);
-    const weekStart = date && weekOfDate.get(date);
-    if (!weekStart) continue;
-    const sameWeek = workoutsByWeek.get(weekStart) ?? [];
+    const week =
+      date && weeks.find(({ weekStart, endDate }) => weekStart <= date && date <= endDate);
+    if (!week) continue;
+    const sameWeek = workoutsByWeek.get(week.weekStart) ?? [];
     sameWeek.push(workout);
-    workoutsByWeek.set(weekStart, sameWeek);
+    workoutsByWeek.set(week.weekStart, sameWeek);
   }
   return (weekStart: string) =>
-    weeklySummary(
+    summarizeRange(
       { ...state, workouts: workoutsByWeek.get(weekStart) ?? [], activities: [] },
-      weekStart,
+      { startDate: weekStart, endDate: lastDateOfWeek(weekStart) },
     ).planned;
 }
 

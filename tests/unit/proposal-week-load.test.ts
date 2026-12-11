@@ -216,6 +216,22 @@ describe('planned weekly load of a proposal', () => {
     }
   });
 
+  it('keeps the last supported week reviewable when the proposal adds a workout on its last day', () => {
+    const savedRun = workout(10, { durationSeconds: 3600, schedule: onDate('9999-12-29') });
+    const lastDayRun = workout(11, { durationSeconds: 1800, schedule: onDate('9999-12-31') });
+    const state = { ...emptyWorkspace(), workouts: [savedRun] };
+    for (const [weekStartsOn, weekStart] of [
+      [1, '9999-12-27'],
+      [0, '9999-12-26'],
+    ] as const) {
+      const { weeks } = plannedLoadOf(state, [workoutChange(null, lastDayRun)], weekStartsOn);
+      expect(weeks.map((week) => week.weekStart)).toEqual([weekStart]);
+      expect(weeks[0]!.now.durationSeconds.value).toBe(3600);
+      expect(weeks[0]!.afterProposal.durationSeconds.value).toBe(5400);
+      expect(weeks[0]!.afterProposal.sessions).toBe(2);
+    }
+  });
+
   it('does not change the saved workspace', () => {
     const saved = data();
     const snapshot = JSON.stringify(saved);

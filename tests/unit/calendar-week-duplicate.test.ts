@@ -6,7 +6,7 @@ import {
   type CommandInput,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
-import { weekDuplicateCommands } from '../../plugins/calendar/week-duplicate';
+import { weekContaining, weekDuplicateCommands } from '../../plugins/calendar/week-duplicate';
 import { applyCommands } from '../../plugins/training/engine';
 import { effectiveDate } from '../../plugins/training/public/shared';
 import { calendarId } from '../fixtures/calendar';
@@ -136,4 +136,21 @@ it('returns nothing for a week without workouts', () => {
     commands: [],
     notPlaced: [],
   });
+});
+
+it('finds the week holding a date, cut on Monday or on Sunday', () => {
+  expect(weekContaining('2026-03-26', 1)).toEqual({ start: '2026-03-23', end: '2026-03-29' });
+  expect(weekContaining('2026-03-26', 0)).toEqual({ start: '2026-03-22', end: '2026-03-28' });
+});
+
+it('finds no week for a date outside the dates the calendar supports', () => {
+  for (const weekStartsOn of [0, 1] as const) {
+    expect(weekContaining('9999-12-11', weekStartsOn)).not.toBeNull();
+    expect(weekContaining('9999-12-12', weekStartsOn)).toBeNull();
+    expect(weekContaining('9999-12-31', weekStartsOn)).toBeNull();
+    expect(weekContaining('0001-01-07', weekStartsOn)).not.toBeNull();
+    expect(weekContaining('0001-01-06', weekStartsOn)).toBeNull();
+    expect(weekContaining('275760-01-01', weekStartsOn)).toBeNull();
+    expect(weekContaining('', weekStartsOn)).toBeNull();
+  }
 });

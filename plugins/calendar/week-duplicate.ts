@@ -1,4 +1,5 @@
 import type { CommandInput, WorkspaceState } from '@athlete-panel/contracts';
+import { isCalendarAnchor, startOfWeek, type WeekStartsOn } from '@athlete-panel/ui/calendar-dates';
 import { addDays, daysFrom, effectiveDate } from '../training/public/shared';
 import { scheduleOnDate } from './workout-move';
 
@@ -6,6 +7,12 @@ export type WeekDuplicate = {
   commands: CommandInput[];
   notPlaced: { id: string; title: string; date: string; reason: string }[];
 };
+
+export function weekContaining(date: string, weekStartsOn: WeekStartsOn) {
+  if (!isCalendarAnchor(date)) return null;
+  const start = startOfWeek(date, weekStartsOn);
+  return { start, end: addDays(start, 6) };
+}
 
 export function weekDuplicateCommands(
   data: Pick<WorkspaceState, 'workouts' | 'plans'>,

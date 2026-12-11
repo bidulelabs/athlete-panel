@@ -1,7 +1,11 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { earliestAnchorDate, latestAnchorDate } from '@athlete-panel/ui/calendar-dates';
+import {
+  earliestAnchorDate,
+  isCalendarAnchor,
+  latestAnchorDate,
+} from '@athlete-panel/ui/calendar-dates';
 import {
   addDays,
   Button,
@@ -10,14 +14,13 @@ import {
   Input,
   Modal,
   requestId,
-  startOfWeek,
   useAction,
   useWorkspace,
   WorkspaceDraftForm,
 } from '@athlete-panel/ui';
 import { mutate } from '../training/public/client';
 import { formatWeekRange } from './month-dates';
-import { weekDuplicateCommands } from './week-duplicate';
+import { weekContaining, weekDuplicateCommands } from './week-duplicate';
 
 const workoutCount = (count: number) => `${count} ${count === 1 ? 'workout' : 'workouts'}`;
 
@@ -32,10 +35,16 @@ export function DuplicateWeekDialog({
 }) {
   const { data, request, disconnected, weekStartsOn, setFrom } = useWorkspace();
   const action = useAction();
-  const [pickedDate, setPickedDate] = useState(addDays(sourceStart, 7));
-  const [duplicated, setDuplicated] = useState<{ added: number; notPlaced: number } | null>(null);
-  const targetStart = pickedDate ? startOfWeek(pickedDate, weekStartsOn) : null;
-  const targetEnd = targetStart ? addDays(targetStart, 6) : null;
+  const [pickedDate, setPickedDate] = useState(
+    isCalendarAnchor(sourceStart) ? addDays(sourceStart, 7) : '',
+  );
+  const [duplicated, setDuplicated] = useState<{
+    added: number;
+    notPlaced: number;
+    week: { start: string; end: string };
+  } | null>(null);
+  const targetWeek = weekContaining(pickedDate, weekStartsOn);
+  const targetStart = targetWeek?.start;
   const sameWeek = targetStart === sourceStart;
   const duplicate = useMemo(
     () =>
@@ -44,7 +53,7 @@ export function DuplicateWeekDialog({
         : { commands: [], notPlaced: [] },
     [data, sourceStart, targetStart, sameWeek],
   );
-  const idempotencyKey = useMemo(() => (targetStart ? requestId() : ''), [targetStart]);
+  const idempotencyKey = useMemo(() => requestId(), [targetStart]);
   return (
     <Modal
       open
@@ -52,11 +61,11 @@ export function DuplicateWeekDialog({
       title="Duplicate week"
       description={`Copy the workouts of ${formatWeekRange(sourceStart, sourceEnd)} to another week.`}
     >
-      {duplicated && targetStart && targetEnd ? (
+      {duplicated ? (
         <div className="dialog-body">
           <p role="status">
-            Duplicated {workoutCount(duplicated.added)} to {formatWeekRange(targetStart, targetEnd)}
-            .
+            Duplicated {workoutCount(duplicated.added)} to{' '}
+            {formatWeekRange(duplicated.week.start, duplicated.week.end)}.
             {duplicated.notPlaced > 0 &&
               ` ${workoutCount(duplicated.notPlaced)} could not be placed.`}
           </p>
@@ -67,7 +76,7 @@ export function DuplicateWeekDialog({
             <Button
               type="button"
               onClick={() => {
-                setFrom(targetStart);
+                setFrom(duplicated.week.start);
                 onClose();
               }}
             >
@@ -80,12 +89,15 @@ export function DuplicateWeekDialog({
           className="dialog-body"
           onSubmit={(event) => {
             event.preventDefault();
+            if (!targetWeek) return;
+            const { commands, notPlaced } = duplicate;
             void action.run(
-              () => mutate(request, duplicate.commands, idempotencyKey),
+              () => mutate(request, commands, idempotencyKey),
               () =>
                 setDuplicated({
-                  added: duplicate.commands.length,
-                  notPlaced: duplicate.notPlaced.length,
+                  added: commands.length,
+                  notPlaced: notPlaced.length,
+                  week: targetWeek,
                 }),
             );
           }}
@@ -97,16 +109,22 @@ export function DuplicateWeekDialog({
               min={earliestAnchorDate}
               max={latestAnchorDate}
               value={pickedDate}
+              disabled={action.busy}
               onChange={(event) => setPickedDate(event.target.value)}
             />
           </Field>
-          {targetStart && targetEnd && sameWeek && (
+          {!targetWeek && (
+            <p role="status">
+              Choose a date between {earliestAnchorDate} and {latestAnchorDate}.
+            </p>
+          )}
+          {targetWeek && sameWeek && (
             <p role="status">Choose a different week from the one you are copying.</p>
           )}
-          {targetStart && targetEnd && !sameWeek && (
+          {targetWeek && !sameWeek && (
             <p role="status">
               {workoutCount(duplicate.commands.length)} will be added to{' '}
-              {formatWeekRange(targetStart, targetEnd)}.
+              {formatWeekRange(targetWeek.start, targetWeek.end)}.
             </p>
           )}
           {duplicate.notPlaced.length > 0 && (

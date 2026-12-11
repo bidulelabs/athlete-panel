@@ -3,7 +3,13 @@ import { cloneElement, useId, useRef, useState, type ReactElement } from 'react'
 import { Button, Field, Input, NativeSelect, Textarea } from '@athlete-panel/ui';
 import { X } from 'lucide-react';
 import type { WorkoutIssue, WorkoutStep } from '@athlete-panel/contracts';
-import { formatPace, pacePattern, secondsPerKilometerFromPace, type Units } from './pace';
+import {
+  formatPace,
+  paceKeepingOrder,
+  pacePattern,
+  secondsPerKilometerFromPace,
+  type Units,
+} from './pace';
 import { unitFieldTextKeepingTyped } from './unit-field';
 type Interval = Exclude<WorkoutStep, { kind: 'repeat' }>;
 type Target = NonNullable<Interval['target']>;
@@ -98,7 +104,7 @@ function PaceField({
         autoComplete="off"
         maxLength={6}
         placeholder="m:ss"
-        pattern={pacePattern}
+        pattern={typed === null ? undefined : pacePattern}
         title="Minutes and seconds with two digits of seconds, like 5:30"
         value={typedMatchesStored ? typed : storedPaceText}
         onChange={(e) => {
@@ -277,7 +283,20 @@ export function IntervalRow({
                   units={units}
                   path={path + '.target.' + key}
                   issues={issues}
-                  onChange={(value) => onChange({ ...step, target: { ...target, [key]: value } })}
+                  onChange={(value) =>
+                    onChange({
+                      ...step,
+                      target: {
+                        ...target,
+                        [key]: paceKeepingOrder(
+                          key,
+                          value,
+                          target[key === 'min' ? 'max' : 'min'],
+                          units,
+                        ),
+                      },
+                    })
+                  }
                 />
               ))}
             </>

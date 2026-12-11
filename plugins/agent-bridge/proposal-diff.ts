@@ -130,6 +130,21 @@ const words: Record<string, string> = {
   paceSecondsPerKilometer: 'Pace',
   rpe: 'Perceived effort (1–10)',
 };
+function paceBoundTexts(
+  before: unknown,
+  after: unknown,
+  units: 'metric' | 'imperial',
+): [string, string] | null {
+  if (typeof before !== 'number' || typeof after !== 'number') return null;
+  const unitName = units === 'imperial' ? 'mi' : 'km';
+  const writings = [
+    (value: number) => `${formatPace(value, units)} / ${unitName}`,
+    (value: number) => `${formatPace(value, units, true)} / ${unitName}`,
+    (value: number) => `${value} s/km`,
+  ];
+  const writing = writings.find((write) => write(before) !== write(after));
+  return writing ? [writing(before), writing(after)] : null;
+}
 function valueText(
   value: unknown,
   leafKey: string,
@@ -245,6 +260,12 @@ export function proposalRows(
         return;
       }
     }
+    const paceBounds =
+      (key === 'min' || key === 'max') &&
+      beforeParent.kind === 'paceSecondsPerKilometer' &&
+      afterParent.kind === 'paceSecondsPerKilometer'
+        ? paceBoundTexts(before, after, units)
+        : null;
     rows.push({
       field: path
         .map((part, index) =>
@@ -259,17 +280,12 @@ export function proposalRows(
                   : readable(part),
         )
         .join(' · '),
-      before: valueText(
-        before,
-        key,
-        beforeParent,
-        units,
-        names,
-        'before',
-        missingProductName,
-        path,
-      ),
-      after: valueText(after, key, afterParent, units, names, 'after', missingProductName, path),
+      before:
+        paceBounds?.[0] ??
+        valueText(before, key, beforeParent, units, names, 'before', missingProductName, path),
+      after:
+        paceBounds?.[1] ??
+        valueText(after, key, afterParent, units, names, 'after', missingProductName, path),
     });
   };
   visit(change.before ?? {}, change.after ?? {}, []);

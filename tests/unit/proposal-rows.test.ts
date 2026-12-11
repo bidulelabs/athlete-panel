@@ -177,6 +177,43 @@ describe('review rows of a new race plan', () => {
     ]);
   });
 
+  it('keeps a changed pace bound visible when whole seconds would show the same text', () => {
+    const rows = (min: { before: number; after: number }, units: 'metric' | 'imperial') =>
+      proposalRows(
+        {
+          entity: 'workout',
+          id: id(71),
+          before: {
+            id: id(71),
+            steps: [
+              {
+                kind: 'work',
+                durationSeconds: 600,
+                target: { kind: 'paceSecondsPerKilometer', min: min.before, max: 400 },
+              },
+            ],
+          },
+          after: {
+            id: id(71),
+            steps: [
+              {
+                kind: 'work',
+                durationSeconds: 600,
+                target: { kind: 'paceSecondsPerKilometer', min: min.after, max: 400 },
+              },
+            ],
+          },
+        } as never,
+        units,
+      );
+    expect(rows({ before: 298, after: 480 / 1.609344 }, 'imperial')).toEqual([
+      expect.objectContaining({ before: '7:59.6 / mi', after: '8:00.0 / mi' }),
+    ]);
+    expect(rows({ before: 330, after: 330.04 }, 'metric')).toEqual([
+      expect.objectContaining({ before: '330 s/km', after: '330.04 s/km' }),
+    ]);
+  });
+
   it('keeps visible an update that clears a text and a list', () => {
     const rows = proposalRows(
       {

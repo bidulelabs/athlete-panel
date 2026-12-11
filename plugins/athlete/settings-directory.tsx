@@ -9,14 +9,36 @@ import {
   useWorkspace,
 } from '@athlete-panel/ui';
 import { ArrowLeft, ChevronRight, Server, UserRound, Watch } from 'lucide-react';
+import type { ComponentPropsWithoutRef } from 'react';
 import './settings-directory.css';
+
+function SettingsLink({
+  href,
+  ...props
+}: Pick<ComponentPropsWithoutRef<'a'>, 'children' | 'className' | 'aria-label'> & {
+  href: string;
+}) {
+  const { navigate } = useWorkspace();
+  return (
+    <a
+      {...props}
+      href={href}
+      onClick={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+          return;
+        event.preventDefault();
+        navigate(href);
+      }}
+    />
+  );
+}
 
 export function BackToSettings() {
   return (
-    <a className="settings-back" aria-label="Back to Settings" href="/settings">
+    <SettingsLink className="settings-back" aria-label="Back to Settings" href="/settings">
       <ArrowLeft size={16} aria-hidden="true" />
       Settings
-    </a>
+    </SettingsLink>
   );
 }
 
@@ -93,14 +115,14 @@ export function SettingsDirectory() {
       <FinishSetupPrompt />
       <nav className="settings-directory" aria-label="Settings sections">
         {rows.map(({ tab, title, description, icon: Icon }) => (
-          <a className="settings-directory-row" key={tab} href={`/settings?tab=${tab}`}>
+          <SettingsLink className="settings-directory-row" key={tab} href={`/settings?tab=${tab}`}>
             <Icon size={18} aria-hidden="true" />
             <span>
               <strong>{title}</strong>
               <small>{description}</small>
             </span>
             <ChevronRight size={17} aria-hidden="true" />
-          </a>
+          </SettingsLink>
         ))}
       </nav>
     </>

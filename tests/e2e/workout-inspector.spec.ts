@@ -677,6 +677,20 @@ test('a workout editor with nothing changed closes at once on Escape and on a ta
   expect(writes()).toBe(0);
 });
 
+test('a workout editor whose save failed still asks before Escape closes it', async ({ page }) => {
+  await preview(page);
+  await page.route('**/api/plugins/training/mutate', (route) => route.abort());
+  const editor = await openWorkoutEditor(page);
+  await editor.getByLabel('Workout title').fill('Threshold intervals, longer');
+  await editor.getByRole('button', { name: 'Save workout', exact: true }).click();
+  await expect(editor.locator('.error-message')).toBeVisible();
+  await page.keyboard.press('Escape');
+  const prompt = page.getByRole('alertdialog');
+  await expect(prompt).toContainText('Discard your changes?');
+  await prompt.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(editor.locator('.error-message')).toBeVisible();
+});
+
 test('a new workout asks before Escape closes it once a title is typed', async ({ page }) => {
   const { writes } = await preview(page);
   await page.getByRole('button', { name: 'Add workout', exact: true }).click();

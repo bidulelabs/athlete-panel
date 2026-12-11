@@ -39,7 +39,7 @@ RUN cd /opt/pnpm/lib/node_modules/pnpm/dist && \
 FROM base AS runtime
 ARG ATHLETE_PANEL_COMMIT
 LABEL org.opencontainers.image.revision="$ATHLETE_PANEL_COMMIT" org.opencontainers.image.source="https://github.com/bidulelabs/athlete-panel"
-LABEL io.athlete-panel.hosted.protocol="1" org.opencontainers.image.title="Athlete Panel" org.opencontainers.image.licenses="MIT"
+LABEL io.athlete-panel.hosted.protocol="1" org.opencontainers.image.title="Athlete Panel"
 # Client tools only: no PostgreSQL server or gosu in application processes.
 RUN apk upgrade --no-cache && apk add --no-cache postgresql17-client && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY --from=build /opt/pnpm/ /usr/local/

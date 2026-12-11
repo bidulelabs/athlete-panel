@@ -8,6 +8,7 @@ import {
   raceUploadInputSchema,
   raceReviewStartSchema,
   raceMutationResultSchema,
+  referenceLimit,
   type RaceUploadInput,
 } from '@athlete-panel/contracts';
 import { connection, transaction, type Transaction } from '../../packages/host/src/db';
@@ -21,7 +22,7 @@ import { sectionEndsProblem, sectionsFromEnds } from './section-layout';
 import { estimateCourse, referenceTimeProblem } from './estimate';
 import { readCourse, readAsset, readReferences } from './repository';
 
-async function requireRace(raceId: string, tx: Transaction) {
+export async function requireRace(raceId: string, tx: Transaction) {
   const race = await findRaceEvent(raceId, tx);
   assert(
     race,
@@ -44,7 +45,7 @@ async function currentForWrite(raceId: string, expectedRevision: number, tx: Tra
 }
 type CourseWriteInput = { raceId: string; expectedRevision: number; idempotencyKey: string };
 type CurrentCourse = Awaited<ReturnType<typeof readCourse>>;
-function writeCourse<Result>(
+export function writeCourse<Result>(
   operation: string,
   input: CourseWriteInput,
   write: (current: CurrentCourse, tx: Transaction) => Promise<Result>,
@@ -59,9 +60,11 @@ function writeCourse<Result>(
     ),
   );
 }
-async function bumpCourseRevision(raceId: string, current: CurrentCourse, tx: Transaction) {
+export async function bumpCourseRevision(raceId: string, current: CurrentCourse, tx: Transaction) {
   const revision = current.revision + 1;
-  await tx`update race_analysis.courses set revision=${revision},updated_at=now() where race_id=${raceId}`;
+  await tx`insert into race_analysis.courses(race_id,revision,asset_id,terrain,section_terrain,sections)
+    values(${raceId},${revision},${current.assetId},${current.terrain},${tx.json(current.sectionTerrain)},${tx.json(current.sections)})
+    on conflict(race_id) do update set revision=excluded.revision,updated_at=now()`;
   return { revision };
 }
 export async function analysis(body: unknown) {
@@ -108,7 +111,7 @@ export async function upload(file: UploadedFile, body: unknown) {
         const [count] =
           await tx`select count(*)::int as count from race_analysis.reference_efforts where race_id=${input.raceId}`;
         assert(
-          Number(count?.count ?? 0) < 20,
+          Number(count?.count ?? 0) < referenceLimit,
           'reference_limit',
           'Keep at most 20 reference efforts per race. Remove an unused reference first.',
         );

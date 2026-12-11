@@ -254,10 +254,6 @@ export function Nutrition({
           </TabsContent>
         ))}
         <TabsContent value="race">
-          <div className="race-data-notice" role="note">
-            <strong>Your plan, not a prescription</strong>
-            <p>Targets and quantities are what you agreed and tested.</p>
-          </div>
           <TargetsCard
             targets={nutrition.targets}
             usual={usual}

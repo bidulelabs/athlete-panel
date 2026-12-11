@@ -160,6 +160,7 @@ interface WorkspaceContextValue extends PluginPageProps {
   anchorDate: string | undefined;
   initialWorkoutId: string | null;
   isMobile: boolean;
+  publicDemo: boolean;
   from: string;
   to: string;
   path: string;
@@ -589,6 +590,7 @@ export function WorkspaceApp({
             anchorDate,
             initialWorkoutId,
             isMobile,
+            publicDemo,
             dateNavigationReady: anchorDate !== undefined,
             from: disconnected ? from : (loadedRange?.from ?? from),
             to: loadedRange?.to ?? to,

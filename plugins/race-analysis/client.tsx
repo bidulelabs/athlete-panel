@@ -565,6 +565,7 @@ function SelectedRace({
             sections={value.sections}
             data={props.data}
             request={props.request}
+            reload={reload}
             undoing={undoing}
           />
         )}

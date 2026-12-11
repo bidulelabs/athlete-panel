@@ -107,10 +107,11 @@ for (const theme of ['dark', 'light'] as const) {
     await page.goto('/apple-health');
     await expect(page.getByRole('heading', { name: 'Apple Health', exact: true })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    const issueToken = page.getByRole('button', { name: /^(Create|Rotate) upload token$/ });
-    if (!(await issueToken.isVisible()))
-      await page.getByText('Set up the iPhone', { exact: true }).click();
-    await issueToken.click();
+    const setupFold = page.locator('details.apple-setup-fold');
+    await expect(setupFold).toBeVisible();
+    if (!(await setupFold.evaluate((fold: HTMLDetailsElement) => fold.open)))
+      await setupFold.locator('summary').click();
+    await page.getByRole('button', { name: /^(Create|Rotate) upload token$/ }).click();
     const token = page.getByRole('textbox', { name: 'Upload token', exact: true });
     await expect(token).toHaveValue(/^[A-Za-z0-9_-]{43}$/);
     const headers = { Authorization: `Bearer ${await token.inputValue()}` };

@@ -305,6 +305,14 @@ test('public demo workspace reads do not renew the session cookie', async ({ pag
   expect('set-cookie' in workspace.headers()).toBe(false);
 });
 
+test('public demo does not offer to sign out other devices', async ({ page }) => {
+  test.skip(process.env.E2E_PUBLIC_DEMO !== 'true');
+  await login(page);
+  await page.goto('/settings');
+  await expect(page.getByRole('button', { name: 'Save profile', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out other devices' })).toHaveCount(0);
+});
+
 test('public demo smoke check reads this week and catches failed sign-in with healthy schema', async ({
   page,
   baseURL,

@@ -483,8 +483,8 @@ test('a new interval target starts empty and cannot be saved until filled', asyn
   await editor.getByRole('button', { name: 'Add workout', exact: true }).click();
   await expect(editor).toBeVisible();
   expect(sent).toHaveLength(0);
-  await page.getByLabel('Minimum').fill('270');
-  await page.getByLabel('Maximum').fill('285');
+  await page.getByLabel('Minimum').fill('4:30');
+  await page.getByLabel('Maximum').fill('4:45');
   const reloaded = page.waitForResponse((response) => response.url().includes('/api/workspace?'));
   await editor.getByRole('button', { name: 'Add workout', exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
@@ -494,6 +494,76 @@ test('a new interval target starts empty and cannot be saved until filled', asyn
     min: 270,
     max: 285,
   });
+});
+
+test('a pace target is typed as minutes and seconds per mile for an athlete using miles', async ({
+  page,
+}) => {
+  const { data } = await preview(page);
+  data.profile!.units = 'imperial';
+  await page.reload();
+  await expect(page.locator('.page-content')).toBeVisible();
+  const sent: { values: { steps: { target: unknown }[] } }[] = [];
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    sent.push(...route.request().postDataJSON().commands);
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  await page.getByRole('button', { name: 'Add workout', exact: true }).first().click();
+  const editor = page.getByRole('dialog', { name: 'Add workout' });
+  await page.getByLabel('Workout title').fill('Tempo run');
+  await page.getByRole('button', { name: 'Add intervals', exact: true }).click();
+  await page.getByRole('button', { name: 'Add interval', exact: true }).click();
+  await page.getByLabel('Effort target').selectOption('paceSecondsPerKilometer');
+  await expect(page.getByLabel('Effort target')).toContainText('Pace · min/mi');
+  const minimum = page.getByLabel('Minimum');
+  const maximum = page.getByLabel('Maximum');
+  const save = editor.getByRole('button', { name: 'Add workout', exact: true });
+  await maximum.fill('8:30');
+  for (const hostile of ['', '4:60', '4:5', '0:00', 'five thirty', '9'.repeat(200)]) {
+    await minimum.fill(hostile);
+    await save.click();
+    await expect(editor).toBeVisible();
+    expect(await minimum.evaluate((input: HTMLInputElement) => input.validity.valid)).toBe(false);
+  }
+  expect(sent).toHaveLength(0);
+  await minimum.fill('8:00');
+  await expect(minimum).toHaveValue('8:00');
+  const reloaded = page.waitForResponse((response) => response.url().includes('/api/workspace?'));
+  await save.click();
+  await expect.poll(() => sent.length).toBe(1);
+  await reloaded;
+  expect(sent[0]!.values.steps[0]!.target).toEqual({
+    kind: 'paceSecondsPerKilometer',
+    min: 480 / 1.609344,
+    max: 510 / 1.609344,
+  });
+});
+
+test('saving a workout keeps a stored pace target the owner did not change', async ({ page }) => {
+  const { data } = await preview(page);
+  data.profile!.units = 'imperial';
+  await page.reload();
+  await expect(page.locator('.page-content')).toBeVisible();
+  const sent: { values: { steps: { steps?: { target: unknown }[] }[] } }[] = [];
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    sent.push(...route.request().postDataJSON().commands);
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  await page.getByRole('button', { name: 'Threshold intervals' }).click();
+  await page
+    .getByRole('complementary', { name: 'Workout details' })
+    .getByRole('button', { name: 'Edit', exact: true })
+    .click();
+  await expect(page.getByLabel('Minimum').last()).toHaveValue('8:03');
+  await expect(page.getByLabel('Maximum').last()).toHaveValue('8:51');
+  await page.getByLabel('Workout title').fill('Threshold intervals, renamed');
+  const reloaded = page.waitForResponse((response) => response.url().includes('/api/workspace?'));
+  await page.getByRole('button', { name: 'Save workout', exact: true }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  await reloaded;
+  expect(JSON.stringify(sent[0]!.values.steps)).toContain(
+    '"target":{"kind":"paceSecondsPerKilometer","min":300,"max":330}',
+  );
 });
 
 test('a below-minimum interval duration stays below the minimum after collapsing the structure', async ({

@@ -10,6 +10,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Workout editing
 
+- A pace target in the workout editor is now typed as minutes and seconds, like `5:30`, per kilometer or per mile as set in **Settings → Profile & zones**. It was a number of seconds per kilometer for everyone, so a runner typed `330` for 5:30 and an athlete using miles had to convert by hand. Text that is not a pace (`4:60`, `4:5`, `0:00`, letters) stops the save with the browser's message. Agent proposals now show the pace the same way (`5:30 / km`) instead of `330 s/km`. Saved paces are unchanged and a pace you do not touch is saved exactly as it was. No upgrade steps. [Training workspace](features/training-workspace.md)
 - Saving a workout or your setup preferences without changing anything no longer adds an empty **Updated training, 0 items** entry to **Recent changes**. For an athlete using feet, saving a workout whose title you changed no longer nudges its planned elevation by a fraction of a meter (a 100 m climb used to be saved as 99.99878 m and listed as a change): the **Elevation gain** field now shows feet to three decimals, so a 100 m climb reads `328.084`, and keeps the stored value when you leave it alone. [Training workspace](features/training-workspace.md)
 
 ### Accessibility

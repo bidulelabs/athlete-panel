@@ -4,7 +4,7 @@ import {
   type RacePriority,
   type Workout,
 } from '@athlete-panel/contracts';
-import { strengthLoadChanges } from '../training/public/shared';
+import { formatPace, strengthLoadChanges } from '../training/public/shared';
 import {
   isPerformedDateChange,
   noProposalNames,
@@ -181,7 +181,8 @@ function valueText(
       if (parent.kind === 'heartRateBpm') return `${value} bpm`;
       if (parent.kind === 'powerWatts') return `${value} W`;
       if (parent.kind === 'rpe') return `${value} / 10`;
-      if (parent.kind === 'paceSecondsPerKilometer') return `${value} s/km`;
+      if (parent.kind === 'paceSecondsPerKilometer')
+        return `${formatPace(value, units)} / ${units === 'imperial' ? 'mi' : 'km'}`;
     }
   }
   if (Array.isArray(value)) return value.length ? String(value) : 'None';

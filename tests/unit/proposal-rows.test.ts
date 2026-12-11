@@ -138,6 +138,33 @@ describe('review rows of a new race plan', () => {
     ]);
   });
 
+  it('shows a pace target as minutes and seconds in the athlete unit', () => {
+    const paceRows = (units: 'metric' | 'imperial') =>
+      proposalRows(
+        {
+          entity: 'workout',
+          id: id(70),
+          before: {
+            id: id(70),
+            title: 'Tempo',
+            target: { kind: 'paceSecondsPerKilometer', min: 300, max: 330 },
+          },
+          after: {
+            id: id(70),
+            title: 'Tempo',
+            target: { kind: 'paceSecondsPerKilometer', min: 285, max: 330 },
+          },
+        } as never,
+        units,
+      );
+    expect(paceRows('metric')).toEqual([
+      expect.objectContaining({ before: '5:00 / km', after: '4:45 / km' }),
+    ]);
+    expect(paceRows('imperial')).toEqual([
+      expect.objectContaining({ before: '8:03 / mi', after: '7:39 / mi' }),
+    ]);
+  });
+
   it('keeps visible an update that clears a text and a list', () => {
     const rows = proposalRows(
       {

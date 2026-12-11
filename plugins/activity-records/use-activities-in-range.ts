@@ -15,14 +15,13 @@ export function useActivitiesInRange(from: string, to: string) {
   useEffect(() => {
     const controller = new AbortController();
     readRange(from, to, controller.signal).then(
-      ({ envelope }) => setResult({ from, to, activities: envelope.state.activities }),
+      ({ envelope }) => {
+        if (!controller.signal.aborted)
+          setResult({ from, to, activities: envelope.state.activities });
+      },
       () => {
         if (!controller.signal.aborted)
-          setResult((previous) =>
-            previous?.activities && previous.from === from && previous.to === to
-              ? previous
-              : { from, to, error: 'Unable to load activities for these dates. Try again.' },
-          );
+          setResult({ from, to, error: 'Unable to load activities for these dates. Try again.' });
       },
     );
     return () => controller.abort();

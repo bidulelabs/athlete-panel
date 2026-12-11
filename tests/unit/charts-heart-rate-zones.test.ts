@@ -107,6 +107,17 @@ describe('charts weekly heart rate zones', () => {
     );
   });
 
+  it('says no time in zones when every known zone is at zero, and pluralizes the sessions left out', () => {
+    const summary = summaryOf(
+      withZones(1, '2029-01-09', [0, 0, 0, 0, 0]),
+      withZones(2, '2029-01-10', null),
+      withZones(3, '2029-01-11', null),
+    );
+    expect(zonesHeadline(summary)).toBe(
+      'Over these 3 weeks: no time in zones. 2 sessions without zone data are left out.',
+    );
+  });
+
   it('marks the week in progress and the upcoming week', () => {
     const weeks = zoneWeeks(summaryOf(withZones(1, '2029-01-09', [60, 0, 0, 0, 0])), '2029-01-17');
     expect(weeks.map((week) => week.inProgress)).toEqual([false, true, false]);

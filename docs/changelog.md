@@ -39,6 +39,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 - The hosted public demo now enables **Cycling ZWO export** and **Smart trainer control** automatically on every deployment and nightly reset (while keeping **Printable training week** off and private self-hosted installations opt-in), renders **Plugins** controls read-only with a demo notice while blocking `host/plugins` (`403`) on the server, and upgrades the seeded three-week cycling plan so every weekly ride is ready for **Preview ride**, **Download ZWO** and **Ride on trainer** using ramps, percentage-of-FTP blocks, fixed watts, watt bands and cues. [Public demo](features/public-demo.md)
 
+### Races
+
+- On a phone, the **Race** selector on **Races** now has a row of its own above **Add a race** and **Open calendar**, so the name of the selected race is no longer cut to a few letters. No upgrade steps.
+
 ### Settings
 
 - **Settings** has a lighter **Profile & zones** tab. The page is titled **Settings**, like the sidebar and the browser tab (it was **Athlete & context**), without the line above and the line below the title. The sentences under **Athlete profile**, **Weekly availability** and **Training zones** are gone (the zones keep one line about upper bounds in bpm instead of repeating it under each field), and so is the **Your training context** card beside the form. For an owner who set up before the welcome setup existed, the **Welcome setup** block and **Instance status and recovery** no longer sit above the first field: they are one closed section at the end, **Welcome setup and instance status**, which still holds **Run welcome setup**. An owner who has not finished the setup still sees **Finish setup** at the top. No upgrade steps. [First-time onboarding](features/first-time-onboarding.md)

@@ -299,7 +299,7 @@ export function proposalRows(
   if (change.entity === 'racePlan') {
     const gearAfter = (change.after as RacePlan | null)?.gear ?? [];
     const gearLabel = (item: RacePlan['gear'][number]) =>
-      [item.name, item.where].filter(Boolean).join(', ');
+      [item.name, item.where, item.mandatory && 'mandatory'].filter(Boolean).join(', ');
     ((change.before as RacePlan | null)?.gear ?? []).forEach((item, index) => {
       if (!item.packed) return;
       const afterIndex = gearAfter.findIndex((kept) => kept.id === item.id);

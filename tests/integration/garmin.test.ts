@@ -382,7 +382,9 @@ describe('durable Garmin worker with synthetic Personal API', () => {
 
     async function runOnlyTheLateUploadCheck() {
       await connection()`update host.jobs set status='completed',lease_owner=null,lease_until=null where plugin_id='garmin' and kind<>'garmin-late-uploads'`;
-      for (let step = 0; step < 3; step++) await takeStep();
+      let saved;
+      do saved = (await takeStep()).saved;
+      while (saved.status !== 'completed');
     }
 
     it('imports an activity uploaded 12 days late, with activities requests only', async () => {
@@ -412,15 +414,14 @@ describe('durable Garmin worker with synthetic Personal API', () => {
 
       fetcher.mockClear();
       await takeStep();
-      await takeStep();
       const { saved } = await takeStep();
       expect(saved).toMatchObject({ kind: 'garmin-late-uploads', status: 'completed' });
       const requests = fetcher.mock.calls.map(([url]) => new URL(String(url)));
       expect(requests.map((url) => url.pathname)).toEqual(
-        Array(3).fill('/activitylist-service/activities/search/activities'),
+        Array(2).fill('/activitylist-service/activities/search/activities'),
       );
-      expect(requests[1].searchParams.get('startDate')).toBe(addDays(today, -29));
-      expect(requests[1].searchParams.get('endDate')).toBe(today);
+      expect(requests[0].searchParams.get('startDate')).toBe(addDays(today, -30));
+      expect(requests[0].searchParams.get('endDate')).toBe(today);
       const imported = (await loadWorkspace()).activities;
       expect(imported).toHaveLength(1);
       expect(imported[0]).toMatchObject({ localDate: uploadedLate, revision: 1 });
@@ -428,6 +429,41 @@ describe('durable Garmin worker with synthetic Personal API', () => {
       expect(
         (await loadWorkspace()).workouts.find((workout) => workout.id === plannedId)?.completion,
       ).toMatchObject({ source: 'garmin', linkMethod: 'automatic', performedDate: uploadedLate });
+    });
+
+    it('finds an activity recorded 30 days ago that arrived after the previous day check', async () => {
+      await connectedWithNothingToRecover();
+      const today = currentGarminDate('UTC');
+      const recordedThirtyDaysAgo = addDays(today, -30);
+      honorActivityDates = true;
+      activities = [
+        activityRow({
+          activityId: '4343',
+          startTimeGMT: `${recordedThirtyDaysAgo} 06:00:00`,
+          startTimeLocal: `${recordedThirtyDaysAgo} 08:00:00`,
+        }),
+      ];
+      await scheduleRecent();
+      await runOnlyTheLateUploadCheck();
+      expect((await loadWorkspace()).activities).toMatchObject([
+        { localDate: recordedThirtyDaysAgo },
+      ]);
+    });
+
+    it('runs for an account verified through health data that has no activities', async () => {
+      activities = [];
+      await connectedWithNothingToRecover();
+      await connection()`update host.jobs set created_at=created_at - interval '2 hours' where kind='garmin-recent'`;
+      await scheduleRecent();
+      await runOnlyTheLateUploadCheck();
+      const [check] =
+        await connection()`select status,error from host.jobs where kind='garmin-late-uploads'`;
+      expect(check).toEqual({ status: 'completed', error: null });
+      expect((await getConfiguration())?.lastError).toBeNull();
+      expect(
+        await connection()`select stream from garmin.coverage where status='failed' and stream='identity'`,
+      ).toHaveLength(0);
+      expect((await loadWorkspace()).activities).toHaveLength(0);
     });
 
     it('does not duplicate or change an activity the next daily check finds again', async () => {

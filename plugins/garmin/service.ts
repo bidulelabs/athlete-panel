@@ -463,22 +463,25 @@ export async function scheduleRecent() {
 }
 async function scheduleLateUploadCheck(tx: Transaction, config: Configuration, timeZone?: string) {
   const currentDate = today(timeZone);
-  const checkedFrom = addDays(currentDate, 1 - LATE_UPLOAD_DAYS);
+  const checkedFrom = addDays(currentDate, -LATE_UPLOAD_DAYS);
   await enqueueLateUploadCheckOncePerDay(tx, {
     pluginId: 'garmin',
     kind: 'garmin-late-uploads',
     today: currentDate,
     localDateOf: (instant) => today(timeZone, instant),
     payload: {
-      cursor: createSyncCursor({
-        today: currentDate,
-        earliestHealthDate: checkedFrom,
-        activityFrom: checkedFrom,
-        mode: 'initial',
-        scope: 'activities',
-        accountId: config.accountId,
-        timeZone,
-      }),
+      cursor: {
+        ...createSyncCursor({
+          today: currentDate,
+          earliestHealthDate: checkedFrom,
+          activityFrom: checkedFrom,
+          mode: 'initial',
+          scope: 'activities',
+          accountId: config.accountId,
+          timeZone,
+        }),
+        phase: 'recent-activities',
+      },
       generation: config.generation,
     },
     priority: 15,

@@ -1627,6 +1627,48 @@ export const raceReviewCreateCommandSchema = z
       .strict(),
   })
   .strict();
+export const ownerRacePlanCreateCommand = z
+  .object({
+    action: z.literal('racePlan.create'),
+    values: z
+      .object({
+        ...createId,
+        eventId: racePlanSchema.shape.eventId,
+        target: racePlanTarget.optional(),
+        briefing: racePlanAgentFields.briefing.default(''),
+        pacing: racePlanAgentFields.pacing.default([]),
+        assumptions: racePlanAgentFields.assumptions.default([]),
+        openQuestions: racePlanAgentFields.openQuestions.default([]),
+        startTime: racePlanDayFields.startTime.optional(),
+        finishCutoff: racePlanDayFields.finishCutoff.optional(),
+        stations: stationsInCourseOrder(racePlanStationCommandSchema).optional(),
+        nutrition: racePlanDayFields.nutrition.optional(),
+        effortPercent: racePlanAssumptionFields.effortPercent.optional(),
+        weatherPercent: racePlanAssumptionFields.weatherPercent.optional(),
+        weatherNote: racePlanAssumptionFields.weatherNote.optional(),
+        courseId: racePlanCourseId.default(null),
+      })
+      .strict(),
+  })
+  .strict();
+export const ownerRacePlanUpdateCommand = z
+  .object({
+    action: z.literal('racePlan.update'),
+    ...existing,
+    values: nonemptyPatch(
+      z
+        .object({
+          target: racePlanTarget,
+          ...racePlanAgentFields,
+          ...racePlanDayFields,
+          ...racePlanAssumptionFields,
+          stations: stationsInCourseOrder(racePlanStationCommandSchema),
+          courseId: racePlanCourseId,
+        })
+        .strict(),
+    ),
+  })
+  .strict();
 export const commandSchema = z.discriminatedUnion('action', [
   z
     .object({
@@ -1661,48 +1703,8 @@ export const commandSchema = z.discriminatedUnion('action', [
   periodCreateCommand,
   periodUpdateCommand,
   periodDeleteCommand,
-  z
-    .object({
-      action: z.literal('racePlan.create'),
-      values: z
-        .object({
-          ...createId,
-          eventId: racePlanSchema.shape.eventId,
-          target: racePlanTarget.optional(),
-          briefing: racePlanAgentFields.briefing.default(''),
-          pacing: racePlanAgentFields.pacing.default([]),
-          assumptions: racePlanAgentFields.assumptions.default([]),
-          openQuestions: racePlanAgentFields.openQuestions.default([]),
-          startTime: racePlanDayFields.startTime.optional(),
-          finishCutoff: racePlanDayFields.finishCutoff.optional(),
-          stations: stationsInCourseOrder(racePlanStationCommandSchema).optional(),
-          nutrition: racePlanDayFields.nutrition.optional(),
-          effortPercent: racePlanAssumptionFields.effortPercent.optional(),
-          weatherPercent: racePlanAssumptionFields.weatherPercent.optional(),
-          weatherNote: racePlanAssumptionFields.weatherNote.optional(),
-          courseId: racePlanCourseId.default(null),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      action: z.literal('racePlan.update'),
-      ...existing,
-      values: nonemptyPatch(
-        z
-          .object({
-            target: racePlanTarget,
-            ...racePlanAgentFields,
-            ...racePlanDayFields,
-            ...racePlanAssumptionFields,
-            stations: stationsInCourseOrder(racePlanStationCommandSchema),
-            courseId: racePlanCourseId,
-          })
-          .strict(),
-      ),
-    })
-    .strict(),
+  ownerRacePlanCreateCommand,
+  ownerRacePlanUpdateCommand,
   z
     .object({
       action: z.literal('rehearsal.create'),

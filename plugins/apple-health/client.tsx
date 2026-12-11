@@ -60,7 +60,7 @@ function ImportStatus({ status, zone }: { status: AppleHealthStatus; zone?: stri
   return (
     <section className="apple-health-section" aria-labelledby="apple-connection">
       <h2 id="apple-connection">Connection and sync</h2>
-      <ConnectionSummary status={status} zone={zone} />
+      {status.connected ? <ConnectionSummary status={status} zone={zone} /> : <p>Not connected</p>}
       <ErrorMessage error={status.error} />
       {status.lastBatch && (
         <p>
@@ -98,42 +98,35 @@ function ImportStatus({ status, zone }: { status: AppleHealthStatus; zone?: stri
 function RecordingSources({
   status,
   busy,
-  notice,
   onSource,
 }: {
   status: AppleHealthStatus;
   busy: boolean;
-  notice: string;
   onSource: (name: string, excluded: boolean) => void;
 }) {
   return (
     <section className="apple-health-section" aria-labelledby="apple-sources">
       <h2 id="apple-sources">Recording sources</h2>
       <p>Exclude a source to remove its workouts and any planned-session links from your totals.</p>
-      {status.sources.length ? (
-        <ul className="apple-source-list">
-          {status.sources.map(({ name, excluded }) => (
-            <li key={name}>
-              <div>
-                <strong>{name}</strong>
-                <span>{excluded ? 'Excluded' : 'Included'}</span>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                aria-label={`${excluded ? 'Include' : 'Exclude'} ${name}`}
-                onClick={() => onSource(name, !excluded)}
-              >
-                {excluded ? 'Include' : 'Exclude'}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>Sources appear after the iPhone sends workouts.</p>
-      )}
-      {notice && <p role="status">{notice}</p>}
+      <ul className="apple-source-list">
+        {status.sources.map(({ name, excluded }) => (
+          <li key={name}>
+            <div>
+              <strong>{name}</strong>
+              <span>{excluded ? 'Excluded' : 'Included'}</span>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              aria-label={`${excluded ? 'Include' : 'Exclude'} ${name}`}
+              onClick={() => onSource(name, !excluded)}
+            >
+              {excluded ? 'Include' : 'Exclude'}
+            </Button>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -183,15 +176,18 @@ export default function AppleHealthPage({ data, request, refresh }: PluginPagePr
     return () => clearInterval(timer);
   }, [status?.connected, action.busy, fetchStatus]);
 
+  const notConnected = status !== null && !status.connected;
   return (
     <div className="apple-health-page">
       <PageHeader
         title="Apple Health"
         description="Import Apple Watch workouts from Sync for Health on your iPhone."
         actions={
-          <Button variant="outline" disabled={action.busy} onClick={() => void fetchStatus()}>
-            <RefreshCw size={15} /> Refresh status
-          </Button>
+          !notConnected && (
+            <Button variant="outline" disabled={action.busy} onClick={() => void fetchStatus()}>
+              <RefreshCw size={15} /> Refresh status
+            </Button>
+          )
         }
       />
       <ErrorMessage error={loadError || action.error} />
@@ -199,44 +195,48 @@ export default function AppleHealthPage({ data, request, refresh }: PluginPagePr
       {status && (
         <>
           <ImportStatus status={status} zone={data.profile?.timezone} />
-          <section className="apple-health-section" aria-labelledby="apple-setup">
-            <h2 id="apple-setup">Set up the iPhone</h2>
-            <PhoneSetup
+          <section className="apple-health-section">
+            <details className="apple-setup-fold" open={notConnected || token !== null}>
+              <summary>Set up the iPhone</summary>
+              <PhoneSetup
+                status={status}
+                token={token}
+                busy={action.busy}
+                onIssue={() =>
+                  action.run(async () => {
+                    const result = await request('apple-health', 'issue-token', {});
+                    setToken(result.token);
+                    acceptStatus(result.status);
+                    setNotice('');
+                  })
+                }
+                onDisconnect={() =>
+                  action.run(async () => {
+                    acceptStatus(await request('apple-health', 'disconnect', {}));
+                    setToken(null);
+                    setNotice('Disconnected. Imported workouts are still in your history.');
+                  })
+                }
+              />
+            </details>
+          </section>
+          {status.sources.length > 0 && (
+            <RecordingSources
               status={status}
-              token={token}
               busy={action.busy}
-              onIssue={() =>
+              onSource={(name, excluded) =>
                 action.run(async () => {
-                  const result = await request('apple-health', 'issue-token', {});
-                  setToken(result.token);
-                  acceptStatus(result.status);
-                  setNotice('');
-                })
-              }
-              onDisconnect={() =>
-                action.run(async () => {
-                  acceptStatus(await request('apple-health', 'disconnect', {}));
-                  setToken(null);
-                  setNotice('Disconnected. Imported workouts are still in your history.');
+                  acceptStatus(await request('apple-health', 'set-source', { name, excluded }));
+                  setNotice(
+                    excluded
+                      ? 'Source excluded. Any previous links are visible in Recent changes.'
+                      : 'Use Resend all history on the iPhone to restore older workouts for this source.',
+                  );
                 })
               }
             />
-          </section>
-          <RecordingSources
-            status={status}
-            busy={action.busy}
-            notice={notice}
-            onSource={(name, excluded) =>
-              action.run(async () => {
-                acceptStatus(await request('apple-health', 'set-source', { name, excluded }));
-                setNotice(
-                  excluded
-                    ? 'Source excluded. Any previous links are visible in Recent changes.'
-                    : 'Use Resend all history on the iPhone to restore older workouts for this source.',
-                );
-              })
-            }
-          />
+          )}
+          {notice && <p role="status">{notice}</p>}
         </>
       )}
     </div>

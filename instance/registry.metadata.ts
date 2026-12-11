@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.25.0",
+    "version": "2.26.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.25.0",
+      "version": "2.26.0",
       "hostApi": "^1.9.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -96,12 +96,12 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.6.3",
+    "version": "2.7.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.6.3",
+      "version": "2.7.0",
       "hostApi": "^1.5.0",
       "dependencies": {
         "training": "^2.19.0"
@@ -183,15 +183,15 @@ export const registry = [
   {
     "path": "plugins/garmin",
     "enabled": true,
-    "version": "2.6.0",
+    "version": "2.7.0",
     "manifest": {
       "id": "garmin",
       "name": "Garmin import",
       "description": "Personal API activities and health imports",
-      "version": "2.6.0",
+      "version": "2.7.0",
       "hostApi": "^1.7.0",
       "dependencies": {
-        "activity-records": "^2.5.0",
+        "activity-records": "^2.7.0",
         "training": "^2.14.0"
       },
       "optionalDependencies": {},
@@ -240,6 +240,7 @@ export const registry = [
         "garmin-history",
         "garmin-recent",
         "garmin-catchup",
+        "garmin-late-uploads",
         "garmin-reconcile",
         "garmin-match-activities"
       ],
@@ -342,17 +343,17 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.22.0",
+    "version": "1.23.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.22.0",
+      "version": "1.23.0",
       "hostApi": "^1.4.0",
       "dependencies": {
         "activity-records": "^2.2.0",
         "athlete": "^1.6.0",
-        "training": "^2.18.0"
+        "training": "^2.25.0"
       },
       "optionalDependencies": {},
       "required": false,

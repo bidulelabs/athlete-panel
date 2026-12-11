@@ -2,7 +2,7 @@
   display: flex;
   padding-bottom: 12px;
 }
-.year-recap-entry [data-slot='button'] {
+.year-recap-entry [data-slot='sheet-trigger'] {
   min-height: 40px;
 }
 .year-recap-sheet {
@@ -274,7 +274,7 @@
   color: var(--muted);
 }
 @media (max-width: 760px) {
-  .year-recap-entry [data-slot='button'] {
+  .year-recap-entry [data-slot='sheet-trigger'] {
     min-height: 44px;
   }
   .year-recap-content {

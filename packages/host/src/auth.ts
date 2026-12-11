@@ -190,6 +190,11 @@ export async function findActiveSession(token?: string | null) {
 export async function logout(token?: string | null) {
   if (token) await connection()`delete from host.sessions where token_hash=${digest(token)}`;
 }
+export async function logoutOtherDevices(token?: string | null) {
+  assert(token, 'unauthorized', 'Sign in to continue.', 401);
+  await requireActiveSession(token);
+  await connection()`delete from host.sessions where token_hash<>${digest(token)}`;
+}
 export function requireOrigin(request: Request) {
   const configured = process.env.APP_ORIGIN;
   assert(configured, 'origin_unconfigured', 'APP_ORIGIN is required.', 503);

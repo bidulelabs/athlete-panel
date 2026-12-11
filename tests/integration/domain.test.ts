@@ -10,6 +10,7 @@ import {
   findActiveSession,
   login,
   logout,
+  logoutOtherDevices,
   requireSession,
 } from '../../packages/host/src/auth';
 import { loadWorkspace } from '../../instance/services';
@@ -69,6 +70,23 @@ describe('transactional training and external-agent workflow', () => {
     expect(JSON.stringify(await connection()`select * from host.sessions`)).not.toContain(token);
     await logout(token);
     await expect(requireSession(token)).rejects.toMatchObject({ code: 'unauthorized' });
+  });
+
+  it('signs out every other device and keeps the one that asked', async () => {
+    const password = 'synthetic-owner-password';
+    await bootstrapOwner(password);
+    const thisDevice = await login(password);
+    const phone = await login(password);
+    const laptop = await login(password);
+    const grant = await createGrant({ label: 'Kept', from: '2026-10-19', to: '2026-10-25' });
+    await expect(logoutOtherDevices(undefined)).rejects.toMatchObject({ code: 'unauthorized' });
+    await logoutOtherDevices(thisDevice);
+    await expect(requireSession(thisDevice)).resolves.toBeUndefined();
+    await expect(requireSession(phone)).rejects.toMatchObject({ code: 'unauthorized' });
+    await expect(requireSession(laptop)).rejects.toMatchObject({ code: 'unauthorized' });
+    await expect(contextForToken(grant.token)).resolves.toBeDefined();
+    await expect(logoutOtherDevices(phone)).rejects.toMatchObject({ code: 'unauthorized' });
+    await expect(requireSession(thisDevice)).resolves.toBeUndefined();
   });
 
   it('keeps new private sessions open and respects previously issued deadlines', async () => {

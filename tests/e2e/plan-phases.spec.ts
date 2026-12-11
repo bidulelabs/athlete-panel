@@ -151,6 +151,54 @@ test('add, edit and delete phases that contain their weeks inside a scheduled pl
   await expect(history.getByText(`Deleted phase: Taper ${name}`, { exact: true })).toBeVisible();
 });
 
+test('the first workout of a plan with a phase opens its week, and a week folded by hand stays folded when the phase is deleted', async ({
+  page,
+}, info) => {
+  const year = info.project.name === 'mobile' ? 2032 : 2031;
+  const title = `E2E folded weeks ${info.project.name} ${Date.now()}`;
+  const name = `Base ${Date.now()}`;
+  await openPlans(page);
+  await page.getByRole('button', { name: 'Create plan' }).click();
+  const planForm = page.getByRole('dialog', { name: 'Create a training plan' });
+  await planForm.getByLabel('Plan title').fill(title);
+  await planForm.getByLabel('Start date').fill(`${year}-01-05`);
+  await planForm.getByRole('button', { name: 'Create plan' }).click();
+  await page.getByRole('button', { name: `Open ${title}` }).click();
+  const plan = page.getByRole('dialog', { name: title });
+
+  await plan.getByRole('button', { name: 'Add phase' }).click();
+  const editor = page.getByRole('dialog', { name: 'Add a phase' });
+  await editor.getByLabel('Name').fill(name);
+  await editor.getByLabel('Last day').fill(`${year}-02-27`);
+  await editor.getByRole('button', { name: 'Add phase' }).click();
+  await expect(editor).toBeHidden();
+
+  await plan.getByRole('button', { name: 'Add first workout', exact: true }).click();
+  const workoutEditor = page.getByRole('dialog', { name: 'Add workout', exact: true });
+  await workoutEditor.getByLabel('Workout title').fill(`${title} session`);
+  await workoutEditor.getByLabel('Day in plan').fill('20');
+  await workoutEditor.getByRole('button', { name: 'Add workout', exact: true }).click();
+  await expect(workoutEditor).toBeHidden();
+  await expect(plan.getByRole('region', { name: 'Week 3', exact: true })).toContainText(
+    `${title} session`,
+  );
+
+  const thirdWeek = plan.getByRole('button', { name: 'Week 3', exact: true });
+  await thirdWeek.click();
+  await expect(thirdWeek).toHaveAttribute('aria-expanded', 'false');
+  await plan.getByRole('button', { name: `Delete ${name}` }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(plan.getByRole('group', { name: `${name} phase` })).toHaveCount(0);
+  await expect(plan.getByRole('button', { name: 'Week 3', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+
+  await plan.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('button', { name: `Open ${title}` })).toHaveCount(0);
+});
+
 test('a plan starting midweek shows calendar weeks apart from its own weeks', async ({
   page,
 }, info) => {

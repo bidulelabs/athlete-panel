@@ -293,6 +293,21 @@ describe('manual elevation gain', () => {
     ).state;
     expect(cleared.workouts[0]!.completion).toEqual(untouched.workouts[0]!.completion);
   });
+  it('changes nothing when the same elevation gain is saved again', () => {
+    const again = applyCommands(
+      withElevation(600),
+      [
+        {
+          action: 'workout.complete',
+          id: id(1),
+          expectedRevision: 2,
+          values: { ...rideValues, elevationGainMeters: 600 },
+        },
+      ],
+      owner,
+    );
+    expect(again.changes).toEqual([]);
+  });
   it('keeps the saved elevation gain when a later save does not send it, and drops it when skipped', () => {
     const state = withElevation(600);
     const notesOnly = applyCommands(

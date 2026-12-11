@@ -147,10 +147,9 @@ export function handleCompletion(
             'FUTURE_COMPLETION',
             'Record a completed or partial workout on today or an earlier date.',
           );
-        const { elevationGainMeters, ...otherValues } = values;
+        if (skipped || values.elevationGainMeters == null) delete values.elevationGainMeters;
         workout.completion = {
-          ...otherValues,
-          ...(!skipped && elevationGainMeters != null ? { elevationGainMeters } : {}),
+          ...values,
           ...(!skipped && workout.completion?.strengthLoads
             ? { strengthLoads: workout.completion.strengthLoads }
             : {}),

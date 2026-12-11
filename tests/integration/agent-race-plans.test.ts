@@ -22,6 +22,7 @@ import {
 import { summarizeProposal } from '../../plugins/agent-bridge/proposal-weeks';
 import { analysis, settings, upload } from '../../plugins/race-analysis/service';
 import { endsOf } from '../../plugins/race-analysis/section-layout';
+import { scenarioOutdatedReasons } from '../../plugins/race-analysis/scenarios';
 import { courseReferences, syntheticGpx } from '../fixtures/race-analysis';
 
 const url = isolatedDatabaseUrl();
@@ -1413,6 +1414,59 @@ describe('race scenario drafts', () => {
       }),
     ]);
     expect(await connection()`select id from host.proposals`).toHaveLength(1);
+  });
+
+  const changeTerrain = async () => {
+    const { revision, sections, terrain } = await analysis({ raceId });
+    await settings({
+      raceId,
+      expectedRevision: revision,
+      idempotencyKey: randomUUID(),
+      terrain: terrain === 5 ? 1 : 5,
+      sections: endsOf(sections),
+      sectionTerrain: {},
+    });
+    return (await analysis({ raceId })).estimate!.seconds;
+  };
+  const courseEstimateSecondsOf = (commands: unknown) =>
+    (commands as { values: { basedOn: { courseEstimate: { seconds: number } } } }[])[0]!.values
+      .basedOn.courseEstimate.seconds;
+
+  it('writes the estimate of the submission when the terrain changed after the assistant read the context', async () => {
+    await planWithStations();
+    await addReferences();
+    const { token } = await grantWithRace(withScenarios);
+    const read = await contextForToken(token);
+    const estimateAtRead = (await analysis({ raceId })).estimate!.seconds;
+    const estimateAtSubmission = await changeTerrain();
+    expect(estimateAtSubmission).not.toBe(estimateAtRead);
+    await submitProposal(token, {
+      commands: [draft()],
+      summary: 'Prepare the race',
+      contextDigest: read.contextDigest,
+      idempotencyKey: randomUUID(),
+    });
+    const [proposal] = await connection()`select commands from host.proposals`;
+    expect(courseEstimateSecondsOf(proposal!.commands)).toBe(estimateAtSubmission);
+  });
+
+  it('applies a draft after the terrain changed and saves it with the estimate it was written for', async () => {
+    await planWithStations();
+    await addReferences();
+    const { token } = await grantWithRace(withScenarios);
+    const submitted = await submit(token, [draft()]);
+    const [proposal] = await connection()`select commands from host.proposals`;
+    const estimateAtSubmission = courseEstimateSecondsOf(proposal!.commands);
+    expect(await changeTerrain()).not.toBe(estimateAtSubmission);
+    expect((await reviewProposal(submitted)).applicability).toBe('ready');
+    await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+    const { raceScenarios, racePlans } = await loadWorkspace();
+    expect(raceScenarios).toHaveLength(1);
+    const { estimate } = await analysis({ raceId });
+    expect(raceScenarios[0]!.basedOn.courseEstimate!.seconds).toBe(estimateAtSubmission);
+    expect(
+      scenarioOutdatedReasons(racePlans[0]!, courseId, estimate, raceScenarios[0]!, 'metric'),
+    ).toEqual(['The course estimate changed.']);
   });
 
   it('refuses a draft for a race without a saved plan', async () => {

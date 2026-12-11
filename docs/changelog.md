@@ -34,6 +34,7 @@ Use the documentation link for the version you installed. Each release page incl
 ### Activities
 
 - On a phone, the **Garmin import** and **Apple Health** buttons on **Activities** no longer sit on top of the page title: they now wrap under it, above the summary. Nothing changes on a larger screen. No upgrade steps. [Activity summary](features/activity-summary.md)
+- **Activities** hides the sport filter when the three weeks on screen hold only one kind of activity (it stays while a filter is selected), and an empty period now reads **No activities from 1 Dec to 21 Dec** instead of the first-run message. No upgrade steps. [Activity summary](features/activity-summary.md)
 
 ### Recent changes
 

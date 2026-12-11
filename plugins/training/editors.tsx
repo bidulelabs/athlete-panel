@@ -997,7 +997,7 @@ export function WorkoutInspector({
               onClick={() => setLinking(true)}
               disabled={completion?.status === 'skipped' || !date}
             >
-              <Link2 size={13} /> Link activity
+              <Link2 size={13} /> Link an activity
             </Button>
           )}
           <Button
@@ -1177,7 +1177,7 @@ export function LinkActivityDialog({
             Cancel
           </Button>
           <Button type="submit" disabled={disconnected || action.busy || !selected}>
-            {action.busy ? 'Linking…' : 'Link activity'}
+            {action.busy ? 'Linking…' : 'Link an activity'}
           </Button>
         </div>
       </WorkspaceDraftForm>

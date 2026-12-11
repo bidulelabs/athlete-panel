@@ -3,6 +3,7 @@ import {
   chartsUsualRangeLookbackNights,
   chartsSports,
   isUnresolvedActivitySport,
+  type ChartsHeartRateZoneWeek,
   type ChartsNight,
   type ChartsSport,
   type ChartsSummary,
@@ -58,6 +59,27 @@ function nightsBetween(health: WorkspaceState['health'], from: string, to: strin
     byDate.set(record.localDate, night);
   }
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function heartRateZoneWeek(
+  activities: WorkspaceState['activities'],
+  week: { startDate: string; endDate: string },
+): ChartsHeartRateZoneWeek {
+  const inWeek = activities.filter(
+    (activity) => activity.localDate >= week.startDate && activity.localDate <= week.endDate,
+  );
+  const withZones = inWeek.filter((activity) =>
+    activity.heartRateZoneSeconds?.some((seconds) => seconds !== null),
+  );
+  return {
+    startDate: week.startDate,
+    endDate: week.endDate,
+    zoneSeconds: Array.from({ length: 5 }, (_, zone) =>
+      withZones.reduce((total, activity) => total + (activity.heartRateZoneSeconds![zone] ?? 0), 0),
+    ),
+    activitiesWithZones: withZones.length,
+    activitiesWithoutZones: inWeek.length - withZones.length,
+  };
 }
 
 export function chartsSummary(
@@ -141,6 +163,10 @@ export function chartsSummary(
       addDays(weekStart, -chartsUsualRangeLookbackNights),
       lastDay,
     ),
+    heartRateZoneWeeks:
+      template === 'weekly-heart-rate-zones'
+        ? calendarWeeks.map((week) => heartRateZoneWeek(state.activities, week))
+        : null,
     trainingLoadSessions:
       template === 'estimated-training-load'
         ? [

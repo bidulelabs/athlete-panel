@@ -229,7 +229,11 @@ export function RehearsalDialog({
         <p className="race-hint">
           Saved with this race. An assistant connected for this race can read fueling rehearsals.
         </p>
-        <DialogActions action={action} onClose={onClose}>
+        <DialogActions
+          action={action}
+          onClose={onClose}
+          submitLabel={rehearsal ? 'Save rehearsal' : 'Log rehearsal'}
+        >
           {rehearsal && (
             <Button
               type="button"

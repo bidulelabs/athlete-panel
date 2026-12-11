@@ -4,13 +4,97 @@ import { promisify } from 'node:util';
 import postgres from 'postgres';
 import { expect, it, vi } from 'vitest';
 import { isolatedDatabaseUrl } from '../support/test-database';
-import { closeDatabase, connection } from '../../packages/host/src/db';
+import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { findActiveSession, login } from '../../packages/host/src/auth';
+import { readOnboarding } from '../../packages/host/src/onboarding';
 import { pluginStatus, setPluginActivation } from '../../packages/host/src/plugins';
 import { PUBLIC_DEMO_PASSWORD } from '../../packages/host/src/public-demo';
+import { loadWorkspace } from '../../instance/services';
 import { mutate } from '../../plugins/training/service';
+import { analysis as readRaceAnalysis } from '../../plugins/race-analysis/service';
+import { proposalDetails, reviewProposal } from '../../plugins/agent-bridge/service';
+import { readAgentWorkspaceLists } from '../../plugins/agent-bridge/workspace-lists';
+import { DEMO_HISTORY_DAYS } from '../../scripts/lib/demo-history';
+import { DEMO_RACE_TITLE } from '../../scripts/lib/demo-race';
+import { DEMO_PROPOSAL_SUMMARY } from '../../scripts/lib/demo-proposal';
 
-it('rebuilds the whole demo and invalidates the previous visitor session', async () => {
+async function livePlugins() {
+  return Object.fromEntries(
+    (await pluginStatus())
+      .filter((plugin) => plugin.activation === 'live')
+      .map((plugin) => [plugin.id, plugin.enabled]),
+  );
+}
+
+async function assertEnrichedPublicDemo() {
+  const onboarding = await readOnboarding();
+  expect(onboarding.status).toBe('completed');
+  expect(onboarding.step).toBe(3);
+  expect(onboarding.completedAt).not.toBeNull();
+
+  const state = await loadWorkspace();
+  expect(state.profile).toMatchObject({
+    displayName: 'Alex Morgan',
+    restingHeartRateBpm: 49,
+    maxHeartRateBpm: 188,
+    ftpWatts: 245,
+  });
+  expect(state.profile?.nutrition?.products).toHaveLength(3);
+  expect(state.periods).toHaveLength(4);
+  expect(state.workouts.some((w) => w.title === 'Easy miles' && w.completion === null)).toBe(true);
+  expect(
+    state.workouts.some((w) => w.sport === 'fitness_equipment' && (w.exercises?.length ?? 0) >= 3),
+  ).toBe(true);
+  expect(state.workouts.filter((w) => Boolean(w.completion?.activityId))).toHaveLength(4);
+  expect(
+    state.workouts.some(
+      (w) =>
+        w.completion?.source === 'manual' &&
+        Object.keys(w.completion.strengthLoads ?? {}).length >= 3,
+    ),
+  ).toBe(true);
+  expect(state.health).toHaveLength(DEMO_HISTORY_DAYS * 7);
+  expect(state.activities.length).toBeGreaterThanOrEqual(25);
+
+  const primaryRace = state.events.find(
+    (event) => event.kind === 'race' && event.title === DEMO_RACE_TITLE,
+  );
+  expect(primaryRace).toBeDefined();
+  expect(state.racePlans.some((plan) => plan.eventId === primaryRace!.id)).toBe(true);
+  expect(state.raceScenarios.filter((s) => s.eventId === primaryRace!.id)).toHaveLength(2);
+  expect(state.rehearsals.filter((r) => r.eventId === primaryRace!.id)).toHaveLength(1);
+
+  const raceAnalysis = await readRaceAnalysis({ raceId: primaryRace!.id });
+  expect(raceAnalysis.course?.analysis.hasGaps).toBe(false);
+  expect(raceAnalysis.course?.analysis.elevationCoverage).toBe(1);
+  expect(raceAnalysis.references).toHaveLength(4);
+  expect(raceAnalysis.estimate).not.toBeNull();
+  expect(raceAnalysis.estimateReasons).toEqual([]);
+
+  const lists = await transaction(readAgentWorkspaceLists);
+  expect(lists.grants).toHaveLength(1);
+  expect(lists.grants[0]).toMatchObject({ label: 'Training Coach (Demo)', revoked: false });
+  const pending = lists.proposals.filter((proposal) => proposal.status === 'pending');
+  expect(pending).toHaveLength(1);
+  expect(pending[0]!.summary).toBe(DEMO_PROPOSAL_SUMMARY);
+  const details = await proposalDetails({ id: pending[0]!.id });
+  expect(details.changes).toHaveLength(2);
+  const review = await reviewProposal({
+    id: pending[0]!.id,
+    digest: pending[0]!.digest,
+  });
+  expect(review.applicability).toBe('ready');
+  expect(review.conflicts).toEqual([]);
+
+  const [{ count: trainingCount }] = await connection()<
+    { count: number }[]
+  >`select count(*)::int as count from training.records where not deleted`;
+  expect(trainingCount).toBeLessThan(120);
+  expect(Buffer.byteLength(JSON.stringify(state), 'utf8')).toBeLessThan(500_000);
+  return state;
+}
+
+it('rebuilds the enriched public demo and invalidates the previous visitor session', async () => {
   const source = new URL(isolatedDatabaseUrl());
   const admin = postgres(source.href, { max: 1 });
   const name = 'demo_' + randomUUID().replaceAll('-', '') + '_test';
@@ -38,36 +122,35 @@ it('rebuilds the whole demo and invalidates the previous visitor session', async
       await run('seed-demo');
     };
     await refresh();
-    const livePlugins = async () =>
-      Object.fromEntries(
-        (await pluginStatus())
-          .filter((plugin) => plugin.activation === 'live')
-          .map((plugin) => [plugin.id, plugin.enabled]),
-      );
+
     expect(await livePlugins()).toEqual({
       'printable-training-week': false,
       'cycling-zwo-export': true,
       'trainer-control': true,
     });
+    const state = await assertEnrichedPublicDemo();
+
     const token = await login(PUBLIC_DEMO_PASSWORD);
     const fixtures = () =>
-      connection()`select id, data->>'title' as title from training.records where kind='workout' order by id`;
+      connection()`select id, data->>'title' as title from training.records where kind='workout' and not deleted order by id`;
     const before = await fixtures();
     await setPluginActivation({ id: 'cycling-zwo-export', enabled: false });
     await setPluginActivation({ id: 'printable-training-week', enabled: true });
+    const editable = state.workouts.find((w) => w.title === 'Easy miles')!;
     await mutate({
       idempotencyKey: randomUUID(),
       commands: [
         {
           action: 'workout.update',
-          id: before[0].id,
-          expectedRevision: 1,
+          id: editable.id,
+          expectedRevision: editable.revision,
           values: { title: 'Visitor edit' },
         },
       ],
     });
     await connection()`create schema "visitor.sentinel"`;
     expect(await findActiveSession(token)).toMatchObject({ persistent: false });
+
     await refresh();
     expect(await livePlugins()).toEqual({
       'printable-training-week': false,
@@ -86,7 +169,7 @@ it('rebuilds the whole demo and invalidates the previous visitor session', async
       persistent: false,
     });
 
-    // Local non-public demo seeding must keep optional live plugins disabled by default.
+    // Local non-public demo seeding keeps optional live plugins disabled and E2E baseline intact.
     await closeDatabase();
     await run('reset-demo-db');
     await run('migrate');
@@ -100,6 +183,10 @@ it('rebuilds the whole demo and invalidates the previous visitor session', async
       'cycling-zwo-export': false,
       'trainer-control': false,
     });
+    expect((await readOnboarding()).status).toBe('completed');
+    const localState = await loadWorkspace();
+    expect(localState.events.some((event) => event.title === 'Autumn 10 km')).toBe(true);
+    expect(localState.periods).toHaveLength(0);
   } finally {
     await closeDatabase();
     vi.unstubAllEnvs();

@@ -10,6 +10,7 @@ import {
 } from '../../packages/contracts/src';
 import { transaction, type Transaction } from '../../packages/host/src/db';
 import { canonical } from '../../packages/host/src/crypto';
+import { isPublicDemo } from '../../packages/host/src/public-demo';
 import { AppError, assert } from '../../packages/host/src/errors';
 import {
   loadWorkspace,
@@ -29,6 +30,57 @@ import { idempotent } from '../../packages/host/src/idempotency';
 export { audit } from '../../packages/host/src/audit';
 import { audit } from '../../packages/host/src/audit';
 import { persistAndAudit } from '../../instance/commit';
+export const PUBLIC_DEMO_MAX_ENTITIES = 250;
+export const PUBLIC_DEMO_MAX_WORKSPACE_BYTES = 1_500_000;
+
+export type DemoWorkspaceUsage = {
+  entityCount: number;
+  serializedBytes: number;
+};
+
+export function measureDemoWorkspaceUsage(state: WorkspaceState): DemoWorkspaceUsage {
+  const collections = {
+    plans: state.plans,
+    workouts: state.workouts,
+    notes: state.notes,
+    events: state.events,
+    periods: state.periods,
+    injuries: state.injuries,
+    racePlans: state.racePlans,
+    raceScenarios: state.raceScenarios,
+    raceReviews: state.raceReviews,
+    rehearsals: state.rehearsals,
+  };
+  const entityCount =
+    collections.plans.length +
+    collections.workouts.length +
+    collections.notes.length +
+    collections.events.length +
+    collections.periods.length +
+    collections.injuries.length +
+    collections.racePlans.length +
+    collections.raceScenarios.length +
+    collections.raceReviews.length +
+    collections.rehearsals.length;
+  const serializedBytes = Buffer.byteLength(
+    JSON.stringify({ profile: state.profile, ...collections }),
+    'utf8',
+  );
+  return { entityCount, serializedBytes };
+}
+
+export function assertPublicDemoWorkspaceWithinLimits(state: WorkspaceState): void {
+  if (!isPublicDemo()) return;
+  const { entityCount, serializedBytes } = measureDemoWorkspaceUsage(state);
+  if (entityCount > PUBLIC_DEMO_MAX_ENTITIES || serializedBytes > PUBLIC_DEMO_MAX_WORKSPACE_BYTES) {
+    throw new AppError(
+      'public_demo_limit',
+      'The shared public demo has reached its storage limit until the next reset.',
+      429,
+    );
+  }
+}
+
 export async function applyOwnerCommands(
   tx: Transaction,
   commands: Command[],
@@ -42,6 +94,7 @@ export async function applyOwnerCommands(
     commands,
     { actor: 'owner' },
   );
+  if (result.changes.length) assertPublicDemoWorkspaceWithinLimits(result.state);
   const id = result.changes.length
     ? await persistAndAudit(
         tx,
@@ -111,6 +164,7 @@ function checkUndoAgainstLaterChanges(state: WorkspaceState, changes: EntityChan
       throw new AppError('undo_conflict', `${error.message} No records were changed.`, 409);
     throw error;
   }
+  return restoredState;
 }
 export async function undoChange(body: unknown) {
   const input = z.object({ id: z.uuid(), idempotencyKey: z.uuid() }).strict().parse(body);
@@ -194,7 +248,8 @@ export async function undoChangeInTransaction(tx: Transaction, changeId: string)
         : {}),
     });
   }
-  checkUndoAgainstLaterChanges(state, changes);
+  const restoredState = checkUndoAgainstLaterChanges(state, changes);
+  assertPublicDemoWorkspaceWithinLimits(restoredState);
   await persistChanges(changes, tx);
   const id = await audit(
     tx,

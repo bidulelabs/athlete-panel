@@ -1,8 +1,13 @@
-import { requireDemoOperationAllowed } from '../../../../../../../instance/public-demo';
+import {
+  isDemoMutatingOperation,
+  PUBLIC_DEMO_MUTATION_BUDGET,
+  requireDemoOperationAllowed,
+} from '../../../../../../../instance/public-demo';
 import { operationContract } from '@athlete-panel/contracts';
 import { cookies } from 'next/headers';
 import { servers } from '../../../../../../../instance/registry.server';
 import {
+  loginClient,
   requireSession,
   requireOrigin,
   SESSION_COOKIE,
@@ -15,6 +20,8 @@ import {
 import { assert } from '../../../../../../../packages/host/src/errors';
 import type { ServerPlugin } from '../../../../../../../packages/plugin-sdk/src';
 import { operationHandler } from '../../../../../../../packages/host/src/operation-dispatch';
+import { isPublicDemo } from '../../../../../../../packages/host/src/public-demo';
+import { consumeRequestBudget } from '../../../../../../../packages/host/src/request-budget';
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string; operation: string }> },
@@ -24,8 +31,11 @@ export async function POST(
     await requireSession((await cookies()).get(SESSION_COOKIE)?.value);
     const { id, operation } = await params;
     requireDemoOperationAllowed(id, operation);
-    const body = await readJson(request);
     const contract = operationContract(id, operation);
+    if (isPublicDemo() && isDemoMutatingOperation(id, operation, contract)) {
+      await consumeRequestBudget(PUBLIC_DEMO_MUTATION_BUDGET, loginClient(request));
+    }
+    const body = await readJson(request);
     if (id === 'host' && operation === 'plugins')
       return contractJson(
         operationContract('host', 'plugins')!.output,

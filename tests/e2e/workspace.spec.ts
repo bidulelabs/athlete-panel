@@ -154,13 +154,26 @@ for (const theme of ['light', 'dark']) {
     await expect(await recordedSessionCount(page)).toHaveText(`${previousCount + 1} total`);
     if (process.env.E2E_PUBLIC_DEMO === 'true') {
       await page.goto('/garmin');
-      await page.getByRole('button', { name: 'Connect Garmin', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: 'Connect Garmin' });
-      await dialog.getByLabel('Garmin Personal API key').fill('synthetic-demo-browser-fixture');
-      await dialog.getByRole('button', { name: 'Save connection' }).click();
       await expect(
-        dialog.getByText('This action is unavailable in the public demo.'),
+        page.getByText(
+          'Garmin imports, background worker syncs and credential changes are disabled in the shared public demo.',
+          { exact: false },
+        ),
       ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Connect Garmin', exact: true }),
+      ).toBeDisabled();
+      const configureResponse = await page.request.post('/api/plugins/garmin/configure', {
+        headers: { Origin: new URL(page.url()).origin },
+        data: { apiKey: 'synthetic-demo-browser-fixture' },
+      });
+      expect(configureResponse.status()).toBe(403);
+      expect(await configureResponse.json()).toMatchObject({
+        error: {
+          code: 'public_demo_restricted',
+          message: 'This action is unavailable in the public demo.',
+        },
+      });
     }
   });
 }
@@ -331,7 +344,7 @@ test('public demo explains why a GPS course cannot be uploaded', async ({ page }
   await login(page);
   await page.goto('/races');
   await page.getByRole('tab', { name: 'Course', exact: true }).click();
-  await page.getByRole('button', { name: 'Upload GPX', exact: true }).click();
+  await page.getByRole('button', { name: 'Replace GPX', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('GPX course file', { exact: true }).setInputFiles({
     name: 'synthetic.gpx',

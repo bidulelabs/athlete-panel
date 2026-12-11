@@ -7,8 +7,12 @@ const setPluginActivation = vi.fn();
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'synthetic' }) }) }));
 vi.mock('../../packages/host/src/auth', () => ({
   SESSION_COOKIE: 'session',
+  loginClient: vi.fn(() => 'local'),
   requireOrigin: vi.fn(),
   requireSession: vi.fn(),
+}));
+vi.mock('../../packages/host/src/request-budget', () => ({
+  consumeRequestBudget: vi.fn(),
 }));
 vi.mock('../../packages/host/src/plugins', () => ({
   isDeployedPluginEnabled: () => true,
@@ -16,9 +20,29 @@ vi.mock('../../packages/host/src/plugins', () => ({
 }));
 vi.mock('../../instance/registry.server', () => ({
   servers: {
-    garmin: { operations: { configure: handle, 'set-key-expiry': handle, disconnect: handle } },
-    'apple-health': { operations: { 'issue-token': handle } },
-    'agent-bridge': { operations: { grant: handle, 'approve-connection': handle } },
+    athlete: { operations: { onboarding: handle, 'choose-activity-source': handle } },
+    garmin: {
+      operations: {
+        configure: handle,
+        'set-key-expiry': handle,
+        sync: handle,
+        pause: handle,
+        disconnect: handle,
+      },
+    },
+    'apple-health': {
+      operations: { 'issue-token': handle, disconnect: handle, 'set-source': handle },
+    },
+    'agent-bridge': {
+      operations: {
+        grant: handle,
+        revoke: handle,
+        reject: handle,
+        apply: handle,
+        'approve-connection': handle,
+        'deny-connection': handle,
+      },
+    },
   },
 }));
 const { POST } = await import('../../apps/web/app/api/plugins/[id]/[operation]/route');
@@ -42,12 +66,22 @@ it('matches every restricted operation to a registered operation contract', () =
 
 it.each([
   ['host', 'plugins'],
+  ['athlete', 'onboarding'],
+  ['athlete', 'choose-activity-source'],
   ['garmin', 'configure'],
   ['garmin', 'set-key-expiry'],
+  ['garmin', 'sync'],
+  ['garmin', 'pause'],
   ['garmin', 'disconnect'],
   ['apple-health', 'issue-token'],
+  ['apple-health', 'disconnect'],
+  ['apple-health', 'set-source'],
   ['agent-bridge', 'grant'],
+  ['agent-bridge', 'revoke'],
+  ['agent-bridge', 'reject'],
+  ['agent-bridge', 'apply'],
   ['agent-bridge', 'approve-connection'],
+  ['agent-bridge', 'deny-connection'],
 ])('returns 403 before invoking %s/%s on the public demo', async (plugin, operation) => {
   vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
   const response = await post(plugin, operation);

@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { requiredRow } from './rows';
 import { connection } from './db';
 import { initialOnboarding, writeOnboarding } from './onboarding';
@@ -9,12 +10,22 @@ import {
   randomToken,
   verifyPasswordAsync,
 } from './crypto';
-import { isPublicDemo } from './public-demo';
+import { isPublicDemo, PUBLIC_DEMO_PASSWORD } from './public-demo';
+import { consumeRequestBudget, type RequestBudget } from './request-budget';
 import { isIP } from 'node:net';
 import { AppError, assert } from './errors';
 import { checkSchema } from './schema';
 
 export const SESSION_COOKIE = 'athlete_panel_session';
+export const PUBLIC_DEMO_SESSION_TTL_SECONDS = 12 * 3600;
+export const PRIVATE_SESSION_COOKIE_TTL_SECONDS = 400 * 86400;
+export const PUBLIC_DEMO_MAX_SESSIONS = 500;
+export const PUBLIC_DEMO_LOGIN_BUDGET: RequestBudget = {
+  namespace: 'public-demo-login',
+  windowSeconds: 900,
+  clientLimit: 30,
+  totalLimit: 300,
+};
 
 export function sessionCookie(token: string) {
   return {
@@ -24,7 +35,7 @@ export function sessionCookie(token: string) {
     secure: process.env.COOKIE_SECURE !== 'false',
     sameSite: 'strict' as const,
     path: '/',
-    maxAge: (isPublicDemo() ? 7 : 400) * 86400,
+    maxAge: isPublicDemo() ? PUBLIC_DEMO_SESSION_TTL_SECONDS : PRIVATE_SESSION_COOKIE_TTL_SECONDS,
   };
 }
 
@@ -53,6 +64,7 @@ export async function bootstrapOwner(password: string, recover = false) {
     await tx`delete from host.login_attempts`;
     await tx`update host.grants set revoked=true`;
   });
+  resetDemoAuthCache();
 }
 /** The production proxy overwrites this header; the web port must stay private. */
 export function loginClient(request: Request): string {
@@ -98,8 +110,87 @@ export function loginClient(request: Request): string {
   return normalized;
 }
 let passwordChecks = 0;
+let verifiedDemoOwnerHash: string | null = null;
+let rejectedDemoOwnerHash: string | null = null;
+let pendingDemoOwnerCheck: { hash: string; promise: Promise<boolean> } | null = null;
+
+export function resetDemoAuthCache() {
+  verifiedDemoOwnerHash = null;
+  rejectedDemoOwnerHash = null;
+  pendingDemoOwnerCheck = null;
+}
+
+export function matchesPublicDemoPassword(password: string): boolean {
+  const submitted = Buffer.from(password, 'utf8');
+  const expected = Buffer.from(PUBLIC_DEMO_PASSWORD, 'utf8');
+  if (submitted.length !== expected.length) return false;
+  return timingSafeEqual(submitted, expected);
+}
+
+async function verifyDemoOwnerHash(encoded: string): Promise<boolean> {
+  if (verifiedDemoOwnerHash === encoded) return true;
+  if (rejectedDemoOwnerHash === encoded) return false;
+  if (pendingDemoOwnerCheck?.hash === encoded) return pendingDemoOwnerCheck.promise;
+  assert(passwordChecks < 2, 'login_busy', 'Sign-in is busy. Try again shortly.', 429);
+  passwordChecks++;
+  const promise = verifyPasswordAsync(PUBLIC_DEMO_PASSWORD, encoded)
+    .then((valid) => {
+      if (valid) {
+        verifiedDemoOwnerHash = encoded;
+        rejectedDemoOwnerHash = null;
+      } else {
+        rejectedDemoOwnerHash = encoded;
+        verifiedDemoOwnerHash = null;
+      }
+      return valid;
+    })
+    .finally(() => {
+      passwordChecks--;
+      if (pendingDemoOwnerCheck?.promise === promise) pendingDemoOwnerCheck = null;
+    });
+  pendingDemoOwnerCheck = { hash: encoded, promise };
+  return promise;
+}
+
+async function loginPublicDemo(password: string, client: string): Promise<string> {
+  // Never clear demo login budget on success so repeated logins stay bounded per IP and globally.
+  await consumeRequestBudget(PUBLIC_DEMO_LOGIN_BUDGET, client);
+  assert(
+    matchesPublicDemoPassword(password),
+    'invalid_credentials',
+    'Incorrect password or owner not configured.',
+    401,
+  );
+  const sql = connection();
+  const [owner] = await sql<
+    { password_hash: string }[]
+  >`select password_hash from host.owner where id='owner'`;
+  assert(
+    owner && (await verifyDemoOwnerHash(owner.password_hash)),
+    'invalid_credentials',
+    'Incorrect password or owner not configured.',
+    401,
+  );
+  const token = randomToken();
+  const tokenHash = digest(token);
+  await sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(736147003, hashtext('public-demo-sessions'))`;
+    await tx`delete from host.sessions where expires_at < now()`;
+    await tx`insert into host.sessions (token_hash, expires_at)
+      values (${tokenHash}, now() + interval '12 hours')`;
+    await tx`delete from host.sessions where token_hash in (
+      select token_hash from host.sessions
+      where token_hash <> ${tokenHash}
+      order by expires_at desc, token_hash desc
+      offset ${PUBLIC_DEMO_MAX_SESSIONS - 1}
+    )`;
+  });
+  return token;
+}
+
 export async function login(password: string, client = 'local') {
   await checkSchema();
+  if (isPublicDemo()) return loginPublicDemo(password, client);
   const sql = connection();
   // Keep address-derived keys only for the current window, never the raw address.
   const key = `client:${digest(client)}`;
@@ -159,7 +250,7 @@ async function createVerifiedSession(password: string, attemptKey: string): Prom
       await tx`delete from host.login_attempts where key=${attemptKey}`;
       await tx`delete from host.sessions where expires_at<now()`;
       await tx`insert into host.sessions (token_hash,expires_at)
-        values (${digest(token)}, case when ${isPublicDemo()} then now() + interval '7 days'
+        values (${digest(token)}, case when ${isPublicDemo()} then now() + interval '12 hours'
                                    else 'infinity'::timestamptz end)`;
       return token;
     });

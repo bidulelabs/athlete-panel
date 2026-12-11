@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Input } from '@athlete-panel/ui';
+import { Alert, Button, Input } from '@athlete-panel/ui';
 import { useEffect, useState } from 'react';
 import { Check, Clipboard, ShieldCheck, SquareCode } from 'lucide-react';
 import {
@@ -32,7 +32,7 @@ export function ConnectAgentDialog({
 }) {
   const [copied, setCopied] = useState(false);
   const action = useAction();
-  const { data, envelope } = useWorkspace();
+  const { data, envelope, publicDemo } = useWorkspace();
   const raceToPrepare =
     raceId && envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled)
       ? racesUpToOneYearAhead(
@@ -53,6 +53,11 @@ export function ConnectAgentDialog({
       description="Approve access in your browser. No token copying needed."
     >
       <div className="dialog-body">
+        {publicDemo && (
+          <Alert role="status" className="callout">
+            Connecting external agents is disabled in the shared public demo.
+          </Alert>
+        )}
         <div className="agent-handoff-note">
           <SquareCode size={22} aria-hidden="true" />
           <div>
@@ -119,7 +124,7 @@ function useDeadlinePassed(expiresAt?: string) {
 }
 
 export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => void }) {
-  const { request, data, weekStartsOn, envelope } = useWorkspace();
+  const { request, data, weekStartsOn, envelope, publicDemo } = useWorkspace();
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [connection, setConnection] = useState<AgentConnectionStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -177,6 +182,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
             onChange={() => setFieldErrors({})}
             onSubmit={(event) => {
               event.preventDefault();
+              if (publicDemo) return;
               const form = new FormData(event.currentTarget);
               const typedCode = String(form.get('code'))
                 .replace(/[^0-9a-f]/gi, '')
@@ -291,17 +297,23 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
               any time.
             </p>
             <ErrorMessage error={action.error} />
+            {publicDemo && (
+              <Alert role="status" className="callout">
+                Approving or declining agent connections is disabled in the shared public demo.
+              </Alert>
+            )}
             <div className="dialog-actions">
               <Button
                 variant="outline"
                 type="button"
                 className="button"
-                disabled={action.busy}
-                onClick={() =>
-                  action.run(async () =>
+                disabled={publicDemo || action.busy}
+                onClick={() => {
+                  if (publicDemo) return;
+                  void action.run(async () =>
                     setConnection(await request('agent-bridge', 'deny-connection', { id })),
-                  )
-                }
+                  );
+                }}
               >
                 Decline
               </Button>
@@ -309,7 +321,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                 variant="default"
                 type="submit"
                 className="button primary"
-                disabled={action.busy}
+                disabled={publicDemo || action.busy}
               >
                 <ShieldCheck size={16} />
                 {action.busy ? 'Approving…' : 'Approve connection'}

@@ -29,10 +29,10 @@ const nextSteps = [
 ];
 
 export function OnboardingResume() {
-  const { envelope, request } = useWorkspace();
+  const { envelope, request, publicDemo } = useWorkspace();
   const action = useAction();
   const state = envelope.onboarding;
-  if (!state || state.status === 'completed') return null;
+  if (publicDemo || !state || state.status === 'completed') return null;
   return (
     <div className="onboarding-resume">
       <div>
@@ -100,6 +100,12 @@ function PreferenceStep({
 }
 
 export function OnboardingDialog() {
+  const { publicDemo } = useWorkspace();
+  if (publicDemo) return null;
+  return <ActiveOnboardingDialog />;
+}
+
+function ActiveOnboardingDialog() {
   const { envelope, data, request, refresh, navigate, path } = useWorkspace();
   const [state, setState] = useState<Onboarding | undefined>(envelope.onboarding);
   const latest = useRef(state);

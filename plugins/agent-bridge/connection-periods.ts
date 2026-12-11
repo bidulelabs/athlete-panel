@@ -38,10 +38,13 @@ export function includePerformedDate(range: { from: string; to: string }, day: s
   return { from: range.from > earliest ? range.from : earliest, to: day };
 }
 
+export const isUpToOneYearAhead = (date: string, today: string) =>
+  date >= today && date <= addCalendarYears(today, 1);
+
 export const racesUpToOneYearAhead = (events: readonly TrainingEvent[], today: string) =>
   events
-    .filter(
-      (event) =>
-        event.kind === 'race' && event.date >= today && event.date <= addCalendarYears(today, 1),
-    )
+    .filter((event) => event.kind === 'race' && isUpToOneYearAhead(event.date, today))
     .sort((a, b) => a.date.localeCompare(b.date));
+
+export const eventTitlesById = (events: readonly TrainingEvent[]) =>
+  Object.fromEntries(events.map((event) => [event.id, event.title]));

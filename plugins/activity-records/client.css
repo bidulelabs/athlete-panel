@@ -194,19 +194,13 @@
 }
 @media (max-width: 640px) {
   .activities-page .page-header {
-    position: relative;
+    flex-direction: column;
     padding-bottom: 20px;
   }
   .activities-page .page-header > div:first-child {
     width: 100%;
   }
-  .activities-page .page-header h1 {
-    padding-right: 140px;
-  }
   .activities-page .header-actions {
-    position: absolute;
-    top: 18px;
-    right: 0;
     padding: 0;
   }
   .activities-page .page-description {

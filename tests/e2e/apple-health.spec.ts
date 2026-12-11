@@ -35,6 +35,14 @@ async function navigate(page: Page, name: string) {
     .click();
 }
 
+async function disconnectApple(page: Page, origin: string) {
+  const response = await page.request.post('/api/plugins/apple-health/disconnect', {
+    headers: { Origin: origin },
+    data: {},
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
 async function expectRunningZones(dialog: Locator) {
   const chart = dialog.getByRole('region', { name: 'Heart-rate zones' });
   await expect(
@@ -53,6 +61,41 @@ async function expectRunningZones(dialog: Locator) {
   return chart;
 }
 
+test('shows one line and the setup steps until an iPhone is paired, then folds the setup', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  await disconnectApple(page, baseURL!);
+  await page.route('**/api/plugins/apple-health/status', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), sources: [] } });
+  });
+  await page.goto('/apple-health');
+  await expect(page.getByText('Not connected', { exact: true })).toBeVisible();
+  await expect(page.getByText('Last workout upload', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Recording sources' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Refresh status' })).toHaveCount(0);
+  await expect(page.getByText(/^Install\s+Sync for Health/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Create upload token', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Upload token', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Refresh status' })).toBeVisible();
+  await expect(page.getByText('Waiting for iPhone test', { exact: true })).toBeVisible();
+  await expect(page.getByText('Last workout upload', { exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText('Waiting for iPhone test', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Rotate upload token' })).toBeHidden();
+  await page.getByText('Set up the iPhone', { exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Rotate upload token' })).toBeVisible();
+  await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
+  await expect(page.getByText('Not connected', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Disconnected. Imported workouts are still in your history.'),
+  ).toBeVisible();
+});
+
 for (const theme of ['dark', 'light'] as const) {
   test(`pairs an iPhone, opens Apple workout zones and downloads its route in ${theme}`, async ({
     page,
@@ -64,7 +107,10 @@ for (const theme of ['dark', 'light'] as const) {
     await page.goto('/apple-health');
     await expect(page.getByRole('heading', { name: 'Apple Health', exact: true })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    await page.getByRole('button', { name: /^(Create|Rotate) upload token$/ }).click();
+    const issueToken = page.getByRole('button', { name: /^(Create|Rotate) upload token$/ });
+    if (!(await issueToken.isVisible()))
+      await page.getByText('Set up the iPhone', { exact: true }).click();
+    await issueToken.click();
     const token = page.getByRole('textbox', { name: 'Upload token', exact: true });
     await expect(token).toHaveValue(/^[A-Za-z0-9_-]{43}$/);
     const headers = { Authorization: `Bearer ${await token.inputValue()}` };

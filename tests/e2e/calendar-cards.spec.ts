@@ -135,7 +135,7 @@ test('notes, events and dated constraints open full details under either week st
   await page.getByRole('button', { name: 'Open event Coastal 10 km', exact: true }).click();
   await expect(metric(page, 'Event type')).toContainText('Race');
   await expect(course.getByRole('heading', { name: 'Course analysis' })).toBeVisible();
-  await expect(course.getByRole('link', { name: 'View course analysis' })).toHaveAttribute(
+  await expect(course.getByRole('link', { name: 'Open course analysis' })).toHaveAttribute(
     'href',
     `/races?race=${fixture.events[0].id}`,
   );
@@ -423,7 +423,7 @@ test('context cards use existing edit, confirmed delete and retry flows', async 
     await dialog(page)
       .getByRole('textbox', { name: 'Note', exact: true })
       .fill('Updated note.\nSecond line.');
-    await dialog(page).getByRole('button', { name: 'Save changes' }).click();
+    await dialog(page).getByRole('button', { name: 'Save note' }).click();
     await expect(dialog(page)).not.toBeVisible();
     await page.getByRole('button', { name: `Open note ${title}`, exact: true }).click();
     await expect(dialog(page).locator('.ui-markdown')).toHaveText('Updated note.\nSecond line.');
@@ -465,7 +465,7 @@ test('context cards use existing edit, confirmed delete and retry flows', async 
     await dialog(page)
       .getByRole('textbox', { name: 'Notes', exact: true })
       .fill('Updated goal details.');
-    await dialog(page).getByRole('button', { name: 'Save changes' }).click();
+    await dialog(page).getByRole('button', { name: 'Save event' }).click();
     await expect(dialog(page)).not.toBeVisible();
     await expect(
       page.getByRole('button', { name: `Open event ${title} event`, exact: true }),
@@ -537,7 +537,7 @@ test('a stale editor keeps the draft and does not overwrite a newer note', async
     await save(page, [
       { action: 'note.update', id, expectedRevision: 1, values: { body: 'Saved elsewhere' } },
     ]);
-    await dialog(page).getByRole('button', { name: 'Save changes' }).click();
+    await dialog(page).getByRole('button', { name: 'Save note' }).click();
     await expect(dialog(page).getByRole('alert')).toBeVisible();
     await expect(dialog(page).getByRole('textbox', { name: 'Note', exact: true })).toHaveValue(
       'Unsaved local draft',

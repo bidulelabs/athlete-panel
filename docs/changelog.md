@@ -4,6 +4,9 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Interface
+
+- The same gesture now has the same name everywhere. **Add** creates (**Add aid station**, **Add scenario**, **Add key expiry date**), **Save** with the name of what you edit replaces **Save changes** (**Save aid station**, **Save targets per hour**, **Save terrain**, **Save product**, **Save note**), **Link a workout** and **Link an activity** replace **Link workout** and **Link activity** on their buttons, and **Open course analysis** and **Open calendar** replace **View course analysis** and **View calendar**. Windows keep their titles. Nothing to do when upgrading: no stored data, plugin version or permission changes.
 ### Phases
 
 - When a new phase overlaps another, the refusal now names both phases and their dates (`Phases cannot overlap. "Base" runs 2026-11-02 to 2026-12-27 and "Build" runs 2026-12-01 to 2027-01-10.`) instead of only saying that phases cannot overlap. This helps when the other phase belongs to a plan you deleted: phases stay on their calendar dates when a plan goes, and no plan window shows one dated before every remaining plan. [Plan phases](features/plan-phases.md)

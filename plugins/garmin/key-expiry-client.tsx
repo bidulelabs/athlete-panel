@@ -218,7 +218,7 @@ export function KeyExpiryEditor({
               {keyChanged ? 'Close' : 'Cancel'}
             </Button>
             <SubmitButton busy={action.busy} disabled={keyChanged}>
-              Save date
+              {savedDate ? 'Save key expiry date' : 'Add key expiry date'}
             </SubmitButton>
           </div>
         </form>

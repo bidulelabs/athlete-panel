@@ -67,7 +67,7 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByText('Nothing written yet.', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Edit breakfast', exact: true }).click();
     await dialog.getByLabel('What you plan', { exact: true }).fill('04:00 · oats and a banana.');
-    await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save breakfast', exact: true }).click();
     await expect(dialog).toHaveCount(0);
 
     await page.getByText('Your preferences', { exact: true }).click();
@@ -121,14 +121,14 @@ test('keeps the targets draft when the plan changed elsewhere, then saves it aft
   });
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Sodium · mg per hour', { exact: true }).fill('500');
-  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save targets per hour', exact: true }).click();
   await expect(dialog.getByText(/Use Reload saved data to review the saved version/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Reload saved data', exact: true }).click();
   await expect(
     dialog.getByText('Saved data reloaded. Review it before saving again.', { exact: true }),
   ).toBeVisible();
   await expect(dialog.getByLabel('Sodium · mg per hour', { exact: true })).toHaveValue('500');
-  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save targets per hour', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(targetFact(page, 'Sodium')).toContainText('500 mg');
   await page.getByRole('tab', { name: 'Race day', exact: true }).click();
@@ -162,7 +162,7 @@ for (const theme of ['light', 'dark']) {
     await expect(dialog.getByLabel('Carbohydrate · g per hour', { exact: true })).toHaveValue('40');
     await expect(dialog.getByLabel('Fluid · ml per hour', { exact: true })).toHaveValue('');
     await expect(dialog.getByLabel('Sodium · mg per hour', { exact: true })).toHaveValue('0');
-    await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save targets per hour', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(targetFact(page, 'Carbohydrate')).toContainText('40 g');
     await expect(targetFact(page, 'Carbohydrate')).toContainText(
@@ -313,7 +313,7 @@ for (const theme of ['light', 'dark']) {
     await page.getByRole('button', { name: 'Edit plan', exact: true }).click();
     await dialog.getByRole('button', { name: 'Remove product 2', exact: true }).click();
     await expect(dialog.getByRole('button', { name: 'Add product', exact: true })).toBeFocused();
-    await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save schedule and cues', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(scheduleRows(page)).toHaveCount(2);
     await expect(
@@ -345,18 +345,18 @@ test('points to Settings when the profile has no product', async ({ page, baseUR
   await dialog.getByRole('button', { name: 'Add cue', exact: true }).click();
   await dialog.getByLabel('When', { exact: true }).fill('At stations');
   const whatToDo = dialog.getByLabel('What to do', { exact: true });
-  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save schedule and cues', exact: true }).click();
   expect(await whatToDo.evaluate((field: HTMLInputElement) => field.validity.valueMissing)).toBe(
     true,
   );
   await whatToDo.fill('   ');
-  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save schedule and cues', exact: true }).click();
   expect(await whatToDo.evaluate((field: HTMLInputElement) => field.validity.patternMismatch)).toBe(
     true,
   );
   await expect(dialog).toBeVisible();
   await whatToDo.fill('Station food replaces a planned gel');
-  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save schedule and cues', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(
     page.getByText('Station food replaces a planned gel', { exact: true }),
@@ -445,7 +445,7 @@ for (const theme of ['light', 'dark']) {
     await dialog.getByLabel('Citrus gel servings taken', { exact: true }).fill('3');
     await dialog.getByLabel('Drink mix servings taken', { exact: true }).fill('4');
     const water = dialog.getByLabel('Plain water taken in millilitres', { exact: true });
-    await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Log rehearsal', exact: true }).click();
     expect(await water.evaluate((field: HTMLInputElement) => field.validity.valueMissing)).toBe(
       true,
     );
@@ -518,7 +518,7 @@ for (const theme of ['light', 'dark']) {
     await dialog
       .getByRole('textbox', { name: 'What would you keep or change?' })
       .fill('Same gels next time.');
-    await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save rehearsal', exact: true }).click();
     await expect(
       dialog.getByText(/Use Reload saved data to review the saved version/),
     ).toBeVisible();
@@ -526,7 +526,7 @@ for (const theme of ['light', 'dark']) {
     await expect(
       dialog.getByText('Saved data reloaded. Review it before saving again.', { exact: true }),
     ).toBeVisible();
-    await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save rehearsal', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(rehearsalRows(page)).toContainText('Same gels next time.');
     await expect(rehearsalRows(page)).toContainText('9 °C, wet');
@@ -632,7 +632,7 @@ test('edits one of two products with the same name without changing the other', 
   ]);
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel(`${name} servings taken`, { exact: true }).first().fill('4');
-  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save rehearsal', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(await savedTakenServings(page, workoutId)).toEqual([4, 7]);
 });
@@ -658,12 +658,12 @@ test('keeps a row removed elsewhere removed when only the lesson changes', async
     values: { items: [stored.items[0]] },
   });
   await dialog.getByRole('textbox', { name: 'What would you keep or change?' }).fill('Same gels.');
-  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save rehearsal', exact: true }).click();
   await dialog.getByRole('button', { name: 'Reload saved data', exact: true }).click();
   await expect(
     dialog.getByText('Saved data reloaded. Review it before saving again.', { exact: true }),
   ).toBeVisible();
-  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save rehearsal', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(await savedTakenServings(page, workoutId)).toEqual([3]);
 });
@@ -689,12 +689,12 @@ test('refuses to save an edited row when the products changed elsewhere', async 
     values: { items: [stored.items[0]] },
   });
   await dialog.getByLabel(`Citrus gel ${suffix} servings taken`, { exact: true }).fill('4');
-  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save rehearsal', exact: true }).click();
   await dialog.getByRole('button', { name: 'Reload saved data', exact: true }).click();
   await expect(
     dialog.getByText('Saved data reloaded. Review it before saving again.', { exact: true }),
   ).toBeVisible();
-  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save rehearsal', exact: true }).click();
   await expect(
     dialog.getByText(
       'The products of this rehearsal changed elsewhere. Close and reopen it to edit servings.',

@@ -222,6 +222,39 @@ test('undo takes the food plan and the past efforts back together', async ({ pag
   expect(await referenceTitles(page, raceId)).toEqual([]);
 });
 
+test('Recent changes offers no Undo for the race plan of a combined copy', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  await setNutrition(page, baseURL!, { products: [gel] });
+  const suffix = randomUUID().slice(0, 8);
+  const sourceTitle = `Lakeside 10K ${suffix}`;
+  const raceTitle = `Valley Trail 30 ${suffix}`;
+  const sourceId = await createRace(page, baseURL!, sourceTitle, '2027-03-07', {
+    nutrition: foodPlan,
+  });
+  const raceId = await createRace(page, baseURL!, raceTitle, '2027-04-04');
+  await addReferences(page, baseURL!, sourceId);
+  await page.goto(`/races?race=${raceId}&tab=preparation`);
+  const dialog = await openCopyDialog(page, raceTitle);
+  await dialog.getByRole('combobox').selectOption(sourceId);
+  await dialog.getByRole('checkbox', { name: /^Past efforts used for the estimate/ }).click();
+  await copyButton(page).click();
+  await expect(
+    page.getByText(`Copied the food plan and 3 past efforts from ${sourceTitle}.`, { exact: true }),
+  ).toBeVisible();
+
+  await page.goto('/plans');
+  await page.getByRole('button', { name: 'Recent changes', exact: true }).click();
+  const newestEntry = page
+    .getByRole('dialog', { name: 'Recent changes', exact: true })
+    .locator('.training-history-entry')
+    .first();
+  await expect(newestEntry).toContainText('Undo unavailable');
+  await expect(newestEntry.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
+});
+
 test('undo is refused after a copied effort was edited, and nothing is undone', async ({
   page,
   baseURL,

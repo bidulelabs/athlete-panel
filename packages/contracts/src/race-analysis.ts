@@ -8,6 +8,7 @@ import {
 
 export const raceFileLimit = 10 * 1024 * 1024;
 export const referenceLimit = 20;
+export const raceCopyActor = 'race-copy';
 export const racePointLimit = 100000;
 export const terrainLevelSchema = z.number().int().min(1).max(5);
 const meters = z.number().finite().nonnegative();

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   raceCopyFromResultSchema,
   raceCopyFromSchema,
+  raceCopyActor,
   raceCopyFromUndoSchema,
   racePastEffortsToCopySchema,
   raceSelectionSchema,
@@ -101,7 +102,9 @@ export async function copyFromRace(body: unknown) {
       'reference_limit',
       `Keep at most ${referenceLimit} past efforts per race. Remove some before copying.`,
     );
-    const racePlanChange = input.command ? await applyOwnerCommands(tx, [input.command]) : null;
+    const racePlanChange = input.command
+      ? await applyOwnerCommands(tx, [input.command], raceCopyActor)
+      : null;
     assert(
       racePlanChange === null ||
         racePlanChange.changes.every(
@@ -159,11 +162,7 @@ export async function undoCopyFromRace(body: unknown) {
           undoConflictMessage,
           409,
         );
-        if (copy.data.changeId) {
-          const [racePlanChange] =
-            await tx`select undone_at from host.changes where id=${copy.data.changeId}`;
-          if (!racePlanChange?.undone_at) await undoChangeInTransaction(tx, copy.data.changeId);
-        }
+        if (copy.data.changeId) await undoChangeInTransaction(tx, copy.data.changeId);
         return bumpCourseRevision(input.raceId, current, tx);
       },
     ),

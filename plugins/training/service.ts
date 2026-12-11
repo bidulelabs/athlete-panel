@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   commandsSchema,
+  raceCopyActor,
   racePlanSchema,
   type Command,
   type EntityChange,
@@ -28,7 +29,11 @@ import { idempotent } from '../../packages/host/src/idempotency';
 export { audit } from '../../packages/host/src/audit';
 import { audit } from '../../packages/host/src/audit';
 import { persistAndAudit } from '../../instance/commit';
-export async function applyOwnerCommands(tx: Transaction, commands: Command[]) {
+export async function applyOwnerCommands(
+  tx: Transaction,
+  commands: Command[],
+  auditActor = 'owner',
+) {
   const activityIds = commands.flatMap((command) =>
     command.action === 'workout.link' ? [command.activityId] : [],
   );
@@ -38,7 +43,12 @@ export async function applyOwnerCommands(tx: Transaction, commands: Command[]) {
     { actor: 'owner' },
   );
   const id = result.changes.length
-    ? await persistAndAudit(tx, result.changes, commands.map((c) => c.action).join(', '))
+    ? await persistAndAudit(
+        tx,
+        result.changes,
+        commands.map((c) => c.action).join(', '),
+        auditActor,
+      )
     : null;
   return { id, changes: result.changes };
 }
@@ -105,9 +115,16 @@ function checkUndoAgainstLaterChanges(state: WorkspaceState, changes: EntityChan
 export async function undoChange(body: unknown) {
   const input = z.object({ id: z.uuid(), idempotencyKey: z.uuid() }).strict().parse(body);
   return transaction((tx) =>
-    idempotent(tx, input.idempotencyKey, { operation: 'undo', id: input.id }, () =>
-      undoChangeInTransaction(tx, input.id),
-    ),
+    idempotent(tx, input.idempotencyKey, { operation: 'undo', id: input.id }, async () => {
+      const [entry] = await tx`select actor from host.changes where id=${input.id}`;
+      assert(
+        entry?.actor !== raceCopyActor,
+        'undo_unavailable',
+        'This change was made by copying from another race. Undo the copy from Preparation.',
+        409,
+      );
+      return undoChangeInTransaction(tx, input.id);
+    }),
   );
 }
 export async function undoChangeInTransaction(tx: Transaction, changeId: string) {

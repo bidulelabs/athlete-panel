@@ -6,6 +6,7 @@ import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { loadWorkspace } from '../../instance/services';
 import { mutate, undoChange } from '../../plugins/training/service';
+import { changeDetails, recentChanges } from '../../plugins/training/history-read';
 import {
   analysis,
   removeReference,
@@ -549,19 +550,37 @@ it('refuses unknown fields and a command that is not a race plan write', async (
   expect(await effortRows(raceId)).toHaveLength(0);
 });
 
-it('still removes the copied efforts when the race plan change was undone alone from History', async () => {
+it('keeps the race plan change of a combined copy out of Recent changes undo, so the copy is undone as a whole', async () => {
   await addEfforts(sourceId, 1, 2);
   const request = await copyRequest(raceId, sourceId, foodPlanCommand());
   const copied = await copyFromRace(request);
-  await undoChange({ id: copied.changeId!, idempotencyKey: randomUUID() });
-  expect(await racePlanOf(raceId)).toBeUndefined();
-  expect(await effortRows(raceId)).toHaveLength(2);
+  const before = await snapshot();
+
+  const entry = (await recentChanges()).find((change) => change.id === copied.changeId);
+  expect(entry!.undoable).toBe(false);
+  expect((await changeDetails({ id: copied.changeId })).undoable).toBe(false);
+  await expect(undoChange({ id: copied.changeId!, idempotencyKey: randomUUID() })).rejects.toThrow(
+    /Undo the copy from Preparation/,
+  );
+  expect(await snapshot()).toEqual(before);
+  const [{ undone }] =
+    await connection()`select count(*)::int as undone from host.changes where undone_at is not null`;
+  expect(undone).toBe(0);
 
   await undoCopyFromRace(undoOf(request));
 
   expect(await effortRows(raceId)).toHaveLength(0);
   expect(await racePlanOf(raceId)).toBeUndefined();
-  const [change] =
-    await connection()`select count(*)::int as undone from host.changes where undone_at is not null`;
-  expect(change!.undone).toBe(1);
+});
+
+it('keeps Recent changes undo for a race plan written on its own', async () => {
+  const { id } = await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [foodPlanCommand()],
+  });
+
+  const entry = (await recentChanges()).find((change) => change.id === id);
+  expect(entry!.undoable).toBeUndefined();
+  await undoChange({ id: id!, idempotencyKey: randomUUID() });
+  expect(await racePlanOf(raceId)).toBeUndefined();
 });

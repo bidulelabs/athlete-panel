@@ -59,6 +59,7 @@ import { storedFromUnitField, unitFieldText } from './unit-field';
 import { SportFields } from './sport-fields';
 import { usualSport } from './usual-sport';
 import { workoutValidators } from '../../instance/registry.workout-validators';
+import type { Units } from './pace';
 import { IntervalRow, CheckedField, IssueText } from './interval-fields';
 
 export async function mutate(
@@ -98,9 +99,11 @@ function IntervalEditor({
   setSteps,
   issues,
   cycling,
+  units,
 }: {
   issues: WorkoutIssue[];
   cycling: boolean;
+  units: Units;
   steps: WorkoutStep[];
   setSteps: (steps: WorkoutStep[]) => void;
 }) {
@@ -145,6 +148,7 @@ function IntervalEditor({
                 key={childIndex}
                 issues={issues}
                 cycling={cycling}
+                units={units}
                 path={`steps.${index}.steps.${childIndex}`}
                 step={child}
                 onChange={(next) =>
@@ -173,6 +177,7 @@ function IntervalEditor({
             key={index}
             issues={issues}
             cycling={cycling}
+            units={units}
             path={`steps.${index}`}
             step={step}
             onChange={(next) => replace(index, next)}
@@ -549,6 +554,7 @@ export function WorkoutEditor({
                 steps={steps}
                 setSteps={setSteps}
                 cycling={sport === 'cycling'}
+                units={imperial ? 'imperial' : 'metric'}
                 issues={issues}
               />
             )}

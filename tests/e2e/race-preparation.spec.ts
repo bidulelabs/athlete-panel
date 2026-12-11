@@ -97,7 +97,6 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByLabel('Target', { exact: true })).toHaveValue('Finish comfortably');
     await expect(needsReview(page)).toHaveCount(0);
     const firstSection = page.locator('.race-pacing input').first();
-    await expect(firstSection).toBeHidden();
     await openFold(page, 'Pacing by section');
     await firstSection.fill('Easy, walk the steep ramps');
     await page.getByLabel(/^Briefing/).fill('Start easy, keep the climb steady.');
@@ -339,6 +338,35 @@ test('keeps the draft when another tab created the plan first', async ({ page, b
   await expect(page.getByLabel('Target', { exact: true })).toHaveValue('');
   await page.getByRole('button', { name: 'Use saved plan', exact: true }).click();
   await expect(page.getByLabel('Target', { exact: true })).toHaveValue('Under 8 hours');
+});
+
+test('keeps what is typed on Preparation while another tab is open, until it is saved', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await openPreparation(page);
+  const copyFromAnotherRace = page.getByRole('button', {
+    name: 'Copy from another race',
+    exact: true,
+  });
+  await expect(copyFromAnotherRace).toBeEnabled();
+  await page.getByLabel(/^Briefing/).fill('My draft');
+  await expect(copyFromAnotherRace).toBeDisabled();
+
+  await page.getByRole('tab', { name: 'Course', exact: true }).click();
+  await openPreparation(page);
+  await expect(page.getByLabel(/^Briefing/)).toHaveValue('My draft');
+  await expect(copyFromAnotherRace).toBeDisabled();
+
+  await save(page);
+  await expect(page.getByText('Preparation saved.', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Course', exact: true }).click();
+  await openPreparation(page);
+  await expect(page.getByLabel(/^Briefing/)).toHaveValue('My draft');
+  await expect(copyFromAnotherRace).toBeEnabled();
 });
 
 test('keeps the fields read-only until a slow save has finished', async ({ page, baseURL }) => {

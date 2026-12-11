@@ -224,6 +224,15 @@ export function WorkspaceApp({
   const [locale, setLocale] = useState<string>();
   const [loaded, setLoaded] = useState<LoadedWorkspace | null>(null);
   const envelope = loaded?.envelope ?? null;
+  const [proposalCountRead, setProposalCountRead] = useState<{
+    count: number;
+    receivedAt: number;
+  }>();
+  const pendingProposals = !loaded
+    ? 0
+    : proposalCountRead && proposalCountRead.receivedAt > loaded.read.receivedAt
+      ? proposalCountRead.count
+      : pendingProposalCount(loaded.envelope);
   // A response can supply the live week preference before its range is ready to display.
   const [weekPreference, setWeekPreference] = useState<WeekStartsOnPreference>();
   const weekStartsOn = resolveWeekStartsOn(weekPreference, locale);
@@ -418,14 +427,22 @@ export function WorkspaceApp({
     return () => clearInterval(timer);
   }, [path, refresh]);
   const watchesProposals =
-    path !== '/agent' && path !== '/plugins' && activePages.some((page) => page.path === '/agent');
+    path !== '/plugins' && activePages.some((page) => page.path === '/agent');
   useEffect(() => {
     if (!watchesProposals) return;
     const timer = setInterval(() => {
-      if (!document.hidden) openWorkspace();
+      if (document.hidden || !navigator.onLine) return;
+      void readRange(from, from).then(
+        ({ envelope: latest, read }) =>
+          setProposalCountRead({
+            count: pendingProposalCount(latest),
+            receivedAt: read.receivedAt,
+          }),
+        () => {},
+      );
     }, 30000);
     return () => clearInterval(timer);
-  }, [watchesProposals]);
+  }, [watchesProposals, readRange, from]);
   const request = useCallback(
     createPluginRequester(async (pluginId: string, operation: string, body: unknown) => {
       const readOnly = operationContract(pluginId, operation)?.readOnly;
@@ -496,7 +513,7 @@ export function WorkspaceApp({
       path={path}
       displayName={profile?.displayName}
       pluginsPending={envelope?.plugins.some((p) => p.pending)}
-      pendingProposals={envelope ? pendingProposalCount(envelope) : 0}
+      pendingProposals={pendingProposals}
       navigate={navigate}
       offline={disconnected && path === '/calendar'}
       onSignOut={async () => {

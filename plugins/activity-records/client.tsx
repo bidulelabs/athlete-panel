@@ -28,6 +28,7 @@ import {
   Stat,
   SubmitButton,
   useAction,
+  useAddressValue,
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
@@ -60,9 +61,16 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
     { id: 'garmin', path: '/garmin', label: 'Garmin import' },
     { id: 'apple-health', path: '/apple-health', label: 'Apple Health' },
   ].filter(({ id }) => envelope.plugins.some((plugin) => plugin.id === id && plugin.enabled));
-  const [sport, setSport] = useState('all');
-  const [subgroup, setSubgroup] = useState('');
-  const [search, setSearch] = useState('');
+  const [chosenSport, setSport] = useAddressValue('sport', 'all');
+  const [chosenSubgroup, setSubgroup] = useAddressValue('subgroup', '');
+  const [search, setSearch] = useAddressValue('q', '');
+  const sport =
+    chosenSport === 'unresolved' || sportGroups.some((group) => group.typeKey === chosenSport)
+      ? chosenSport
+      : 'all';
+  const subgroup = sportSubgroups(sport).some((type) => type.typeKey === chosenSubgroup)
+    ? chosenSubgroup
+    : '';
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = data.activities.find((activity) => activity.id === selectedId);
   const activitiesInPeriod = useMemo(

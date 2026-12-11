@@ -221,6 +221,34 @@ for (const theme of ['dark', 'light'] as const) {
   }
 }
 
+test('the sport, subgroup and search filters survive a reload and ignore unknown values', async ({
+  page,
+}) => {
+  await preview(page, 'metric');
+  const sport = page.getByLabel('Filter activities by sport');
+  const search = page.getByRole('textbox', { name: 'Search activities' });
+  await sport.selectOption('cycling');
+  await page.getByLabel('Filter activities by subgroup').selectOption('road_biking');
+  await search.fill('Complete');
+  await expect(page).toHaveURL(/\/activities\?sport=cycling&subgroup=road_biking&q=Complete$/);
+
+  await page.waitForLoadState('networkidle');
+  await page.reload();
+  await expect(sport).toHaveValue('cycling');
+  await expect(page.getByLabel('Filter activities by subgroup')).toHaveValue('road_biking');
+  await expect(search).toHaveValue('Complete');
+  await expect(page.getByRole('button', { name: /^View / })).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).first().click();
+  await expect(page).toHaveURL(/\/activities$/);
+
+  await page.waitForLoadState('networkidle');
+  await page.goto('/activities?sport=bogus&subgroup=road_biking');
+  await expect(sport).toHaveValue('all');
+  await expect(page.getByLabel('Filter activities by subgroup')).toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+});
+
 test('the sport filter only appears when the period holds more than one kind of activity, and an empty period is named', async ({
   page,
 }) => {

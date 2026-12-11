@@ -205,6 +205,22 @@ test('the period asks the server for the season and custom weeks and refuses a r
   await expect(page.getByRole('figure')).toHaveCount(0);
 });
 
+test('the period stays in the address and an unknown one opens the default', async ({ page }) => {
+  await openCharts(page, 'dark');
+  const period = page.getByRole('combobox', { name: 'Period' });
+  await period.selectOption('season');
+  await expect(page).toHaveURL(/\/charts\?period=season$/);
+  await page.reload();
+  await expect(period).toHaveValue('season');
+  await period.selectOption('12');
+  await expect(page).toHaveURL(/\/charts$/);
+
+  for (const unknown of ['bogus', 'toString', 'phases']) {
+    await page.goto(`/charts?period=${unknown}`);
+    await expect(period).toHaveValue('12');
+  }
+});
+
 test('changing the period loads only the charts, without reloading the workspace or announcing a save', async ({
   page,
 }) => {

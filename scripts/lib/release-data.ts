@@ -3,6 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
+export async function readPackageVersion(root: string): Promise<string> {
+  const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+  return z.string().min(1).max(128).parse(pkg.version);
+}
 export const imageMetadataSchema = z
   .object({
     application: z.literal('athlete-panel'),

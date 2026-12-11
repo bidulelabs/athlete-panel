@@ -2,12 +2,11 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { imageMetadataSchema } from './lib/release-data';
+import { imageMetadataSchema, readPackageVersion } from './lib/release-data';
 import { sourceDigest } from './lib/source-files';
 import { installedPlugin } from '../packages/plugin-sdk/src';
 
 export async function releaseMetadata(root: string, commit = process.env.ATHLETE_PANEL_COMMIT) {
-  const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
   const composition = JSON.parse(await readFile(join(root, 'instance/composition.json'), 'utf8'));
   const plugins = [];
   for (const plugin of composition.plugins) {
@@ -23,7 +22,7 @@ export async function releaseMetadata(root: string, commit = process.env.ATHLETE
     application: 'athlete-panel',
     hostedProtocol: 1,
     imageIdentityVersion: 1,
-    version: pkg.version,
+    version: await readPackageVersion(root),
     sourceDigest: await sourceDigest(root),
     ...(commit ? { commit } : {}),
     plugins,

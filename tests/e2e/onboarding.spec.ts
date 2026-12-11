@@ -199,13 +199,13 @@ const onboardingStatus = async () =>
 for (const [link, path] of [
   ['Create a plan', '/plans'],
   ['Add a race', '/races'],
-  ['Set heart-rate zones', '/settings'],
+  ['Set heart-rate zones', '/settings?tab=profile'],
   ['Settings', '/settings'],
 ] as const) {
   test(`the ready step completes the setup and opens ${path} from ${link}`, async ({ page }) => {
     const welcome = await openReadyStep(page);
     await welcome.getByRole('button', { name: link, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page).toHaveURL((url) => url.pathname + url.search === path);
     await expect(welcome).not.toBeVisible();
     await expect.poll(onboardingStatus).toBe('completed');
     await page.reload();
@@ -249,22 +249,49 @@ test('a failed save at the ready step keeps the summary and the page', async ({ 
   await expect.poll(onboardingStatus).toBe('completed');
 });
 
-test('Settings keeps the welcome setup out of the way for existing owners and in view until it is finished', async ({
-  page,
-}) => {
-  await setSetup('existing-owner');
-  await login(page);
-  await page.goto('/settings');
-  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
-  await expect(page.getByText('Your training context')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Run welcome setup' })).not.toBeVisible();
-  await page.getByText('Welcome setup and instance status', { exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Run welcome setup' })).toBeVisible();
-  await setSetup('deferred');
-  await page.goto('/settings');
-  await expect(page.getByRole('button', { name: 'Finish setup', exact: true })).toBeVisible();
-  await expect(page.getByText('Welcome setup and instance status', { exact: true })).toHaveCount(0);
-});
+for (const theme of ['light', 'dark']) {
+  test(`Finish setup appears above the Settings list until completion in ${theme}`, async ({
+    page,
+  }) => {
+    await setSetup('existing-owner');
+    await page.addInitScript((theme) => localStorage.setItem('athlete-panel-theme', theme), theme);
+    await login(page);
+    await page.goto('/settings');
+    const directory = page.getByRole('navigation', { name: 'Settings sections' });
+    const titles = directory.locator('strong');
+    const permanent = ['Athlete profile', 'App status', 'Activity sources'];
+    await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+    const prompt = page.getByRole('region', { name: 'Welcome setup' });
+    const finish = prompt.getByRole('button', { name: 'Finish setup', exact: true });
+    const welcome = dialog(page);
+    await expect(titles).toHaveText(permanent);
+    await expect(finish).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const buttonBounds = (await finish.boundingBox())!;
+    const listBounds = (await directory.boundingBox())!;
+    expect(buttonBounds.y + buttonBounds.height).toBeLessThanOrEqual(listBounds.y);
+    expect(buttonBounds.width).toBeLessThan(listBounds.width);
+    await finish.focus();
+    await page.keyboard.press('Enter');
+    await welcome.getByRole('button', { name: 'Save and continue' }).click();
+    await welcome.getByRole('button', { name: 'Finish setup later' }).click();
+    await expect(welcome).toBeHidden();
+    await expect.poll(onboardingStatus).toBe('deferred');
+    await page.reload();
+    await expect(titles).toHaveText(permanent);
+    await expect(finish).toBeVisible();
+    await finish.click();
+    await expect(welcome.getByRole('heading', { name: /Step 2 of 3/ })).toBeVisible();
+    await welcome.getByRole('button', { name: 'Skip for now' }).click();
+    await welcome.getByRole('button', { name: 'Settings', exact: true }).click();
+    await expect(welcome).toBeHidden();
+    await expect(prompt).toHaveCount(0);
+    await expect(titles).toHaveText(permanent);
+    await page.reload();
+    await expect(titles).toHaveText(permanent);
+    await expect(prompt).toHaveCount(0);
+  });
+}
 
 test('existing owners are not interrupted; failed saves retain drafts; 320px fits', async ({
   page,
@@ -273,8 +300,7 @@ test('existing owners are not interrupted; failed saves retain drafts; 320px fit
   await login(page);
   await expect(dialog(page)).not.toBeVisible();
   await page.goto('/settings');
-  await page.getByText('Welcome setup and instance status', { exact: true }).click();
-  await page.getByRole('button', { name: 'Run welcome setup' }).click();
+  await page.getByRole('button', { name: 'Finish setup', exact: true }).click();
   await page.setViewportSize({ width: 320, height: 700 });
   const welcome = dialog(page);
   await welcome.getByLabel('Timezone', { exact: true }).selectOption('UTC');
@@ -293,6 +319,9 @@ test('existing owners are not interrupted; failed saves retain drafts; 320px fit
   await expect(welcome.getByRole('heading', { name: /Step 2 of 3/ })).toBeVisible();
   await welcome.getByRole('button', { name: 'Finish setup later' }).click();
   await expect(welcome).not.toBeVisible();
+  await page.getByRole('link', { name: /^Athlete profile/ }).click();
+  await expect(page.getByRole('button', { name: 'Finish setup', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Your training context')).toHaveCount(0);
   await expect(page.getByLabel('Timezone', { exact: true })).toHaveValue('UTC');
 });
 
@@ -495,7 +524,7 @@ test('an existing Garmin owner adds Apple Health from Settings and keeps the imp
   await expectSourceShortcuts(page, ['Garmin import']);
   const jobs = await sql`select id,status,progress from host.jobs where plugin_id='garmin'`;
   await page.goto('/settings');
-  await page.getByRole('tab', { name: 'Activity sources', exact: true }).click();
+  await page.getByRole('link', { name: /^Activity sources/ }).click();
   await expect(page.getByRole('button', { name: 'Manage Garmin', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add Apple Health', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Apple Health', exact: true })).toBeVisible();

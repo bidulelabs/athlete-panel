@@ -19,6 +19,7 @@ import {
   agentConnectionStatusSchema,
 } from './domain';
 import { onboardingSchema } from './onboarding';
+import { applicationVersionSchema } from './application-version';
 import { activitySourcesSchema, type ActivitySources } from './activity-sources';
 import { garminConnectionSchema } from './garmin-connection';
 import { rejectionDiagnosticSchema, scanStateSchema } from './import-recovery';
@@ -247,6 +248,7 @@ export const workspaceEnvelopeSchema = z.object({
   changes: z.array(auditSummarySchema),
   jobs: z.array(jobSummarySchema),
   operational: z.array(operationalEntrySchema).optional(),
+  applicationVersion: applicationVersionSchema.optional(),
 });
 export type WorkspaceEnvelope = z.infer<typeof workspaceEnvelopeSchema>;
 export function parseWorkspaceEnvelope(value: unknown) {

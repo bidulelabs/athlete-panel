@@ -33,7 +33,11 @@ export function TrainingLoadFigure({
         icon={<Activity size={25} />}
         title="Set your resting and maximum heart rate in Settings"
         action={
-          <Button variant="outline" className="button" onClick={() => navigate('/settings')}>
+          <Button
+            variant="outline"
+            className="button"
+            onClick={() => navigate('/settings?tab=profile')}
+          >
             Open Settings
           </Button>
         }

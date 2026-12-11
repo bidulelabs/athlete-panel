@@ -117,8 +117,8 @@ function TargetsCard({
             <>Set targets can start from what you take now or what you aim for.</>
           ) : (
             <>
-              <a href="/settings">Open Settings</a>, then Nutrition, to say what you take now and
-              what you aim for, and start from it.
+              <a href="/settings?tab=nutrition">Open Nutrition settings</a> to say what you take now
+              and what you aim for, and start from it.
             </>
           )}
         </EmptyState>

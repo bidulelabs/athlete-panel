@@ -69,7 +69,7 @@ If a key is already stored, show its current state instead of requesting it agai
 | State | Suggested message and action |
 | --- | --- |
 | No key saved | **Connect Garmin** saves the key. **Continue** leaves setup available under Activity sources in Settings. |
-| Verification queued, worker unavailable | “Your key is saved. Connection checking will start when the background worker is available.” **Continue**; link to **Plugins → Instance status**. |
+| Verification queued, worker unavailable | “Your key is saved. Connection checking will start when the background worker is available.” **Continue**; link to **Settings → App status**. |
 | Account verified, import queued/running | “Garmin connected. Your data is importing in the background.” **Continue**; optionally show the current phase/date range, not an invented percentage. |
 | Temporary network/provider error | “Garmin is temporarily unavailable.” Show an actual scheduled retry time when known; **Retry connection** only when no active attempt/backoff prevents it. **Continue** remains available. |
 | Rate limited | “Garmin asked us to wait. We'll retry at [time].” Respect the existing retry schedule; no button bypasses it. |
@@ -100,7 +100,7 @@ Show a compact summary of saved values, for example:
 
 Derive Garmin wording from current verification, job and coverage state. “Latest history scan finished” does not mean every historical record exists. If status is stale or unavailable, say so. Never show the API key, its suffix or an account identifier.
 
-Below the summary, link to **Create a plan** (`/plans`), **Add a race** (`/races`) and **Set heart-rate zones** (`/settings`), each only while the plugin that provides its page (Training, Race analysis, Athlete) is enabled, then to **Settings** for activity sources and training preferences. Each link saves onboarding completion like **Open my calendar** and then opens its page, so **Finish setup** does not wait in Settings afterwards. If completion cannot be saved, the dialog stays on the summary with the error and the owner can try again.
+Below the summary, link to **Create a plan** (`/plans`), **Add a race** (`/races`) and **Set heart-rate zones** (`/settings?tab=profile`), each only while the plugin that provides its page (Training, Race analysis, Athlete) is enabled, then to **Settings** for activity sources and training preferences. Each link saves onboarding completion like **Open my calendar** and then opens its page, so **Finish setup** does not wait in Settings afterwards. If completion cannot be saved, the dialog stays on the summary with the error and the owner can try again.
 
 The actions are **Back** and **Open my calendar**. The primary action saves onboarding completion and navigates to `/calendar` while either source can continue connecting or importing. If completion cannot be saved, retain the summary and offer **Try again**. Closing still permits ordinary calendar access.
 
@@ -110,16 +110,18 @@ The actions are **Back** and **Open my calendar**. The primary action saves onbo
 
 ### Appearance, saving and resuming
 
+While setup is unfinished, Settings shows a **Welcome setup** prompt above **Athlete profile**. Its outlined **Finish setup** button opens the saved step. The prompt disappears on completion.
+
 | Situation | Behavior |
 | --- | --- |
 | Newly bootstrapped owner signs in | Open step 1 after the authenticated workspace and saved state load. Never flash the dialog before authentication. |
 | Refresh, browser closure or session expiry without deliberate dismissal | Resume the last saved step after sign-in. Saved values win over device defaults. Unsaved fields are not promised to survive. |
 | Back or successful step advance | Persist the current step. Saving preferences and their step transition is atomic. |
-| Close / Escape / follow a destination link out of the dialog (the links of the last step complete the setup instead) | Persist “deferred” and the current step, then close. Show an unobtrusive **Finish setup** action at the top of **Profile & zones** in Settings; do not automatically reopen on the next visit. |
+| Close / Escape / follow a destination link out of the dialog (the links of the last step complete the setup instead) | Persist “deferred” and the current step, then close. Show **Finish setup** above **Athlete profile** on the Settings list. The dialog stays closed until the owner resumes setup. |
 | Dismissal cannot be saved | Close the dialog, but show “Couldn't save your setup progress. Setup may reopen after refresh.” Offer retry from the workspace; don't trap the owner. |
 | Explicit resume from Settings | Set active and open the saved step. Re-read preferences and activity source status. |
 | Open my calendar or a link of the summary succeeds | Persist completed status and completion time. Never automatically show version 1 again. |
-| Owner existed before this feature's migration | Mark “existing owner”; no automatic dialog, even if the profile is empty. Settings offers **Run welcome setup** inside the closed **Welcome setup and instance status** section at the end of **Profile & zones**. Opening it uses current values. |
+| Owner existed before this feature's migration | Mark “existing owner”; no automatic dialog, even if the profile is empty. Settings offers **Finish setup**. Opening it uses current values. |
 | Password recovery, setup rerun or application upgrade | Preserve progress/completion; these are not new owners. |
 | Sign-in returns to an agent-approval deep link | Complete that requested action first. Defer automatic onboarding until a normal workspace visit; do not obscure or consume the approval link. |
 

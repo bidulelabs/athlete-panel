@@ -2234,7 +2234,7 @@ svg {
 }
 .operational-status {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   padding: 20px 0;
@@ -2245,9 +2245,46 @@ svg {
   color: var(--faint);
   margin-bottom: 7px;
 }
+.app-status-page {
+  max-width: 720px;
+}
+.app-status-page .operational-status {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border-bottom: 0;
+}
+.app-status-page .operational-status > div {
+  display: grid;
+  grid-template-columns: minmax(100px, 2fr) minmax(0, 3fr);
+  gap: 3px 14px;
+  align-items: baseline;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.app-status-page .operational-status dt {
+  font-size: 13px;
+  margin: 0;
+  color: var(--muted);
+}
+.app-status-page .operational-status dd {
+  grid-column: 2;
+  text-align: end;
+}
+.app-recovery-help {
+  margin-top: 24px;
+}
+.app-recovery-help h2 {
+  font-size: 19px;
+}
+.app-recovery-help p {
+  color: var(--muted);
+  line-height: 1.55;
+}
 .operational-status dd {
   margin: 0;
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 .schema-details {
   margin-top: 18px;

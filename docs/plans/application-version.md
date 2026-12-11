@@ -1,0 +1,32 @@
+# Running application version verification
+
+The owner approved the [feature specification](../features/application-version.md) on 2026-12-11. Verification uses isolated synthetic data. No production deployment is part of this task.
+
+| Check | Result |
+| --- | --- |
+| Generated artifacts and repository checks | Regeneration and the full check passed, including type checks, 1,685 unit tests and documentation validation. One process-lifecycle test encountered a permission error on the first run, then passed both in isolation and in the full rerun. |
+| Database integration | All 541 tests passed against disposable PostgreSQL 17. |
+| Production build and browser | The standalone build passed. Eight Chromium tests passed on desktop and phone in both themes. They covered both status-panel locations, the legacy fallback, and planning and logging a workout. Reviewed the screenshots for readability and wrapping. |
+| Development server | An authenticated read returned the full source fingerprint captured at startup. The same fingerprint remained visible after Next generated a development file. An anonymous read returned 401 and health omitted the identity. |
+| Docker source build | The standalone response over HTTPS matched the packaged version and source digest before and after restart. The release rehearsal also completed its backup and restore checks. |
+| Docker release-commit build | A second image built with a synthetic 40-character commit reported that exact commit in the authenticated response, matching its packaged metadata before and after restart. Its full release rehearsal passed. Neither image was published. |
+| Demo release selection | All 16 demo release tests passed, including the verified commit passed to the staging build. No live demo deployment was performed. |
+
+## Settings list and App status
+
+On 2026-12-11 the owner selected the Settings list mockup and the label **App status**. The Settings list, its detail page and the existing Plugins panel were verified with synthetic data.
+
+| Check | Result |
+| --- | --- |
+| Local preview | Signed in to the standalone web server with its worker running. Confirmed the version in the list, the live heartbeat in App status, the desktop sidebar, and return navigation on a phone. Screenshots showed no horizontal overflow. |
+| Browser tests | All 50 focused Chromium cases passed across desktop and phone. They covered both themes, keyboard activation, browser history, missing version information, worker and backup warnings, existing Settings shortcuts, and planning and logging a workout. |
+| Build and data | Generation and the standalone build passed. All 541 integration tests passed against disposable PostgreSQL. No migration or external deployment was needed. |
+| Repository and access checks | The full repository check passed with 1,685 unit tests. An intermittent process-group permission error in the local setup test cleared on isolated and full reruns. The running preview returned HTTP 401 for a signed-out workspace request and its public health response contained no version details. |
+
+### Finish setup in Settings
+
+On 2026-12-11 the owner requested a temporary **Finish setup** row above **Athlete profile**. The first implementation used the saved onboarding state to show the row, resume the last saved step and hide the row after completion. The previous prompt inside Athlete profile was removed.
+
+The standalone build and repository checks passed, including 1,685 unit tests. All 11 onboarding integration tests and 16 focused browser cases passed across desktop and phone. Two browser cases needed their profile-field check to open **Athlete profile** from the list and passed on rerun. Checks included keyboard activation, both themes, deferral, completion after reload, and workout planning and logging. The running local preview retained its unfinished synthetic setup. Completion was exercised on separate test storage.
+
+The owner then chose the original **Welcome setup** presentation above the three Settings links. The outlined **Finish setup** button reopens the saved step. The entire prompt disappears when setup is complete. The rebuilt local preview retained its unfinished synthetic state. The prompt and button were checked on desktop and phone in both themes. The standalone build, repository checks and all eight focused browser cases passed.

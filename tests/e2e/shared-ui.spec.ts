@@ -52,7 +52,7 @@ test('shared controls and all app pages retain usable themes, navigation and key
       });
     }
   }
-  await page.goto('/settings');
+  await page.goto('/settings?tab=profile');
   const tabs = page.getByRole('tablist', { name: 'Athlete settings' });
   expect((await tabs.boundingBox())!.y).toBeLessThan(
     (await page.getByRole('heading', { name: 'Athlete profile', exact: true }).boundingBox())!.y,

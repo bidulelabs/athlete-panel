@@ -89,7 +89,7 @@ export function connectionDetail(value: GarminStatus, workerAvailable: boolean):
     return `${value.lastErrorCode === 'rate_limited' ? 'Garmin asked us to wait.' : 'Garmin is temporarily unavailable.'} ${activitySummary(value)}.`;
   if (!workerAvailable && ['queued', 'running'].includes(value.currentJob?.status ?? ''))
     return value.verified
-      ? 'Imports are waiting for the background worker. Check Instance status on the Plugins page.'
+      ? 'Imports are waiting for the background worker. Check App status in Settings.'
       : 'Your key is saved. Connection checking will start when the background worker is available.';
   if (!value.verified) return 'Your key is saved. Waiting for Garmin to verify the connection.';
   if (

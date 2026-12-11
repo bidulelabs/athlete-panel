@@ -4,6 +4,12 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### App status
+
+- **Settings** opens with **Athlete profile**, **App status** and **Activity sources**. While welcome setup is incomplete, a separate **Welcome setup** prompt appears above **Athlete profile**. Its **Finish setup** button reopens the saved step. The App status row shows your running version and opens backup information and recovery help. Profile and training context tabs remain available under Athlete profile.
+
+- **Settings → App status** and **Plugins → App status** now show the running web app’s version, including any prerelease suffix, and a short commit or source fingerprint. Rebuild and restart through the normal update procedure. No new database migration or setting is required. [Running application version](features/application-version.md)
+
 ### Interface
 
 - The same gesture now has the same name everywhere. **Add** creates (**Add aid station**, **Add scenario**, **Add key expiry date**), **Save** with the name of what you edit replaces **Save changes** (**Save aid station**, **Save targets per hour**, **Save terrain**, **Save product**, **Save note**), **Link a workout** and **Link an activity** replace **Link workout** and **Link activity** on their buttons, and **Open course analysis** and **Open calendar** replace **View course analysis** and **View calendar**. Windows keep their titles. Nothing to do when upgrading: no stored data, plugin version or permission changes.
@@ -61,7 +67,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Settings
 
-- **Settings** has a lighter **Profile & zones** tab. The page is titled **Settings**, like the sidebar and the browser tab (it was **Athlete & context**), without the line above and the line below the title. The sentences under **Athlete profile**, **Weekly availability** and **Training zones** are gone (the zones keep one line about upper bounds in bpm instead of repeating it under each field), and so is the **Your training context** card beside the form. For an owner who set up before the welcome setup existed, the **Welcome setup** block and **Instance status and recovery** no longer sit above the first field: they are one closed section at the end, **Welcome setup and instance status**, which still holds **Run welcome setup**. An owner who has not finished the setup still sees **Finish setup** at the top. No upgrade steps. [First-time onboarding](features/first-time-onboarding.md)
+- **Settings** has a lighter **Profile & zones** tab. The page is titled **Settings**, like the sidebar and the browser tab (it was **Athlete & context**), without the line above and the line below the title. The sentences under **Athlete profile**, **Weekly availability** and **Training zones** are gone (the zones keep one line about upper bounds in bpm instead of repeating it under each field), and so is the **Your training context** card beside the form. No upgrade steps. [First-time onboarding](features/first-time-onboarding.md)
 
 ### Workspace shell
 

@@ -23,7 +23,7 @@ The workspace shell opens directly into each page's content, without a repeated 
 
 Stale-save responses and uncertain saves (network failure or an unreadable response) offer **Reload saved data** inside the owning form's error message, including modal editors. The action only reads the workspace, preserves the open draft and its original revision, and never repeats the mutation. It is disabled while loading and reports success or a retryable read failure in the same form. Reloading does not dismiss the original save error or imply that an uncertain save succeeded; the owner reviews the stored result before saving again.
 
-Pages with tabs (**Races**, **Settings**) put the tab in the address with `?tab=<name>` through `useTabInAddress`. The first tab keeps the plain address, an unknown name opens the first tab, and choosing a tab replaces the current history entry instead of adding one, so Back leaves the page.
+Pages with tabs (**Races**, **Settings**) put the tab in the address with `?tab=<name>` through `useTabInAddress`. The plain address and an unknown tab open Course on Races or the Settings list on Settings. Each Settings detail has its own tab address, and choosing a tab replaces the current history entry instead of adding one, so Back leaves the page.
 
 Each page sets the browser tab title to its sidebar name followed by **· Athlete Panel** (**Plugins** included). The server sets it from the plugin manifests when the address loads, and the workspace updates it when the owner changes page without reloading. An address that is not a page, and sign-in, keep **Athlete Panel · Your training workspace**.
 

@@ -1,0 +1,49 @@
+.settings-setup-prompt,
+.settings-directory {
+  max-width: 720px;
+}
+.settings-directory {
+  border-top: 1px solid var(--line);
+  margin-bottom: 24px;
+}
+.settings-directory-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 8px;
+  min-height: 68px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  text-decoration: none;
+}
+.settings-directory-row:hover {
+  background: var(--hover);
+}
+.settings-directory-row > svg {
+  color: var(--muted);
+  flex: none;
+}
+.settings-directory-row > svg:last-child {
+  margin-inline-start: auto;
+}
+.settings-directory-row span {
+  display: grid;
+  gap: 3px;
+}
+.settings-directory-row small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.settings-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-bottom: 6px;
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.settings-back:hover {
+  text-decoration: underline;
+}

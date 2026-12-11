@@ -52,7 +52,7 @@ export function AppleActivityZones({ activity, data, request }: ActivityDetailPr
         <h3>Heart-rate zones</h3>
         <p>
           Set {result.sport} heart-rate zones in{' '}
-          <a href="/settings">Settings → Profile &amp; zones</a>.
+          <a href="/settings?tab=profile">Settings → Profile &amp; zones</a>.
         </p>
       </div>
     );

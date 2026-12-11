@@ -272,7 +272,7 @@ test('approve nutrition changes, review the rows beside the race plan, apply and
     expect(applied.ok(), await applied.text()).toBe(true);
     auditId = (await applied.json()).id;
 
-    await page.goto('/settings');
+    await page.goto('/settings?tab=profile');
     await page.getByRole('tab', { name: 'Nutrition', exact: true }).click();
     await expect(page.getByRole('row', { name: new RegExp(bar.name) })).toBeVisible();
     await expect(page.getByRole('row', { name: new RegExp(gel.name) })).toContainText('35 g');

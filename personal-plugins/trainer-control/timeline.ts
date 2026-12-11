@@ -16,7 +16,7 @@ const STEP_NAMES = {
   cooldown: 'Cool-down',
 } as const;
 
-const PROFILE_LINK = { href: '/settings', label: 'Settings → Profile & zones' };
+const PROFILE_LINK = { href: '/settings?tab=profile', label: 'Settings → Profile & zones' };
 const MAX_SEGMENTS = 2000;
 
 export const DEFAULT_SLOPE_PERCENT = 0.5;

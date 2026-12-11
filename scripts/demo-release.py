@@ -88,6 +88,7 @@ def stage(tag, commit):
     result = subprocess.run([
         'npx', '--yes', 'vercel@68.5.0', 'deploy', '--prod', '--skip-domain', '--yes', '--json',
         '--token', os.environ['VERCEL_TOKEN'], '--env', 'ATHLETE_PANEL_PUBLIC_DEMO=true',
+        '--build-env', f'ATHLETE_PANEL_COMMIT={commit}',
         '--meta', f'athletePanelCommit={commit}', '--meta', f'athletePanelRelease={tag}',
     ], stdout=subprocess.PIPE)
     if result.returncode:

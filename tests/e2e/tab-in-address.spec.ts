@@ -54,5 +54,25 @@ test('Settings keeps the chosen tab in the address, through a reload', async ({ 
   await expect(tab('Notes')).toHaveAttribute('aria-selected', 'true');
 
   await tab('Profile & zones').click();
+  await expect(page).toHaveURL(/\/settings\?tab=profile$/);
+});
+
+test('App status supports browser history and returning to the Settings list', async ({ page }) => {
+  await signIn(page, 'dark');
+  await page.goto('/settings');
+  const sections = page.getByRole('navigation', { name: 'Settings sections' });
+  await sections.getByRole('link', { name: /^App status/ }).click();
+  const heading = page.getByRole('heading', { name: 'App status', exact: true });
+  await expect(heading).toBeVisible();
+  await page.goBack();
+  await expect(sections).toBeVisible();
+  await page.goForward();
+  await expect(heading).toBeVisible();
+  const sidebarSettings = page
+    .locator('.sidebar')
+    .getByRole('link', { name: 'Settings', exact: true });
+  if (await sidebarSettings.isVisible()) await sidebarSettings.click();
+  else await page.getByRole('link', { name: 'Back to Settings' }).click();
+  await expect(sections).toBeVisible();
   await expect(page).toHaveURL(/\/settings$/);
 });

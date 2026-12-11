@@ -31,10 +31,11 @@ import { Check, Edit3, Flag, HeartPulse, NotebookPen, Plus, Trash2 } from 'lucid
 import { useState, type FormEvent } from 'react';
 import { eventDeleteQuestion, mutate } from '../training/public/client';
 import { effectiveDate } from '../training/public/shared';
-import { OnboardingDialog, OnboardingResume } from './onboarding-client';
+import { OnboardingDialog } from './onboarding-client';
 import { PreferenceFields, suggestedPreferences } from './preferences';
 import { NutritionSettings } from './nutrition-settings';
 import { ActivitySourceOptions } from './activity-sources-client';
+import { BackToSettings, SettingsDirectory } from './settings-directory';
 export const contributions = { welcome: OnboardingDialog };
 
 import { ContextEditor, type ContextKind } from './context-editor';
@@ -233,10 +234,11 @@ const settingsTabs = {
   injuries: 'Injury constraints',
 } as const;
 
-const settingsTabIds = Object.keys(settingsTabs) as [
-  keyof typeof settingsTabs,
-  ...(keyof typeof settingsTabs)[],
-];
+const settingsTabIds = [
+  'directory',
+  'app-status',
+  ...(Object.keys(settingsTabs) as (keyof typeof settingsTabs)[]),
+] as const;
 
 export default function AthletePage(props: PluginPageProps) {
   const confirm = useConfirm();
@@ -245,11 +247,19 @@ export default function AthletePage(props: PluginPageProps) {
   const [tab, setTab] = useTabInAddress(settingsTabIds);
   const [editing, setEditing] = useState<{ kind: ContextKind; record?: any } | null>(null);
   const action = useAction();
-  const existingOwner = envelope.onboarding?.status === 'existing-owner';
   const kind: ContextKind = tab === 'notes' ? 'note' : tab === 'events' ? 'event' : 'injury';
   const records = tab === 'notes' ? data.notes : tab === 'events' ? data.events : data.injuries;
+  if (tab === 'directory') return <SettingsDirectory />;
+  if (tab === 'app-status')
+    return (
+      <>
+        <BackToSettings />
+        <OperationalStatus fullPage />
+      </>
+    );
   return (
     <>
+      <BackToSettings />
       <PageHeader
         title="Settings"
         actions={
@@ -270,19 +280,7 @@ export default function AthletePage(props: PluginPageProps) {
         </TabsList>
         <TabsContent value={tab}>
           {tab === 'profile' ? (
-            <>
-              {!existingOwner && <OnboardingResume />}
-              <ProfileForm key={`setup-${envelope.onboarding?.revision ?? 0}`} {...props} />
-              <details>
-                <summary>
-                  {existingOwner
-                    ? 'Welcome setup and instance status'
-                    : 'Instance status and recovery'}
-                </summary>
-                {existingOwner && <OnboardingResume />}
-                <OperationalStatus />
-              </details>
-            </>
+            <ProfileForm key={`setup-${envelope.onboarding?.revision ?? 0}`} {...props} />
           ) : tab === 'activity-sources' ? (
             <ActivitySourceOptions />
           ) : tab === 'nutrition' ? (

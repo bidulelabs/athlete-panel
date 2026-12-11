@@ -409,13 +409,6 @@ export function WorkspaceApp({
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => document.removeEventListener('visibilitychange', refreshWhenVisible);
   }, [refresh]);
-  useEffect(() => {
-    if (path !== '/plugins') return;
-    const timer = setInterval(() => {
-      void refresh();
-    }, 30000);
-    return () => clearInterval(timer);
-  }, [path, refresh]);
   const request = useCallback(
     createPluginRequester(async (pluginId: string, operation: string, body: unknown) => {
       const readOnly = operationContract(pluginId, operation)?.readOnly;
@@ -472,14 +465,11 @@ export function WorkspaceApp({
     }),
     [reloadSavedData, endSession],
   );
-  const navigate = useCallback(
-    (nextPath: string) => {
-      window.history.pushState(null, '', nextPath);
-      openLocation();
-      window.scrollTo({ top: 0 });
-    },
-    [openLocation],
-  );
+  const navigate = useCallback((nextPath: string) => {
+    window.history.pushState(null, '', nextPath);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.scrollTo({ top: 0 });
+  }, []);
   return (
     <WorkspaceFrame
       pages={activePages.filter((page) => page.showInSidebar?.(envelope) ?? true)}
@@ -991,8 +981,18 @@ export function ExtensionSlot({
   );
 }
 
-export function OperationalStatus() {
-  const { envelope } = useWorkspace();
+export function OperationalStatus({ fullPage = false }: { fullPage?: boolean } = {}) {
+  const { envelope, refresh } = useWorkspace();
+  useEffect(() => {
+    const timer = window.setInterval(() => void refresh(), 30000);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
+  const version = envelope.applicationVersion;
+  const buildLabels = {
+    commit: 'Commit',
+    source: 'Source',
+    'source-at-startup': 'Source at startup',
+  };
   const values = operationalValuesSchema.parse(
     Object.fromEntries((envelope.operational ?? []).map((row) => [row.key, row.value])),
   );
@@ -1007,12 +1007,29 @@ export function OperationalStatus() {
       ? new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
       : 'Not recorded';
   return (
-    <section className="section-block">
-      <div className="section-heading">
-        <h2>Instance status</h2>
-        <span className="muted-text">Visible only to the owner</span>
-      </div>
+    <section className={fullPage ? 'app-status-page' : 'section-block'}>
+      {fullPage ? (
+        <PageHeader title="App status" />
+      ) : (
+        <div className="section-heading">
+          <h2>App status</h2>
+          <span className="muted-text">Visible only to the owner</span>
+        </div>
+      )}
       <dl className="operational-status">
+        <div>
+          <dt>Application version</dt>
+          <dd>
+            {version ? (
+              <>
+                v{version.version} · {buildLabels[version.kind]}{' '}
+                <code>{version.revision.slice(0, 12)}</code>
+              </>
+            ) : (
+              'Version unavailable'
+            )}
+          </dd>
+        </div>
         <div>
           <dt>Background worker</dt>
           <dd role={health.workerWarning ? 'status' : undefined}>{health.worker}</dd>
@@ -1046,6 +1063,16 @@ export function OperationalStatus() {
         <p className="muted-text">
           Next scheduled backup: {timestamp(values.backupSchedule.nextRunAt)}
         </p>
+      )}
+      {fullPage && (
+        <section className="app-recovery-help">
+          <h2>Recovery help</h2>
+          <p>
+            {values.lastBackup?.completedAt
+              ? 'Keep the backup key and application encryption key separately from the archive. Run a restore test on your server before you need to recover the instance.'
+              : 'No successful backup has been recorded. Configure a backup destination on your server, keep a separate copy of the backup key, and run a restore test after the first verified backup.'}
+          </p>
+        </section>
       )}
       {migrations.length > 0 && (
         <details className="schema-details">

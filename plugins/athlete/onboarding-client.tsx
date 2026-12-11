@@ -12,7 +12,6 @@ import {
   operationalHealth,
   requestId,
   resolveWeekStartsOn,
-  useAction,
   useWorkspace,
 } from '@athlete-panel/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -25,40 +24,8 @@ import { PreferenceFields, suggestedPreferences } from './preferences';
 const nextSteps = [
   { label: 'Create a plan', path: '/plans', pluginId: 'training' },
   { label: 'Add a race', path: '/races', pluginId: 'race-analysis' },
-  { label: 'Set heart-rate zones', path: '/settings', pluginId: 'athlete' },
+  { label: 'Set heart-rate zones', path: '/settings?tab=profile', pluginId: 'athlete' },
 ];
-
-export function OnboardingResume() {
-  const { envelope, request } = useWorkspace();
-  const action = useAction();
-  const state = envelope.onboarding;
-  if (!state || state.status === 'completed') return null;
-  return (
-    <div className="onboarding-resume">
-      <div>
-        <strong>Welcome setup</strong>
-        <p>Confirm your preferences and choose activity sources.</p>
-        <ErrorMessage error={action.error} />
-      </div>
-      <Button
-        variant="outline"
-        className="button"
-        disabled={action.busy}
-        onClick={() =>
-          action.run(() =>
-            request('athlete', 'onboarding', {
-              action: 'resume',
-              expectedRevision: state.revision,
-              idempotencyKey: requestId(),
-            }),
-          )
-        }
-      >
-        {state.status === 'existing-owner' ? 'Run welcome setup' : 'Finish setup'}
-      </Button>
-    </div>
-  );
-}
 
 function PreferenceStep({
   busy,
@@ -456,9 +423,9 @@ export function OnboardingDialog() {
               <Button
                 variant="link"
                 className="text-button"
-                onClick={() => void dismiss('/plugins')}
+                onClick={() => void dismiss('/settings?tab=app-status')}
               >
-                Plugins → Instance status
+                Settings → App status
               </Button>
               .
             </p>

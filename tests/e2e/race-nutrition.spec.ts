@@ -206,7 +206,7 @@ test('without amounts in Settings the targets offer no starting point and point 
     page.getByText(/to say what you take now and what you aim for, and start from it\./),
   ).toBeVisible();
   await expect(
-    page.getByRole('link', { name: 'Open Settings', exact: true }).first(),
+    page.getByRole('link', { name: 'Open Nutrition settings', exact: true }).first(),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Set targets', exact: true }).click();
   const dialog = page.getByRole('dialog');

@@ -4,6 +4,7 @@ export * from './activity-sources';
 export * from './garmin-connection';
 export * from './apple-health';
 export * from './responses';
+export * from './application-version';
 export * from './operations';
 export * from './import-recovery';
 export * from './proposal-review';

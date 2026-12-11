@@ -373,6 +373,42 @@ describe('gear checklist in a proposal', () => {
       ]);
     });
 
+    it('shows the tick moving when two entries differ only by a place that reads like the mandatory mark', () => {
+      const mandatoryHeadlamp = gearItem(1, {
+        name: 'Headlamp',
+        where: 'Bag',
+        mandatory: true,
+        packed: true,
+      });
+      const lookalikeHeadlamp = gearItem(2, { name: 'Headlamp', where: 'Bag, mandatory' });
+      const withMandatoryTick = run(workspaceWithRace(), [
+        createRacePlan({ gear: [mandatoryHeadlamp, lookalikeHeadlamp] }),
+      ]).state;
+      const [change] = run(
+        withMandatoryTick,
+        [
+          updateRacePlan({
+            ...agentStrategy,
+            gear: [
+              agentGearItem(1, { id: id(102), name: 'Headlamp', where: 'Bag', mandatory: true }),
+              agentGearItem(2, { id: id(101), name: 'Headlamp', where: 'Bag, mandatory' }),
+            ],
+          }),
+        ],
+        'agent',
+      ).changes;
+      expect((change!.after as RacePlan).gear.map((item) => item.packed)).toEqual([false, true]);
+      expect(
+        proposalRows(change!, 'metric').filter((row) => row.field.includes(' · Packed')),
+      ).toEqual([
+        {
+          field: 'Gear · Gear item 1 · Packed (Headlamp, Bag, mandatory)',
+          before: 'Yes',
+          after: 'Moved to gear item 2 (Headlamp, Bag, mandatory)',
+        },
+      ]);
+    });
+
     it('shows no moved tick when the ticked item is renamed in place or pushed down by a new item', () => {
       expect(tickRowsAfterAgentWrites([agentHeadlamp({ name: 'Lamp' }), agentPoles()])).toEqual([]);
       expect(

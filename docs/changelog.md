@@ -33,6 +33,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 - **Recent changes** now says which race, phase or profile a change is about. After you edit a race plan, a fueling rehearsal or a race review, the entry reads, for example, **Updated race plan: Alpine Trail 42** instead of the same **Updated race plan** for every race. Adding a phase named Base reads **Created phase: Base** instead of **Created Period**, and saving your profile reads **Updated your profile** instead of **Updated training**. Entries of a race you deleted keep the plain wording. Undo works as before. No upgrade steps.
 
+### Calendar
+
+- On the **Calendar**, a planned workout card no longer carries a **Planned** badge: it reads sport, title and **Planned 1h**. **Completed**, **Partial**, **Skipped** and **Rest** cards keep their badge, so they stand out from the cards still to do. Screen readers still read the status. No upgrade steps. [Training workspace](features/training-workspace.md)
+
 ### Charts
 
 - **Charts** now reads only the workouts each chart needs: none for **Resting heart rate and HRV**, those of the chosen weeks for **Volume and climbing**, and those of the chosen weeks plus the 41 days before for **Estimated training load**. With years of saved workouts the three charts load faster. The numbers do not change. No upgrade steps. [Charts](features/charts.md)

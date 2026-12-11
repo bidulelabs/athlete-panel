@@ -143,7 +143,7 @@ const addReferences = async () => {
       terrain: 3,
     });
 };
-const changeTerrain = async () => {
+const setOtherTerrain = async () => {
   const { revision, sections, terrain } = await analysis({ raceId });
   await settings({
     raceId,
@@ -153,6 +153,9 @@ const changeTerrain = async () => {
     sections: endsOf(sections),
     sectionTerrain: {},
   });
+};
+const changeTerrain = async () => {
+  await setOtherTerrain();
   return (await analysis({ raceId })).estimate!.seconds;
 };
 
@@ -1266,6 +1269,7 @@ describe('race scenarios in the context', () => {
         await changeTerrain();
       },
     ],
+    ['the terrain of a course without an estimate', false, setOtherTerrain],
     [
       'the course',
       false,
@@ -1294,29 +1298,35 @@ describe('race scenarios in the context', () => {
     },
   );
 
-  it('refuses a proposal when the course estimate changed after the context was read, only for a grant with the flag', async () => {
-    await addReferences();
-    const racePlanId = await createOwnerRacePlan(raceId, 'Finish comfortably');
-    const withFlag = await grantWithRace({ raceIds: [raceId], allowRaceScenarios: true });
-    const withoutFlag = await grantWithRace({ raceIds: [raceId] });
-    const readWithFlag = await contextForToken(withFlag.token);
-    const readWithoutFlag = await contextForToken(withoutFlag.token);
-    await changeTerrain();
-    const racePlanUpdate = (read: { contextDigest: string }) => ({
-      commands: [
-        { action: 'racePlan.update', id: racePlanId, expectedRevision: 1, values: agentWrites() },
-      ],
-      summary: 'Prepare the race',
-      contextDigest: read.contextDigest,
-      idempotencyKey: randomUUID(),
-    });
-    await expect(
-      submitProposal(withFlag.token, racePlanUpdate(readWithFlag)),
-    ).rejects.toMatchObject({ code: 'stale_context' });
-    expect(await connection()`select id from host.proposals`).toHaveLength(0);
-    await submitProposal(withoutFlag.token, racePlanUpdate(readWithoutFlag));
-    expect(await connection()`select id from host.proposals`).toHaveLength(1);
-  });
+  it.each([
+    ['the course estimate', true],
+    ['the terrain of a course without an estimate', false],
+  ])(
+    'refuses a proposal when %s changed after the context was read, only for a grant with the flag',
+    async (_label, withReferences) => {
+      if (withReferences) await addReferences();
+      const racePlanId = await createOwnerRacePlan(raceId, 'Finish comfortably');
+      const withFlag = await grantWithRace({ raceIds: [raceId], allowRaceScenarios: true });
+      const withoutFlag = await grantWithRace({ raceIds: [raceId] });
+      const readWithFlag = await contextForToken(withFlag.token);
+      const readWithoutFlag = await contextForToken(withoutFlag.token);
+      await setOtherTerrain();
+      const racePlanUpdate = (read: { contextDigest: string }) => ({
+        commands: [
+          { action: 'racePlan.update', id: racePlanId, expectedRevision: 1, values: agentWrites() },
+        ],
+        summary: 'Prepare the race',
+        contextDigest: read.contextDigest,
+        idempotencyKey: randomUUID(),
+      });
+      await expect(
+        submitProposal(withFlag.token, racePlanUpdate(readWithFlag)),
+      ).rejects.toMatchObject({ code: 'stale_context' });
+      expect(await connection()`select id from host.proposals`).toHaveLength(0);
+      await submitProposal(withoutFlag.token, racePlanUpdate(readWithoutFlag));
+      expect(await connection()`select id from host.proposals`).toHaveLength(1);
+    },
+  );
 
   it('refuses a grant that shares scenarios for a race outside the next year, and creates nothing', async () => {
     const farRaceId = randomUUID();

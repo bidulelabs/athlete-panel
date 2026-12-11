@@ -19,7 +19,7 @@ import {
   AlertDialogTitle,
 } from './components/alert-dialog';
 
-type Confirm = (message: string, action?: string) => Promise<boolean>;
+type Confirm = (message: string, action?: string, signal?: AbortSignal) => Promise<boolean>;
 const ConfirmContext = createContext<Confirm | null>(null);
 const ConfirmationLayerContext = createContext<{
   isPending: () => boolean;
@@ -41,19 +41,30 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const pending = useRef<((value: boolean) => void) | null>(null);
   const isPending = useCallback(() => pending.current !== null, []);
   const trigger = useRef<HTMLElement | null>(null);
-  const confirm = useCallback<Confirm>((message, action = 'Confirm') => {
-    pending.current?.(false);
-    trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setPrompt({ message, action });
-    return new Promise((resolve) => {
-      pending.current = resolve;
-    });
-  }, []);
   const settle = useCallback((value: boolean) => {
     pending.current?.(value);
     pending.current = null;
     setPrompt(null);
   }, []);
+  const confirm = useCallback<Confirm>(
+    (message, action = 'Confirm', signal) => {
+      pending.current?.(false);
+      trigger.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setPrompt({ message, action });
+      return new Promise((resolve) => {
+        pending.current = resolve;
+        signal?.addEventListener(
+          'abort',
+          () => {
+            if (pending.current === resolve) settle(false);
+          },
+          { once: true },
+        );
+      });
+    },
+    [settle],
+  );
   const confirmationLayer = useMemo(
     () => ({ isPending, cancel: () => settle(false) }),
     [isPending, settle],

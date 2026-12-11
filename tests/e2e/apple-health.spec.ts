@@ -167,7 +167,7 @@ for (const theme of ['dark', 'light'] as const) {
       const details = await openActivities();
       await expect(
         details.getByRole('button', { name: 'Link a workout', exact: true }),
-      ).toBeDisabled();
+      ).toBeVisible();
       await expect(details.getByRole('button', { name: 'Saving…', exact: true })).toHaveCount(0);
       await details.getByRole('link', { name: 'Settings → Profile & zones' }).click();
       await expect(page.getByRole('tab', { name: 'Profile & zones', exact: true })).toBeVisible();

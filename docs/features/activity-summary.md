@@ -29,6 +29,8 @@ Apple Health runs and rides with usable readings show **Athlete Panel running zo
 
 In **Activities**, the window of a linked activity reads **Linked to <workout title>** as a link: it opens Calendar on the workout's day with the workout open ([test](../../tests/e2e/activity-linked-workout-link.spec.ts)).
 
+In **Activities**, the window of an unlinked activity reads **No workout linked.** with **Link a workout**. It opens the same **Link workout** window as Calendar: compatible workouts across dates with the same-day one first, and **Create a workout from this activity** ([test](../../tests/e2e/activity-create-workout.spec.ts)).
+
 ### Correct an activity’s sport
 
 The owner approved this feature on 2026-12-01 for an Apple Watch hike that was actually a ski tour. The same control applies to Garmin recordings. [Decision and task record](../decisions/028-imported-activity-sport.md)

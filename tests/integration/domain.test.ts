@@ -25,8 +25,10 @@ import {
 
 const suppliedUrl = isolatedDatabaseUrl();
 const id = (value: number) => `00000000-0000-4000-8000-${value.toString().padStart(12, '0')}`;
-const save = (commands: CommandInput[], idempotencyKey = randomUUID()) =>
-  mutate({ commands, idempotencyKey });
+const save = async (commands: CommandInput[], idempotencyKey = randomUUID()) => {
+  const saved = await mutate({ commands, idempotencyKey });
+  return { ...saved, id: saved.id! };
+};
 const workout = (overrides: Record<string, unknown> = {}) => ({
   id: id(2),
   title: 'Ride',
@@ -162,6 +164,37 @@ describe('transactional training and external-agent workflow', () => {
     expect((await loadWorkspace()).workouts).toEqual([]);
     expect(await connection()`select id from host.changes`).toHaveLength(0);
     expect(await connection()`select key from host.idempotency`).toHaveLength(0);
+  });
+
+  it('adds no history entry when a save changes nothing and still adds one when it changes something', async () => {
+    const mutateCommands = (commands: CommandInput[], idempotencyKey = randomUUID()) =>
+      mutate({ commands, idempotencyKey });
+    await save([{ action: 'workout.create', values: workout() as never }]);
+    const historyRows = async () => (await connection()`select id from host.changes`).length;
+    expect(await historyRows()).toBe(1);
+    const unchangedValues = { title: 'Ride', durationSeconds: 3600, distanceMeters: 30000 };
+    const unchangedKey = randomUUID();
+    const unchanged = await mutateCommands(
+      [{ action: 'workout.update', id: id(2), expectedRevision: 1, values: unchangedValues }],
+      unchangedKey,
+    );
+    expect(unchanged).toEqual({ id: null, changes: [] });
+    expect(await historyRows()).toBe(1);
+    expect((await loadWorkspace()).workouts[0]?.revision).toBe(1);
+    expect(
+      await connection()`select key from host.idempotency where key=${unchangedKey}`,
+    ).toHaveLength(1);
+    expect(
+      await mutateCommands(
+        [{ action: 'workout.update', id: id(2), expectedRevision: 1, values: unchangedValues }],
+        unchangedKey,
+      ),
+    ).toEqual(unchanged);
+    const changed = await mutateCommands([
+      { action: 'workout.update', id: id(2), expectedRevision: 1, values: { title: 'Long ride' } },
+    ]);
+    expect(changed.id).toEqual(expect.any(String));
+    expect(await historyRows()).toBe(2);
   });
 
   it('persists week preferences across connections without moving training dates', async () => {

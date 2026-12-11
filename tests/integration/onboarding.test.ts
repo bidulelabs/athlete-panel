@@ -41,6 +41,26 @@ beforeEach(async () => {
 });
 afterAll(closeDatabase);
 
+it('adds no history entry when preferences are saved again without a change', async () => {
+  await bootstrapOwner('synthetic-onboarding-password');
+  const historyRows = async () => (await connection()`select id from host.changes`).length;
+  await action('preferences', { values: preferences, expectedProfileRevision: null });
+  expect(await historyRows()).toBe(1);
+  await action('back');
+  await action('preferences', {
+    values: preferences,
+    expectedProfileRevision: (await loadWorkspace()).profile!.revision,
+  });
+  expect(await readOnboarding()).toMatchObject({ status: 'active', step: 2 });
+  expect(await historyRows()).toBe(1);
+  await action('back');
+  await action('preferences', {
+    values: { ...preferences, units: 'metric' },
+    expectedProfileRevision: (await loadWorkspace()).profile!.revision,
+  });
+  expect(await historyRows()).toBe(2);
+});
+
 it('bootstraps pending once, saves preferences atomically, completes and survives recovery', async () => {
   await bootstrapOwner('synthetic-onboarding-password');
   expect(await readOnboarding()).toMatchObject({ status: 'pending', step: 1 });

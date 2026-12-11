@@ -130,6 +130,7 @@ export function ConnectionAccess({
   const [raceIds, setRaceIds] = useState<string[]>([]);
   const [includeRaceLessons, setIncludeRaceLessons] = useState(false);
   const [allowNutritionChanges, setAllowNutritionChanges] = useState(false);
+  const [allowRaceScenarios, setAllowRaceScenarios] = useState(false);
   const chosenRaces = racesToPrepare.filter((race) => raceIds.includes(race.id));
   const chosenRaceTitles = new Intl.ListFormat('en').format(chosenRaces.map((race) => race.title));
   const [historyRange, setHistoryRange] = useState(() =>
@@ -345,6 +346,17 @@ export function ConnectionAccess({
                 preferences and hourly amounts
               </label>
             )}
+            {chosenRaces.length > 0 && (
+              <label className="checkbox-row">
+                <Checkbox
+                  name="allowRaceScenarios"
+                  checked={allowRaceScenarios}
+                  onCheckedChange={(value) => setAllowRaceScenarios(value === true)}
+                />
+                Share race scenarios: the effort, weather and weather note of the race plan, and
+                your saved scenarios
+              </label>
+            )}
           </>
         )}
       </div>
@@ -463,6 +475,11 @@ export function ConnectionAccess({
                   {chosenRaces.length > 0 && allowNutritionChanges
                     ? 'permitted, to add or change products, carry capacity, preferences and the hourly amounts you take and aim for (never to remove a product)'
                     : 'not permitted'}
+                  <br />
+                  Race scenarios:{' '}
+                  {chosenRaces.length > 0 && allowRaceScenarios
+                    ? 'shared, with the effort, weather and weather note of the race plan'
+                    : 'not shared'}
                   <br />
                   Can also read profile, goals, availability, zones, training, events, injuries,
                   activities and health in this period.

@@ -1,4 +1,5 @@
-import type { TrainingEvent } from '../packages/contracts/src';
+import type { RaceCourseBaseline, TrainingEvent } from '../packages/contracts/src';
+import { canonical, digest } from '../packages/host/src/crypto';
 import type { Transaction } from '../packages/host/src/db';
 import { isDeployedPluginEnabled } from '../packages/host/src/plugins';
 import { readRaceCourseSummary } from '../plugins/race-analysis/public/server';
@@ -20,3 +21,11 @@ export const readRaceCoursesInDateOrder = (
         return course ? { eventId: race.id, ...course } : { eventId: race.id, course: null };
       }),
   );
+
+export const raceCourseBaselines = (
+  raceCourses: Awaited<ReturnType<typeof readRaceCoursesInDateOrder>>,
+): RaceCourseBaseline[] =>
+  raceCourses.map((raceCourse) => ({
+    eventId: raceCourse.eventId,
+    courseDigest: digest(canonical(raceCourse)),
+  }));

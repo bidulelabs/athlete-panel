@@ -43,6 +43,7 @@ export const chartsBucketSchema = z.object({
   recordedSeconds: historyMeasureSchema,
   recordedSecondsBySport: z.record(z.enum(chartsSports), historyMeasureSchema),
   recordedElevationMetersBySport: z.record(z.enum(chartsSports), historyMeasureSchema),
+  recordedElevationLossMeters: historyMeasureSchema,
   runningClimb: z.object({
     sessionCount: z.number().int(),
     measuredSessionCount: z.number().int(),

@@ -55,8 +55,6 @@ it('sets the backup identity from the non-root operator even when it differs fro
       BACKUP_UID: '24017',
       BACKUP_GID: '24018',
     });
-    uid.mockReturnValue(0);
-    expect(() => hostedValues('training.example.com', '/backups', 'v1')).toThrow(/non-root/);
   } finally {
     uid.mockRestore();
     gid.mockRestore();

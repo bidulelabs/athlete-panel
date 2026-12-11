@@ -78,6 +78,9 @@ def main():
         if not args.image:
             print('Building the production image…', flush=True)
             run(['docker', 'build', '-t', image, '.'])
+        run(['docker', 'run', '--rm', '--read-only', '--tmpfs', '/tmp', '--network', 'none',
+             '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--user', '0:0', image,
+             'node', '--import', 'tsx', 'tests/fixtures/hosted-root-configuration.mjs'])
         run(compose + ['up', '-d', '--wait', 'db'])
         run(compose + ['run', '--rm', '--no-deps', 'admin', 'pnpm', '--version'])
         run(compose + ['run', '--rm', '--no-deps', 'admin', 'pnpm', 'db:migrate'])

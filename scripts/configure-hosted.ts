@@ -18,10 +18,8 @@ export function hostedValues(domain: string, destination: string, release: strin
     );
   const uid = process.getuid?.(),
     gid = process.getgid?.();
-  if (uid === undefined || uid === 0 || gid === undefined)
-    throw new LocalError(
-      'Run hosted configuration as the non-root account that will own the backup key and destination.',
-    );
+  if (uid === undefined || gid === undefined)
+    throw new LocalError('Hosted configuration requires a numeric Unix user and group.');
   return {
     ...instanceSecrets(),
     POSTGRES_DB: 'athlete_panel',
@@ -132,6 +130,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         options[args[i]] = args[i + 1];
       }
       if (Object.keys(options).length !== 3) throw new LocalError(usage);
+      if (process.getuid?.() === 0)
+        throw new LocalError(
+          'Run manual hosted configuration as the non-root account that will own the backup key and destination.',
+        );
       const root = fileURLToPath(new URL('..', import.meta.url));
       unlock = await acquireLocalLock(root);
       await configureHosted(

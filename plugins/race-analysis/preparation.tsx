@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import {
   Button,
@@ -73,14 +73,22 @@ export function Preparation({
   request,
   reload,
   undoing,
+  visible,
 }: Pick<PluginPageProps, 'data' | 'request'> &
   Pick<RaceAnalysis, 'race' | 'course' | 'sections'> & {
     reload: () => Promise<unknown>;
     undoing: ReturnType<typeof useAction>;
+    visible: boolean;
   }) {
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const action = useAction();
   const [saved, setSaved] = useState(false);
-  const [draft, setDraft] = useState<{ racePlan: RacePlan | undefined } | null>(null);
+  const [draft, setDraft] = useState<{
+    racePlan: RacePlan | undefined;
+    courseSections: string;
+  } | null>(null);
+  const [formResets, setFormResets] = useState(0);
   const openingCopyDialog = useAction();
   const [copyDialog, setCopyDialog] = useState<RacePastEffortsToCopy | null>(null);
   const [copyNotice, setCopyNotice] = useState<{ text: string; undo: CopyUndo | null } | null>(
@@ -91,6 +99,8 @@ export function Preparation({
   const racePlan = draft ? draft.racePlan : savedPlan;
   const courseId = course?.id ?? null;
   const rows = pacingRows(racePlan?.pacing ?? [], sections);
+  const courseSections = `${courseId}:${rows.map((row) => `${row.fromMeters}-${row.toMeters}`).join(',')}`;
+  const courseSectionsChanged = draft !== null && draft.courseSections !== courseSections;
   const [openFolds, setOpenFolds] = useState({ pacing: rows.length === 0, notes: false });
   const writtenEfforts = rows.filter((row) => row.effort).length;
   const assumptionCount = racePlan?.assumptions.length ?? 0;
@@ -166,7 +176,10 @@ export function Preparation({
               disabled={busy || draft !== null}
               title={draft ? 'Save your changes first' : undefined}
               onClick={() =>
-                void openingCopyDialog.run(async () => setCopyDialog(await readPastEffortsToCopy()))
+                void openingCopyDialog.run(async () => {
+                  const pastEffortsToCopy = await readPastEffortsToCopy();
+                  if (visibleRef.current) setCopyDialog(pastEffortsToCopy);
+                })
               }
             >
               Copy from another race
@@ -228,11 +241,11 @@ export function Preparation({
       )}
       <LastRaceLessons data={data} race={race} />
       <form
-        key={racePlan?.revision ?? 0}
+        key={`${racePlan?.revision ?? 0}-${formResets}`}
         className="race-form race-preparation-form"
         onChange={() => {
           setSaved(false);
-          if (!draft) setDraft({ racePlan: savedPlan });
+          if (!draft) setDraft({ racePlan: savedPlan, courseSections });
         }}
         onSubmit={(event) => {
           event.preventDefault();
@@ -338,11 +351,12 @@ export function Preparation({
         <ErrorMessage error={action.error} />
         <div className="race-save-bar">
           <span role="status">{saved ? 'Preparation saved.' : ''}</span>
-          {draft && draft.racePlan?.revision !== savedPlan?.revision && (
+          {draft && (draft.racePlan?.revision !== savedPlan?.revision || courseSectionsChanged) && (
             <>
               <span>
-                The saved plan has changed. Your draft is retained; choose Use saved plan to start
-                again from the latest values.
+                {draft.racePlan?.revision !== savedPlan?.revision
+                  ? 'The saved plan has changed. Your draft is retained; choose Use saved plan to start again from the latest values.'
+                  : 'The course sections changed. Your draft is retained; choose Use saved plan to start again from the saved plan.'}
               </span>
               <Button
                 type="button"
@@ -350,6 +364,7 @@ export function Preparation({
                 disabled={busy}
                 onClick={() => {
                   setDraft(null);
+                  setFormResets((resets) => resets + 1);
                   action.setError(null);
                 }}
               >
@@ -357,7 +372,7 @@ export function Preparation({
               </Button>
             </>
           )}
-          <SubmitButton busy={action.busy} disabled={undoing.busy}>
+          <SubmitButton busy={action.busy} disabled={undoing.busy || courseSectionsChanged}>
             Save preparation
           </SubmitButton>
         </div>

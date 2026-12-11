@@ -568,6 +568,7 @@ function SelectedRace({
             request={props.request}
             reload={reload}
             undoing={undoing}
+            visible={tab === 'preparation'}
           />
         </div>
       </TabsContent>

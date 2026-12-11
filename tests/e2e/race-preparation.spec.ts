@@ -369,6 +369,68 @@ test('keeps what is typed on Preparation while another tab is open, until it is 
   await expect(copyFromAnotherRace).toBeEnabled();
 });
 
+test('does not open the copy window over another tab when its answer comes late', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await openPreparation(page);
+  let answerNow!: () => void;
+  const mayAnswer = new Promise<void>((resolve) => {
+    answerNow = resolve;
+  });
+  await page.route('**/api/plugins/race-analysis/past-efforts-to-copy', async (route) => {
+    await mayAnswer;
+    await route.continue();
+  });
+  const answered = page.waitForResponse('**/api/plugins/race-analysis/past-efforts-to-copy');
+  await page.getByRole('button', { name: 'Copy from another race', exact: true }).click();
+  await page.getByRole('tab', { name: 'Course', exact: true }).click();
+  answerNow();
+  await answered;
+  await openPreparation(page);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Copy from another race', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test('holds a draft back when the course sections changed on Course, until it is reset', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await openPreparation(page);
+  await openFold(page, 'Pacing by section');
+  const firstSection = page.locator('.race-pacing input').first();
+  await firstSection.fill('Easy, walk the steep ramps');
+  await page.getByLabel(/^Briefing/).fill('My draft');
+  const saveButton = page.getByRole('button', { name: 'Save preparation', exact: true });
+  const sectionsChanged = page.getByText(/The course sections changed/);
+
+  await page.getByRole('tab', { name: 'Course', exact: true }).click();
+  await openPreparation(page);
+  await expect(firstSection).toHaveValue('Easy, walk the steep ramps');
+  await expect(sectionsChanged).toHaveCount(0);
+  await expect(saveButton).toBeEnabled();
+
+  await uploadCourse(page, syntheticGpx({ km: 30, salt: 'replacement' }), true);
+  await openPreparation(page);
+  await expect(sectionsChanged).toBeVisible();
+  await expect(saveButton).toBeDisabled();
+  await expect(page.getByLabel(/^Briefing/)).toHaveValue('My draft');
+
+  await page.getByRole('button', { name: 'Use saved plan', exact: true }).click();
+  await expect(sectionsChanged).toHaveCount(0);
+  await expect(firstSection).toHaveValue('');
+  await expect(page.getByLabel(/^Briefing/)).toHaveValue('');
+  await expect(saveButton).toBeEnabled();
+});
+
 test('keeps the fields read-only until a slow save has finished', async ({ page, baseURL }) => {
   await signIn(page, 'light');
   const raceId = await createRace(page, baseURL!);

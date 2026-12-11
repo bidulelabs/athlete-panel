@@ -451,7 +451,7 @@ const scope = (values: Partial<PlanningScope> = {}): PlanningScope => ({
   from: '2026-11-01',
   to: '2027-06-30',
   includeNotes: false,
-  raceId,
+  raceIds: [raceId],
   ...values,
 });
 const profileChange = (command: AgentCommand): EntityChange => {
@@ -498,7 +498,7 @@ describe('nutrition changes permission', () => {
         false,
       );
     expect(
-      planningScopeSchema.parse({ ...planning, raceId, allowNutritionChanges: true })
+      planningScopeSchema.parse({ ...planning, raceIds: [raceId], allowNutritionChanges: true })
         .allowNutritionChanges,
     ).toBe(true);
   });

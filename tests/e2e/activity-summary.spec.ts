@@ -220,3 +220,26 @@ for (const theme of ['dark', 'light'] as const) {
     });
   }
 }
+
+test('the Activities title is not covered by the header buttons on a phone', async ({ page }) => {
+  await preview(page, 'metric');
+  for (const width of [375, 320]) {
+    await page.setViewportSize({ width, height: 812 });
+    const titleText = await page
+      .getByRole('heading', { name: 'Activities', exact: true })
+      .evaluate((heading) => {
+        const range = document.createRange();
+        range.selectNodeContents(heading);
+        return range.getBoundingClientRect().toJSON();
+      });
+    for (const name of ['Garmin import', 'Apple Health']) {
+      const button = await page.getByRole('button', { name }).boundingBox();
+      const overlaps =
+        titleText.left < button!.x + button!.width &&
+        titleText.right > button!.x &&
+        titleText.top < button!.y + button!.height &&
+        titleText.bottom > button!.y;
+      expect(overlaps, `${name} covers the title at ${width}px`).toBe(false);
+    }
+  }
+});

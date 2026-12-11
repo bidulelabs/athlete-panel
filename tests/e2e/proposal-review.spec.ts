@@ -173,6 +173,21 @@ test('pending proposals are listed and applied or rejected ones sit under Past p
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).not.toBeVisible();
 
+    expect((await owner('undo', { id: appliedChangeId!, idempotencyKey: randomUUID() })).ok()).toBe(
+      true,
+    );
+    appliedChangeId = undefined;
+    await page.reload();
+    await pastSection.locator('summary').click();
+    await expect(pastRowFor(`Applied ${summarySuffix}`).locator('.badge')).toHaveText('Undone');
+    await expect(pastRowFor(`Rejected ${summarySuffix}`).locator('.badge')).toHaveText('rejected');
+    await pastRowFor(`Applied ${summarySuffix}`)
+      .getByRole('button', { name: 'View details', exact: true })
+      .click();
+    await expect(page.getByRole('dialog').getByText('Undone', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+
     await page.route('**/api/workspace?*', async (route) => {
       const response = await route.fetch();
       const envelope = await response.json();

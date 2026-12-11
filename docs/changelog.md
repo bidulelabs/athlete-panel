@@ -24,6 +24,7 @@ Use the documentation link for the version you installed. Each release page incl
 ### Charts
 
 - **Charts** now reads only the workouts each chart needs: none for **Resting heart rate and HRV**, those of the chosen weeks for **Volume and climbing**, and those of the chosen weeks plus the 41 days before for **Estimated training load**. With years of saved workouts the three charts load faster. The numbers do not change. No upgrade steps. [Charts](features/charts.md)
+- **Charts** says less. The line under the title is gone, and the readout under **Volume and climbing** no longer repeats **No sessions recorded** for **Climbing**, **Running climb** and the running and other sports split of a week with no recorded session. The values are still in **View values**. No upgrade steps. [Charts](features/charts.md)
 
 ### Public demo
 

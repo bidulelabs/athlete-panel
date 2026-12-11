@@ -24,6 +24,7 @@ function latestFinishedWeekIndex(weeks: VolumeWeek[], today: string) {
 }
 
 function SelectedWeek({ week }: { week: VolumeWeek }) {
+  const hasSessions = week.recordedSessionCount > 0;
   return (
     <dl className="charts-readout" aria-live="polite">
       <div className="charts-readout-title">
@@ -34,7 +35,9 @@ function SelectedWeek({ week }: { week: VolumeWeek }) {
         <dt>Recorded</dt>
         <dd>
           {week.recordedLabel}
-          <small>{`running ${week.runningLabel}, other sports ${week.otherSportsLabel}`}</small>
+          {hasSessions && (
+            <small>{`running ${week.runningLabel}, other sports ${week.otherSportsLabel}`}</small>
+          )}
         </dd>
       </div>
       <div>
@@ -45,17 +48,21 @@ function SelectedWeek({ week }: { week: VolumeWeek }) {
         <dt>Phase target</dt>
         <dd>{week.targetLabel}</dd>
       </div>
-      <div>
-        <dt>Climbing</dt>
-        <dd>
-          {week.recordedElevationLabel}
-          <small>{`running ${week.runningElevationLabel}`}</small>
-        </dd>
-      </div>
-      <div>
-        <dt>Running climb</dt>
-        <dd>{week.runningClimb}</dd>
-      </div>
+      {hasSessions && (
+        <>
+          <div>
+            <dt>Climbing</dt>
+            <dd>
+              {week.recordedElevationLabel}
+              <small>{`running ${week.runningElevationLabel}`}</small>
+            </dd>
+          </div>
+          <div>
+            <dt>Running climb</dt>
+            <dd>{week.runningClimb}</dd>
+          </div>
+        </>
+      )}
     </dl>
   );
 }

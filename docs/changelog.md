@@ -4,9 +4,14 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Calendar
+
+- Each calendar week with planned workouts now has a **Duplicate week** button next to **Show details** in its opened summary. Pick the week to copy to (the next week by default) and one save adds a copy of every workout of the week on the same day of the target week. A workout of a plan stays in that plan on the matching day; an independent workout stays independent. Logged results, linked activities, notes and events are not copied, and the workouts already in the target week stay as they are. **Recent changes** in **Training plans** lists it as one change, and one **Undo** removes every copy. [Training workspace](features/training-workspace.md#duplicating-a-week)
+
 ### Race preparation
 
 - **Copy from another race** can now copy the **past efforts used for the estimate**. The new choice is unchecked by default (they change this race's finish estimate at once, and whether another race's efforts are comparable is yours to decide) and reads how many efforts it would add. The copy points at the files already stored, so nothing is stored twice and the 512 MiB limit does not move; an effort whose file the race already uses is skipped; and a copy that would pass the 20 efforts of a race is refused before it starts, never cut to fit. The race can be one that has past efforts and no food plan or briefing. **Undo** removes the copied efforts together with the food plan or briefing the same copy wrote, and is refused, with nothing changed, when the efforts or the course of the race changed since. When a copy also wrote the food plan or the briefing, that entry in **Recent changes** shows **Undo unavailable**, so the plan never comes back without the efforts. [Copy from another race](https://github.com/bidulelabs/athlete-panel/blob/main/docs/features/race-preparation.md#copy-from-another-race) · [Past efforts copy upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#past-efforts-copy-upgrade)
+
 ### Security
 
 - **Settings** now has a **Signed-in devices** section under **Profile & zones** with **Sign out other devices**. It ends the login of every other browser and phone and keeps this one signed in, so a lost or sold device no longer stays signed in until the password is recovered at the console. A saved offline calendar already on another device stays readable for up to 7 days. Agent access grants are not touched: each keeps its own **Disconnect**. The public demo does not offer it. [Owner sessions](features/owner-sessions.md)

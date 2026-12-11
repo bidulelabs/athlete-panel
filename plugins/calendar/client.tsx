@@ -24,6 +24,7 @@ import {
 import { effectiveDate } from '../training/public/shared';
 import { weeklySummary, weekTargets } from '../training/public/shared';
 import { WeeklySummary } from './weekly-summary';
+import { DuplicateWeekDialog } from './duplicate-week-dialog';
 import { weeklySleep, weeklyHrv } from './weekly-sleep';
 import { LinkWorkoutDialog, WorkoutEditor, WorkoutInspector } from '../training/public/client';
 import { ContextEditor } from '../athlete/public/client';
@@ -361,6 +362,9 @@ function OnlineCalendar({
   const calendarRef = useRef<HTMLElement>(null);
   const drag = useWorkoutDrag(calendarRef);
   const [context, setContext] = useState<EditorState | null>(null);
+  const [duplicatingWeek, setDuplicatingWeek] = useState<{ start: string; end: string } | null>(
+    null,
+  );
   const [detail, setDetail] = useState<(CardSelection & { originDate?: string }) | null>(null);
   const nights = useMemo(() => sleepNights(data.health), [data.health]);
   const selected = data.workouts.find((workout) => workout.id === selectedId);
@@ -437,6 +441,9 @@ function OnlineCalendar({
               units={data.profile?.units ?? 'metric'}
               today={today}
               durationTarget={durationTarget}
+              onDuplicateWeek={() =>
+                setDuplicatingWeek({ start: total.startDate, end: total.endDate })
+              }
               onSession={(session) => {
                 if (session.kind === 'activity') setDetail({ kind: 'activity', id: session.id });
                 else setSelectedId(session.id);
@@ -496,6 +503,13 @@ function OnlineCalendar({
         />
       )}
       {addingDate && <WorkoutEditor defaultDate={addingDate} onClose={() => setAddingDate(null)} />}
+      {duplicatingWeek && (
+        <DuplicateWeekDialog
+          sourceStart={duplicatingWeek.start}
+          sourceEnd={duplicatingWeek.end}
+          onClose={() => setDuplicatingWeek(null)}
+        />
+      )}
       {drag.manualLogToReplace && (
         <LinkWorkoutDialog
           activity={drag.manualLogToReplace.activity}

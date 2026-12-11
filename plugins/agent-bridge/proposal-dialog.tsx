@@ -182,7 +182,9 @@ function ProposalDialog({
             </p>
           )}
         </section>
-        {!pending && <Badge className="badge">{proposal.status}</Badge>}
+        {!pending && (
+          <Badge className="badge">{proposal.undoneAt ? 'Undone' : proposal.status}</Badge>
+        )}
         {proposal.warnings?.map((warning, index) => (
           <Alert role="status" className="callout" key={index}>
             {typeof warning === 'string' ? warning : (warning.message ?? JSON.stringify(warning))}

@@ -14,7 +14,7 @@ Race preparation needs a stored race plan that an agent proposes together with p
 
 Store the race plan as a Training record of kind `racePlan`, one per race, with no SQL migration. Reuse the immutable proposal and owner review workflow with two commands, `racePlan.create` and `racePlan.update`. A plugin-owned table with its own proposal channel was rejected: it would not apply atomically with workouts and would open a second agent write path. Fields on the race event were rejected: agents cannot update events.
 
-Add optional `raceId` to modern planning scopes as the single permission for one race. The planning context carries `racePlans` only when it is set, so grants without it keep their exact context digest, and pending reads, proposals and saved contexts stay valid.
+Add optional `raceId` to modern planning scopes as the single permission for one race (replaced by `raceIds` in [ADR 036](036-races-of-one-connection.md)). The planning context carries `racePlans` only when it is set, so grants without it keep their exact context digest, and pending reads, proposals and saved contexts stay valid.
 
 Agents never write the target. The engine records the course and target a strategy was written for, so a later change can mark the plan as needing review without rewriting it.
 

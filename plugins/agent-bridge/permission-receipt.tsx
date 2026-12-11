@@ -17,7 +17,8 @@ import {
   type AgentConnectionStatus,
   type HistoryScope,
 } from '@athlete-panel/contracts';
-import { Button } from '@athlete-panel/ui';
+import { Button, useWorkspace } from '@athlete-panel/ui';
+import { eventTitlesById } from './connection-periods';
 import './permission-receipt.css';
 
 const categoryNames: Record<HistoryScope['categories'][number], string> = {
@@ -80,6 +81,7 @@ export function PermissionReceipt({
   onDone: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const { data } = useWorkspace();
   useEffect(() => {
     if (focusHeading) heading.current?.focus();
   }, [focusHeading]);
@@ -160,7 +162,7 @@ export function PermissionReceipt({
               <ChevronRight size={15} aria-hidden="true" />
               Shared data details
             </summary>
-            {describeAgentAccess(grant).map((description) => (
+            {describeAgentAccess(grant, eventTitlesById(data.events)).map((description) => (
               <p key={description}>{description}</p>
             ))}
           </details>

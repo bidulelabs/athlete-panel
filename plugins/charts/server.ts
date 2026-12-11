@@ -1,12 +1,14 @@
 import {
   chartsLongLoadAverageDays,
   chartsSummaryInputSchema,
+  chartsYearRecapInputSchema,
   chartsUsualRangeLookbackNights,
   emptyWorkspace,
   type Activity,
   type HealthRecord,
   type Period,
   type Plan,
+  type RaceReview,
   type TrainingEvent,
   type Workout,
 } from '@athlete-panel/contracts';
@@ -16,6 +18,7 @@ import { repositories } from '../../instance/services';
 import { addDays } from '../training/public/shared';
 import { calendarTrainingSelection } from '../training/public/server';
 import { chartsSummary } from './summary';
+import { chartsYearRecap } from './year-recap';
 
 async function plansAndWorkoutsInRange(tx: Transaction, range: { from: string; to: string }) {
   const { workout: workoutIds } = await calendarTrainingSelection(tx, range, [], false);
@@ -58,4 +61,20 @@ async function summary(body: unknown) {
   return chartsSummary(state, input);
 }
 
-export default { operations: { summary } } satisfies ServerPlugin;
+async function yearRecap(body: unknown) {
+  const input = chartsYearRecapInputSchema.parse(body);
+  const range = { from: `${input.year - 1}-01-01`, to: input.lastDay };
+  const state = await connection().begin(
+    'isolation level repeatable read read only',
+    async (tx) => ({
+      ...emptyWorkspace(),
+      ...(await plansAndWorkoutsInRange(tx, range)),
+      events: (await repositories.event.list('event', tx)) as TrainingEvent[],
+      raceReviews: (await repositories.raceReview.list('raceReview', tx)) as RaceReview[],
+      activities: (await repositories.activity.select('activity', { range }, tx)) as Activity[],
+    }),
+  );
+  return chartsYearRecap(state, input);
+}
+
+export default { operations: { summary, 'year-recap': yearRecap } } satisfies ServerPlugin;

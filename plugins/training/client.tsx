@@ -35,9 +35,10 @@ import { ChevronRight, Copy, Edit3, Layers, Moon, Plus, Trash2 } from 'lucide-re
 import { Fragment, useState, type ReactNode } from 'react';
 
 import { mutate, WorkoutEditor, WorkoutInspector } from './editors';
-import { addDays } from './dates';
+import { addDays, todayInTimeZone } from './dates';
 import { planDeleteQuestion } from './delete-questions';
 import { planWeeks, plannedDuration } from './plan-workouts';
+import { sortPlans } from './plan-order';
 import { prescriptionPreview } from './prescription';
 import { TrainingHistory } from './history';
 import { AddPhaseButton, PhaseBlock } from './phases';
@@ -574,7 +575,7 @@ export default function TrainingPage({ data }: PluginPageProps) {
               {data.plans.length} {data.plans.length === 1 ? 'plan' : 'plans'}
             </span>
           </div>
-          {data.plans.map((plan) => (
+          {sortPlans(data.plans, todayInTimeZone(data.profile?.timezone)).map((plan) => (
             <Button
               variant="unstyled"
               className="plans-list-row"

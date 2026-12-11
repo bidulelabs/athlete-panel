@@ -28,6 +28,7 @@ const labels: Record<string, string> = {
   sport: 'Sport group',
   sportSubgroup: 'Sport subgroup',
   plannedElevationGainMeters: 'Planned elevation gain',
+  elevationGainMeters: 'Elevation gain',
   exercises: 'Strength exercises',
   weightKg: 'Weight',
   kind: 'Type',
@@ -191,7 +192,7 @@ function valueText(
     }
     if (key === 'weightKg')
       return `${Number((value * (units === 'imperial' ? 2.2046226218 : 1)).toPrecision(10))} ${units === 'imperial' ? 'lb' : 'kg'}`;
-    if (key.endsWith('ElevationGainMeters'))
+    if (/ElevationGainMeters$/i.test(key))
       return `${Number((value * (units === 'imperial' ? 3.28084 : 1)).toPrecision(10))} ${units === 'imperial' ? 'ft' : 'm'}`;
     if (key.endsWith('Meters'))
       return `${Number((value / (units === 'imperial' ? 1609.344 : 1000)).toPrecision(10))} ${units === 'imperial' ? 'mi' : 'km'}`;

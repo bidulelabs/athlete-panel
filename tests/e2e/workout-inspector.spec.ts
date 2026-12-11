@@ -401,6 +401,36 @@ test('imperial edits keep stored distances the owner did not change', async ({ p
   expect(sent[2]!.values.distanceMeters).toBe(2 * 1609.344);
 });
 
+test('imperial edits keep a stored elevation gain the owner did not change', async ({ page }) => {
+  const { data } = await preview(page);
+  data.profile!.units = 'imperial';
+  data.workouts.find(
+    (workout) => workout.title === 'Short easy run',
+  )!.completion!.elevationGainMeters = 600;
+  await page.reload();
+  await expect(page.locator('.page-content')).toBeVisible();
+  const sent: { values: Record<string, unknown> }[] = [];
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    sent.push(...route.request().postDataJSON().commands);
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  await page.getByRole('button', { name: 'Short easy run' }).click();
+  const inspector = page.getByRole('complementary', { name: 'Workout details' });
+  await expect(inspector.getByText('1,969 ft', { exact: true })).toBeVisible();
+  await inspector.getByRole('button', { name: 'Edit completion', exact: true }).click();
+  await expect(page.getByLabel('Actual elevation gain · ft')).toHaveValue('1968.504');
+  await page.getByRole('button', { name: 'Save completion', exact: true }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]!.values.elevationGainMeters).toBe(600);
+  await inspector.getByRole('button', { name: 'Edit completion', exact: true }).click();
+  await page.getByLabel('Actual elevation gain · ft').fill('2000');
+  const reloaded = page.waitForResponse((response) => response.url().includes('/api/workspace?'));
+  await page.getByRole('button', { name: 'Save completion', exact: true }).click();
+  await expect.poll(() => sent.length).toBe(2);
+  await reloaded;
+  expect(sent[1]!.values.elevationGainMeters).toBe(2000 * 0.3048);
+});
+
 test('edits keep stored durations the owner did not change', async ({ page }) => {
   const { data } = await preview(page);
   const run = data.workouts.find((workout) => workout.title === 'Short easy run')!;

@@ -15,6 +15,7 @@ import {
   historySummaryAccumulator,
 } from '../../plugins/agent-bridge/history-summary';
 import { historyReadSelection } from '../../plugins/agent-bridge/history-query';
+import { sanitizeHistoryRecord } from '../../plugins/agent-bridge/history-policy';
 const scope: HistoryScope = {
   from: '2024-01-01',
   to: '2024-01-31',
@@ -158,6 +159,46 @@ it('does not count a linked workout twice and uses actual dates', () => {
     count: 1,
     durationSeconds: { value: 200 },
   });
+});
+it('adds the elevation gain of a manual completion to the actual totals and keeps unknown ones missing', () => {
+  const aggregate = historySummaryAccumulator(scope, q);
+  const manualRun = (id: string, date: string, elevation: Record<string, number>) =>
+    aggregate.ingest({
+      category: 'workouts',
+      id,
+      date,
+      data: {
+        sport: 'running',
+        scheduledDate: date,
+        performedDate: date,
+        completionStatus: 'completed',
+        completionSource: 'manual',
+        elevationMeters: 900,
+        actualDurationSeconds: 100,
+        ...elevation,
+      },
+    });
+  manualRun('a', '2024-01-02', { actualElevationGainMeters: 600 });
+  manualRun('b', '2024-01-03', { actualElevationGainMeters: 0 });
+  manualRun('c', '2024-01-04', {});
+  expect(aggregate.finish().find((r) => r.category === 'actual')).toMatchObject({
+    count: 3,
+    elevationMeters: { value: 600, knownCount: 2, missingCount: 1 },
+  });
+});
+it('hides the elevation gain of a completion performed outside the granted dates', () => {
+  const record = (performedDate: string) =>
+    sanitizeHistoryRecord(
+      historicalRecord('workouts', 'w', performedDate, {
+        performedDate,
+        completionStatus: 'completed',
+        completionSource: 'manual',
+        actualElevationGainMeters: 600,
+      }),
+      scope,
+    );
+  expect(record('2024-01-10').data).toMatchObject({ actualElevationGainMeters: 600 });
+  expect(record('2023-12-10').data).not.toHaveProperty('actualElevationGainMeters');
 });
 it('allows 1500 agent commands while manual commands remain capped at 200', () => {
   const commands = Array.from({ length: 1500 }, () => ({

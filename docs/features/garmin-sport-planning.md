@@ -58,7 +58,7 @@ Activity-list `trainingStressScore`, `intensityFactor` and `normPower` map to op
 
 Existing activity-only historical import enriches identity and metrics in place, retaining destination IDs and links. It preserves owner annotations and advances revisions on corrections. There is no extra per-activity provider call.
 
-Existing running/cycling totals remain. Weekly details add group totals with subgroup rows for sessions, duration, distance and planned/recorded elevation. A group row includes its subgroup rows; the UI says so. Unknown measurements have coverage counts. Unresolved classifications are labeled separately, including old generic history. Rest is excluded. Manual actual elevation stays unknown.
+Existing running/cycling totals remain. Weekly details add group totals with subgroup rows for sessions, duration, distance and planned/recorded elevation. A group row includes its subgroup rows; the UI says so. Unknown measurements have coverage counts. Unresolved classifications are labeled separately, including old generic history. Rest is excluded. Manual actual elevation is the elevation gain entered on the completion, and unknown when none is entered.
 
 ## Acceptance scenarios
 

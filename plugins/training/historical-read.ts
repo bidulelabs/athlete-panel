@@ -57,7 +57,8 @@ export async function readTrainingHistory(tx: Transaction, q: HistorySelection) 
       'scheduledDate',scheduled,'performedDate',performed,'planId',data#>'{schedule,planId}',
       'completionStatus',data#>'{completion,status}','completionSource',data#>'{completion,source}',
       'activityId',data#>'{completion,activityId}','actualDurationSeconds',data#>'{completion,durationSeconds}',
-      'actualDistanceMeters',data#>'{completion,distanceMeters}','rpe',data#>'{completion,rpe}',
+      'actualDistanceMeters',data#>'{completion,distanceMeters}',
+      'actualElevationGainMeters',data#>'{completion,elevationGainMeters}','rpe',data#>'{completion,rpe}',
       'stepCount',case when jsonb_typeof(data->'steps')='array' then jsonb_array_length(data->'steps') end,
       'exerciseCount',case when jsonb_typeof(data->'exercises')='array' then jsonb_array_length(data->'exercises') end,
       'unsupportedFields',to_jsonb(array_remove(array[

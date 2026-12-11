@@ -6,6 +6,7 @@ import {
   EmptyState,
   ErrorMessage,
   HistorySheet,
+  dateTimeLabel,
   requestId,
   useAction,
   useConfirm,
@@ -36,7 +37,7 @@ export function AgentHistory() {
             <strong>{change.title || change.summary || 'Training data updated'}</strong>
             <p>
               {change.affectedCount} change{change.affectedCount === 1 ? '' : 's'} ·{' '}
-              {new Date(change.createdAt).toLocaleString('en-GB')}
+              {dateTimeLabel(change.createdAt)}
             </p>
             <div className="agent-row-actions">
               <Badge className="badge">{change.undoneAt ? 'Undone' : 'Applied'}</Badge>

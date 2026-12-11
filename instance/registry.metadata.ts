@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.27.0",
+    "version": "2.28.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.27.0",
+      "version": "2.28.0",
       "hostApi": "^1.9.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -353,7 +353,7 @@ export const registry = [
       "dependencies": {
         "activity-records": "^2.2.0",
         "athlete": "^1.6.0",
-        "training": "^2.27.0"
+        "training": "^2.28.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -393,12 +393,12 @@ export const registry = [
   {
     "path": "plugins/charts",
     "enabled": true,
-    "version": "2.5.0",
+    "version": "2.6.0",
     "manifest": {
       "id": "charts",
       "name": "Charts",
       "description": "Volume, training load and recovery over one period",
-      "version": "2.5.0",
+      "version": "2.6.0",
       "hostApi": "^1.6.0",
       "dependencies": {
         "training": "^2.26.0"
@@ -433,15 +433,15 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.19.0",
+    "version": "2.20.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.19.0",
+      "version": "2.20.0",
       "hostApi": "^1.9.0",
       "dependencies": {
-        "training": "^2.27.0",
+        "training": "^2.28.0",
         "athlete": "^1.3.0",
         "activity-records": "^2.1.0"
       },

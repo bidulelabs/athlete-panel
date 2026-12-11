@@ -57,7 +57,14 @@ export function recapManualWorkout(
     minutes,
     sport = 'fitness_equipment',
     kilometers = null,
-  }: { date: string; minutes: number; sport?: string; kilometers?: number | null },
+    climbMeters = null,
+  }: {
+    date: string;
+    minutes: number;
+    sport?: string;
+    kilometers?: number | null;
+    climbMeters?: number | null;
+  },
 ) {
   return workoutSchema.parse({
     id: recapId(id),
@@ -72,6 +79,7 @@ export function recapManualWorkout(
       performedDate: date,
       durationSeconds: minutes * 60,
       distanceMeters: kilometers === null ? null : kilometers * 1000,
+      ...(climbMeters === null ? {} : { elevationGainMeters: climbMeters }),
     },
   });
 }

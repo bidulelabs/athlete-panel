@@ -35,12 +35,12 @@ export function DuplicateWeekDialog({
 }) {
   const { data, request, disconnected, weekStartsOn, setFrom } = useWorkspace();
   const action = useAction();
-  const [pickedDate, setPickedDate] = useState(
-    isCalendarAnchor(sourceStart) ? addDays(sourceStart, 7) : '',
-  );
+  const nextWeekDate = sourceStart <= latestAnchorDate ? addDays(sourceStart, 7) : '';
+  const [pickedDate, setPickedDate] = useState(isCalendarAnchor(nextWeekDate) ? nextWeekDate : '');
   const [duplicated, setDuplicated] = useState<{
     added: number;
     notPlaced: number;
+    pickedDate: string;
     week: { start: string; end: string };
   } | null>(null);
   const targetWeek = weekContaining(pickedDate, weekStartsOn);
@@ -76,7 +76,7 @@ export function DuplicateWeekDialog({
             <Button
               type="button"
               onClick={() => {
-                setFrom(duplicated.week.start);
+                setFrom(duplicated.pickedDate);
                 onClose();
               }}
             >
@@ -97,6 +97,7 @@ export function DuplicateWeekDialog({
                 setDuplicated({
                   added: commands.length,
                   notPlaced: notPlaced.length,
+                  pickedDate,
                   week: targetWeek,
                 }),
             );

@@ -1,4 +1,4 @@
-import { goToCalendarDate } from './calendar-picker';
+import { firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { calendarId } from '../fixtures/calendar';
 import { weeklyFixture } from '../fixtures/weekly';
@@ -6,6 +6,14 @@ import type { WorkspaceState } from '@athlete-panel/contracts';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
+
+const onDates =
+  (...dates: string[]) =>
+  (state: WorkspaceState) => {
+    state.workouts.forEach((workout, index) => {
+      workout.schedule = { kind: 'independent', date: dates[index]! };
+    });
+  };
 
 type Calendar = { sundayWeeks?: boolean; date?: string; edit?: (state: WorkspaceState) => void };
 
@@ -123,11 +131,7 @@ for (const sundayWeeks of [false, true]) {
   test(`opens on the last week of the calendar with ${sundayWeeks ? 'Sunday' : 'Monday'} weeks`, async ({
     page,
   }) => {
-    const edit = (state: WorkspaceState) => {
-      state.workouts.forEach((workout, index) => {
-        workout.schedule = { kind: 'independent', date: `9999-12-2${index + 1}` };
-      });
-    };
+    const edit = onDates('9999-12-21', '9999-12-22', '9999-12-23', '9999-12-24');
     const dialog = await openDuplicateWeek(page, { sundayWeeks, date: '9999-12-11', edit }, -1);
     const date = dialog.getByLabel('Duplicate to the week of');
     const submit = dialog.getByRole('button', { name: 'Duplicate week', exact: true });
@@ -139,5 +143,35 @@ for (const sundayWeeks of [false, true]) {
     await date.fill('9999-12-04');
     await expect(dialog).toContainText('4 workouts will be added');
     await expect(submit).toBeEnabled();
+  });
+}
+
+test('shows the first week of the calendar after copying into it', async ({ page }) => {
+  const edit = onDates('0001-01-16', '0001-01-17', '0001-01-18', '0001-01-19');
+  const dialog = await openDuplicateWeek(page, { date: '0001-01-15', edit });
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '0001-01-15');
+  await dialog.getByLabel('Duplicate to the week of').fill('0001-01-07');
+  await expect(dialog).toContainText('4 workouts will be added');
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  await dialog.getByRole('button', { name: 'Duplicate week', exact: true }).click();
+  await expect(dialog).toContainText('Duplicated 4 workouts');
+  await dialog.getByRole('button', { name: 'Show that week', exact: true }).click();
+  await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '0001-01-01');
+});
+
+for (const [sourceDay, workoutDates, prefilled] of [
+  ['0001-01-07', ['0001-01-02', '0001-01-03', '0001-01-04', '0001-01-05'], '0001-01-08'],
+  ['9999-12-06', ['9999-12-07', '9999-12-08', '9999-12-09', '9999-12-10'], ''],
+] as const) {
+  test(`prefills the next week only when it is a supported date: ${sourceDay}`, async ({
+    page,
+  }) => {
+    const dialog = await openDuplicateWeek(page, {
+      date: sourceDay,
+      edit: onDates(...workoutDates),
+    });
+    await expect(dialog.getByLabel('Duplicate to the week of')).toHaveValue(prefilled);
   });
 }

@@ -250,6 +250,41 @@ describe('gear checklist in a proposal', () => {
     expect(rows.join()).not.toMatch(/Packed| Id:/);
     expect(rows.join()).not.toContain(id(101));
   });
+
+  describe('when the owner has ticked an item', () => {
+    const headlamp = gearItem(1, { name: 'Headlamp', where: 'Drop bag', packed: true });
+    const poles = gearItem(2, { name: 'Poles' });
+    const agentHeadlamp = (values: Record<string, unknown> = {}) =>
+      agentGearItem(1, { id: id(101), name: 'Headlamp', where: 'Drop bag', ...values });
+    const agentPoles = () => agentGearItem(2, { id: id(102), name: 'Poles' });
+    const tickRowsAfterAgentWrites = (gear: Record<string, unknown>[]) => {
+      const withTicks = run(workspaceWithRace(), [
+        createRacePlan({ gear: [headlamp, poles] }),
+      ]).state;
+      const [change] = run(
+        withTicks,
+        [updateRacePlan({ ...agentStrategy, gear })],
+        'agent',
+      ).changes;
+      return proposalRows(change!, 'metric').filter((row) => row.field.endsWith('Packed'));
+    };
+
+    it('shows the lost tick when the agent replaces the item with an identical one under a new id', () => {
+      expect(tickRowsAfterAgentWrites([agentHeadlamp({ id: id(150) }), agentPoles()])).toEqual([
+        { field: 'Gear · Headlamp · Packed', before: 'Yes', after: 'Not kept' },
+      ]);
+    });
+
+    it('shows the lost tick when the agent removes the item', () => {
+      expect(tickRowsAfterAgentWrites([agentPoles()])).toEqual([
+        { field: 'Gear · Headlamp · Packed', before: 'Yes', after: 'Not kept' },
+      ]);
+    });
+
+    it('shows no lost tick when the item is kept by its id, even when the list is reordered', () => {
+      expect(tickRowsAfterAgentWrites([agentPoles(), agentHeadlamp()])).toEqual([]);
+    });
+  });
 });
 
 describe('gear checklist form', () => {

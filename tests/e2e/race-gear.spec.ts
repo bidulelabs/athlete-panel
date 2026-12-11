@@ -189,3 +189,34 @@ test('does not save a tick when the plan changed elsewhere, then saves it after 
   await expect(jacketBox).toBeChecked();
   await expect(page.getByText('1 of 1 packed', { exact: true })).toBeVisible();
 });
+
+test('shows the gear saved elsewhere after a stale save, so saving again keeps it', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const jacket = gearItem('Waterproof jacket');
+  const headlamp = gearItem('Spare headlamp', { where: 'Drop bag' });
+  const { racePlanId } = await seedRaceWithGear(page, baseURL!, [jacket]);
+  await page.getByRole('button', { name: 'Edit gear', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit gear' });
+  await fillGearRow(page, 1, { name: 'Rain jacket' });
+  await ownerCommand(page, baseURL!, {
+    action: 'racePlan.update',
+    id: racePlanId,
+    expectedRevision: 1,
+    values: { gear: [jacket, headlamp] },
+  });
+  await dialog.getByRole('button', { name: 'Save gear', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Reload saved data', exact: true }).click();
+  const secondItemName = dialog
+    .getByRole('group', { name: 'Gear item 2' })
+    .getByLabel('Item', { exact: true });
+  await expect(secondItemName).toHaveValue('Spare headlamp');
+  await fillGearRow(page, 1, { name: 'Rain jacket' });
+  await dialog.getByRole('button', { name: 'Save gear', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.race-gear-list li')).toHaveCount(2);
+  await expect(gearRowNamed(page, 'Rain jacket')).toHaveCount(1);
+  await expect(gearRowNamed(page, 'Spare headlamp')).toContainText('Drop bag');
+});

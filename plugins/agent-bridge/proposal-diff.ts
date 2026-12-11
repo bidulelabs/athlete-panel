@@ -1,6 +1,7 @@
 import {
   racePriorityLabels,
   type Profile,
+  type RacePlan,
   type RacePriority,
   type Workout,
 } from '@athlete-panel/contracts';
@@ -295,6 +296,12 @@ export function proposalRows(
     });
   };
   visit(change.before ?? {}, change.after ?? {}, []);
+  if (change.entity === 'racePlan') {
+    const gearAfter = (change.after as RacePlan | null)?.gear ?? [];
+    for (const item of (change.before as RacePlan | null)?.gear ?? [])
+      if (item.packed && !gearAfter.some((kept) => kept.id === item.id))
+        rows.push({ field: `Gear · ${item.name} · Packed`, before: 'Yes', after: 'Not kept' });
+  }
   const calendar = change.scheduledDates ?? {
     before: change.beforeEffectiveDate,
     after: change.afterEffectiveDate,

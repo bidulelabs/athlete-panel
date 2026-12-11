@@ -22,6 +22,7 @@ describe('race scenario skills', () => {
     expect(paragraph).toContain('pnpm agent propose --check');
     expect(paragraph).toContain('`raceScenarioOutcomes`');
     expect(paragraph).toContain('never compute or round a finish yourself');
+    expect(paragraph).toContain('`race_analysis_unavailable`');
   });
 
   it('gives the limits the server enforces', async () => {

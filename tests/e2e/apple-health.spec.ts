@@ -11,6 +11,7 @@ import {
 } from '../fixtures/apple-health';
 import { goToCalendarDate } from './calendar-picker';
 import { ownerCommand, signIn } from './race-helpers';
+import { chooseHistoryDate } from './history-picker';
 
 const zonesOperation = '/api/plugins/apple-health/heart-rate-zones';
 
@@ -207,7 +208,7 @@ for (const theme of ['dark', 'light'] as const) {
 
       const openActivities = async () => {
         await page.goto('/activities');
-        await page.getByLabel('Go to date').fill(appleWorkoutDate);
+        await chooseHistoryDate(page, appleWorkoutDate);
         await page.getByRole('button', { name: 'View Running', exact: true }).click();
         return page.getByRole('dialog', { name: 'Running', exact: true });
       };
@@ -243,7 +244,7 @@ for (const theme of ['dark', 'light'] as const) {
         if (req.url().endsWith(zonesOperation)) zoneRequests.push(req.url());
       });
       await page.goto('/activities');
-      await page.getByLabel('Go to date').fill(appleWorkoutDate);
+      await chooseHistoryDate(page, appleWorkoutDate);
       await page.getByRole('button', { name: 'View Pool swimming', exact: true }).click();
       const swim = page.getByRole('dialog', { name: 'Pool swimming', exact: true });
       await expect(swim.getByText(`Apple Health · ${source}`)).toBeVisible();
@@ -358,7 +359,7 @@ test('shows an automatic Apple link, a rejected correction and prior annotations
   const otherUuid = randomUUID();
   await upload({ allenamenti: [{ ...run, uuid: otherUuid, attivita: 'archery' }] });
   await page.goto('/activities');
-  await page.getByLabel('Go to date').fill(date);
+  await chooseHistoryDate(page, date);
   const archery = page.getByRole('button', { name: 'View Archery', exact: true });
   await expect(archery).toBeVisible();
   const initialRefresh = page.waitForResponse(

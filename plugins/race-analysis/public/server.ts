@@ -68,7 +68,7 @@ export async function readRaceScenarioOutcomes(
           estimate: course?.estimate ?? null,
           sections: course?.sections ?? [],
         },
-        state.events.find((event) => event.id === scenario.eventId)!.date,
+        state.events.find((event) => event.id === scenario.eventId)!,
         state.profile?.units ?? 'metric',
         carryInputs,
       ),

@@ -12,7 +12,7 @@ import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import {
   readRaceCourseIfEnabled,
-  readRaceScenarioOutcomesIfEnabled,
+  readRaceScenarioOutcomesOrRefuse,
   scenarioBasedOn,
 } from '../../instance/race-context';
 
@@ -154,7 +154,7 @@ export function readDraftedScenarioOutcomes(
   state: WorkspaceState,
   tx: Transaction,
 ) {
-  return readRaceScenarioOutcomesIfEnabled(
+  return readRaceScenarioOutcomesOrRefuse(
     changes.flatMap((change) =>
       change.entity === 'raceScenario' && change.after ? [change.after as RaceScenario] : [],
     ),

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   agentCommandsSchema,
+  dateSchema,
   idSchema,
   agentScopeSchema,
   planningScopeSchema,
@@ -74,6 +75,9 @@ const raceScenarioCellSchema = z.object({
 });
 export const raceScenarioOutcomeSchema = z.object({
   scenarioId: idSchema,
+  eventId: idSchema,
+  raceTitle: z.string(),
+  raceDate: dateSchema,
   name: z.string(),
   planAssumption: z.string(),
   assumption: z.string(),

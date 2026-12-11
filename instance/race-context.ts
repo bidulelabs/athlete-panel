@@ -1,5 +1,6 @@
 import type { TrainingEvent } from '../packages/contracts/src';
 import type { Transaction } from '../packages/host/src/db';
+import { assert } from '../packages/host/src/errors';
 import { isDeployedPluginEnabled } from '../packages/host/src/plugins';
 import {
   readRaceCourseSummary,
@@ -11,10 +12,18 @@ export { scenarioBasedOn } from '../plugins/race-analysis/public/server';
 export const readRaceCourseIfEnabled = async (raceId: string, tx: Transaction) =>
   isDeployedPluginEnabled('race-analysis') ? readRaceCourseSummary(raceId, tx) : null;
 
-export const readRaceScenarioOutcomesIfEnabled = async (
+export const readRaceScenarioOutcomesOrRefuse = async (
   ...[scenarios, state, tx]: Parameters<typeof readRaceScenarioOutcomes>
-) =>
-  isDeployedPluginEnabled('race-analysis') ? readRaceScenarioOutcomes(scenarios, state, tx) : [];
+) => {
+  if (scenarios.length === 0) return [];
+  assert(
+    isDeployedPluginEnabled('race-analysis'),
+    'race_analysis_unavailable',
+    'Race analysis is turned off, so Athlete Panel cannot compare race scenarios with the plan. The owner turns it on in Plugins.',
+    409,
+  );
+  return readRaceScenarioOutcomes(scenarios, state, tx);
+};
 
 export const readRaceCoursesInDateOrder = (
   raceIds: readonly string[],

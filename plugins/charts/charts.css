@@ -8,6 +8,7 @@
   --chart-load-gain: color-mix(in srgb, var(--chart-load-short) 18%, transparent);
   --chart-load-shortfall: color-mix(in srgb, var(--chart-load-long) 22%, transparent);
   --chart-night: #8490e0;
+  --chart-descent: var(--chart-night);
   --chart-target: color-mix(in srgb, var(--text) 8%, transparent);
   --chart-zone-1: #7f8c99;
   --chart-zone-2: #26ab88;
@@ -85,6 +86,12 @@
   height: 2px;
   border-radius: 1px;
   background: var(--text);
+}
+.charts-key-descent {
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--chart-descent);
 }
 .charts-key-target {
   background: var(--chart-target);

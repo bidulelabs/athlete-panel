@@ -129,6 +129,9 @@ export function chartsSummary(
         period.sportBreakdown,
         (value) => value.elevationMeters,
       ),
+      recordedElevationLossMeters: sum(
+        sumBySport(period.sportBreakdown, (value) => value.elevationLossMeters),
+      ),
       runningClimb: {
         sessionCount: runs.length,
         measuredSessionCount: measuredRuns.length,

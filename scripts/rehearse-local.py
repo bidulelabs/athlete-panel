@@ -93,7 +93,7 @@ def main():
         print('Preparing isolated source and dependencies…', flush=True)
         for directory in ['apps', 'packages', 'plugins', 'personal-plugins', 'instance', 'scripts', 'tests', 'docs', '.agents', '.claude', '.github']:
             shutil.copytree(ROOT / directory, stage / directory, ignore=shutil.ignore_patterns('node_modules', '.next', 'dist', '__pycache__', '.env', '.env.*', '*.tsbuildinfo'))
-        for name in ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'compose.local.yml', 'compose.yml', 'compose.test.yml', 'Dockerfile', 'Caddyfile', '.env.example', '.dockerignore', '.gitignore', 'vitest.config.ts', 'playwright.config.ts', 'README.md', 'AGENTS.md', 'LICENSE', 'SECURITY.md', 'CONTRIBUTING.md']:
+        for name in ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'compose.local.yml', 'compose.yml', 'compose.test.yml', 'Dockerfile', 'Caddyfile', '.env.example', '.dockerignore', '.gitignore', 'vitest.config.ts', 'playwright.config.ts', 'README.md', 'AGENTS.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'SECURITY.md', 'CONTRIBUTING.md']:
             shutil.copyfile(ROOT / name, stage / name)
         run(['pnpm', 'install', '--offline', '--frozen-lockfile'])
         database_port, web_port = port(), port()

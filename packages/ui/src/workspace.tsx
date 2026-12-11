@@ -500,14 +500,11 @@ export function WorkspaceApp({
     }),
     [reloadSavedData, endSession],
   );
-  const navigate = useCallback(
-    (nextPath: string) => {
-      window.history.pushState(null, '', nextPath);
-      openLocation();
-      window.scrollTo({ top: 0 });
-    },
-    [openLocation],
-  );
+  const navigate = useCallback((nextPath: string) => {
+    window.history.pushState(null, '', nextPath);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.scrollTo({ top: 0 });
+  }, []);
   return (
     <WorkspaceFrame
       pages={activePages.filter((page) => page.showInSidebar?.(envelope) ?? true)}

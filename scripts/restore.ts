@@ -16,7 +16,7 @@ import {
   type BackupMetadata,
 } from './lib/backup-format';
 import { releasedImageSchema } from './lib/release-data';
-import { sourceDigest } from './lib/source-files';
+import { digestSourceChecksums } from './lib/source-files';
 
 export type RestoreOptions = {
   file: string;
@@ -28,11 +28,12 @@ export type RestoreOptions = {
   pgBinDirectory?: string;
 };
 
-async function unpack(archive: string, destination: string, signal?: AbortSignal): Promise<void> {
+async function unpack(archive: string, destination: string, signal?: AbortSignal): Promise<string> {
   const input = await open(archive, 'r');
   const length = (await input.stat()).size;
   let offset = 0;
   const seen = new Set<string>();
+  const source: { path: string; checksum: string }[] = [];
   try {
     while (offset < length) {
       signal?.throwIfAborted();
@@ -52,7 +53,7 @@ async function unpack(archive: string, destination: string, signal?: AbortSignal
       };
       if (header.end === true) {
         if (offset !== length) throw new Error('Unexpected trailing archive content.');
-        return;
+        return digestSourceChecksums(source);
       }
       const path = header.path;
       if (
@@ -92,7 +93,10 @@ async function unpack(archive: string, destination: string, signal?: AbortSignal
         const file = await open(target, 'wx', 0o600);
         await file.close();
       }
-      if (hash.digest('hex') !== header.sha256) throw new Error('Archive file checksum mismatch.');
+      const checksum = hash.digest('hex');
+      if (checksum !== header.sha256) throw new Error('Archive file checksum mismatch.');
+      // Fingerprint exactly the authenticated source entries selected by the writer's release.
+      if (path.startsWith('source/')) source.push({ path, checksum });
       offset += header.size!;
     }
     throw new Error('The archive ended without its completion marker.');
@@ -152,7 +156,7 @@ export async function verifyBackup(
     // Do not inspect/extract or touch the target database until the entire GCM tag authenticated.
     const extracted = join(stage, 'extracted');
     await mkdir(extracted, { mode: 0o700 });
-    await unpack(archive, extracted, signal);
+    const archivedDigest = await unpack(archive, extracted, signal);
     const metadata = JSON.parse(
       await readFile(join(extracted, 'metadata.json'), 'utf8'),
     ) as BackupMetadata;
@@ -175,7 +179,7 @@ export async function verifyBackup(
       );
     if (metadata.release !== undefined) {
       metadata.release = releasedImageSchema.parse(metadata.release);
-      if ((await sourceDigest(join(extracted, 'source'))) !== metadata.release.sourceDigest)
+      if (archivedDigest !== metadata.release.sourceDigest)
         throw new Error('Archived source differs from its recorded image.');
     }
     for (const migration of metadata.migrations) {

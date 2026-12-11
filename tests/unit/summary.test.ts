@@ -3,6 +3,7 @@ import { emptyWorkspace, type Activity, type CommandInput } from '@athlete-panel
 import { applyCommands } from '../../plugins/training/engine';
 import { summarizeRange, weeklySummary } from '../../plugins/training/summary';
 import { startOfWeek } from '../../packages/ui/src/calendar-dates';
+import { historyFields } from '../../plugins/training/history-summary';
 
 const id = (value: number) => `00000000-0000-4000-8000-${value.toString().padStart(12, '0')}`;
 const owner = { actor: 'owner' as const };
@@ -163,6 +164,70 @@ describe('planned and actual volume', () => {
       owner,
     ).state;
     expect(summarizeRange(skipped, range).actual.sessions).toBe(1);
+  });
+});
+
+describe('manual elevation gain in Recent changes', () => {
+  const completeWith = (elevationGainMeters: number | null, expectedRevision = 1) =>
+    applyCommands(
+      fixture(),
+      [
+        {
+          action: 'workout.complete',
+          id: id(1),
+          expectedRevision,
+          values: {
+            status: 'completed',
+            performedDate: '2026-10-25',
+            durationSeconds: 3000,
+            elevationGainMeters,
+          },
+        },
+      ],
+      owner,
+    );
+  it('lists the saved elevation gain in metres or feet', () => {
+    const { changes } = completeWith(600);
+    const rows = (units: 'metric' | 'imperial') =>
+      historyFields(
+        changes.find((change) => change.entity === 'workout')!,
+        units,
+        [],
+      );
+    expect(rows('metric')).toContainEqual({
+      label: 'Recorded elevation gain',
+      before: 'Not set',
+      after: '600 m',
+    });
+    expect(rows('imperial')).toContainEqual({
+      label: 'Recorded elevation gain',
+      before: 'Not set',
+      after: '1969 ft',
+    });
+  });
+  it('shows an edit that only changes the elevation gain', () => {
+    const first = completeWith(600);
+    const second = applyCommands(
+      first.state,
+      [
+        {
+          action: 'workout.complete',
+          id: id(1),
+          expectedRevision: first.state.workouts.find((row) => row.id === id(1))!.revision,
+          values: {
+            status: 'completed',
+            performedDate: '2026-10-25',
+            durationSeconds: 3000,
+            elevationGainMeters: 750,
+          },
+        },
+      ],
+      owner,
+    );
+    const change = second.changes.find((row) => row.entity === 'workout')!;
+    expect(historyFields(change, 'metric', [])).toEqual([
+      { label: 'Recorded elevation gain', before: '600 m', after: '750 m' },
+    ]);
   });
 });
 

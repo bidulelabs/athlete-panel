@@ -58833,6 +58833,9 @@
                     "actualDistanceMeters": {
                       "$ref": "#/$defs/__schema14"
                     },
+                    "actualElevationGainMeters": {
+                      "$ref": "#/$defs/__schema14"
+                    },
                     "rpe": {
                       "$ref": "#/$defs/__schema14"
                     },

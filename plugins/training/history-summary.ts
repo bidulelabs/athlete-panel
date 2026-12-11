@@ -89,7 +89,7 @@ function valueText(
     if (key === 'rpe') return `${value} / 10`;
     if (key.endsWith('Seconds')) return duration(value);
     if (key === 'distanceMeters') return distance(value, units);
-    if (key === 'plannedElevationGainMeters')
+    if (key === 'plannedElevationGainMeters' || key === 'elevationGainMeters')
       return `${Math.round(value * (units === 'imperial' ? 3.28084 : 1))} ${units === 'imperial' ? 'ft' : 'm'}`;
   }
   if (/Date$/.test(key) || key === 'date') return dateLabel(String(value));
@@ -108,6 +108,7 @@ function completionFields(
     ['source', 'Completion source'],
     ['durationSeconds', 'Recorded duration'],
     ['distanceMeters', 'Recorded distance'],
+    ['elevationGainMeters', 'Recorded elevation gain'],
     ['rpe', 'Perceived effort'],
     ['reason', 'Completion reason'],
     ['notes', 'Completion notes'],

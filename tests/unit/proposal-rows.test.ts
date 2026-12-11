@@ -460,6 +460,25 @@ describe('product names in a proposal that adds products', () => {
     });
   });
 
+  it('shows the elevation gain of a completion in metres or feet', () => {
+    const completion = (elevationGainMeters: number) => ({
+      status: 'completed',
+      source: 'manual',
+      performedDate: '2026-10-25',
+      elevationGainMeters,
+    });
+    const change = {
+      entity: 'workout',
+      id: id(51),
+      before: { id: id(51), completion: null },
+      after: { id: id(51), completion: completion(600) },
+    } as never;
+    const elevationRow = (units: 'metric' | 'imperial') =>
+      proposalRows(change, units, noProposalNames).find((row) => /elevation/i.test(row.field));
+    expect(elevationRow('metric')).toMatchObject({ after: '600 m' });
+    expect(elevationRow('imperial')).toMatchObject({ after: '1968.504 ft' });
+  });
+
   it('shows the name a product has now in Before and the name it gets in After', () => {
     const saved = { ...bar, id: id(44), name: 'Synthetic citrus gel' };
     const renamed = { ...saved, name: 'Synthetic lemon gel' };

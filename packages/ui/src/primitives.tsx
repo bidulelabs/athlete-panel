@@ -1,6 +1,14 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type RefObject, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+  type ReactNode,
+} from 'react';
 import {
   X,
   AlertCircle,
@@ -100,7 +108,7 @@ export function Modal({
   const trigger = useRef<HTMLElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const descriptionId = useId();
-  useEffect(
+  useLayoutEffect(
     () => () => {
       if (askingToDiscard.current) confirmationLayer.cancel();
     },

@@ -45,6 +45,7 @@ test('an elevation gain logged by hand counts in the week summary and the sport 
     await expect(week).toHaveAttribute('data-week-start', weekStart);
     await week.getByRole('button', { name: /^Expand summary/ }).click();
     await week.getByRole('button', { name: 'Show details', exact: true }).click();
+    await week.getByText('Sleep, HRV and elevation coverage', { exact: true }).click();
     await expect(week.getByRole('region', { name: 'Recorded elevation gain' })).toContainText(
       '600 m',
     );

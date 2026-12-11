@@ -356,7 +356,7 @@ export async function applyProposal(body: unknown) {
         409,
       );
       assert(
-        review.applicability !== 'review-required' ||
+        (review.applicability !== 'review-required' && review.raceScenarioOutcomes === undefined) ||
           input.reviewedContextDigest === review.currentContextDigest,
         'stale_context',
         'Context changed. Review the latest context before applying.',

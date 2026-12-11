@@ -1,9 +1,8 @@
 import { z } from 'zod';
 import {
   agentCommandsSchema,
-  dateSchema,
-  idSchema,
   agentScopeSchema,
+  dateSchema,
   idSchema,
   planningScopeSchema,
   raceLessonSchema,

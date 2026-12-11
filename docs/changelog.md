@@ -17,6 +17,10 @@ Use the documentation link for the version you installed. Each release page incl
 - Every page now names itself in the browser tab, for example **Calendar · Athlete Panel**, **Training plans · Athlete Panel**, **Settings · Athlete Panel** and **Plugins · Athlete Panel**, with the same names as the sidebar. Before, every tab read **Athlete Panel · Your training workspace**, so open tabs and the phone tab switcher could not be told apart. The title follows you when you change page without reloading. [Shared interface](features/shared-ui.md)
 - In the light theme, small orange text and the sleep cards on the calendar are now readable: the page label above each title, **Create a plan** under an empty week, **Part of** (plan name) in a workout, the pending plugin status and the sleep card text use a darker orange or blue-violet that reaches the 4.5:1 contrast ratio. The page label is also larger (11px instead of 9px, or 8px on a phone). Buttons, focus rings and charts keep the same orange, and the dark theme is unchanged.
 
+### Activities
+
+- On a phone, the **Garmin import** and **Apple Health** buttons on **Activities** no longer sit on top of the page title: they now wrap under it, above the summary. Nothing changes on a larger screen. No upgrade steps. [Activity summary](features/activity-summary.md)
+
 ### Recent changes
 
 - **Recent changes** now says which race, phase or profile a change is about. After you edit a race plan, a fueling rehearsal or a race review, the entry reads, for example, **Updated race plan: Alpine Trail 42** instead of the same **Updated race plan** for every race. Adding a phase named Base reads **Created phase: Base** instead of **Created Period**, and saving your profile reads **Updated your profile** instead of **Updated training**. Entries of a race you deleted keep the plain wording. Undo works as before. No upgrade steps.

@@ -642,8 +642,9 @@ for (const theme of ['dark', 'light']) {
       page.getByRole('region', { name: 'Refresh policy' }).getByRole('listitem'),
     ).toHaveText([
       'Recent data: The latest seven days refresh every hour.',
+      'Late uploads: Activities of the last 30 days are checked again once a day.',
       'History: Earlier data and dates not yet checked are imported automatically.',
-      'Older changes: Use Refresh date range for corrections or late uploads affecting previously checked dates older than seven days.',
+      'Older changes: Use Refresh date range for activity corrections or late uploads older than 30 days, and for health data older than seven days.',
     ]);
     const importDetails = page.getByRole('region', { name: 'Import details', exact: true });
     await expect(

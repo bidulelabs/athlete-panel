@@ -32,6 +32,7 @@ import {
   parseSyncCursor,
   syncScope,
   importsStream,
+  addDays,
   currentGarminDate as today,
 } from './sync';
 import { assertAccountBinding, streamMetrics, type HealthStream } from './normalize';
@@ -51,7 +52,11 @@ import {
 import { RECOVERY_STREAMS } from './recovery-policy';
 import { stageActivityMatches, scheduleActivityMatching, runActivityMatchingJob } from './matching';
 import { reconcileImportedCompletion } from '../training/public/server';
-import { preserveSportCorrection } from '../activity-records/public/server';
+import {
+  LATE_UPLOAD_DAYS,
+  enqueueLateUploadCheckOncePerDay,
+  preserveSportCorrection,
+} from '../activity-records/public/server';
 
 const configurationSchema = z.object({
   lastErrorCode: z.string().nullable().optional(),
@@ -444,7 +449,7 @@ export async function scheduleRecent() {
         },
         30,
       );
-    if (config.accountId && config.verifiedGeneration === config.generation)
+    if (config.accountId && config.verifiedGeneration === config.generation) {
       await scheduleRecovery(tx, {
         today: today(profile?.timezone),
         earliestDate: automaticHealthHistoryStart(config.earliestDate),
@@ -452,6 +457,34 @@ export async function scheduleRecent() {
         generation: config.generation,
         timeZone: profile?.timezone ?? 'UTC',
       });
+      await scheduleLateUploadCheck(tx, config, profile?.timezone);
+    }
+  });
+}
+async function scheduleLateUploadCheck(tx: Transaction, config: Configuration, timeZone?: string) {
+  const currentDate = today(timeZone);
+  const checkedFrom = addDays(currentDate, -LATE_UPLOAD_DAYS);
+  await enqueueLateUploadCheckOncePerDay(tx, {
+    pluginId: 'garmin',
+    kind: 'garmin-late-uploads',
+    today: currentDate,
+    localDateOf: (instant) => today(timeZone, instant),
+    payload: {
+      cursor: {
+        ...createSyncCursor({
+          today: currentDate,
+          earliestHealthDate: checkedFrom,
+          activityFrom: checkedFrom,
+          mode: 'initial',
+          scope: 'activities',
+          accountId: config.accountId,
+          timeZone,
+        }),
+        phase: 'recent-activities',
+      },
+      generation: config.generation,
+    },
+    priority: 15,
   });
 }
 
@@ -511,12 +544,16 @@ export async function runGarminJob(job: Job) {
         : recoveryTaskSchema.parse(job.payload.recovery);
     if (!(await transaction((tx) => beginStep(tx, job)))) return;
     cursor = await resumeActivityScan(connection() as unknown as Transaction, cursor);
-    if (job.payload.generation !== config.generation && cursor.phase !== 'identity') {
+    if (
+      job.payload.generation !== config.generation &&
+      config.verifiedGeneration !== config.generation &&
+      cursor.phase !== 'identity'
+    ) {
       coverageCursor = { ...cursor, phase: 'identity' };
       const identity = await getAccountIdentity(
         clientFor(config),
         today(cursor.timeZone),
-        syncScope(cursor),
+        job.kind === 'garmin-late-uploads' ? 'both' : syncScope(cursor),
       );
       assertAccountBinding(config.accountId, [identity]);
       cursor = { ...cursor, accountId: identity };

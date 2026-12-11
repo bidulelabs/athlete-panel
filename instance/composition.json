@@ -14,7 +14,7 @@
     {
       "path": "plugins/activity-records",
       "enabled": true,
-      "version": "2.6.3"
+      "version": "2.7.0"
     },
     {
       "path": "plugins/calendar",
@@ -24,7 +24,7 @@
     {
       "path": "plugins/garmin",
       "enabled": true,
-      "version": "2.6.0"
+      "version": "2.7.0"
     },
     {
       "path": "plugins/apple-health",
@@ -39,7 +39,7 @@
     {
       "path": "plugins/race-analysis",
       "enabled": true,
-      "version": "1.21.0"
+      "version": "1.22.0"
     },
     {
       "path": "plugins/charts",

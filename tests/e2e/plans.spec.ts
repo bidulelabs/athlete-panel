@@ -371,6 +371,10 @@ test('workout opens full inspector, nested edit and logging preserve focus and d
   await expect(editor.getByLabel('Workout description')).toHaveValue('Keep this unsaved draft.');
   await noOverflow(page);
   await page.keyboard.press('Escape');
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Discard changes', exact: true })
+    .click();
   await expect(inspector.getByRole('button', { name: 'Edit', exact: true })).toBeFocused();
   await inspector.getByRole('button', { name: 'Log workout', exact: true }).click();
   const completion = page.getByRole('dialog', { name: 'Log completion' });

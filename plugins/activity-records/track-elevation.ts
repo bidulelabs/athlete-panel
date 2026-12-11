@@ -1,5 +1,7 @@
 import type { RacePoint } from '@athlete-panel/contracts';
 
+export const earthRadiusMeters = 6371008.8;
+
 export function groundDistance(
   a: Pick<RacePoint, 'latitude' | 'longitude'>,
   b: Pick<RacePoint, 'latitude' | 'longitude'>,
@@ -10,7 +12,9 @@ export function groundDistance(
     Math.cos(a.latitude * rad) *
       Math.cos(b.latitude * rad) *
       Math.sin(((b.longitude - a.longitude) * rad) / 2) ** 2;
-  return 6371008.8 * 2 * Math.atan2(Math.sqrt(Math.min(1, q)), Math.sqrt(Math.max(0, 1 - q)));
+  return (
+    earthRadiusMeters * 2 * Math.atan2(Math.sqrt(Math.min(1, q)), Math.sqrt(Math.max(0, 1 - q)))
+  );
 }
 function interpolate(a: RacePoint, b: RacePoint, distance: number): RacePoint {
   const fraction = (distance - a.distanceMeters) / (b.distanceMeters - a.distanceMeters);

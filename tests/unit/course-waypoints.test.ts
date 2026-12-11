@@ -175,19 +175,29 @@ describe('waypoints of a GPX course', () => {
     ]);
     expect(read(backward)).toMatchObject([{ name: 'Pole', distanceMeters: 0 }]);
   });
-  it('finds a waypoint at the pole on an edge that spans exactly 180 degrees, in both directions', () => {
-    const waypoints = [
-      '<wpt lat="90" lon="90"><name>East of the pole</name></wpt>',
-      '<wpt lat="90" lon="-90"><name>West of the pole</name></wpt>',
-    ].join('');
-    const forward = `<gpx>${waypoints}<trk><trkseg><trkpt lat="89.999" lon="0"/><trkpt lat="89.999" lon="180"/></trkseg></trk></gpx>`;
-    const backward = `<gpx>${waypoints}<trk><trkseg><trkpt lat="89.999" lon="180"/><trkpt lat="89.999" lon="0"/></trkseg></trk></gpx>`;
-    const middle = [
-      { name: 'East of the pole', distanceMeters: expect.closeTo(111, -1) },
-      { name: 'West of the pole', distanceMeters: expect.closeTo(111, -1) },
-    ];
-    expect(read(forward)).toMatchObject(middle);
-    expect(read(backward)).toMatchObject(middle);
+  it.each([
+    [89.999, 111],
+    [89.997, 334],
+  ])(
+    'finds a waypoint at the pole on an edge from latitude %s that spans exactly 180 degrees, in both directions',
+    (latitude, halfwayMeters) => {
+      const waypoints = [-90, 0, 90, 180]
+        .map((longitude) => `<wpt lat="90" lon="${longitude}"><name>Pole ${longitude}</name></wpt>`)
+        .join('');
+      const edge = (from: number, to: number) =>
+        `<gpx>${waypoints}<trk><trkseg><trkpt lat="${latitude}" lon="${from}"/><trkpt lat="${latitude}" lon="${to}"/></trkseg></trk></gpx>`;
+      const atTheMiddle = [-90, 0, 180, 90].map((longitude) => ({
+        name: `Pole ${longitude}`,
+        distanceMeters: expect.closeTo(halfwayMeters, -1),
+      }));
+      expect(read(edge(0, 180))).toMatchObject(atTheMiddle);
+      expect(read(edge(180, 0))).toMatchObject(atTheMiddle);
+    },
+  );
+  it('places a waypoint at a point the track records twice in a row', () => {
+    const route =
+      '<gpx><wpt lat="45" lon="6"><name>Start</name></wpt><trk><trkseg><trkpt lat="45" lon="6"/><trkpt lat="45" lon="6"/><trkpt lat="45.009" lon="6"/></trkseg></trk></gpx>';
+    expect(read(route)).toEqual([{ name: 'Start', distanceMeters: 0 }]);
   });
   it('keeps reading valid waypoints after many with an impossible latitude', () => {
     const impossible = Array.from(

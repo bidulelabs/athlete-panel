@@ -1,95 +1,125 @@
 import { courseWaypointLimit, type CourseWaypoint } from '@athlete-panel/contracts';
-import { groundDistance } from './geometry';
+import { earthRadiusMeters, groundDistance } from './geometry';
 import type { ParsedTrack } from './parse';
 
 const maxOffRouteMeters = 200;
-const metersPerDegree = 111195;
-type TrackPoint = ParsedTrack['points'][number];
-const wrapDegrees = (degrees: number) => ((((degrees + 180) % 360) + 360) % 360) - 180;
+const maxSideOffset = Math.sin(maxOffRouteMeters / earthRadiusMeters);
+const shortestEdgeRadians = 1e-12;
+
+type Vector = readonly [number, number, number];
+type Edge = {
+  start: Vector;
+  end: Vector;
+  circleNormal: Vector | null;
+  arcRadians: number;
+  startDistanceMeters: number;
+  endDistanceMeters: number;
+};
+
+const toVector = ({ latitude, longitude }: { latitude: number; longitude: number }): Vector => {
+  const radian = Math.PI / 180;
+  return [
+    Math.cos(latitude * radian) * Math.cos(longitude * radian),
+    Math.cos(latitude * radian) * Math.sin(longitude * radian),
+    Math.sin(latitude * radian),
+  ];
+};
+const dot = (a: Vector, b: Vector) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vector, b: Vector): Vector => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const radiansBetween = (a: Vector, b: Vector) => Math.atan2(Math.hypot(...cross(a, b)), dot(a, b));
+
+function edgesOf(points: ParsedTrack['points']): (Edge | null)[] {
+  let distanceMeters = 0;
+  return points.slice(1).map((to, index) => {
+    const from = points[index]!;
+    if (from.segment !== to.segment) return null;
+    const start = toVector(from),
+      end = toVector(to);
+    const [x, y, z] = cross(start, end);
+    const normalLength = Math.hypot(x, y, z);
+    const startDistanceMeters = distanceMeters;
+    distanceMeters += groundDistance(from, to);
+    return {
+      start,
+      end,
+      circleNormal:
+        normalLength < shortestEdgeRadians
+          ? null
+          : [x / normalLength, y / normalLength, z / normalLength],
+      arcRadians: radiansBetween(start, end),
+      startDistanceMeters,
+      endDistanceMeters: distanceMeters,
+    };
+  });
+}
+
+function measureNearestEnd(edge: Edge, waypoint: Vector, startOffRoute: number) {
+  const endOffRoute = radiansBetween(waypoint, edge.end) * earthRadiusMeters;
+  return startOffRoute <= endOffRoute
+    ? { startOffRoute, offRoute: startOffRoute, along: 0 }
+    : { startOffRoute, offRoute: endOffRoute, along: 1 };
+}
+
+function measureEdge(edge: Edge, waypoint: Vector) {
+  const { circleNormal } = edge;
+  if (!circleNormal)
+    return measureNearestEnd(
+      edge,
+      waypoint,
+      radiansBetween(waypoint, edge.start) * earthRadiusMeters,
+    );
+  const sideOffset = dot(waypoint, circleNormal);
+  if (Math.abs(sideOffset) > maxSideOffset) return null;
+  const startOffRoute = radiansBetween(waypoint, edge.start) * earthRadiusMeters;
+  const foot: Vector = [
+    waypoint[0] - sideOffset * circleNormal[0],
+    waypoint[1] - sideOffset * circleNormal[1],
+    waypoint[2] - sideOffset * circleNormal[2],
+  ];
+  const radiansFromStart = Math.atan2(
+    dot(cross(edge.start, foot), circleNormal),
+    dot(edge.start, foot),
+  );
+  if (radiansFromStart < 0 || radiansFromStart > edge.arcRadians)
+    return measureNearestEnd(edge, waypoint, startOffRoute);
+  return {
+    startOffRoute,
+    offRoute: Math.asin(Math.abs(sideOffset)) * earthRadiusMeters,
+    along: radiansFromStart / edge.arcRadians,
+  };
+}
 
 export function waypointsOnRoute({ points, waypoints }: ParsedTrack): CourseWaypoint[] {
-  const distanceAtPoint: number[] = [0];
-  for (let i = 1; i < points.length; i++)
-    distanceAtPoint.push(
-      distanceAtPoint[i - 1]! +
-        (points[i - 1]!.segment === points[i]!.segment
-          ? groundDistance(points[i - 1]!, points[i]!)
-          : 0),
-    );
+  const edges = edgesOf(points);
   const found: CourseWaypoint[] = [];
   for (const { name, latitude, longitude } of waypoints) {
-    const metersPerLongitude =
-      metersPerDegree * Math.max(0.01, Math.cos((latitude * Math.PI) / 180));
-    const fullTurnMeters = 360 * metersPerLongitude;
-    const eastMetersOf = ({ longitude: pointLongitude }: { longitude: number }) =>
-      wrapDegrees(pointLongitude - longitude) * metersPerLongitude;
-    const northMetersOf = ({ latitude: pointLatitude }: { latitude: number }) =>
-      (pointLatitude - latitude) * metersPerDegree;
+    const waypointVector = toVector({ latitude, longitude });
     let nearestPass: { offRoute: number; distanceMeters: number } | null = null;
     const endPass = () => {
       if (nearestPass) found.push({ name, distanceMeters: Math.round(nearestPass.distanceMeters) });
       nearestPass = null;
     };
-    const measureEdge = (from: TrackPoint, to: TrackPoint, longitudeSpan: number) => {
-      const unwrappedStartX = eastMetersOf(from),
-        startY = northMetersOf(from);
-      const unwrappedEndX = unwrappedStartX + longitudeSpan * metersPerLongitude,
-        endY = northMetersOf(to);
-      const nearestTurnMeters =
-        Math.round((unwrappedStartX + unwrappedEndX) / 2 / fullTurnMeters) * fullTurnMeters;
-      const startX = unwrappedStartX - nearestTurnMeters,
-        endX = unwrappedEndX - nearestTurnMeters;
-      if (
-        Math.min(startX, endX) > maxOffRouteMeters ||
-        Math.max(startX, endX) < -maxOffRouteMeters ||
-        Math.min(startY, endY) > maxOffRouteMeters ||
-        Math.max(startY, endY) < -maxOffRouteMeters
-      )
-        return null;
-      const dx = endX - startX,
-        dy = endY - startY;
-      const lengthSquared = dx * dx + dy * dy;
-      const along =
-        lengthSquared === 0
-          ? 0
-          : Math.min(1, Math.max(0, -(startX * dx + startY * dy) / lengthSquared));
-      return {
-        along,
-        startOffRoute: Math.hypot(startX, startY),
-        offRoute: Math.hypot(startX + along * dx, startY + along * dy),
-      };
-    };
-    const measureNearestArc = (from: TrackPoint, to: TrackPoint) => {
-      const longitudeDelta = to.longitude - from.longitude;
-      if (Math.abs(longitudeDelta) !== 180)
-        return measureEdge(from, to, wrapDegrees(longitudeDelta));
-      const westArc = measureEdge(from, to, -180),
-        eastArc = measureEdge(from, to, 180);
-      return westArc && eastArc
-        ? westArc.offRoute <= eastArc.offRoute
-          ? westArc
-          : eastArc
-        : (westArc ?? eastArc);
-    };
-    for (let i = 1; i < points.length; i++) {
-      const from = points[i - 1]!,
-        to = points[i]!;
-      const measure = from.segment === to.segment ? measureNearestArc(from, to) : null;
-      if (!measure) {
+    for (const edge of edges) {
+      const measure = edge && measureEdge(edge, waypointVector);
+      if (!edge || !measure) {
         endPass();
         continue;
       }
       if (measure.startOffRoute > maxOffRouteMeters) endPass();
-      const { along, offRoute } = measure;
-      if (offRoute > maxOffRouteMeters) {
+      if (measure.offRoute > maxOffRouteMeters) {
         endPass();
         continue;
       }
-      if (!nearestPass || offRoute < nearestPass.offRoute)
+      if (!nearestPass || measure.offRoute < nearestPass.offRoute)
         nearestPass = {
-          offRoute,
+          offRoute: measure.offRoute,
           distanceMeters:
-            distanceAtPoint[i - 1]! + along * (distanceAtPoint[i]! - distanceAtPoint[i - 1]!),
+            edge.startDistanceMeters +
+            measure.along * (edge.endDistanceMeters - edge.startDistanceMeters),
         };
     }
     endPass();

@@ -441,6 +441,7 @@ export function RaceDay({
           existingStation={stations.find((station) => station.id === editing)}
           units={units}
           products={products}
+          courseWaypoints={course ? { raceId: race.id, request } : null}
           onSave={async (station) =>
             saveRacePlan({ stations: stationsAfterSave(stations, station) })
           }

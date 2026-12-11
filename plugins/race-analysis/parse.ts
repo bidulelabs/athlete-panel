@@ -1,6 +1,6 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { Decoder, Stream } from '@garmin/fitsdk';
-import { raceFileLimit, racePointLimit } from '@athlete-panel/contracts';
+import { courseWaypointLimit, raceFileLimit, racePointLimit } from '@athlete-panel/contracts';
 import { AppError, assert } from '../../packages/host/src/errors';
 import type { UploadedFile } from '../../packages/plugin-sdk/src';
 
@@ -11,8 +11,10 @@ export type SourcePoint = {
   time: number | null;
   segment: number;
 };
+export type SourceWaypoint = { name: string; latitude: number; longitude: number };
 export type ParsedTrack = {
   points: SourcePoint[];
+  waypoints: SourceWaypoint[];
   elapsedSeconds: number | null;
   format: 'gpx' | 'fit';
 };
@@ -60,6 +62,34 @@ function point(
     'The file contains an elevation outside the supported −500 to 9,000 m range.',
   );
   return { latitude, longitude, elevation, time, segment };
+}
+const waypointNameLimit = 80;
+const xmlEntities: Record<string, string> = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&apos;': "'",
+};
+function namedWaypoints(values: unknown[]): SourceWaypoint[] {
+  const waypoints: SourceWaypoint[] = [];
+  for (const value of values) {
+    const waypoint = object(value);
+    const latitude = numeric(waypoint['@_lat']),
+      longitude = numeric(waypoint['@_lon']);
+    const name =
+      typeof waypoint.name === 'string'
+        ? waypoint.name
+            .replace(/&(?:amp|lt|gt|quot|apos);/g, (entity) => xmlEntities[entity]!)
+            .replace(/\s+/g, ' ')
+            .trim()
+        : '';
+    if (latitude === null || longitude === null || name === '' || name.length > waypointNameLimit)
+      continue;
+    waypoints.push({ name, latitude, longitude });
+    if (waypoints.length === courseWaypointLimit) break;
+  }
+  return waypoints;
 }
 function elapsed(points: SourcePoint[]): number | null {
   if (
@@ -140,7 +170,7 @@ function parseGpx(bytes: Uint8Array): ParsedTrack {
     removeNSPrefix: true,
     parseTagValue: false,
     processEntities: false,
-    isArray: (name) => ['trk', 'trkseg', 'trkpt', 'rte', 'rtept'].includes(name),
+    isArray: (name) => ['trk', 'trkseg', 'trkpt', 'rte', 'rtept', 'wpt'].includes(name),
   });
   const root = object(parser.parse(text));
   assert(
@@ -183,7 +213,12 @@ function parseGpx(bytes: Uint8Array): ParsedTrack {
       );
     }
   });
-  return { points, elapsedSeconds: elapsed(points), format: 'gpx' };
+  return {
+    points,
+    waypoints: namedWaypoints(array(gpx.wpt)),
+    elapsedSeconds: elapsed(points),
+    format: 'gpx',
+  };
 }
 function parseFit(bytes: Uint8Array): ParsedTrack {
   const decoder = new Decoder(Stream.fromBuffer(Buffer.from(bytes)));
@@ -252,6 +287,7 @@ function parseFit(bytes: Uint8Array): ParsedTrack {
   const sessionElapsed = numeric(result.messages.sessionMesgs?.[0]?.totalElapsedTime);
   return {
     points,
+    waypoints: [],
     elapsedSeconds:
       sessionElapsed !== null && sessionElapsed > 0 && sessionElapsed <= 30 * 86400
         ? sessionElapsed

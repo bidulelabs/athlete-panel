@@ -336,6 +336,49 @@ test('keeps the station draft when the plan changed elsewhere, then saves it aft
   await expect(page.locator('.race-day-start')).toContainText('Start 06:30');
 });
 
+test('fills a new station from a waypoint of the course file and offers none when editing', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx({ waypointNames: ['Refuge du Col', 'Les Pins'] }));
+  await openRaceDay(page);
+  await page.getByRole('button', { name: 'Add the first station', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const suggestions = dialog.getByRole('group', { name: 'From the course file' });
+  await expect(suggestions.getByRole('button')).toHaveText([
+    /^Refuge du Col\d+(\.\d+)? km$/,
+    /^Les Pins\d+(\.\d+)? km$/,
+  ]);
+  await dialog.getByLabel('Planned stop (minutes)', { exact: true }).fill('7');
+  await suggestions.getByRole('button', { name: /^Les Pins/ }).click();
+  await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Les Pins');
+  await expect(dialog.getByLabel(/^Distance from the start/)).toHaveValue(/^2[78]\.\d+$/);
+  await expect(dialog.getByLabel(/^Source/)).toHaveValue('Waypoint in the course file');
+  await expect(dialog.getByLabel('Planned stop (minutes)', { exact: true })).toHaveValue('7');
+  await dialog.getByLabel('Name', { exact: true }).press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(stationNames(page)).toHaveText(['Les Pins']);
+  await expect(page.getByText('Not confirmed', { exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Edit Les Pins', exact: true }).click();
+  await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Les Pins');
+  await expect(dialog.getByText('From the course file', { exact: true })).toHaveCount(0);
+});
+
+test('offers no waypoint suggestion for a course without waypoints', async ({ page, baseURL }) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await openRaceDay(page);
+  await page.getByRole('button', { name: 'Add the first station', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Name', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('From the course file', { exact: true })).toHaveCount(0);
+});
+
 test('shows a station beyond the course, a missed cutoff and stops longer than the estimate added to the finish', async ({
   page,
   baseURL,

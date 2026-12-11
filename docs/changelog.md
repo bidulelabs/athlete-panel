@@ -48,6 +48,10 @@ Use the documentation link for the version you installed. Each release page incl
 - Keyboard and screen reader use of the navigation: **Skip to main content** is now the first Tab stop on every page, shown only while focused, and takes focus to the page content so the sidebar's links no longer have to be tabbed through first. The link of the open page is announced as the current page, and the dot on **Plugins** is announced as "A plugin change is waiting". No upgrade steps.
 - The light or dark theme you chose is now applied before the page first draws, on every page including the login page and the offline Calendar page, so a light choice no longer flashes dark each time the page loads or the home-screen app opens. A device with nothing saved still opens dark. No upgrade steps.
 
+### Race preparation
+
+- **Add station** on **Race day** now lists the named waypoints of the GPX course file, under **From the course file**, when it holds any within 200 m of the route. Pick one to fill the name and the distance from the start (and the source, when it is empty), then check it against the race guide and save. Nothing is added on its own, and **Edit** does not show the list. Waypoints are read from the saved file each time the window opens, so courses you uploaded before need no change. A waypoint that the route passes twice, as on an out-and-back, is listed once per pass. Waypoints are never shared with a connected assistant. [Race preparation](features/race-preparation.md)
+
 ## v0.11.0 (2026-12-10)
 
 ### Race preparation and season planning

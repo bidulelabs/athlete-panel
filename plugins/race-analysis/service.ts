@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   raceAnalysisSchema,
   raceSelectionSchema,
+  courseWaypointsSchema,
   raceSettingsInputSchema,
   raceReferenceUpdateSchema,
   raceReferenceRemoveSchema,
@@ -19,7 +20,8 @@ import { parseTrack } from './parse';
 import { analyzeTrack } from './geometry';
 import { sectionEndsProblem, sectionsFromEnds } from './section-layout';
 import { estimateCourse, referenceTimeProblem } from './estimate';
-import { readCourse, readAsset, readReferences } from './repository';
+import { readCourse, readAsset, readReferences, parseKeptFile } from './repository';
+import { waypointsOnRoute } from './course-waypoints';
 
 async function requireRace(raceId: string, tx: Transaction) {
   const race = await findRaceEvent(raceId, tx);
@@ -85,6 +87,16 @@ export async function analysis(body: unknown) {
         current.sectionTerrain,
         references,
       ),
+    });
+  });
+}
+export async function courseWaypoints(body: unknown) {
+  const { raceId } = raceSelectionSchema.parse(body);
+  return connection().begin('isolation level repeatable read read only', async (tx) => {
+    await requireRace(raceId, tx);
+    const { assetId } = await readCourse(raceId, tx);
+    return courseWaypointsSchema.parse({
+      waypoints: assetId ? waypointsOnRoute(await parseKeptFile(assetId, 'course', tx)) : [],
     });
   });
 }

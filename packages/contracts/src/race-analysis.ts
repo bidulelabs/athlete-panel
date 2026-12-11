@@ -3,6 +3,7 @@ import { dateSchema, raceReviewCreateCommandSchema } from './domain';
 
 export const raceFileLimit = 10 * 1024 * 1024;
 export const racePointLimit = 100000;
+export const courseWaypointLimit = 500;
 export const terrainLevelSchema = z.number().int().min(1).max(5);
 const meters = z.number().finite().nonnegative();
 const seconds = z
@@ -93,6 +94,11 @@ export const raceAnalysisSchema = z.object({
   estimateReasons: z.array(z.string()),
 });
 export const raceSelectionSchema = z.object({ raceId: z.uuid() }).strict();
+export const courseWaypointsSchema = z.object({
+  waypoints: z
+    .array(z.object({ name: z.string().min(1).max(80), distanceMeters: meters }))
+    .max(courseWaypointLimit),
+});
 const mutation = {
   raceId: z.uuid(),
   expectedRevision: z.number().int().nonnegative(),
@@ -149,4 +155,5 @@ export type RaceAnalysis = z.infer<typeof raceAnalysisSchema>;
 export type RaceAsset = z.infer<typeof raceAssetSchema>;
 export type ReferenceEffort = z.infer<typeof referenceEffortSchema>;
 export type CourseEstimate = z.infer<typeof courseEstimateSchema>;
+export type CourseWaypoint = z.infer<typeof courseWaypointsSchema>['waypoints'][number];
 export type RaceUploadInput = z.infer<typeof raceUploadInputSchema>;

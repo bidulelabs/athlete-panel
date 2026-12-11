@@ -3,9 +3,9 @@ import type { NextConfig } from 'next';
 
 export function contentSecurityPolicy(nodeEnv: string | undefined = process.env.NODE_ENV): string {
   const scriptSrc =
-    nodeEnv === 'production'
-      ? "script-src 'self' 'unsafe-inline'"
-      : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
+    nodeEnv === 'development'
+      ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+      : "script-src 'self' 'unsafe-inline'";
   return [
     "default-src 'self'",
     scriptSrc,

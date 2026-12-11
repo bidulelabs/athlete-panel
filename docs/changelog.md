@@ -24,7 +24,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Security and legal
 
-- New source backups exclude activity exports and backup artifacts. Existing image-backed archives still verify against the exact source files they contain, including custom plugin fixtures allowed by an earlier release.
+- New Docker images and source backups omit raw GPX, FIT and TCX files and backup artifacts. Before upgrading a custom plugin that reads one of these files at runtime, move its data into plugin-managed storage or generate its synthetic example from source. Existing image-backed archives still verify against the exact source files they contain, including custom plugin fixtures allowed by an earlier release.
 - The [public release gate](release-readiness.md#before-committing-or-publishing) checks author and committer email addresses throughout the candidate’s reachable Git history. Configure a supported privacy address before committing and review historical findings before publication.
 
 - Upgraded `fast-xml-parser` to `5.12.1` to patch the ReDoS advisory (`GHSA-7cfw-w2rf-f3jc`).

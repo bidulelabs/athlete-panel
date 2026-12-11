@@ -227,6 +227,12 @@ describe('shipped ingress', () => {
     expect(securityHeaders('production')).toEqual(rules[0]!.headers);
   });
 
+  it('keeps unsafe-eval disabled for unrecognized and missing environment settings', () => {
+    vi.stubEnv('NODE_ENV', undefined);
+    expect(contentSecurityPolicy()).not.toContain("'unsafe-eval'");
+    expect(contentSecurityPolicy('preview')).not.toContain("'unsafe-eval'");
+  });
+
   it('keeps CSP active in development while allowing unsafe-eval for Fast Refresh', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     const rules = await nextConfig.headers!();

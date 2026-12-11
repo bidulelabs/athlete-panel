@@ -8,6 +8,8 @@ Read the [README](README.md), [development guide](docs/development.md), [archite
 
 Discuss a substantial feature in an issue before implementing it. Explain the user problem and a small first version. Use synthetic athletes and measurements; never attach real health exports, credentials or an unredacted `.env` file. Report vulnerabilities through [SECURITY.md](SECURITY.md), not ordinary issues.
 
+Generate synthetic activity files in test code, as in the [GPX fixture builder](tests/fixtures/race-analysis.ts). Raw GPX, FIT and TCX files are excluded from Git publication, images and source backups, including under `tests/fixtures`, because their filenames cannot distinguish made-up routes from real athlete data.
+
 ## Making a change
 
 1. Create a focused branch. Keep existing local data and private instance configuration out of the change.

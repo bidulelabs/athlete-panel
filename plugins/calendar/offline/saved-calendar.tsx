@@ -1,8 +1,14 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { WifiOff } from 'lucide-react';
-import { addDays, localDate, workspaceMobileQuery, type CalendarReview } from '@athlete-panel/ui';
+import {
+  PublicDemoContext,
+  addDays,
+  localDate,
+  workspaceMobileQuery,
+  type CalendarReview,
+} from '@athlete-panel/ui';
 import { isCalendarAnchor, startOfWeek } from '@athlete-panel/ui/calendar-dates';
 import { WorkoutReviewPanel } from '../../training/public/client';
 import { ReviewCard } from '../cards';
@@ -10,6 +16,7 @@ import { CalendarDayCell, CalendarGrid } from '../grid';
 import { readPhoneCalendarPosition, type PhoneCalendarPosition } from '../navigation';
 import { SavedWeekSummary } from '../weekly-summary';
 import { OfflineCalendarDetails } from './details';
+import { restrictSavedLinks } from './snapshot';
 import { useSavedCalendar } from './use-saved-calendar';
 
 export function SavedCalendar({
@@ -31,6 +38,7 @@ export function SavedCalendar({
   standalone?: boolean;
   readSavedReview?: RefObject<(() => CalendarReview) | null>;
 }) {
+  const liveDemo = useContext(PublicDemoContext);
   const [localId, setLocalId] = useState(initialWorkoutId);
   const selectedId = changeSelection ? (controlledId ?? null) : localId;
   const onSelect = changeSelection ?? setLocalId;
@@ -96,66 +104,68 @@ export function SavedCalendar({
   const { workouts } = calendar;
   const selected = workouts.find((w) => w.id === selectedId);
   return (
-    <CalendarGrid
-      calendarRef={calendarRef}
-      phonePosition={phonePosition}
-      from={from}
-      anchorDate={date ?? today}
-      weekStartsOn={weekStartsOn}
-      timezone={calendar.timezone}
-      savedRange={calendar}
-      banner={banner}
-      setDate={(value) => {
-        if (!isCalendarAnchor(value)) return false;
-        setDate(value);
-        onDateChange?.(value);
-        return true;
-      }}
-      renderWeek={(start) => {
-        const end = addDays(start, 6);
-        return (
-          <SavedWeekSummary
-            start={start}
-            end={end}
-            today={today}
-            workouts={workouts.filter((w) => w.date >= start && w.date <= end)}
-            units={calendar.units}
-          />
-        );
-      }}
-      renderDay={(day, today, selectedDate) => {
-        const sessions = workouts.filter((w) => w.date === day);
-        return (
-          <CalendarDayCell
-            key={day}
-            selectedDate={selectedDate}
-            today={today}
-            date={day}
-            empty={!sessions.length}
-          >
-            {sessions.map((w) => (
-              <ReviewCard
-                key={w.id}
-                workout={w}
-                plannedDate={day}
-                units={calendar.units}
-                selected={w.id === selectedId}
-                onClick={() => onSelect(w.id)}
-              />
-            ))}
-          </CalendarDayCell>
-        );
-      }}
-      inspector={
-        selected && (
-          <WorkoutReviewPanel
-            workout={selected}
-            date={selected.date}
-            units={calendar.units}
-            onClose={() => onSelect(null)}
-          />
-        )
-      }
-    />
+    <PublicDemoContext.Provider value={restrictSavedLinks(liveDemo, calendar.publicDemo)}>
+      <CalendarGrid
+        calendarRef={calendarRef}
+        phonePosition={phonePosition}
+        from={from}
+        anchorDate={date ?? today}
+        weekStartsOn={weekStartsOn}
+        timezone={calendar.timezone}
+        savedRange={calendar}
+        banner={banner}
+        setDate={(value) => {
+          if (!isCalendarAnchor(value)) return false;
+          setDate(value);
+          onDateChange?.(value);
+          return true;
+        }}
+        renderWeek={(start) => {
+          const end = addDays(start, 6);
+          return (
+            <SavedWeekSummary
+              start={start}
+              end={end}
+              today={today}
+              workouts={workouts.filter((w) => w.date >= start && w.date <= end)}
+              units={calendar.units}
+            />
+          );
+        }}
+        renderDay={(day, today, selectedDate) => {
+          const sessions = workouts.filter((w) => w.date === day);
+          return (
+            <CalendarDayCell
+              key={day}
+              selectedDate={selectedDate}
+              today={today}
+              date={day}
+              empty={!sessions.length}
+            >
+              {sessions.map((w) => (
+                <ReviewCard
+                  key={w.id}
+                  workout={w}
+                  plannedDate={day}
+                  units={calendar.units}
+                  selected={w.id === selectedId}
+                  onClick={() => onSelect(w.id)}
+                />
+              ))}
+            </CalendarDayCell>
+          );
+        }}
+        inspector={
+          selected && (
+            <WorkoutReviewPanel
+              workout={selected}
+              date={selected.date}
+              units={calendar.units}
+              onClose={() => onSelect(null)}
+            />
+          )
+        }
+      />
+    </PublicDemoContext.Provider>
   );
 }

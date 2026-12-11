@@ -9,6 +9,7 @@ import {
   CollapsibleTrigger,
   EmptyState,
   ErrorMessage,
+  dateTimeLabel,
   useAction,
   useConfirm,
   useWorkspace,
@@ -31,7 +32,7 @@ function ConnectionRow({
   now: number;
   onRevoked: (id: string) => void;
 }) {
-  const { request, data } = useWorkspace();
+  const { request, data, publicDemo } = useWorkspace();
   const action = useAction();
   const confirm = useConfirm();
   const history = historicalScope(grant);
@@ -46,6 +47,7 @@ function ConnectionRow({
         ? 'History only · analysis access'
         : 'Training proposals';
   const revoke = async () => {
+    if (publicDemo) return;
     if (
       await confirm(
         `${active ? 'Disconnect' : 'Revoke access for'} “${grant.label || 'Training agent'}”? This revokes its access and prevents applying any pending proposals associated with this connection.`,
@@ -66,11 +68,7 @@ function ConnectionRow({
       <p className="agent-capability">{capability}</p>
       <p className="agent-row-meta">
         <span>
-          {expired ? 'Expired' : 'Expires'}{' '}
-          {new Date(grant.expiresAt).toLocaleString('en-GB', {
-            dateStyle: 'medium',
-            timeStyle: 'short',
-          })}
+          {expired ? 'Expired' : 'Expires'} {dateTimeLabel(grant.expiresAt)}
         </span>
         {(history?.includeNotes || planning?.includeNotes) && (
           <span className="agent-notes-shared">Private notes shared</span>
@@ -84,7 +82,7 @@ function ConnectionRow({
           </Button>
         </CollapsibleTrigger>
         {active && (
-          <Button variant="outline" disabled={action.busy} onClick={revoke}>
+          <Button variant="outline" disabled={publicDemo || action.busy} onClick={revoke}>
             {action.busy ? 'Disconnecting…' : 'Disconnect'}
           </Button>
         )}
@@ -94,14 +92,14 @@ function ConnectionRow({
         {describeAgentAccess(grant, eventTitlesById(data.events)).map((line) => (
           <p key={line}>{line}</p>
         ))}
-        <p>Access expiry: {new Date(grant.expiresAt).toLocaleString('en-GB')}</p>
+        <p>Access expiry: {dateTimeLabel(grant.expiresAt)}</p>
         {expired && !grant.revoked && (
           <>
             <p>
               Expired access stops new reads and proposals. Revoking also prevents applying existing
               pending proposals.
             </p>
-            <Button variant="outline" disabled={action.busy} onClick={revoke}>
+            <Button variant="outline" disabled={publicDemo || action.busy} onClick={revoke}>
               {action.busy ? 'Revoking…' : 'Revoke access'}
             </Button>
           </>
@@ -112,7 +110,7 @@ function ConnectionRow({
 }
 
 export function ConnectedAgents() {
-  const { envelope, request } = useWorkspace();
+  const { envelope, request, publicDemo } = useWorkspace();
   const [now, setNow] = useState(Date.now);
   const [revokedId, setRevokedId] = useState<string | null>(null);
   const inactiveSummary = useRef<HTMLElement>(null);
@@ -143,6 +141,11 @@ export function ConnectedAgents() {
   );
   return (
     <>
+      {publicDemo && (
+        <p className="muted-text">
+          Disconnecting or revoking agent access is disabled in the shared public demo.
+        </p>
+      )}
       {active.length ? (
         active.map(row)
       ) : (

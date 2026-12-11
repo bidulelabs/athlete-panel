@@ -18,6 +18,7 @@ import {
   dateLabel,
   duration,
   distance,
+  elevation,
   requestId,
   useAction,
   useWorkspace,
@@ -176,8 +177,10 @@ export function LinkWorkoutDialog({
               <p className="form-footnote">
                 {activityProviderLabel(activity.provider)} measurements replace the manually logged{' '}
                 {duration(candidate.completion.durationSeconds)} ·{' '}
-                {distance(candidate.completion.distanceMeters, data.profile?.units)}. Status, notes
-                and effort are kept.
+                {distance(candidate.completion.distanceMeters, data.profile?.units)}
+                {candidate.completion.elevationGainMeters != null &&
+                  ` · ${elevation(candidate.completion.elevationGainMeters, data.profile?.units)}`}
+                . Status, notes and effort are kept.
               </p>
             )}
             <p className="form-footnote">

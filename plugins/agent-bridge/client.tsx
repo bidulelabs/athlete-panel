@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Eye, FileCheck2, Plus, ShieldCheck } from 'lucide-react';
 import {
+  Alert,
   Badge,
   Button,
   Tabs,
@@ -11,6 +12,7 @@ import {
   EmptyState,
   PageHeader,
   dateLabel,
+  dateTimeLabel,
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
@@ -41,13 +43,7 @@ function ProposalRow({ item, onReview }: { item: ProposalSummary; onReview: () =
           <span>
             {item.affectedCount} change{item.affectedCount === 1 ? '' : 's'}
           </span>
-          <span>
-            Submitted{' '}
-            {new Date(item.createdAt).toLocaleString('en-GB', {
-              dateStyle: 'medium',
-              timeStyle: 'short',
-            })}
-          </span>
+          <span>Submitted {dateTimeLabel(item.createdAt)}</span>
         </p>
       </div>
       <div className="agent-row-actions">
@@ -62,7 +58,7 @@ function ProposalRow({ item, onReview }: { item: ProposalSummary; onReview: () =
 }
 
 export default function AgentBridgePage(_: PluginPageProps) {
-  const { envelope, request } = useWorkspace();
+  const { envelope, request, publicDemo } = useWorkspace();
   const [raceId, setRaceId] = useState<string | null>(null);
   const [tab, setTab] = useState('proposals');
   const connectedAgentsTab = useRef<HTMLButtonElement>(null);
@@ -75,8 +71,8 @@ export default function AgentBridgePage(_: PluginPageProps) {
     setConnectionId(address.get('connect'));
     const race = address.get('race');
     setRaceId(race);
-    if (race) setConnectOpen(true);
-  }, []);
+    if (race && !publicDemo) setConnectOpen(true);
+  }, [publicDemo]);
   const pending = useAgentList(
     envelope.proposals.filter((item) => item.status === 'pending'),
     envelope.pendingProposalsPage,
@@ -112,13 +108,19 @@ export default function AgentBridgePage(_: PluginPageProps) {
         actions={
           <>
             <AgentHistory />
-            <Button variant="default" onClick={() => setConnectOpen(true)}>
+            <Button variant="default" disabled={publicDemo} onClick={() => setConnectOpen(true)}>
               <Plus size={16} aria-hidden="true" />
               Connect an agent
             </Button>
           </>
         }
       />
+      {publicDemo && (
+        <Alert role="status" className="callout">
+          You can open and inspect sample proposals in the shared public demo. Connecting agents and
+          applying, rejecting or revoking access are disabled.
+        </Alert>
+      )}
       {receipt && (
         <AppliedProposal key={receipt.id} receipt={receipt} onDismiss={() => setReceipt(null)} />
       )}

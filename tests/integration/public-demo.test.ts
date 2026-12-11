@@ -4,13 +4,238 @@ import { promisify } from 'node:util';
 import postgres from 'postgres';
 import { expect, it, vi } from 'vitest';
 import { isolatedDatabaseUrl } from '../support/test-database';
-import { closeDatabase, connection } from '../../packages/host/src/db';
-import { findActiveSession, login } from '../../packages/host/src/auth';
+import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
+import { digest } from '../../packages/host/src/crypto';
+import {
+  findActiveSession,
+  login,
+  PUBLIC_DEMO_LOGIN_BUDGET,
+  PUBLIC_DEMO_MAX_SESSIONS,
+} from '../../packages/host/src/auth';
+import { readOnboarding } from '../../packages/host/src/onboarding';
 import { pluginStatus, setPluginActivation } from '../../packages/host/src/plugins';
 import { PUBLIC_DEMO_PASSWORD } from '../../packages/host/src/public-demo';
-import { mutate } from '../../plugins/training/service';
+import { loadWorkspace } from '../../instance/services';
+import {
+  PUBLIC_DEMO_MAX_ENTITIES,
+  PUBLIC_DEMO_MAX_WORKSPACE_BYTES,
+  undoChange,
+  mutate,
+} from '../../plugins/training/service';
+import { analysis as readRaceAnalysis } from '../../plugins/race-analysis/service';
+import { proposalDetails, reviewProposal } from '../../plugins/agent-bridge/service';
+import { readAgentWorkspaceLists } from '../../plugins/agent-bridge/workspace-lists';
+import { DEMO_HISTORY_DAYS } from '../../scripts/lib/demo-history';
+import { DEMO_RACE_TITLE } from '../../scripts/lib/demo-race';
+import { DEMO_PROPOSAL_SUMMARY } from '../../scripts/lib/demo-proposal';
 
-it('rebuilds the whole demo and invalidates the previous visitor session', async () => {
+async function livePlugins() {
+  return Object.fromEntries(
+    (await pluginStatus())
+      .filter((plugin) => plugin.activation === 'live')
+      .map((plugin) => [plugin.id, plugin.enabled]),
+  );
+}
+
+async function assertEnrichedPublicDemo() {
+  const onboarding = await readOnboarding();
+  expect(onboarding.status).toBe('completed');
+  expect(onboarding.step).toBe(3);
+  expect(onboarding.completedAt).not.toBeNull();
+
+  const state = await loadWorkspace();
+  expect(state.profile).toMatchObject({
+    displayName: 'Alex Morgan',
+    restingHeartRateBpm: 49,
+    maxHeartRateBpm: 188,
+    ftpWatts: 245,
+  });
+  expect(state.profile?.nutrition?.products).toHaveLength(3);
+  expect(state.periods).toHaveLength(4);
+  expect(state.workouts.some((w) => w.title === 'Easy miles' && w.completion === null)).toBe(true);
+  expect(
+    state.workouts.some((w) => w.sport === 'fitness_equipment' && (w.exercises?.length ?? 0) >= 3),
+  ).toBe(true);
+  expect(state.workouts.filter((w) => Boolean(w.completion?.activityId))).toHaveLength(4);
+  expect(
+    state.workouts.some(
+      (w) =>
+        w.completion?.source === 'manual' &&
+        Object.keys(w.completion.strengthLoads ?? {}).length >= 3,
+    ),
+  ).toBe(true);
+  expect(state.health).toHaveLength(DEMO_HISTORY_DAYS * 7);
+  expect(state.activities.length).toBeGreaterThanOrEqual(25);
+
+  const primaryRace = state.events.find(
+    (event) => event.kind === 'race' && event.title === DEMO_RACE_TITLE,
+  );
+  expect(primaryRace).toBeDefined();
+  expect(state.racePlans.some((plan) => plan.eventId === primaryRace!.id)).toBe(true);
+  expect(state.raceScenarios.filter((s) => s.eventId === primaryRace!.id)).toHaveLength(2);
+  expect(state.rehearsals.filter((r) => r.eventId === primaryRace!.id)).toHaveLength(1);
+
+  const raceAnalysis = await readRaceAnalysis({ raceId: primaryRace!.id });
+  expect(raceAnalysis.course?.analysis.hasGaps).toBe(false);
+  expect(raceAnalysis.course?.analysis.elevationCoverage).toBe(1);
+  expect(raceAnalysis.references).toHaveLength(4);
+  expect(raceAnalysis.estimate).not.toBeNull();
+  expect(raceAnalysis.estimateReasons).toEqual([]);
+
+  const lists = await transaction(readAgentWorkspaceLists);
+  expect(lists.grants).toHaveLength(1);
+  expect(lists.grants[0]).toMatchObject({ label: 'Training Coach (Demo)', revoked: false });
+  const pending = lists.proposals.filter((proposal) => proposal.status === 'pending');
+  expect(pending).toHaveLength(1);
+  expect(pending[0]!.summary).toBe(DEMO_PROPOSAL_SUMMARY);
+  const details = await proposalDetails({ id: pending[0]!.id });
+  expect(details.changes).toHaveLength(2);
+  const review = await reviewProposal({
+    id: pending[0]!.id,
+    digest: pending[0]!.digest,
+  });
+  expect(review.applicability).toBe('ready');
+  expect(review.conflicts).toEqual([]);
+
+  const [{ count: trainingCount }] = await connection()<
+    { count: number }[]
+  >`select count(*)::int as count from training.records where not deleted`;
+  expect(trainingCount).toBeLessThan(120);
+  expect(Buffer.byteLength(JSON.stringify(state), 'utf8')).toBeLessThan(500_000);
+  return state;
+}
+
+async function checkSessionCap() {
+  const sql = connection();
+  const hashes = Array.from({ length: PUBLIC_DEMO_MAX_SESSIONS }, () => digest(randomUUID()));
+  await sql`insert into host.sessions(token_hash, expires_at)
+    select hash, now() + n * interval '1 minute'
+    from unnest(${hashes}::text[]) with ordinality as sessions(hash,n)`;
+  const token = await login(PUBLIC_DEMO_PASSWORD);
+  const rows = await sql<{ token_hash: string }[]>`select token_hash from host.sessions`;
+  expect(rows).toHaveLength(PUBLIC_DEMO_MAX_SESSIONS);
+  expect(new Set(rows.map((row) => row.token_hash))).toEqual(
+    new Set([...hashes.slice(1), digest(token)]),
+  );
+  await sql`update host.request_budgets set count=${PUBLIC_DEMO_LOGIN_BUDGET.totalLimit}
+    where namespace=${PUBLIC_DEMO_LOGIN_BUDGET.namespace} and key='global'`;
+  await expect(login(PUBLIC_DEMO_PASSWORD, 'another-client')).rejects.toMatchObject({
+    status: 429,
+    message: expect.stringContaining('Public demo sign-ins are temporarily limited'),
+    retryAfterSeconds: expect.any(Number),
+  });
+  expect(await findActiveSession(token)).toMatchObject({ persistent: false });
+  return token;
+}
+
+async function storedWorkspaceUsage() {
+  const [usage] = await connection()<{ bytes: number; count: number }[]>`
+    select sum(octet_length(data::text))::int as bytes, count(*) filter (where kind <> 'profile')::int as count
+    from (select kind,data from training.records union all select kind,data from athlete.records) workspace`;
+  return usage;
+}
+
+async function checkRetainedByteLimitOnUndo() {
+  const sql = connection();
+  const id = randomUUID();
+  const largeBody = 'é'.repeat(8000);
+  const note = {
+    title: 'Byte budget fixture',
+    schedule: { kind: 'independent', date: '2026-04-01' },
+  };
+  const submit = (commands: unknown[]) => mutate({ idempotencyKey: randomUUID(), commands });
+  await submit([{ action: 'note.create', values: { ...note, id, body: largeBody } }]);
+  const edit = await submit([
+    { action: 'note.update', id, expectedRevision: 1, values: { body: 'x' } },
+  ]);
+
+  const createSmall = (id: string) =>
+    submit([{ action: 'note.create', values: { ...note, id, body: 'x' } }]);
+  const removeId = randomUUID(),
+    filler = randomUUID();
+  await createSmall(removeId);
+  const created = await createSmall(randomUUID());
+  await createSmall(filler);
+  const usage = await storedWorkspaceUsage();
+  const [{ overhead }] = await sql<{ overhead: number }[]>`
+    select octet_length(data::text) - 1 as overhead from training.records where id=${id}`;
+  const rows = 64;
+  expect(usage.count + rows).toBeLessThan(PUBLIC_DEMO_MAX_ENTITIES);
+  const chars = Math.floor(
+    ((PUBLIC_DEMO_MAX_WORKSPACE_BYTES - usage.bytes - 1024) / rows - overhead) / 2,
+  );
+  const body = 'é'.repeat(chars);
+  expect(body.length).toBeLessThan(20000);
+  for (let offset = 0; offset < rows; offset += 16) {
+    const ids = Array.from({ length: 16 }, () => randomUUID());
+    await submit(ids.map((id) => ({ action: 'note.create', values: { ...note, id, body } })));
+    await submit(ids.map((id) => ({ action: 'note.delete', id, expectedRevision: 1 })));
+  }
+  // Fill the last bytes exactly. Deleting or undoing creation retains the payload unchanged.
+  const remaining = PUBLIC_DEMO_MAX_WORKSPACE_BYTES - (await storedWorkspaceUsage()).bytes;
+  expect(remaining).toBeGreaterThan(0);
+  await submit([
+    {
+      action: 'note.update',
+      id: filler,
+      expectedRevision: 1,
+      values: { body: 'x'.repeat(1 + remaining) },
+    },
+  ]);
+  expect((await storedWorkspaceUsage()).bytes).toBe(PUBLIC_DEMO_MAX_WORKSPACE_BYTES);
+  await submit([{ action: 'note.delete', id: removeId, expectedRevision: 1 }]);
+  await undoChange({ id: created.id, idempotencyKey: randomUUID() });
+  expect((await storedWorkspaceUsage()).bytes).toBe(PUBLIC_DEMO_MAX_WORKSPACE_BYTES);
+  await expect(undoChange({ id: edit.id, idempotencyKey: randomUUID() })).rejects.toMatchObject({
+    code: 'public_demo_limit',
+  });
+  await expect(
+    submit([{ action: 'note.update', id, expectedRevision: 2, values: { body: largeBody } }]),
+  ).rejects.toMatchObject({ code: 'public_demo_limit' });
+  expect(
+    await sql`select data->>'body' as body, revision from training.records where id=${id}`,
+  ).toEqual([{ body: 'x', revision: 2 }]);
+  expect(await sql`select undone_at from host.changes where id=${edit.id!}`).toEqual([
+    { undone_at: null },
+  ]);
+}
+
+async function checkRetainedRecordLimit() {
+  const available = PUBLIC_DEMO_MAX_ENTITIES - (await storedWorkspaceUsage()).count;
+  const create = (id: string) => ({
+    action: 'note.create',
+    values: {
+      id,
+      title: 'Temporary note',
+      body: 'Synthetic note',
+      schedule: { kind: 'independent', date: '2026-04-01' },
+    },
+  });
+  const sql = connection();
+  const deletedCount = async () =>
+    (
+      await sql`select count(*)::int as count from training.records where kind='note' and deleted`
+    )[0]!.count;
+  const initial = await deletedCount();
+  // Fill the remaining budget in small create/delete batches, leaving the active workspace unchanged.
+  for (let used = 0; used < available; used += 50) {
+    const ids = Array.from({ length: Math.min(50, available - used) }, () => randomUUID());
+    await mutate({ idempotencyKey: randomUUID(), commands: ids.map(create) });
+    await mutate({
+      idempotencyKey: randomUUID(),
+      commands: ids.map((id) => ({ action: 'note.delete', id, expectedRevision: 1 })),
+    });
+  }
+  expect(await deletedCount()).toBe(initial + available);
+  const rejectedId = randomUUID();
+  await expect(
+    mutate({ idempotencyKey: randomUUID(), commands: [create(rejectedId)] }),
+  ).rejects.toMatchObject({ code: 'public_demo_limit' });
+  expect(await sql`select id from training.records where id=${rejectedId}`).toHaveLength(0);
+  expect(await deletedCount()).toBe(initial + available);
+}
+
+it('rebuilds the enriched public demo and invalidates the previous visitor session', async () => {
   const source = new URL(isolatedDatabaseUrl());
   const admin = postgres(source.href, { max: 1 });
   const name = 'demo_' + randomUUID().replaceAll('-', '') + '_test';
@@ -38,36 +263,36 @@ it('rebuilds the whole demo and invalidates the previous visitor session', async
       await run('seed-demo');
     };
     await refresh();
-    const livePlugins = async () =>
-      Object.fromEntries(
-        (await pluginStatus())
-          .filter((plugin) => plugin.activation === 'live')
-          .map((plugin) => [plugin.id, plugin.enabled]),
-      );
+
     expect(await livePlugins()).toEqual({
       'printable-training-week': false,
       'cycling-zwo-export': true,
       'trainer-control': true,
     });
-    const token = await login(PUBLIC_DEMO_PASSWORD);
+    const state = await assertEnrichedPublicDemo();
+
+    const token = await checkSessionCap();
     const fixtures = () =>
-      connection()`select id, data->>'title' as title from training.records where kind='workout' order by id`;
+      connection()`select id, data->>'title' as title from training.records where kind='workout' and not deleted order by id`;
     const before = await fixtures();
     await setPluginActivation({ id: 'cycling-zwo-export', enabled: false });
     await setPluginActivation({ id: 'printable-training-week', enabled: true });
+    const editable = state.workouts.find((w) => w.title === 'Easy miles')!;
     await mutate({
       idempotencyKey: randomUUID(),
       commands: [
         {
           action: 'workout.update',
-          id: before[0].id,
-          expectedRevision: 1,
+          id: editable.id,
+          expectedRevision: editable.revision,
           values: { title: 'Visitor edit' },
         },
       ],
     });
     await connection()`create schema "visitor.sentinel"`;
     expect(await findActiveSession(token)).toMatchObject({ persistent: false });
+
+    await checkRetainedByteLimitOnUndo();
     await refresh();
     expect(await livePlugins()).toEqual({
       'printable-training-week': false,
@@ -86,7 +311,9 @@ it('rebuilds the whole demo and invalidates the previous visitor session', async
       persistent: false,
     });
 
-    // Local non-public demo seeding must keep optional live plugins disabled by default.
+    await checkRetainedRecordLimit();
+
+    // Local non-public demo seeding keeps optional live plugins disabled and E2E baseline intact.
     await closeDatabase();
     await run('reset-demo-db');
     await run('migrate');
@@ -100,6 +327,10 @@ it('rebuilds the whole demo and invalidates the previous visitor session', async
       'cycling-zwo-export': false,
       'trainer-control': false,
     });
+    expect((await readOnboarding()).status).toBe('completed');
+    const localState = await loadWorkspace();
+    expect(localState.events.some((event) => event.title === 'Autumn 10 km')).toBe(true);
+    expect(localState.periods).toHaveLength(0);
   } finally {
     await closeDatabase();
     vi.unstubAllEnvs();

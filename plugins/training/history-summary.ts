@@ -69,6 +69,27 @@ function sportSource(record: EntityChange['before']) {
   return `Athlete correction · Recorded as ${sportSelectionLabel(recorded)}`;
 }
 
+function elevationGainText(meters: number, units: 'metric' | 'imperial', decimals?: number) {
+  const converted = meters / (units === 'imperial' ? 0.3048 : 1);
+  const shown = decimals === undefined ? converted : Number(converted.toFixed(decimals));
+  return `${shown} ${units === 'imperial' ? 'ft' : 'm'}`;
+}
+
+function distinctElevationGainTexts(
+  before: number,
+  after: number,
+  units: 'metric' | 'imperial',
+): [string, string] {
+  for (const decimals of [3, undefined]) {
+    const texts: [string, string] = [
+      elevationGainText(before, units, decimals),
+      elevationGainText(after, units, decimals),
+    ];
+    if (texts[0] !== texts[1]) return texts;
+  }
+  return [elevationGainText(before, 'metric'), elevationGainText(after, 'metric')];
+}
+
 function valueText(
   value: unknown,
   key: string,
@@ -89,6 +110,7 @@ function valueText(
     if (key === 'rpe') return `${value} / 10`;
     if (key.endsWith('Seconds')) return duration(value);
     if (key === 'distanceMeters') return distance(value, units);
+    if (key === 'elevationGainMeters') return elevationGainText(value, units, 3);
     if (key === 'plannedElevationGainMeters')
       return `${Math.round(value * (units === 'imperial' ? 3.28084 : 1))} ${units === 'imperial' ? 'ft' : 'm'}`;
   }
@@ -108,6 +130,7 @@ function completionFields(
     ['source', 'Completion source'],
     ['durationSeconds', 'Recorded duration'],
     ['distanceMeters', 'Recorded distance'],
+    ['elevationGainMeters', 'Recorded elevation gain'],
     ['rpe', 'Perceived effort'],
     ['reason', 'Completion reason'],
     ['notes', 'Completion notes'],
@@ -121,6 +144,21 @@ function completionFields(
     return valueText(completion?.[key], key, units, plans);
   }
   return fields.flatMap(([key, label]) => {
+    const beforeElevation = before?.elevationGainMeters;
+    const afterElevation = after?.elevationGainMeters;
+    if (
+      key === 'elevationGainMeters' &&
+      typeof beforeElevation === 'number' &&
+      typeof afterElevation === 'number'
+    ) {
+      if (beforeElevation === afterElevation) return [];
+      const [previousText, nextText] = distinctElevationGainTexts(
+        beforeElevation,
+        afterElevation,
+        units,
+      );
+      return [{ label, before: previousText, after: nextText }];
+    }
     const previous = describe(before, key);
     const next = describe(after, key);
     return previous === next ? [] : [{ label, before: previous, after: next }];

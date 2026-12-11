@@ -1,6 +1,6 @@
 /** Generate a fresh hosted configuration only; never starts services or changes an existing instance. */
 import { constants } from 'node:fs';
-import { lstat, mkdir, open, link, rm } from 'node:fs/promises';
+import { access, lstat, mkdir, open, link, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -16,6 +16,10 @@ export function hostedValues(domain: string, destination: string, release: strin
     throw new LocalError(
       'Use a release tag containing letters, digits, dots, underscores or hyphens.',
     );
+  const uid = process.getuid?.(),
+    gid = process.getgid?.();
+  if (uid === undefined || gid === undefined)
+    throw new LocalError('Hosted configuration requires a numeric Unix user and group.');
   return {
     ...instanceSecrets(),
     POSTGRES_DB: 'athlete_panel',
@@ -25,6 +29,8 @@ export function hostedValues(domain: string, destination: string, release: strin
     ATHLETE_PANEL_RELEASE: release,
     BACKUP_DESTINATION: destination,
     BACKUP_KEY_FILE: './.secrets/backup-key',
+    BACKUP_UID: String(uid),
+    BACKUP_GID: String(gid),
     BACKUP_HOUR_UTC: '3',
   };
 }
@@ -48,6 +54,9 @@ export async function configureHosted(
     throw new LocalError(
       'Create and mount the backup destination first. This command cannot verify that it is off-host.',
     );
+  await access(destination, constants.W_OK | constants.X_OK).catch(() => {
+    throw new LocalError('The backup account needs write and search access to the destination.');
+  });
   const secrets = join(root, '.secrets');
   await mkdir(secrets, { recursive: true, mode: 0o700 });
   const info = await lstat(secrets);
@@ -121,6 +130,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         options[args[i]] = args[i + 1];
       }
       if (Object.keys(options).length !== 3) throw new LocalError(usage);
+      if (process.getuid?.() === 0)
+        throw new LocalError(
+          'Run manual hosted configuration as the non-root account that will own the backup key and destination.',
+        );
       const root = fileURLToPath(new URL('..', import.meta.url));
       unlock = await acquireLocalLock(root);
       await configureHosted(
@@ -130,7 +143,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         options['--release'],
       );
       console.log(
-        'Private hosted configuration created. No services were started. Keep .env and .secrets/backup-key separately recoverable. Continue with docs/development.md#private-server-installation.',
+        'Private hosted configuration created. No services were started. Keep .env and .secrets/backup-key separately recoverable. Follow docs/development.md#advanced-manual-compose-installations to create and verify the first archive.',
       );
     }
   } catch (error) {

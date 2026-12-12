@@ -61,13 +61,14 @@ test('App status supports browser history and returning to the Settings list', a
   await signIn(page, 'dark');
   await page.goto('/settings');
   const sections = page.getByRole('navigation', { name: 'Settings sections' });
-  await sections.getByRole('link', { name: /^App status/ }).click();
+  const status = sections.getByRole('link', { name: /^App status/ });
+  await status.click();
   const heading = page.getByRole('heading', { name: 'App status', exact: true });
-  await expect(heading).toBeVisible();
+  await expect(heading).toBeFocused();
   await page.goBack();
-  await expect(sections).toBeVisible();
+  await expect(status).toBeFocused();
   await page.goForward();
-  await expect(heading).toBeVisible();
+  await expect(heading).toBeFocused();
   const sidebarSettings = page
     .locator('.sidebar')
     .getByRole('link', { name: 'Settings', exact: true });
@@ -75,4 +76,15 @@ test('App status supports browser history and returning to the Settings list', a
   else await page.getByRole('link', { name: 'Back to Settings' }).click();
   await expect(sections).toBeVisible();
   await expect(page).toHaveURL(/\/settings$/);
+});
+
+test('Settings restores the original row after changing a profile tab', async ({ page }) => {
+  await signIn(page, 'light');
+  await page.goto('/settings');
+  const sources = page.getByRole('link', { name: /^Activity sources/ });
+  await sources.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeFocused();
+  await page.getByRole('tab', { name: 'Profile & zones' }).click();
+  await page.getByRole('link', { name: 'Back to Settings' }).press('Enter');
+  await expect(sources).toBeFocused();
 });

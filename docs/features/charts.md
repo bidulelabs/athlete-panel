@@ -65,7 +65,7 @@ Requirement source: [issue #79](https://github.com/bidulelabs/athlete-panel/issu
 | Manually logged workout; average over fewer days than its window; day after today | **No heart rate**, left out of the averages; the average with `(40 of 42 days)`; a table row reading **Upcoming** | Unit and browser tests |
 | Session with heart rate and no duration, alone or beside other sessions | **Duration missing**; the known sum with `1 of 2 sessions without duration` | Unit tests |
 | Rest week after a session the day before | Chart kept, **No sessions recorded** with both averages | Unit and browser tests |
-| Profile without resting or maximum heart rate | **Set your resting and maximum heart rate in Settings** and **Open Settings**, no figure | Browser tests |
+| Profile without resting or maximum heart rate | Explain the missing measurements in place of the figure. Offer **Open Settings** only when the Athlete plugin is enabled. | [Browser tests](../../tests/e2e/charts.spec.ts) |
 | Custom dates, then a reversed range | Request for the covering whole weeks; then an error, no request and no chart | Browser tests |
 | Period change | Only the chart is requested; no workspace reload and no save notice | Browser tests |
 | A save holds the domain write lock | Resting heart rate and HRV still loads | Integration test |

@@ -75,7 +75,11 @@ export function activitySummary(value: GarminStatus): string {
   return 'No imports have run yet';
 }
 
-export function connectionDetail(value: GarminStatus, workerAvailable: boolean): string | null {
+export function connectionDetail(
+  value: GarminStatus,
+  workerAvailable: boolean,
+  statusPage: 'Settings' | 'Plugins' = 'Plugins',
+): string | null {
   if (!value.connected)
     return 'Use a Garmin Personal API key to import activities and health data.';
   if (
@@ -89,7 +93,7 @@ export function connectionDetail(value: GarminStatus, workerAvailable: boolean):
     return `${value.lastErrorCode === 'rate_limited' ? 'Garmin asked us to wait.' : 'Garmin is temporarily unavailable.'} ${activitySummary(value)}.`;
   if (!workerAvailable && ['queued', 'running'].includes(value.currentJob?.status ?? ''))
     return value.verified
-      ? 'Imports are waiting for the background worker. Check App status in Settings.'
+      ? `Imports are waiting for the background worker. Check App status in ${statusPage}.`
       : 'Your key is saved. Connection checking will start when the background worker is available.';
   if (!value.verified) return 'Your key is saved. Waiting for Garmin to verify the connection.';
   if (

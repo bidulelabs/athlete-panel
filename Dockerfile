@@ -27,11 +27,7 @@ COPY .claude ./.claude
 COPY .github ./.github
 COPY .impeccable/design.json ./.impeccable/design.json
 COPY tsconfig.json tsconfig.strict.json eslint.config.mjs .prettierrc.json .prettierignore vitest.config.ts playwright.config.ts Dockerfile compose.yml compose.local.yml compose.test.yml Caddyfile .dockerignore .gitignore .env.example AGENTS.md README.md PRODUCT.md DESIGN.md LICENSE THIRD_PARTY_NOTICES.md SECURITY.md CONTRIBUTING.md ./
-RUN ATHLETE_PANEL_COMMIT="$ATHLETE_PANEL_COMMIT" pnpm build
-# Next rewrites its TypeScript inputs during a production build. Preserve the
-# sources that were fingerprinted at build entry for backups and custom images.
-COPY apps/web/next-env.d.ts apps/web/tsconfig.json ./apps/web/
-RUN node --import tsx scripts/release-metadata.ts
+RUN pnpm build && ATHLETE_PANEL_COMMIT="$ATHLETE_PANEL_COMMIT" node --import tsx scripts/release-metadata.ts
 
 # Operational commands use tsx at runtime; compilers/test runners stay in the build stage.
 RUN CI=true pnpm install --prod --frozen-lockfile --offline && \

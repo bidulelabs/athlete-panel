@@ -1,4 +1,4 @@
-import privateFiles from './private-files.json';
+import privateFiles from './private-files.json' with { type: 'json' };
 /** Shared allowlist for release fingerprints and matched-source archives. */
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';

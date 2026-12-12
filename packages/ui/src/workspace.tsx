@@ -386,13 +386,15 @@ export function WorkspaceApp({
     };
   }, []);
   const reloadSavedData = useCallback(() => latestRefresh.current(true), []);
+  // Plugins must also retry a failed initial read, before its status panel can mount.
+  const pollWorkspace = disconnected || path === '/plugins';
   useEffect(() => {
-    if (!disconnected) return;
+    if (!pollWorkspace) return;
     const timer = window.setInterval(() => {
       if (navigator.onLine && document.visibilityState === 'visible') void latestRefresh.current();
     }, 30000);
     return () => clearInterval(timer);
-  }, [disconnected]);
+  }, [pollWorkspace]);
   useEffect(() => {
     const online = () => void latestRefresh.current();
     window.addEventListener('online', online);
@@ -1018,16 +1020,18 @@ export function ExtensionSlot({
 
 export function OperationalStatus({
   fullPage = false,
+  headingRef,
   operational,
   publicDemo: publicDemoOverride,
 }: {
   fullPage?: boolean;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
   operational?: ClientWorkspaceEnvelope['operational'];
   publicDemo?: boolean;
 }) {
   const workspace = useContext(WorkspaceContext);
   const contextPublicDemo = useContext(PublicDemoContext);
-  const refresh = workspace?.refresh;
+  const refresh = fullPage && !workspace?.disconnected ? workspace?.refresh : undefined;
   useEffect(() => {
     if (!refresh) return;
     const timer = window.setInterval(() => void refresh(), 30000);
@@ -1061,7 +1065,7 @@ export function OperationalStatus({
   return (
     <section className={fullPage ? 'app-status-page' : 'section-block'}>
       {fullPage ? (
-        <PageHeader title="App status" />
+        <PageHeader title="App status" headingRef={headingRef} />
       ) : (
         <div className="section-heading">
           <h2>App status</h2>

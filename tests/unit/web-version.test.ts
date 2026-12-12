@@ -1,7 +1,10 @@
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { PHASE_PRODUCTION_BUILD } from 'next/constants';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import nextConfig from '../../apps/web/next.config';
+import rootPackage from '../../package.json' with { type: 'json' };
 import { webVersion } from '../../scripts/lib/web-version';
 import { releaseMetadata } from '../../scripts/release-metadata';
 
@@ -15,6 +18,20 @@ beforeEach(async () => {
   await writeFile(join(root, 'apps/web/package.json'), '{"version":"0.1.0"}');
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
+
+it('loads the web build configuration from the workspace root', async () => {
+  const commit = 'f'.repeat(40);
+  vi.stubEnv('ATHLETE_PANEL_COMMIT', commit);
+  try {
+    const config = await nextConfig(PHASE_PRODUCTION_BUILD);
+    expect(config.outputFileTracingRoot).toBe(process.cwd());
+    expect(config.compiler?.defineServer?.ATHLETE_PANEL_WEB_BUILD).toBe(
+      JSON.stringify({ version: rootPackage.version, kind: 'commit', revision: commit }),
+    );
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 
 it.each(['1.2.3', '1.2.3-beta.1'])(
   'embeds the root version %s and exact release commit',

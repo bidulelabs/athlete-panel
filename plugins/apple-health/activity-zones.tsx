@@ -1,11 +1,12 @@
 'use client';
 
 import type { AppleHeartRateZones } from '@athlete-panel/contracts';
-import { Button, type ActivityDetailProps } from '@athlete-panel/ui';
+import { Button, useWorkspace, type ActivityDetailProps } from '@athlete-panel/ui';
 import { useEffect, useState } from 'react';
 import { HeartRateZones } from '../activity-records/public/client';
 
 export function AppleActivityZones({ activity, data, request }: ActivityDetailProps) {
+  const { envelope } = useWorkspace();
   const { id: activityId, sport } = activity;
   const supported =
     activity.provider === 'apple-health' && (sport === 'running' || sport === 'cycling');
@@ -46,16 +47,24 @@ export function AppleActivityZones({ activity, data, request }: ActivityDetailPr
         </Button>
       </div>
     );
-  if (result.status === 'needs-zones')
+  if (result.status === 'needs-zones') {
+    const hasSettings = envelope.plugins.some(
+      (plugin) => plugin.id === 'athlete' && plugin.enabled,
+    );
     return (
       <div className="activity-zone-chart">
         <h3>Heart-rate zones</h3>
-        <p>
-          Set {result.sport} heart-rate zones in{' '}
-          <a href="/settings?tab=profile">Settings → Profile &amp; zones</a>.
-        </p>
+        {hasSettings ? (
+          <p>
+            Set {result.sport} heart-rate zones in{' '}
+            <a href="/settings?tab=profile">Settings → Profile &amp; zones</a>.
+          </p>
+        ) : (
+          <p>Heart-rate zones for {result.sport} haven’t been set.</p>
+        )}
       </div>
     );
+  }
   if (result.status === 'unavailable') return null;
   return (
     <HeartRateZones

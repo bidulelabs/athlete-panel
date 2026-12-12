@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { applicationVersionSchema } from '@athlete-panel/contracts';
 import rootPackage from '../../package.json' with { type: 'json' };
+import { sourceDigest } from '../../scripts/lib/source-files';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Isolated E2E_PASSWORD required.');
@@ -21,6 +22,8 @@ for (const theme of ['light', 'dark']) {
     const workspace = await response.json();
     const version = applicationVersionSchema.parse(workspace.applicationVersion);
     expect(version.version).toBe(rootPackage.version);
+    // The completed build must leave the same source identity for the next build.
+    if (version.kind === 'source') expect(version.revision).toBe(await sourceDigest(process.cwd()));
     const label = { commit: 'Commit', source: 'Source', 'source-at-startup': 'Source at startup' }[
       version.kind
     ];
@@ -34,7 +37,12 @@ for (const theme of ['light', 'dark']) {
         await appStatus.focus();
         await page.keyboard.press('Enter');
         await expect(page).toHaveURL(/\/settings\?tab=app-status$/);
+        await expect(page.getByRole('heading', { name: 'App status', exact: true })).toBeFocused();
         await expect(page.getByRole('heading', { name: 'Recovery help' })).toBeVisible();
+        await page.getByRole('link', { name: 'Back to Settings' }).press('Enter');
+        await expect(appStatus).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL(/\/settings\?tab=app-status$/);
         await page.reload();
       }
       await expect(page.getByRole('heading', { name: 'App status', exact: true })).toBeVisible();
@@ -62,6 +70,24 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByText('Backup protection', { exact: true })).toBeVisible();
   });
 }
+
+test('Plugins retries a failed first workspace load while the owner is signed in', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.clock.install();
+  await page.route('**/api/workspace?*', (route) =>
+    route.fulfill({ status: 500, json: { error: { message: 'Temporary failure' } } }),
+  );
+  await page.goto('/plugins');
+  const retry = page.getByRole('button', { name: 'Try again', exact: true });
+  await expect(retry).toBeVisible();
+  await expect(page.getByText('Application version', { exact: true })).toHaveCount(0);
+  await page.unroute('**/api/workspace?*');
+  await page.clock.fastForward(31_000);
+  await expect(page.getByText('Application version', { exact: true })).toBeVisible();
+  await expect(retry).toHaveCount(0);
+});
 
 const setupAdvice = 'Configure a backup destination on your server';
 const recoveryAdvice =

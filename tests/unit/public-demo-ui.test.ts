@@ -408,7 +408,12 @@ describe('Public demo UI restrictions for athlete and garmin', () => {
     expect(demoHtml).toMatch(/<button[^>]*\bdisabled=""[^>]*>.*Disconnect<\/button>/);
 
     workspaceMock.publicDemo = false;
-    expect(renderInUi(createElement(GarminPage))).toContain('waiting for the background worker');
+    expect(renderInUi(createElement(GarminPage))).toContain('Check App status in Plugins.');
+    const athlete = pluginFixture('athlete', 'Athlete');
+    workspaceMock.envelope.plugins.push(athlete);
+    expect(renderInUi(createElement(GarminPage))).toContain('Check App status in Settings.');
+    athlete.enabled = false;
+    expect(renderInUi(createElement(GarminPage))).toContain('Check App status in Plugins.');
 
     workspaceMock.envelope = makeEnvelope();
     workspaceMock.publicDemo = true;

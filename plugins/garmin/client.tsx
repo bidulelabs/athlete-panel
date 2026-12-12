@@ -114,9 +114,10 @@ export default function GarminPage() {
         : action.busy
           ? 'Wait for the current request to finish.'
           : null;
+  const hasSettings = envelope.plugins.some((plugin) => plugin.id === 'athlete' && plugin.enabled);
   const detail = publicDemo
     ? 'Automatic imports and the background worker are switched off in the shared public demo.'
-    : connectionDetail(garmin, !workerHealth.workerWarning);
+    : connectionDetail(garmin, !workerHealth.workerWarning, hasSettings ? 'Settings' : 'Plugins');
   const receiptStatus =
     receipt &&
     ((garmin.checkedAt && garmin.checkedAt !== receipt.previousCheckedAt

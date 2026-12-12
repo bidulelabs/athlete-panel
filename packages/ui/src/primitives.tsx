@@ -32,11 +32,13 @@ export { addDays, localDate } from './calendar-dates';
 export function PageHeader({
   eyebrow,
   title,
+  headingRef,
   description,
   actions,
 }: {
   eyebrow?: string;
   title: string;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
   description?: string;
   actions?: ReactNode;
 }) {
@@ -44,7 +46,9 @@ export function PageHeader({
     <header className="page-header">
       <div>
         {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-        <h1>{title}</h1>
+        <h1 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+          {title}
+        </h1>
         {description && <p className="page-description">{description}</p>}
       </div>
       {actions && <div className="header-actions">{actions}</div>}

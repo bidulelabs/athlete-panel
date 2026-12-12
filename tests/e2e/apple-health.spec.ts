@@ -212,6 +212,21 @@ for (const theme of ['dark', 'light'] as const) {
         await page.getByRole('button', { name: 'View Running', exact: true }).click();
         return page.getByRole('dialog', { name: 'Running', exact: true });
       };
+      await page.route('**/api/workspace?*', async (route) => {
+        const response = await route.fetch();
+        const body: WorkspaceEnvelope = await response.json();
+        const plugins = body.plugins.filter((plugin) => plugin.id !== 'athlete');
+        await route.fulfill({ response, json: { ...body, plugins } });
+      });
+      const withoutSettings = await openActivities();
+      await expect(
+        withoutSettings.getByText('Heart-rate zones for running haven’t been set.'),
+      ).toBeVisible();
+      await expect(
+        withoutSettings.getByRole('link', { name: 'Settings → Profile & zones' }),
+      ).toHaveCount(0);
+      await page.unroute('**/api/workspace?*');
+
       const details = await openActivities();
       await expect(
         details.getByRole('button', { name: 'Link a workout', exact: true }),

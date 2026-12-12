@@ -38,3 +38,9 @@ The first PR verification run exposed seven browser scenarios on desktop and pho
 ### Review follow-up
 
 The owner chose **Start setup** for an owner who has never started the wizard and **Finish setup** when there is progress to resume. Browser tests confirmed that existing owners do not get an automatic dialog, the label changes after deferral, and the prompt disappears on completion. Two recovery-help tests covered a workspace with no `lastBackup` entry and one with a recorded successful backup. Each checked that only the applicable guidance appeared. The standalone build, repository checks (1,757 unit tests), and all 18 focused desktop and phone browser cases passed with synthetic data.
+
+### Repeated builds and optional Settings
+
+On 2026-12-12, a production build in a clean checkout without Git metadata changed the generated route imports in `next-env.d.ts`. Generating route types before compilation fixed the mismatch. Two consecutive production builds embedded the same full fingerprint, equal to the digest of the completed source tree. The build configuration also loaded from the repository root.
+
+All 686 database integration tests and 36 focused desktop and phone browser cases passed with synthetic data. The checks covered keyboard focus and history, automatic recovery after the first Plugins request failed, missing profile shortcuts, both themes, and workout planning and logging. The Garmin UI test covered an enabled, disabled and omitted Athlete plugin.

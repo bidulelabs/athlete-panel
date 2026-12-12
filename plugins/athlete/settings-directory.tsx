@@ -9,7 +9,7 @@ import {
   useWorkspace,
 } from '@athlete-panel/ui';
 import { ArrowLeft, ChevronRight, Server, UserRound, Watch } from 'lucide-react';
-import type { ComponentPropsWithoutRef } from 'react';
+import { useLayoutEffect, useRef, type ComponentPropsWithoutRef, type RefObject } from 'react';
 import './settings-directory.css';
 
 function SettingsLink({
@@ -81,7 +81,27 @@ function FinishSetupPrompt() {
   );
 }
 
-export function SettingsDirectory() {
+export function useSettingsFocus(tab: string) {
+  const directory = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previous = useRef(tab);
+  const origin = useRef(tab);
+  useLayoutEffect(() => {
+    if (tab === previous.current) return;
+    if (previous.current === 'directory') {
+      origin.current = tab;
+      heading.current?.focus({ preventScroll: true });
+    } else if (tab === 'directory') {
+      directory.current
+        ?.querySelector<HTMLAnchorElement>(`a[href="/settings?tab=${origin.current}"]`)
+        ?.focus();
+    }
+    previous.current = tab;
+  }, [tab]);
+  return { directory, heading };
+}
+
+export function SettingsDirectory({ listRef }: { listRef?: RefObject<HTMLElement | null> }) {
   const { envelope, data } = useWorkspace();
   const version = envelope.applicationVersion?.version;
   const providers = [
@@ -114,7 +134,7 @@ export function SettingsDirectory() {
     <>
       <PageHeader title="Settings" />
       <FinishSetupPrompt />
-      <nav className="settings-directory" aria-label="Settings sections">
+      <nav className="settings-directory" aria-label="Settings sections" ref={listRef}>
         {rows.map(({ tab, title, description, icon: Icon }) => (
           <SettingsLink className="settings-directory-row" key={tab} href={`/settings?tab=${tab}`}>
             <Icon size={18} aria-hidden="true" />

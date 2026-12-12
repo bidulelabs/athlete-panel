@@ -35,7 +35,7 @@ import { OnboardingDialog } from './onboarding-client';
 import { PreferenceFields, suggestedPreferences } from './preferences';
 import { NutritionSettings } from './nutrition-settings';
 import { ActivitySourceOptions } from './activity-sources-client';
-import { BackToSettings, SettingsDirectory } from './settings-directory';
+import { BackToSettings, SettingsDirectory, useSettingsFocus } from './settings-directory';
 import { SignOutOtherDevices } from './sign-out-other-devices';
 export const contributions = { welcome: OnboardingDialog };
 
@@ -246,16 +246,17 @@ export default function AthletePage(props: PluginPageProps) {
   const { envelope, publicDemo } = useWorkspace();
   const { data, request } = props;
   const [tab, setTab] = useTabInAddress(settingsTabIds);
+  const { directory, heading } = useSettingsFocus(tab);
   const [editing, setEditing] = useState<{ kind: ContextKind; record?: any } | null>(null);
   const action = useAction();
   const kind: ContextKind = tab === 'notes' ? 'note' : tab === 'events' ? 'event' : 'injury';
   const records = tab === 'notes' ? data.notes : tab === 'events' ? data.events : data.injuries;
-  if (tab === 'directory') return <SettingsDirectory />;
+  if (tab === 'directory') return <SettingsDirectory listRef={directory} />;
   if (tab === 'app-status')
     return (
       <>
         <BackToSettings />
-        <OperationalStatus fullPage />
+        <OperationalStatus fullPage headingRef={heading} />
       </>
     );
   return (
@@ -263,6 +264,7 @@ export default function AthletePage(props: PluginPageProps) {
       <BackToSettings />
       <PageHeader
         title="Settings"
+        headingRef={heading}
         actions={
           tab !== 'profile' &&
           tab !== 'activity-sources' &&

@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import type { NextConfig } from 'next';
 import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from 'next/constants';
-import { webVersion } from '../../scripts/lib/web-version';
+import { require as requireTypeScript } from 'tsx/cjs/api';
 
 export function contentSecurityPolicy(nodeEnv: string | undefined = process.env.NODE_ENV): string {
   const scriptSrc =
@@ -29,9 +29,10 @@ export function securityHeaders(nodeEnv: string | undefined = process.env.NODE_E
   ];
 }
 
+const workspaceRoot = resolve(import.meta.dirname, '../..');
 const config: NextConfig = {
   output: 'standalone',
-  outputFileTracingRoot: resolve('../..'),
+  outputFileTracingRoot: workspaceRoot,
   serverExternalPackages: ['postgres'],
   poweredByHeader: false,
   experimental: { externalDir: true },
@@ -39,10 +40,16 @@ const config: NextConfig = {
     return [{ source: '/(.*)', headers: securityHeaders() }];
   },
 };
+
 export default async function nextConfig(phase: string): Promise<NextConfig> {
   if (phase !== PHASE_DEVELOPMENT_SERVER && phase !== PHASE_PRODUCTION_BUILD) return config;
+  // Next's compiled config can resolve relative imports from the CLI's working directory.
+  const { webVersion }: typeof import('../../scripts/lib/web-version') = requireTypeScript(
+    '../../scripts/lib/web-version.ts',
+    import.meta.url,
+  );
   const version = await webVersion(
-    resolve('../..'),
+    workspaceRoot,
     phase === PHASE_DEVELOPMENT_SERVER,
     process.env.ATHLETE_PANEL_COMMIT,
   );

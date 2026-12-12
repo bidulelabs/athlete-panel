@@ -28,7 +28,7 @@ import {
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import { Check, Edit3, Flag, HeartPulse, NotebookPen, Plus, Trash2 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type RefObject } from 'react';
 import { eventDeleteQuestion, mutate } from '../training/public/client';
 import { effectiveDate } from '../training/public/shared';
 import { OnboardingDialog } from './onboarding-client';
@@ -242,15 +242,8 @@ const settingsTabIds = [
 ] as const;
 
 export default function AthletePage(props: PluginPageProps) {
-  const confirm = useConfirm();
-  const { envelope, publicDemo } = useWorkspace();
-  const { data, request } = props;
   const [tab, setTab] = useTabInAddress(settingsTabIds);
   const { directory, heading } = useSettingsFocus(tab);
-  const [editing, setEditing] = useState<{ kind: ContextKind; record?: any } | null>(null);
-  const action = useAction();
-  const kind: ContextKind = tab === 'notes' ? 'note' : tab === 'events' ? 'event' : 'injury';
-  const records = tab === 'notes' ? data.notes : tab === 'events' ? data.events : data.injuries;
   if (tab === 'directory') return <SettingsDirectory listRef={directory} />;
   if (tab === 'app-status')
     return (
@@ -259,6 +252,27 @@ export default function AthletePage(props: PluginPageProps) {
         <OperationalStatus fullPage headingRef={heading} />
       </>
     );
+  return <AthleteSettings page={props} tab={tab} setTab={setTab} heading={heading} />;
+}
+
+function AthleteSettings({
+  page,
+  tab,
+  setTab,
+  heading,
+}: {
+  page: PluginPageProps;
+  tab: keyof typeof settingsTabs;
+  setTab: (tab: keyof typeof settingsTabs) => void;
+  heading: RefObject<HTMLHeadingElement | null>;
+}) {
+  const confirm = useConfirm();
+  const { envelope, publicDemo } = useWorkspace();
+  const { data, request } = page;
+  const [editing, setEditing] = useState<{ kind: ContextKind; record?: any } | null>(null);
+  const action = useAction();
+  const kind: ContextKind = tab === 'notes' ? 'note' : tab === 'events' ? 'event' : 'injury';
+  const records = tab === 'notes' ? data.notes : tab === 'events' ? data.events : data.injuries;
   return (
     <>
       <BackToSettings />
@@ -284,13 +298,13 @@ export default function AthletePage(props: PluginPageProps) {
         <TabsContent value={tab}>
           {tab === 'profile' ? (
             <>
-              <ProfileForm key={`setup-${envelope.onboarding?.revision ?? 0}`} {...props} />
+              <ProfileForm key={`setup-${envelope.onboarding?.revision ?? 0}`} {...page} />
               {!publicDemo && <SignOutOtherDevices />}
             </>
           ) : tab === 'activity-sources' ? (
             <ActivitySourceOptions />
           ) : tab === 'nutrition' ? (
-            <NutritionSettings {...props} onOpenProfile={() => setTab('profile')} />
+            <NutritionSettings {...page} onOpenProfile={() => setTab('profile')} />
           ) : (
             <>
               <ErrorMessage error={action.error} />

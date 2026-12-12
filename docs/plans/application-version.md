@@ -44,3 +44,9 @@ The owner chose **Start setup** for an owner who has never started the wizard an
 On 2026-12-12, a production build in a clean checkout without Git metadata changed the generated route imports in `next-env.d.ts`. Generating route types before compilation fixed the mismatch. Two consecutive production builds embedded the same full fingerprint, equal to the digest of the completed source tree. The build configuration also loaded from the repository root.
 
 All 686 database integration tests and 36 focused desktop and phone browser cases passed with synthetic data. The checks covered keyboard focus and history, automatic recovery after the first Plugins request failed, missing profile shortcuts, both themes, and workout planning and logging. The Garmin UI test covered an enabled, disabled and omitted Athlete plugin.
+
+### Settings review fixes
+
+On 2026-12-12, browser tests reproduced three problems on the previous build. A note editor reopened over Activity sources after browser Back, a direct link to App status did not retry a failed first load, and long text pushed the Settings arrows offscreen.
+
+The production build, repository checks (2,107 unit tests) and 686 integration tests passed. All eight focused desktop and phone regression cases passed after the fixes. The tests cover browser Back, first-load recovery and the next 30-second refresh on both status pages, and a 255-character name and long prerelease version at 320px. The refresh test isolates the status request from the offline calendar’s separate date range. All data was synthetic.

@@ -88,3 +88,21 @@ test('Settings restores the original row after changing a profile tab', async ({
   await page.getByRole('link', { name: 'Back to Settings' }).press('Enter');
   await expect(sources).toBeFocused();
 });
+
+test('Settings closes the note editor when browser Back leaves the profile', async ({ page }) => {
+  await signIn(page, 'light');
+  await page.goto('/settings');
+  await page.getByRole('link', { name: /^Athlete profile/ }).click();
+  await page.getByRole('tab', { name: 'Notes', exact: true }).click();
+  await page.getByRole('button', { name: 'Add note', exact: true }).first().click();
+  const editor = page.getByRole('dialog', { name: 'Add note' });
+  await editor.getByLabel('Title', { exact: true }).fill('Unsaved note');
+  await page.goBack();
+  await page.getByRole('link', { name: /^Activity sources/ }).click();
+  await expect(page).toHaveURL(/\/settings\?tab=activity-sources$/);
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Activity sources' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});

@@ -28,6 +28,8 @@
 }
 .settings-directory-row span {
   display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: 3px;
 }
 .settings-directory-row small {

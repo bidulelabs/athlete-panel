@@ -13,13 +13,17 @@ async function signIn(page: Page) {
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
 }
 
+async function readWorkspace(page: Page) {
+  const response = await page.request.get('/api/workspace?from=2026-10-19&to=2026-10-25');
+  expect(response.ok()).toBe(true);
+  return response.json();
+}
+
 for (const theme of ['light', 'dark']) {
   test(`running web version in Settings and Plugins, ${theme}`, async ({ page }, info) => {
     await page.addInitScript((theme) => localStorage.setItem('athlete-panel-theme', theme), theme);
     await signIn(page);
-    const response = await page.request.get('/api/workspace?from=2026-10-19&to=2026-10-25');
-    expect(response.ok()).toBe(true);
-    const workspace = await response.json();
+    const workspace = await readWorkspace(page);
     const version = applicationVersionSchema.parse(workspace.applicationVersion);
     expect(version.version).toBe(rootPackage.version);
     // The completed build must leave the same source identity for the next build.
@@ -71,23 +75,68 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
-test('Plugins retries a failed first workspace load while the owner is signed in', async ({
+test('Settings wraps long names and versions without pushing links offscreen', async ({
   page,
-}) => {
+}, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 640 });
   await signIn(page);
-  await page.clock.install();
-  await page.route('**/api/workspace?*', (route) =>
-    route.fulfill({ status: 500, json: { error: { message: 'Temporary failure' } } }),
-  );
-  await page.goto('/plugins');
-  const retry = page.getByRole('button', { name: 'Try again', exact: true });
-  await expect(retry).toBeVisible();
-  await expect(page.getByText('Application version', { exact: true })).toHaveCount(0);
-  await page.unroute('**/api/workspace?*');
-  await page.clock.fastForward(31_000);
-  await expect(page.getByText('Application version', { exact: true })).toBeVisible();
-  await expect(retry).toHaveCount(0);
+  const name = 'W'.repeat(255);
+  const version = `1.2.3-${'a'.repeat(100)}`;
+  const workspace = await readWorkspace(page);
+  workspace.state.profile.displayName = name;
+  workspace.applicationVersion.version = version;
+  await page.route('**/api/workspace?*', (route) => route.fulfill({ json: workspace }));
+  await page.goto('/settings');
+  const sections = page.getByRole('navigation', { name: 'Settings sections' });
+  for (const text of [name, version]) {
+    const row = sections.getByRole('link').filter({ hasText: text });
+    await expect(row).toBeVisible();
+    expect(await row.evaluate((link) => link.scrollWidth <= link.clientWidth)).toBe(true);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset.theme = value;
+    }, theme);
+    await page.screenshot({
+      path: info.outputPath(`long-settings-${theme}.png`),
+      animations: 'disabled',
+      fullPage: true,
+      scale: 'css',
+    });
+  }
 });
+
+for (const path of ['/plugins', '/settings?tab=app-status']) {
+  test(`App status retries a failed first workspace load at ${path}`, async ({ page }) => {
+    await signIn(page);
+    const workspace = await readWorkspace(page);
+    await page.clock.install();
+    let failed = true;
+    let reads = 0;
+    await page.route('**/api/workspace?*', (route) => {
+      if (failed)
+        return route.fulfill({ status: 500, json: { error: { message: 'Temporary failure' } } });
+      reads++;
+      // Omit the session expiry header so the offline calendar doesn't start its own range read.
+      return route.fulfill({ json: workspace });
+    });
+    await page.goto(path);
+    const retry = page.getByRole('button', { name: 'Try again', exact: true });
+    await expect(retry).toBeVisible();
+    await expect(page.getByText('Application version', { exact: true })).toHaveCount(0);
+    failed = false;
+    await page.clock.fastForward(31_000);
+    await expect(page.getByText('Application version', { exact: true })).toBeVisible();
+    await expect(retry).toHaveCount(0);
+
+    reads = 0;
+    delete workspace.applicationVersion;
+    await page.clock.fastForward(31_000);
+    await expect(page.getByText('Version unavailable', { exact: true })).toBeVisible();
+    expect(reads).toBe(1);
+  });
+}
 
 const setupAdvice = 'Configure a backup destination on your server';
 const recoveryAdvice =
@@ -109,9 +158,7 @@ for (const scenario of [
 ]) {
   test(`App status gives recovery help ${scenario.name}`, async ({ page }) => {
     await signIn(page);
-    const response = await page.request.get('/api/workspace?from=2026-10-19&to=2026-10-25');
-    expect(response.ok()).toBe(true);
-    const workspace = { ...(await response.json()), operational: scenario.operational };
+    const workspace = { ...(await readWorkspace(page)), operational: scenario.operational };
     await page.route('**/api/workspace?*', (route) => route.fulfill({ json: workspace }));
     await page.goto('/settings?tab=app-status');
     const help = page.getByRole('region', { name: 'Recovery help' });

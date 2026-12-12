@@ -8,7 +8,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 - **Settings** opens with **Athlete profile**, **App status** and **Activity sources**. While welcome setup is incomplete, a separate **Welcome setup** prompt appears above **Athlete profile**. The button reads **Start setup** before the wizard begins and **Finish setup** when there is a saved step to resume. Opening a Settings section keeps the current workspace loaded, including any pending retry. The App status row shows your running version and opens backup information and recovery help. Profile and training context tabs remain available under Athlete profile.
 
-- **Settings → App status** and **Plugins → App status** show the running web app’s version, including any prerelease suffix, and a short commit or source fingerprint. Rebuilding the same source keeps the same fingerprint. On installations without Settings, Garmin points to Plugins and Charts and Apple Health hide profile shortcuts. Rebuild and restart through the normal update procedure. [Running application version](features/application-version.md)
+- **Settings → App status** and **Plugins → App status** show the running web app’s version, including any prerelease suffix, and a short commit or source fingerprint. Both pages retry a failed initial load after 30 seconds. Long names and versions wrap in the Settings list, and using Back to leave a profile editor closes it. Rebuilding the same source keeps the same fingerprint. On installations without Settings, Garmin points to Plugins and Charts and Apple Health hide profile shortcuts. Rebuild and restart through the normal update procedure. [Running application version](features/application-version.md)
 
 ### Calendar
 

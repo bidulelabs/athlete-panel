@@ -11,6 +11,7 @@ import {
 } from './workspace-frame';
 import { readOwnerStatus } from './owner-status';
 import { pendingProposalCount } from './pending-proposals';
+import { useAddressValue } from './hooks/use-address-value';
 import {
   openWorkspaceLogin,
   readWorkspaceRange,
@@ -386,8 +387,11 @@ export function WorkspaceApp({
     };
   }, []);
   const reloadSavedData = useCallback(() => latestRefresh.current(true), []);
-  // Plugins must also retry a failed initial read, before its status panel can mount.
-  const pollWorkspace = disconnected || path === '/plugins';
+  // Both status pages need to retry even before the first workspace read succeeds.
+  const [tab] = useAddressValue('tab', '');
+  const showingStatus =
+    path === '/plugins' || (currentPage?.path === '/settings' && tab === 'app-status');
+  const pollWorkspace = disconnected || showingStatus;
   useEffect(() => {
     if (!pollWorkspace) return;
     const timer = window.setInterval(() => {
@@ -425,8 +429,7 @@ export function WorkspaceApp({
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => document.removeEventListener('visibilitychange', refreshWhenVisible);
   }, [refresh]);
-  const watchesProposals =
-    path !== '/plugins' && activePages.some((page) => page.path === '/agent');
+  const watchesProposals = !showingStatus && activePages.some((page) => page.path === '/agent');
   useEffect(() => {
     if (!watchesProposals) return;
     const timer = setInterval(() => {
@@ -1031,12 +1034,6 @@ export function OperationalStatus({
 }) {
   const workspace = useContext(WorkspaceContext);
   const contextPublicDemo = useContext(PublicDemoContext);
-  const refresh = fullPage && !workspace?.disconnected ? workspace?.refresh : undefined;
-  useEffect(() => {
-    if (!refresh) return;
-    const timer = window.setInterval(() => void refresh(), 30000);
-    return () => window.clearInterval(timer);
-  }, [refresh]);
   if (!workspace && operational === undefined) {
     throw new Error('This page needs the Athlete Panel workspace.');
   }

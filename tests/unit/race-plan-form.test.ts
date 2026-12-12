@@ -40,6 +40,7 @@ const racePlan = (values: Partial<RacePlan> = {}): RacePlan => ({
   finishCutoff: null,
   stations: [],
   nutrition: emptyRaceNutrition,
+  gear: [],
   effortPercent: 0,
   weatherPercent: 0,
   weatherNote: '',

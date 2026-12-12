@@ -1,6 +1,7 @@
 import {
   racePriorityLabels,
   type Profile,
+  type RacePlan,
   type RacePriority,
   type Workout,
 } from '@athlete-panel/contracts';
@@ -59,6 +60,8 @@ const labels: Record<string, string> = {
   startTime: 'Start time',
   finishCutoff: 'Finish cutoff',
   stations: 'Aid stations',
+  gear: 'Gear',
+  where: 'Where',
   dayOffset: 'Days after race day',
   stopSeconds: 'Planned stop',
   verified: 'Confirmed',
@@ -83,6 +86,7 @@ const listItemLabels: Record<string, string> = {
   assumptions: 'Assumption',
   openQuestions: 'Open question',
   stations: 'Aid station',
+  gear: 'Gear item',
   dropBag: 'Item',
   schedule: 'Row',
   cues: 'Cue',
@@ -243,7 +247,9 @@ export function proposalRows(
       return;
     }
     if (path.length === 1 && ['id', 'revision'].includes(key)) return;
-    if ((path[0] === 'stations' || path[0] === 'exercises') && key === 'id') return;
+    if ((path[0] === 'stations' || path[0] === 'exercises' || path[0] === 'gear') && key === 'id')
+      return;
+    if (path[0] === 'gear' && key === 'packed') return;
     if (path[1] === 'products' && key === 'id') return;
     if (
       before === undefined &&
@@ -290,6 +296,30 @@ export function proposalRows(
     });
   };
   visit(change.before ?? {}, change.after ?? {}, []);
+  if (change.entity === 'racePlan') {
+    const gearAfter = (change.after as RacePlan | null)?.gear ?? [];
+    const sameGearEntry = (first: RacePlan['gear'][number], second: RacePlan['gear'][number]) =>
+      first.name === second.name &&
+      first.where === second.where &&
+      first.mandatory === second.mandatory;
+    const gearLabel = (item: RacePlan['gear'][number]) =>
+      [item.name, item.where, item.mandatory && 'mandatory'].filter(Boolean).join(', ');
+    ((change.before as RacePlan | null)?.gear ?? []).forEach((item, index) => {
+      if (!item.packed) return;
+      const afterIndex = gearAfter.findIndex((kept) => kept.id === item.id);
+      const tickMovesToAnotherEntry =
+        afterIndex !== -1 && afterIndex !== index && !sameGearEntry(gearAfter[afterIndex]!, item);
+      if (afterIndex === -1 || tickMovesToAnotherEntry)
+        rows.push({
+          field: `${labels.gear} · ${listItemLabels.gear} ${index + 1} · Packed (${gearLabel(item)})`,
+          before: 'Yes',
+          after:
+            afterIndex === -1
+              ? 'Not kept'
+              : `Moved to gear item ${afterIndex + 1} (${gearLabel(gearAfter[afterIndex]!)})`,
+        });
+    });
+  }
   const calendar = change.scheduledDates ?? {
     before: change.beforeEffectiveDate,
     after: change.afterEffectiveDate,

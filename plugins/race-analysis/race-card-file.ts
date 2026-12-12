@@ -119,6 +119,20 @@ function foodHtml(card: RaceCardContent) {
   return rates || schedule ? section('Food, per hour', rates + schedule) : '';
 }
 
+function gearHtml(card: RaceCardContent) {
+  return card.gear.length
+    ? section(
+        'Gear',
+        `<ul class="gear">${card.gear
+          .map(
+            (item) =>
+              `<li><span class="box" aria-hidden="true">${item.packed ? '✓' : ''}</span><span><span class="sr-only">${item.packed ? 'Packed: ' : 'Not packed: '}</span>${escapeHtml(item.name)}${item.mandatory ? ' · <b>Mandatory</b>' : ''}</span>${item.where ? `<small>${escapeHtml(item.where)}</small>` : ''}</li>`,
+          )
+          .join('')}</ul>`,
+      )
+    : '';
+}
+
 const cardStyles = `
 :root{color-scheme:light dark;--text:#1b1b1b;--muted:#5c5c5c;--faint:#8a8a8a;--line:#d4d4d4;--page:#fff;--raised:#f1f1f1;--danger:#b3261e;--review:#fff3cd;--down-steep:#3667a5;--down:#63a2cf;--flat:#84938a;--up:#b79b24;--up-steep:#b6385c}
 @media (prefers-color-scheme:dark){:root{--text:#f2f2f2;--muted:#a8a8a8;--faint:#777;--line:#3a3a3a;--page:#111;--raised:#1d1d1d;--danger:#ff8a80;--review:#3b3000;--down-steep:#5789c9;--down:#78b5de;--flat:#93a49a;--up:#c3aa4f;--up-steep:#cc5e7e}}
@@ -191,6 +205,11 @@ section{margin-top:28px;padding-top:24px;border-top:1px solid var(--line)}
 .note b{margin-right:8px;font-weight:600}
 .cues,.schedule{display:grid;gap:10px;margin:0;padding:0;list-style:none;font-size:14px}
 .cues li{display:grid;grid-template-columns:minmax(0,1fr);gap:4px 20px}
+.gear{display:grid;gap:8px;margin:0;padding:0;list-style:none;font-size:14px}
+.gear li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline;gap:4px 12px}
+.gear small{color:var(--muted)}
+.box{display:inline-grid;place-content:center;width:16px;height:16px;border:1.5px solid currentColor;border-radius:3px;font-size:12px;line-height:1}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .rates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .rates dt{font-size:12px;color:var(--muted)}
 .rates dd{margin-top:2px;font-size:19px;font-weight:620;line-height:1.2}
@@ -199,7 +218,7 @@ section{margin-top:28px;padding-top:24px;border-top:1px solid var(--line)}
 .schedule li span:last-child{color:var(--muted);white-space:nowrap}
 .foot{margin-top:28px;font-size:12px}
 @media (min-width:600px){.cues li{grid-template-columns:minmax(120px,30%) minmax(0,1fr)}.rates{gap:16px}.rates dd{font-size:22px}.node,.leg{column-gap:18px}.frame{grid-template-rows:28px 152px 14px auto auto}}
-@media print{@page{size:A4;margin:14mm}:root{color-scheme:light;--text:#000;--muted:#444;--faint:#666;--line:#bbb;--page:#fff;--raised:#f1f1f1;--danger:#000;--down-steep:#3667a5;--down:#63a2cf;--flat:#84938a;--up:#b79b24;--up-steep:#b6385c}body{font-size:10pt}main{max-width:none;padding:0}.legend i,.band rect{print-color-adjust:exact;-webkit-print-color-adjust:exact}.node,.leg,.cues li,.schedule li{break-inside:avoid}.frame{grid-template-rows:28px 100px 14px auto auto}.finish{font-size:54pt}}
+@media print{@page{size:A4;margin:14mm}:root{color-scheme:light;--text:#000;--muted:#444;--faint:#666;--line:#bbb;--page:#fff;--raised:#f1f1f1;--danger:#000;--down-steep:#3667a5;--down:#63a2cf;--flat:#84938a;--up:#b79b24;--up-steep:#b6385c}body{font-size:10pt}main{max-width:none;padding:0}.legend i,.band rect{print-color-adjust:exact;-webkit-print-color-adjust:exact}.node,.leg,.cues li,.schedule li,.gear li{break-inside:avoid}.frame{grid-template-rows:28px 100px 14px auto auto}.finish{font-size:54pt}}
 `;
 
 export function raceCardFile({
@@ -250,6 +269,7 @@ ${card.briefing ? section('Keep in mind', `<p class="long-text">${escapeHtml(car
 <section aria-label="Route">${routeHtml(card)}</section>
 ${cues}
 ${foodHtml(card)}
+${gearHtml(card)}
 ${paragraphHtml('foot', `${card.writtenFor} · plan revision ${card.revision}`)}
 ${paragraphHtml('stamp', `Saved copy downloaded on ${downloadedOn} from plan revision ${card.revision}. It does not update: if the plan changes, download it again.`)}
 </main>

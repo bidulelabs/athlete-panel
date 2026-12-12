@@ -425,7 +425,9 @@ test('Mark as reviewed, the other tabs and the race selector wait while Undo run
   await expect(raceSelector).toBeEnabled();
   await expect(addRace).toBeEnabled();
   await otherTabs[0]!.click();
-  await expect(page.getByText('This plan needs review', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('status').getByText('This plan needs review', { exact: true }),
+  ).toBeVisible();
   await expect(markAsReviewed).toBeEnabled();
   const restored = await savedRacePlan(page, raceId);
   expect(restored.briefing).toBe(briefingBeforeTheCourse);

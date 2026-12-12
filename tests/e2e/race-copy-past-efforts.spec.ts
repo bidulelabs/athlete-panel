@@ -179,7 +179,7 @@ test('copy the food plan and the past efforts together, skip a file already ther
     'Trail des Roches',
   ]);
   await page.getByRole('tab', { name: 'Preparation', exact: true }).click();
-  await expect(page.getByText(/^Copied the food plan and 2 past efforts/)).toHaveCount(0);
+  await expect(page.getByText(/^Copied the food plan and 2 past efforts/)).toBeVisible();
 
   const afterReload = await analysisOf(page, baseURL!, raceId);
   const again = await openCopyDialog(page, raceTitle);

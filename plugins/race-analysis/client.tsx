@@ -558,7 +558,8 @@ function SelectedRace({
             reloadAnalysis={reload}
             onOpenTab={setTab}
           />
-        ) : (
+        ) : null}
+        <div hidden={tab !== 'preparation'}>
           <Preparation
             race={value.race}
             course={value.course}
@@ -567,8 +568,9 @@ function SelectedRace({
             request={props.request}
             reload={reload}
             undoing={undoing}
+            visible={tab === 'preparation'}
           />
-        )}
+        </div>
       </TabsContent>
     </Tabs>
   );

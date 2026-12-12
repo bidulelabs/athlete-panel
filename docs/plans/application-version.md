@@ -50,3 +50,5 @@ All 686 database integration tests and 36 focused desktop and phone browser case
 On 2026-12-12, browser tests reproduced three problems on the previous build. A note editor reopened over Activity sources after browser Back, a direct link to App status did not retry a failed first load, and long text pushed the Settings arrows offscreen.
 
 The production build, repository checks (2,107 unit tests) and 686 integration tests passed. All eight focused desktop and phone regression cases passed after the fixes. The tests cover browser Back, first-load recovery and the next 30-second refresh on both status pages, and a 255-character name and long prerelease version at 320px. The refresh test isolates the status request from the offline calendar’s separate date range. All data was synthetic.
+
+The 56-case browser run passed. Reviewing the screenshots revealed that the same long name could still push the theme button out of the desktop sidebar and phone menu. A check on both layouts reproduced this overflow. The navigation now shortens the name while the Settings row keeps the full text.

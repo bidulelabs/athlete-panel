@@ -246,7 +246,8 @@ svg {
   margin-bottom: 20px;
 }
 .owner-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
 }
@@ -264,6 +265,9 @@ svg {
 }
 .owner-row strong {
   display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 12px;
   font-weight: 500;
 }

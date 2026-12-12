@@ -1,11 +1,15 @@
 import type { RacePoint, TrackAnalysis } from '@athlete-panel/contracts';
 import { assert } from '../../packages/host/src/errors';
-import { groundDistance, smoothTrackElevation } from '../activity-records/public/shared';
+import {
+  earthRadiusMeters,
+  groundDistance,
+  smoothTrackElevation,
+} from '../activity-records/public/shared';
 import type { ParsedTrack, SourcePoint } from './parse';
 import { sectionsFromEnds, withCumulativeElevation } from './section-layout';
 import { fixedSectionLimits, terrainSectionLimits } from './terrain-sections';
 
-export { groundDistance };
+export { earthRadiusMeters, groundDistance };
 
 const slowestMovingMetersPerSecond = 0.3;
 const slowestClimbingMetersPerSecond = 0.05;

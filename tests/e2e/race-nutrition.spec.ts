@@ -48,7 +48,7 @@ for (const theme of ['light', 'dark']) {
     );
     await expect(page.getByText('No hourly targets yet', { exact: true })).toBeVisible();
     await expect(page.locator('.race-nutrition-targets')).toHaveCount(0);
-    await expect(page.locator('summary')).toContainText('From Settings · Vegetarian.');
+    await expect(page.locator('summary:visible')).toContainText('From Settings · Vegetarian.');
 
     await page.getByRole('button', { name: 'Set targets', exact: true }).focus();
     await page.keyboard.press('Enter');

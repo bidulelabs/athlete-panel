@@ -22,8 +22,13 @@ import { applyCommands, DomainError } from '../training/public/server';
 import { idempotent, undoChange } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
 import { recentHealthAndWeeklyAverages } from './health-weeks';
+import { assertRacesUpToOneYearAhead } from './connections';
 import { proposalBaseline, rememberPlanningRead } from './planning-reads';
-import { readRaceCourseIfEnabled, readRaceCoursesInDateOrder } from '../../instance/race-context';
+import {
+  raceCourseBaselines,
+  readRaceCourseIfEnabled,
+  readRaceCoursesInDateOrder,
+} from '../../instance/race-context';
 
 import {
   boundedContext,
@@ -34,6 +39,7 @@ import {
   assertBounded,
 } from './proposal-validation';
 import { evaluateProposal, reviewProposal } from './proposal-review';
+import { readDraftedScenarioOutcomes, withStoredRaceScenarios } from './race-scenario-drafts';
 
 export async function createGrant(body: unknown) {
   const input = agentGrantValuesSchema.parse(body);
@@ -41,7 +47,9 @@ export async function createGrant(body: unknown) {
   const id = randomUUID(),
     token = randomToken();
   const expiresAt = new Date(Date.now() + input.expiresInHours * 3600000).toISOString();
+  const planning = planningScope(scope);
   await transaction(async (tx) => {
+    if (planning?.allowRaceScenarios) await assertRacesUpToOneYearAhead(planning.raceIds!, tx);
     await tx`insert into host.grants(id,token_hash,label,scope,expires_at) values(${id},${digest(token)},${input.label},${tx.json(scope)},${expiresAt})`;
   });
   return { grant: { id, label: input.label, ...scope, expiresAt, revoked: false }, token };
@@ -81,6 +89,9 @@ export async function contextForToken(token: string) {
     );
     const state = await loadWorkspace(tx, scope);
     const context = boundedContext(state, scope);
+    const raceCourses = scope.raceIds
+      ? await readRaceCoursesInDateOrder(scope.raceIds, state.events, tx)
+      : undefined;
     return {
       version: 1,
       capabilities: { zwiftWorkouts: Boolean(await zwiftValidator(tx)) },
@@ -92,25 +103,30 @@ export async function contextForToken(token: string) {
           scope,
           todayInTimeZone(context.profile?.timezone),
         ),
-        ...(scope.raceIds
-          ? { raceCourses: await readRaceCoursesInDateOrder(scope.raceIds, state.events, tx) }
-          : {}),
+        ...(raceCourses ? { raceCourses } : {}),
       },
-      contextDigest: await rememberPlanningRead(tx, grant.id, context),
+      contextDigest: await rememberPlanningRead(
+        tx,
+        grant.id,
+        raceCourses && scope.allowRaceScenarios
+          ? { ...context, raceCourseBaselines: raceCourseBaselines(raceCourses) }
+          : context,
+      ),
       expiresAt: grant.expires_at,
     };
   });
 }
-const stationsWithIds = <Station extends { id?: string }>(stations: Station[]) =>
-  stations.map((station) => ({ ...station, id: station.id ?? randomUUID() }));
-function assignIds(agentCommands: AgentCommand[]): Command[] {
+const rowsWithIds = <Row extends { id?: string }>(rows: Row[]) =>
+  rows.map((row) => ({ ...row, id: row.id ?? randomUUID() }));
+function assignIds(agentCommands: AgentCommand[]): (Command | AgentCommand)[] {
   return agentCommands.map((command) => {
     if (command.action === 'racePlan.update')
       return {
         ...command,
         values: {
           ...command.values,
-          stations: command.values.stations && stationsWithIds(command.values.stations),
+          stations: command.values.stations && rowsWithIds(command.values.stations),
+          gear: command.values.gear && rowsWithIds(command.values.gear),
         },
       };
     if (command.action === 'racePlan.create')
@@ -118,7 +134,8 @@ function assignIds(agentCommands: AgentCommand[]): Command[] {
         ...command,
         values: {
           ...command.values,
-          stations: command.values.stations && stationsWithIds(command.values.stations),
+          stations: command.values.stations && rowsWithIds(command.values.stations),
+          gear: command.values.gear && rowsWithIds(command.values.gear),
           id: command.values.id ?? randomUUID(),
         },
       };
@@ -152,9 +169,22 @@ async function simulateProposal(
 ) {
   const before = await loadWorkspace(tx, scope),
     context = boundedContext(before, scope);
-  const snapshot = await proposalBaseline(tx, grantId, input.contextDigest, context);
-  const commands = assignIds(input.commands);
-  assertReadableSources(commands, before, scope);
+  const snapshot = await proposalBaseline(
+    tx,
+    grantId,
+    input.contextDigest,
+    scope.raceIds && scope.allowRaceScenarios
+      ? {
+          ...context,
+          raceCourseBaselines: raceCourseBaselines(
+            await readRaceCoursesInDateOrder(scope.raceIds, before.events, tx),
+          ),
+        }
+      : context,
+  );
+  const submittedCommands = assignIds(input.commands);
+  assertReadableSources(submittedCommands, before, scope);
+  const commands = await withStoredRaceScenarios(submittedCommands, before, tx);
   assertKnownProducts(commands, before);
   const racePlanCommands = commands.filter(
     (command) => command.action === 'racePlan.create' || command.action === 'racePlan.update',
@@ -242,7 +272,8 @@ async function simulateProposal(
     actor: 'agent',
     sql: tx,
   });
-  return { result, snapshot, commands };
+  const raceScenarioOutcomes = await readDraftedScenarioOutcomes(result.changes, result.state, tx);
+  return { result, snapshot, commands, raceScenarioOutcomes };
 }
 async function withProposal<T>(
   token: string,
@@ -277,8 +308,12 @@ async function withProposal<T>(
 }
 export async function preflightProposal(token: string, body: unknown) {
   return withProposal(token, body, async (_tx, _grant, _scope, input, simulate) => {
-    await simulate();
-    return { status: 'checked', readyForZwift: input.requirements?.zwiftWorkoutIds ?? [] };
+    const { raceScenarioOutcomes } = await simulate();
+    return {
+      status: 'checked',
+      readyForZwift: input.requirements?.zwiftWorkoutIds ?? [],
+      ...(raceScenarioOutcomes.length > 0 ? { raceScenarioOutcomes } : {}),
+    };
   });
 }
 export async function submitProposal(token: string, body: unknown) {
@@ -332,7 +367,7 @@ export async function applyProposal(body: unknown) {
         409,
       );
       assert(
-        review.applicability !== 'review-required' ||
+        (review.applicability !== 'review-required' && review.raceScenarioOutcomes === undefined) ||
           input.reviewedContextDigest === review.currentContextDigest,
         'stale_context',
         'Context changed. Review the latest context before applying.',

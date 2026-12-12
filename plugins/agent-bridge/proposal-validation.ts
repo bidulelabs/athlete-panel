@@ -12,10 +12,12 @@ import {
   type PlanningScope,
   type RaceLesson,
   type Profile,
+  type RaceCourseBaseline,
   type TrainingEvent,
 } from '../../packages/contracts/src';
 import { assert } from '../../packages/host/src/errors';
 import { effectiveDate } from '../training/public/shared';
+import { assertRaceScenarioChange, assertRaceScenarioDrafts } from './race-scenario-drafts';
 type Scope = PlanningScope;
 export const hasExerciseInstructions = (
   exercises: WorkspaceState['workouts'][number]['exercises'],
@@ -50,6 +52,11 @@ export const withoutEffortAndWeather = ({
   weatherNote: _weatherNote,
   ...racePlan
 }: RacePlan): RacePlanWithoutEffortAndWeather => racePlan;
+export const withoutEmptyGear = <Plan extends { gear: unknown[] }>(racePlan: Plan) => {
+  if (racePlan.gear.length > 0) return racePlan;
+  const { gear: _gear, ...planWithoutGear } = racePlan;
+  return planWithoutGear;
+};
 const RACE_LESSON_RACE_LIMIT = 10;
 function raceLessonsOf(state: WorkspaceState, grantedRaceIds: readonly string[]): RaceLesson[] {
   return [...state.raceReviews]
@@ -135,7 +142,18 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
       ? {
           racePlans: state.racePlans
             .filter((racePlan) => scope.raceIds!.includes(racePlan.eventId))
-            .map(withoutEffortAndWeather),
+            .map((racePlan) =>
+              withoutEmptyGear(
+                scope.allowRaceScenarios ? racePlan : withoutEffortAndWeather(racePlan),
+              ),
+            ),
+        }
+      : {}),
+    ...(scope.raceIds && scope.allowRaceScenarios
+      ? {
+          raceScenarios: state.raceScenarios.filter((scenario) =>
+            scope.raceIds!.includes(scenario.eventId),
+          ),
         }
       : {}),
     ...(scope.raceIds && scope.includeRehearsals
@@ -155,7 +173,9 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
     health: state.health.filter((h) => within(h.localDate)),
   };
 }
-export type BoundedContext = ReturnType<typeof boundedContext>;
+export type BoundedContext = ReturnType<typeof boundedContext> & {
+  raceCourseBaselines?: RaceCourseBaseline[];
+};
 export function assertKnownProducts(commands: Command[], state: WorkspaceState) {
   const savedOrAddedProductIds = new Set([
     ...(state.profile?.nutrition?.products ?? []).map((product) => product.id),
@@ -236,6 +256,7 @@ export function assertReadableSources(
   scope: Scope,
 ) {
   const context = boundedContext(state, scope);
+  assertRaceScenarioDrafts(commands, state, scope);
   const created = new Set<string>();
   const performed = new Map<string, string>();
   const within = (date: string | null | undefined) =>
@@ -456,6 +477,10 @@ export function assertBounded(
     }
     if (change.entity === 'racePlan') {
       assertRacePlanChange(change, after, scope);
+      continue;
+    }
+    if (change.entity === 'raceScenario') {
+      assertRaceScenarioChange(change, after, scope);
       continue;
     }
     if (change.entity === 'profile') {

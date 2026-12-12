@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { appleBatch, appleWorkout } from '../fixtures/apple-health';
 import { ownerCommand, signIn } from './race-helpers';
+import { chooseHistoryDate } from './history-picker';
 
 const randomDate = () =>
   new Date(
@@ -154,6 +155,150 @@ test('an activity with a compatible workout offers the same button below the lis
         id: plannedId,
         expectedRevision: planned.revision,
       });
+  }
+});
+
+async function openActivityInActivities(page: Page, date: string, title: string) {
+  await page.goto('/activities');
+  await chooseHistoryDate(page, date);
+  const row = page.getByRole('row').filter({ has: page.locator(`time[datetime="${date}"]`) });
+  await row.getByRole('button', { name: `View ${title}`, exact: true }).click();
+  return page.getByRole('dialog', { name: title, exact: true });
+}
+
+test('Activities opens the link window and creates a workout from the activity', async ({
+  page,
+  baseURL,
+}) => {
+  const date = randomDate();
+  const watch = appleWorkout(1, {
+    uuid: randomUUID(),
+    attivita: 'hiking',
+    inizio: `${date}T08:00:00Z`,
+    fine: `${date}T10:00:00Z`,
+    durata_s: 7200,
+    distanza_m: 9000,
+  });
+  await signIn(page, 'light');
+  const pair = await page.request.post('/api/plugins/apple-health/issue-token', {
+    headers: { Origin: baseURL! },
+    data: {},
+  });
+  const { token } = await pair.json();
+  const upload = async (data: Record<string, unknown>) => {
+    const response = await page.request.post('/api/apple-health/workouts', {
+      headers: { Authorization: `Bearer ${token}` },
+      data: appleBatch(data),
+    });
+    expect(response.status(), await response.text()).toBe(204);
+  };
+  const readWorkouts = async () => {
+    const workspace = await page.request.get(`/api/workspace?from=${date}&to=${date}`);
+    return (await workspace.json()).state.workouts as Array<Record<string, any>>;
+  };
+  try {
+    await upload({ allenamenti: [watch] });
+    const details = await openActivityInActivities(page, date, 'Hiking');
+    await expect(details.getByText('No workout linked.')).toBeVisible();
+    await details.getByRole('button', { name: 'Link a workout', exact: true }).click();
+    const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
+    await expect(linking.getByText('No compatible unlinked workouts')).toBeVisible();
+    await linking.getByRole('button', { name: 'Create a workout from this activity' }).click();
+    await expect(linking).toHaveCount(0);
+    await expect(details.getByText('Linked to Hiking')).toBeVisible();
+
+    const created = (await readWorkouts()).filter((workout) => workout.title === 'Hiking');
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({
+      sport: 'hiking',
+      schedule: { kind: 'independent', date },
+      completion: { status: 'completed', durationSeconds: 7200, distanceMeters: 9000 },
+    });
+    expect(created[0]!.completion.activityId).toEqual(expect.any(String));
+  } finally {
+    await upload({ eliminati: [watch.uuid] });
+    for (const workout of (await readWorkouts()).filter((item) => item.title === 'Hiking'))
+      await ownerCommand(page, baseURL!, {
+        action: 'workout.delete',
+        id: workout.id,
+        expectedRevision: workout.revision,
+      });
+  }
+});
+
+test('Activities links to a workout and lists the same-day workout first', async ({
+  page,
+  baseURL,
+}) => {
+  const date = randomDate();
+  const yearEarlier = `${Number(date.slice(0, 4)) - 1}${date.slice(4)}`;
+  const watch = appleWorkout(1, {
+    uuid: randomUUID(),
+    attivita: 'hiking',
+    inizio: `${date}T08:00:00Z`,
+    fine: `${date}T10:00:00Z`,
+    durata_s: 7200,
+  });
+  await signIn(page, 'light');
+  const pair = await page.request.post('/api/plugins/apple-health/issue-token', {
+    headers: { Origin: baseURL! },
+    data: {},
+  });
+  const { token } = await pair.json();
+  const upload = async (data: Record<string, unknown>) => {
+    const response = await page.request.post('/api/apple-health/workouts', {
+      headers: { Authorization: `Bearer ${token}` },
+      data: appleBatch(data),
+    });
+    expect(response.status(), await response.text()).toBe(204);
+  };
+  const earlierId = randomUUID();
+  const sameDayId = randomUUID();
+  const readWorkout = async (id: string, day: string) => {
+    const workspace = await page.request.get(`/api/workspace?from=${day}&to=${day}`);
+    return (await workspace.json()).state.workouts.find(
+      (workout: { id: string }) => workout.id === id,
+    ) as Record<string, any> | undefined;
+  };
+  try {
+    await upload({ allenamenti: [watch] });
+    for (const [id, title, day] of [
+      [earlierId, 'Hike a year earlier', yearEarlier],
+      [sameDayId, 'Hike the same day', date],
+    ] as const)
+      await ownerCommand(page, baseURL!, {
+        action: 'workout.create',
+        values: { id, title, sport: 'hiking', schedule: { kind: 'independent', date: day } },
+      });
+    const details = await openActivityInActivities(page, date, 'Hiking');
+    await details.getByRole('button', { name: 'Link a workout', exact: true }).click();
+    const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
+    const options = linking
+      .getByRole('combobox', { name: 'Workout', exact: true })
+      .locator('option');
+    await expect(options).toHaveCount(3);
+    await expect(options.nth(1)).toHaveText(/^Same day · .* · Hike the same day/);
+    await expect(options.nth(2)).toHaveText(/^(?!Same day).* · Hike a year earlier/);
+    await linking.getByRole('combobox', { name: 'Workout', exact: true }).selectOption(sameDayId);
+    await linking.getByRole('button', { name: 'Link a workout', exact: true }).click();
+    await expect(linking).toHaveCount(0);
+    await expect(details.getByText('Linked to Hike the same day')).toBeVisible();
+    expect((await readWorkout(sameDayId, date))!.completion.activityId).toEqual(expect.any(String));
+    expect((await readWorkout(earlierId, yearEarlier))!.completion).toBeNull();
+  } finally {
+    await upload({ eliminati: [watch.uuid] });
+    for (const [id, day] of [
+      [earlierId, yearEarlier],
+      [sameDayId, date],
+    ] as const) {
+      const workout = await readWorkout(id, day);
+      if (workout)
+        await ownerCommand(page, baseURL!, {
+          action: 'workout.delete',
+          id,
+          expectedRevision: workout.revision,
+        });
+    }
   }
 });
 

@@ -1,8 +1,12 @@
+import type { RaceScenario, WorkspaceState } from '@athlete-panel/contracts';
 import type { Transaction } from '../../../packages/host/src/db';
 import { findRaceEvent } from '../../training/public/server';
 import { estimateCourse } from '../estimate';
 import { readAsset, readCourse, readReferences } from '../repository';
+import { scenarioReviewOutcome } from '../scenario-review';
 import { sectionsFromEnds } from '../section-layout';
+
+export { scenarioBasedOn } from '../scenarios';
 
 export async function readRaceCourseSummary(raceId: string, tx: Transaction) {
   if (!(await findRaceEvent(raceId, tx))) return null;
@@ -38,4 +42,37 @@ export async function readRaceCourseSummary(raceId: string, tx: Transaction) {
       predictedSeconds: reference.predictedSeconds,
     })),
   };
+}
+
+export async function readRaceScenarioOutcomes(
+  scenarios: readonly RaceScenario[],
+  state: WorkspaceState,
+  tx: Transaction,
+) {
+  const carryInputs = {
+    products: state.profile?.nutrition?.products ?? [],
+    carryCapacityMillilitres: state.profile?.nutrition?.carryCapacityMillilitres ?? null,
+  };
+  const courseByRaceId = new Map<string, Awaited<ReturnType<typeof readRaceCourseSummary>>>();
+  const outcomes = [];
+  for (const scenario of scenarios) {
+    if (!courseByRaceId.has(scenario.eventId))
+      courseByRaceId.set(scenario.eventId, await readRaceCourseSummary(scenario.eventId, tx));
+    const course = courseByRaceId.get(scenario.eventId);
+    outcomes.push(
+      scenarioReviewOutcome(
+        scenario,
+        state.racePlans.find((plan) => plan.eventId === scenario.eventId)!,
+        {
+          courseId: course?.courseId ?? null,
+          estimate: course?.estimate ?? null,
+          sections: course?.sections ?? [],
+        },
+        state.events.find((event) => event.id === scenario.eventId)!,
+        state.profile?.units ?? 'metric',
+        carryInputs,
+      ),
+    );
+  }
+  return outcomes;
 }

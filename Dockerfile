@@ -26,7 +26,7 @@ COPY .agents ./.agents
 COPY .claude ./.claude
 COPY .github ./.github
 COPY .impeccable/design.json ./.impeccable/design.json
-COPY tsconfig.json tsconfig.strict.json eslint.config.mjs .prettierrc.json .prettierignore vitest.config.ts playwright.config.ts Dockerfile compose.yml compose.local.yml compose.test.yml Caddyfile .dockerignore .gitignore .env.example AGENTS.md README.md PRODUCT.md DESIGN.md LICENSE SECURITY.md CONTRIBUTING.md ./
+COPY tsconfig.json tsconfig.strict.json eslint.config.mjs .prettierrc.json .prettierignore vitest.config.ts playwright.config.ts Dockerfile compose.yml compose.local.yml compose.test.yml Caddyfile .dockerignore .gitignore .env.example AGENTS.md README.md PRODUCT.md DESIGN.md LICENSE THIRD_PARTY_NOTICES.md SECURITY.md CONTRIBUTING.md ./
 RUN ATHLETE_PANEL_COMMIT="$ATHLETE_PANEL_COMMIT" pnpm build
 # Next rewrites its TypeScript inputs during a production build. Preserve the
 # sources that were fingerprinted at build entry for backups and custom images.
@@ -43,12 +43,12 @@ RUN cd /opt/pnpm/lib/node_modules/pnpm/dist && \
 FROM base AS runtime
 ARG ATHLETE_PANEL_COMMIT
 LABEL org.opencontainers.image.revision="$ATHLETE_PANEL_COMMIT" org.opencontainers.image.source="https://github.com/bidulelabs/athlete-panel"
-LABEL io.athlete-panel.hosted.protocol="1" org.opencontainers.image.title="Athlete Panel" org.opencontainers.image.licenses="MIT"
+LABEL io.athlete-panel.hosted.protocol="1" org.opencontainers.image.title="Athlete Panel"
 # Client tools only: no PostgreSQL server or gosu in application processes.
 RUN apk upgrade --no-cache && apk add --no-cache postgresql17-client && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY --from=build /opt/pnpm/ /usr/local/
 WORKDIR /app
-COPY --from=build --chown=node:node /app /app
+COPY --from=build /app /app
 RUN mkdir -p apps/web/.next/standalone/apps/web/.next && cp -a apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static && if [ -d apps/web/public ]; then cp -a apps/web/public apps/web/.next/standalone/apps/web/public; fi
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 NEXT_TELEMETRY_DISABLED=1
 USER node

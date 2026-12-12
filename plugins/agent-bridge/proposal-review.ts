@@ -1,9 +1,10 @@
+import { readDraftedScenarioOutcomes } from './race-scenario-drafts';
 import { validateZwiftRequirements } from './zwift-requirements';
 import { plannedLoadOfProposal } from './proposal-week-load';
 import {
   grantScopeSchema,
   planningScope,
-  agentCommandsSchema,
+  storedAgentCommandsSchema,
   entityChangeSchema,
   contextChangeSchema,
   proposalContextSchema,
@@ -26,8 +27,8 @@ import {
   assertReadableSources,
   assertBounded,
   withoutEffortAndWeather,
+  withoutEmptyGear,
   type BoundedContext,
-  type RacePlanWithoutEffortAndWeather,
 } from './proposal-validation';
 
 type ProposalRow = {
@@ -55,7 +56,7 @@ function racesWithChangedLessons(before: RaceLesson[], after: RaceLesson[]) {
     .map(([eventId, raceTitle]) => ({ eventId, raceTitle }));
 }
 function contextChanges(
-  before: Omit<WorkspaceState, 'racePlans'> & { racePlans: RacePlanWithoutEffortAndWeather[] },
+  before: Omit<WorkspaceState, 'racePlans'> & { racePlans: { id: string }[] },
   after: BoundedContext,
 ): ProposalReview['contextChanges'] {
   const changes: ProposalReview['contextChanges'] = [];
@@ -81,6 +82,7 @@ function contextChanges(
     ['events', 'event'],
     ['periods', 'period'],
     ['racePlans', 'racePlan'],
+    ['raceScenarios', 'raceScenario'],
     ['rehearsals', 'rehearsal'],
     ['injuries', 'injury'],
     ['activities', 'activity'],
@@ -132,7 +134,7 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       'This proposal expired after seven days. Request a replacement.',
     );
   const context = proposalContextSchema.parse(proposal.context);
-  const commands = agentCommandsSchema.parse(proposal.commands);
+  const commands = storedAgentCommandsSchema.parse(proposal.commands);
   const changes = entityChangeSchema.array().parse(proposal.changes);
   assert(
     canonical(context.scope) === canonical(planningScope(grantScopeSchema.parse(proposal.scope))),
@@ -169,7 +171,13 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       {
         ...context.snapshot,
         activities: context.snapshot.activities.map(planningActivity),
-        racePlans: context.snapshot.racePlans.map(withoutEffortAndWeather),
+        racePlans: context.snapshot.racePlans.map((racePlan) =>
+          withoutEmptyGear(
+            'allowRaceScenarios' in context.scope && context.scope.allowRaceScenarios
+              ? racePlan
+              : withoutEffortAndWeather(racePlan),
+          ),
+        ),
       },
       current,
     );
@@ -215,6 +223,20 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       if (!(error instanceof AppError)) throw error;
       return blocked('conflict', error.code, error.message, error.status);
     }
+  }
+  try {
+    const raceScenarioOutcomes = await readDraftedScenarioOutcomes(
+      result.changes,
+      result.state,
+      tx,
+    );
+    if (raceScenarioOutcomes.length > 0) {
+      review.raceScenarioOutcomes = raceScenarioOutcomes;
+      review.currentContextDigest = digest(canonical({ context: current, raceScenarioOutcomes }));
+    }
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    return blocked('conflict', error.code, error.message, error.status);
   }
   if (changed && !('snapshot' in context))
     return blocked(

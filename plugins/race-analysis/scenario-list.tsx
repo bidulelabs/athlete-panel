@@ -21,11 +21,11 @@ import { ScenarioDialog } from './scenario-dialog';
 import { ScenarioExplanations, ScenarioNotices } from './scenario-notices';
 import {
   ScenarioComparison,
-  finishText,
   type ScenarioAction,
   type ScenarioColumn,
   applyBlockedReason,
 } from './scenario-comparison';
+import { finishText } from './scenario-comparison-rows';
 import { duplicateScenarioCommand } from './scenario-form';
 import {
   planChanges,
@@ -183,6 +183,7 @@ export function Scenarios({
               <ScenarioComparison
                 planOutcome={planOutcome!}
                 racePlan={racePlan}
+                raceDate={race.date}
                 columns={columns}
                 atLimit={atLimit}
                 busy={action.busy}
@@ -218,6 +219,7 @@ export function Scenarios({
         <ScenarioDialog
           scenario={scenarioBeingEdited}
           racePlan={racePlan}
+          raceDate={race.date}
           courseId={courseId}
           courseEstimate={estimate}
           outdated={

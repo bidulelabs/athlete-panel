@@ -17,6 +17,7 @@ On 2026-12-11 the owner selected the Settings list design and the name **App sta
 | Running instance | Expected display or behavior | Verification |
 | --- | --- | --- |
 | Published release or staged demo | For example, `v1.2.3-beta.1 · Commit a1b2c3d4e5f6`. The commit identifies the released source. | [Build identity tests](../../tests/unit/web-version.test.ts) and [demo staging tests](../../tests/security/test_demo_release.py) |
+| Signed-in public demo | App status shows the running version and explains that automatic imports and backups are disabled. Recovery instructions and the welcome setup prompt are available only on private instances. | [Public demo UI tests](../../tests/unit/public-demo-ui.test.ts) |
 | Custom build without a supplied commit | **Source** shows the release fingerprint. Different source can be distinguished at the same package version. | [Production image rehearsal](../../scripts/rehearse-release.py) |
 | Local development | **Source at startup** identifies the initial source. Restart the dev server to capture later edits. | [Build identity tests](../../tests/unit/web-version.test.ts) |
 | Older workspace response | **Version unavailable** appears and the other status rows remain usable. | [Browser tests](../../tests/e2e/application-version.spec.ts) |

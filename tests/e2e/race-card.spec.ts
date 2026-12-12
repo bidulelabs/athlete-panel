@@ -135,7 +135,11 @@ for (const theme of ['light', 'dark']) {
       /^Start 07:00 · likely between \d\d:\d\d and \d\d:\d\d$/,
     );
     await expect(page.locator('.race-card-assumption')).toHaveCount(0);
-    await expect(page.getByText('Easy start. Protect the final climb.')).toBeVisible();
+    await expect(
+      page
+        .getByRole('article', { name: 'Race card' })
+        .getByText('Easy start. Protect the final climb.'),
+    ).toBeVisible();
     await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
     await expect(page.locator('.race-card-note').first()).toHaveText(
       'BreakfastRice and honey, two hours before the start',
@@ -238,7 +242,9 @@ for (const theme of ['light', 'dark']) {
 
     await uploadCourse(page, syntheticGpx({ km: 30, salt: 'replacement' }), true);
     await openRaceCard(page);
-    await expect(page.getByText('This plan needs review', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('status').getByText('This plan needs review', { exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByText(
         'The course or your target changed after this plan was written. Check that the card still holds.',
@@ -248,7 +254,7 @@ for (const theme of ['light', 'dark']) {
     await expect(page.locator('.race-card-review-line')).toBeHidden();
     await page.emulateMedia({ media: 'print' });
     await expect(page.locator('.race-card-review-line')).toBeVisible();
-    await expect(page.locator('.race-review-notice')).toBeHidden();
+    await expect(page.locator('.race-review-notice:visible')).toBeHidden();
     await page.emulateMedia({ media: 'screen' });
     const [reviewDownload] = await Promise.all([
       page.waitForEvent('download'),
@@ -360,7 +366,7 @@ test('says there is no race card until the race has a plan', async ({ page, base
   await expect(page.getByRole('heading', { name: 'No race card yet' })).toBeVisible();
   await expect(
     page.getByText(
-      'The card is built from the aid stations on Race day and the food plan on Nutrition. Add either one to see it here.',
+      'The card is built from the aid stations and gear on Race day and the food plan on Nutrition. Add any of them to see it here.',
       { exact: true },
     ),
   ).toBeVisible();

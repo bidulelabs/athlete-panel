@@ -51,7 +51,8 @@ def main():
         env.update(POSTGRES_PASSWORD=admin_password, APP_DATABASE_PASSWORD=app_password,
                    POSTGRES_DB='rehearsal_test', ATHLETE_PANEL_DOMAIN='localhost', ATHLETE_PANEL_RELEASE='rehearsal',
                    ENCRYPTION_KEY=base64.b64encode(secrets.token_bytes(32)).decode(),
-                   BACKUP_KEY_FILE=str(key), BACKUP_DESTINATION=str(backup_dir), BACKUP_HOUR_UTC='3')
+                   BACKUP_KEY_FILE=str(key), BACKUP_DESTINATION=str(backup_dir), BACKUP_HOUR_UTC='3',
+                   BACKUP_UID=str(os.getuid()), BACKUP_GID=str(os.getgid()))
         REDACTIONS.extend([admin_password, app_password, env['ENCRYPTION_KEY'], key.read_text()])
         empty_env = stage / 'empty.env'; empty_env.touch()
         config = json.loads(run(['docker', 'compose', '--env-file', str(empty_env), '-p', project, '-f', str(ROOT / 'compose.yml'), '--profile', 'backup', '--profile', 'tools', 'config', '--format', 'json'], env=env).stdout)
@@ -68,6 +69,7 @@ def main():
         config['services']['caddy']['ports'] = [{'target': 443, 'published': str(port), 'host_ip': '127.0.0.1', 'protocol': 'tcp'}]
         caddy = stage / 'Caddyfile'
         caddy.write_text((ROOT / 'Caddyfile').read_text().replace('{$ATHLETE_PANEL_DOMAIN} {', 'localhost {\n    tls internal'))
+        caddy.chmod(0o644)
         for volume in config['services']['caddy']['volumes']:
             if volume['target'] == '/etc/caddy/Caddyfile': volume['source'] = str(caddy)
         config['services']['recovery']['volumes'].append({'type': 'bind', 'source': str(recovery_dir), 'target': '/recovery'})
@@ -76,6 +78,9 @@ def main():
         if not args.image:
             print('Building the production image…', flush=True)
             run(['docker', 'build', '-t', image, '.'])
+        run(['docker', 'run', '--rm', '--read-only', '--tmpfs', '/tmp', '--network', 'none',
+             '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--user', '0:0', image,
+             'node', '--import', 'tsx', 'tests/fixtures/hosted-root-configuration.mjs'])
         run(compose + ['up', '-d', '--wait', 'db'])
         run(compose + ['run', '--rm', '--no-deps', 'admin', 'pnpm', '--version'])
         run(compose + ['run', '--rm', '--no-deps', 'admin', 'pnpm', 'db:migrate'])
@@ -141,6 +146,7 @@ def main():
         run(compose + ['run', '--rm', '--no-deps', 'backup', 'pnpm', 'backup'])
         archives = list(backup_dir.glob('*.fgr'))
         if len(archives) != 1: raise RuntimeError('Expected one completed encrypted backup')
+        run(compose + ['run', '--rm', '--no-deps', 'recovery', 'pnpm', 'backup:verify', '/backups/' + archives[0].name])
         run(compose + ['exec', '-T', 'db', 'createdb', '-U', 'athlete_panel', 'restored_test'])
         recovery_url = f'postgresql://athlete_panel:{admin_password}@db:5432/restored_test'
         restore = compose + ['run', '--rm', '--no-deps', '-e', 'DATABASE_URL=' + recovery_url]
@@ -149,6 +155,15 @@ def main():
         run(restore + ['recovery', 'pnpm', 'restore', '/backups/' + archives[0].name, '--confirm-replace', '--source-dir', '/recovery/matched-source'])
         if sql(f"select count(*) from training.records where id='{workout_id}'", 'restored_test') != '1': raise RuntimeError('Restored workout missing')
         if sql('select count(*) from host.sessions', 'restored_test') != '0': raise RuntimeError('Restore retained sessions')
+        # Restore writes private files. Share only the verified ingress config via its read-only bind.
+        recovered_caddy = recovery_dir / 'matched-source' / 'Caddyfile'
+        if recovered_caddy.stat().st_mode & 0o077: raise RuntimeError('Recovered Caddyfile was not private')
+        recovered_caddy.chmod(0o644)
+        for volume in config['services']['caddy']['volumes']:
+            if volume['target'] == '/etc/caddy/Caddyfile': volume['source'] = str(recovered_caddy)
+        config_file.write_text(json.dumps(config))
+        run(compose + ['up', '-d', '--no-deps', '--force-recreate', '--wait', 'caddy'])
+        request('/api/health')
         damaged = stage / 'damaged.sql'; damaged.write_text((ROOT / 'packages/host/migrations/001-host.sql').read_text() + '\n-- synthetic incompatible candidate\n')
         result = run(compose + ['run', '--rm', '--no-deps', '-v', str(damaged) + ':/app/packages/host/migrations/001-host.sql:ro', 'admin', 'pnpm', 'db:migrate'], ok=False)
         if result.returncode == 0: raise RuntimeError('Changed applied migration was accepted')
@@ -158,7 +173,7 @@ def main():
         print('External DNS/public certificates, actual off-host storage and a second physical server remain operator acceptance checks.', flush=True)
     finally:
         if compose:
-            # Restored sources are deliberately mode 0700/0600 and root-owned on Linux.
+            # Restored sources are deliberately mode 0700/0600.
             # Remove only this harness's mounted recovery children before removing containers.
             if recovery_dir.exists() and any(recovery_dir.iterdir()):
                 run(compose + ['run', '--rm', '--no-deps', 'recovery', 'node', '-e', "const fs=require('fs'); for(const name of fs.readdirSync('/recovery')) fs.rmSync('/recovery/'+name,{recursive:true,force:true});"], ok=False)

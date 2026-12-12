@@ -1,10 +1,14 @@
 'use client';
 
-import { Component, useId, useMemo, type ReactNode } from 'react';
+import { Component, createContext, useContext, useId, useMemo, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import { canRenderMarkdown, markdownUrl } from './markdown';
+
+export const PublicDemoContext = createContext(false);
+
+const EXTERNAL_LINK_PATTERN = /^(?:https?:|mailto:|[/\\]{2})/i;
 
 function MarkdownFallback({ source }: { source: string }) {
   return <div className="ui-markdown-fallback">{source}</div>;
@@ -29,7 +33,7 @@ class MarkdownBoundary extends Component<
   }
 }
 
-function markdownComponents(prefix: string): Components {
+function markdownComponents(prefix: string, publicDemo: boolean): Components {
   return {
     // Content headings live below the surrounding page/dialog and field headings.
     h1: ({ children }) => <h4 className="ui-markdown-heading-1">{children}</h4>,
@@ -48,6 +52,25 @@ function markdownComponents(prefix: string): Components {
     img: ({ alt }) => <>{alt}</>,
     a: ({ node: _node, href, children, ...props }) => {
       if (!href) return <>{children}</>;
+      const trimmedHref = href.trim();
+      if (publicDemo && EXTERNAL_LINK_PATTERN.test(trimmedHref)) {
+        const text =
+          typeof children === 'string'
+            ? children.trim()
+            : Array.isArray(children) && children.length === 1 && typeof children[0] === 'string'
+              ? children[0].trim()
+              : null;
+        const matchesHref =
+          text !== null &&
+          (text === trimmedHref || trimmedHref.toLowerCase() === `mailto:${text.toLowerCase()}`);
+        return matchesHref ? (
+          <span>{children}</span>
+        ) : (
+          <span>
+            {children} ({trimmedHref})
+          </span>
+        );
+      }
       const external = /^(?:https?:|[/\\]{2})/i.test(href);
       return (
         <a
@@ -82,12 +105,16 @@ function markdownComponents(prefix: string): Components {
 export function MarkdownContent({
   source,
   className = '',
+  publicDemo,
 }: {
   source: string;
   className?: string;
+  publicDemo?: boolean;
 }) {
   const id = useId();
   const prefix = `markdown-${id}-`;
+  const contextPublicDemo = useContext(PublicDemoContext);
+  const isPublicDemo = publicDemo ?? contextPublicDemo;
   const canRender = useMemo(() => canRenderMarkdown(source), [source]);
   return (
     <div className={`ui-markdown ${className}`}>
@@ -97,7 +124,7 @@ export function MarkdownContent({
             remarkPlugins={[remarkGfm, remarkBreaks]}
             remarkRehypeOptions={{ clobberPrefix: prefix }}
             urlTransform={markdownUrl}
-            components={markdownComponents(prefix)}
+            components={markdownComponents(prefix, isPublicDemo)}
           >
             {source}
           </ReactMarkdown>

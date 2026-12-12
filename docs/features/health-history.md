@@ -6,7 +6,7 @@ For availability in your installed version, see the [changelog](../changelog.md)
 
 Review recorded sleep and daily health measurements over a recent historical period. Health owns its review dates independently of Calendar's forward planning position.
 
-Outside scope: changing Garmin imports, estimating missing measurements, changing Activities navigation, new health scores or stored preferences.
+Outside scope: changing Garmin imports, estimating missing measurements, new health scores or stored preferences.
 
 ## Intended behavior
 
@@ -28,7 +28,7 @@ Implementation choices within this scope: range and metric selection are page-lo
 | Situation or input | Expected observable result | Verification |
 | --- | --- | --- |
 | Fresh visit on November 2, 2026 | October 4–November 2; 30 chart dates; summaries use those records | [Browser checks](../../tests/e2e/health-history.spec.ts) |
-| Select 7/30/90 days or another end date | Data request, chart, average and range label refer to the selected interval | Browser checks; [date checks](../../tests/unit/health-history.test.ts) |
+| Select 7/30/90 days or another end date | Data request, chart, average and range label refer to the selected interval | Browser checks; [date checks](../../tests/unit/history-range.test.ts) |
 | Open the range picker using the keyboard | Focus enters the date field; future dates cannot be applied; Escape leaves the current range unchanged and returns focus to the trigger | Browser checks |
 | Browser and athlete dates differ; Sunday/Monday preference | Athlete-local today controls the interval; week preference has no effect | Browser and date checks |
 | Leap day, DST, year boundaries and earliest supported date | Inclusive floating-date arithmetic produces the correct number of days | Date checks |
@@ -43,7 +43,7 @@ Implementation choices within this scope: range and metric selection are page-lo
 
 ## Observed implementation
 
-[HealthPage](../../plugins/health/client.tsx) owns local range selection and continues to calculate summaries from normalized health records. [Date helpers](../../plugins/health/history-range.ts) and [navigation](../../plugins/health/history-navigation.tsx) implement the inclusive history intervals. [The read hook](../../plugins/health/use-history.ts) reuses the existing authenticated workspace endpoint, validates its response with the public envelope schema, retains only health records inside the selected dates and aborts obsolete requests. Data renders only when its request dates match the current selection. A 15-second timeout offers retry; an expired session returns to sign-in.
+[HealthPage](../../plugins/health/client.tsx) owns local range selection and continues to calculate summaries from normalized health records. [Date helpers](../../packages/ui/src/history-range.ts) and [navigation](../../packages/ui/src/history-navigation.tsx) implement the inclusive history intervals; [Activities](activity-summary.md) uses the same two. [The read hook](../../plugins/health/use-history.ts) reuses the existing authenticated workspace endpoint, validates its response with the public envelope schema, retains only health records inside the selected dates and aborts obsolete requests. Data renders only when its request dates match the current selection. A 15-second timeout offers retry; an expired session returns to sign-in.
 
 Health performs its own bounded read after the shell has loaded the owner profile. This adds a workspace request on entry, using the existing response shape; it introduces no endpoint, plugin operation, permission, manifest, migration or SDK change. Calendar's shared range and workspace data remain untouched. The chart uses existing shared bars with plugin-local spacing and fewer visible axis labels for 30/90-day ranges; its accessible description contains every date and value. A keyboard-accessible Daily measurements disclosure retains exact values and missing-day labels in newest-first order without crowding the chart.
 

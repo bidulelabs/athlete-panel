@@ -436,6 +436,57 @@ test('saves an outdated scenario unchanged to bring it up to date, and sends not
   expect(mutations).toHaveLength(1);
 });
 
+test('shows where the weather of a scenario came from in the table and the form, and keeps it when the owner saves', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await ownerCommand(page, baseURL!, {
+    action: 'racePlan.create',
+    values: { eventId: raceId, courseId: null, stations: [] },
+  });
+  await ownerCommand(
+    page,
+    baseURL!,
+    scenario(raceId, 'Hot afternoon', {
+      weatherPercent: 8,
+      weatherNote: 'Heat from noon',
+      weatherSource: { name: 'Synthetic forecast', readAt: '2027-08-26T06:00:00.000Z' },
+    }),
+  );
+  await ownerCommand(page, baseURL!, scenario(raceId, 'Your own guess', { effortPercent: 3 }));
+  await page.goto(`/races?race=${raceId}`);
+  await openScenarios(page);
+  const hotHead = scenarioHeads(page).filter({ hasText: 'Hot afternoon' });
+  await expect(hotHead).toContainText(
+    'Weather from Synthetic forecast, read 3 days before the race.',
+  );
+  await expect(scenarioHeads(page).filter({ hasText: 'Your own guess' })).not.toContainText(
+    'Weather from',
+  );
+  await actionsOf(page, 'Hot afternoon').selectOption('Edit');
+  await expect(dialogOf(page)).toContainText(
+    'Weather from Synthetic forecast, read 3 days before the race. Stated by the assistant, not checked by Athlete Panel.',
+  );
+  await dialogOf(page).getByLabel('Name', { exact: true }).fill('Hot afternoon, renamed');
+  await dialogOf(page).getByLabel('Name', { exact: true }).press('Enter');
+  await expect(dialogOf(page)).toHaveCount(0);
+  await expect(scenarioHeads(page).filter({ hasText: 'Hot afternoon, renamed' })).toContainText(
+    'Weather from Synthetic forecast, read 3 days before the race.',
+  );
+  await actionsOf(page, 'Hot afternoon, renamed').selectOption('Edit');
+  await expect(dialogOf(page)).toContainText('Changing the weather or its note removes it.');
+  await dialogOf(page).getByLabel('Weather (%)', { exact: true }).fill('10');
+  await dialogOf(page).getByLabel('Name', { exact: true }).press('Enter');
+  await expect(dialogOf(page)).toHaveCount(0);
+  await expect(scenarioHeads(page).filter({ hasText: 'Hot afternoon, renamed' })).not.toContainText(
+    'Weather from',
+  );
+});
+
 test('keeps the draft when the scenario changed elsewhere, then saves it after a reload', async ({
   page,
   baseURL,

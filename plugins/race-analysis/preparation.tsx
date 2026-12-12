@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import {
   Button,
@@ -17,7 +17,12 @@ import {
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import type { CommandInput, RaceAnalysis, RacePlan } from '@athlete-panel/contracts';
+import type {
+  RaceAnalysis,
+  RacePastEffortsToCopy,
+  RacePlan,
+  RacePlanCopyCommand,
+} from '@athlete-panel/contracts';
 import { mutate } from '../training/public/client';
 import { todayInTimeZone } from '../training/public/shared';
 import { CopyFromRaceDialog } from './copy-from-race-dialog';
@@ -25,7 +30,8 @@ import { LastRaceLessons } from './last-race-lessons';
 import { racesOnTheWay, weeksUntilRace } from './preparation-weeks';
 import { NeedsReviewNotice } from './needs-review-notice';
 import { pacingRows, racePlanCommand } from './race-plan-form';
-import { partsInCommand, racesToCopyFrom, type RaceToCopyFrom } from './race-copy';
+import { copyNoticeText, partsInCommand, racesToCopyFrom, type RaceToCopyFrom } from './race-copy';
+import { withAnalysisReload } from './use-analysis';
 import { RaceCountdown } from './race-countdown';
 
 function Fold({
@@ -57,27 +63,46 @@ function Fold({
   );
 }
 
+type CopyUndo = { changeId: string } | { raceId: string; copyIdempotencyKey: string };
+
 export function Preparation({
   race,
   course,
   sections,
   data,
   request,
+  reload,
   undoing,
+  visible,
 }: Pick<PluginPageProps, 'data' | 'request'> &
-  Pick<RaceAnalysis, 'race' | 'course' | 'sections'> & { undoing: ReturnType<typeof useAction> }) {
+  Pick<RaceAnalysis, 'race' | 'course' | 'sections'> & {
+    reload: () => Promise<unknown>;
+    undoing: ReturnType<typeof useAction>;
+    visible: boolean;
+  }) {
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const action = useAction();
   const [saved, setSaved] = useState(false);
-  const [draft, setDraft] = useState<{ racePlan: RacePlan | undefined } | null>(null);
-  const [copying, setCopying] = useState(false);
-  const [copyNotice, setCopyNotice] = useState<{ text: string; undoId: string | null } | null>(
+  const [draft, setDraft] = useState<{
+    racePlan: RacePlan | undefined;
+    rows: RacePlan['pacing'];
+    courseSections: string;
+  } | null>(null);
+  const [formResets, setFormResets] = useState(0);
+  const openingCopyDialog = useAction();
+  const [copyDialog, setCopyDialog] = useState<RacePastEffortsToCopy | null>(null);
+  const [copyNotice, setCopyNotice] = useState<{ text: string; undo: CopyUndo | null } | null>(
     null,
   );
-  const busy = action.busy || undoing.busy;
+  const busy = action.busy || undoing.busy || openingCopyDialog.busy;
   const savedPlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const racePlan = draft ? draft.racePlan : savedPlan;
   const courseId = course?.id ?? null;
-  const rows = pacingRows(racePlan?.pacing ?? [], sections);
+  const currentRows = pacingRows(racePlan?.pacing ?? [], sections);
+  const rows = draft ? draft.rows : currentRows;
+  const courseSections = `${courseId}:${sections.map((section) => `${section.fromMeters}-${section.toMeters}`).join(',')}`;
+  const courseSectionsChanged = draft !== null && draft.courseSections !== courseSections;
   const [openFolds, setOpenFolds] = useState({ pacing: rows.length === 0, notes: false });
   const writtenEfforts = rows.filter((row) => row.effort).length;
   const assumptionCount = racePlan?.assumptions.length ?? 0;
@@ -89,19 +114,57 @@ export function Preparation({
   const agentBridgeEnabled = envelope.plugins.some(
     (plugin) => plugin.id === 'agent-bridge' && plugin.enabled,
   );
-  const undoId = copyNotice?.undoId;
-  const undoCopy = (changeId: string) =>
+  const undo = copyNotice?.undo;
+  const undoCopy = (copyUndo: CopyUndo) =>
     undoing.run(
-      () => request('training', 'undo', { id: changeId, idempotencyKey: requestId() }),
-      () => setCopyNotice({ text: 'Copy undone.', undoId: null }),
+      async () => {
+        if (!('copyIdempotencyKey' in copyUndo))
+          return request('training', 'undo', {
+            id: copyUndo.changeId,
+            idempotencyKey: requestId(),
+          });
+        await request('race-analysis', 'copy-from-race-undo', {
+          raceId: copyUndo.raceId,
+          copyIdempotencyKey: copyUndo.copyIdempotencyKey,
+          idempotencyKey: requestId(),
+        });
+        await reload();
+      },
+      () => setCopyNotice({ text: 'Copy undone.', undo: null }),
     );
-  const copyFromRace = async (command: CommandInput, source: RaceToCopyFrom) => {
-    const { id: changeId } = await mutate(request, [command]);
+  const readPastEffortsToCopy = () =>
+    request('race-analysis', 'past-efforts-to-copy', { raceId: race.id });
+  const copyFromRace = async (
+    { command, pastEfforts }: { command: RacePlanCopyCommand | null; pastEfforts: boolean },
+    source: RaceToCopyFrom,
+  ) => {
     const copied = partsInCommand(command);
-    const copiedParts = [copied.foodPlan && 'the food plan', copied.briefing && 'the briefing'];
+    if (!pastEfforts) {
+      const { id: changeId } = await mutate(request, [command!]);
+      setCopyNotice({
+        text: copyNoticeText(copied, 0, 0, source.race.title),
+        undo: changeId === null ? null : { changeId },
+      });
+      return;
+    }
+    const copyIdempotencyKey = requestId();
+    const result = await request('race-analysis', 'copy-from-race', {
+      raceId: race.id,
+      sourceRaceId: source.race.id,
+      expectedRevision: copyDialog!.revision,
+      expectedSourceRevision: source.pastEffortsRevision,
+      idempotencyKey: copyIdempotencyKey,
+      command,
+    }).catch((error: unknown) => {
+      throw withAnalysisReload(error, async () => {
+        setCopyDialog(await readPastEffortsToCopy());
+        return reload();
+      });
+    });
+    await reload();
     setCopyNotice({
-      text: `Copied ${copiedParts.filter(Boolean).join(' and ')} from ${source.race.title}.`,
-      undoId: changeId,
+      text: copyNoticeText(copied, result.referenceIds.length, result.skipped, source.race.title),
+      undo: { raceId: race.id, copyIdempotencyKey },
     });
   };
   return (
@@ -114,7 +177,12 @@ export function Preparation({
               variant="outline"
               disabled={busy || draft !== null}
               title={draft ? 'Save your changes first' : undefined}
-              onClick={() => setCopying(true)}
+              onClick={() =>
+                void openingCopyDialog.run(async () => {
+                  const pastEffortsToCopy = await readPastEffortsToCopy();
+                  if (visibleRef.current) setCopyDialog(pastEffortsToCopy);
+                })
+              }
             >
               Copy from another race
             </Button>
@@ -129,12 +197,12 @@ export function Preparation({
       {copyNotice && (
         <div className="race-notice race-copy-notice" role="status">
           <span>{copyNotice.text}</span>
-          {undoId && (
+          {undo && (
             <Button
               variant="outline"
               size="sm"
               disabled={undoing.busy || draft !== null}
-              onClick={() => void undoCopy(undoId)}
+              onClick={() => void undoCopy(undo)}
             >
               Undo
             </Button>
@@ -142,14 +210,16 @@ export function Preparation({
         </div>
       )}
       <ErrorMessage error={undoing.error} />
-      {copying && (
+      <ErrorMessage error={openingCopyDialog.error} />
+      {copyDialog && (
         <CopyFromRaceDialog
           race={race}
           racePlan={savedPlan}
           courseId={courseId}
-          sources={racesToCopyFrom(data.events, data.racePlans, race)}
+          sources={racesToCopyFrom(data.events, data.racePlans, copyDialog.sources, race)}
+          pastEffortsInRace={copyDialog.pastEffortsInRace}
           onCopy={copyFromRace}
-          onClose={() => setCopying(false)}
+          onClose={() => setCopyDialog(null)}
         />
       )}
       <NeedsReviewNotice
@@ -173,11 +243,11 @@ export function Preparation({
       )}
       <LastRaceLessons data={data} race={race} />
       <form
-        key={racePlan?.revision ?? 0}
+        key={`${racePlan?.revision ?? 0}-${formResets}`}
         className="race-form race-preparation-form"
         onChange={() => {
           setSaved(false);
-          if (!draft) setDraft({ racePlan: savedPlan });
+          if (!draft) setDraft({ racePlan: savedPlan, rows, courseSections });
         }}
         onSubmit={(event) => {
           event.preventDefault();
@@ -283,11 +353,12 @@ export function Preparation({
         <ErrorMessage error={action.error} />
         <div className="race-save-bar">
           <span role="status">{saved ? 'Preparation saved.' : ''}</span>
-          {draft && draft.racePlan?.revision !== savedPlan?.revision && (
+          {draft && (draft.racePlan?.revision !== savedPlan?.revision || courseSectionsChanged) && (
             <>
               <span>
-                The saved plan has changed. Your draft is retained; choose Use saved plan to start
-                again from the latest values.
+                {draft.racePlan?.revision !== savedPlan?.revision
+                  ? 'The saved plan has changed. Your draft is retained; choose Use saved plan to start again from the latest values.'
+                  : 'The course sections changed. Your draft is retained; choose Use saved plan to start again from the saved plan.'}
               </span>
               <Button
                 type="button"
@@ -295,6 +366,7 @@ export function Preparation({
                 disabled={busy}
                 onClick={() => {
                   setDraft(null);
+                  setFormResets((resets) => resets + 1);
                   action.setError(null);
                 }}
               >
@@ -302,7 +374,7 @@ export function Preparation({
               </Button>
             </>
           )}
-          <SubmitButton busy={action.busy} disabled={undoing.busy}>
+          <SubmitButton busy={action.busy} disabled={undoing.busy || courseSectionsChanged}>
             Save preparation
           </SubmitButton>
         </div>

@@ -59,7 +59,7 @@ async function seedTwoYears() {
       kilometers: 42.2,
       climbMeters: 2300,
     }),
-    recapRaceReview(31, 21, '2026-09-20', 'stoppedAtStation', null),
+    recapRaceReview(31, 21, '2026-09-20', 'missedCutoff', null),
   ]);
 }
 async function recapFromAllRecords() {

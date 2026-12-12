@@ -111,6 +111,7 @@ test('plan and workout Markdown is readable, safe and separate from excluded fie
     await expect(summary.locator('a, input')).toHaveCount(0);
     await summary.click();
     await formatted(plan.locator('.ui-markdown'));
+    await plan.getByRole('button', { name: 'Week 1', exact: true, expanded: false }).click();
     const workout = plan.getByRole('button', { name: 'Open Easy endurance ride', exact: true });
     await expect(workout).not.toContainText('**');
     await noOverflow(page);

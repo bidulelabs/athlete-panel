@@ -96,7 +96,7 @@ components:
 
 The owner confirmed this direction on 2026-10-25: compact, restrained, orange accents and flat graphite/light surfaces. The interface serves repeated planning and review. Dates, session titles, measured values and actions establish hierarchy; decorative treatments should not compete with them.
 
-This record captures the existing visual system and is maintained with refinements. [PRODUCT.md](PRODUCT.md) owns audience and product principles; [feature specifications](docs/README.md) own behavior. The [original mockups](docs/design/mockups/) remain preserved references. The [execution record](docs/plans/mvp-execution.md) owns individual results and verification.
+This record captures the existing visual system and is maintained with refinements. [PRODUCT.md](PRODUCT.md) owns audience and product principles; [feature specifications](docs/README.md) own behavior. Live synthetic captures ([dark](docs/assets/hero-dark.png) and [light](docs/assets/hero-light.png)) replace the retired pre-MVP AI mockups (`01-03*.png`), while the [workout-details visual reference](docs/design/mockups/workout-details/) remains preserved. The [execution record](docs/plans/mvp-execution.md) owns individual results and verification.
 
 **Key Characteristics:**
 - Compact weekly structure with a clear date rhythm.
@@ -163,7 +163,7 @@ Save recovery uses a secondary **Reload saved data** button within the form's er
 
 A button is named for its gesture: **Add X** creates (**Create plan** for a plan), **Save X** confirms an edit with the name of what is edited and never says **Save changes**, **Link a workout** or **Link an activity** links, according to what is chosen, **Open X** shows an item or goes to another page, and **Edit** opens the editor of the item in view. A window keeps its title; only its buttons follow this.
 
-Primary actions use orange with a contrasting dark foreground. Secondary actions use a neutral surface and border. Destructive actions must remain legible in both themes. Every icon-only action has an accessible name and a visible focus treatment. Phone calendar navigation, day creation, detail controls and logging actions have at least 44px hit areas. Inputs use the shared label, hint and error patterns from [UI primitives](packages/ui/src/primitives.tsx).
+Primary actions use orange with a contrasting dark foreground. Secondary actions use a neutral surface and border. Destructive actions must remain legible in both themes. Every icon-only action has an accessible name and a visible focus treatment. Phone calendar navigation, day creation, detail controls, logging actions, the **Your year** button, the plugin switches and the disclosure lines under App status have at least 44px hit areas; a switch keeps its look and extends its hit area beyond it. Inputs use the shared label, hint and error patterns from [UI primitives](packages/ui/src/primitives.tsx).
 
 ### Calendar cards
 
@@ -175,7 +175,7 @@ During a desktop drag, outline the hovered valid day in the accent color. Reserv
 
 ### Weekly summary
 
-The compact header stays attached to its week. Keep dates/This week, five icon/value metric groups and a separate 44px toggle. Target 44–48px where the available calendar width permits; wrap whole groups on smaller screens, preserving all metrics. Recorded values precede planned values. Explain labels, units, ordering and coverage through hover/focus tooltips and tap/click popovers. Use a small missing-data indicator beside affected values. The first disclosure shows eight flat metric cells, session counts and the comparison legend. A second “Show details” disclosure contains the comparison table, statuses, coverage and session links, and resets when the week closes. Warnings about possible duplicates remain visible. Follow [the training specification](docs/features/training-workspace.md).
+The compact header stays attached to its week. Keep dates/This week, five icon/value metric groups and a separate 44px toggle. Target 44–48px where the available calendar width permits; wrap whole groups on smaller screens, preserving all metrics. Recorded values precede planned values. Explain labels, units, ordering and coverage through hover/focus tooltips and tap/click popovers. Use a small missing-data indicator beside affected values. The first disclosure shows eight flat metric cells, session counts and the comparison legend. A second “Show details” disclosure contains the comparison table, statuses, session links and one closed line, **Sleep, HRV and elevation coverage**, for the elevation, sleep and HRV coverage; it resets when the week closes. Warnings about possible duplicates remain visible. Follow [the training specification](docs/features/training-workspace.md).
 
 ### Workout inspector and dialogs
 
@@ -187,7 +187,7 @@ Activity popups lead with a compact measurement grid, then local start time and 
 
 ### Training plan review
 
-Use compact, full-width plan rows for discovery, with bounded description previews and wrapping metadata. A shared dialog contains the complete plan: a distinct action toolbar, rendered Markdown at 14px/1.7 with a 70ch maximum measure, and flat week/day groups. Week bands use the raised surface; dates occupy a small desktop rail and move above sessions on phones. Workout titles lead, factual summaries support, and Edit stays separate from inspection. Phone plan dialogs use a scrollable bottom sheet with a fixed title/close region and 44px controls. The existing workout Sheet can layer over a plan at every viewport; calendar inspector behavior remains responsive as before.
+Use compact, full-width plan rows for discovery, with bounded description previews and wrapping metadata. A shared dialog contains the complete plan: a distinct action toolbar, rendered Markdown at 14px/1.7 with a 70ch maximum measure, and flat week/day groups. Every week is a band with a **Week N** toggle and only the week holding today starts open. Week bands use the raised surface; dates occupy a small desktop rail and move above sessions on phones. Workout titles lead, factual summaries support, and Edit stays separate from inspection. Phone plan dialogs use a scrollable bottom sheet with a fixed title/close region and 44px controls. The existing workout Sheet can layer over a plan at every viewport; calendar inspector behavior remains responsive as before.
 
 Recent changes is a secondary header action. Use the shared `HistorySheet` also used by Agent Bridge, full width on phones, with a persistent title/close region and a scrolling flat list. Each entry leads with its action and item name, followed by timestamp and count. Details expand in place; Undo sits separately and requires confirmation. Undo errors stay below the fixed header while entries scroll. Each plugin supplies its final description; the shared panel does not infer a history limit. Controls keep 44px touch targets and use the paired surface, text and border tokens.
 

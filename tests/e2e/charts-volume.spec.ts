@@ -41,15 +41,19 @@ for (const theme of ['dark', 'light']) {
     await openCharts(page, theme);
     const figure = volumeFigure(page);
     await expect(figure.getByRole('list', { name: 'Legend' })).toHaveText(
-      /^Running\s*Other sports\s*Planned\s*Race$/,
+      /^Running\s*Other sports\s*Planned\s*Descent\s*Race$/,
     );
     await figure.getByText('View values', { exact: true }).click();
     const row = (week: string) =>
       figure.getByRole('row').filter({ has: page.getByRole('cell', { name: week, exact: true }) });
-    await expect(row('Week of 12 Nov').getByRole('cell').nth(7)).toHaveText('Not measured');
-    await expect(row('Week of 5 Nov').getByRole('cell').nth(7)).toHaveText('No running');
-    await expect(row('Week of 29 Oct').getByRole('cell').nth(7)).toHaveText(/^\d+ m\/km$/);
+    await expect(row('Week of 12 Nov').getByRole('cell').nth(8)).toHaveText('Not measured');
+    await expect(row('Week of 5 Nov').getByRole('cell').nth(8)).toHaveText('No running');
+    await expect(row('Week of 29 Oct').getByRole('cell').nth(8)).toHaveText(/^\d+ m\/km$/);
     await expect(row('Week of 12 Nov').getByRole('cell').nth(6)).toHaveText('Elevation missing');
+    await expect(row('Week of 29 Oct').getByRole('cell').nth(7)).toHaveText('1,620 m');
+    await expect(row('Week of 19 Nov').getByRole('cell').nth(7)).toHaveText('1,317 m (partial)');
+    await expect(row('Week of 12 Nov').getByRole('cell').nth(7)).toHaveText('Not measured');
+    await expect(row('Week of 5 Nov').getByRole('cell').nth(7)).toHaveText('No sessions recorded');
     await page.mouse.move(-1, -1);
     if (info.project.name === 'mobile') {
       await page.setViewportSize({ width: 320, height: 900 });

@@ -2300,6 +2300,13 @@ svg {
     grid-template-columns: 1fr;
     gap: 18px;
   }
+  .schema-details {
+    margin-top: 5px;
+  }
+  .schema-details summary {
+    padding-block: 13px;
+    margin-bottom: 1px;
+  }
   .section-heading:has(.coverage-table) {
     align-items: flex-start;
   }

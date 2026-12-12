@@ -45,37 +45,38 @@ export async function uploadCourse(page: Page, xml: string, replacing = false) {
   await dialog.getByRole('button', { name: 'Use this course', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
+export async function addReference(
+  page: Page,
+  baseURL: string,
+  raceId: string,
+  title: string,
+  gpx: string,
+) {
+  const revisionResponse = await page.request.post('/api/plugins/race-analysis/analysis', {
+    headers: { Origin: baseURL },
+    data: { raceId },
+  });
+  expect(revisionResponse.ok(), await revisionResponse.text()).toBe(true);
+  const response = await page.request.post('/api/plugins/race-analysis/uploads/track', {
+    headers: { Origin: baseURL },
+    multipart: {
+      file: { name: title + '.gpx', mimeType: 'application/gpx+xml', buffer: Buffer.from(gpx) },
+      metadata: JSON.stringify({
+        raceId,
+        purpose: 'reference',
+        title,
+        terrain: 3,
+        durationSeconds: null,
+        expectedRevision: ((await revisionResponse.json()) as { revision: number }).revision,
+        idempotencyKey: randomUUID(),
+      }),
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
 export async function addReferences(page: Page, baseURL: string, raceId: string) {
-  const readRevision = async () => {
-    const response = await page.request.post('/api/plugins/race-analysis/analysis', {
-      headers: { Origin: baseURL },
-      data: { raceId },
-    });
-    expect(response.ok(), await response.text()).toBe(true);
-    return ((await response.json()) as { revision: number }).revision;
-  };
-  for (const reference of courseReferences.slice(0, 3)) {
-    const response = await page.request.post('/api/plugins/race-analysis/uploads/track', {
-      headers: { Origin: baseURL },
-      multipart: {
-        file: {
-          name: reference.title + '.gpx',
-          mimeType: 'application/gpx+xml',
-          buffer: Buffer.from(syntheticGpx(reference)),
-        },
-        metadata: JSON.stringify({
-          raceId,
-          purpose: 'reference',
-          title: reference.title,
-          terrain: 3,
-          durationSeconds: null,
-          expectedRevision: await readRevision(),
-          idempotencyKey: randomUUID(),
-        }),
-      },
-    });
-    expect(response.ok(), await response.text()).toBe(true);
-  }
+  for (const reference of courseReferences.slice(0, 3))
+    await addReference(page, baseURL, raceId, reference.title, syntheticGpx(reference));
 }
 export async function setNutrition(
   page: Page,

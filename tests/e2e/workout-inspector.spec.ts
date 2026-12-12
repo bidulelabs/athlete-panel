@@ -6,7 +6,7 @@ import { weeklyFixture } from '../fixtures/weekly';
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
 
-async function preview(page: Page) {
+async function preview(page: Page, sessionExpires?: string) {
   if (test.info().project.name === 'desktop')
     await page.setViewportSize({ width: 1600, height: 1000 });
   const data = weeklyFixture();
@@ -47,7 +47,13 @@ async function preview(page: Page) {
   await page.clock.setFixedTime(new Date('2030-01-09T12:00:00Z'));
   await page.route('**/api/workspace?**', async (route) => {
     const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), state: data } });
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), state: data },
+      headers: sessionExpires
+        ? { ...response.headers(), 'x-athlete-session-expires': sessionExpires }
+        : undefined,
+    });
   });
   await page.goto('/login');
   await page.getByLabel('Password', { exact: true }).fill(password!);
@@ -187,6 +193,10 @@ test('overlay contains keyboard focus, closes one layer at a time, and preserves
   );
   expect(await editor.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.keyboard.press('Escape');
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Discard changes', exact: true })
+    .click();
   await expect(editor).not.toBeVisible();
   await expect(inspector).toBeVisible();
   await expect
@@ -391,6 +401,36 @@ test('imperial edits keep stored distances the owner did not change', async ({ p
   expect(sent[2]!.values.distanceMeters).toBe(2 * 1609.344);
 });
 
+test('imperial edits keep a stored elevation gain the owner did not change', async ({ page }) => {
+  const { data } = await preview(page);
+  data.profile!.units = 'imperial';
+  data.workouts.find(
+    (workout) => workout.title === 'Short easy run',
+  )!.completion!.elevationGainMeters = 600;
+  await page.reload();
+  await expect(page.locator('.page-content')).toBeVisible();
+  const sent: { values: Record<string, unknown> }[] = [];
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    sent.push(...route.request().postDataJSON().commands);
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  await page.getByRole('button', { name: 'Short easy run' }).click();
+  const inspector = page.getByRole('complementary', { name: 'Workout details' });
+  await expect(inspector.getByText('1,969 ft', { exact: true })).toBeVisible();
+  await inspector.getByRole('button', { name: 'Edit completion', exact: true }).click();
+  await expect(page.getByLabel('Actual elevation gain · ft')).toHaveValue('1968.504');
+  await page.getByRole('button', { name: 'Save completion', exact: true }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]!.values.elevationGainMeters).toBe(600);
+  await inspector.getByRole('button', { name: 'Edit completion', exact: true }).click();
+  await page.getByLabel('Actual elevation gain · ft').fill('2000');
+  const reloaded = page.waitForResponse((response) => response.url().includes('/api/workspace?'));
+  await page.getByRole('button', { name: 'Save completion', exact: true }).click();
+  await expect.poll(() => sent.length).toBe(2);
+  await reloaded;
+  expect(sent[1]!.values.elevationGainMeters).toBe(2000 * 0.3048);
+});
+
 test('edits keep stored durations the owner did not change', async ({ page }) => {
   const { data } = await preview(page);
   const run = data.workouts.find((workout) => workout.title === 'Short easy run')!;
@@ -483,8 +523,8 @@ test('a new interval target starts empty and cannot be saved until filled', asyn
   await editor.getByRole('button', { name: 'Add workout', exact: true }).click();
   await expect(editor).toBeVisible();
   expect(sent).toHaveLength(0);
-  await page.getByLabel('Minimum').fill('270');
-  await page.getByLabel('Maximum').fill('285');
+  await page.getByLabel('Minimum').fill('4:30');
+  await page.getByLabel('Maximum').fill('4:45');
   const reloaded = page.waitForResponse((response) => response.url().includes('/api/workspace?'));
   await editor.getByRole('button', { name: 'Add workout', exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
@@ -494,6 +534,179 @@ test('a new interval target starts empty and cannot be saved until filled', asyn
     min: 270,
     max: 285,
   });
+});
+
+test('a pace target is typed as minutes and seconds per mile for an athlete using miles', async ({
+  page,
+}) => {
+  const { data } = await preview(page);
+  data.profile!.units = 'imperial';
+  await page.reload();
+  await expect(page.locator('.page-content')).toBeVisible();
+  const sent: { values: { steps: { target: unknown }[] } }[] = [];
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    sent.push(...route.request().postDataJSON().commands);
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  await page.getByRole('button', { name: 'Add workout', exact: true }).first().click();
+  const editor = page.getByRole('dialog', { name: 'Add workout' });
+  await page.getByLabel('Workout title').fill('Tempo run');
+  await page.getByRole('button', { name: 'Add intervals', exact: true }).click();
+  await page.getByRole('button', { name: 'Add interval', exact: true }).click();
+  await page.getByLabel('Effort target').selectOption('paceSecondsPerKilometer');
+  await expect(page.getByLabel('Effort target')).toContainText('Pace · min/mi');
+  const minimum = page.getByLabel('Minimum');
+  const maximum = page.getByLabel('Maximum');
+  const save = editor.getByRole('button', { name: 'Add workout', exact: true });
+  await maximum.fill('8:30');
+  for (const hostile of ['', '4:60', '4:5', '0:00', 'five thirty', '9'.repeat(200)]) {
+    await minimum.fill(hostile);
+    await save.click();
+    await expect(editor).toBeVisible();
+    expect(await minimum.evaluate((input: HTMLInputElement) => input.validity.valid)).toBe(false);
+  }
+  expect(sent).toHaveLength(0);
+  await minimum.fill('8:00');
+  await expect(minimum).toHaveValue('8:00');
+  const reloaded = page.waitForResponse((response) => response.url().includes('/api/workspace?'));
+  await save.click();
+  await expect.poll(() => sent.length).toBe(1);
+  await reloaded;
+  expect(sent[0]!.values.steps[0]!.target).toEqual({
+    kind: 'paceSecondsPerKilometer',
+    min: 480 / 1.609344,
+    max: 510 / 1.609344,
+  });
+});
+
+test('saving a workout keeps a stored pace target the owner did not change', async ({ page }) => {
+  const { data } = await preview(page);
+  data.profile!.units = 'imperial';
+  await page.reload();
+  await expect(page.locator('.page-content')).toBeVisible();
+  const sent: { values: { steps: { steps?: { target: unknown }[] }[] } }[] = [];
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    sent.push(...route.request().postDataJSON().commands);
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  await page.getByRole('button', { name: 'Threshold intervals' }).click();
+  await page
+    .getByRole('complementary', { name: 'Workout details' })
+    .getByRole('button', { name: 'Edit', exact: true })
+    .click();
+  await expect(page.getByLabel('Minimum').last()).toHaveValue('8:03');
+  await expect(page.getByLabel('Maximum').last()).toHaveValue('8:51');
+  await page.getByLabel('Workout title').fill('Threshold intervals, renamed');
+  const reloaded = page.waitForResponse((response) => response.url().includes('/api/workspace?'));
+  await page.getByRole('button', { name: 'Save workout', exact: true }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  await reloaded;
+  expect(JSON.stringify(sent[0]!.values.steps)).toContain(
+    '"target":{"kind":"paceSecondsPerKilometer","min":300,"max":330}',
+  );
+});
+
+test('saving a workout keeps stored paces that the new field format cannot show', async ({
+  page,
+}) => {
+  const { data } = await preview(page);
+  data.profile!.units = 'imperial';
+  const cooldown = data.workouts[3]!.steps[2] as { target: unknown };
+  cooldown.target = { kind: 'paceSecondsPerKilometer', min: 0.2, max: 40000 };
+  await page.reload();
+  await expect(page.locator('.page-content')).toBeVisible();
+  const sent: { values: { steps: unknown } }[] = [];
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    sent.push(...route.request().postDataJSON().commands);
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  await page.getByRole('button', { name: 'Threshold intervals' }).click();
+  await page
+    .getByRole('complementary', { name: 'Workout details' })
+    .getByRole('button', { name: 'Edit', exact: true })
+    .click();
+  await expect(page.getByLabel('Minimum').last()).toHaveValue('0:00');
+  await expect(page.getByLabel('Maximum').last()).toHaveValue('1072:54');
+  await page.getByLabel('Workout title').fill('Threshold intervals, renamed');
+  const reloaded = page.waitForResponse((response) => response.url().includes('/api/workspace?'));
+  await page.getByRole('button', { name: 'Save workout', exact: true }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  await reloaded;
+  expect(JSON.stringify(sent[0]!.values.steps)).toContain(
+    '"target":{"kind":"paceSecondsPerKilometer","min":0.2,"max":40000}',
+  );
+});
+
+test('deleting an edited pace interval keeps the next interval pace untouched', async ({
+  page,
+}) => {
+  const { data } = await preview(page);
+  data.profile!.units = 'imperial';
+  const workout = data.workouts[3]!;
+  workout.steps = [
+    {
+      kind: 'work',
+      durationSeconds: 300,
+      target: { kind: 'paceSecondsPerKilometer', min: 300, max: 330 },
+      notes: '',
+    },
+    {
+      kind: 'cooldown',
+      durationSeconds: 300,
+      target: { kind: 'paceSecondsPerKilometer', min: 0.2, max: 40000 },
+      notes: '',
+    },
+  ] as typeof workout.steps;
+  await page.reload();
+  await expect(page.locator('.page-content')).toBeVisible();
+  const sent: { values: { steps: unknown } }[] = [];
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    sent.push(...route.request().postDataJSON().commands);
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  await page.getByRole('button', { name: 'Threshold intervals' }).click();
+  await page
+    .getByRole('complementary', { name: 'Workout details' })
+    .getByRole('button', { name: 'Edit', exact: true })
+    .click();
+  await page.getByLabel('Maximum').first().fill('9:00');
+  await page.getByRole('button', { name: 'Remove interval' }).first().click();
+  await expect(page.getByLabel('Maximum')).toHaveValue('1072:54');
+  const reloaded = page.waitForResponse((response) => response.url().includes('/api/workspace?'));
+  await page.getByRole('button', { name: 'Save workout', exact: true }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  await reloaded;
+  expect(JSON.stringify(sent[0]!.values.steps)).toContain(
+    '"target":{"kind":"paceSecondsPerKilometer","min":0.2,"max":40000}',
+  );
+});
+
+test('a minimum typed to look like the maximum stays below it', async ({ page }) => {
+  const { data } = await preview(page);
+  data.profile!.units = 'imperial';
+  const cooldown = data.workouts[3]!.steps[2] as { target: unknown };
+  cooldown.target = { kind: 'paceSecondsPerKilometer', min: 290, max: 300 };
+  await page.reload();
+  await expect(page.locator('.page-content')).toBeVisible();
+  const sent: { values: { steps: unknown } }[] = [];
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    sent.push(...route.request().postDataJSON().commands);
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  await page.getByRole('button', { name: 'Threshold intervals' }).click();
+  await page
+    .getByRole('complementary', { name: 'Workout details' })
+    .getByRole('button', { name: 'Edit', exact: true })
+    .click();
+  await expect(page.getByLabel('Maximum').last()).toHaveValue('8:03');
+  await page.getByLabel('Minimum').last().fill('8:03');
+  const reloaded = page.waitForResponse((response) => response.url().includes('/api/workspace?'));
+  await page.getByRole('button', { name: 'Save workout', exact: true }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  await reloaded;
+  expect(JSON.stringify(sent[0]!.values.steps)).toContain(
+    '"target":{"kind":"paceSecondsPerKilometer","min":300,"max":300}',
+  );
 });
 
 test('a below-minimum interval duration stays below the minimum after collapsing the structure', async ({
@@ -546,6 +759,17 @@ const longWorkoutSteps = [
   },
 ];
 
+async function openWorkoutEditor(page: Page) {
+  await page.getByRole('button', { name: 'Threshold intervals' }).click();
+  await page
+    .getByRole('complementary', { name: 'Workout details' })
+    .getByRole('button', { name: 'Edit', exact: true })
+    .click();
+  const editor = page.getByRole('dialog', { name: 'Edit workout' });
+  await expect(editor.getByLabel('Workout title')).toBeVisible();
+  return editor;
+}
+
 async function openLongWorkoutEditor(page: Page) {
   const { data } = await preview(page);
   const workout = data.workouts.find((candidate) => candidate.title === 'Threshold intervals')!;
@@ -555,13 +779,7 @@ async function openLongWorkoutEditor(page: Page) {
   });
   await page.reload();
   await expect(page.locator('.page-content')).toBeVisible();
-  await page.getByRole('button', { name: 'Threshold intervals' }).click();
-  await page
-    .getByRole('complementary', { name: 'Workout details' })
-    .getByRole('button', { name: 'Edit', exact: true })
-    .click();
-  const editor = page.getByRole('dialog', { name: 'Edit workout' });
-  await expect(editor.getByLabel('Workout title')).toBeVisible();
+  const editor = await openWorkoutEditor(page);
   expect(await editor.evaluate((node) => node.scrollHeight > node.clientHeight + 400)).toBe(true);
   return editor;
 }
@@ -611,4 +829,142 @@ test('a failed save from the top of a long workout editor shows its error and re
   const errorBox = (await error.boundingBox())!;
   const saveBox = (await save.boundingBox())!;
   expect(errorBox.y + errorBox.height).toBeLessThanOrEqual(saveBox.y);
+});
+
+async function tapOutside(page: Page) {
+  if (test.info().project.name === 'mobile') await page.touchscreen.tap(4, 4);
+  else await page.mouse.click(4, 4);
+}
+
+for (const dismiss of [
+  { name: 'Escape', run: (page: Page) => page.keyboard.press('Escape') },
+  { name: 'a tap outside', run: tapOutside },
+]) {
+  test(`${dismiss.name} on a changed workout editor asks first, Cancel keeps the edits and Discard changes closes it`, async ({
+    page,
+  }) => {
+    const { writes } = await preview(page);
+    const editor = await openWorkoutEditor(page);
+    const title = editor.getByLabel('Workout title');
+    await title.fill('Threshold intervals, longer');
+    await dismiss.run(page);
+    const prompt = page.getByRole('alertdialog');
+    await expect(prompt).toContainText('Discard your changes?');
+    await prompt.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(prompt).toHaveCount(0);
+    await expect(editor).toBeVisible();
+    await expect(title).toHaveValue('Threshold intervals, longer');
+    await dismiss.run(page);
+    await prompt.getByRole('button', { name: 'Discard changes', exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    await page
+      .getByRole('complementary', { name: 'Workout details' })
+      .getByRole('button', { name: 'Edit', exact: true })
+      .click();
+    await expect(editor.getByLabel('Workout title')).toHaveValue('Threshold intervals');
+    expect(writes()).toBe(0);
+  });
+}
+
+test('a workout editor with nothing changed closes at once on Escape and on a tap outside', async ({
+  page,
+}) => {
+  const { writes } = await preview(page);
+  const editor = await openWorkoutEditor(page);
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
+  const inspector = page.getByRole('complementary', { name: 'Workout details' });
+  await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+  const title = editor.getByLabel('Workout title');
+  await title.fill('Threshold intervals, longer');
+  await title.fill('Threshold intervals');
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
+  await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+  await tapOutside(page);
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(writes()).toBe(0);
+});
+
+test('a workout editor whose save failed still asks before Escape closes it', async ({ page }) => {
+  await preview(page);
+  await page.route('**/api/plugins/training/mutate', (route) => route.abort());
+  const editor = await openWorkoutEditor(page);
+  await editor.getByLabel('Workout title').fill('Threshold intervals, longer');
+  await editor.getByRole('button', { name: 'Save workout', exact: true }).click();
+  await expect(editor.locator('.error-message')).toBeVisible();
+  await page.keyboard.press('Escape');
+  const prompt = page.getByRole('alertdialog');
+  await expect(prompt).toContainText('Discard your changes?');
+  await prompt.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(editor.locator('.error-message')).toBeVisible();
+});
+
+test('Escape and a tap outside do nothing while a workout save is in flight', async ({ page }) => {
+  await preview(page);
+  let releaseSave!: () => void;
+  const heldSave = new Promise<void>((resolve) => {
+    releaseSave = resolve;
+  });
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    await heldSave;
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  const editor = await openWorkoutEditor(page);
+  await editor.getByLabel('Workout title').fill('Threshold intervals, longer');
+  await editor.getByRole('button', { name: 'Save workout', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await tapOutside(page);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(editor).toBeVisible();
+  releaseSave();
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+});
+
+test('an unfinished entry in a blank number field counts as a change', async ({ page }) => {
+  await preview(page);
+  const editor = await openWorkoutEditor(page);
+  const elevation = editor.getByLabel(/^Elevation gain/);
+  await elevation.focus();
+  await page.keyboard.type('e');
+  expect(
+    await elevation.evaluate((input: HTMLInputElement) => [input.value, input.validity.badInput]),
+  ).toEqual(['', true]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('alertdialog')).toContainText('Discard your changes?');
+});
+
+test('the discard prompt goes away when the editor is replaced while it is open', async ({
+  page,
+  context,
+}) => {
+  await preview(page, '2030-01-09T12:00:04Z');
+  const editor = await openWorkoutEditor(page);
+  await editor.getByLabel('Workout title').fill('Threshold intervals, longer');
+  await context.setOffline(true);
+  await expect(editor.getByRole('status')).toContainText('You’re offline');
+  await page.keyboard.press('Escape');
+  const prompt = page.getByRole('alertdialog');
+  await expect(prompt).toContainText('Discard your changes?');
+  await expect(page.getByText('You’re offline', { exact: true })).toBeVisible();
+  await expect(prompt).toHaveCount(0);
+});
+
+test('a new workout asks before Escape closes it once a title is typed', async ({ page }) => {
+  const { writes } = await preview(page);
+  await page.getByRole('button', { name: 'Add workout', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Add workout', exact: true });
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add workout', exact: true }).click();
+  await editor.getByLabel('Workout title').fill('Easy spin');
+  await page.keyboard.press('Escape');
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Discard changes', exact: true })
+    .click();
+  await expect(editor).toHaveCount(0);
+  expect(writes()).toBe(0);
 });

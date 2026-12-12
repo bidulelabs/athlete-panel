@@ -86,6 +86,14 @@ const racePlan = (values: Record<string, unknown> = {}) =>
     ...values,
   });
 
+const gearItem = (number: number, values: Record<string, unknown> = {}) => ({
+  id: `00000000-0000-4000-8000-0000000001${String(number).padStart(2, '0')}`,
+  name: `Item ${number}`,
+  where: 'Bag',
+  mandatory: false,
+  packed: false,
+  ...values,
+});
 const nutritionWith = (values: Record<string, unknown> = {}) => ({
   targets: {
     carbohydrateGramsPerHour: null,
@@ -388,6 +396,16 @@ describe('race card content', () => {
     expect(raceCardHasContent(racePlan({ briefing: 'Easy start' }))).toBe(false);
     expect(raceCardHasContent(racePlan({ stations: [station('Les Pins', 8000)] }))).toBe(true);
     expect(raceCardHasContent(racePlan({ nutrition: nutritionWith({ schedule: [] }) }))).toBe(true);
+    expect(raceCardHasContent(racePlan({ gear: [gearItem(1)] }))).toBe(true);
+  });
+
+  it('lists the gear in the order of the plan with its place, mandatory mark and tick', () => {
+    const gear = [
+      gearItem(2, { name: 'Headlamp', where: 'On me', mandatory: true, packed: true }),
+      gearItem(1, { name: 'Spare shoes', where: '' }),
+    ];
+    expect(cardFor(racePlan({ gear })).gear).toEqual(gear);
+    expect(cardFor(racePlan({ stations: [station('Les Pins', 8000)] })).gear).toEqual([]);
   });
 });
 
@@ -395,6 +413,14 @@ describe('offline race card file', () => {
   const hostile = '<script>alert(1)</script> https://x "quoted" & <img src=x onerror=y>';
   const plan = racePlan({
     briefing: hostile,
+    gear: [
+      gearItem(1, {
+        name: hostile,
+        where: '<img src=x onerror=y> & "q"',
+        mandatory: true,
+        packed: true,
+      }),
+    ],
     stations: [station(hostile, 8000, { action: hostile })],
     nutrition: nutritionWith({
       targets: {
@@ -416,6 +442,30 @@ describe('offline race card file', () => {
     expect(html).not.toMatch(/<[^>]*\b(?:src|href)\s*=/i);
     expect(html).toContain(
       '&lt;script&gt;alert(1)&lt;/script&gt; https://x &quot;quoted&quot; &amp;',
+    );
+  });
+
+  it('draws a box per gear item, ticked when packed, with its place and mandatory mark', () => {
+    const offlineCopy = file(
+      cardFor(
+        racePlan({
+          gear: [
+            gearItem(1, { name: 'Headlamp', where: 'On me', mandatory: true, packed: true }),
+            gearItem(2, { name: 'Poles', where: '' }),
+          ],
+        }),
+      ),
+    );
+    expect(offlineCopy).toContain('<h2');
+    expect(offlineCopy).toContain('Gear</h2>');
+    expect(offlineCopy).toContain(
+      '<li><span class="box" aria-hidden="true">✓</span><span><span class="sr-only">Packed: </span>Headlamp · <b>Mandatory</b></span><small>On me</small></li>',
+    );
+    expect(offlineCopy).toContain(
+      '<li><span class="box" aria-hidden="true"></span><span><span class="sr-only">Not packed: </span>Poles</span></li>',
+    );
+    expect(file(cardFor(racePlan({ stations: [station('Les Pins', 8000)] })))).not.toContain(
+      'class="gear"',
     );
   });
 

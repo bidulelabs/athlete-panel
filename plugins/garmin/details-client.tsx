@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, Badge, Button, useWorkspace } from '@athlete-panel/ui';
+import { Alert, Badge, Button, dateTimeLabel, useWorkspace } from '@athlete-panel/ui';
 
 export function importLabel(kind: string) {
   return (
@@ -8,6 +8,7 @@ export function importLabel(kind: string) {
       'garmin-recent': 'Recent sync',
       'garmin-history': 'History import',
       'garmin-catchup': 'Unscanned periods',
+      'garmin-late-uploads': 'Late upload check',
       'garmin-reconcile': 'Retired history rescan',
       'garmin-match-activities': 'Automatic activity matching',
     }[kind] ?? kind
@@ -82,7 +83,7 @@ export function ImportActivity() {
           {importLabel(current.kind)}: {current.status}
           {current.progress ? ` · ${current.progress}` : ''}
           {current.retrying && current.nextRunAt
-            ? ` · Retrying at ${new Date(current.nextRunAt).toLocaleString('en-GB')}`
+            ? ` · Retrying at ${dateTimeLabel(current.nextRunAt)}`
             : ''}
         </p>
       )}
@@ -102,7 +103,7 @@ export function ImportActivity() {
                       ? job.progress
                       : 'No progress recorded')}
                 {job.status === 'queued' && job.error && job.nextRunAt
-                  ? ` · Retrying at ${new Date(job.nextRunAt).toLocaleString('en-GB')}`
+                  ? ` · Retrying at ${dateTimeLabel(job.nextRunAt)}`
                   : ''}
               </p>
             </li>

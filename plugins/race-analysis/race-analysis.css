@@ -1152,6 +1152,32 @@
 .race-nutrition-row.race-drop-bag-row {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
 }
+.race-nutrition-row.race-gear-row {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto auto;
+}
+.race-gear-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.race-gear-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+}
+.race-gear-list label {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.race-gear-where {
+  color: var(--muted);
+  font-size: 13px;
+}
 .race-nutrition-row legend {
   font-weight: 600;
   font-size: 13px;
@@ -1413,7 +1439,8 @@
   }
   .race-nutrition-row,
   .race-nutrition-cue-row,
-  .race-nutrition-row.race-drop-bag-row {
+  .race-nutrition-row.race-drop-bag-row,
+  .race-nutrition-row.race-gear-row {
     grid-template-columns: minmax(0, 1fr);
   }
   .race-review-stations tr:not(.race-leg) {
@@ -2166,6 +2193,34 @@
 .race-card-cues b {
   font-weight: 600;
 }
+.race-card-gear {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.race-card-gear li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 12px;
+  overflow-wrap: anywhere;
+}
+.race-card-gear small {
+  color: var(--muted);
+}
+.race-card-box {
+  display: inline-grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  font-size: 12px;
+  line-height: 1;
+}
 .race-card-rates {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2339,7 +2394,8 @@
   .race-card-node,
   .race-card-leg,
   .race-card-cues li,
-  .race-card-schedule li {
+  .race-card-schedule li,
+  .race-card-gear li {
     break-inside: avoid;
   }
   .race-card-leg > span {
@@ -2457,4 +2513,16 @@
 }
 .race-lessons li select {
   width: auto;
+}
+.race-waypoint-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+.race-waypoint-distance {
+  margin-left: 8px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }

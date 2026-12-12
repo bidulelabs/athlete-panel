@@ -14,6 +14,7 @@ import {
   AlertCircle,
   CalendarCheck,
   Activity,
+  CopyPlus,
 } from 'lucide-react';
 import {
   dateLabel,
@@ -424,6 +425,7 @@ export function WeeklySummary({
   today,
   durationTarget,
   onSession,
+  onDuplicateWeek,
 }: {
   summary: TrainingSummary;
   sleep: WeeklySleep;
@@ -432,6 +434,7 @@ export function WeeklySummary({
   today: string;
   durationTarget: TargetRange | null;
   onSession: (session: RecordedSession) => void;
+  onDuplicateWeek: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [details, setDetails] = useState(false);
@@ -484,7 +487,7 @@ export function WeeklySummary({
         />
         <HeaderMetric
           label="Recorded elevation"
-          info={`Running then cycling gain, ${units === 'imperial' ? 'feet' : 'metres'}. Recorded only. Running: ${summary.actual.elevationMeters.running.knownCount} of ${summary.actual.elevationMeters.running.knownCount + summary.actual.elevationMeters.running.missingCount} sessions measured; cycling: ${summary.actual.elevationMeters.cycling.knownCount} of ${summary.actual.elevationMeters.cycling.knownCount + summary.actual.elevationMeters.cycling.missingCount}. Manual completions do not record elevation.`}
+          info={`Running then cycling gain, ${units === 'imperial' ? 'feet' : 'metres'}. Recorded only. Running: ${summary.actual.elevationMeters.running.knownCount} of ${summary.actual.elevationMeters.running.knownCount + summary.actual.elevationMeters.running.missingCount} sessions measured; cycling: ${summary.actual.elevationMeters.cycling.knownCount} of ${summary.actual.elevationMeters.cycling.knownCount + summary.actual.elevationMeters.cycling.missingCount}. Sessions with no recorded elevation are not counted.`}
           icon={<Mountain aria-hidden="true" />}
           partial={
             summary.actual.elevationMeters.running.missingCount +
@@ -593,12 +596,20 @@ export function WeeklySummary({
           </p>
         )}
         <Collapsible open={details} onOpenChange={setDetails}>
-          <CollapsibleTrigger asChild>
-            <Button variant="ghost" className="week-details-toggle">
-              {details ? 'Hide details' : 'Show details'}
-              <ChevronDown size={14} />
-            </Button>
-          </CollapsibleTrigger>
+          <div className="week-band-actions">
+            <CollapsibleTrigger asChild>
+              <Button variant="ghost" className="week-details-toggle">
+                {details ? 'Hide details' : 'Show details'}
+                <ChevronDown size={14} />
+              </Button>
+            </CollapsibleTrigger>
+            {summary.planned.sessions > 0 && (
+              <Button variant="ghost" className="week-duplicate-button" onClick={onDuplicateWeek}>
+                <CopyPlus size={14} aria-hidden="true" />
+                Duplicate week
+              </Button>
+            )}
+          </div>
           <CollapsibleContent className="week-summary-details">
             <div
               role="table"
@@ -719,76 +730,79 @@ export function WeeklySummary({
                 ))}
               </dl>
             </section>
-            <div className="week-recorded-context">
-              <section className="week-elevation" aria-label="Recorded elevation gain">
-                <h3>
-                  <Mountain size={16} aria-hidden="true" />
-                  Elevation gain
-                </h3>
-                <p className="week-context-caption">Recorded running and cycling</p>
-                <dl>
-                  <div>
-                    <dt>Running</dt>
-                    <dd>
-                      <Measurement
-                        metric={summary.actual.elevationMeters.running}
-                        format={elevationFormat}
-                        empty="No runs recorded"
-                        label="Elevation"
-                      />
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Cycling</dt>
-                    <dd>
-                      <Measurement
-                        metric={summary.actual.elevationMeters.cycling}
-                        format={elevationFormat}
-                        empty="No rides recorded"
-                        label="Elevation"
-                      />
-                    </dd>
-                  </div>
-                </dl>
-                {summary.actual.elevationMeters.running.missingCount +
-                  summary.actual.elevationMeters.cycling.missingCount >
-                  0 && (
-                  <p className="week-context-caption">
-                    Manual completions do not record elevation.
-                  </p>
-                )}
-              </section>
-              <section className="week-nightly week-sleep" aria-label="Recorded sleep">
-                <h3>
-                  <Moon size={16} aria-hidden="true" />
-                  Recorded sleep
-                </h3>
-                <p className="week-context-caption">Average of recorded nights</p>
-                <strong className="week-nightly-value">
-                  {sleep.elapsedNights === 0
-                    ? 'Upcoming'
-                    : sleep.averageSeconds === null
-                      ? 'Sleep duration unavailable'
-                      : duration(sleep.averageSeconds)}
-                </strong>
-                <NightCoverage coverage={sleep} />
-              </section>
-              <section className="week-nightly week-hrv" aria-label="Recorded HRV">
-                <h3>
-                  <HeartPulse size={16} aria-hidden="true" />
-                  Recorded HRV
-                </h3>
-                <p className="week-context-caption">Average of recorded nights</p>
-                <strong className="week-nightly-value">
-                  {hrv.elapsedNights === 0
-                    ? 'Upcoming'
-                    : hrv.averageMilliseconds === null
-                      ? 'HRV unavailable'
-                      : `${Math.round(hrv.averageMilliseconds)} ms`}
-                </strong>
-                <NightCoverage coverage={hrv} />
-              </section>
-            </div>
+            <details className="week-coverage">
+              <summary>Sleep, HRV and elevation coverage</summary>
+              <div className="week-recorded-context">
+                <section className="week-elevation" aria-label="Recorded elevation gain">
+                  <h3>
+                    <Mountain size={16} aria-hidden="true" />
+                    Elevation gain
+                  </h3>
+                  <p className="week-context-caption">Recorded running and cycling</p>
+                  <dl>
+                    <div>
+                      <dt>Running</dt>
+                      <dd>
+                        <Measurement
+                          metric={summary.actual.elevationMeters.running}
+                          format={elevationFormat}
+                          empty="No runs recorded"
+                          label="Elevation"
+                        />
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Cycling</dt>
+                      <dd>
+                        <Measurement
+                          metric={summary.actual.elevationMeters.cycling}
+                          format={elevationFormat}
+                          empty="No rides recorded"
+                          label="Elevation"
+                        />
+                      </dd>
+                    </div>
+                  </dl>
+                  {summary.actual.elevationMeters.running.missingCount +
+                    summary.actual.elevationMeters.cycling.missingCount >
+                    0 && (
+                    <p className="week-context-caption">
+                      Sessions with no recorded elevation are not counted.
+                    </p>
+                  )}
+                </section>
+                <section className="week-nightly week-sleep" aria-label="Recorded sleep">
+                  <h3>
+                    <Moon size={16} aria-hidden="true" />
+                    Recorded sleep
+                  </h3>
+                  <p className="week-context-caption">Average of recorded nights</p>
+                  <strong className="week-nightly-value">
+                    {sleep.elapsedNights === 0
+                      ? 'Upcoming'
+                      : sleep.averageSeconds === null
+                        ? 'Sleep duration unavailable'
+                        : duration(sleep.averageSeconds)}
+                  </strong>
+                  <NightCoverage coverage={sleep} />
+                </section>
+                <section className="week-nightly week-hrv" aria-label="Recorded HRV">
+                  <h3>
+                    <HeartPulse size={16} aria-hidden="true" />
+                    Recorded HRV
+                  </h3>
+                  <p className="week-context-caption">Average of recorded nights</p>
+                  <strong className="week-nightly-value">
+                    {hrv.elapsedNights === 0
+                      ? 'Upcoming'
+                      : hrv.averageMilliseconds === null
+                        ? 'HRV unavailable'
+                        : `${Math.round(hrv.averageMilliseconds)} ms`}
+                  </strong>
+                  <NightCoverage coverage={hrv} />
+                </section>
+              </div>
+            </details>
             <section className="week-session-preview" aria-label="Recorded sessions">
               <div className="week-section-heading">
                 <h3>Recorded sessions</h3>

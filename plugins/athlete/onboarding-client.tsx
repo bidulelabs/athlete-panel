@@ -9,6 +9,7 @@ import {
   ErrorMessage,
   Modal,
   OnboardingConnectionSlot,
+  dateTimeLabel,
   operationalHealth,
   requestId,
   resolveWeekStartsOn,
@@ -67,6 +68,12 @@ function PreferenceStep({
 }
 
 export function OnboardingDialog() {
+  const { publicDemo } = useWorkspace();
+  if (publicDemo) return null;
+  return <ActiveOnboardingDialog />;
+}
+
+function ActiveOnboardingDialog() {
   const { envelope, data, request, refresh, navigate, path } = useWorkspace();
   const [state, setState] = useState<Onboarding | undefined>(envelope.onboarding);
   const latest = useRef(state);
@@ -409,8 +416,7 @@ export function OnboardingDialog() {
             <div role="status">
               <p>
                 We couldn't refresh activity source status. Imports may still be running.
-                {connection.checkedAt &&
-                  ` Last checked ${new Date(connection.checkedAt).toLocaleString()}.`}
+                {connection.checkedAt && ` Last checked ${dateTimeLabel(connection.checkedAt)}.`}
               </p>
               <Button variant="link" className="text-button" onClick={() => void refreshStatus()}>
                 Refresh status

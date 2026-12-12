@@ -244,6 +244,9 @@ test('copy waits for unsaved changes on Preparation', async ({ page, baseURL }) 
 });
 
 test('says there is nothing to copy when no other race has a plan', async ({ page, baseURL }) => {
+  await page.route('**/api/plugins/race-analysis/past-efforts-to-copy', (route) =>
+    route.fulfill({ json: { revision: 0, pastEffortsInRace: 0, sources: [] } }),
+  );
   await page.route('**/api/workspace?**', async (route) => {
     const response = await route.fetch();
     const workspace = await response.json();
@@ -422,7 +425,9 @@ test('Mark as reviewed, the other tabs and the race selector wait while Undo run
   await expect(raceSelector).toBeEnabled();
   await expect(addRace).toBeEnabled();
   await otherTabs[0]!.click();
-  await expect(page.getByText('This plan needs review', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('status').getByText('This plan needs review', { exact: true }),
+  ).toBeVisible();
   await expect(markAsReviewed).toBeEnabled();
   const restored = await savedRacePlan(page, raceId);
   expect(restored.briefing).toBe(briefingBeforeTheCourse);

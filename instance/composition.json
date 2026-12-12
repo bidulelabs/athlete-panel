@@ -9,12 +9,12 @@
     {
       "path": "plugins/training",
       "enabled": true,
-      "version": "2.24.0"
+      "version": "2.29.0"
     },
     {
       "path": "plugins/activity-records",
       "enabled": true,
-      "version": "2.6.3"
+      "version": "2.7.0"
     },
     {
       "path": "plugins/calendar",
@@ -24,7 +24,7 @@
     {
       "path": "plugins/garmin",
       "enabled": true,
-      "version": "2.6.0"
+      "version": "2.7.0"
     },
     {
       "path": "plugins/apple-health",
@@ -39,17 +39,17 @@
     {
       "path": "plugins/race-analysis",
       "enabled": true,
-      "version": "1.21.0"
+      "version": "1.26.0"
     },
     {
       "path": "plugins/charts",
       "enabled": true,
-      "version": "2.4.0"
+      "version": "2.6.0"
     },
     {
       "path": "plugins/agent-bridge",
       "enabled": true,
-      "version": "2.17.0"
+      "version": "2.22.0"
     },
     {
       "path": "personal-plugins/printable-training-week",

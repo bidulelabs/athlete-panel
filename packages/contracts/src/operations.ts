@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { importScopeSchema, importStreamSchema } from './import-recovery';
 import {
   commandsSchema,
+  completionInputSchema,
   activitySchema,
   workoutSchema,
   dateSchema,
@@ -35,11 +36,16 @@ import {
   raceFileLimit,
   raceAnalysisSchema,
   raceSelectionSchema,
+  courseWaypointsSchema,
   raceSettingsInputSchema,
   raceReferenceUpdateSchema,
   raceReferenceRemoveSchema,
   raceMutationResultSchema,
   raceReviewStartSchema,
+  racePastEffortsToCopySchema,
+  raceCopyFromSchema,
+  raceCopyFromResultSchema,
+  raceCopyFromUndoSchema,
 } from './race-analysis';
 import {
   mutationResponseSchema,
@@ -80,7 +86,7 @@ export const operationContracts = {
       savedCommandsResponseSchema,
     ),
     undo: operation(undo, mutationResponseSchema),
-    'history-details': operation(id.strict(), auditEntrySchema),
+    'history-details': { ...operation(id.strict(), auditEntrySchema), readOnly: true },
     'link-candidates': {
       ...operation(
         activitySchema.pick({
@@ -103,6 +109,7 @@ export const operationContracts = {
               .object({
                 durationSeconds: workoutSchema.shape.durationSeconds,
                 distanceMeters: workoutSchema.shape.distanceMeters,
+                elevationGainMeters: completionInputSchema.shape.elevationGainMeters,
               })
               .nullable(),
           }),
@@ -141,15 +148,20 @@ export const operationContracts = {
     ),
     pause: operation(z.object({ paused: z.boolean() }).strict(), z.object({ paused: z.boolean() })),
     disconnect: operation(z.object({}).optional(), z.object({ connected: z.boolean() })),
-    coverage: operation(
-      z
-        .object({
-          filter: z.enum(['all', 'failed', 'unavailable', 'rejected', 'unscanned']).default('all'),
-          offset: z.number().int().min(0).max(1000000).default(0),
-        })
-        .strict(),
-      coveragePageSchema,
-    ),
+    coverage: {
+      ...operation(
+        z
+          .object({
+            filter: z
+              .enum(['all', 'failed', 'unavailable', 'rejected', 'unscanned'])
+              .default('all'),
+            offset: z.number().int().min(0).max(1000000).default(0),
+          })
+          .strict(),
+        coveragePageSchema,
+      ),
+      readOnly: true,
+    },
   },
   'apple-health': {
     status: { ...operation(z.object({}).strict(), appleHealthStatusSchema), readOnly: true },
@@ -217,25 +229,41 @@ export const operationContracts = {
     revoke: operation(id, ok),
     reject: operation(id, ok),
     undo: operation(undo, mutationResponseSchema),
-    review: operation(proposalReviewRequestSchema, proposalReviewSchema),
+    review: { ...operation(proposalReviewRequestSchema, proposalReviewSchema), readOnly: true },
     apply: operation(
       proposalApplyInputSchema,
       mutationResponseSchema.extend({ proposalId: z.uuid() }),
     ),
-    connection: operation(agentConnectionIdSchema, agentConnectionStatusSchema),
+    connection: {
+      ...operation(agentConnectionIdSchema, agentConnectionStatusSchema),
+      readOnly: true,
+    },
     'approve-connection': operation(agentConnectionApprovalSchema, agentConnectionStatusSchema),
     'deny-connection': operation(agentConnectionIdSchema, agentConnectionStatusSchema),
   },
   charts: {
-    summary: operation(chartsSummaryInputSchema, chartsSummarySchema),
-    'year-recap': operation(chartsYearRecapInputSchema, chartsYearRecapSchema),
+    summary: { ...operation(chartsSummaryInputSchema, chartsSummarySchema), readOnly: true },
+    'year-recap': {
+      ...operation(chartsYearRecapInputSchema, chartsYearRecapSchema),
+      readOnly: true,
+    },
   },
   'race-analysis': {
     analysis: { ...operation(raceSelectionSchema, raceAnalysisSchema), readOnly: true },
+    'course-waypoints': {
+      ...operation(raceSelectionSchema, courseWaypointsSchema),
+      readOnly: true,
+    },
     settings: operation(raceSettingsInputSchema, raceMutationResultSchema),
     'reference-update': operation(raceReferenceUpdateSchema, raceMutationResultSchema),
     'reference-remove': operation(raceReferenceRemoveSchema, raceMutationResultSchema),
     'review-start': operation(raceReviewStartSchema, savedCommandsResponseSchema),
+    'past-efforts-to-copy': {
+      ...operation(raceSelectionSchema, racePastEffortsToCopySchema),
+      readOnly: true,
+    },
+    'copy-from-race': operation(raceCopyFromSchema, raceCopyFromResultSchema),
+    'copy-from-race-undo': operation(raceCopyFromUndoSchema, raceMutationResultSchema),
   },
 } as const;
 type Contracts = typeof operationContracts;

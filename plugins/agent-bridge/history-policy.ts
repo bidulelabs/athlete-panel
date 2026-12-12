@@ -61,6 +61,7 @@ export function sanitizeHistoryRecord(r: HistoryRecord, scope: HistoryScope): Hi
     delete data.activityId;
     delete data.actualDurationSeconds;
     delete data.actualDistanceMeters;
+    delete data.actualElevationGainMeters;
     delete data.rpe;
     delete data.reason;
     delete data.completionNotes;

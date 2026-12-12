@@ -31,6 +31,10 @@ The workflow fix uses the team and project IDs to promote the staged build and w
 - Extended `scripts/lib/check-public-demo.ts` to verify **Trainer** navigation, absence of **Printable week**, and **Preview ride**, **Download ZWO** and **Ride on trainer** on **Easy miles**.
 - Local verification: `pnpm check` (103 unit test files / 1,665 unit tests, strict TypeScript, ESLint, boundary checks, `pnpm docs:check` across 121 files), `pnpm build`, `pnpm test:integration` (36 suites / 539 tests on disposable PostgreSQL 17, including `tests/integration/public-demo.test.ts` verifying public reset/reseed plugin restoration and local opt-in parity), and all 14 public-demo Playwright checks (`desktop` and `mobile`, light and dark themes, plus visual inspection of read-only `/plugins` screenshots in desktop/mobile light/dark) passed. Live Vercel deployment on `athlete-panel.bidulelabs.com` remains pending the next release or manual prerelease dispatch.
 
+### Review verification on 2026-12-11
+
+After rebasing onto the security-header changes, `pnpm check` passed (1,801 unit tests) and the web and worker production builds succeeded. The isolated database test exercised repeated note creation and deletion, confirmed that deleted rows remained stored, and verified that exceeding the cap rolled back the new row. The login regression paused password verification while the owner hash changed and confirmed that no session was inserted. The desktop and phone Chromium checks covered light and dark workout logging and confirmed that an external link in a saved demo workout opened as plain text in the standalone reader. These checks used synthetic data on loopback.
+
 ## Changed files
 
 - `.github/workflows/demo-deploy.yml`
@@ -73,3 +77,7 @@ The workflow fix uses the team and project IDs to promote the staged build and w
 - `tests/unit/public-demo-route.test.ts`
 - `tests/unit/public-demo.test.ts`
 - `tests/unit/upload-route.test.ts`
+
+Review verification used an isolated PostgreSQL database to check that the 501st login evicts only the oldest session and that reaching the shared login limit leaves existing sessions usable. The same run exercised ordinary writes and undo with deleted note bodies near the byte cap and verified transaction rollback. The demo and offline-calendar regression suites and TypeScript checks passed locally.
+
+The follow-up PostgreSQL test fills the stored payloads to exactly 1,500,000 bytes. Deleting a note and undoing another note’s creation both succeed at the boundary. An update and an undo that would increase the retained bytes both roll back. The focused integration and unit tests, strict TypeScript and formatting checks passed after rebasing the workspace on main.

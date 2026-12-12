@@ -9,6 +9,7 @@ import {
   ErrorMessage,
   Modal,
   dateLabel,
+  dateTimeLabel,
   requestId,
   useAction,
   useWorkspace,
@@ -25,6 +26,7 @@ import {
 } from './proposal-weeks';
 import { ReviewChange } from './proposal-changes';
 import { ProposalBrowser } from './proposal-browser';
+import { RaceScenarioOutcomes } from './proposal-race-scenarios';
 import { changeAction, describeTypes } from './proposal-presentation';
 export type ProposalReceipt = { id: string; summary: string; from?: string; count: number };
 export function ProposalLoader({
@@ -76,7 +78,7 @@ export function ProposalLoader({
   );
 }
 
-function ProposalDialog({
+export function ProposalDialog({
   proposal,
   onClose,
   onApplied,
@@ -85,7 +87,7 @@ function ProposalDialog({
   onClose: () => void;
   onApplied: (receipt: ProposalReceipt) => void;
 }) {
-  const { request, data, envelope, navigate, weekStartsOn } = useWorkspace();
+  const { request, data, envelope, navigate, weekStartsOn, publicDemo } = useWorkspace();
   const zwoPlugin = envelope.plugins.find((plugin) => plugin.id === 'cycling-zwo-export');
   const zwoEnabled = Boolean(zwoPlugin?.enabled);
   const namesById = namesByIdOf(data, proposal.changes);
@@ -105,8 +107,9 @@ function ProposalDialog({
     );
   }, [proposal.changes, review?.readyForZwift]);
   const overview = summarizeProposal(displayChanges);
-  const canApply =
+  const reviewApplicable =
     pending && (review?.applicability === 'ready' || review?.applicability === 'review-required');
+  const canApply = !publicDemo && reviewApplicable;
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
@@ -181,13 +184,7 @@ function ProposalDialog({
             })}
           </dl>
           {review && (
-            <p className="proposal-expiration">
-              Apply before{' '}
-              {new Date(review.expiresAt).toLocaleString(undefined, {
-                dateStyle: 'medium',
-                timeStyle: 'short',
-              })}
-            </p>
+            <p className="proposal-expiration">Apply before {dateTimeLabel(review.expiresAt)}</p>
           )}
         </section>
         {!pending && (
@@ -233,6 +230,9 @@ function ProposalDialog({
             </details>
           </section>
         )}
+        {!!review?.raceScenarioOutcomes?.length && (
+          <RaceScenarioOutcomes outcomes={review.raceScenarioOutcomes} />
+        )}
         <section aria-label="Proposed edits">
           <ProposalBrowser
             changes={displayChanges}
@@ -250,7 +250,7 @@ function ProposalDialog({
                 ? 'Review unavailable'
                 : !review
                   ? 'Checking proposal and current context…'
-                  : !canApply
+                  : !reviewApplicable
                     ? 'Blocked'
                     : review.contextChanges.length === 0
                       ? 'Needs review · race lessons changed'
@@ -282,6 +282,12 @@ function ProposalDialog({
             )}
           </div>
         )}
+        {publicDemo && pending && (
+          <Alert role="status" className="callout">
+            Applying or rejecting proposals is disabled in the shared public demo. You can inspect
+            every proposed change above.
+          </Alert>
+        )}
         {canApply && (
           <label className="checkbox-row">
             <Checkbox
@@ -305,8 +311,9 @@ function ProposalDialog({
               <Button
                 variant="ghost"
                 className="button proposal-reject"
-                disabled={action.busy}
+                disabled={publicDemo || action.busy}
                 onClick={() => {
+                  if (publicDemo) return;
                   setRejecting(true);
                   void action
                     .run(() => request('agent-bridge', 'reject', { id: proposal.id }), onClose)
@@ -321,9 +328,10 @@ function ProposalDialog({
               <Button
                 variant="default"
                 className="button primary"
-                disabled={action.busy || !acknowledged || !canApply}
-                onClick={() =>
-                  action.run(async () => {
+                disabled={publicDemo || action.busy || !acknowledged || !canApply}
+                onClick={() => {
+                  if (publicDemo) return;
+                  return action.run(async () => {
                     try {
                       const result = await request('agent-bridge', 'apply', {
                         id: proposal.id,
@@ -346,8 +354,8 @@ function ProposalDialog({
                       setReviewVersion((value) => value + 1);
                       throw error;
                     }
-                  }, onClose)
-                }
+                  }, onClose);
+                }}
               >
                 <CheckCircle2 size={16} />
                 {action.busy && !rejecting

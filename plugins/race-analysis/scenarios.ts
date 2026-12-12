@@ -1,14 +1,13 @@
 import type {
   CourseEstimate,
-  CourseSection,
   NutritionProduct,
   RacePlan,
   RaceScenario,
 } from '@athlete-panel/contracts';
-import { distance } from '@athlete-panel/ui';
+import { distance } from '@athlete-panel/ui/format';
 import { carryPlan, litres } from './carry';
-import { signedPercent } from './presentation';
-import { adjustedEstimate, stationArrivals } from './race-day';
+import { signedPercent } from './text-format';
+import { adjustedEstimate, stationArrivals, type TimedSection } from './race-day';
 
 export function scenarioStations(
   planStations: RacePlan['stations'],
@@ -53,7 +52,7 @@ export function planChanges(
 
 export function scenarioOutcome(
   estimate: CourseEstimate | null,
-  sections: readonly CourseSection[],
+  sections: readonly TimedSection[],
   plan: RacePlan,
   scenario: Pick<RaceScenario, 'effortPercent' | 'weatherPercent' | 'stops'> | null,
   { products, carryCapacityMillilitres }: CarryInputs,
@@ -99,12 +98,29 @@ type CarryInputs = {
   carryCapacityMillilitres: number | null;
 };
 
-export const estimateRange = (estimate: CourseEstimate | null) =>
+const estimateRange = (estimate: CourseEstimate | null) =>
   estimate && {
     seconds: estimate.seconds,
     lowSeconds: estimate.lowSeconds,
     highSeconds: estimate.highSeconds,
   };
+
+export const scenarioBasedOn = (
+  plan: RacePlan,
+  courseId: string | null,
+  courseEstimate: CourseEstimate | null,
+) => ({
+  courseId,
+  stations: plan.stations.map(({ id, distanceMeters, stopSeconds, cutoff }) => ({
+    id,
+    distanceMeters,
+    stopSeconds,
+    cutoff,
+  })),
+  courseEstimate: estimateRange(courseEstimate),
+  effortPercent: plan.effortPercent,
+  weatherPercent: plan.weatherPercent,
+});
 
 export function scenarioOutdatedReasons(
   plan: RacePlan,

@@ -43,10 +43,10 @@ export function BackToSettings() {
 }
 
 function FinishSetupPrompt() {
-  const { envelope, request } = useWorkspace();
+  const { envelope, request, publicDemo } = useWorkspace();
   const action = useAction();
   const setup = envelope.onboarding;
-  if (!setup || setup.status === 'completed') return null;
+  if (publicDemo || !setup || setup.status === 'completed') return null;
   const unstarted = setup.status === 'existing-owner' || setup.status === 'pending';
   return (
     <section

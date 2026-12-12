@@ -91,8 +91,8 @@ export default function LoginForm({ demoPassword }: { demoPassword: string | nul
           </h1>
           {demoPassword ? (
             <Alert role="status" className="callout">
-              Public Demo Instance — resets automatically on updates &amp; nightly. Everyone can see
-              changes here. Please use made-up data.
+              Public Demo Instance — resets regularly and on updates. Everyone can see changes here.
+              Please use made-up data.
             </Alert>
           ) : (
             <p>
@@ -108,7 +108,7 @@ export default function LoginForm({ demoPassword }: { demoPassword: string | nul
               ) : (
                 <>
                   From the project folder on your server, initialize the owner with{' '}
-                  <code>pnpm owner bootstrap --password-stdin</code>. Then refresh this page.
+                  <code>pnpm run owner bootstrap --password-stdin</code>. Then refresh this page.
                 </>
               )}
             </Alert>

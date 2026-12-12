@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { calendarId } from '../fixtures/calendar';
 import { plansFixture } from '../fixtures/plans';
 import { trainingHistoryFixture } from '../fixtures/training-history';
@@ -7,6 +7,11 @@ import type { AuditEntry } from '@athlete-panel/contracts';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
+
+async function expandAllWeeks(plan: Locator) {
+  const collapsed = plan.getByRole('button', { name: /^Week \d+$/, expanded: false });
+  while (await collapsed.count()) await collapsed.first().click();
+}
 
 async function preview(page: Page, changes: AuditEntry[] = []) {
   const data = plansFixture();
@@ -251,6 +256,7 @@ test('multiple plans, readable descriptions and ordered weeks in both themes', a
     });
     await trigger.click();
     await expect(plan.getByRole('heading', { name: 'Autumn endurance block' })).toBeFocused();
+    await expandAllWeeks(plan);
     await expect(plan.getByRole('button', { name: 'Open Easy endurance ride' })).toContainText(
       '1 session step',
     );
@@ -302,6 +308,38 @@ test('multiple plans, readable descriptions and ordered weeks in both themes', a
   expect(errors).toEqual([]);
 });
 
+test('a plan opens with the week holding today expanded and folds the other weeks behind their heading', async ({
+  page,
+}, info) => {
+  await preview(page);
+  await page.getByRole('button', { name: 'Open Autumn endurance block', exact: true }).click();
+  const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
+  const firstWeek = plan.getByRole('region', { name: 'Week 1', exact: true });
+  const secondWeek = plan.getByRole('region', { name: 'Week 2', exact: true });
+  const firstWeekToggle = firstWeek.getByRole('button', { name: 'Week 1', exact: true });
+  await expect(secondWeek.getByRole('button', { name: 'Week 2', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await expect(
+    secondWeek.getByRole('button', { name: 'Open Recovery spin', exact: true }),
+  ).toBeVisible();
+
+  await expect(firstWeekToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(firstWeek).toContainText('21 Oct – 27 Oct 2030');
+  await expect(firstWeek.getByRole('button', { name: /^Open / })).toHaveCount(0);
+  if (info.project.name === 'mobile')
+    expect((await firstWeekToggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+  await firstWeekToggle.click();
+  await expect(firstWeekToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(
+    firstWeek.getByRole('button', { name: 'Open Threshold intervals', exact: true }),
+  ).toBeVisible();
+  await firstWeekToggle.click();
+  await expect(firstWeek.getByRole('button', { name: /^Open / })).toHaveCount(0);
+});
+
 test('workout opens full inspector, nested edit and logging preserve focus and drafts', async ({
   page,
 }, info) => {
@@ -311,6 +349,7 @@ test('workout opens full inspector, nested edit and logging preserve focus and d
   await expect(page.locator('.page-content')).toBeVisible();
   await page.getByRole('button', { name: 'Open Autumn endurance block' }).click();
   const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
+  await expandAllWeeks(plan);
   const row = plan.getByRole('button', { name: 'Open Threshold intervals', exact: true });
   await expect(row).toContainText('19.9 mi');
   const tempo = plan.getByRole('button', { name: 'Open Tempo ride', exact: true });
@@ -371,6 +410,10 @@ test('workout opens full inspector, nested edit and logging preserve focus and d
   await expect(editor.getByLabel('Workout description')).toHaveValue('Keep this unsaved draft.');
   await noOverflow(page);
   await page.keyboard.press('Escape');
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Discard changes', exact: true })
+    .click();
   await expect(inspector.getByRole('button', { name: 'Edit', exact: true })).toBeFocused();
   await inspector.getByRole('button', { name: 'Log workout', exact: true }).click();
   const completion = page.getByRole('dialog', { name: 'Log completion' });
@@ -472,6 +515,7 @@ test('an imperial athlete who changes only the title keeps the stored elevation'
   await page.reload();
   await page.getByRole('button', { name: 'Open Autumn endurance block' }).click();
   const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
+  await expandAllWeeks(plan);
   await plan.getByRole('button', { name: 'Edit Long endurance ride', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Edit workout', exact: true });
   await expect(editor.getByLabel('Elevation gain · ft')).toHaveValue('2132.546');
@@ -495,6 +539,7 @@ test('a profile unit change while the editor is open does not change the elevati
   await page.reload();
   await page.getByRole('button', { name: 'Open Autumn endurance block' }).click();
   const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
+  await expandAllWeeks(plan);
   await plan.getByRole('button', { name: 'Edit Long endurance ride', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Edit workout', exact: true });
   await editor.getByLabel('Elevation gain · ft').fill('400');
@@ -520,6 +565,7 @@ test('saving a workout stored without kind or exercises sends only the fields it
   await preview(page);
   await page.getByRole('button', { name: 'Open Autumn endurance block' }).click();
   const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
+  await expandAllWeeks(plan);
   await plan.getByRole('button', { name: 'Edit Easy endurance ride', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Edit workout', exact: true });
   const values: Record<string, unknown>[] = [];
@@ -547,6 +593,7 @@ test('long content, narrow layouts and empty plans remain usable', async ({ page
   await expect(page.locator('.page-content')).toBeVisible();
   await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
   const plan = page.getByRole('dialog', { name: title, exact: true });
+  await expandAllWeeks(plan);
   for (const width of info.project.name === 'mobile' ? [320, 390, 768] : [1060, 1280, 1440]) {
     await page.setViewportSize({ width, height: width === 768 ? 390 : 900 });
     await plan.getByRole('button', { name: 'Open Threshold intervals' }).scrollIntoViewIfNeeded();
@@ -611,6 +658,7 @@ test('plan days link to the calendar, a workout names its plan and a plan opens 
 }) => {
   await preview(page);
   await page.getByRole('button', { name: 'Open Autumn endurance block', exact: true }).click();
+  await expandAllWeeks(page.getByRole('dialog', { name: 'Autumn endurance block' }));
   const dayLink = page.getByRole('link', { name: 'Mon 21 Oct', exact: true });
   await expect(dayLink).toHaveAttribute('href', '/calendar?date=2030-10-21');
   await page.getByRole('button', { name: 'Close training plan', exact: true }).click();

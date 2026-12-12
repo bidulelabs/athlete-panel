@@ -216,6 +216,20 @@ describe('highlights', () => {
     });
   });
 
+  it('counts the elevation gain of a manual session in the totals and the biggest climb', () => {
+    const activities = [
+      recapActivity(1, { date: '2026-01-10', minutes: 60, climbMeters: 300, title: 'Climb' }),
+    ];
+    const workouts = [recapManualWorkout(2, { date: '2026-02-01', minutes: 90, climbMeters: 800 })];
+    const { totals, highlights } = recapOf({ activities, workouts });
+    expect(totals.elevationMeters).toBe(1100);
+    expect(highlights.biggestClimb).toEqual({
+      date: '2026-02-01',
+      title: 'Synthetic logged session',
+      elevationMeters: 800,
+    });
+  });
+
   it('adds up a week from Monday to Sunday for the record week', () => {
     const activities = [
       recapActivity(1, { date: '2026-03-02', minutes: 60 }),
@@ -317,7 +331,7 @@ describe('races', () => {
       kilometers: 21.1,
       climbMeters: 340,
     }),
-    recapRaceReview(201, 101, '2026-08-29', 'stoppedAtStation', {
+    recapRaceReview(201, 101, '2026-08-29', 'missedCutoff', {
       seconds: 9000,
       kilometers: 30,
       climbMeters: 1500,

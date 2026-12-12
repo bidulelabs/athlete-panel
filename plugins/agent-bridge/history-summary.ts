@@ -142,7 +142,7 @@ function trainingTotals(periodFor: PeriodFor) {
             ...d,
             durationSeconds: d.actualDurationSeconds,
             distanceMeters: d.actualDistanceMeters,
-            elevationMeters: null,
+            elevationMeters: d.actualElevationGainMeters,
           });
           if (volume)
             manualDays.push({ key: `${d.performedDate}:${d.sport ?? 'unknown'}`, volume });

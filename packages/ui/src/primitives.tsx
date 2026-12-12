@@ -1,6 +1,14 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type RefObject, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+  type ReactNode,
+} from 'react';
 import {
   X,
   AlertCircle,
@@ -18,6 +26,7 @@ import { Field as ShadcnField, FieldLabel, FieldDescription } from './components
 import { Alert, AlertDescription } from './components/alert';
 import { startOfWeek } from './calendar-dates';
 import { ReloadableRequestError } from './request-error';
+import { useConfirm } from './provider';
 export { addDays, localDate } from './calendar-dates';
 
 export function PageHeader({
@@ -76,6 +85,8 @@ export function Modal({
   closeOnBackdrop = true,
   focusHeading = false,
   initialFocusRef,
+  hasUnsavedChanges,
+  blockDismiss = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -88,15 +99,31 @@ export function Modal({
   closeOnBackdrop?: boolean;
   focusHeading?: boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
+  hasUnsavedChanges?: () => boolean;
+  blockDismiss?: boolean;
 }) {
+  const confirm = useConfirm();
+  const discardRequest = useRef<AbortController | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const descriptionId = useId();
+  useLayoutEffect(() => () => discardRequest.current?.abort(), [open]);
+  async function dismiss() {
+    if (blockDismiss || discardRequest.current) return;
+    if (hasUnsavedChanges?.()) {
+      const request = new AbortController();
+      discardRequest.current = request;
+      const discard = await confirm('Discard your changes?', 'Discard changes', request.signal);
+      discardRequest.current = null;
+      if (!discard || request.signal.aborted) return;
+    }
+    onClose();
+  }
   return (
     <Dialog
       open={open}
       onOpenChange={(value) => {
-        if (!value) onClose();
+        if (!value) void dismiss();
       }}
     >
       <DialogContent
@@ -123,7 +150,7 @@ export function Modal({
           ) {
             event.preventDefault();
             event.stopPropagation();
-            if (!document.querySelector('[role="alertdialog"][data-state="open"]')) onClose();
+            if (!document.querySelector('[role="alertdialog"][data-state="open"]')) void dismiss();
           }
         }}
         onOpenAutoFocus={(event) => {
@@ -306,26 +333,20 @@ export function SportIcon({ sport, size = 19 }: { sport?: string | null; size?: 
 export function monday(date: string) {
   return startOfWeek(date, 1);
 }
+export function dateTimeLabel(instant: string | number | Date, timeZone?: string) {
+  return new Date(instant).toLocaleString('en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone,
+  });
+}
 export function dateLabel(
   date: string,
   options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' },
 ) {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' });
 }
-export function duration(seconds: number | null | undefined) {
-  if (seconds == null || !Number.isFinite(seconds)) return '—';
-  const minutes = Math.round(seconds / 60);
-  return minutes >= 60
-    ? `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ''}`
-    : `${minutes}m`;
-}
-export function distance(meters: number | null | undefined, units = 'metric') {
-  if (meters == null || !Number.isFinite(meters)) return '—';
-  return `${(meters / (units === 'imperial' ? 1609.344 : 1000)).toFixed(1)} ${units === 'imperial' ? 'mi' : 'km'}`;
-}
-export function elevation(meters: number, units = 'metric') {
-  return `${Math.round(meters * (units === 'imperial' ? 3.28084 : 1)).toLocaleString('en-GB')} ${units === 'imperial' ? 'ft' : 'm'}`;
-}
+export { distance, duration, elevation } from './format';
 export function sportLabel(sport: string | null | undefined) {
   return (sport ?? 'Other')
     .toLowerCase()

@@ -168,8 +168,8 @@ export function RaceCard({
             </div>
           }
         >
-          The card is built from the aid stations on Race day and the food plan on Nutrition. Add
-          either one to see it here.
+          The card is built from the aid stations and gear on Race day and the food plan on
+          Nutrition. Add any of them to see it here.
         </EmptyState>
       </div>
     );
@@ -336,6 +336,26 @@ export function RaceCard({
                 ))}
               </ul>
             )}
+          </section>
+        )}
+        {card.gear.length > 0 && (
+          <section className="race-card-section">
+            <h2 className="race-card-heading">Gear</h2>
+            <ul className="race-card-gear">
+              {card.gear.map((item) => (
+                <li key={item.id}>
+                  <span className="race-card-box" aria-hidden="true">
+                    {item.packed ? '✓' : ''}
+                  </span>
+                  <span>
+                    <span className="sr-only">{item.packed ? 'Packed: ' : 'Not packed: '}</span>
+                    {item.name}
+                    {item.mandatory && <b> · Mandatory</b>}
+                  </span>
+                  {item.where && <small>{item.where}</small>}
+                </li>
+              ))}
+            </ul>
           </section>
         )}
         <p className="race-card-foot">

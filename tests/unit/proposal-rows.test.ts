@@ -9,6 +9,7 @@ import {
 import { proposalRows } from '../../plugins/agent-bridge/proposal-diff';
 import {
   changeTitle,
+  changeType,
   matchesChange,
   typeLabels,
   undatedGroupTitle,
@@ -135,6 +136,82 @@ describe('review rows of a new race plan', () => {
     );
     expect(changedSession).toEqual([
       { field: 'Session', before: 'Long trail', after: 'Short trail' },
+    ]);
+  });
+
+  it('shows a pace target as minutes and seconds in the athlete unit', () => {
+    const paceRows = (units: 'metric' | 'imperial') =>
+      proposalRows(
+        {
+          entity: 'workout',
+          id: id(70),
+          before: {
+            id: id(70),
+            title: 'Tempo',
+            steps: [
+              {
+                kind: 'work',
+                durationSeconds: 600,
+                target: { kind: 'paceSecondsPerKilometer', min: 300, max: 330 },
+              },
+            ],
+          },
+          after: {
+            id: id(70),
+            title: 'Tempo',
+            steps: [
+              {
+                kind: 'work',
+                durationSeconds: 600,
+                target: { kind: 'paceSecondsPerKilometer', min: 285, max: 330 },
+              },
+            ],
+          },
+        } as never,
+        units,
+      );
+    expect(paceRows('metric')).toEqual([
+      expect.objectContaining({ before: '5:00 / km', after: '4:45 / km' }),
+    ]);
+    expect(paceRows('imperial')).toEqual([
+      expect.objectContaining({ before: '8:03 / mi', after: '7:39 / mi' }),
+    ]);
+  });
+
+  it('keeps a changed pace bound visible when whole seconds would show the same text', () => {
+    const rows = (min: { before: number; after: number }, units: 'metric' | 'imperial') =>
+      proposalRows(
+        {
+          entity: 'workout',
+          id: id(71),
+          before: {
+            id: id(71),
+            steps: [
+              {
+                kind: 'work',
+                durationSeconds: 600,
+                target: { kind: 'paceSecondsPerKilometer', min: min.before, max: 400 },
+              },
+            ],
+          },
+          after: {
+            id: id(71),
+            steps: [
+              {
+                kind: 'work',
+                durationSeconds: 600,
+                target: { kind: 'paceSecondsPerKilometer', min: min.after, max: 400 },
+              },
+            ],
+          },
+        } as never,
+        units,
+      );
+    expect(rows({ before: 298, after: 480 / 1.609344 }, 'imperial')).toEqual([
+      expect.objectContaining({ before: '7:59.6 / mi', after: '8:00.0 / mi' }),
+    ]);
+    expect(rows({ before: 330, after: 330.04 }, 'metric')).toEqual([
+      expect.objectContaining({ before: '330 s/km', after: '330.04 s/km' }),
     ]);
   });
 
@@ -388,8 +465,25 @@ describe('group title of changes with no date', () => {
     expect(undatedGroupTitle([change('racePlan'), change('profile'), change('racePlan')])).toBe(
       'Race plan · Nutrition settings',
     );
+    expect(undatedGroupTitle([change('raceScenario')])).toBe('Race scenarios');
+    expect(undatedGroupTitle([change('racePlan'), change('raceScenario')])).toBe(
+      'Race plan · Race scenarios',
+    );
     expect(undatedGroupTitle([change('plan')])).toBe('Plans');
     expect(undatedGroupTitle([change('profile'), change('plan')])).toBe('Plans');
+  });
+});
+
+describe('a race scenario in a proposal', () => {
+  it('is titled by its name and typed as a race scenario', () => {
+    const scenario = {
+      entity: 'raceScenario',
+      id: id(60),
+      before: null,
+      after: { id: id(60), name: 'Hot afternoon', eventId: raceId },
+    } as never;
+    expect(changeTitle(scenario)).toBe('Hot afternoon');
+    expect(typeLabels[changeType(scenario)]).toBe('Race scenario');
   });
 });
 
@@ -458,6 +552,25 @@ describe('product names in a proposal that adds products', () => {
       before: 'Other block',
       after: 'Base block',
     });
+  });
+
+  it('shows the elevation gain of a completion in metres or feet', () => {
+    const completion = (elevationGainMeters: number) => ({
+      status: 'completed',
+      source: 'manual',
+      performedDate: '2026-10-25',
+      elevationGainMeters,
+    });
+    const change = {
+      entity: 'workout',
+      id: id(51),
+      before: { id: id(51), completion: null },
+      after: { id: id(51), completion: completion(600) },
+    } as never;
+    const elevationRow = (units: 'metric' | 'imperial') =>
+      proposalRows(change, units, noProposalNames).find((row) => /elevation/i.test(row.field));
+    expect(elevationRow('metric')).toMatchObject({ after: '600 m' });
+    expect(elevationRow('imperial')).toMatchObject({ after: '1968.504 ft' });
   });
 
   it('shows the name a product has now in Before and the name it gets in After', () => {

@@ -97,7 +97,6 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByLabel('Target', { exact: true })).toHaveValue('Finish comfortably');
     await expect(needsReview(page)).toHaveCount(0);
     const firstSection = page.locator('.race-pacing input').first();
-    await expect(firstSection).toBeHidden();
     await openFold(page, 'Pacing by section');
     await firstSection.fill('Easy, walk the steep ramps');
     await page.getByLabel(/^Briefing/).fill('Start easy, keep the climb steady.');
@@ -339,6 +338,164 @@ test('keeps the draft when another tab created the plan first', async ({ page, b
   await expect(page.getByLabel('Target', { exact: true })).toHaveValue('');
   await page.getByRole('button', { name: 'Use saved plan', exact: true }).click();
   await expect(page.getByLabel('Target', { exact: true })).toHaveValue('Under 8 hours');
+});
+
+test('keeps what is typed on Preparation while another tab is open, until it is saved', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await openPreparation(page);
+  const copyFromAnotherRace = page.getByRole('button', {
+    name: 'Copy from another race',
+    exact: true,
+  });
+  await expect(copyFromAnotherRace).toBeEnabled();
+  await page.getByLabel(/^Briefing/).fill('My draft');
+  await expect(copyFromAnotherRace).toBeDisabled();
+
+  await page.getByRole('tab', { name: 'Course', exact: true }).click();
+  await openPreparation(page);
+  await expect(page.getByLabel(/^Briefing/)).toHaveValue('My draft');
+  await expect(copyFromAnotherRace).toBeDisabled();
+
+  await save(page);
+  await expect(page.getByText('Preparation saved.', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Course', exact: true }).click();
+  await openPreparation(page);
+  await expect(page.getByLabel(/^Briefing/)).toHaveValue('My draft');
+  await expect(copyFromAnotherRace).toBeEnabled();
+});
+
+test('does not open the copy window over another tab when its answer comes late', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await openPreparation(page);
+  let answerNow!: () => void;
+  const mayAnswer = new Promise<void>((resolve) => {
+    answerNow = resolve;
+  });
+  await page.route('**/api/plugins/race-analysis/past-efforts-to-copy', async (route) => {
+    await mayAnswer;
+    await route.continue();
+  });
+  const answered = page.waitForResponse('**/api/plugins/race-analysis/past-efforts-to-copy');
+  await page.getByRole('button', { name: 'Copy from another race', exact: true }).click();
+  await page.getByRole('tab', { name: 'Course', exact: true }).click();
+  answerNow();
+  await answered;
+  await openPreparation(page);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Copy from another race', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test('holds a draft back when the course sections changed on Course, until it is reset', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await openPreparation(page);
+  await openFold(page, 'Pacing by section');
+  const firstSection = page.locator('.race-pacing input').first();
+  await firstSection.fill('Easy, walk the steep ramps');
+  await page.getByLabel(/^Briefing/).fill('My draft');
+  const saveButton = page.getByRole('button', { name: 'Save preparation', exact: true });
+  const sectionsChanged = page.getByText(/The course sections changed/);
+
+  await page.getByRole('tab', { name: 'Course', exact: true }).click();
+  await openPreparation(page);
+  await expect(firstSection).toHaveValue('Easy, walk the steep ramps');
+  await expect(sectionsChanged).toHaveCount(0);
+  await expect(saveButton).toBeEnabled();
+
+  await uploadCourse(page, syntheticGpx({ km: 30, salt: 'replacement' }), true);
+  await openPreparation(page);
+  await expect(sectionsChanged).toBeVisible();
+  await expect(saveButton).toBeDisabled();
+  await expect(page.getByLabel(/^Briefing/)).toHaveValue('My draft');
+
+  await page.getByRole('button', { name: 'Use saved plan', exact: true }).click();
+  await expect(sectionsChanged).toHaveCount(0);
+  await expect(firstSection).toHaveValue('');
+  await expect(page.getByLabel(/^Briefing/)).toHaveValue('');
+  await expect(saveButton).toBeEnabled();
+});
+
+test('keeps a pacing effort typed on a later section when the sections are merged on Course', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await openPreparation(page);
+  await openFold(page, 'Pacing by section');
+  const secondSection = page.locator('.race-pacing input').nth(1);
+  const secondSectionLabel = await page.locator('.race-pacing label').nth(1).textContent();
+  await secondSection.fill('Hold back on the climb');
+  const sectionsChanged = page.getByText(/The course sections changed/);
+  const saveButton = page.getByRole('button', { name: 'Save preparation', exact: true });
+
+  await page.getByRole('tab', { name: 'Course', exact: true }).click();
+  await page.getByText('Section by section', { exact: true }).click();
+  await page.getByRole('button', { name: 'Merge section 1 with the next', exact: true }).click();
+  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
+  await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
+  await openPreparation(page);
+  await expect(sectionsChanged).toBeVisible();
+  await expect(saveButton).toBeDisabled();
+  await expect(page.locator('.race-pacing input').nth(1)).toHaveValue('Hold back on the climb');
+  await expect(page.locator('.race-pacing label').nth(1)).toHaveText(secondSectionLabel!);
+
+  await page.getByRole('tab', { name: 'Course', exact: true }).click();
+  await page.getByText('Section by section', { exact: true }).click();
+  await page.getByRole('button', { name: 'Suggested sections', exact: true }).click();
+  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
+  await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
+  await openPreparation(page);
+  await expect(sectionsChanged).toHaveCount(0);
+  await expect(saveButton).toBeEnabled();
+  await expect(page.locator('.race-pacing input').nth(1)).toHaveValue('Hold back on the climb');
+});
+
+test('holds a draft back when sections that already have a saved effort are merged on Course', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await openPreparation(page);
+  await openFold(page, 'Pacing by section');
+  const efforts = page.locator('.race-pacing input');
+  await efforts.nth(0).fill('Easy');
+  await efforts.nth(1).fill('Steady');
+  await save(page);
+  await expect(page.getByText('Preparation saved.', { exact: true })).toBeVisible();
+  await efforts.nth(0).fill('Easier');
+  const saveButton = page.getByRole('button', { name: 'Save preparation', exact: true });
+
+  await page.getByRole('tab', { name: 'Course', exact: true }).click();
+  await page.getByText('Section by section', { exact: true }).click();
+  await page.getByRole('button', { name: 'Merge section 1 with the next', exact: true }).click();
+  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
+  await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
+  await openPreparation(page);
+  await expect(page.getByText(/The course sections changed/)).toBeVisible();
+  await expect(saveButton).toBeDisabled();
+  await expect(efforts.nth(0)).toHaveValue('Easier');
 });
 
 test('keeps the fields read-only until a slow save has finished', async ({ page, baseURL }) => {

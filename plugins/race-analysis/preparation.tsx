@@ -86,6 +86,7 @@ export function Preparation({
   const [saved, setSaved] = useState(false);
   const [draft, setDraft] = useState<{
     racePlan: RacePlan | undefined;
+    rows: RacePlan['pacing'];
     courseSections: string;
   } | null>(null);
   const [formResets, setFormResets] = useState(0);
@@ -98,8 +99,9 @@ export function Preparation({
   const savedPlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const racePlan = draft ? draft.racePlan : savedPlan;
   const courseId = course?.id ?? null;
-  const rows = pacingRows(racePlan?.pacing ?? [], sections);
-  const courseSections = `${courseId}:${rows.map((row) => `${row.fromMeters}-${row.toMeters}`).join(',')}`;
+  const currentRows = pacingRows(racePlan?.pacing ?? [], sections);
+  const rows = draft ? draft.rows : currentRows;
+  const courseSections = `${courseId}:${currentRows.map((row) => `${row.fromMeters}-${row.toMeters}`).join(',')}`;
   const courseSectionsChanged = draft !== null && draft.courseSections !== courseSections;
   const [openFolds, setOpenFolds] = useState({ pacing: rows.length === 0, notes: false });
   const writtenEfforts = rows.filter((row) => row.effort).length;
@@ -245,7 +247,7 @@ export function Preparation({
         className="race-form race-preparation-form"
         onChange={() => {
           setSaved(false);
-          if (!draft) setDraft({ racePlan: savedPlan, courseSections });
+          if (!draft) setDraft({ racePlan: savedPlan, rows, courseSections });
         }}
         onSubmit={(event) => {
           event.preventDefault();

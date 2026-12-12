@@ -27,8 +27,8 @@ import {
   assertReadableSources,
   assertBounded,
   withoutEffortAndWeather,
+  withoutEmptyGear,
   type BoundedContext,
-  type RacePlanWithoutEffortAndWeather,
 } from './proposal-validation';
 
 type ProposalRow = {
@@ -56,7 +56,7 @@ function racesWithChangedLessons(before: RaceLesson[], after: RaceLesson[]) {
     .map(([eventId, raceTitle]) => ({ eventId, raceTitle }));
 }
 function contextChanges(
-  before: Omit<WorkspaceState, 'racePlans'> & { racePlans: RacePlanWithoutEffortAndWeather[] },
+  before: Omit<WorkspaceState, 'racePlans'> & { racePlans: { id: string }[] },
   after: BoundedContext,
 ): ProposalReview['contextChanges'] {
   const changes: ProposalReview['contextChanges'] = [];
@@ -171,10 +171,13 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       {
         ...context.snapshot,
         activities: context.snapshot.activities.map(planningActivity),
-        racePlans:
-          'allowRaceScenarios' in context.scope && context.scope.allowRaceScenarios
-            ? context.snapshot.racePlans
-            : context.snapshot.racePlans.map(withoutEffortAndWeather),
+        racePlans: context.snapshot.racePlans.map((racePlan) =>
+          withoutEmptyGear(
+            'allowRaceScenarios' in context.scope && context.scope.allowRaceScenarios
+              ? racePlan
+              : withoutEffortAndWeather(racePlan),
+          ),
+        ),
       },
       current,
     );

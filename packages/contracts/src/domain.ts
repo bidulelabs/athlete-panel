@@ -763,6 +763,44 @@ const stationsInCourseOrder = <Station extends z.ZodType<{ id?: string; distance
       return new Set(ids).size === ids.length;
     }, 'Each aid station needs its own id.')
     .describe('Aid stations in course order.');
+const withoutHalfCharacters = (value: string) => !/\p{Cs}/u.test(value);
+export const raceGearMaximums = { items: 60, name: 80, where: 60 } as const;
+const racePlanGearSchema = z
+  .object({
+    id: idSchema,
+    name: z
+      .string()
+      .trim()
+      .min(1, 'Name each gear item.')
+      .max(raceGearMaximums.name, `Keep a gear item name to ${raceGearMaximums.name} characters.`)
+      .refine(withoutHalfCharacters),
+    where: z
+      .string()
+      .trim()
+      .max(raceGearMaximums.where, `Keep where it goes to ${raceGearMaximums.where} characters.`)
+      .refine(withoutHalfCharacters)
+      .describe(
+        'Where the item goes, such as "On me", "Bag" or "Drop bag". Empty when not decided.',
+      ),
+    mandatory: z.boolean().describe('Whether the race requires it.'),
+    packed: z.boolean().describe('Whether the owner ticked it as packed. Only the owner sets it.'),
+  })
+  .strict();
+const racePlanGearCommandSchema = racePlanGearSchema.partial({ packed: true });
+const racePlanGearAgentSchema = racePlanGearSchema.omit({ packed: true }).extend({
+  id: idSchema
+    .optional()
+    .describe('Id of an existing gear item, as read. Leave out for a new one.'),
+});
+const gearListWithOwnIds = <Item extends z.ZodType<{ id?: string }>>(item: Item) =>
+  z
+    .array(item)
+    .max(raceGearMaximums.items)
+    .refine((gear) => {
+      const ids = gear.flatMap((entry) => (entry.id ? [entry.id] : []));
+      return new Set(ids).size === ids.length;
+    }, 'Each gear item needs its own id.')
+    .describe('Gear checklist, in the order the owner reads it.');
 const racePlanDayFields = {
   startTime: raceClockTime.nullable(),
   finishCutoff: raceCutoff,
@@ -822,8 +860,8 @@ const racePlanDayFields = {
     })
     .strict()
     .describe('What to eat and drink before, during and after the race.'),
+  gear: gearListWithOwnIds(racePlanGearSchema),
 };
-const withoutHalfCharacters = (value: string) => !/\p{Cs}/u.test(value);
 const racePlanAssumptionFields = {
   effortPercent: z.number().min(-30).max(50).multipleOf(0.5),
   weatherPercent: z.number().min(-20).max(50).multipleOf(0.5),
@@ -834,6 +872,7 @@ const racePlanAgentDayFields = {
   finishCutoff: racePlanDayFields.finishCutoff.optional(),
   stations: stationsInCourseOrder(racePlanStationAgentSchema).optional(),
   nutrition: racePlanDayFields.nutrition.optional(),
+  gear: gearListWithOwnIds(racePlanGearAgentSchema).optional(),
 };
 export const emptyRaceNutrition: z.infer<typeof racePlanDayFields.nutrition> = {
   targets: {
@@ -856,6 +895,7 @@ export const racePlanSchema = z
     finishCutoff: racePlanDayFields.finishCutoff.default(null),
     stations: racePlanDayFields.stations.default([]),
     nutrition: racePlanDayFields.nutrition.default(() => structuredClone(emptyRaceNutrition)),
+    gear: racePlanDayFields.gear.default([]),
     effortPercent: racePlanAssumptionFields.effortPercent.default(0),
     weatherPercent: racePlanAssumptionFields.weatherPercent.default(0),
     weatherNote: racePlanAssumptionFields.weatherNote.default(''),
@@ -1648,6 +1688,7 @@ export const ownerRacePlanCreateCommand = z
         finishCutoff: racePlanDayFields.finishCutoff.optional(),
         stations: stationsInCourseOrder(racePlanStationCommandSchema).optional(),
         nutrition: racePlanDayFields.nutrition.optional(),
+        gear: gearListWithOwnIds(racePlanGearCommandSchema).optional(),
         effortPercent: racePlanAssumptionFields.effortPercent.optional(),
         weatherPercent: racePlanAssumptionFields.weatherPercent.optional(),
         weatherNote: racePlanAssumptionFields.weatherNote.optional(),
@@ -1668,6 +1709,7 @@ export const ownerRacePlanUpdateCommand = z
           ...racePlanDayFields,
           ...racePlanAssumptionFields,
           stations: stationsInCourseOrder(racePlanStationCommandSchema),
+          gear: gearListWithOwnIds(racePlanGearCommandSchema),
           courseId: racePlanCourseId,
         })
         .strict(),

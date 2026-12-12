@@ -10,6 +10,7 @@ type RaceDayValues = Partial<
     | 'finishCutoff'
     | 'stations'
     | 'nutrition'
+    | 'gear'
     | 'effortPercent'
     | 'weatherPercent'
     | 'weatherNote'

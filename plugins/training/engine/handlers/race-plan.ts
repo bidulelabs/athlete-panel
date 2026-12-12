@@ -24,6 +24,20 @@ function stationsWithOwnerFlags(
   });
 }
 
+type GearCommandItem = NonNullable<
+  Extract<Command, { action: 'racePlan.create' }>['values']['gear']
+>[number];
+
+function gearWithSavedTicks(
+  gear: GearCommandItem[],
+  savedGear: RacePlan['gear'],
+): RacePlan['gear'] {
+  return gear.map((item) => ({
+    ...item,
+    packed: item.packed ?? savedGear.find((saved) => saved.id === item.id)?.packed ?? false,
+  }));
+}
+
 export function handleRacePlan(
   context: CommandContext,
   command: Extract<Command, { action: 'racePlan.create' | 'racePlan.update' }>,
@@ -31,11 +45,12 @@ export function handleRacePlan(
   const { state, options, createId, get } = context;
   switch (command.action) {
     case 'racePlan.create': {
-      const { id, courseId, target = '', stations, ...values } = command.values;
+      const { id, courseId, target = '', stations, gear, ...values } = command.values;
       state.racePlans.push(
         racePlanSchema.parse({
           ...values,
           ...(stations && { stations: stationsWithOwnerFlags(stations, [], options.actor) }),
+          ...(gear && { gear: gearWithSavedTicks(gear, []) }),
           target,
           id: createId(id),
           revision: 1,
@@ -46,10 +61,11 @@ export function handleRacePlan(
     }
     case 'racePlan.update': {
       const racePlan = get(state.racePlans, command.id, command.expectedRevision);
-      const { courseId, stations, ...values } = command.values;
+      const { courseId, stations, gear, ...values } = command.values;
       Object.assign(racePlan, values);
       if (stations)
         racePlan.stations = stationsWithOwnerFlags(stations, racePlan.stations, options.actor);
+      if (gear) racePlan.gear = gearWithSavedTicks(gear, racePlan.gear);
       const agentWroteStrategy = ['briefing', 'pacing', 'assumptions', 'openQuestions'].some(
         (field) => field in values,
       );

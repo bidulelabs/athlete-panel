@@ -606,3 +606,73 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   gap: 12px 14px;
 }
+.proposal-scenario {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 12px;
+  font-size: 13px;
+}
+.proposal-scenario h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.proposal-scenario h5 {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.proposal-scenario ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+.proposal-scenario-assumption {
+  color: var(--muted);
+  margin-top: 4px;
+}
+.proposal-scenario-table {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+}
+.proposal-scenario-table th,
+.proposal-scenario-table td {
+  border-top: 1px solid var(--line);
+  padding: 8px 8px 8px 0;
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.proposal-scenario-table thead th {
+  border-top: 0;
+  font-weight: 600;
+}
+.proposal-scenario-table tbody th {
+  color: var(--muted);
+  width: 28%;
+}
+.proposal-scenario-table small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 2px;
+}
+.proposal-scenario-notice {
+  border-left: 3px solid var(--accent);
+  padding: 4px 12px;
+  margin-top: 12px;
+}
+.proposal-scenario-notice p {
+  margin: 4px 0;
+  color: var(--text);
+}
+.proposal-scenario-danger {
+  border-left-color: var(--danger);
+}
+.proposal-scenario .proposal-scenario-late,
+.proposal-scenario-table .proposal-scenario-late {
+  color: var(--danger);
+}

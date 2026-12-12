@@ -18,10 +18,21 @@ const raceCourseBaselineSchema = z
   .object({ eventId: idSchema, courseDigest: z.string().length(64) })
   .strict();
 export type RaceCourseBaseline = z.infer<typeof raceCourseBaselineSchema>;
+const courseIdAndEstimateBaselineSchema = z
+  .object({
+    eventId: idSchema,
+    courseId: z.string().nullable(),
+    courseEstimate: z
+      .object({ seconds: z.number(), lowSeconds: z.number(), highSeconds: z.number() })
+      .nullable(),
+  })
+  .strict();
 const contextSnapshotSchema = workspaceStateSchema.extend({
   workouts: z.array(sharedWorkoutSchema),
   raceLessons: z.array(raceLessonSchema).optional(),
-  raceCourseBaselines: z.array(raceCourseBaselineSchema).optional(),
+  raceCourseBaselines: z
+    .array(z.union([raceCourseBaselineSchema, courseIdAndEstimateBaselineSchema]))
+    .optional(),
 });
 export const proposalRequirementsSchema = z
   .object({
@@ -76,6 +87,38 @@ export const proposalApplyInputSchema = proposalReviewInputSchema
     reviewedContextDigest: z.string().length(64).optional(),
   })
   .strict();
+const raceScenarioCellSchema = z.object({
+  main: z.string(),
+  late: z.boolean().optional(),
+  notes: z.array(z.object({ text: z.string(), late: z.boolean().optional() })).optional(),
+});
+export const raceScenarioOutcomeSchema = z.object({
+  scenarioId: idSchema,
+  eventId: idSchema,
+  raceTitle: z.string(),
+  raceDate: dateSchema,
+  name: z.string(),
+  planAssumption: z.string(),
+  assumption: z.string(),
+  weatherSource: z.string().nullable(),
+  rows: z.array(
+    z.object({
+      label: z.string(),
+      plan: raceScenarioCellSchema,
+      draft: raceScenarioCellSchema,
+    }),
+  ),
+  reasons: z.array(z.string()),
+  notices: z.array(
+    z.object({
+      kind: z.enum(['missed-cutoffs', 'carry-over-capacity']),
+      title: z.string(),
+      body: z.string(),
+    }),
+  ),
+  outdatedReasons: z.array(z.string()),
+});
+export type RaceScenarioOutcome = z.infer<typeof raceScenarioOutcomeSchema>;
 const metricTotalSchema = z.object({
   value: z.number().nullable(),
   knownCount: z.number().int().nonnegative(),
@@ -118,6 +161,7 @@ export const proposalReviewSchema = z.object({
   plannedLoad: plannedLoadSchema.optional(),
   readyForZwift: z.array(z.uuid()).optional(),
   changedLessonRaces: z.array(z.object({ eventId: z.string(), raceTitle: z.string() })).optional(),
+  raceScenarioOutcomes: z.array(raceScenarioOutcomeSchema).optional(),
   conflicts: z.array(z.object({ code: z.string(), message: z.string(), status: z.number().int() })),
 });
 export type ProposalReview = z.infer<typeof proposalReviewSchema>;

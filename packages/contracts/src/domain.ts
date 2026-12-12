@@ -934,9 +934,16 @@ export const rehearsalSchema = z
 export type Rehearsal = z.infer<typeof rehearsalSchema>;
 export const RACE_SCENARIO_LIMIT = 4;
 const raceScenarioStationLimit = 60;
-const raceScenarioFields = {
+const raceScenarioDraftFields = {
   name: z.string().trim().min(1).max(80).refine(withoutHalfCharacters),
   ...racePlanAssumptionFields,
+  weatherSource: z
+    .object({
+      name: z.string().trim().min(1).max(80).refine(withoutHalfCharacters),
+      readAt: timestampSchema,
+    })
+    .strict()
+    .optional(),
   stops: z
     .array(
       z
@@ -950,6 +957,9 @@ const raceScenarioFields = {
     .refine((stops) => new Set(stops.map((stop) => stop.stationId)).size === stops.length, {
       message: 'Each aid station appears once.',
     }),
+};
+const raceScenarioFields = {
+  ...raceScenarioDraftFields,
   basedOn: z
     .object({
       courseId: racePlanCourseId,
@@ -1513,6 +1523,40 @@ const agentRacePlanUpdateCommand = z
       .extend({ ...racePlanAgentDayFields, courseId: racePlanCourseId }),
   })
   .strict();
+const raceScenarioCreateCommand = z
+  .object({
+    action: z.literal('raceScenario.create'),
+    values: z
+      .object({
+        ...createId,
+        eventId: raceScenarioSchema.shape.eventId,
+        ...raceScenarioFields,
+      })
+      .strict(),
+  })
+  .strict();
+const agentRaceScenarioCreateCommand = z
+  .object({
+    action: z.literal('raceScenario.create'),
+    values: z
+      .object({
+        ...createId,
+        eventId: raceScenarioSchema.shape.eventId,
+        courseId: racePlanCourseId,
+        ...raceScenarioDraftFields,
+        effortPercent: raceScenarioDraftFields.effortPercent.describe(
+          'Effort adjustment of the estimated time in percent, in steps of 0.5: positive finishes later, negative earlier.',
+        ),
+        weatherPercent: raceScenarioDraftFields.weatherPercent.describe(
+          'Weather adjustment of the estimated time in percent, in steps of 0.5: positive finishes later, negative earlier.',
+        ),
+        stops: raceScenarioDraftFields.stops.describe(
+          'Only the aid stations whose stop differs from the race plan. Every other station keeps the stop of the plan.',
+        ),
+      })
+      .strict(),
+  })
+  .strict();
 const nutritionUpdateCommand = z
   .object({
     action: z.literal('nutrition.update'),
@@ -1574,7 +1618,7 @@ const completeWorkoutCommand = z
       ),
   })
   .strict();
-export const agentCommandSchema = z.discriminatedUnion('action', [
+const agentCommandsWithoutScenarios = [
   planCreateCommand,
   planUpdateCommand,
   planDeleteCommand,
@@ -1596,6 +1640,14 @@ export const agentCommandSchema = z.discriminatedUnion('action', [
   agentRacePlanCreateCommand,
   agentRacePlanUpdateCommand,
   nutritionUpdateCommand,
+] as const;
+export const agentCommandSchema = z.discriminatedUnion('action', [
+  ...agentCommandsWithoutScenarios,
+  agentRaceScenarioCreateCommand,
+]);
+export const storedAgentCommandSchema = z.discriminatedUnion('action', [
+  ...agentCommandsWithoutScenarios,
+  raceScenarioCreateCommand,
 ]);
 export const AGENT_COMMAND_LIMIT = 1500;
 export const AGENT_PROPOSAL_BYTES = 4 * 1024 * 1024;
@@ -1606,6 +1658,10 @@ export const agentCommandsSchema = z
     AGENT_COMMAND_LIMIT,
     'A proposal supports at most 1,500 commands. Reduce its size without silently shortening the requested program.',
   );
+export const storedAgentCommandsSchema = z
+  .array(storedAgentCommandSchema)
+  .min(1)
+  .max(AGENT_COMMAND_LIMIT);
 export const raceReviewCreateCommandSchema = z
   .object({
     action: z.literal('raceReview.create'),
@@ -1717,18 +1773,7 @@ export const commandSchema = z.discriminatedUnion('action', [
     })
     .strict(),
   z.object({ action: z.literal('rehearsal.delete'), ...existing }).strict(),
-  z
-    .object({
-      action: z.literal('raceScenario.create'),
-      values: z
-        .object({
-          ...createId,
-          eventId: raceScenarioSchema.shape.eventId,
-          ...raceScenarioFields,
-        })
-        .strict(),
-    })
-    .strict(),
+  raceScenarioCreateCommand,
   z
     .object({
       action: z.literal('raceScenario.update'),
@@ -1753,6 +1798,7 @@ export const commandSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('injury.delete'), ...existing }).strict(),
 ]);
 export type AgentCommand = z.infer<typeof agentCommandSchema>;
+export type StoredAgentCommand = z.infer<typeof storedAgentCommandSchema>;
 export type Command = z.infer<typeof commandSchema>;
 export type CommandInput = z.input<typeof commandSchema>;
 export const commandsSchema = z.array(commandSchema).min(1).max(200);
@@ -2008,7 +2054,7 @@ export function describeAgentAccess(
             ? `Race preparation for ${joinedRaceTitles(planning.raceIds, raceTitles)}: course summary, race plan, ${planning.includeRehearsals === true ? 'fueling rehearsals, ' : ''}${planning.includeRaceLessons === true ? 'your lessons from past race reviews (with the titles and dates of your other races), ' : ''}your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for) shared, race plan proposals permitted.`
             : 'Race preparation: not permitted.',
           `Change nutrition settings: ${planning.allowNutritionChanges === true ? 'permitted, to add or change products, carry capacity, preferences and the hourly amounts you take and aim for (never to remove a product)' : 'not permitted'}.`,
-          `Race scenarios: ${planning.allowRaceScenarios === true ? 'shared, with the effort, weather and weather note of the race plan' : 'not shared'}.`,
+          `Race scenarios: ${planning.allowRaceScenarios === true ? 'shared, with the effort, weather and weather note of the race plan, and the assistant can propose new ones (never applied to the plan)' : 'not shared, and none can be proposed'}.`,
         ]
       : ['Proposal submission is not permitted.']),
     'Applying training changes requires your review and explicit approval in Athlete Panel.',

@@ -27,7 +27,14 @@ export function handleRaceScenario(
       break;
     }
     case 'raceScenario.update': {
-      Object.assign(get(state.raceScenarios, command.id, command.expectedRevision), command.values);
+      const scenario = get(state.raceScenarios, command.id, command.expectedRevision);
+      const { weatherPercent, weatherNote } = scenario;
+      Object.assign(scenario, command.values);
+      if (
+        !('weatherSource' in command.values) &&
+        (scenario.weatherPercent !== weatherPercent || scenario.weatherNote !== weatherNote)
+      )
+        delete scenario.weatherSource;
       break;
     }
     case 'raceScenario.delete': {

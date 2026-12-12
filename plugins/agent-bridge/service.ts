@@ -39,6 +39,7 @@ import {
   assertBounded,
 } from './proposal-validation';
 import { evaluateProposal, reviewProposal } from './proposal-review';
+import { readDraftedScenarioOutcomes, withStoredRaceScenarios } from './race-scenario-drafts';
 
 export async function createGrant(body: unknown) {
   const input = agentGrantValuesSchema.parse(body);
@@ -117,7 +118,7 @@ export async function contextForToken(token: string) {
 }
 const rowsWithIds = <Row extends { id?: string }>(rows: Row[]) =>
   rows.map((row) => ({ ...row, id: row.id ?? randomUUID() }));
-function assignIds(agentCommands: AgentCommand[]): Command[] {
+function assignIds(agentCommands: AgentCommand[]): (Command | AgentCommand)[] {
   return agentCommands.map((command) => {
     if (command.action === 'racePlan.update')
       return {
@@ -181,8 +182,9 @@ async function simulateProposal(
         }
       : context,
   );
-  const commands = assignIds(input.commands);
-  assertReadableSources(commands, before, scope);
+  const submittedCommands = assignIds(input.commands);
+  assertReadableSources(submittedCommands, before, scope);
+  const commands = await withStoredRaceScenarios(submittedCommands, before, tx);
   assertKnownProducts(commands, before);
   const racePlanCommands = commands.filter(
     (command) => command.action === 'racePlan.create' || command.action === 'racePlan.update',
@@ -270,7 +272,8 @@ async function simulateProposal(
     actor: 'agent',
     sql: tx,
   });
-  return { result, snapshot, commands };
+  const raceScenarioOutcomes = await readDraftedScenarioOutcomes(result.changes, result.state, tx);
+  return { result, snapshot, commands, raceScenarioOutcomes };
 }
 async function withProposal<T>(
   token: string,
@@ -305,8 +308,12 @@ async function withProposal<T>(
 }
 export async function preflightProposal(token: string, body: unknown) {
   return withProposal(token, body, async (_tx, _grant, _scope, input, simulate) => {
-    await simulate();
-    return { status: 'checked', readyForZwift: input.requirements?.zwiftWorkoutIds ?? [] };
+    const { raceScenarioOutcomes } = await simulate();
+    return {
+      status: 'checked',
+      readyForZwift: input.requirements?.zwiftWorkoutIds ?? [],
+      ...(raceScenarioOutcomes.length > 0 ? { raceScenarioOutcomes } : {}),
+    };
   });
 }
 export async function submitProposal(token: string, body: unknown) {
@@ -360,7 +367,7 @@ export async function applyProposal(body: unknown) {
         409,
       );
       assert(
-        review.applicability !== 'review-required' ||
+        (review.applicability !== 'review-required' && review.raceScenarioOutcomes === undefined) ||
           input.reviewedContextDigest === review.currentContextDigest,
         'stale_context',
         'Context changed. Review the latest context before applying.',

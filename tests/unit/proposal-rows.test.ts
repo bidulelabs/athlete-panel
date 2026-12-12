@@ -9,6 +9,7 @@ import {
 import { proposalRows } from '../../plugins/agent-bridge/proposal-diff';
 import {
   changeTitle,
+  changeType,
   matchesChange,
   typeLabels,
   undatedGroupTitle,
@@ -464,8 +465,25 @@ describe('group title of changes with no date', () => {
     expect(undatedGroupTitle([change('racePlan'), change('profile'), change('racePlan')])).toBe(
       'Race plan · Nutrition settings',
     );
+    expect(undatedGroupTitle([change('raceScenario')])).toBe('Race scenarios');
+    expect(undatedGroupTitle([change('racePlan'), change('raceScenario')])).toBe(
+      'Race plan · Race scenarios',
+    );
     expect(undatedGroupTitle([change('plan')])).toBe('Plans');
     expect(undatedGroupTitle([change('profile'), change('plan')])).toBe('Plans');
+  });
+});
+
+describe('a race scenario in a proposal', () => {
+  it('is titled by its name and typed as a race scenario', () => {
+    const scenario = {
+      entity: 'raceScenario',
+      id: id(60),
+      before: null,
+      after: { id: id(60), name: 'Hot afternoon', eventId: raceId },
+    } as never;
+    expect(changeTitle(scenario)).toBe('Hot afternoon');
+    expect(typeLabels[changeType(scenario)]).toBe('Race scenario');
   });
 });
 

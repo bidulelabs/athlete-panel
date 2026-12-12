@@ -353,8 +353,8 @@ export function ConnectionAccess({
                   checked={allowRaceScenarios}
                   onCheckedChange={(value) => setAllowRaceScenarios(value === true)}
                 />
-                Share race scenarios: the effort, weather and weather note of the race plan, and
-                your saved scenarios
+                Share race scenarios (the effort, weather and weather note of the race plan, and
+                your saved scenarios) and let the assistant propose new ones
               </label>
             )}
           </>
@@ -478,8 +478,8 @@ export function ConnectionAccess({
                   <br />
                   Race scenarios:{' '}
                   {chosenRaces.length > 0 && allowRaceScenarios
-                    ? 'shared, with the effort, weather and weather note of the race plan'
-                    : 'not shared'}
+                    ? 'shared, with the effort, weather and weather note of the race plan, and the assistant can propose new ones (never applied to the plan)'
+                    : 'not shared, and none can be proposed'}
                   <br />
                   Can also read profile, goals, availability, zones, training, events, injuries,
                   activities and health in this period.

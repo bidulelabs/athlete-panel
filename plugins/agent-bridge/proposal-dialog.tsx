@@ -26,6 +26,7 @@ import {
 } from './proposal-weeks';
 import { ReviewChange } from './proposal-changes';
 import { ProposalBrowser } from './proposal-browser';
+import { RaceScenarioOutcomes } from './proposal-race-scenarios';
 import { changeAction, describeTypes } from './proposal-presentation';
 export type ProposalReceipt = { id: string; summary: string; from?: string; count: number };
 export function ProposalLoader({
@@ -228,6 +229,9 @@ export function ProposalDialog({
               ))}
             </details>
           </section>
+        )}
+        {!!review?.raceScenarioOutcomes?.length && (
+          <RaceScenarioOutcomes outcomes={review.raceScenarioOutcomes} />
         )}
         <section aria-label="Proposed edits">
           <ProposalBrowser

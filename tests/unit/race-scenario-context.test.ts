@@ -90,10 +90,12 @@ describe('race scenario permission', () => {
         }),
       );
     expect(access({ allowRaceScenarios: true })).toContain(
-      'Race scenarios: shared, with the effort, weather and weather note of the race plan.',
+      'Race scenarios: shared, with the effort, weather and weather note of the race plan, and the assistant can propose new ones (never applied to the plan).',
     );
-    expect(access({ allowRaceScenarios: false })).toContain('Race scenarios: not shared.');
-    expect(access({})).toContain('Race scenarios: not shared.');
+    expect(access({ allowRaceScenarios: false })).toContain(
+      'Race scenarios: not shared, and none can be proposed.',
+    );
+    expect(access({})).toContain('Race scenarios: not shared, and none can be proposed.');
   });
 });
 

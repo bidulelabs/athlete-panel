@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { syntheticGpx } from '../fixtures/race-analysis';
+import { courseReferences, syntheticGpx } from '../fixtures/race-analysis';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { raceToPrepareBox, signIn } from './race-helpers';
 
@@ -97,7 +97,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     );
     await scenariosBox.check();
     await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-      'Race scenarios: shared, with the effort, weather and weather note of the race plan',
+      'Race scenarios: shared, with the effort, weather and weather note of the race plan, and the assistant can propose new ones',
     );
     await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
     const approval = page.waitForResponse((r) =>
@@ -249,6 +249,172 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     await page.goto(`/races?race=${raceId}`);
     await page.getByRole('tab', { name: 'Preparation', exact: true }).click();
     await expect(page.getByLabel(/^Briefing/)).toHaveValue('');
+  } finally {
+    if (auditId) await owner('agent-bridge/undo', { id: auditId, idempotencyKey: randomUUID() });
+    if (grantId) await owner('agent-bridge/revoke', { id: grantId });
+    else
+      await request.post('/api/agent/connect-cancel', {
+        headers: { Authorization: `Bearer ${pending.token}` },
+        data: {},
+      });
+  }
+});
+
+test('review a drafted race scenario next to the plan, apply it and undo it', async ({
+  page,
+  request,
+  baseURL,
+}, info) => {
+  const raceId = randomUUID();
+  const raceTitle = `Synthetic scenario race ${info.project.name} ${raceId.slice(0, 8)}`;
+  const raceDate = daysFromToday(120);
+  const started = await request.post('/api/agent/connect', {
+    data: { label: 'Synthetic race preparation' },
+  });
+  const pending = await started.json();
+  await page.goto(`/agent?connect=${pending.id}`);
+  await page.getByLabel('Password', { exact: true }).fill(password!);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByLabel('Approval code', { exact: true })).toBeVisible();
+  const owner = (path: string, data: unknown) =>
+    page.request.post(`/api/plugins/${path}`, { headers: { Origin: baseURL! }, data });
+  const ownerCommands = async (commands: unknown[]) => {
+    const response = await owner('training/mutate', { idempotencyKey: randomUUID(), commands });
+    expect(response.ok(), await response.text()).toBe(true);
+  };
+  const analysis = async () =>
+    (await (await owner('race-analysis/analysis', { raceId })).json()) as {
+      revision: number;
+      course: { id: string };
+    };
+  const upload = async (purpose: string, gpx: string, extra: Record<string, unknown>) => {
+    const response = await page.request.post('/api/plugins/race-analysis/uploads/track', {
+      headers: { Origin: baseURL! },
+      multipart: {
+        file: { name: 'synthetic.gpx', mimeType: 'application/gpx+xml', buffer: Buffer.from(gpx) },
+        metadata: JSON.stringify({
+          raceId,
+          purpose,
+          expectedRevision: (await analysis()).revision,
+          idempotencyKey: randomUUID(),
+          ...extra,
+        }),
+      },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+  };
+  let grantId: string | undefined;
+  let auditId: string | undefined;
+  try {
+    await ownerCommands([
+      {
+        action: 'event.create',
+        values: { id: raceId, title: raceTitle, kind: 'race', date: raceDate },
+      },
+    ]);
+    await upload('course', syntheticGpx(), {});
+    for (const reference of courseReferences.slice(0, 3))
+      await upload('reference', syntheticGpx(reference), {
+        title: reference.title,
+        terrain: 3,
+        durationSeconds: null,
+      });
+    const hut = {
+      id: randomUUID(),
+      name: 'Synthetic hut',
+      distanceMeters: 4000,
+      cutoff: null,
+      stopSeconds: 300,
+      water: true,
+      food: '',
+      dropBag: [],
+      action: '',
+      source: '',
+      verified: true,
+    };
+    await ownerCommands([
+      {
+        action: 'racePlan.create',
+        values: {
+          eventId: raceId,
+          courseId: (await analysis()).course.id,
+          startTime: '07:00',
+          stations: [hut],
+        },
+      },
+    ]);
+    await page.reload();
+    await raceToPrepareBox(page, raceTitle).check();
+    await page.getByRole('checkbox', { name: /^Share race scenarios/ }).check();
+    await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
+    const approval = page.waitForResponse((r) =>
+      r.url().endsWith('/agent-bridge/approve-connection'),
+    );
+    await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+    grantId = (await (await approval).json()).grant.id;
+
+    const headers = { Authorization: `Bearer ${pending.token}` };
+    const { context, contextDigest } = await (
+      await request.get('/api/agent/context', { headers })
+    ).json();
+    const summary = `Compare a hot afternoon on ${raceTitle}`;
+    const proposed = await request.post('/api/agent/propose', {
+      headers,
+      data: {
+        summary,
+        contextDigest,
+        idempotencyKey: randomUUID(),
+        commands: [
+          {
+            action: 'raceScenario.create',
+            values: {
+              eventId: raceId,
+              courseId: context.raceCourses[0].courseId,
+              name: 'Hot afternoon, longer stops',
+              effortPercent: 4,
+              weatherPercent: 8,
+              weatherNote: 'Heat from noon',
+              weatherSource: {
+                name: 'Synthetic forecast',
+                readAt: new Date(Date.now() - 3600000).toISOString(),
+              },
+              stops: [{ stationId: hut.id, stopSeconds: 600 }],
+            },
+          },
+        ],
+      },
+    });
+    expect(proposed.ok(), await proposed.text()).toBe(true);
+
+    await page.goto('/agent');
+    await page
+      .locator('.proposal-row')
+      .filter({ hasText: summary })
+      .getByRole('button', { name: 'Review', exact: true })
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
+    const scenarios = dialog.getByRole('region', { name: 'Race scenarios compared with the plan' });
+    const card = scenarios.getByRole('article', { name: 'Hot afternoon, longer stops' });
+    await expect(card).toContainText(raceTitle);
+    await expect(card).toContainText('Weather from Synthetic forecast, read');
+    await expect(card.getByRole('columnheader', { name: /Plan today/ })).toBeVisible();
+    await expect(card.getByRole('columnheader', { name: /This draft/ })).toBeVisible();
+    await expect(card.getByRole('row', { name: /Expected finish/ })).toContainText('later');
+    await expect(card.getByRole('heading', { name: 'Why it changes' })).toBeVisible();
+    await expect(card).toContainText('Synthetic hut 10 min');
+    await expect(card.getByText('Outdated')).toHaveCount(0);
+    await dialog.getByRole('checkbox').check();
+    const application = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
+    await dialog.getByRole('button', { name: /^Apply all \d+ change/ }).click();
+    const applied = await application;
+    expect(applied.ok(), await applied.text()).toBe(true);
+    auditId = (await applied.json()).id;
+
+    await page.goto(`/races?race=${raceId}`);
+    await page.getByRole('tab', { name: 'Scenarios', exact: true }).click();
+    await expect(page.getByText('Hot afternoon, longer stops')).not.toHaveCount(0);
+    await owner('agent-bridge/undo', { id: auditId, idempotencyKey: randomUUID() });
+    auditId = undefined;
   } finally {
     if (auditId) await owner('agent-bridge/undo', { id: auditId, idempotencyKey: randomUUID() });
     if (grantId) await owner('agent-bridge/revoke', { id: grantId });

@@ -1,9 +1,10 @@
+import { readDraftedScenarioOutcomes } from './race-scenario-drafts';
 import { validateZwiftRequirements } from './zwift-requirements';
 import { plannedLoadOfProposal } from './proposal-week-load';
 import {
   grantScopeSchema,
   planningScope,
-  agentCommandsSchema,
+  storedAgentCommandsSchema,
   entityChangeSchema,
   contextChangeSchema,
   proposalContextSchema,
@@ -133,7 +134,7 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       'This proposal expired after seven days. Request a replacement.',
     );
   const context = proposalContextSchema.parse(proposal.context);
-  const commands = agentCommandsSchema.parse(proposal.commands);
+  const commands = storedAgentCommandsSchema.parse(proposal.commands);
   const changes = entityChangeSchema.array().parse(proposal.changes);
   assert(
     canonical(context.scope) === canonical(planningScope(grantScopeSchema.parse(proposal.scope))),
@@ -222,6 +223,20 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       if (!(error instanceof AppError)) throw error;
       return blocked('conflict', error.code, error.message, error.status);
     }
+  }
+  try {
+    const raceScenarioOutcomes = await readDraftedScenarioOutcomes(
+      result.changes,
+      result.state,
+      tx,
+    );
+    if (raceScenarioOutcomes.length > 0) {
+      review.raceScenarioOutcomes = raceScenarioOutcomes;
+      review.currentContextDigest = digest(canonical({ context: current, raceScenarioOutcomes }));
+    }
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    return blocked('conflict', error.code, error.message, error.status);
   }
   if (changed && !('snapshot' in context))
     return blocked(

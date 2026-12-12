@@ -101,7 +101,7 @@ export function Preparation({
   const courseId = course?.id ?? null;
   const currentRows = pacingRows(racePlan?.pacing ?? [], sections);
   const rows = draft ? draft.rows : currentRows;
-  const courseSections = `${courseId}:${currentRows.map((row) => `${row.fromMeters}-${row.toMeters}`).join(',')}`;
+  const courseSections = `${courseId}:${sections.map((section) => `${section.fromMeters}-${section.toMeters}`).join(',')}`;
   const courseSectionsChanged = draft !== null && draft.courseSections !== courseSections;
   const [openFolds, setOpenFolds] = useState({ pacing: rows.length === 0, notes: false });
   const writtenEfforts = rows.filter((row) => row.effort).length;

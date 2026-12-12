@@ -469,6 +469,35 @@ test('keeps a pacing effort typed on a later section when the sections are merge
   await expect(page.locator('.race-pacing input').nth(1)).toHaveValue('Hold back on the climb');
 });
 
+test('holds a draft back when sections that already have a saved effort are merged on Course', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await openPreparation(page);
+  await openFold(page, 'Pacing by section');
+  const efforts = page.locator('.race-pacing input');
+  await efforts.nth(0).fill('Easy');
+  await efforts.nth(1).fill('Steady');
+  await save(page);
+  await expect(page.getByText('Preparation saved.', { exact: true })).toBeVisible();
+  await efforts.nth(0).fill('Easier');
+  const saveButton = page.getByRole('button', { name: 'Save preparation', exact: true });
+
+  await page.getByRole('tab', { name: 'Course', exact: true }).click();
+  await page.getByText('Section by section', { exact: true }).click();
+  await page.getByRole('button', { name: 'Merge section 1 with the next', exact: true }).click();
+  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
+  await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
+  await openPreparation(page);
+  await expect(page.getByText(/The course sections changed/)).toBeVisible();
+  await expect(saveButton).toBeDisabled();
+  await expect(efforts.nth(0)).toHaveValue('Easier');
+});
+
 test('keeps the fields read-only until a slow save has finished', async ({ page, baseURL }) => {
   await signIn(page, 'light');
   const raceId = await createRace(page, baseURL!);

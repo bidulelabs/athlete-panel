@@ -366,7 +366,7 @@ test('says there is no race card until the race has a plan', async ({ page, base
   await expect(page.getByRole('heading', { name: 'No race card yet' })).toBeVisible();
   await expect(
     page.getByText(
-      'The card is built from the aid stations on Race day and the food plan on Nutrition. Add either one to see it here.',
+      'The card is built from the aid stations and gear on Race day and the food plan on Nutrition. Add any of them to see it here.',
       { exact: true },
     ),
   ).toBeVisible();

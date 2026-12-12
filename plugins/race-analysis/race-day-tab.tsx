@@ -28,6 +28,7 @@ import {
   elevationLabel,
   finishTime,
 } from './presentation';
+import { GearChecklist } from './gear-checklist';
 import { NeedsReviewNotice } from './needs-review-notice';
 import { raceDayCommand, stationsAfterSave } from './race-plan-form';
 
@@ -434,6 +435,11 @@ export function RaceDay({
           }
         />
       )}
+      <GearChecklist
+        gear={racePlan?.gear ?? []}
+        busy={action.busy}
+        onSave={(gear) => saveRacePlan({ gear })}
+      />
       {editing === 'start' && (
         <StartAndCutoffDialog
           racePlan={racePlan}

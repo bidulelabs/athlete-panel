@@ -19,7 +19,7 @@ test('Settings saves resting and maximum heart rate and refuses a resting rate a
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
   const original = await savedProfile(page);
   try {
-    await page.goto('/settings');
+    await page.goto('/settings?tab=profile');
     const resting = page.getByRole('spinbutton', { name: /Resting heart rate/ });
     const maximum = page.getByRole('spinbutton', { name: /Maximum heart rate/ });
     const save = page.getByRole('button', { name: 'Save profile', exact: true });

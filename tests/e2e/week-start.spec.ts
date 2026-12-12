@@ -32,8 +32,12 @@ async function mutate(page: Page, commands: unknown[]) {
   });
   expect(response.ok()).toBe(true);
 }
-async function setPreference(page: Page, preference: string) {
+async function openAthleteProfile(page: Page) {
   await navigate(page, 'Settings');
+  await page.getByRole('link', { name: /^Athlete profile/ }).click();
+}
+async function setPreference(page: Page, preference: string) {
+  await openAthleteProfile(page);
   await page.getByRole('combobox', { name: /First day of the week/ }).selectOption(preference);
   await page.getByRole('button', { name: 'Save profile', exact: true }).click();
   await expect(page.getByRole('status')).toHaveText('Profile saved.');
@@ -125,7 +129,7 @@ test('saved week starts align headings, navigation and totals without moving wor
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    await navigate(page, 'Settings');
+    await openAthleteProfile(page);
     await expect(page.getByRole('combobox', { name: /First day of the week/ })).toHaveValue(
       'sunday',
     );
@@ -196,7 +200,7 @@ test('failed preference saves retain the choice and allow retry', async ({ page 
   await login(page);
   const original = { weekStartsOnPreference: 'auto', ...(await state(page)).profile };
   try {
-    await navigate(page, 'Settings');
+    await openAthleteProfile(page);
     await page.getByRole('combobox', { name: /First day of the week/ }).selectOption('sunday');
     await page.route(
       '**/api/plugins/training/mutate',

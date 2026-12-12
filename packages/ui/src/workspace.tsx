@@ -11,6 +11,7 @@ import {
 } from './workspace-frame';
 import { readOwnerStatus } from './owner-status';
 import { pendingProposalCount } from './pending-proposals';
+import { useAddressValue } from './hooks/use-address-value';
 import {
   openWorkspaceLogin,
   readWorkspaceRange,
@@ -386,13 +387,18 @@ export function WorkspaceApp({
     };
   }, []);
   const reloadSavedData = useCallback(() => latestRefresh.current(true), []);
+  // Both status pages need to retry even before the first workspace read succeeds.
+  const [tab] = useAddressValue('tab', '');
+  const showingStatus =
+    path === '/plugins' || (currentPage?.path === '/settings' && tab === 'app-status');
+  const pollWorkspace = disconnected || showingStatus;
   useEffect(() => {
-    if (!disconnected) return;
+    if (!pollWorkspace) return;
     const timer = window.setInterval(() => {
       if (navigator.onLine && document.visibilityState === 'visible') void latestRefresh.current();
     }, 30000);
     return () => clearInterval(timer);
-  }, [disconnected]);
+  }, [pollWorkspace]);
   useEffect(() => {
     const online = () => void latestRefresh.current();
     window.addEventListener('online', online);
@@ -423,15 +429,7 @@ export function WorkspaceApp({
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => document.removeEventListener('visibilitychange', refreshWhenVisible);
   }, [refresh]);
-  useEffect(() => {
-    if (path !== '/plugins') return;
-    const timer = setInterval(() => {
-      void refresh();
-    }, 30000);
-    return () => clearInterval(timer);
-  }, [path, refresh]);
-  const watchesProposals =
-    path !== '/plugins' && activePages.some((page) => page.path === '/agent');
+  const watchesProposals = !showingStatus && activePages.some((page) => page.path === '/agent');
   useEffect(() => {
     if (!watchesProposals) return;
     const timer = setInterval(() => {
@@ -1023,37 +1021,14 @@ export function ExtensionSlot({
   );
 }
 
-function PublicDemoOperationalBody({ migrationsCount }: { migrationsCount: number }) {
-  return (
-    <>
-      <dl className="operational-status">
-        <div>
-          <dt>Background worker</dt>
-          <dd>Disabled in public demo</dd>
-          <dd>Automatic imports are switched off</dd>
-        </div>
-        <div>
-          <dt>Backup protection</dt>
-          <dd>Disabled in public demo</dd>
-          <dd>Resets automatically on a schedule</dd>
-        </div>
-        <div>
-          <dt>Database schema</dt>
-          <dd>{migrationsCount ? `${migrationsCount} applied migrations` : 'Not recorded'}</dd>
-        </div>
-      </dl>
-      <p className="muted-text">
-        The background worker and scheduled backups are switched off in the shared public demo,
-        which resets automatically to synthetic data.
-      </p>
-    </>
-  );
-}
-
 export function OperationalStatus({
+  fullPage = false,
+  headingRef,
   operational,
   publicDemo: publicDemoOverride,
 }: {
+  fullPage?: boolean;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
   operational?: ClientWorkspaceEnvelope['operational'];
   publicDemo?: boolean;
 }) {
@@ -1063,6 +1038,12 @@ export function OperationalStatus({
     throw new Error('This page needs the Athlete Panel workspace.');
   }
   const publicDemo = publicDemoOverride ?? workspace?.publicDemo ?? contextPublicDemo;
+  const version = workspace?.envelope.applicationVersion;
+  const buildLabels = {
+    commit: 'Commit',
+    source: 'Source',
+    'source-at-startup': 'Source at startup',
+  };
   const values = operationalValuesSchema.parse(
     Object.fromEntries(
       (operational ?? workspace?.envelope.operational ?? []).map((row) => [row.key, row.value]),
@@ -1079,35 +1060,71 @@ export function OperationalStatus({
       ? dateTimeLabel(value)
       : 'Not recorded';
   return (
-    <section className="section-block">
-      <div className="section-heading">
-        <h2>Instance status</h2>
-        <span className="muted-text">
-          {publicDemo ? 'Shared public demo' : 'Visible only to the owner'}
-        </span>
-      </div>
-      {publicDemo ? (
-        <PublicDemoOperationalBody migrationsCount={migrations.length} />
+    <section className={fullPage ? 'app-status-page' : 'section-block'}>
+      {fullPage ? (
+        <PageHeader title="App status" headingRef={headingRef} />
       ) : (
-        <>
-          <dl className="operational-status">
-            <div>
-              <dt>Background worker</dt>
+        <div className="section-heading">
+          <h2>App status</h2>
+          <span className="muted-text">
+            {publicDemo ? 'Shared public demo' : 'Visible only to the owner'}
+          </span>
+        </div>
+      )}
+      <dl className="operational-status">
+        <div>
+          <dt>Application version</dt>
+          <dd>
+            {version ? (
+              <>
+                v{version.version} · {buildLabels[version.kind]}{' '}
+                <code>{version.revision.slice(0, 12)}</code>
+              </>
+            ) : (
+              'Version unavailable'
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Background worker</dt>
+          {publicDemo ? (
+            <>
+              <dd>Disabled in public demo</dd>
+              <dd>Automatic imports are switched off</dd>
+            </>
+          ) : (
+            <>
               <dd role={health.workerWarning ? 'status' : undefined}>{health.worker}</dd>
               <dd>{timestamp(values.worker?.lastSeen)}</dd>
-            </div>
-            <div>
-              <dt>Backup protection</dt>
+            </>
+          )}
+        </div>
+        <div>
+          <dt>Backup protection</dt>
+          {publicDemo ? (
+            <>
+              <dd>Disabled in public demo</dd>
+              <dd>Resets automatically on a schedule</dd>
+            </>
+          ) : (
+            <>
               <dd role={health.backupWarning ? 'status' : undefined}>{health.backup}</dd>
               <dd>Last success: {timestamp(values.lastBackup?.completedAt)}</dd>
-            </div>
-            <div>
-              <dt>Database schema</dt>
-              <dd>
-                {migrations.length ? `${migrations.length} applied migrations` : 'Not recorded'}
-              </dd>
-            </div>
-          </dl>
+            </>
+          )}
+        </div>
+        <div>
+          <dt>Database schema</dt>
+          <dd>{migrations.length ? `${migrations.length} applied migrations` : 'Not recorded'}</dd>
+        </div>
+      </dl>
+      {publicDemo ? (
+        <p className="muted-text">
+          The background worker and scheduled backups are switched off in the shared public demo,
+          which resets automatically to synthetic data.
+        </p>
+      ) : (
+        <>
           {health.backupInfo && <p className="muted-text">{health.backupInfo}</p>}
           {health.workerWarning && (
             <Alert role="status" className="callout">
@@ -1128,6 +1145,16 @@ export function OperationalStatus({
             </p>
           )}
         </>
+      )}
+      {fullPage && !publicDemo && (
+        <section className="app-recovery-help" aria-labelledby="app-recovery-help-title">
+          <h2 id="app-recovery-help-title">Recovery help</h2>
+          <p>
+            {values.lastBackup?.completedAt
+              ? 'Keep the backup key and application encryption key separately from the archive. Run a restore test on your server before you need to recover the instance.'
+              : 'No successful backup has been recorded. Configure a backup destination on your server, keep a separate copy of the backup key, and run a restore test after the first verified backup.'}
+          </p>
+        </section>
       )}
       {migrations.length > 0 && (
         <details className="schema-details">

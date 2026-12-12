@@ -1115,7 +1115,7 @@ describe('Workout timeline expansion (timeline.ts)', () => {
     const missingFtp = buildTrainerPlan(workout, null);
     expect(missingFtp.ok).toBe(false);
     if (!missingFtp.ok) {
-      expect(missingFtp.issues[0]?.link?.href).toBe('/settings');
+      expect(missingFtp.issues[0]?.link?.href).toBe('/settings?tab=profile');
     }
 
     const withFtp = buildTrainerPlan(workout, 280);

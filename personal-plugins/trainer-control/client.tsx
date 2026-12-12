@@ -1036,7 +1036,11 @@ export default function TrainerPage({ data }: PluginPageProps) {
             {ftp !== null ? (
               <>FTP {ftp} W</>
             ) : (
-              <a className="text-button" href="/settings" onClick={openRoute('/settings')}>
+              <a
+                className="text-button"
+                href="/settings?tab=profile"
+                onClick={openRoute('/settings?tab=profile')}
+              >
                 Set FTP in Settings
               </a>
             )}

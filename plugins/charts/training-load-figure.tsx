@@ -24,23 +24,37 @@ export function TrainingLoadFigure({
   today: string;
   loading: boolean;
 }) {
-  const { data, navigate } = useWorkspace();
+  const { data, envelope, navigate } = useWorkspace();
   const restingHeartRateBpm = data.profile?.restingHeartRateBpm;
   const maxHeartRateBpm = data.profile?.maxHeartRateBpm;
-  if (!restingHeartRateBpm || !maxHeartRateBpm)
+  if (!restingHeartRateBpm || !maxHeartRateBpm) {
+    const hasSettings = envelope.plugins.some(
+      (plugin) => plugin.id === 'athlete' && plugin.enabled,
+    );
     return (
       <EmptyState
         icon={<Activity size={25} />}
-        title="Set your resting and maximum heart rate in Settings"
+        title={
+          hasSettings
+            ? 'Set your resting and maximum heart rate in Settings'
+            : 'Training load requires your resting and maximum heart rate'
+        }
         action={
-          <Button variant="outline" className="button" onClick={() => navigate('/settings')}>
-            Open Settings
-          </Button>
+          hasSettings && (
+            <Button
+              variant="outline"
+              className="button"
+              onClick={() => navigate('/settings?tab=profile')}
+            >
+              Open Settings
+            </Button>
+          )
         }
       >
         The estimate weighs each session by its average heart rate between those two values.
       </EmptyState>
     );
+  }
   const days = dailyLoads(summary, { restingHeartRateBpm, maxHeartRateBpm }, today);
   const pastDays = days.filter((day) => day.date <= today);
   if (!summary.trainingLoadSessions.length)

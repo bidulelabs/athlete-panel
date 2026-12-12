@@ -25,6 +25,7 @@ test('sign out other devices ends the other session and keeps this one', async (
       page.getByRole('heading', { name: 'Training calendar', exact: true }),
     ).toBeVisible();
     await page.goto('/settings');
+    await page.getByRole('link', { name: /^Athlete profile/ }).click();
     await page.getByRole('button', { name: 'Sign out other devices', exact: true }).click();
     const confirmation = page.getByRole('alertdialog');
     await expect(confirmation).toContainText('readable for up to 7 days');

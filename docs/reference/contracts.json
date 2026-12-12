@@ -2355,6 +2355,57 @@
             ],
             "additionalProperties": false
           }
+        },
+        "applicationVersion": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "$ref": "#/$defs/__schema146"
+                },
+                "kind": {
+                  "type": "string",
+                  "const": "commit"
+                },
+                "revision": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{40}$"
+                }
+              },
+              "required": [
+                "version",
+                "kind",
+                "revision"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "$ref": "#/$defs/__schema146"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "source",
+                    "source-at-startup"
+                  ]
+                },
+                "revision": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "version",
+                "kind",
+                "revision"
+              ],
+              "additionalProperties": false
+            }
+          ]
         }
       },
       "required": [
@@ -4294,7 +4345,12 @@
         "__schema144": {
           "type": "string"
         },
-        "__schema145": {}
+        "__schema145": {},
+        "__schema146": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+        }
       }
     },
     "onboarding": {

@@ -81,6 +81,8 @@ class DemoRevision(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Staging .* failed'):
                 demo.stage('v1.0.0', 'a' * 40)
             self.assertIn('--skip-domain', command.call_args.args[0])
+            args = command.call_args.args[0]
+            self.assertEqual(args[args.index('--build-env') + 1], 'ATHLETE_PANEL_COMMIT=' + 'a' * 40)
             command.return_value.returncode = 0
             for state in ['BUILDING', 'ERROR', 'CANCELED']:
                 command.return_value.stdout = demo.json.dumps({'deployment': ready | {'readyState': state}})

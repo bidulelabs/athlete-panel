@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { PHASE_PRODUCTION_SERVER } from 'next/constants';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RacePoint } from '@athlete-panel/contracts';
 import nextConfig, { contentSecurityPolicy, securityHeaders } from '../../apps/web/next.config';
@@ -211,7 +212,8 @@ describe('shipped ingress', () => {
       /Content-Security-Policy "([^"]+)"/,
     )![1]!;
     vi.stubEnv('NODE_ENV', 'production');
-    const rules = await nextConfig.headers!();
+    const config = await nextConfig(PHASE_PRODUCTION_SERVER);
+    const rules = await config.headers!();
     expect(rules).toHaveLength(1);
     expect(rules[0]!.source).toBe('/(.*)');
     const byKey = new Map(rules[0]!.headers.map((header) => [header.key, header.value]));
@@ -235,7 +237,8 @@ describe('shipped ingress', () => {
 
   it('keeps CSP active in development while allowing unsafe-eval for Fast Refresh', async () => {
     vi.stubEnv('NODE_ENV', 'development');
-    const rules = await nextConfig.headers!();
+    const config = await nextConfig(PHASE_PRODUCTION_SERVER);
+    const rules = await config.headers!();
     const byKey = new Map(rules[0]!.headers.map((header) => [header.key, header.value]));
     const devPolicy = byKey.get('Content-Security-Policy')!;
     expect(devPolicy).toBe(contentSecurityPolicy('development'));

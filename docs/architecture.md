@@ -18,6 +18,8 @@ Local operation uses the [persistent PostgreSQL container](../compose.local.yml)
 
 The optional [public demo](features/public-demo.md) runs only the web app. GitHub Actions owns staged Vercel releases and database refreshes on its isolated Neon instance. The deployment metadata ties the reset scripts to the release serving visitors. [ADR 032](decisions/032-public-demo.md) records the shared login, upload restrictions and database isolation.
 
+The web build embeds its [application version](features/application-version.md) in server code. The authenticated workspace adapter adds it to the response independently of PostgreSQL, so restoring data cannot change which web version the owner sees.
+
 The packaged worker enables Docker's init process as PID 1 to forward signals and reap orphaned descendants of health-check subprocesses. Node continues to run the worker, and both Docker probe health and the persisted application heartbeat remain distinct checks. Adopted profiles retain their saved Compose model; applying this default to those installations requires explicit configuration reconciliation and worker recreation through the [upgrade procedure](development.md#worker-process-reaping).
 
 | Area             | Responsibility                                                                             | Entry point                                                                   |

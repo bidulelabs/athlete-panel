@@ -34,7 +34,7 @@ const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice
 test.afterAll(() => sql.end());
 const emptyNutrition = { products: [], carryCapacityMillilitres: null, preferences: '' };
 async function openNutrition(page: Page) {
-  await page.goto('/settings');
+  await page.goto('/settings?tab=profile');
   await page.getByRole('tab', { name: 'Nutrition', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Products you use', exact: true })).toBeVisible();
 }
@@ -296,7 +296,7 @@ test('asks to save the profile before nutrition on an instance without one', asy
   await signIn(page, 'light');
   await sql`update athlete.records set deleted=true where kind='profile' and id='owner'`;
   try {
-    await page.goto('/settings');
+    await page.goto('/settings?tab=profile');
     await page.getByRole('tab', { name: 'Nutrition', exact: true }).click();
     await expect(page.getByText('Save your profile first', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add product', exact: true })).toHaveCount(0);

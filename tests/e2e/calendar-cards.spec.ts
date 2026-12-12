@@ -356,7 +356,7 @@ test('the calendar confirms a future ongoing injury on the day where Add was tap
     }
     await expect(notice).toHaveCount(0);
 
-    await page.goto('/settings');
+    await page.goto('/settings?tab=profile');
     await page.getByRole('tab', { name: 'Injury constraints' }).click();
     await expect(page.getByText(bodyArea, { exact: true })).toBeVisible();
 

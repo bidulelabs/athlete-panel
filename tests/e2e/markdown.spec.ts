@@ -182,7 +182,7 @@ test('calendar and settings render all context fields in both themes and at narr
       await page.keyboard.press('Escape');
       await expect(card).toBeFocused();
     }
-    await page.goto('/settings');
+    await page.goto('/settings?tab=profile');
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;
     }, theme);
@@ -292,7 +292,7 @@ test('context editors save and reopen exact source, including both injury fields
 }, info) => {
   test.setTimeout(90000);
   await login(page);
-  await page.goto('/settings');
+  await page.goto('/settings?tab=profile');
   for (const [kind, tab, field, limit] of [
     ['note', 'Notes', 'Note', '20000'],
     ['event', 'Events', 'Notes', '4000'],
@@ -360,7 +360,7 @@ for (const theme of ['dark', 'light']) {
         nested +
         '\n<img src="https://example.com/tracker" onerror="alert(1)">\n' +
         '![image](https://example.com/image.png)\n[unsafe](javascript:alert%281%29)';
-      await page.goto('/settings');
+      await page.goto('/settings?tab=profile');
       await page.getByRole('tab', { name: 'Notes', exact: true }).click();
       await page.getByRole('button', { name: 'Add note', exact: true }).first().click();
       const editor = page.getByRole('dialog');

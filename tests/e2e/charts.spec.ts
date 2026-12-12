@@ -466,6 +466,18 @@ test('estimated training load asks for resting and maximum heart rate first', as
   await expect(page.getByRole('spinbutton', { name: /Resting heart rate/ })).toBeVisible();
 });
 
+test('training load explains missing heart rates without a shortcut when Athlete is disabled', async ({
+  page,
+}) => {
+  await openCharts(page, 'light', elevationAndHeartRateWorkspace(), ['athlete']);
+  await expect(
+    page.getByRole('heading', {
+      name: 'Training load requires your resting and maximum heart rate',
+    }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open Settings' })).toHaveCount(0);
+});
+
 test('the page points to Health for sleep and daily measurements when Health is enabled', async ({
   page,
 }) => {

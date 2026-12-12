@@ -38,6 +38,21 @@ const envelope = () => ({
   },
 });
 describe('public response boundaries', () => {
+  it('accepts a legacy workspace and validates the build revision when supplied', () => {
+    expect(parseWorkspaceEnvelope(envelope()).applicationVersion).toBeUndefined();
+    for (const [kind, revision] of [
+      ['commit', 'a'.repeat(64)],
+      ['source', 'b'.repeat(40)],
+      ['unknown', 'c'.repeat(40)],
+    ]) {
+      expect(
+        workspaceEnvelopeSchema.safeParse({
+          ...envelope(),
+          applicationVersion: { version: '1.0.0', kind, revision },
+        }).success,
+      ).toBe(false);
+    }
+  });
   it.each([false, true])(
     'reads older responses when Garmin connection is %s and honors an explicit empty selection',
     (connected) => {

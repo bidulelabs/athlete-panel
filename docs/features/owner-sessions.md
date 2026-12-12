@@ -6,7 +6,7 @@ An athlete can return to a signed-in browser or installed phone app without ente
 
 ## Intended behavior
 
-On 2026-12-06 the owner requested private logins with no automatic expiry. Each new login stays valid on the server until sign-out or revocation. Signing out ends that device’s session. **Sign out other devices**, in **Settings** under **Profile & zones**, ends every other browser session after a confirmation and keeps the current one. Console password recovery revokes every session.
+On 2026-12-06 the owner requested private logins with no automatic expiry. Each new login stays valid on the server until sign-out or revocation. Signing out ends that device’s session. **Sign out other devices**, in **Settings → Athlete profile** under **Profile & zones**, ends every other browser session after a confirmation and keeps the current one. Console password recovery revokes every session.
 
 ## Acceptance scenarios
 

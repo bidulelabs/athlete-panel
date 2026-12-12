@@ -1,6 +1,10 @@
 import { cookies } from 'next/headers';
 import { readWorkspaceResponse } from '../../../../../instance/workspace-response';
-import { dateSchema, workspaceWorkoutScopeSchema } from '../../../../../packages/contracts/src';
+import {
+  applicationVersionSchema,
+  dateSchema,
+  workspaceWorkoutScopeSchema,
+} from '../../../../../packages/contracts/src';
 import {
   requireActiveSession,
   SESSION_COOKIE,
@@ -8,6 +12,10 @@ import {
 } from '../../../../../packages/host/src/auth';
 import { assert } from '../../../../../packages/host/src/errors';
 import { failure, json } from '../../../../../packages/host/src/http';
+// Inlined into the server bundle by next.config.ts.
+declare const ATHLETE_PANEL_WEB_BUILD: string;
+const applicationVersion = applicationVersionSchema.parse(JSON.parse(ATHLETE_PANEL_WEB_BUILD));
+
 export async function GET(request: Request) {
   try {
     const jar = await cookies();
@@ -24,7 +32,10 @@ export async function GET(request: Request) {
     const workoutScope = workspaceWorkoutScopeSchema.parse(
       url.searchParams.get('workouts') ?? undefined,
     );
-    const response = json(await readWorkspaceResponse({ from, to }, workoutScope));
+    const response = json({
+      ...(await readWorkspaceResponse({ from, to }, workoutScope)),
+      applicationVersion,
+    });
     if (session.persistent && token) jar.set(sessionCookie(token));
     response.headers.set('X-Athlete-Session-Expires', session.offlineUntil.toISOString());
     return response;

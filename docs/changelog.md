@@ -4,6 +4,12 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### App status
+
+- **Settings** opens with **Athlete profile**, **App status** and **Activity sources**. While welcome setup is incomplete, a separate **Welcome setup** prompt appears above **Athlete profile**. The button reads **Start setup** before the wizard begins and **Finish setup** when there is a saved step to resume. Opening a Settings section keeps the current workspace loaded, including any pending retry. The App status row shows your running version and opens backup information and recovery help. Profile and training context tabs remain available under Athlete profile.
+
+- **Settings → App status** and **Plugins → App status** show the running web app’s version, including any prerelease suffix, and a short commit or source fingerprint. Both pages retry a failed initial load after 30 seconds. Long names and versions wrap in the Settings list, and using Back to leave a profile editor closes it. Rebuilding the same source keeps the same fingerprint. On installations without Settings, Garmin points to Plugins and Charts and Apple Health hide profile shortcuts. Rebuild and restart through the normal update procedure. [Running application version](features/application-version.md)
+
 ### Calendar
 
 - Each calendar week with planned workouts now has a **Duplicate week** button next to **Show details** in its opened summary. Pick the week to copy to (the next week by default) and one save adds a copy of every workout of the week on the same day of the target week. A workout of a plan stays in that plan on the matching day; an independent workout stays independent. Logged results, linked activities, notes and events are not copied, and the workouts already in the target week stay as they are. **Recent changes** in **Training plans** lists it as one change, and one **Undo** removes every copy. [Training workspace](features/training-workspace.md#duplicating-a-week)
@@ -21,7 +27,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Security
 
-- **Settings** now has a **Signed-in devices** section under **Profile & zones** with **Sign out other devices**. It ends the login of every other browser and phone and keeps this one signed in, so a lost or sold device no longer stays signed in until the password is recovered at the console. A saved offline calendar already on another device stays readable for up to 7 days. Agent access grants are not touched: each keeps its own **Disconnect**. The public demo does not offer it. [Owner sessions](features/owner-sessions.md)
+- **Settings → Athlete profile** has a **Signed-in devices** section under **Profile & zones** with **Sign out other devices**. It ends the login of every other browser and phone and keeps this one signed in, so a lost or sold device no longer stays signed in until the password is recovered at the console. A saved offline calendar already on another device stays readable for up to 7 days. Agent access grants are not touched: each keeps its own **Disconnect**. The public demo does not offer it. [Owner sessions](features/owner-sessions.md)
 
 ### Interface
 
@@ -120,7 +126,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Settings
 
-- **Settings** has a lighter **Profile & zones** tab. The page is titled **Settings**, like the sidebar and the browser tab (it was **Athlete & context**), without the line above and the line below the title. The sentences under **Athlete profile**, **Weekly availability** and **Training zones** are gone (the zones keep one line about upper bounds in bpm instead of repeating it under each field), and so is the **Your training context** card beside the form. For an owner who set up before the welcome setup existed, the **Welcome setup** block and **Instance status and recovery** no longer sit above the first field: they are one closed section at the end, **Welcome setup and instance status**, which still holds **Run welcome setup**. An owner who has not finished the setup still sees **Finish setup** at the top. No upgrade steps. [First-time onboarding](features/first-time-onboarding.md)
+- **Settings** has a lighter **Profile & zones** tab. The page is titled **Settings**, like the sidebar and the browser tab (it was **Athlete & context**), without the line above and the line below the title. The sentences under **Athlete profile**, **Weekly availability** and **Training zones** are gone (the zones keep one line about upper bounds in bpm instead of repeating it under each field), and so is the **Your training context** card beside the form. No upgrade steps. [First-time onboarding](features/first-time-onboarding.md)
 
 ### Workspace shell
 

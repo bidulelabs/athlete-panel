@@ -181,8 +181,8 @@ vi.mock('@athlete-panel/ui', async (importOriginal) => ({
   useWorkspace: () => workspaceMock,
 }));
 
-const { OnboardingDialog, OnboardingResume } =
-  await import('../../plugins/athlete/onboarding-client');
+const { OnboardingDialog } = await import('../../plugins/athlete/onboarding-client');
+const { SettingsDirectory } = await import('../../plugins/athlete/settings-directory');
 const { ActivitySourceOptions } = await import('../../plugins/athlete/activity-sources-client');
 const { default: GarminPage } = await import('../../plugins/garmin/client');
 const { default: AgentBridgePage } = await import('../../plugins/agent-bridge/client');
@@ -306,9 +306,11 @@ describe('OperationalStatus in public demo mode', () => {
       createElement(
         PublicDemoContext.Provider,
         { value: true },
-        createElement(OperationalStatus, { operational: failingOperational }),
+        createElement(OperationalStatus, { operational: failingOperational, fullPage: true }),
       ),
     );
+    expect(html).toContain('Application version');
+    expect(html).not.toContain('Recovery help');
     expect(html).toContain('Disabled in public demo');
     expect(html).not.toContain('The worker has stopped or failed');
     expect(html).not.toContain('Check the backup service');
@@ -346,7 +348,7 @@ describe('Public demo UI restrictions for athlete and garmin', () => {
         completedAt: null,
       },
     });
-    expect(renderInUi(createElement(OnboardingResume))).toBe('');
+    expect(renderInUi(createElement(SettingsDirectory))).not.toContain('Welcome setup');
     expect(renderInUi(createElement(OnboardingDialog))).toBe('');
 
     const sourcesDemo = renderInUi(createElement(ActivitySourceOptions));
@@ -365,7 +367,7 @@ describe('Public demo UI restrictions for athlete and garmin', () => {
         completedAt: null,
       },
     });
-    expect(renderInUi(createElement(OnboardingResume))).toContain('Run welcome setup');
+    expect(renderInUi(createElement(SettingsDirectory))).toContain('Start setup');
     const sourcesPrivate = renderInUi(createElement(ActivitySourceOptions));
     expect(sourcesPrivate).not.toContain('Adding or configuring activity sources is disabled');
     expect(sourcesPrivate).toMatch(/<button(?![^>]*\bdisabled="")[^>]*>Add Garmin<\/button>/);
@@ -406,7 +408,12 @@ describe('Public demo UI restrictions for athlete and garmin', () => {
     expect(demoHtml).toMatch(/<button[^>]*\bdisabled=""[^>]*>.*Disconnect<\/button>/);
 
     workspaceMock.publicDemo = false;
-    expect(renderInUi(createElement(GarminPage))).toContain('waiting for the background worker');
+    expect(renderInUi(createElement(GarminPage))).toContain('Check App status in Plugins.');
+    const athlete = pluginFixture('athlete', 'Athlete');
+    workspaceMock.envelope.plugins.push(athlete);
+    expect(renderInUi(createElement(GarminPage))).toContain('Check App status in Settings.');
+    athlete.enabled = false;
+    expect(renderInUi(createElement(GarminPage))).toContain('Check App status in Plugins.');
 
     workspaceMock.envelope = makeEnvelope();
     workspaceMock.publicDemo = true;

@@ -478,6 +478,8 @@ test('a failed initial week keeps the loaded dates and Settings usable through r
   const menu = page.getByRole('button', { name: 'Open navigation' });
   if (await menu.isVisible()) await menu.click();
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  const directory = page.getByRole('navigation', { name: 'Settings sections' });
+  await directory.getByRole('link', { name: /^Athlete profile/ }).click();
   const displayName = page.getByLabel('Display name');
   await expect(displayName).toHaveValue('Alex Morgan');
   await displayName.fill('Unsaved name');
@@ -485,6 +487,8 @@ test('a failed initial week keeps the loaded dates and Settings usable through r
   await expect(error).toBeHidden();
   await expect(displayName).toHaveValue('Unsaved name');
 
+  await page.goBack();
+  await expect(directory).toBeVisible();
   await page.goBack();
   await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
   if (test.info().project.name === 'mobile') await expectPhoneDayAtTop(page, '2030-01-07');

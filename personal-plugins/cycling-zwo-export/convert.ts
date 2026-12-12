@@ -71,7 +71,7 @@ function filename(title: string): string {
 }
 
 const positive = (n: number) => Number.isFinite(n) && n > 0;
-const profileLink = { href: '/settings', label: 'Settings → Profile & zones' };
+const profileLink = { href: '/settings?tab=profile', label: 'Settings → Profile & zones' };
 
 type Report = (path: string, message: string, extra?: Partial<WorkoutIssue>) => void;
 type Target = NonNullable<Interval['target']>;

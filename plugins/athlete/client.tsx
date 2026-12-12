@@ -28,13 +28,14 @@ import {
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import { Check, Edit3, Flag, HeartPulse, NotebookPen, Plus, Trash2 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type RefObject } from 'react';
 import { eventDeleteQuestion, mutate } from '../training/public/client';
 import { effectiveDate } from '../training/public/shared';
-import { OnboardingDialog, OnboardingResume } from './onboarding-client';
+import { OnboardingDialog } from './onboarding-client';
 import { PreferenceFields, suggestedPreferences } from './preferences';
 import { NutritionSettings } from './nutrition-settings';
 import { ActivitySourceOptions } from './activity-sources-client';
+import { BackToSettings, SettingsDirectory, useSettingsFocus } from './settings-directory';
 import { SignOutOtherDevices } from './sign-out-other-devices';
 export const contributions = { welcome: OnboardingDialog };
 
@@ -234,25 +235,50 @@ const settingsTabs = {
   injuries: 'Injury constraints',
 } as const;
 
-const settingsTabIds = Object.keys(settingsTabs) as [
-  keyof typeof settingsTabs,
-  ...(keyof typeof settingsTabs)[],
-];
+const settingsTabIds = [
+  'directory',
+  'app-status',
+  ...(Object.keys(settingsTabs) as (keyof typeof settingsTabs)[]),
+] as const;
 
 export default function AthletePage(props: PluginPageProps) {
+  const [tab, setTab] = useTabInAddress(settingsTabIds);
+  const { directory, heading } = useSettingsFocus(tab);
+  if (tab === 'directory') return <SettingsDirectory listRef={directory} />;
+  if (tab === 'app-status')
+    return (
+      <>
+        <BackToSettings />
+        <OperationalStatus fullPage headingRef={heading} />
+      </>
+    );
+  return <AthleteSettings page={props} tab={tab} setTab={setTab} heading={heading} />;
+}
+
+function AthleteSettings({
+  page,
+  tab,
+  setTab,
+  heading,
+}: {
+  page: PluginPageProps;
+  tab: keyof typeof settingsTabs;
+  setTab: (tab: keyof typeof settingsTabs) => void;
+  heading: RefObject<HTMLHeadingElement | null>;
+}) {
   const confirm = useConfirm();
   const { envelope, publicDemo } = useWorkspace();
-  const { data, request } = props;
-  const [tab, setTab] = useTabInAddress(settingsTabIds);
+  const { data, request } = page;
   const [editing, setEditing] = useState<{ kind: ContextKind; record?: any } | null>(null);
   const action = useAction();
-  const existingOwner = envelope.onboarding?.status === 'existing-owner';
   const kind: ContextKind = tab === 'notes' ? 'note' : tab === 'events' ? 'event' : 'injury';
   const records = tab === 'notes' ? data.notes : tab === 'events' ? data.events : data.injuries;
   return (
     <>
+      <BackToSettings />
       <PageHeader
         title="Settings"
+        headingRef={heading}
         actions={
           tab !== 'profile' &&
           tab !== 'activity-sources' &&
@@ -272,23 +298,13 @@ export default function AthletePage(props: PluginPageProps) {
         <TabsContent value={tab}>
           {tab === 'profile' ? (
             <>
-              {!existingOwner && <OnboardingResume />}
-              <ProfileForm key={`setup-${envelope.onboarding?.revision ?? 0}`} {...props} />
+              <ProfileForm key={`setup-${envelope.onboarding?.revision ?? 0}`} {...page} />
               {!publicDemo && <SignOutOtherDevices />}
-              <details>
-                <summary>
-                  {existingOwner
-                    ? 'Welcome setup and instance status'
-                    : 'Instance status and recovery'}
-                </summary>
-                {existingOwner && <OnboardingResume />}
-                <OperationalStatus />
-              </details>
             </>
           ) : tab === 'activity-sources' ? (
             <ActivitySourceOptions />
           ) : tab === 'nutrition' ? (
-            <NutritionSettings {...props} onOpenProfile={() => setTab('profile')} />
+            <NutritionSettings {...page} onOpenProfile={() => setTab('profile')} />
           ) : (
             <>
               <ErrorMessage error={action.error} />

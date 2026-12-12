@@ -27,6 +27,7 @@
 | [First-time onboarding](features/first-time-onboarding.md) | Welcome setup, preferences, activity source choices and saved progress |
 | [Architecture](architecture.md)                            | Processes, ownership, contracts, data boundaries and trust                                           |
 | [Shared interface](features/shared-ui.md) | Component ownership, themes, modal behavior and migration constraints |
+| [Running application version](features/application-version.md) | Where to find the running web version and how to identify a release or custom build |
 | [Garmin sport planning](features/garmin-sport-planning.md) | Sport hierarchy, rest, elevation, strength, notes and recorded metrics |
 | [Training workspace](features/training-workspace.md)       | Planning, calendar, completion, linking, cards and weekly summaries                                  |
 | [Offline calendar](features/offline-calendar.md) | Phone installation, five weeks of saved workouts and offline access |

@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "node ../../scripts/build-offline.mjs && next dev --hostname 127.0.0.1 --port 3000",
-    "build": "node ../../scripts/build-offline.mjs && next build",
+    "build": "node ../../scripts/build-offline.mjs && next typegen && next build",
     "start": "next start --hostname 127.0.0.1 --port 3000"
   },
   "dependencies": {

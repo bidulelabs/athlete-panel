@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 export function tabFromSearch<Tab extends string>(tabs: readonly [Tab, ...Tab[]], search: string) {
   const requested = new URLSearchParams(search).get('tab');
@@ -22,6 +22,11 @@ export function useTabInAddress<Tab extends string>(tabs: readonly [Tab, ...Tab[
   const [tab, setTab] = useState<Tab>(() =>
     typeof window === 'undefined' ? tabs[0] : tabFromSearch(tabs, window.location.search),
   );
+  useEffect(() => {
+    const sync = () => setTab(tabFromSearch(tabs, window.location.search));
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, [tabs]);
   const chooseTab = (next: Tab) => {
     setTab(next);
     window.history.replaceState(null, '', addressWithTab(window.location.href, tabs, next));

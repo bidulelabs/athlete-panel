@@ -56,7 +56,7 @@ for (const theme of ['light', 'dark']) {
       } else await expect(information).toHaveCount(0);
       const status = page
         .locator('.section-block')
-        .filter({ has: page.getByRole('heading', { name: 'Instance status', exact: true }) });
+        .filter({ has: page.getByRole('heading', { name: 'App status', exact: true }) });
       await status.screenshot({
         path: info.outputPath('backup-protection.png'),
         animations: 'disabled',
@@ -70,7 +70,7 @@ for (const theme of ['light', 'dark']) {
   }
 }
 
-test('Instance status shows dates as day, short month, year and time', async ({ page }) => {
+test('App status shows dates as day, short month, year and time', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('Password', { exact: true }).fill(password!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

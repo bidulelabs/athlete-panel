@@ -6,19 +6,20 @@ async function login(page: Page) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
 }
-async function settings(page: Page) {
+async function openAthleteProfile(page: Page) {
   const opener = page.getByRole('button', { name: 'Open navigation' });
   if (await opener.isVisible()) await opener.click();
   await page
     .getByRole('navigation', { name: 'Main navigation' })
     .getByRole('link', { name: 'Settings', exact: true })
     .click();
+  await page.getByRole('link', { name: /^Athlete profile/ }).click();
 }
 test('a stale save offers a reload without a preceding read failure and preserves the draft revision', async ({
   page,
 }) => {
   await login(page);
-  await settings(page);
+  await openAthleteProfile(page);
   await page.getByLabel('Training goals').fill('My unsaved draft');
   const origin = new URL(page.url()).origin;
   const state = await page.request
@@ -146,7 +147,7 @@ test('successful mutation with failed refresh is clearly reported without losing
   page,
 }) => {
   await login(page);
-  await settings(page);
+  await openAthleteProfile(page);
   await page.getByLabel('Training goals').fill('Saved during reload outage');
   await page.route('**/api/workspace?**', (route) =>
     route.fulfill({
@@ -167,7 +168,7 @@ test('successful mutation with failed refresh is clearly reported without losing
 
 test('a proxy error page on save says the change may have been saved', async ({ page }) => {
   await login(page);
-  await settings(page);
+  await openAthleteProfile(page);
   await page.getByLabel('Training goals').fill('Saved behind a failing proxy');
   await page.route('**/api/plugins/training/mutate', (route) =>
     route.fulfill({ status: 502, contentType: 'text/html', body: '<html>Bad gateway</html>' }),

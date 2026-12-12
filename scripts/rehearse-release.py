@@ -111,13 +111,20 @@ def main():
                     cookie = value.split(';')[0]
                 return json.loads(body)
             finally: connection.close()
-        request('/api/health')
+        if request('/api/health') != {'status': 'ready'}:
+            raise RuntimeError('Public health must only report readiness.')
         request('/api/workspace?from=2026-10-19&to=2026-10-25', expected=401)
         request('/api/auth/login', {'password': password})
+        metadata = json.loads(run(compose + ['exec', '-T', 'web', 'cat', '/app/.athlete-panel-release.json']).stdout)
+        expected_version = {'version': metadata['version'], 'kind': 'commit' if metadata.get('commit') else 'source',
+                            'revision': metadata.get('commit') or metadata['sourceDigest']}
         workout_id = str(uuid.uuid4())
         request('/api/plugins/training/mutate', {'idempotencyKey': str(uuid.uuid4()), 'commands': [{'action': 'workout.create', 'values': {'id': workout_id, 'title': 'Synthetic release ride', 'sport': 'cycling', 'schedule': {'kind': 'independent', 'date': '2026-10-25'}, 'durationSeconds': 3600}}]})
         def persisted():
-            state = request('/api/workspace?from=2026-10-19&to=2026-10-25')['state']
+            workspace = request('/api/workspace?from=2026-10-19&to=2026-10-25')
+            if workspace.get('applicationVersion') != expected_version:
+                raise RuntimeError('The running web version differs from the packaged image metadata.')
+            state = workspace['state']
             if not any(item['id'] == workout_id for item in state['workouts']): raise RuntimeError('Restart lost synthetic workout')
         persisted()
         def sql(query, database='rehearsal_test'):

@@ -54,5 +54,55 @@ test('Settings keeps the chosen tab in the address, through a reload', async ({ 
   await expect(tab('Notes')).toHaveAttribute('aria-selected', 'true');
 
   await tab('Profile & zones').click();
+  await expect(page).toHaveURL(/\/settings\?tab=profile$/);
+});
+
+test('App status supports browser history and returning to the Settings list', async ({ page }) => {
+  await signIn(page, 'dark');
+  await page.goto('/settings');
+  const sections = page.getByRole('navigation', { name: 'Settings sections' });
+  const status = sections.getByRole('link', { name: /^App status/ });
+  await status.click();
+  const heading = page.getByRole('heading', { name: 'App status', exact: true });
+  await expect(heading).toBeFocused();
+  await page.goBack();
+  await expect(status).toBeFocused();
+  await page.goForward();
+  await expect(heading).toBeFocused();
+  const sidebarSettings = page
+    .locator('.sidebar')
+    .getByRole('link', { name: 'Settings', exact: true });
+  if (await sidebarSettings.isVisible()) await sidebarSettings.click();
+  else await page.getByRole('link', { name: 'Back to Settings' }).click();
+  await expect(sections).toBeVisible();
   await expect(page).toHaveURL(/\/settings$/);
+});
+
+test('Settings restores the original row after changing a profile tab', async ({ page }) => {
+  await signIn(page, 'light');
+  await page.goto('/settings');
+  const sources = page.getByRole('link', { name: /^Activity sources/ });
+  await sources.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeFocused();
+  await page.getByRole('tab', { name: 'Profile & zones' }).click();
+  await page.getByRole('link', { name: 'Back to Settings' }).press('Enter');
+  await expect(sources).toBeFocused();
+});
+
+test('Settings closes the note editor when browser Back leaves the profile', async ({ page }) => {
+  await signIn(page, 'light');
+  await page.goto('/settings');
+  await page.getByRole('link', { name: /^Athlete profile/ }).click();
+  await page.getByRole('tab', { name: 'Notes', exact: true }).click();
+  await page.getByRole('button', { name: 'Add note', exact: true }).first().click();
+  const editor = page.getByRole('dialog', { name: 'Add note' });
+  await editor.getByLabel('Title', { exact: true }).fill('Unsaved note');
+  await page.goBack();
+  await page.getByRole('link', { name: /^Activity sources/ }).click();
+  await expect(page).toHaveURL(/\/settings\?tab=activity-sources$/);
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Activity sources' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
 });

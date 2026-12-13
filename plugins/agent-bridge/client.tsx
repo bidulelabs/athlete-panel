@@ -47,7 +47,9 @@ function ProposalRow({ item, onReview }: { item: ProposalSummary; onReview: () =
         </p>
       </div>
       <div className="agent-row-actions">
-        <Badge className="badge">{item.undoneAt ? 'Undone' : item.status}</Badge>
+        {item.status !== 'pending' && (
+          <Badge className="badge">{item.undoneAt ? 'Undone' : item.status}</Badge>
+        )}
         <Button variant="outline" onClick={onReview}>
           <Eye size={16} aria-hidden="true" />
           {item.status === 'pending' ? 'Review' : 'View details'}

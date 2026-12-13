@@ -40,7 +40,7 @@ export function AgentHistory() {
               {dateTimeLabel(change.createdAt)}
             </p>
             <div className="agent-row-actions">
-              <Badge className="badge">{change.undoneAt ? 'Undone' : 'Applied'}</Badge>
+              {change.undoneAt && <Badge className="badge">Undone</Badge>}
               <Button
                 variant="outline"
                 disabled={action.busy || Boolean(change.undoneAt) || change.undoable === false}

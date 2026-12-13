@@ -7,6 +7,9 @@ import type { WorkspaceState } from '@athlete-panel/contracts';
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
 
+// "Show that week" can render the new dates before the workspace refresh finishes.
+test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'wait' }));
+
 const onDates =
   (...dates: string[]) =>
   (state: WorkspaceState) => {
@@ -119,9 +122,12 @@ test('keeps the week it saves to while the save is pending', async ({ page }) =>
     await delayed;
     await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
   });
-  await dialog.getByRole('button', { name: 'Duplicate week', exact: true }).click();
-  await expect(dialog.getByLabel('Duplicate to the week of')).toBeDisabled();
-  release();
+  try {
+    await dialog.getByRole('button', { name: 'Duplicate week', exact: true }).click();
+    await expect(dialog.getByLabel('Duplicate to the week of')).toBeDisabled();
+  } finally {
+    release();
+  }
   await expect(dialog).toContainText(/Duplicated 4 workouts to 14.+20 Jan 2030/);
   await dialog.getByRole('button', { name: 'Show that week', exact: true }).click();
   await expect(page.locator('.calendar-day').first()).toHaveAttribute('data-date', '2030-01-14');

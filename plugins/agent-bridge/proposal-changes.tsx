@@ -374,6 +374,19 @@ export function ReviewChange({
                   <TableCell>
                     {!single && <span className="review-mobile-label">{afterLabel}: </span>}
                     {single && action === 'delete' ? row.before : row.after}
+                    {row.fields && (
+                      <details className="review-item-fields">
+                        <summary>Show fields</summary>
+                        <dl>
+                          {row.fields.map((item) => (
+                            <div key={item.field}>
+                              <dt>{item.field}</dt>
+                              <dd>{item.value}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </details>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}

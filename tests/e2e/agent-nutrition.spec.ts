@@ -241,14 +241,17 @@ test('approve nutrition changes, review the rows beside the race plan, apply and
       endingWith('30 g'),
       endingWith('35 g'),
     ]);
-    await expect(cellsOf(`Product 2 (${bar.name}) · Name`)).toHaveText([
-      endingWith('Not present'),
-      endingWith(bar.name),
-    ]);
-    await expect(cellsOf(`Product 2 (${bar.name}) · Type`)).toHaveText([
-      endingWith('Not present'),
-      endingWith('Food'),
-    ]);
+    const newProduct = cellsOf(`Product 2 (${bar.name})`);
+    await expect(newProduct).toHaveCount(2);
+    await expect(newProduct.first()).toHaveText(endingWith('Not present'));
+    await expect(newProduct.last()).toContainText('Food');
+    await expect(
+      fields.getByRole('row').filter({ hasText: `Product 2 (${bar.name}) · ` }),
+    ).toHaveCount(0);
+    const newProductFields = newProduct.last().locator('.review-item-fields');
+    await expect(newProductFields.getByText('Tolerance')).toBeHidden();
+    await newProductFields.getByText('Show fields').click();
+    await expect(newProductFields.getByText('Tolerance')).toBeVisible();
     await expect(cellsOf('Carry capacity')).toHaveText([
       endingWith('1000 ml'),
       endingWith('1500 ml'),

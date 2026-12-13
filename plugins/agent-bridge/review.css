@@ -37,6 +37,28 @@
   min-height: 44px;
   padding-block: 12px;
 }
+.review-item-fields summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  min-height: 44px;
+  padding-block: 12px;
+}
+.review-item-fields dl {
+  margin: 0;
+}
+.review-item-fields dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+  padding-block: 6px;
+  border-top: 1px solid var(--line);
+}
+.review-item-fields dt {
+  font-weight: 500;
+}
+.review-item-fields dd {
+  margin: 0;
+}
 .review-mobile-label {
   display: none;
 }
@@ -68,6 +90,10 @@
   .review-mobile-label {
     display: inline;
     font-weight: 500;
+  }
+  .review-item-fields dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
   }
 }
 .proposal-week + .proposal-week {

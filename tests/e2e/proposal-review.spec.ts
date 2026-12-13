@@ -609,9 +609,13 @@ test('owner reviews a multi-week proposal one line per record, grouped by week',
       planTitle,
     );
     await expect(intervals.getByRole('table')).not.toContainText(planId!);
-    await expect(
-      intervals.getByRole('row').filter({ hasText: 'Intervals · Step 2 · Repetitions' }),
-    ).toContainText('5');
+    const repeatGroup = intervals.getByRole('row').filter({ hasText: 'Intervals · Step 2' });
+    await expect(repeatGroup).toHaveCount(1);
+    await expect(repeatGroup).toContainText('Repeat group, 5 times');
+    const repeatGroupFields = repeatGroup.locator('.review-item-fields');
+    await expect(repeatGroupFields.getByText('Repetitions', { exact: true })).toBeHidden();
+    await repeatGroupFields.getByText('Show fields').click();
+    await expect(repeatGroupFields.getByText('Repetitions', { exact: true })).toBeVisible();
     await expect(intervals.locator('.review-technical pre').first()).toBeHidden();
     for (const theme of ['dark', 'light']) {
       await page.evaluate((value) => {

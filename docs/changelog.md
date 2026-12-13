@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- In proposal review, an item an assistant adds or removes, such as an aid station, a pacing section, a gear item, an exercise, an interval or a nutrition product, now reads as one row with its name and key facts (for example **Aid station 3** with **Synthetic station, 31 km**). A closed **Show fields** fold under the row lists every field. An item that changes still lists one row per changed field. No upgrade steps.
+
 ## v0.12.1 (2026-12-13)
 
 Fixed a public demo outage during repeated database resets on Neon. Migrations can now refresh an existing restricted login and restore its access to recreated tables without PostgreSQL superuser privileges.

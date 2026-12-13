@@ -232,10 +232,13 @@ describe('complete, readable proposal review', () => {
       ],
     };
     const rows = proposalRows({ entity: 'workout', id: workout.id, before: null, after });
-    expect(rows).toContainEqual({
-      field: 'Intervals · Step 1 · Intervals · Step 1 · Target · Maximum',
+    expect(rows.find((row) => row.field === 'Intervals · Step 1')).toEqual({
+      field: 'Intervals · Step 1',
       before: 'Not present',
-      after: '160 bpm',
+      after: 'Repeat group, 3 times',
+      fields: expect.arrayContaining([
+        { field: 'Intervals · Step 1 · Target · Maximum', value: '160 bpm' },
+      ]),
     });
     const removed = proposalRows({ entity: 'workout', id: workout.id, before: after, after: null });
     expect(removed.some((row) => row.field === 'Title' && row.after === 'Not present')).toBe(true);

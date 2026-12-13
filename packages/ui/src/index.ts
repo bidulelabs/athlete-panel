@@ -46,7 +46,7 @@ export {
   FieldError,
 } from './components/field';
 
-export { UiProvider, useConfirm } from './provider';
+export { UiProvider, useConfirm, useDraftNavigation } from './provider';
 export { HistorySheet } from './history-sheet';
 export { HistoryNavigation } from './history-navigation';
 

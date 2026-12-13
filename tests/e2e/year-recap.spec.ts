@@ -73,6 +73,33 @@ test('recaps the year to date from the Calendar in December', async ({ page }) =
   await expect(
     recap.getByRole('region', { name: 'Hours per day, scrolls sideways' }),
   ).toBeVisible();
+  // UX-09. This sparse year ends with one recorded day in December.
+  const selected = recap.locator('.year-recap-cell[aria-pressed="true"]');
+  const readout = recap.locator('.year-recap-readout');
+  await page.keyboard.press('Tab');
+  await expect(selected).toBeFocused();
+  await expect(readout).toBeInViewport({ ratio: 1 });
+  await expect(selected).toBeInViewport();
+  await expect(readout).toHaveText('Wed 11 Dec: 45m');
+  await selected.press('ArrowUp');
+  await expect(selected).toBeFocused();
+  await expect(readout).toHaveText('Tue 10 Dec: no activity');
+  await selected.press('ArrowLeft');
+  await expect(readout).toHaveText('Tue 3 Dec: no activity');
+  if (test.info().project.name === 'mobile') {
+    // With the grid at the lower edge, the first tap must select the day
+    // even when the readout needs to scroll into view.
+    await recap
+      .locator('.year-recap-heatmap')
+      .evaluate((element) => element.scrollIntoView({ block: 'end' }));
+    await recap.getByTitle('Mon 9 Dec: no activity').tap();
+    await expect(readout).toHaveText('Mon 9 Dec: no activity');
+    await expect(readout).toBeInViewport({ ratio: 1 });
+  }
+  const june = recap.getByTitle('Sat 15 Jun: 4h 51m');
+  if (test.info().project.name === 'mobile') await june.tap();
+  else await june.click();
+  await expect(readout).toHaveText('Sat 15 Jun: 4h 51m');
   await expect(recap.getByTitle('Sat 15 Jun: 4h 51m')).toHaveAttribute('data-level', '4');
   await expect(recap.getByTitle('Sat 2 Mar: 1h')).toHaveAttribute('data-level', '2');
   await expect(recap.getByTitle('Tue 1 Jan: no activity')).toHaveAttribute('data-level', '0');
@@ -119,4 +146,5 @@ test('says so when nothing is recorded in the year', async ({ page }) => {
   await openCalendarOn(page, '2041-12-11');
   await page.getByRole('button', { name: 'Your 2041', exact: true }).click();
   await expect(page.getByText('Nothing recorded in 2041 yet')).toBeVisible();
+  await expect(page.locator('.year-recap-cell')).toHaveCount(0);
 });

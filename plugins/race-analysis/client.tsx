@@ -19,6 +19,8 @@ import {
   distance,
   localDate,
   useAction,
+  useConfirm,
+  useDraftNavigation,
   useTabInAddress,
   type PluginPageProps,
   type ExtensionSelection,
@@ -430,9 +432,14 @@ const raceTabs = [
 ] as const;
 function SelectedRace({
   raceId,
+  onDirty,
   undoing,
   ...props
-}: PluginPageProps & { raceId: string; undoing: ReturnType<typeof useAction> }) {
+}: PluginPageProps & {
+  raceId: string;
+  onDirty: (dirty: boolean) => void;
+  undoing: ReturnType<typeof useAction>;
+}) {
   const { value, error, loading, reload } = useRaceAnalysis(raceId, props.request);
   const [tab, setTab] = useTabInAddress(raceTabs);
   if (!value)
@@ -561,6 +568,7 @@ function SelectedRace({
         ) : null}
         <div hidden={tab !== 'preparation'}>
           <Preparation
+            onDirty={onDirty}
             race={value.race}
             course={value.course}
             sections={value.sections}
@@ -587,9 +595,21 @@ export default function RacePage(props: PluginPageProps) {
     races.find((race) => race.date >= localDate()) ??
     races.at(-1);
   const [addingRace, setAddingRace] = useState(false);
+  const confirm = useConfirm();
+  const [dirty, setDirty] = useState(false);
+  useDraftNavigation(() => dirty);
   const addRace = () => setAddingRace(true);
   const undoing = useAction();
-  const chooseRace = (chosenRaceId: string) => {
+  const chooseRace = async (chosenRaceId: string) => {
+    if (chosenRaceId === selected?.id) return;
+    if (
+      dirty &&
+      !(await confirm(
+        'Discard unsaved preparation for ' + selected?.title + '?',
+        'Discard changes',
+      ))
+    )
+      return;
     undoing.setError(null);
     setRaceId(chosenRaceId);
     window.history.replaceState(null, '', `/races?race=${chosenRaceId}`);
@@ -605,7 +625,7 @@ export default function RacePage(props: PluginPageProps) {
           today={today}
           selectedId={selected?.id}
           disabled={undoing.busy}
-          onSelect={chooseRace}
+          onSelect={(id) => void chooseRace(id)}
         />
       )}
       {races.length > 0 && (
@@ -614,7 +634,7 @@ export default function RacePage(props: PluginPageProps) {
             <NativeSelect
               value={selected?.id ?? ''}
               disabled={undoing.busy}
-              onChange={(event) => chooseRace(event.target.value)}
+              onChange={(event) => void chooseRace(event.target.value)}
             >
               {races.map((race) => (
                 <option
@@ -643,7 +663,13 @@ export default function RacePage(props: PluginPageProps) {
         </div>
       )}
       {selected ? (
-        <SelectedRace key={selected.id} raceId={selected.id} undoing={undoing} {...props} />
+        <SelectedRace
+          onDirty={setDirty}
+          key={selected.id}
+          raceId={selected.id}
+          undoing={undoing}
+          {...props}
+        />
       ) : (
         <>
           <PageHeader title="Races" description="Explore the course before race day." />
@@ -662,7 +688,7 @@ export default function RacePage(props: PluginPageProps) {
           defaultEventKind="race"
           onSaved={(values) => {
             if (values.kind !== 'race') return;
-            chooseRace(String(values.id));
+            void chooseRace(String(values.id));
           }}
           onClose={() => setAddingRace(false)}
         />

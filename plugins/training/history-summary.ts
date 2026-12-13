@@ -90,7 +90,7 @@ function distinctElevationGainTexts(
   return [elevationGainText(before, 'metric'), elevationGainText(after, 'metric')];
 }
 
-function valueText(
+export function valueText(
   value: unknown,
   key: string,
   units: 'metric' | 'imperial',

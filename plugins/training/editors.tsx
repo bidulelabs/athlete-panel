@@ -34,6 +34,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
   useAction,
+  useDraftNavigation,
   useConfirm,
   useWorkspace,
   WorkspaceDraftForm,
@@ -59,6 +60,7 @@ import { recordedExerciseResultsText, strengthLoadEdits, strengthSetEdits } from
 import { storedFromUnitField, unitFieldText } from './unit-field';
 import { SportFields } from './sport-fields';
 import { usualSport } from './usual-sport';
+import { useEditReview } from './edit-review';
 import { workoutValidators } from '../../instance/registry.workout-validators';
 import type { Units } from './pace';
 import { IntervalRow, CheckedField, IssueText } from './interval-fields';
@@ -311,7 +313,7 @@ export function WorkoutEditor({
   defaultPlan?: Plan;
   onClose: () => void;
 }) {
-  const { data, envelope, request, disconnected } = useWorkspace();
+  const { data, envelope, disconnected } = useWorkspace();
   const [workout] = useState(initialWorkout);
   const [schedule, setSchedule] = useState<Schedule>(
     workout?.schedule ??
@@ -379,6 +381,7 @@ export function WorkoutEditor({
   const [key] = useState(requestId);
   const [createId] = useState(requestId);
   const action = useAction();
+  const { send, review, resetReview, close } = useEditReview(workout, action, onClose);
   const [factor] = useState(data.profile?.units === 'imperial' ? 1609.344 : 1000);
   const metersPerElevationUnit = imperial ? 0.3048 : 1;
   const form = useRef<HTMLFormElement>(null);
@@ -410,7 +413,8 @@ export function WorkoutEditor({
     };
   }
   function hasUnsavedChanges() {
-    const element = form.current!;
+    const element = form.current;
+    if (!element) return false;
     return (
       JSON.stringify(readFormValues(element)) !== openedValues.current ||
       Array.from(element.querySelectorAll('input')).some((input) => input.validity.badInput)
@@ -430,8 +434,7 @@ export function WorkoutEditor({
     };
     await action.run(
       () =>
-        mutate(
-          request,
+        send(
           [
             workout
               ? {
@@ -450,14 +453,18 @@ export function WorkoutEditor({
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={close}
       title={workout ? 'Edit workout' : 'Add workout'}
       description="Build a session that fits your week."
       wide
       hasUnsavedChanges={hasUnsavedChanges}
       blockDismiss={action.busy}
     >
+      {review}
       <WorkspaceDraftForm
+        style={review ? { display: 'none' } : undefined}
+        inert={action.busy}
+        onChange={resetReview}
         className="dialog-body"
         onSubmit={submit}
         ref={(element) => {
@@ -469,8 +476,15 @@ export function WorkoutEditor({
         <CheckedField label="Workout title" path="title" issues={issues}>
           <Input
             required
-            autoFocus
             name="title"
+            onInput={(event) => {
+              const input = event.currentTarget;
+              input.setCustomValidity(
+                input.value && !input.value.trim()
+                  ? 'Enter a title with at least one visible character.'
+                  : '',
+              );
+            }}
             maxLength={255}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -587,7 +601,7 @@ export function WorkoutEditor({
         </CheckedField>
         <ErrorMessage error={action.error} />
         <div className="dialog-actions">
-          <Button variant="outline" type="button" className="button" onClick={onClose}>
+          <Button variant="outline" type="button" className="button" onClick={close}>
             Cancel
           </Button>
           <SubmitButton busy={action.busy} disabled={disconnected}>
@@ -606,7 +620,7 @@ export function CompletionEditor({
   workout: Workout;
   onClose: () => void;
 }) {
-  const { data, request, disconnected } = useWorkspace();
+  const { data, disconnected } = useWorkspace();
   const [workout] = useState(initialWorkout);
   const [imperial] = useState(data.profile?.units === 'imperial');
   const today = localDate(new Date(), data.profile?.timezone);
@@ -616,6 +630,12 @@ export function CompletionEditor({
   );
   const linked = Boolean(workout.completion?.activityId);
   const action = useAction();
+  const [dirty, setDirty] = useState(false);
+  useDraftNavigation(
+    () => dirty || status !== (workout.completion?.status ?? 'completed'),
+    action.busy,
+  );
+  const { send, review, resetReview, close } = useEditReview(workout, action, onClose);
   const [key] = useState(requestId);
   const [factor] = useState(data.profile?.units === 'imperial' ? 1609.344 : 1000);
   const metersPerElevationUnit = imperial ? 0.3048 : 1;
@@ -624,8 +644,15 @@ export function CompletionEditor({
         ?.elevationMeters
     : workout.completion?.elevationGainMeters;
   return (
-    <Modal open onClose={onClose} title="Log completion" description={workout.title}>
+    <Modal open onClose={close} title="Log completion" description={workout.title}>
+      {review}
       <WorkspaceDraftForm
+        style={review ? { display: 'none' } : undefined}
+        inert={action.busy}
+        onChange={() => {
+          setDirty(true);
+          resetReview();
+        }}
         className="dialog-body"
         onSubmit={(event) => {
           event.preventDefault();
@@ -634,8 +661,7 @@ export function CompletionEditor({
             const loads = status === 'skipped' ? [] : strengthLoadEdits(fields, workout, imperial);
             const exerciseSets = status === 'skipped' ? [] : strengthSetEdits(fields, workout);
             const notes = String(fields.get('completionNotes') ?? '');
-            return mutate(
-              request,
+            return send(
               [
                 {
                   action: 'workout.complete',
@@ -811,7 +837,7 @@ export function CompletionEditor({
         </Field>
         <ErrorMessage error={action.error} />
         <div className="dialog-actions">
-          <Button variant="outline" type="button" className="button" onClick={onClose}>
+          <Button variant="outline" type="button" className="button" onClick={close}>
             Cancel
           </Button>
           <SubmitButton busy={action.busy} disabled={disconnected}>
@@ -827,17 +853,24 @@ export function WorkoutInspector({
   workout,
   onClose,
   onActivityDetails,
+  onDraftChange,
   alwaysOverlay = false,
 }: {
   workout: Workout;
+  onDraftChange?: (workout: Workout | null) => void;
   alwaysOverlay?: boolean;
   onClose: () => void;
   onActivityDetails?: (id: string) => void;
 }) {
   const confirm = useConfirm();
   const { data, request, from, to, readRange } = useWorkspace();
-  const [editing, setEditing] = useState(false);
-  const [completing, setCompleting] = useState(false);
+  const [editor, setEditor] = useState<'workout' | 'completion' | null>(null);
+  function showEditor(next: typeof editor) {
+    // A refresh may move the selected workout out of its parent list while
+    // this editor is open. Release the selection only when the editor closes.
+    onDraftChange?.(next ? workout : null);
+    setEditor(next);
+  }
   const [linking, setLinking] = useState(false);
   const action = useAction();
   const date = effectiveDate(workout, data.plans);
@@ -895,7 +928,7 @@ export function WorkoutInspector({
         units={data.profile?.units ?? 'metric'}
         activityLinked={!!linkedProvider}
         onClose={onClose}
-        deferResize={editing || completing || linking || !!viewedActivity || unlinkReview !== null}
+        deferResize={editor !== null || linking || !!viewedActivity || unlinkReview !== null}
         alwaysOverlay={alwaysOverlay}
         completion={completion}
         plan={plan && { title: plan.title, href: `/plans?plan=${plan.id}` }}
@@ -907,7 +940,7 @@ export function WorkoutInspector({
                   variant="default"
                   className="button primary full-width"
                   ref={logButton}
-                  onClick={() => setCompleting(true)}
+                  onClick={() => showEditor('completion')}
                 >
                   {linkedProvider && <Edit3 size={16} />}
                   {completion ? 'Edit completion' : 'Log workout'}
@@ -1017,7 +1050,7 @@ export function WorkoutInspector({
         }
       >
         <div className="inspector-actions">
-          <Button variant="outline" className="button" onClick={() => setEditing(true)}>
+          <Button variant="outline" className="button" onClick={() => showEditor('workout')}>
             <Edit3 size={14} />
             Edit
           </Button>
@@ -1138,8 +1171,10 @@ export function WorkoutInspector({
           }
         />
       )}
-      {editing && <WorkoutEditor workout={workout} onClose={() => setEditing(false)} />}
-      {completing && <CompletionEditor workout={workout} onClose={() => setCompleting(false)} />}
+      {editor === 'workout' && <WorkoutEditor workout={workout} onClose={() => showEditor(null)} />}
+      {editor === 'completion' && (
+        <CompletionEditor workout={workout} onClose={() => showEditor(null)} />
+      )}
       {linking && <LinkActivityDialog workout={workout} onClose={() => setLinking(false)} />}
     </>
   );

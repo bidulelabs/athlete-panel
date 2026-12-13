@@ -1,3 +1,4 @@
+import { expectAxisContrast } from './chart-contrast';
 import { expectPhoneDayAtTop, firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { chartsSummaryInputSchema, emptyWorkspace, profileSchema } from '@athlete-panel/contracts';
@@ -112,6 +113,7 @@ for (const theme of ['dark', 'light']) {
       /^Night\s*Average 7h 29m\s*Not recorded$/,
     );
     await expect(page.locator('.health-sleep-plot .recharts-bar-rectangle')).toHaveCount(26);
+    await expectAxisContrast(page.locator('.health-sleep-plot'));
     await expect(page.locator('.health-sleep-plot .recharts-line-dots circle')).toHaveCount(4);
     await expect(page.locator('.health-hero')).not.toContainText(/Latest|resting|HRV/i);
     await expect(page.locator('.health-metric > span')).toHaveText([

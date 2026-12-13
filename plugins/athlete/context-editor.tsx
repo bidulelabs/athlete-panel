@@ -18,6 +18,7 @@ import {
   SubmitButton,
   Textarea,
   useAction,
+  useDraftNavigation,
   useWorkspace,
   WorkspaceDraftForm,
 } from '@athlete-panel/ui';
@@ -49,6 +50,8 @@ export function ContextEditor({
   const [eventKind, setEventKind] = useState(record?.kind ?? defaultEventKind ?? 'goal');
   const [racePriority, setRacePriority] = useState(record?.priority ?? '');
   const action = useAction();
+  const [dirty, setDirty] = useState(false);
+  useDraftNavigation(() => dirty, action.busy);
   const [key] = useState(requestId);
   const [createdEventId] = useState(requestId);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -102,13 +105,20 @@ export function ContextEditor({
             : 'A little context for your training week.'
       }
     >
-      <WorkspaceDraftForm className="dialog-body" onSubmit={submit}>
+      <WorkspaceDraftForm className="dialog-body" onChange={() => setDirty(true)} onSubmit={submit}>
         {kind !== 'injury' && (
           <Field label="Title">
             <Input
-              autoFocus
               required
               name="title"
+              onInput={(event) => {
+                const input = event.currentTarget;
+                input.setCustomValidity(
+                  input.value && !input.value.trim()
+                    ? 'Enter a title with at least one visible character.'
+                    : '',
+                );
+              }}
               maxLength={255}
               defaultValue={record?.title ?? ''}
               placeholder={kind === 'note' ? 'e.g. Travel day' : 'e.g. Autumn half marathon'}
@@ -174,7 +184,6 @@ export function ContextEditor({
           <>
             <Field label="Body area">
               <Input
-                autoFocus
                 required
                 name="bodyPart"
                 maxLength={255}

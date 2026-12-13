@@ -27,6 +27,7 @@ import {
   SubmitButton,
   Textarea,
   useAction,
+  useDraftNavigation,
   useConfirm,
   useWorkspace,
   type PluginPageProps,
@@ -114,6 +115,8 @@ function PlanEditor({
   const action = useAction();
   const [key] = useState(requestId);
   const [startDate, setStartDate] = useState(plan?.startDate ?? defaultStartDate);
+  const [dirty, setDirty] = useState(false);
+  useDraftNavigation(() => dirty, action.busy);
   return (
     <Modal
       open
@@ -122,6 +125,7 @@ function PlanEditor({
       description="Give your sessions a starting point. You can schedule the plan later."
     >
       <form
+        onChange={() => setDirty(true)}
         className="dialog-body"
         onSubmit={(event) => {
           event.preventDefault();
@@ -163,9 +167,16 @@ function PlanEditor({
       >
         <Field label="Plan title">
           <Input
-            autoFocus
             required
             name="title"
+            onInput={(event) => {
+              const input = event.currentTarget;
+              input.setCustomValidity(
+                input.value && !input.value.trim()
+                  ? 'Enter a title with at least one visible character.'
+                  : '',
+              );
+            }}
             maxLength={255}
             defaultValue={plan?.title ?? defaultTitle}
             placeholder="e.g. Autumn endurance block"
@@ -388,7 +399,9 @@ function PlanDetails({
   const workouts = data.workouts.filter(
     (workout) => workout.schedule.kind === 'plan' && workout.schedule.planId === plan.id,
   );
-  const selected = workouts.find((workout) => workout.id === selectedId);
+  const [editingWorkout, setEditingWorkout] = useState<Workout | null>(null);
+  const inPlan = workouts.find((workout) => workout.id === selectedId);
+  const selected = inPlan ?? (editingWorkout?.id === selectedId ? editingWorkout : null);
   const weeks = planWeeks(workouts);
   const phases = planPhases(plan, data.plans, data.periods);
   const openWeek = weekToOpen(
@@ -540,6 +553,10 @@ function PlanDetails({
         <WorkoutInspector
           key={selected.id}
           workout={selected}
+          onDraftChange={(draft) => {
+            setEditingWorkout(draft);
+            if (!draft && !inPlan) setSelectedId(null);
+          }}
           onClose={() => setSelectedId(null)}
           alwaysOverlay
         />

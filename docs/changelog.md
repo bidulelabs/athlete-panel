@@ -4,6 +4,9 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- Calendar editors keep keyboard focus, and phone week summaries open in view. Settings tabs keep drafts, and changing races or using browser history asks before discarding unsaved changes. You can compare conflicting workout edits and completion logs before saving again. Invalid titles and heart-rate zones point to the field to fix.
+- Review the full workout before linking an activity. Chart labels are easier to read in both themes, dates stay visible as tables scroll, and the year heatmap shows the selected day by touch or keyboard. No upgrade steps.
+
 - Pending proposals in **Agent workspace** no longer carry a "pending" badge, and **Change history** shows a badge only on changes you undid. Past proposals still show whether they were applied, rejected or undone. No upgrade steps.
 - The sign-in page says less: it drops the subtitle, the password placeholder and the "No subscription" line, and shows the password recovery help under a closed **Forgot your password?** fold.
 

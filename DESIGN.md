@@ -115,7 +115,7 @@ The `accent-dark` and `accent-light` tokens identify the same orange role. Use t
 
 ### Neutral
 
-Use `--bg`, `--sidebar`, `--surface`, `--surface-raised`, `--hover`, `--text`, `--muted`, `--faint` and `--line` according to their existing roles. Essential labels require readable contrast; faint styling is not a substitute for hierarchy.
+Use `--bg`, `--sidebar`, `--surface`, `--surface-raised`, `--hover`, `--text`, `--muted`, `--faint` and `--line` according to their existing roles. Chart and sleep axis labels use the muted text token with at least 4.5 to 1 contrast against their surface. Keep the first date column opaque and fixed during horizontal chart table scrolling. Essential labels require readable contrast; faint styling is not a substitute for hierarchy.
 
 ### Semantic facts
 
@@ -159,7 +159,7 @@ Calendar workout cards use 5px corners, fact cards and icon controls use 6px, an
 
 Workspace content begins with each page's own heading and controls, without a repeated workspace label or divider above it. The phone navigation bar retains its brand, navigation and theme controls. Reload controls appear with errors when recovery is needed. Provider import actions live on their feature page; Garmin pairs primary **Sync latest data** with secondary **Refresh date range**.
 
-Save recovery uses a secondary **Reload saved data** button within the form's error message, including inside dialogs. Keep it reachable with a 44px minimum height, disable it during the read, and show the reload result nearby. Preserve the draft and dialog while refreshing stored data; reserve **Try again** for the existing workspace-load error action.
+After a workout revision conflict, show the saved value alongside the draft and require an explicit choice for competing changes to the same field. Save recovery uses a secondary **Reload saved data** button within the form's error message, including inside dialogs. Keep it reachable with a 44px minimum height, disable it during the read, and show the reload result nearby. Preserve the draft and dialog while refreshing stored data; reserve **Try again** for the existing workspace-load error action.
 
 A button is named for its gesture: **Add X** creates (**Create plan** for a plan), **Save X** confirms an edit with the name of what is edited and never says **Save changes**, **Link a workout** or **Link an activity** links, according to what is chosen, **Open X** shows an item or goes to another page, and **Edit** opens the editor of the item in view. A window keeps its title; only its buttons follow this.
 
@@ -175,7 +175,7 @@ During a desktop drag, outline the hovered valid day in the accent color. Reserv
 
 ### Weekly summary
 
-The compact header stays attached to its week. Keep dates/This week, five icon/value metric groups and a separate 44px toggle. Target 44–48px where the available calendar width permits; wrap whole groups on smaller screens, preserving all metrics. Recorded values precede planned values. Explain labels, units, ordering and coverage through hover/focus tooltips and tap/click popovers. Use a small missing-data indicator beside affected values. The first disclosure shows eight flat metric cells, session counts and the comparison legend. A second “Show details” disclosure contains the comparison table, statuses, session links and one closed line, **Sleep, HRV and elevation coverage**, for the elevation, sleep and HRV coverage; it resets when the week closes. Warnings about possible duplicates remain visible. Follow [the training specification](docs/features/training-workspace.md).
+The compact header stays attached to its week. Keep dates/This week, five icon/value metric groups and a separate 44px toggle. Target 44–48px where the available calendar width permits; wrap whole groups on smaller screens, preserving all metrics. Recorded values precede planned values. Explain labels, units, ordering and coverage through hover/focus tooltips and tap/click popovers. Use a small missing-data indicator beside affected values. On phones, opening the disclosure brings the metrics below the sticky controls and closing it returns to the visible day. The first disclosure shows eight flat metric cells, session counts and the comparison legend. A second “Show details” disclosure contains the comparison table, statuses, session links and one closed line, **Sleep, HRV and elevation coverage**, for the elevation, sleep and HRV coverage; it resets when the week closes. Warnings about possible duplicates remain visible. Follow [the training specification](docs/features/training-workspace.md).
 
 ### Workout inspector and dialogs
 

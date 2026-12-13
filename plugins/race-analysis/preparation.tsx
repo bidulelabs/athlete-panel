@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import {
   Button,
@@ -74,11 +74,13 @@ export function Preparation({
   reload,
   undoing,
   visible,
+  onDirty,
 }: Pick<PluginPageProps, 'data' | 'request'> &
   Pick<RaceAnalysis, 'race' | 'course' | 'sections'> & {
     reload: () => Promise<unknown>;
     undoing: ReturnType<typeof useAction>;
     visible: boolean;
+    onDirty: (dirty: boolean) => void;
   }) {
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
@@ -89,6 +91,10 @@ export function Preparation({
     rows: RacePlan['pacing'];
     courseSections: string;
   } | null>(null);
+  useLayoutEffect(() => {
+    onDirty(draft !== null);
+    return () => onDirty(false);
+  }, [draft, onDirty]);
   const [formResets, setFormResets] = useState(0);
   const openingCopyDialog = useAction();
   const [copyDialog, setCopyDialog] = useState<RacePastEffortsToCopy | null>(null);

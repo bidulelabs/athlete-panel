@@ -191,6 +191,9 @@ test.describe('installed live ZWO export', () => {
         const list = preview.getByRole('list', { name: 'Ride segments' });
         await list.focus();
         await expect(list.getByRole('listitem')).toHaveCount(8);
+        await expect(list.getByRole('listitem').first()).toContainText(
+          /Ride at \d+(\.\d)?–\d+(\.\d)?% FTP \(130–160 W\)/,
+        );
         await expect(list.getByRole('listitem').nth(6)).toContainText('21:00–23:00');
         await expect(list.getByRole('listitem').nth(6)).toContainText('Recovery · Easy spin.');
         await page.screenshot({
@@ -469,6 +472,11 @@ test.describe('installed live ZWO export', () => {
           .getByRole('button', { name: 'Review', exact: true })
           .click();
         const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
+        // Other suites can fill today's calendar. Large reviews start with the week closed.
+        const week = dialog.locator('.proposal-week > details');
+        await expect(week).toHaveCount(1);
+        if ((await week.getAttribute('open')) === null)
+          await week.locator('summary').first().click();
         await expect(dialog.locator('.proposal-diff').filter({ hasText: title })).toContainText(
           'Ready for Zwift',
         );

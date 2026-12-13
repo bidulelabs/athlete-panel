@@ -22,9 +22,7 @@
   <a href="https://github.com/bidulelabs/athlete-panel/actions/workflows/verify.yml"><img alt="Verification workflow" src="https://img.shields.io/github/actions/workflow/status/bidulelabs/athlete-panel/verify.yml?branch=main&label=checks"></a>
 </p>
 
-Athlete Panel is a self-hosted training calendar and race-planning workspace built for a single athlete. Plan your weeks, compare prescriptions against what you actually did, and keep every workout, health log, and GPX course in a PostgreSQL database you own on your own computer or server.
-
-Garmin’s Personal API imports multi-sport activities and daily health metrics. With Apple Watch, you can import workouts, workout heart rate and optional routes through Apple Health. You can also control an indoor smart trainer from your browser or connect an AI assistant that proposes changes for your approval.
+**Athlete Panel is a self-hosted training calendar for one athlete.** Plan a week, compare it with what you actually did and use past efforts to prepare for a race. Your records live in PostgreSQL on your computer or server. You can start with manual entries alone.
 
 <p align="center">
   <a href="https://athlete-panel.bidulelabs.com">
@@ -39,29 +37,21 @@ Garmin’s Personal API imports multi-sport activities and daily health metrics.
 
 ## Try it first
 
-Open the [live demo](https://athlete-panel.bidulelabs.com) and press **Enter Demo** to explore a preloaded synthetic workspace:
+> **The [live demo](https://athlete-panel.bidulelabs.com) is shared. Use fictional data only.** Other visitors can see edits. The workspace [resets regularly](docs/features/public-demo.md).
 
-- **Calendar:** planned, completed, and linked cycling, running, and strength workouts, plan phases, and overnight health tiles.
-- **Charts:** 56 days of synthetic history with weekly volume & climbing, Banister TRIMP (7-day / 42-day) estimated training load, and resting heart rate / HRV against their usual ranges.
-- **Races:** 7-tab race preparation for the synthetic **Ridge Trail 28 km** GPX course, including reference efforts, terrain sections, pacing scenarios, nutrition, and a printable race card.
-- **Agent workspace:** a read-only sample AI proposal diff ready to inspect.
-- **Indoor cycling:** **Cycling ZWO export** and **Smart trainer control** are pre-enabled so you can preview rides, download `.zwo` files, or open the `/trainer` cockpit.
+1. Choose **Enter Demo** and open **Calendar**. Find the most recent **past** cycling workout called **Threshold intervals** marked **Partial**. On Monday or Tuesday in the demo’s Paris timezone, go back two weeks to Wednesday.
+2. Compare **48 minutes recorded** with **60 planned**. Can you tell why the ride ended early?
+3. Choose **View imported activity** to inspect the sample Garmin recording. [Tell us what was clear or hard to find](https://github.com/bidulelabs/athlete-panel/issues/new?template=feedback.yml).
 
-The live demo is a shared workspace with fictional data — anyone visiting can see edits, so use made-up entries only. It [resets regularly](docs/features/public-demo.md), so edits are temporary. In demo mode, **Plugins** toggles are read-only, Garmin and Apple Health configuration are disabled, race GPX/FIT file uploads and connecting or applying AI agents are switched off, and external Markdown links render as plain text.
-
-> **Project maturity.** Athlete Panel is under active development and built for one athlete per installation. Automated CI tests installation, migrations, HTTPS container startup, and encrypted backup/restore with synthetic fixtures; when self-hosting, verify TLS renewal on your domain, off-host backup restoration, and Garmin Personal API coverage for your own account on your server. The documentation on `main` describes the development version — see the [changelog](docs/changelog.md) for the release you installed. [Latest stable verification report](https://github.com/bidulelabs/athlete-panel/releases/latest/download/verification.json) · [Operator server checklist](docs/release-readiness.md#operator-acceptance-on-the-intended-server)
+The demo disables provider setup, file uploads, plugin changes and agent connections or edits. You can still explore **Ridge Trail 28 km**, preview a ride or inspect a sample proposal.
 
 ## What you can do
 
-- 📅 **Plan your weeks.** Structured workouts with intervals, rest days, planned climbing, and ordered strength exercises (sets, reps, weights), grouped into training plans with phases.
-- ✅ **Log what happened.** Mark sessions done, partly done, or skipped and record real duration, distance, and effort while keeping planned prescriptions separate from recorded facts.
-- ⌚ **Bring in your watch.** Read-only import of multi-sport Garmin activities, sleep, and daily health metrics (resting heart rate, overnight HRV, steps, stress, Body Battery) via [Garmin's Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api/) (an individual self-service key — no commercial Health API approval needed), or Apple Watch workouts, GPS routes, and heart-rate zones via the free [Sync for Health](https://apps.apple.com/app/sync-for-health/id6819742018) iPhone app (requires **iOS 26+** and **HTTPS**).
-- 📈 **See your week and trends at a glance.** Planned against recorded duration, distance, and climbing alongside sleep and HRV. **Charts** tracks weekly volume and climbing against phase targets, 7-day / 42-day Banister TRIMP estimated training load, and resting heart rate / HRV against their 60-night usual ranges.
-- 🏁 **Prepare a race.** Upload a GPX course to inspect distance, smoothed climbing, terrain sections, elevation profile with slope strip, optional Plan IGN v2 base map, and a moving-time finish estimate calibrated from your own past GPX/FIT efforts. Plan aid stations, drop bags, nutrition, pacing scenarios, post-race review, and a printable race card across 7 tabs.
-- 🚴 **Ride indoors & export workouts.** Optional **Smart trainer control** drives Web Bluetooth FTMS trainers (such as Wahoo KICKR CORE) in ERG or virtual-slope mode directly from Chromium browsers — control-only, so your Garmin watch/head unit or Apple Watch remains the single recording source with no duplicates. Also export structured cycling workouts to Zwift (`.zwo`) or print your training week.
-- 🤖 **Get suggestions from an AI assistant (optional).** Connect an external assistant of your choice through date- and category-scoped grants that expire automatically. Review every proposed change as an exact diff, apply it yourself, and undo it when later edits do not conflict.
-- 📱 **Use it on your phone, even offline.** Responsive phone layouts in light and dark themes. A rolling five-week window (the previous two weeks, this week, and the next two) is cached on your phone so you can read saved workouts without a connection.
-- 🧩 **Toggle optional plugins live.** Turn bundled optional plugins (**Smart trainer control**, **Cycling ZWO export**, **Printable training week**) on or off immediately in **Plugins** without rebuilding or restarting, or write your own local TypeScript source plugins.
+- **Plan and log.** Schedule intervals, strength sets and rest days. Compare weekly volume and climbing with your targets alongside sleep, heart rate and HRV. Review five weeks of saved workouts offline on your phone.
+- **Connect a watch.** Optional read-only imports support [Garmin Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api/) and Apple Health through [Sync for Health](https://apps.apple.com/app/sync-for-health/id6819742018) on iOS 26+ over HTTPS. [Import guide](docs/integrations.md)
+- **Prepare for race day.** Combine a GPX course with past GPX or FIT efforts to estimate moving time, compare pacing scenarios and print a race card.
+- **Ride indoors.** Enable optional plugins to export Zwift `.zwo` workouts or control a Bluetooth FTMS trainer from a compatible Chromium browser.
+- **Review suggestions.** Give an [external AI assistant](docs/ai-agents.md) access to selected dates and categories. Inspect each proposed change before you apply it.
 
 <table>
   <tr>
@@ -93,141 +83,43 @@ The live demo is a shared workspace with fictional data — anyone visiting can 
 
 <sub>Screenshots use fictional athletes, synthetic GPS tracks, and made-up training records.</sub>
 
-## Why it is different
-
-- **Your PostgreSQL database — no subscription or cloud lock-in.** Unlike hosted platforms such as **TrainingPeaks**, **Intervals.icu**, **Strava**, or **Garmin Connect**, every workout, health record, GPX course, and note lives in PostgreSQL on your own machine or server. There is no account with the project, no recurring fee, and no cloud lock-in.
-- **Bring-your-own AI with exact reviewable diffs.** There is no embedded LLM, chat box, or opaque coaching algorithm. When you want AI help, connect an external assistant of your choice: access is scoped to the dates and categories you pick, expires on its own, and every edit arrives as an exact diff you approve before it touches your calendar.
-- **Weekly training, trail race prep, and indoor control together.** Combines structured multi-sport planning, 7-tab GPX race preparation, and control-only Web Bluetooth FTMS indoor trainer support in one focused self-hosted workspace.
-- **Made for one athlete — with honest trade-offs.** Skipping team accounts, social feeds, public sign-up, and billing keeps the application small and private. The trade-off is yours to carry: you choose where it runs and when to upgrade, and you are responsible for keeping your server secured and backed up.
-
 ## Set it up
-
-Choose either the Docker server bundle or a local checkout on your own computer. Garmin, Apple Health, and AI assistants are optional and can be added after first sign-in.
-
-### On a Linux AMD64 server (Docker, no Node or pnpm)
-
-Prebuilt GHCR container images target **Linux AMD64 (`x86-64`)**; ARM64 / Raspberry Pi hosts build from source using the included `Dockerfile` ([custom images and source upgrades](docs/development.md#custom-images-and-source-upgrades)).
-
-**Prerequisites:** Python 3.10+, Docker Engine with Compose v2 and Buildx, and a domain pointing at the server (TCP ports 80 and 443 open for built-in Caddy HTTPS). No Node, pnpm, or Git checkout is needed on the server.
-
-Follow the [server installation steps](docs/development.md#download-the-release-bundle) to download the bundle into a new empty directory, verify its checksum, and install it for your domain.
-
-Already running **Traefik**, **Nginx Proxy Manager**, or your own **Caddy**? You can run behind an existing reverse proxy and manage upgrades through [adopted Compose installations](docs/development.md#adopting-an-existing-compose-installation) (`--ingress external`). Full options, off-host backups, and upgrades are in [Install and run](docs/install.md) and the [private-server install guide](docs/development.md#private-server-installation).
 
 ### Local checkout (macOS, Linux, WSL2)
 
-**Prerequisites:** [Node.js](https://nodejs.org) 22 (`22.13+`), [pnpm](https://pnpm.io) `11.28.8` (`npm install --global pnpm@11.28.8`, or enable via Corepack), and [Docker](https://docs.docker.com/get-started/get-docker/) with Compose v2. On Windows, use WSL2 with Docker integration.
+[Download](https://github.com/bidulelabs/athlete-panel/archive/refs/heads/main.zip) or clone the repo. Use [Node.js](https://nodejs.org) 22 (22.13+), [pnpm](https://pnpm.io) 11.28.8 and running [Docker](https://docs.docker.com/get-started/get-docker/) with Compose v2. Open a terminal in the repository root.
 
-1. **Get the code.** [Download](https://github.com/bidulelabs/athlete-panel/archive/refs/heads/main.zip) or clone this repository, and open a terminal in its folder.
-2. **Set it up.** Installs dependencies, generates private local settings and PostgreSQL storage, and asks you to choose your login password:
+**Setup displays both password entries in your terminal.** Choose 12–256 characters in a private terminal and keep scrollback private. For automation, pass a protected file or password-manager pipe to [`pnpm run setup --password-stdin`](docs/development.md#local-development).
 
-   ```sh
-   pnpm install --frozen-lockfile
-   pnpm run setup
-   ```
+```sh
+pnpm install --frozen-lockfile
+pnpm run setup
+pnpm run local
+```
 
-3. **Start it.** Launches the web app and background worker together, then open [http://127.0.0.1:3000](http://127.0.0.1:3000) and sign in:
+Open the **printed URL** (default `http://127.0.0.1:3000`) and sign in. **Ctrl+C** stops the web app and worker. PostgreSQL keeps running and its Docker volume retains your data. Next time, run `pnpm run local`.
 
-   ```sh
-   pnpm run local
-   ```
+Keep a separate private recovery copy of the generated `.env`. If storage exists and that file goes missing, restore the matching file including its encryption key. [Setup and troubleshooting](docs/development.md#local-setup-troubleshooting) · [Local updates](docs/development.md#updating-a-local-checkout)
 
-## Your data stays yours
+### On a Linux AMD64 server (Docker, no Node or pnpm)
 
-- **Your server, your database.** Training and health records are stored in PostgreSQL on the computer or server you choose. The app needs no account with the project and no hosted model service.
-- **Garmin, the official way.** Athlete Panel uses [Garmin's Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api/) with an individual self-service key you create in Garmin Connect. It never asks for your Garmin password, does not scrape Garmin Connect, and only reads from Garmin. Disconnecting deletes the key and keeps what you already imported.
-- **Secrets are protected.** Garmin keys and cached tokens are encrypted at rest in PostgreSQL (AES-256-GCM). Your login password uses a salted scrypt hash, and session, agent grant, and Apple Health upload tokens are stored hashed.
-- **An AI only sees what you approve.** You pick the dates and categories, and access ends after one week by default (up to 30 days). Private notes are off by default, and you can revoke access at any time. Whatever you share goes to the model provider of the assistant you chose, so check its terms first.
-- **Encrypted backups included.** Guided server installations enable scheduled encrypted database backups automatically (with optional remote off-host mount verification); manual Compose setups and local checkouts configure backups separately. A backup kept only on the same server will not survive losing that server, so keep a copy and your separate recovery keys elsewhere.
+The [release bundle](docs/development.md#download-the-release-bundle) targets Linux AMD64. The [guided install](docs/development.md#private-server-installation) needs Python 3.10+, Docker with Compose v2 and Buildx, a domain and ports 80 and 443 for Caddy. ARM64 needs a [custom source build](docs/development.md#custom-images-and-source-upgrades) outside the verified image path. Use `--ingress external` when [adopting an existing Compose installation](docs/development.md#adopting-an-existing-compose-installation) with its own HTTPS proxy.
 
-[Privacy and security in detail](docs/privacy-and-security.md)
+## Limits and privacy
 
-## Questions
+Each installation has one owner. There are no teams or public signups. Offline access is read-only. Connected assistants send the data you approve to your chosen provider. Check its terms before granting access.
 
-<details>
-<summary><b>Do I need a Garmin watch?</b></summary>
-
-No. You can plan and log everything by hand. Garmin and Apple Health are optional imports, and the local setup needs no Garmin or AI credentials.
-
-</details>
-
-<details>
-<summary><b>Do I need an AI assistant?</b></summary>
-
-No. Athlete Panel has no chat or model built in and needs no AI subscription. If you connect an assistant, it works through your own account with the provider you chose.
-
-</details>
-
-<details>
-<summary><b>What can it import today?</b></summary>
-
-Multi-sport activities, sleep, and daily health from Garmin through its [Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api/); Apple Watch workouts, GPS routes, and heart-rate readings through the free [Sync for Health](https://apps.apple.com/app/sync-for-health/id6819742018) iPhone app (requires iOS 26+ and HTTPS); and manual GPX race courses plus GPX/FIT reference efforts in Race analysis. Watch imports are read-only: nothing is written back to Garmin or Apple Health. For indoor cycling, you can export structured workouts as Zwift `.zwo` files or drive a Bluetooth FTMS smart trainer directly from a Chromium browser. See [Garmin and Apple Health](docs/integrations.md).
-
-</details>
-
-<details>
-<summary><b>Can my coach or my team use it?</b></summary>
-
-Not at the moment. Each installation belongs to one athlete. Team accounts are outside the current scope.
-
-</details>
-
-<details>
-<summary><b>What does it cost?</b></summary>
-
-The software is free under the MIT license. If you rent a server to run it, that server has its own cost.
-
-</details>
-
-<details>
-<summary><b>Is it safe to put on the internet?</b></summary>
-
-Use HTTPS if you reach it from outside your home. Self-hosting gives you control over your data, but it does not secure a server by itself, so keep the system updated and test your backups. See [Privacy and security](docs/privacy-and-security.md).
-
-</details>
-
-<details>
-<summary><b>How do I update it?</b></summary>
-
-Take a verified backup first, then follow the guide for your installation: [update a server](docs/development.md#coordinated-upgrades-and-plugin-activation) or [update a local copy](docs/development.md#updating-a-local-checkout). The [changelog](docs/changelog.md) lists what changed in each release.
-
-</details>
-
-<details>
-<summary><b>Something went wrong. Where do I ask?</b></summary>
-
-[Open a bug report](https://github.com/bidulelabs/athlete-panel/issues/new/choose) with steps to reproduce using made-up data. For a security problem, follow the private reporting instructions in the [security policy](SECURITY.md#reporting-a-vulnerability).
-
-</details>
+You operate the server. Keep HTTPS and software current, store encrypted backups and recovery keys separately off-host and test restoration. Guided server installs schedule backups. Local and manual installs need separate backup configuration. [Privacy and security](docs/privacy-and-security.md) · [Operator checklist](docs/release-readiness.md#operator-acceptance-on-the-intended-server)
 
 ## Feedback
 
-Real-world feedback is especially welcome right now — whether you kick the tires on the live demo or run your own instance:
-
-- **Self-hosters:** installation ergonomics, reverse-proxy setups (`--ingress external` with Traefik, Nginx Proxy Manager, or Caddy), ARM64 source builds, backup/restore friction, and security review.
-- **Runners, trail runners, cyclists, and multi-sport athletes:** weekly calendar ergonomics, Garmin Personal API or Apple Watch import gaps, race course analysis and moving-time estimates, and Bluetooth FTMS trainer compatibility.
-
-Use [GitHub Issues](https://github.com/bidulelabs/athlete-panel/issues/new/choose) for questions, workflow feedback, bug reports and feature requests. Use made-up data in public reports and [report vulnerabilities privately](SECURITY.md#reporting-a-vulnerability).
-
-## How it works
-
-1. Your browser talks to the Athlete Panel web app, running on your computer or server.
-2. A background worker fetches your Garmin data and runs scheduled jobs. Both keep everything in one PostgreSQL database.
-3. An AI assistant can only send proposals. You review them, and the app applies them with the same checks as your own edits.
-
-More in [How it works](docs/how-it-works.md).
+**Where did the plan and recording become hard to compare?** If you tried self-hosting, which setup step needed more explanation? [Share feedback](https://github.com/bidulelabs/athlete-panel/issues/new?template=feedback.yml) or [report a bug or request a feature](https://github.com/bidulelabs/athlete-panel/issues/new/choose) with made-up examples. [Report security concerns privately](SECURITY.md#reporting-a-vulnerability).
 
 ## Documentation
 
-- [Install and run](docs/install.md): on your computer or on a Linux server, settings, backups
-- [Garmin and Apple Health](docs/integrations.md): connect your watch data
-- [AI agents](docs/ai-agents.md): let an assistant propose changes
-- [Features and sports](docs/features.md): everything the app does today
-- [Privacy and security](docs/privacy-and-security.md): what is stored, encrypted and shared
-- [Roadmap and current limits](docs/roadmap.md): what is not done yet
-- [Changelog](docs/changelog.md): what changed in each release
-- [All documentation](docs/README.md): specifications, decisions and operations
-- [Contributing](CONTRIBUTING.md): set up the code, run the checks, send a change
+- [Install and run](docs/install.md) · [Server upgrades](docs/development.md#coordinated-upgrades-and-plugin-activation) · [Latest stable verification report](https://github.com/bidulelabs/athlete-panel/releases/latest/download/verification.json)
+- [Features and sports](docs/features.md) · [How it works](docs/how-it-works.md) · [Roadmap and limits](docs/roadmap.md)
+- [All documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Changelog](docs/changelog.md) for differences between `main` and your installed release
 
 ## License
 

@@ -18,14 +18,16 @@ This route runs the web app and worker on your computer, with PostgreSQL in Dock
 
 #### 1. Install and set up
 
-Clone or download this repository, open a terminal in its root, and run:
+Use a private terminal. **Both entries of your 12–256 character login password are visible** and may remain in scrollback. For automation use [protected stdin](development.md#local-development) with `pnpm run setup --password-stdin`.
+
+Clone or download this repository, open a terminal in its root, and run these commands.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm run setup
 ```
 
-Setup checks your tools, generates private database passwords and an encryption key, starts PostgreSQL in Docker, and initializes the database. **You only choose and confirm your login password** (12–256 characters). Your password is visible in the terminal while you type and confirm it.
+Setup checks your tools, generates private database passwords and an encryption key, starts PostgreSQL in Docker, and initializes the database.
 
 There is no need to copy `.env.example`, generate keys, construct database URLs or load environment variables manually. Generated settings are saved in an owner-readable `.env` file excluded from Git. Keep a separate private recovery copy: its encryption key is needed to recover encrypted Garmin credentials. Backups are configured separately.
 
@@ -39,7 +41,7 @@ pnpm run local
 
 This loads the saved configuration, ensures PostgreSQL is running, and starts **the web app and background worker together in one terminal**. Administrative credentials are kept out of both application processes.
 
-Open **[http://127.0.0.1:3000](http://127.0.0.1:3000)** and sign in with your chosen password. `http://localhost:3000` also works locally; use the same address consistently because login cookies belong to that hostname. You can start planning immediately; Garmin and AI connections are optional.
+Open the URL printed at startup (default `http://127.0.0.1:3000`) and sign in with your chosen password. `http://localhost:3000` also works locally; use the same address consistently because login cookies belong to that hostname. You can start planning immediately; Garmin and AI connections are optional.
 
 Press **Ctrl+C** to stop the web app and worker. PostgreSQL stays running and its Docker volume retains your data. Run `pnpm run local` again next time; you do not need to repeat setup. The worker must stay running for imports and automatic synchronization; the browser tab can be closed.
 

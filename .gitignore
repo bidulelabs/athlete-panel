@@ -8,9 +8,8 @@ test-results/
 .runtime/
 /apps/web/public/offline-calendar.html
 /apps/web/public/sw.js
-.env
-.env.*
-.envrc
+/apps/web/next-env.d.ts
+.env*
 !.env.example
 *.log
 .DS_Store
@@ -19,7 +18,11 @@ test-results/
 backups/
 *.partial
 .playwright-mcp/
-.impeccable/critique/
+**/.impeccable/critique/
+**/.impeccable/config.local.json
+**/.claude/settings.local.json
+.vercel/
+.pnpm-store/
 
 # Default private agent workflow exports
 context.json
@@ -38,9 +41,10 @@ private-exports/
 *.bak
 
 # Local fitness / health provider exports and credentials
-*.fit
-*.tcx
-*.gpx
+*.[fF][iI][tT]
+*.[tT][cC][xX]
+*.[gG][pP][xX]
+*.[zZ][wW][oO]
 export.zip
 export.xml
 apple_health_export/

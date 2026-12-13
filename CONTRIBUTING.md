@@ -8,7 +8,13 @@ Read the [README](README.md), [development guide](docs/development.md), [archite
 
 Discuss a substantial feature in an issue before implementing it. Explain the user problem and a small first version. Use synthetic athletes and measurements; never attach real health exports, credentials or an unredacted `.env` file. Report vulnerabilities through [SECURITY.md](SECURITY.md), not ordinary issues.
 
-Generate synthetic activity files in test code, as in the [GPX fixture builder](tests/fixtures/race-analysis.ts). Raw GPX, FIT and TCX files are excluded from Git publication, images and source backups, including under `tests/fixtures`, because their filenames cannot distinguish made-up routes from real athlete data.
+Generate synthetic activity files in test code, as in the [GPX fixture builder](tests/fixtures/race-analysis.ts). Raw GPX, FIT, TCX and ZWO files are excluded from Git publication, images and source backups, including under `tests/fixtures`, because their filenames cannot distinguish made-up routes from real athlete data.
+
+## Before your first commit
+
+**Both author and committer email must pass the [publication allowlist](scripts/publication-check.py) on every reachable commit.** Use your forge’s no-reply address (for example, your GitHub address under `users.noreply.github.com`). Pseudonyms are welcome. Set the repository email with `git config --local user.email "YOUR_GITHUB_NOREPLY_ADDRESS"` after substituting your actual address. Check `git var GIT_AUTHOR_IDENT` and `git var GIT_COMMITTER_IDENT` locally before committing.
+
+`python3 scripts/publication-check.py --staged` checks the exact staged files. After committing, `python3 scripts/publication-check.py --ref HEAD` checks committed files and reachable commit identities. Changing Git configuration affects future commits only. Coordinate any earlier findings with a maintainer before publishing.
 
 ## Making a change
 
@@ -25,7 +31,7 @@ Do not claim a Garmin live check, deployment or recovery test unless it actually
 
 Athletes and developers are both welcome to contribute. Share how you train, where the current workflow falls short, or what would make the application easier to use. Feedback from trail runners, cyclists, triathletes, strength athletes and people combining disciplines will help shape broader sport support.
 
-Use the [quick start](docs/install.md#try-it-locally) for local development and read [AGENTS.md](AGENTS.md), the [architecture](docs/architecture.md) and the relevant feature specification before changing behavior.
+Use the [verification guide](docs/development.md#verification) for disposable checks or the [quick start](docs/install.md#try-it-locally) for a persistent local installation and read [AGENTS.md](AGENTS.md), the [architecture](docs/architecture.md) and the relevant feature specification before changing behavior.
 
 ```text
 apps/web/              Next.js web entry point
@@ -46,6 +52,7 @@ Keep feature behavior in plugins and public contracts in the shared package. Use
 Run the standard checks from the repository root:
 
 ```sh
+pnpm install --frozen-lockfile
 pnpm check
 pnpm build
 ```
@@ -54,6 +61,6 @@ pnpm build
 
 ## License and attribution
 
-Contributions are provided under the project’s [MIT license](LICENSE). Only contribute code, text and assets you have the right to redistribute. Identify copied third-party material and its license in the pull request; keep required notices in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Pseudonymous contributions are welcome. Configure your Git identity and a private/noreply commit email before committing if you want to keep your personal identity private.
+Contributions are provided under the project’s [MIT license](LICENSE). Only contribute code, text and assets you have the right to redistribute. Identify copied third-party material and its license in the pull request; keep required notices in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Third-party dependencies and separately licensed materials retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for vendored data notices, optional map tile attribution and notable dependency license terms. Athlete Panel builds on the open-source tools listed in [How it works](docs/how-it-works.md). Garmin supplies the Personal API and its documentation. Garmin and Body Battery names belong to their respective owners; this independent project makes no Garmin endorsement claim.

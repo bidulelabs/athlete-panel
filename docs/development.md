@@ -2,6 +2,16 @@
 
 This is the command authority for the repository. The executable definitions are [package scripts](../package.json), [production Compose](../compose.yml), [local database Compose](../compose.local.yml), [Dockerfile](../Dockerfile), and [operational scripts](../scripts/operations.ts). Read [architecture](architecture.md) and the relevant [feature specification](README.md) before changing behavior. Verification results and deployment gates belong in the [execution record](plans/mvp-execution.md), not this runbook.
 
+## Find a task
+
+| Task | Start here |
+| --- | --- |
+| Work on a change | [Local development](#local-development) · [Troubleshooting](#local-setup-troubleshooting) · [Verification](#verification) · [Browser checks](#isolated-browser-checks) |
+| Look up a command | [Command reference](#command-reference) · [Agent CLI](#external-agent-cli) · [Historical review](#historical-review-and-annual-planning-commands) |
+| Operate an instance | [Install](#private-server-installation) · [Adopt Compose](#adopting-an-existing-compose-installation) · [Backups](#backup-policy-and-monitoring) · [Recovery](#restore-and-owner-recovery) |
+| Upgrade or release | [Local checkout](#updating-a-local-checkout) · [Server and plugins](#coordinated-upgrades-and-plugin-activation) · [Release procedure](#preparing-a-release-image-and-bundle) |
+| Extend the app | [Plugins and docs](#extension-and-documentation-maintenance) · [Shared UI](#shared-ui-component-maintenance) · [Database access](#runtime-database-access-and-existing-installations) |
+
 ## Prerequisites and configuration
 
 Use a currently patched Node.js 22 release (minimum compatible version 22.13), pnpm 11.28.8, and PostgreSQL 17. Backups/restores additionally need matching PostgreSQL 17 `pg_dump` and `pg_restore` binaries on `PATH`, or `PG_BIN_DIR` pointing to their directory. The production image includes these tools. Docker Engine with Compose v2 is required for the packaged installation. The application has no required model service, Garmin account, hosted database, or external authentication provider.
@@ -59,7 +69,7 @@ After changing contracts, manifests/composition or canonical skills, run `pnpm g
 
 ## Local development
 
-Start Docker Desktop/Engine. From the repository root, run:
+Start Docker Desktop/Engine. Use a private terminal because setup displays both password entries. For automation use the protected stdin option below. Run these commands from the repository root.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -71,7 +81,7 @@ Setup checks Node/pnpm/Docker, generates independent random database passwords a
 
 Local uses PostgreSQL 17 on `127.0.0.1:55440`, database `athlete_panel`, runtime role `athlete_panel_app` and administrative role `athlete_panel`. The Docker volume `athlete-panel-local_database` retains records across restarts. Web and worker run on the host. Only the setup/migration/bootstrap process receives the admin connection. Both commands ignore ambient database/test/Compose overrides and parse `.env` as data rather than sourcing shell commands. The protected file is the configuration authority for these local commands.
 
-`pnpm run local` starts the database if necessary, checks the installed composition/schema and owner, then runs the web development server and background worker together. Open `http://127.0.0.1:3000` or `http://localhost:3000`. Sessions belong to the hostname used for login. Ctrl+C stops both process groups (including descendants), allowing up to 40 seconds for graceful shutdown before termination. If either exits unexpectedly, the sibling stops and the launcher returns a failure. PostgreSQL remains running and no volumes are removed. Stop the local launcher before using database start/stop commands. `pnpm db:stop` stops the local database when desired; `pnpm db:start` starts it again. Normal subsequent sessions need only `pnpm run local`.
+`pnpm run local` starts the database if necessary, checks the installed composition/schema and owner, then runs the web development server and background worker together. Open the URL printed at startup (default `http://127.0.0.1:3000`, also available at `http://localhost:3000`). Sessions belong to the hostname used for login. Ctrl+C stops both process groups (including descendants), allowing up to 40 seconds for graceful shutdown before termination. If either exits unexpectedly, the sibling stops and the launcher returns a failure. PostgreSQL remains running and no volumes are removed. Stop the local launcher before using database start/stop commands. `pnpm db:stop` stops the local database when desired; `pnpm db:start` starts it again. Normal subsequent sessions need only `pnpm run local`.
 
 Setup preserves valid existing configuration and initialized owner accounts. An interrupted fresh setup resumes using the same secrets; an existing owner/database is checked without migrations or password changes. If the checkout and database schema differ, follow [Updating a local checkout](#updating-a-local-checkout). Neither command is an automatic update or password-recovery operation. Existing installations whose permissions predate the restricted runtime role need the documented permission transition first.
 
@@ -396,17 +406,21 @@ The owner explicitly authorized replacing intermediate, unreleased PR migrations
 
 ## Verification
 
-After password-policy changes, run `pnpm exec tsx scripts/benchmark-passwords.ts` to record synthetic single/concurrent-check latency and peak process memory; it reads no owner data and is not a timing-sensitive CI gate. Scrypt uses N=65536, r=8, p=2 and a 96 MiB allocation limit, with two concurrent login checks per web process. Legacy hashes upgrade on successful login. The coordinated migration/permission-refresh procedure installs the restricted upgrade function; previous artifacts require matched-backup rollback after a hash upgrade.
+### Unit checks and build
 
-The guided local workflow has its own isolated rehearsal:
+Use a clean shell at the repository root with Node 22.13+ in the 22 line and pnpm 11.28.8. Leave owner settings and database URLs out of test shells. `pnpm check` includes unit tests. For just the unit suite run `pnpm test:unit`. Neither step needs guided setup.
 
 ```sh
-python3 scripts/rehearse-local.py
+pnpm install --frozen-lockfile
+pnpm check
+pnpm build
 ```
 
-Run it after installing dependencies. It needs Python 3, Docker and cached pnpm dependencies; it copies source into a temporary checkout, uses the actual credential generator with isolated ports/project, tests terminal password entry and application startup, and removes only its temporary services/storage afterward. It never loads the owner's `.env`. Unit tests separately cover default credential generation, private file handling, port conflicts and child-process failure cleanup. The CI verification job runs both.
+After password-policy changes, run `pnpm exec tsx scripts/benchmark-passwords.ts` to record synthetic single/concurrent-check latency and peak process memory; it reads no owner data and is not a timing-sensitive CI gate. Scrypt uses N=65536, r=8, p=2 and a 96 MiB allocation limit, with two concurrent login checks per web process. Legacy hashes upgrade on successful login. The coordinated migration/permission-refresh procedure installs the restricted upgrade function; previous artifacts require matched-backup rollback after a hash upgrade.
 
-Start the disposable test service and explicitly point tests at it:
+### Disposable database and integration tests
+
+Install **PostgreSQL 17 client tools** on the host. Check `pg_dump --version` and `pg_restore --version`. If needed, point `PG_BIN_DIR` at their version 17 directory and add it to `PATH` for `createdb`. Use the disposable [test Compose service](../compose.test.yml) with its own privileged test role. The suites manage roles and databases. The operations suite creates and drops uniquely named databases to exercise encrypted backup and restore with real `pg_dump` and `pg_restore`. Never give this role access to personal storage.
 
 ```sh
 pnpm test:db:start
@@ -416,13 +430,54 @@ pnpm test:integration
 pnpm build
 ```
 
-For the public demo browser matrix, migrate a separate loopback database named `athlete_panel_demo_ui_test` and seed it with both `ATHLETE_PANEL_DEMO=true` and `ATHLETE_PANEL_PUBLIC_DEMO=true`. Start a separate web process with `ATHLETE_PANEL_PUBLIC_DEMO=true` and the existing synthetic browser settings. Set `PLAYWRIGHT_BASE_URL` to that server and run:
+The service uses temporary storage. Keep it running for browser checks. Run `pnpm test:db:stop` when finished. Stop and recreate this disposable service for a fresh browser run.
+
+### Guided setup rehearsal
+
+After installing dependencies, use Python 3, Docker Compose, the PostgreSQL tools and cached pnpm dependencies. Run `python3 scripts/rehearse-local.py` for a disposable checkout with a unique project and ports. It never loads your `.env`. On a **disposable Docker host** with no local installation and port 55440 free, CI runs `python3 scripts/rehearse-local.py --fresh` to exercise port conflict and initial configuration through the actual CLI. Both modes check cancellation, resume, first sign-in, save, restart and upgrade safeguards.
+
+### Isolated browser checks
+
+Use the production build above, a fresh test service and free loopback port 3000. In a dedicated shell run the following from the repository root. Stop on any error, including an existing database. These values are exclusively for disposable synthetic fixtures.
+
+```sh
+(
+  set -eu
+  # Migrations prefer ADMIN_DATABASE_URL when set. Keep the entire run on test storage.
+  unset ADMIN_DATABASE_URL APP_DATABASE_PASSWORD APP_DATABASE_ROLE ATHLETE_PANEL_INSTANCE_PATH
+  unset ATHLETE_PANEL_DEMO ATHLETE_PANEL_PUBLIC_DEMO E2E_PUBLIC_DEMO DEMO_PASSWORD
+  pnpm exec playwright install chromium webkit
+  export DATABASE_URL=postgres://athlete_panel_test:synthetic-test-only@127.0.0.1:55439/athlete_panel_ui_test
+  export E2E_DATABASE_URL="$DATABASE_URL" E2E_PASSWORD=AthletePanel-demo-only-2026
+  export ATHLETE_PANEL_E2E=true COOKIE_SECURE=false
+  export ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+  export APP_ORIGIN=http://127.0.0.1:3000 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000
+  PGPASSWORD=synthetic-test-only createdb -h 127.0.0.1 -p 55439 -U athlete_panel_test athlete_panel_ui_test
+  pnpm db:migrate
+  ATHLETE_PANEL_DEMO=true pnpm demo:seed
+  web=apps/web/.next/standalone/apps/web
+  mkdir -p "$web/.next/static" "$web/public"
+  cp -R apps/web/.next/static/. "$web/.next/static/"
+  cp -R apps/web/public/. "$web/public/"
+  HOSTNAME=127.0.0.1 PORT=3000 node "$web/server.js" &
+  server=$!
+  trap 'kill "$server" 2>/dev/null || true' EXIT
+  curl --retry 10 --retry-connrefused --retry-delay 1 --fail --silent "$APP_ORIGIN/api/health"
+  pnpm test:e2e --project=desktop --project=mobile --project=offline-iphone
+)
+```
+
+For the public demo matrix repeat the subshell with `athlete_panel_demo_ui_test` in both `createdb` and the URL, and port 3001 in both origins and `PORT`. Before migration export `ATHLETE_PANEL_DEMO=true ATHLETE_PANEL_PUBLIC_DEMO=true`. Replace the last Playwright command with the following.
 
 ```sh
 E2E_PUBLIC_DEMO=true pnpm test:e2e tests/e2e/workspace.spec.ts --project=desktop --project=mobile --grep 'create, edit, log completion|public demo'
 ```
 
-The operations suite creates and drops uniquely named databases under the test server, exercising encrypted backup/restore rather than mocking `pg_dump`. Do not grant this test role access to production storage. Set `PG_BIN_DIR` if another PostgreSQL major version is first on `PATH`. Build and unit success do not establish Docker deployment, HTTPS, off-host durability, Garmin account permissions, or visual correctness.
+The offline iPhone project exercises the saved calendar in mobile WebKit. Playwright requires an explicit loopback `PLAYWRIGHT_BASE_URL` and checks readiness for isolated synthetic storage before mutations. `ATHLETE_PANEL_E2E=true` leaves authentication and permissions intact. Keep `E2E_DATABASE_URL` identical to the browser server’s loopback `_test` database. Onboarding resets synthetic setup, profile and connection fixtures there. Review desktop and mobile layouts, keyboard use, both themes and failure states alongside the assertions. [CI sequence](../.github/workflows/verify.yml)
+
+### Additional operational checks
+
+Build and unit success do not establish Docker deployment, HTTPS, off-host durability, Garmin account permissions or visual correctness.
 
 After building the production image, exercise worker process reaping with:
 
@@ -431,8 +486,6 @@ python3 scripts/rehearse-worker-health.py --image athlete-panel:release-check --
 ```
 
 This runs the unchanged packaged health-check command through Docker's health-check scheduler, with 20 successful, 20 failed and 20 timed-out probes. An idle Node parent and synthetic PostgreSQL views provide deterministic heartbeat states without provider jobs or owner data. Only the fixture's probe interval/timeout/startup grace/retries are shortened; its PID limit is 256. Tests inspect zombies and cgroup task counts and compare six successful probes without init to diagnose the subprocess chain. Each run owns an internal network and temporary database with no published ports, and removes its containers/storage afterward. The release container rehearsal runs this check in CI. It is a bounded regression test, not a production soak test.
-
-For browser checks, use a separate local `_test` database, run migrations and the explicit demo seed there, build/start the app, set `PLAYWRIGHT_BASE_URL` and `E2E_PASSWORD`, install the Chromium and WebKit browsers with `pnpm exec playwright install chromium webkit`, then run the browser command. The offline iPhone project exercises the saved calendar with mobile WebKit. The suite requires an explicit `PLAYWRIGHT_BASE_URL` and refuses to mutate a server unless its readiness endpoint confirms isolated synthetic storage. Start that server with `ATHLETE_PANEL_E2E=true` and a loopback `_test` database; the flag changes no authentication or permission checks. It refuses remote hosts and never starts a server with inherited production configuration. Set `E2E_DATABASE_URL` to the same explicitly isolated loopback `_test` database used by that browser server. The onboarding browser suite resets only synthetic setup/profile/connection fixtures there and refuses missing or non-test targets. Review desktop and mobile layouts, keyboard use, light/dark themes and failure states as well as assertions. [CI](../.github/workflows/verify.yml) records the repeatable automated sequence.
 
 Garmin routine tests use injectable transport and synthetic fixtures. An owner-account smoke check is a separate authorized step: configure the Personal API key and timezone in the app; health-history bounds are selected internally; check recent data, historical coverage/progress, retry after interruption, daily metric availability and a provider correction without duplicating records. Never paste API keys or real provider payloads into test fixtures or logs.
 
@@ -815,6 +868,8 @@ Use the same selectors with `install` for a new custom instance. A registry-host
 No application SQL migration is introduced by this image workflow. Existing managed state is read in place and gains image metadata at the next successful upgrade. Older source-built installations can upgrade through `--source`/`--local-image`; switching deliberately to a stock registry image needs the acknowledgement above. Finish any pending operation with the controller that started it before changing controller versions. Older manual Compose and local installations are not automatically adopted: use their existing coordinated procedures below. A controller protocol change or PostgreSQL major upgrade requires a separately documented transition.
 
 ### Preparing a release image and bundle
+
+Complete the [FIT redistribution decision](release-readiness.md#fit-redistribution-decision) before triggering publication.
 
 Add user-visible changes to **Unreleased** in the [changelog](changelog.md) as they land. Before tagging a stable release, move its changes under a heading of the form `## vX.Y.Z (YYYY-MM-DD)` and leave Unreleased ready for the next change. Give each beta or release candidate its own dated entry using the full tag (for example, `v0.2.0-beta.1`). When preparing the stable entry, include changes and upgrade steps that matter to someone coming from the previous stable release.
 

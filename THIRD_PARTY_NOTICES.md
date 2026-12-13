@@ -57,7 +57,7 @@ No IGN map tiles or cartographic data are stored in or redistributed by this rep
 
 This Git repository does not vendor `node_modules`; users and build pipelines install npm packages directly from the npm registry according to `package.json` and `pnpm-lock.yaml`. Built artifacts and container images produced with [Dockerfile](Dockerfile) include installed production `node_modules`, whose full license texts remain in each package directory.
 
-The summary below records notable license terms and notices observed in the installed production dependency tree (`pnpm-lock.yaml` / `node_modules`):
+The summary below records notable license terms and notices observed in installed dependency files and build outputs (`pnpm-lock.yaml` / `node_modules`):
 
 ### `@garmin/fitsdk@21.221.0` (proprietary — Garmin FIT Protocol License Agreement)
 
@@ -71,6 +71,7 @@ The summary below records notable license terms and notices observed in the inst
   - Prohibits renting, leasing, lending, selling, sublicensing, assigning, distributing, publishing, transferring or otherwise making the Licensed Technology available to any third party except as set forth in the agreement (Section 2(c)), and prohibits distributing it under licenses requiring source-code disclosure or modification rights (Section 2(d)).
   - Prohibits competitive benchmarking, safety-critical or hazardous use, and deviating from FIT protocol standards (Sections 2(f)–(h) and 3).
 - **Distribution notice:** Athlete Panel's source repository does not redistribute `@garmin/fitsdk`; each user or build environment obtains it directly from npm under Garmin's license terms. Anyone redistributing prebuilt container images (such as images built from [Dockerfile](Dockerfile)) or binary bundles that contain `node_modules/@garmin/fitsdk` must review compliance with Garmin's FIT Protocol License Agreement (especially Section 2(c)) before public redistribution.
+- **Release status:** The [release helper](scripts/release-ci.py) pushes the tested runtime image to GHCR. That image contains the SDK. The [redistribution checklist](docs/release-readiness.md#fit-redistribution-decision) is pending maintainer review. A passing build or an existing tag provides no evidence of permission.
 
 ### `cn@0.5.2` (MIT)
 
@@ -82,12 +83,12 @@ The summary below records notable license terms and notices observed in the inst
 - **Role:** Direct production dependency.
 - **Observed license (`node_modules/lucide-react/LICENSE`):** **ISC License** (`Copyright (c) 2026 Lucide Icons and Contributors`), with icons derived from the Feather project licensed under the **MIT License** (`Copyright (c) 2013-present Cole Bemis`).
 
-### Other non-MIT/ISC production dependencies and explicit `NOTICE` files
+### Other packaged dependencies and explicit `NOTICE` files
 
 - **`postgres@4.1.1`** (direct): **Unlicense** (public domain dedication).
 - **`class-variance-authority@0.7.1`** (direct, `@athlete-panel/ui`) and transitive packages **`sharp@0.35.5`**, **`@img/sharp-*@0.35.5`**, **`@swc/helpers@0.5.23`**, **`baseline-browser-mapping@2.11.31`**, **`detect-libc@2.1.2`**: **Apache-2.0**.
 - **`caniuse-lite@1.0.30001819`** (transitive via `next@16.4.6`): **CC-BY-4.0** (Creative Commons Attribution 4.0 International; browser compatibility dataset derived from caniuse.com / `caniuse-db`, packaged by Ben Briggs / Browserslist at [`browserslist/caniuse-lite`](https://github.com/browserslist/caniuse-lite)).
-- **`lightningcss@1.32.0`** and platform packages **`lightningcss-*@1.32.0`** (transitive via `@tailwindcss/postcss` → `@tailwindcss/node`): **MPL-2.0** (Mozilla Public License 2.0; source at [`parcel-bundler/lightningcss`](https://github.com/parcel-bundler/lightningcss)).
+- **`lightningcss@1.33.0`** and matching `lightningcss-*` platform packages are **MPL-2.0** ([upstream source](https://github.com/parcel-bundler/lightningcss/tree/v1.33.0)). Build tools use them for CSS processing. The Linux AMD64 runtime inspected after the in-place `pnpm install --prod` includes both `lightningcss` and `lightningcss-linux-x64-musl` under `node_modules/.pnpm`, including the native binary and both license files. Check the files in the exact image when assessing distribution.
 - **`@img/sharp-libvips-*@1.3.4`** (optional platform-specific transitive dependency via `next@16.4.6` → `sharp@0.35.5`): **LGPL-3.0-or-later** (prebuilt `libvips` native dynamic libraries; source at [`lovell/sharp-libvips`](https://github.com/lovell/sharp-libvips) and [`libvips/libvips`](https://github.com/libvips/libvips)). Operators redistributing container images containing installed `node_modules` should account for LGPL-3.0-or-later terms for these shared libraries.
 - **`es-toolkit@1.53.1`** (transitive via `recharts@3.10.1`): **MIT**, includes a `NOTICE` file acknowledging parts of `es-toolkit/compat` derived from Lodash (`Copyright OpenJS Foundation and other contributors`, MIT) and Underscore.js (`copyright Jeremy Ashkenas, DocumentCloud and Investigative Reporters & Editors`).
 - **`d3-ease@3.0.2`** and **`source-map-js@1.2.2`**: **BSD-3-Clause**; **`victory-vendor@37.4.1`** (transitive via `recharts@3.10.1`): **MIT AND ISC AND BSD-3-Clause**; **`tslib@2.8.1`**: **0BSD**.

@@ -21,9 +21,9 @@ On 2026-12-06 the owner requested private logins with no automatic expiry. Each 
 
 ## Observed implementation
 
-The host stores a token hash and uses PostgreSQL’s unbounded timestamp for new private sessions. Public demo logins keep a seven-day deadline and demo resets revoke them. [Host authentication](../../packages/host/src/auth.ts) The sign-out-others operation deletes every stored session except the caller's token, requires the same browser-origin check as sign-out and refuses on the public demo, where one shared login serves every visitor. [Route](../../apps/web/app/api/auth/logout-others/route.ts)
+The host stores a token hash and uses PostgreSQL’s unbounded timestamp for new private sessions. Public demo sessions and their cookies last up to 12 hours and demo resets revoke them. [Host authentication](../../packages/host/src/auth.ts) The sign-out-others operation deletes every stored session except the caller's token, requires the same browser-origin check as sign-out and refuses on the public demo, where one shared login serves every visitor. [Route](../../apps/web/app/api/auth/logout-others/route.ts)
 
-Login sets an HTTP-only cookie for 400 days. A successful authenticated workspace read renews it for another 400 days. A browser that clears the cookie, or lets it expire between visits, will ask the owner to sign in again. [Login](../../apps/web/app/api/auth/login/route.ts) and [workspace](../../apps/web/app/api/workspace/route.ts)
+Private login sets an HTTP-only cookie for 400 days. A successful authenticated workspace read renews it for another 400 days. A browser that clears the cookie, or lets it expire between visits, will ask the owner to sign in again. [Login](../../apps/web/app/api/auth/login/route.ts) and [workspace](../../apps/web/app/api/workspace/route.ts)
 
 ## Upgrade and rollback
 

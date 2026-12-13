@@ -40,6 +40,18 @@ def _compose_blocks(text):
 
 
 class ContainerHardening(unittest.TestCase):
+    def test_postgres_client_scopes_both_apt_calls_and_requires_success(self):
+        action = (ROOT / '.github/actions/setup-workspace/action.yml').read_text()
+        self.assertIn('cp /etc/apt/sources.list.d/ubuntu.sources "$sources/base/"', action)
+        self.assertIn('Dir::Etc::sourcelist="$sources/pgdg.list"', action)
+        self.assertIn('Dir::Etc::sourceparts="$sources/base"', action)
+        self.assertIn('signed-by=$sources/pgdg.asc', action)
+        self.assertEqual([line.strip() for line in action.splitlines() if 'apt-get' in line], [
+            'sudo apt-get "${apt_sources[@]}" -o APT::Update::Error-Mode=any update',
+            'sudo apt-get "${apt_sources[@]}" install -y postgresql-client-17',
+        ])
+        self.assertNotIn('continue-on-error', action)
+
     def test_compose_hardens_backup_recovery_caddy_and_db_without_root_or_dac_override(self):
         compose = (ROOT / 'compose.yml').read_text()
         self.assertNotIn('DAC_OVERRIDE', compose)

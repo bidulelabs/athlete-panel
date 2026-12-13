@@ -28,6 +28,8 @@ On 2026-12-11 the owner selected the Settings list design and the name **App sta
 | Older workspace response | **Version unavailable** appears and the other status rows remain usable. | [Browser tests](../../tests/e2e/application-version.spec.ts) |
 | Signed-out visitor | Workspace access requires sign-in. Public health reports readiness without disclosing the build identity. | [Production image rehearsal](../../scripts/rehearse-release.py) |
 
+The fingerprint must be stable across development and production route generation. The generated `apps/web/next-env.d.ts` is excluded from new source archives and fingerprints. Older archives still verify every recorded member. [Source identity tests](../../tests/unit/release-metadata.test.ts) · [Legacy archive test](../../tests/unit/legacy-backup.test.ts)
+
 ## Observed implementation
 
 The [web build](../../apps/web/package.json) generates Next.js route types before the production build captures the source fingerprint. This lets Next.js finish updating its TypeScript inputs before both the server and release metadata read them. Image and backup verification use the same source checksums.

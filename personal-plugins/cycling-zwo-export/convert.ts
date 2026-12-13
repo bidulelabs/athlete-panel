@@ -12,6 +12,11 @@ const percentFormatter = new Intl.NumberFormat('en', {
   maximumSignificantDigits: 8,
   useGrouping: false,
 });
+const previewPercent = new Intl.NumberFormat('en', {
+  style: 'percent',
+  maximumFractionDigits: 1,
+  useGrouping: false,
+});
 type Interval = Exclude<WorkoutStep, { kind: 'repeat' }>;
 type Effort = { kind: 'fixed' | 'band' | 'ramp'; from: number; to: number; label: string };
 export type RideSegment = {
@@ -20,6 +25,7 @@ export type RideSegment = {
   start: number;
   duration: number;
   cue: string;
+  previewCue?: string;
   effort: Effort;
 };
 export type Ride = {
@@ -174,19 +180,28 @@ function prepareInterval(
     report(path + '.durationSeconds', label + ' needs a positive time in seconds.');
   checkText(path + '.notes', step.notes, label + ' instructions', report);
   const effort = intervalEffort(step.target, ftp, path + '.target', label, report);
-  const cue = [stepNames[step.kind]];
-  if (effort?.kind === 'band')
-    cue.push(
-      `Ride at ${percentFormatter.format(effort.from).replace('%', '')}–${percentFormatter.format(effort.to)} FTP (${effort.label})`,
-    );
-  if (step.notes) cue.push(step.notes);
+  function cue(formatter: Intl.NumberFormat) {
+    const parts = [stepNames[step.kind]];
+    if (effort?.kind === 'band')
+      parts.push(
+        `Ride at ${formatter.format(effort.from).replace('%', '')}–${formatter.format(effort.to)} FTP (${effort.label})`,
+      );
+    if (step.notes) parts.push(step.notes);
+    return parts.join(' · ');
+  }
+  // Keep precise bounds if display rounding would erase a positive or narrow range.
+  const compact =
+    effort?.kind === 'band' &&
+    previewPercent.format(effort.from) !== '0%' &&
+    previewPercent.format(effort.from) !== previewPercent.format(effort.to);
   if (seconds !== null && positive(seconds))
     return {
       path,
       label,
       seconds,
       effort,
-      cue: cue.join(' · '),
+      cue: cue(percentFormatter),
+      previewCue: compact ? cue(previewPercent) : undefined,
       usesWatts: step.target?.kind === 'powerWatts',
     };
 }
@@ -291,6 +306,7 @@ export function analyzeWorkout(
             duration,
             effort: block.effort,
             cue: block.cue,
+            previewCue: block.previewCue,
           });
         boundary = next;
       }

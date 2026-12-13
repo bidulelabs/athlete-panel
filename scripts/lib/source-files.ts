@@ -56,6 +56,7 @@ const isExcludedPath = (relative: string) =>
 const generatedWebAssets = new Set([
   'apps/web/public/offline-calendar.html',
   'apps/web/public/sw.js',
+  'apps/web/next-env.d.ts',
 ]);
 export async function sha256(file: string): Promise<string> {
   const hash = createHash('sha256');
@@ -69,6 +70,9 @@ export async function sourceFiles(root: string): Promise<Array<{ path: string; f
       generatedWebAssets.has(relative) ||
       excluded.has(basename(relative)) ||
       isExcludedPath(relative) ||
+      privateFiles.caseInsensitiveSuffixes.some((suffix) =>
+        relative.toLowerCase().endsWith(suffix),
+      ) ||
       privateFiles.suffixes.some((suffix) => relative.endsWith(suffix)) ||
       (basename(relative).startsWith('.env') && basename(relative) !== '.env.example')
     )

@@ -8,16 +8,16 @@ Use the documentation link for the version you installed. Each release page incl
 - In proposal review, an item an assistant adds or removes, such as an aid station, a pacing section, a gear item, an exercise, an interval or a nutrition product, now reads as one row with its name and key facts (for example **Aid station 3** with **Synthetic station, 31 km**). A closed **Show fields** fold under the row lists every field. An item that changes still lists one row per changed field. No upgrade steps.
 - Pending proposals in **Agent workspace** no longer carry a "pending" badge, and **Change history** shows a badge only on changes you undid. Past proposals still show whether they were applied, rejected or undone. No upgrade steps.
 - The sign-in page says less: it drops the subtitle, the password placeholder and the "No subscription" line, and shows the password recovery help under a closed **Forgot your password?** fold.
+- **Garmin import** is quieter before a key is saved: it shows the title, one sentence and **Connect Garmin**. **How Garmin updates** and **Import details** appear once a key is saved, and the line under the page title is gone. Nothing is removed. No upgrade steps. [Garmin import](features/garmin-import.md)
+- Cycling previews show shorter FTP percentages for watt ranges. Downloaded ZWO files retain the original targets and instructions. Rebuild and restart to pick up the display change.
+- New builds and matched-source backups exclude additional local settings and fitness exports. Keep any needed exports in separate private storage. Existing backups stay readable.
+- Local demo seeding now uses the athlete’s Paris date around midnight. Existing calendars need no changes.
 
 ## v0.12.2 (2026-12-13)
 
 The [public demo](https://github.com/bidulelabs/athlete-panel/blob/v0.12.2/docs/features/public-demo.md) now links earlier workouts this week to sample Garmin recordings. Open the most recent past **Threshold intervals** workout to compare 48 minutes recorded with 60 planned. Choose **View imported activity** to see the recording. Today’s and upcoming workouts remain available to try.
 
 This change affects only the public demo. Private installations need no configuration changes.
-
-### Activities
-
-- **Garmin import** is quieter before a key is saved: it shows the title, one sentence and **Connect Garmin**. **How Garmin updates** and **Import details** appear once a key is saved, and the line under the page title is gone. Nothing is removed. No upgrade steps. [Garmin import](features/garmin-import.md)
 
 ## v0.12.1 (2026-12-13)
 

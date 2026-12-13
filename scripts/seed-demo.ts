@@ -5,7 +5,7 @@ import { initialOnboarding, writeOnboarding } from '../packages/host/src/onboard
 import { bootstrapOwner } from '../packages/host/src/auth';
 import { setPluginActivation } from '../packages/host/src/plugins';
 import { PUBLIC_DEMO_PASSWORD } from '../packages/host/src/public-demo';
-import { addDays, mondayOf, todayInTimeZone } from '../plugins/training/dates';
+import { addDays, mondayOf } from '../plugins/training/dates';
 import { autoLinkImportedActivities, mutate } from '../plugins/training/public/server';
 import { recordsRepository } from '../plugins/activity-records/repository';
 import {
@@ -21,6 +21,8 @@ import {
   buildDemoPhases,
   buildDemoWorkoutCommands,
   DEMO_PROFILE_FTP_WATTS,
+  DEMO_PROFILE_TIME_ZONE,
+  demoProfileDate,
   DEMO_PROFILE_MAX_HR_BPM,
   DEMO_PROFILE_RESTING_HR_BPM,
 } from './lib/demo-plan';
@@ -58,7 +60,7 @@ function buildBaseCommands(seed: DemoSeed): CommandInput[] {
       expectedRevision: null,
       values: {
         displayName: 'Alex Morgan',
-        timezone: 'Europe/Paris',
+        timezone: DEMO_PROFILE_TIME_ZONE,
         units: 'metric',
         goals: publicDemo
           ? `Build consistent aerobic cycling and trail volume for ${DEMO_RACE_TITLE}.`
@@ -238,9 +240,7 @@ async function seedPublicDemoExtras({
 }
 
 const target = demoDatabaseTarget('seed');
-const today = target.publicDemo
-  ? todayInTimeZone('Europe/Paris')
-  : new Date().toISOString().slice(0, 10);
+const today = demoProfileDate();
 const monday = mondayOf(today);
 const day = (offset: number) => addDays(monday, offset);
 

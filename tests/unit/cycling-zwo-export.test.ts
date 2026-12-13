@@ -27,6 +27,32 @@ const parsed = (xml: string) =>
   new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '', trimValues: false }).parse(xml)
     .workout_file;
 
+it('rounds only the preview band and preserves the exact ratios, XML and notes', () => {
+  const result = analyzeWorkout(syntheticRide, 245);
+  if (!result.ok) throw new Error('Expected a usable workout');
+  const [warmup, fixed] = result.ride.segments;
+  expect(warmup!.previewCue).toBe(
+    'Warm-up · Ride at 73.5–89.8% FTP (180–220 W) · Find your cadence.',
+  );
+  expect(warmup!.effort).toMatchObject({ from: 180 / 245, to: 220 / 245 });
+  expect(parsed(serializeRide(result.ride).xml).workout.FreeRide.textevent.message).toBe(
+    'Warm-up · Ride at 73.469388–89.795918% FTP (180–220 W) · Find your cadence.',
+  );
+  expect(fixed!.previewCue).toBeUndefined();
+});
+
+it.each([
+  [180, 180.01],
+  [0.01, 2],
+])('keeps precise preview bounds for %s to %s W', (min, max) => {
+  const result = analyzeWorkout(
+    { ...syntheticRide, steps: [{ ...fixedEffort, target: { kind: 'powerWatts', min, max } }] },
+    245,
+  );
+  if (!result.ok) throw new Error('Expected a usable workout');
+  expect(result.ride.segments[0]!.previewCue).toBeUndefined();
+});
+
 it('preserves order, FTP ratios, ranged free rides, each instruction and final recovery', () => {
   const before = structuredClone(syntheticRide);
   const { xml, hasRanges } = file();

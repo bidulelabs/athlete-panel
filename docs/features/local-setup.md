@@ -37,6 +37,8 @@ The [setup entry point](../../scripts/setup.ts) and [local launcher](../../scrip
 
 Local startup uses the Next development server and a separate TypeScript worker. It is a checkout workflow, not the production container launcher. macOS/Linux are supported; Windows requires WSL2. Generated `.env` permissions restrict local filesystem access but do not encrypt the file. The same OS account and trusted source code still have access to it.
 
+On an empty disposable Docker host, `scripts/rehearse-local.py --fresh` starts with no configuration. A busy web port must leave no `.env`. Cancelling at the password prompt leaves private settings and no owner. Resume must preserve those settings, allow the first login and retain a saved workout after restart. The default rehearsal uses a unique project to coexist with existing local storage.
+
 Evidence: [unit checks](../../tests/unit/local-setup.test.ts), [local rehearsal](../../scripts/rehearse-local.py), and the [execution record](../plans/mvp-execution.md). Individual results belong in the execution record. This workflow does not verify real Garmin data, public HTTPS or off-host recovery.
 
 ## Contracts and constraints

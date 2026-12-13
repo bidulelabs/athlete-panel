@@ -33,11 +33,27 @@
     "plugins/packaging-fixture/deep/database.sql.gz",
     "plugins/packaging-fixture/deep/state.bak",
     "plugins/packaging-fixture/deep/.impeccable/critique/review.md",
-    ".impeccable/critique/review.md"
+    ".impeccable/critique/review.md",
+    ".env-backup",
+    "apps/web/.vercel/project.json",
+    ".claude/settings.local.json",
+    ".impeccable/config.local.json",
+    "plugins/packaging-fixture/deep/.env_old",
+    "plugins/packaging-fixture/deep/ride.FIT",
+    "plugins/packaging-fixture/deep/ride2.FiT",
+    "plugins/packaging-fixture/deep/route2.GpX",
+    "plugins/packaging-fixture/deep/session2.tCx",
+    "plugins/packaging-fixture/deep/intervals.zwo",
+    "plugins/packaging-fixture/deep/workout.ZwO",
+    "plugins/packaging-fixture/deep/.claude/settings.local.json",
+    "plugins/packaging-fixture/deep/.impeccable/config.local.json",
+    "plugins/packaging-fixture/deep/.pnpm-store/local.txt"
   ],
   "included": [
     "plugins/packaging-fixture/deep/.env.example",
-    "personal-plugins/packaging-fixture/deep/source.txt"
+    "personal-plugins/packaging-fixture/deep/source.txt",
+    "plugins/packaging-fixture/deep/parser.fit.ts",
+    "plugins/packaging-fixture/deep/.impeccable/design.json"
   ],
   "required": [
     ".env.example",
@@ -45,6 +61,7 @@
     "Dockerfile",
     "packages/host/migrations/001-host.sql",
     "docs/Framework-Guide.md",
-    ".agents/skills/athlete-panel-plugin-development/SKILL.md"
+    ".agents/skills/athlete-panel-plugin-development/SKILL.md",
+    ".impeccable/design.json"
   ]
 }

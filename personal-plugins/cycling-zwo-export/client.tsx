@@ -58,7 +58,7 @@ function RidePreview({ ride, onClose }: { ride: Ride; onClose: () => void }) {
                   ? 'Ramp · '
                   : ''}
               {s.effort.label}
-              <div>{s.cue}</div>
+              <div>{s.previewCue ?? s.cue}</div>
             </li>
           ))}
         </ol>

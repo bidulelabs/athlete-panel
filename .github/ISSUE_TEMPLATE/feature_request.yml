@@ -1,6 +1,9 @@
 name: Feature request
 description: Describe a training or self-hosting problem and a focused improvement.
 body:
+  - type: markdown
+    attributes:
+      value: This request is public. Use fictional examples. Omit health records, routes, credentials and private addresses. [Report vulnerabilities privately](https://github.com/bidulelabs/athlete-panel/security/advisories/new).
   - type: textarea
     id: problem
     attributes:
@@ -11,4 +14,4 @@ body:
     id: proposal
     attributes:
       label: Suggested behavior and alternatives
-      description: Use synthetic examples; exclude private training or health records.
+      description: What do you do today, and which step would change? Include the device or hosting setup if relevant.

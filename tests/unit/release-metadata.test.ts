@@ -83,6 +83,13 @@ describe('recovery source identity', () => {
       const before = await sourceDigest(root);
       await writeFile(join(root, 'apps/web/public/offline-calendar.html'), 'generated reader');
       await writeFile(join(root, 'apps/web/public/sw.js'), 'generated worker');
+      for (const dir of ['dev/types', 'types']) {
+        await writeFile(
+          join(root, 'apps/web/next-env.d.ts'),
+          `import "./.next/${dir}/routes.d.ts";`,
+        );
+        expect(await sourceDigest(root)).toBe(before);
+      }
       expect(await sourceDigest(root)).toBe(before);
       expect((await sourceFiles(root)).map((entry) => entry.path)).toEqual([
         'source/apps/web/public/icons/icon-192.png',

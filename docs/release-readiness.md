@@ -14,11 +14,11 @@ The [latest published verification report](https://github.com/bidulelabs/athlete
 
 ## FIT redistribution decision
 
-**Pending maintainer decision.** Complete this manual check before triggering publication. The workflow does not enforce it. Record the reviewer, date, version, supporting terms or permission, and the decision for each artifact in the release record.
+**Continue current distribution.** On 2026-12-13 the project owner chose to keep the current FIT SDK packaging. [ADR 039](decisions/039-garmin-fit-distribution.md) records the scope and remaining uncertainty about Docker redistribution.
 
-- [ ] Compare the exact [pin](../package.json) and lockfile with the installed `@garmin/fitsdk@21.221.0` and its `node_modules/@garmin/fitsdk/LICENSE.txt` (October 12, 2022). Review sections 1, 2(a), 2(c) and 2(d) and the [notices](../THIRD_PARTY_NOTICES.md) with the responsible rights reviewer.
-- [ ] Inventory each channel separately. Git contains the dependency reference. The [Docker build](../Dockerfile) copies production packages into the runtime image, which [release CI](../scripts/release-ci.py) pushes to GHCR. Check the exact image ID, deployment bundle, any bundled code and any mirrors for included SDK files and retained notices. Include already published artifacts in the review.
-- [ ] Record **approved with basis and conditions** or **hold** for each channel. Hold redistribution of SDK-containing artifacts while unresolved. If permission is insufficient, obtain a maintainer decision on packaging or replacement and repeat FIT and packaging checks before publication. Preserve FIT support during review.
+- [ ] Compare the [pin](../package.json) and lockfile with the installed `@garmin/fitsdk@21.221.0`. Check the runtime image for its October 12, 2022 agreement in `node_modules/@garmin/fitsdk/LICENSE.txt` and the [notices](../THIRD_PARTY_NOTICES.md).
+- [ ] Confirm Git still contains only the dependency reference, the GHCR image retains the SDK and its notices, and the deployment bundle references that image by digest.
+- [ ] Cite ADR 039 in the release record for unchanged packaging. If the SDK, terms or distribution path changes, review sections 1, 2(a), 2(c) and 2(d) and record the decision for affected artifacts.
 
 ## Local and CI verification
 

@@ -869,7 +869,7 @@ No application SQL migration is introduced by this image workflow. Existing mana
 
 ### Preparing a release image and bundle
 
-Complete the [FIT redistribution decision](release-readiness.md#fit-redistribution-decision) before triggering publication.
+Check that the release still matches the [recorded FIT packaging decision](release-readiness.md#fit-redistribution-decision) before triggering publication.
 
 Add user-visible changes to **Unreleased** in the [changelog](changelog.md) as they land. Before tagging a stable release, move its changes under a heading of the form `## vX.Y.Z (YYYY-MM-DD)` and leave Unreleased ready for the next change. Give each beta or release candidate its own dated entry using the full tag (for example, `v0.2.0-beta.1`). When preparing the stable entry, include changes and upgrade steps that matter to someone coming from the previous stable release.
 

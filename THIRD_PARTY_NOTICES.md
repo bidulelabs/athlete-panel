@@ -71,7 +71,7 @@ The summary below records notable license terms and notices observed in installe
   - Prohibits renting, leasing, lending, selling, sublicensing, assigning, distributing, publishing, transferring or otherwise making the Licensed Technology available to any third party except as set forth in the agreement (Section 2(c)), and prohibits distributing it under licenses requiring source-code disclosure or modification rights (Section 2(d)).
   - Prohibits competitive benchmarking, safety-critical or hazardous use, and deviating from FIT protocol standards (Sections 2(f)–(h) and 3).
 - **Distribution notice:** Athlete Panel's source repository does not redistribute `@garmin/fitsdk`; each user or build environment obtains it directly from npm under Garmin's license terms. Anyone redistributing prebuilt container images (such as images built from [Dockerfile](Dockerfile)) or binary bundles that contain `node_modules/@garmin/fitsdk` must review compliance with Garmin's FIT Protocol License Agreement (especially Section 2(c)) before public redistribution.
-- **Release status:** The [release helper](scripts/release-ci.py) pushes the tested runtime image to GHCR. That image contains the SDK. The [redistribution checklist](docs/release-readiness.md#fit-redistribution-decision) is pending maintainer review. A passing build or an existing tag provides no evidence of permission.
+- The [project owner's decision](docs/decisions/039-garmin-fit-distribution.md) keeps the SDK and its license in the runtime image published to GHCR. The [release checklist](docs/release-readiness.md#fit-redistribution-decision) covers the package version, notices and distribution paths. Garmin's license continues to apply.
 
 ### `cn@0.5.2` (MIT)
 

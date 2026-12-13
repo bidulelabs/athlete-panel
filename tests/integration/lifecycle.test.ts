@@ -421,6 +421,7 @@ describe('transactional migration and source lifecycle', () => {
     });
     expect(failed.status).toBe(2);
     expect(failed.stderr).toContain('Migrations committed');
+    expect(failed.stderr).toContain('Use a dedicated runtime role');
     expect(failed.stderr).not.toContain('invalid-password');
     const before = await connection()`select name,checksum from host.migrations order by name`;
     expect(before.length).toBeGreaterThan(0);

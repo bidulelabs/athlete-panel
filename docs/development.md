@@ -996,6 +996,8 @@ Use the [isolated browser workflow](#verification) with the standard build and r
 
 ## Runtime database access and existing installations
 
+When reusing a login, the migration account needs `CREATEROLE` and `ADMIN OPTION` on the runtime role unless it is a superuser. PostgreSQL 17 grants that option to a non-superuser role creator automatically. Provisioning checks that the runtime role has `NOINHERIT`, no role memberships, no database or schema ownership and none of `SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` or `BYPASSRLS`. If this check fails, configure a dedicated restricted role before retrying. Provisioning leaves the rejected role unchanged.
+
 Migrations and owner recovery require the administrative connection. Web/worker receive `athlete_panel_app`, which has schema usage and table read/write permissions, but cannot create roles, databases, schemas or temporary tables, truncate tables, or modify the owner password and migration journal. Grants are refreshed after every migration for new plugin tables. This is a dedicated single-application database: provisioning removes PUBLIC create/temporary privileges and must not be applied to a shared unrelated database.
 
 For an existing installation, take a verified pre-change backup, stop application processes, add a new independent `APP_DATABASE_PASSWORD`, retain the current administrative password as `POSTGRES_PASSWORD`/`ADMIN_DATABASE_URL`, and change runtime `DATABASE_URL` to `athlete_panel_app`. Build the candidate image, run its migration command through `admin`, then start web/worker and verify login and a save. This changes permissions without migrating or deleting athlete records. The repository does not apply this transition to an already running owner instance automatically.

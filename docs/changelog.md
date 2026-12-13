@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- Fixed a public demo outage during repeated database resets on Neon. Migration can now refresh an existing restricted login without PostgreSQL superuser access. Deploy a release containing the fix to restore a failed demo. Installations using the generated runtime role need no configuration changes.
+
 ## v0.12.0 (2026-12-12)
 
 You can now duplicate a training week, prepare up to five races with one assistant connection, and review the estimated outcome of each proposed race scenario before you save it. **Settings → App status** shows which version is running and where to find recovery help.

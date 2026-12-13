@@ -81,3 +81,9 @@ After rebasing onto the security-header changes, `pnpm check` passed (1,801 unit
 Review verification used an isolated PostgreSQL database to check that the 501st login evicts only the oldest session and that reaching the shared login limit leaves existing sessions usable. The same run exercised ordinary writes and undo with deleted note bodies near the byte cap and verified transaction rollback. The demo and offline-calendar regression suites and TypeScript checks passed locally.
 
 The follow-up PostgreSQL test fills the stored payloads to exactly 1,500,000 bytes. Deleting a note and undoing another note’s creation both succeed at the boundary. An update and an undo that would increase the retained bytes both roll back. The focused integration and unit tests, strict TypeScript and formatting checks passed after rebasing the workspace on main.
+
+### Repeated runtime role provisioning (2026-12-13)
+
+The [v0.12.0 reset](https://github.com/bidulelabs/athlete-panel/actions/runs/49062081652) failed during permission provisioning after migrations committed. The [regression test](../../tests/integration/database-access.test.ts) reproduced the second-pass `ALTER ROLE` denial on the original code. The fix checks existing role restrictions before refreshing login credentials and grants.
+
+Two complete local reset, migration and seed cycles passed on PostgreSQL 17.12 with a non-superuser database owner. After each cycle, the restricted login read 34 synthetic training records and lacked owner update and migration deletion privileges. All 18 public demo browser checks passed against that login after the second cycle, including desktop and mobile workout logging in both themes. Repository checks passed with 2,107 unit tests, all 693 integration tests passed, and both production targets built. Live recovery still requires deploying a published release with the fix and verifying the next scheduled refresh.

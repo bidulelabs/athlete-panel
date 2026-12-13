@@ -159,6 +159,7 @@ test('pending proposals are listed and applied or rejected ones sit under Past p
     const pastRowFor = (summary: string) =>
       pastSection.locator('.proposal-row').filter({ hasText: summary });
     await expect(rowFor(`Pending ${summarySuffix}`)).toBeVisible();
+    await expect(rowFor(`Pending ${summarySuffix}`).locator('.badge')).toHaveCount(0);
     await expect(pastRowFor(`Pending ${summarySuffix}`)).toHaveCount(0);
     for (const summary of [`Applied ${summarySuffix}`, `Rejected ${summarySuffix}`]) {
       await expect(rowFor(summary)).toHaveCount(1);

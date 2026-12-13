@@ -178,6 +178,9 @@
   overflow-x: auto;
   padding-bottom: 8px;
 }
+.year-recap-readout {
+  scroll-margin-block: 8px;
+}
 .year-recap-heatmap-grid {
   display: grid;
   grid-template-rows: 14px;

@@ -308,6 +308,36 @@ test('multiple plans, readable descriptions and ordered weeks in both themes', a
   expect(errors).toEqual([]);
 });
 
+test('WD-04: rest, notes-only and undated workouts show only known details', async ({ page }) => {
+  const { writes } = await preview(page);
+  const sheet = page.getByRole('complementary', { name: 'Workout details' });
+  const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
+  await page.getByRole('button', { name: 'Open Autumn endurance block' }).click();
+  await expandAllWeeks(plan);
+  for (const title of ['Rest and reset', 'Recovery spin']) {
+    const open = plan.getByRole('button', { name: `Open ${title}`, exact: true });
+    await open.click();
+    await expect(sheet.getByRole('button', { name: 'Close workout details' })).toBeFocused();
+    await expect(sheet.getByRole('heading', { name: title })).toBeVisible();
+    await expect(sheet.getByRole('region', { name: 'Workout prescription' })).toHaveCount(0);
+    if (title === 'Rest and reset') {
+      await expect(sheet).toContainText('Rest day');
+      await expect(sheet.getByRole('button', { name: 'Log workout' })).toHaveCount(0);
+    } else {
+      await expect(sheet.getByText('Planned', { exact: true })).toBeVisible();
+      await expect(sheet).toContainText('Choose the duration on the day.');
+    }
+    await page.keyboard.press('Escape');
+    await expect(open).toBeFocused();
+  }
+  await plan.getByRole('button', { name: 'Close training plan' }).click();
+  await page.getByRole('button', { name: 'Open Winter strength & mobility' }).click();
+  await page.getByRole('button', { name: 'Open Full body strength' }).click();
+  await expect(sheet).toContainText('Undated plan');
+  await expect(sheet).toContainText('1 exercise');
+  expect(writes()).toBe(0);
+});
+
 test('a plan opens with the week holding today expanded and folds the other weeks behind their heading', async ({
   page,
 }, info) => {
@@ -673,7 +703,11 @@ test('plan days link to the calendar, a workout names its plan and a plan opens 
   await page.goto(`/calendar?date=2030-10-21&workout=${calendarId(510)}`);
   const partOf = page.getByRole('link', { name: 'Autumn endurance block', exact: true });
   await expect(partOf).toHaveAttribute('href', `/plans?plan=${calendarId(500)}`);
-  await partOf.click();
+  expect((await partOf.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await partOf.focus();
+  await expect(partOf).toBeFocused();
+  if (test.info().project.name === 'mobile') await partOf.tap();
+  else await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'Autumn endurance block' })).toBeVisible();
 });
 

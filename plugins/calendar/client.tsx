@@ -483,7 +483,13 @@ function OnlineCalendar({
         }}
         extensions={<ExtensionSlot kind="calendar" selection={{ kind: 'date', id: from }} />}
         inspector={
-          selected && <WorkoutInspector workout={selected} onClose={() => setSelectedId(null)} />
+          selected && (
+            <WorkoutInspector
+              key={selected.id}
+              workout={selected}
+              onClose={() => setSelectedId(null)}
+            />
+          )
         }
       />
       {detail && (

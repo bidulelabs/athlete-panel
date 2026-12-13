@@ -1,8 +1,8 @@
 'use client';
 
 import type { WorkoutStep } from '@athlete-panel/contracts';
-import { distance } from '@athlete-panel/ui';
-import { formatPace } from './pace';
+import { Repeat2 } from 'lucide-react';
+import { formatPace, type Units } from './pace';
 
 type Interval = Exclude<WorkoutStep, { kind: 'repeat' }>;
 const phaseLabels = {
@@ -21,11 +21,23 @@ function timeLabel(seconds: number) {
       .join(' ') || '<1 sec'
   );
 }
-function endLabel(step: Interval, units: 'metric' | 'imperial') {
+// One decimal place in km or miles can erase an entire pool length.
+export function prescriptionDistance(meters: number | null, units: Units) {
+  if (meters == null || !Number.isFinite(meters)) return '—';
+  if (units === 'metric' && meters < 1000) return `${meters} m`;
+  if (units === 'imperial' && meters < 1609.344) {
+    const yards = meters / 0.9144;
+    return `${Number(yards.toFixed(2)) || Number(yards.toPrecision(3))} yd`;
+  }
+  const miles = units === 'imperial';
+  const length = Number((meters / (miles ? 1609.344 : 1000)).toFixed(miles ? 4 : 3));
+  return `${Number.isInteger(length) ? length.toFixed(1) : length} ${miles ? 'mi' : 'km'}`;
+}
+function endLabel(step: Interval, units: Units) {
   if (step.endsOnLapButton) return 'Until lap button';
   return step.durationSeconds !== null
     ? timeLabel(step.durationSeconds)
-    : distance(step.distanceMeters, units);
+    : prescriptionDistance(step.distanceMeters, units);
 }
 function targetLabel(target: NonNullable<Interval['target']>, units: 'metric' | 'imperial') {
   if (target.kind === 'powerPercentFtp') return `${target.percent}% FTP`;
@@ -45,12 +57,14 @@ function targetLabel(target: NonNullable<Interval['target']>, units: 'metric' | 
 }
 /** A short prescription cue; the inspector remains the complete source of detail. */
 export function prescriptionPreview(steps: WorkoutStep[], units: 'metric' | 'imperial') {
-  const repeat = steps.find((step) => step.kind === 'repeat');
-  const repeatedWork = repeat?.steps.find((step) => step.kind === 'work');
-  const work = repeatedWork ?? steps.find((step) => step.kind === 'work');
-  if (!work || work.kind === 'repeat')
+  const main =
+    steps.find(
+      (step) => step.kind === 'repeat' && step.steps.some((child) => child.kind === 'work'),
+    ) ?? steps.find((step) => step.kind === 'work');
+  const work = main?.kind === 'repeat' ? main.steps.find((step) => step.kind === 'work') : main;
+  if (!work)
     return steps.length ? `${steps.length} session ${steps.length === 1 ? 'step' : 'steps'}` : '';
-  return `${repeat && repeatedWork ? `${repeat.times} × ` : ''}${endLabel(work, units)}${work.target ? ` · ${targetLabel(work.target, units)}` : ''}`;
+  return `${main?.kind === 'repeat' ? `${main.times} × ` : ''}${endLabel(work, units)}${work.target ? ` · ${targetLabel(work.target, units)}` : ''}`;
 }
 
 function IntervalDetails({ step, units }: { step: Interval; units: 'metric' | 'imperial' }) {
@@ -58,9 +72,13 @@ function IntervalDetails({ step, units }: { step: Interval; units: 'metric' | 'i
     <li className="prescription-step">
       <div className="prescription-line">
         <span>{phaseLabels[step.kind]}</span>
-        <strong>{endLabel(step, units)}</strong>
+        <div className="prescription-values">
+          <strong>{endLabel(step, units)}</strong>
+          {step.target && (
+            <span className="prescription-target">{targetLabel(step.target, units)}</span>
+          )}
+        </div>
       </div>
-      {step.target && <p className="prescription-target">{targetLabel(step.target, units)}</p>}
       {step.notes && <p className="prescription-note">{step.notes}</p>}
     </li>
   );
@@ -76,12 +94,14 @@ export function WorkoutPrescription({
   return (
     <section className="inspector-section prescription" aria-label="Workout prescription">
       <h3>Session steps</h3>
-      <ol className="prescription-list">
+      <ol className="prescription-list" role="list">
         {steps.map((step, index) =>
           step.kind === 'repeat' ? (
             <li key={index} className="prescription-repeat">
-              <strong className="prescription-repeat-label">Repeat {step.times} times</strong>
-              <ol>
+              <strong className="prescription-repeat-label">
+                <Repeat2 size={16} aria-hidden="true" /> Repeat {step.times} times
+              </strong>
+              <ol role="list">
                 {step.steps.map((child, childIndex) => (
                   <IntervalDetails key={childIndex} step={child} units={units} />
                 ))}

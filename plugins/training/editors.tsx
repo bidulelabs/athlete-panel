@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  activityProviderLabel,
   canLinkSport,
   isRest,
   strengthExerciseId,
@@ -602,9 +603,11 @@ export function WorkoutEditor({
 export function CompletionEditor({
   workout: initialWorkout,
   onClose,
+  onSaved,
 }: {
   workout: Workout;
   onClose: () => void;
+  onSaved?: (saved: Workout) => void;
 }) {
   const { data, request, disconnected } = useWorkspace();
   const [workout] = useState(initialWorkout);
@@ -623,18 +626,41 @@ export function CompletionEditor({
     ? data.activities.find((activity) => activity.id === workout.completion!.activityId)
         ?.elevationMeters
     : workout.completion?.elevationGainMeters;
+  const form = useRef<HTMLFormElement>(null);
+  // Compare raw fields, including temporarily disabled measurements. Parsing
+  // the submission here would lose incomplete numbers or reject unfinished reps.
+  function hasUnsavedChanges() {
+    return (
+      status !== (workout.completion?.status ?? 'completed') ||
+      Array.from(
+        form.current!.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea'),
+      ).some((field) => {
+        if (field instanceof HTMLInputElement && field.type === 'checkbox')
+          return field.checked !== field.defaultChecked;
+        return field.validity.badInput || field.value !== field.defaultValue;
+      })
+    );
+  }
   return (
-    <Modal open onClose={onClose} title="Log completion" description={workout.title}>
+    <Modal
+      open
+      onClose={onClose}
+      title="Log completion"
+      description={workout.title}
+      hasUnsavedChanges={hasUnsavedChanges}
+      blockDismiss={action.busy}
+    >
       <WorkspaceDraftForm
+        ref={form}
         className="dialog-body"
         onSubmit={(event) => {
           event.preventDefault();
           const fields = new FormData(event.currentTarget);
-          void action.run(() => {
+          void action.run(async () => {
             const loads = status === 'skipped' ? [] : strengthLoadEdits(fields, workout, imperial);
             const exerciseSets = status === 'skipped' ? [] : strengthSetEdits(fields, workout);
             const notes = String(fields.get('completionNotes') ?? '');
-            return mutate(
+            const result = await mutate(
               request,
               [
                 {
@@ -698,7 +724,15 @@ export function CompletionEditor({
               ],
               key,
             );
-          }, onClose);
+            // Explicit Cancel can unmount this form while its request is in flight.
+            // A later editor owns its own draft and save message.
+            if (!form.current) return;
+            const change = result.changes.find(
+              (item) => item.id === workout.id && item.entity === 'workout',
+            );
+            onSaved?.(change?.entity === 'workout' && change.after ? change.after : workout);
+            onClose();
+          });
         }}
       >
         <ToggleGroup
@@ -732,62 +766,64 @@ export function CompletionEditor({
             }
           />
         </Field>
-        {status !== 'skipped' && (
-          <>
-            <div className="form-grid">
-              <Field label="Actual duration · minutes">
-                <Input
-                  readOnly={linked}
-                  name="duration"
-                  type="number"
-                  min="0"
-                  step="any"
-                  placeholder="Unknown"
-                  defaultValue={unitFieldText(workout.completion?.durationSeconds, 60)}
-                />
-              </Field>
-              <Field label={`Actual distance · ${factor === 1000 ? 'km' : 'mi'}`}>
-                <Input
-                  readOnly={linked}
-                  name="distance"
-                  type="number"
-                  min="0"
-                  step="any"
-                  placeholder="Unknown"
-                  defaultValue={unitFieldText(workout.completion?.distanceMeters, factor)}
-                />
-              </Field>
-            </div>
-            <Field label={`Actual elevation gain · ${imperial ? 'ft' : 'm'}`}>
+        <fieldset
+          className="completion-actuals"
+          hidden={status === 'skipped'}
+          disabled={status === 'skipped'}
+        >
+          <div className="form-grid">
+            <Field label="Actual duration · minutes">
               <Input
                 readOnly={linked}
-                name="elevation"
+                name="duration"
                 type="number"
                 min="0"
                 step="any"
                 placeholder="Unknown"
-                defaultValue={unitFieldText(recordedElevationGainMeters, metersPerElevationUnit)}
+                defaultValue={unitFieldText(workout.completion?.durationSeconds, 60)}
               />
             </Field>
-            {linked && (
-              <p className="form-footnote">
-                Date, duration, distance, and elevation gain come from the linked activity.
-              </p>
-            )}
-            <Field label="Perceived effort · RPE 1–10">
+            <Field label={`Actual distance · ${factor === 1000 ? 'km' : 'mi'}`}>
               <Input
-                name="rpe"
+                readOnly={linked}
+                name="distance"
                 type="number"
-                min="1"
-                max="10"
-                step="1"
-                placeholder="Optional"
-                defaultValue={workout.completion?.rpe ?? ''}
+                min="0"
+                step="any"
+                placeholder="Unknown"
+                defaultValue={unitFieldText(workout.completion?.distanceMeters, factor)}
               />
             </Field>
-            <ExerciseLoadFields workout={workout} imperial={imperial} />
-          </>
-        )}
+          </div>
+          <Field label={`Actual elevation gain · ${imperial ? 'ft' : 'm'}`}>
+            <Input
+              readOnly={linked}
+              name="elevation"
+              type="number"
+              min="0"
+              step="any"
+              placeholder="Unknown"
+              defaultValue={unitFieldText(recordedElevationGainMeters, metersPerElevationUnit)}
+            />
+          </Field>
+          {linked && (
+            <p className="form-footnote">
+              Date, duration, distance, and elevation gain come from the linked activity.
+            </p>
+          )}
+          <Field label="Perceived effort · RPE 1–10">
+            <Input
+              name="rpe"
+              type="number"
+              min="1"
+              max="10"
+              step="1"
+              placeholder="Optional"
+              defaultValue={workout.completion?.rpe ?? ''}
+            />
+          </Field>
+          <ExerciseLoadFields workout={workout} imperial={imperial} />
+        </fieldset>
         <Field label={status === 'partial' ? 'Reason for partial completion' : 'Completion reason'}>
           <Textarea
             name="reason"
@@ -823,6 +859,19 @@ export function CompletionEditor({
   );
 }
 
+function savedCompletionText({ completion }: Workout) {
+  if (!completion) return '';
+  const source =
+    completion.source === 'manual' ? 'Manual' : activityProviderLabel(completion.source);
+  const measured =
+    completion.status === 'skipped'
+      ? null
+      : completion.durationSeconds == null
+        ? 'Duration unknown'
+        : duration(completion.durationSeconds);
+  return ['Saved', sportLabel(completion.status), measured, source].filter(Boolean).join(' · ');
+}
+
 export function WorkoutInspector({
   workout,
   onClose,
@@ -838,6 +887,7 @@ export function WorkoutInspector({
   const { data, request, from, to, readRange } = useWorkspace();
   const [editing, setEditing] = useState(false);
   const [completing, setCompleting] = useState(false);
+  const [savedLog, setSavedLog] = useState<Workout | null>(null);
   const [linking, setLinking] = useState(false);
   const action = useAction();
   const date = effectiveDate(workout, data.plans);
@@ -907,11 +957,19 @@ export function WorkoutInspector({
                   variant="default"
                   className="button primary full-width"
                   ref={logButton}
-                  onClick={() => setCompleting(true)}
+                  onClick={() => {
+                    setSavedLog(null);
+                    setCompleting(true);
+                  }}
                 >
                   {linkedProvider && <Edit3 size={16} />}
                   {completion ? 'Edit completion' : 'Log workout'}
                 </Button>
+                <div className="completion-receipt" role="status" aria-atomic="true">
+                  {savedLog?.id === workout.id &&
+                    savedLog.revision >= workout.revision &&
+                    savedCompletionText(savedLog)}
+                </div>
               </div>
             )}
             {linkedProvider && activityId && (
@@ -932,24 +990,24 @@ export function WorkoutInspector({
                 unlinkButton={unlinkButton}
               />
             )}
-            {!isRest(workout) && (
-              <div className="inspector-section">
+            {completion && (
+              <div className="inspector-section inspector-results">
                 <h3>{linkedProvider ? 'Recorded results' : 'Completion'}</h3>
-                {completion ? (
+                {linkedProvider ? (
+                  <LinkedResults
+                    completion={completion}
+                    activity={linkedActivity}
+                    units={data.profile?.units}
+                  />
+                ) : (
                   <>
-                    {linkedProvider ? (
-                      <LinkedResults
-                        completion={completion}
-                        activity={linkedActivity}
-                        units={data.profile?.units}
-                      />
-                    ) : (
-                      <>
-                        <div className="inspector-completion-summary">
-                          <WorkoutStatus workout={workout} />
-                          <WorkoutSource workout={workout} />
-                        </div>
-                        <dl className="inspector-details">
+                    <div className="inspector-completion-summary">
+                      <WorkoutStatus workout={workout} />
+                      <WorkoutSource workout={workout} />
+                    </div>
+                    <dl className="inspector-details">
+                      {completion.status !== 'skipped' && (
+                        <>
                           <div>
                             <dt>Duration</dt>
                             <dd>{duration(completion.durationSeconds)}</dd>
@@ -970,27 +1028,22 @@ export function WorkoutInspector({
                             <dt>Effort</dt>
                             <dd>{completion.rpe == null ? '—' : `${completion.rpe} / 10`}</dd>
                           </div>
-                          <div>
-                            <dt>Date</dt>
-                            <dd>{dateLabel(completion.performedDate)}</dd>
-                          </div>
-                        </dl>
-                      </>
-                    )}
-                    {completion.reason && (
-                      <p style={{ marginTop: 13, whiteSpace: 'pre-wrap' }}>{completion.reason}</p>
-                    )}
-                    {completion.notes && (
-                      <MarkdownContent className="completion-notes" source={completion.notes} />
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <WorkoutStatus workout={workout} />
-                    <p>This session has not been logged yet.</p>
+                        </>
+                      )}
+                      <div>
+                        <dt>Date</dt>
+                        <dd>{dateLabel(completion.performedDate)}</dd>
+                      </div>
+                    </dl>
                   </>
                 )}
-                {completion && !linkedProvider && (
+                {completion.reason && (
+                  <p style={{ marginTop: 13, whiteSpace: 'pre-wrap' }}>{completion.reason}</p>
+                )}
+                {completion.notes && (
+                  <MarkdownContent className="completion-notes" source={completion.notes} />
+                )}
+                {!linkedProvider && (
                   <Button
                     variant="link"
                     className="text-button"
@@ -1139,7 +1192,13 @@ export function WorkoutInspector({
         />
       )}
       {editing && <WorkoutEditor workout={workout} onClose={() => setEditing(false)} />}
-      {completing && <CompletionEditor workout={workout} onClose={() => setCompleting(false)} />}
+      {completing && (
+        <CompletionEditor
+          workout={workout}
+          onClose={() => setCompleting(false)}
+          onSaved={setSavedLog}
+        />
+      )}
       {linking && <LinkActivityDialog workout={workout} onClose={() => setLinking(false)} />}
     </>
   );

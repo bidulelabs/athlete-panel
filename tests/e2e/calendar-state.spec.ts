@@ -211,6 +211,14 @@ test('all completion and linking states stay explicit across widths and themes',
         String(width < 1536),
       );
       await expect(page.getByText('Linked automatically by day and sport.')).toBeVisible();
+      const details = page.getByRole('complementary', { name: 'Workout details' });
+      expect(await details.evaluate((panel) => panel.scrollWidth <= panel.clientWidth)).toBe(true);
+      if (width === 1600 && theme === 'dark')
+        await page.screenshot({
+          path: '.runtime/workout-review/linked-wide.png',
+          scale: 'css',
+          animations: 'disabled',
+        });
       expect(
         (await page.locator('.calendar-session').first().boundingBox())!.width,
       ).toBeGreaterThan(110);

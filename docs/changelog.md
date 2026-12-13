@@ -4,6 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- Workout details now lead with the main effort, show short intervals in metres or yards and group work with recovery. Logging keeps drafts when switching to Skipped, asks before discarding edits on Escape or an outside tap, and confirms saved results while you scroll. No extra upgrade steps.
 - The Welcome setup dialog no longer repeats itself: the introduction under the title, the lines about changing these later in Settings and about heart-rate zones, and the footer are gone. The steps, fields and buttons are unchanged, and the close button is still named **Finish setup later**.
 - In proposal review, an item an assistant adds or removes, such as an aid station, a pacing section, a gear item, an exercise, an interval or a nutrition product, now reads as one row with its name and key facts (for example **Aid station 3** with **Synthetic station, 31 km**). A closed **Show fields** fold under the row lists every field. An item that changes still lists one row per changed field. No upgrade steps.
 - Pending proposals in **Agent workspace** no longer carry a "pending" badge, and **Change history** shows a badge only on changes you undid. Past proposals still show whether they were applied, rejected or undone. No upgrade steps.

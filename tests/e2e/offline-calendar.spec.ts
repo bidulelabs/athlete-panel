@@ -865,7 +865,8 @@ for (const theme of ['light', 'dark']) {
       await expect(run.getByText('Completed', { exact: true })).toBeVisible();
       await expect(run.getByRole('button', { name: 'Edit completion' })).toHaveCount(0);
       await expect(run.getByText('Repeat 3 times')).toBeVisible();
-      await expect(run.getByText('140–150 bpm')).toBeVisible();
+      await expect(run.getByText('3 × 2 min · 140–150 bpm', { exact: true })).toBeVisible();
+      await expect(run.getByText('140–150 bpm', { exact: true })).toBeVisible();
       await expect(run.getByText('Finish with an easy jog.')).toBeVisible();
       await cold.getByRole('button', { name: 'Close workout details' }).click();
       await cold.getByRole('button', { name: 'Open ' + strengthTitle, exact: true }).click();

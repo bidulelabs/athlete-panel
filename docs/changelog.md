@@ -4,7 +4,14 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- Fixed a public demo outage during repeated database resets on Neon. Migration can now refresh an existing restricted login without PostgreSQL superuser access. Deploy a release containing the fix to restore a failed demo. Installations using the generated runtime role need no configuration changes.
+## v0.12.1 (2026-12-13)
+
+Fixed a public demo outage during repeated database resets on Neon. Migrations can now refresh an existing restricted login and restore its access to recreated tables without PostgreSQL superuser privileges.
+
+### Upgrade steps
+
+- **Public demo operators** — If a v0.12.0 reset stopped before seeding, [deploy v0.12.1](https://github.com/bidulelabs/athlete-panel/blob/v0.12.1/docs/demo-deployment.md) with the existing role and password. A reset alone reuses the version currently serving the demo. Check **Enter Demo** after the next scheduled reset.
+- **Private installations** — The generated runtime role needs no configuration changes. If you manage the login yourself, check the [role requirements](https://github.com/bidulelabs/athlete-panel/blob/v0.12.1/docs/development.md#runtime-database-access-and-existing-installations) before upgrading.
 
 ## v0.12.0 (2026-12-12)
 

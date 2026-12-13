@@ -5,6 +5,7 @@ Use the documentation link for the version you installed. Each release page incl
 ## Unreleased
 
 - The Welcome setup dialog no longer repeats itself: the introduction under the title, the lines about changing these later in Settings and about heart-rate zones, and the footer are gone. The steps, fields and buttons are unchanged, and the close button is still named **Finish setup later**.
+- The sign-in page says less: it drops the subtitle, the password placeholder and the "No subscription" line, and shows the password recovery help under a closed **Forgot your password?** fold.
 
 ## v0.12.2 (2026-12-13)
 

@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- The sign-in page says less: it drops the subtitle, the password placeholder and the "No subscription" line, and shows the password recovery help under a closed **Forgot your password?** fold.
+
 ## v0.12.1 (2026-12-13)
 
 Fixed a public demo outage during repeated database resets on Neon. Migrations can now refresh an existing restricted login and restore its access to recreated tables without PostgreSQL superuser privileges.

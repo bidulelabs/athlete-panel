@@ -59,6 +59,30 @@ test('private pages and workspace data reject unauthenticated access', async ({
   await expect(page.getByText('Please use made-up data.', { exact: false })).toHaveCount(0);
 });
 
+test('the private login page shows a password field and keeps recovery help in a closed fold', async ({
+  page,
+}) => {
+  test.skip(process.env.E2E_PUBLIC_DEMO === 'true', 'The public demo has no password field.');
+  await page.goto('/login');
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(page.getByText('Sign in to your training workspace.')).toHaveCount(0);
+  await expect(page.getByPlaceholder('Your instance password')).toHaveCount(0);
+  await expect(page.getByText('No subscription. No central account.')).toHaveCount(0);
+
+  const recoveryText = page.getByText('Use the owner recovery command from your server console.');
+  const recoveryFold = page.locator('details.login-help');
+  await expect(recoveryFold).not.toHaveAttribute('open', '');
+  await expect(recoveryText).toBeHidden();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByText('Forgot your password?', { exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(recoveryFold).toHaveAttribute('open', '');
+  await expect(recoveryText).toBeVisible();
+});
+
 test('a private login persists and refreshes its browser cookie when the workspace opens', async ({
   context,
   page,

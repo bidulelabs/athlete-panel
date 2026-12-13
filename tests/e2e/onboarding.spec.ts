@@ -87,6 +87,34 @@ test('Escape closes onboarding after a backdrop click moves focus to body', asyn
   }
 });
 
+test('welcome setup keeps its steps, fields and buttons without the extra sentences', async ({
+  page,
+}) => {
+  await sql`delete from athlete.records where kind='profile' and id='owner'`;
+  await login(page);
+  const welcome = dialog(page);
+  const droppedSentences = [
+    'Choose your preferences and activity sources.',
+    'You can change these anytime in Settings.',
+    'Heart-rate zones, FTP and other training settings can wait.',
+    'Saved steps are kept. You can finish later in Settings.',
+  ];
+  await expect(welcome.getByRole('heading', { name: /Step 1 of 3/ })).toBeFocused();
+  await expect(welcome.getByLabel('Timezone', { exact: true })).toBeVisible();
+  await expect(welcome.getByLabel('Measurement units')).toBeVisible();
+  await expect(welcome.getByLabel('First day of the week')).toBeVisible();
+  await expect(welcome.getByRole('button', { name: 'Finish setup later' })).toBeVisible();
+  for (const sentence of droppedSentences) await expect(welcome).not.toContainText(sentence);
+  await welcome.getByRole('button', { name: 'Save and continue' }).click();
+  await expect(welcome.getByRole('heading', { name: /Step 2 of 3/ })).toBeVisible();
+  await expect(welcome.getByRole('button', { name: 'Add Garmin', exact: true })).toBeVisible();
+  for (const sentence of droppedSentences) await expect(welcome).not.toContainText(sentence);
+  await welcome.getByRole('button', { name: 'Skip for now' }).click();
+  await expect(welcome.getByRole('heading', { name: /Step 3 of 3/ })).toBeVisible();
+  await expect(welcome.getByRole('button', { name: 'Open my calendar' })).toBeVisible();
+  for (const sentence of droppedSentences) await expect(welcome).not.toContainText(sentence);
+});
+
 test('new owner saves, reloads, skips activity sources and opens the calendar in both themes', async ({
   page,
 }, info) => {

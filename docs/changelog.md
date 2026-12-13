@@ -4,10 +4,9 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- **Agent workspace** moves seven-day-old suggestions out of the waiting count, shows new proposals as they arrive and lets you search, compare linked revisions and confirm several rejections together. Applying a revision archives its earlier active drafts. Follow the [proposal inbox upgrade](development.md#proposal-inbox-upgrade) for the new database migration.
-
 - Pending proposals in **Agent workspace** no longer carry a "pending" badge, and **Change history** shows a badge only on changes you undid. Past proposals still show whether they were applied, rejected or undone. No upgrade steps.
 - The sign-in page says less: it drops the subtitle, the password placeholder and the "No subscription" line, and shows the password recovery help under a closed **Forgot your password?** fold.
+- **Agent workspace** moves seven-day-old suggestions out of the waiting count, shows new proposals as they arrive and lets you search, compare linked revisions and confirm several rejections together. Applying a revision archives its earlier active drafts. Follow the [proposal inbox upgrade](development.md#proposal-inbox-upgrade) for the new database migration.
 
 ## v0.12.2 (2026-12-13)
 

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { partialThresholdDate } from './demo-plan';
 import {
   activitySchema,
   healthRecordSchema,
@@ -51,21 +52,14 @@ export function buildDemoHealthRecords(today: string, days = DEMO_HISTORY_DAYS):
   return records;
 }
 
-export type LinkedActivityKey =
-  'thresholdPast' | 'trailClimbPast' | 'steadyRidePast' | 'ridgeRehearsal';
-
-export type DemoActivityEntry = {
-  record: Activity;
-  linkedKey?: LinkedActivityKey;
-};
-
 type ActivityTemplate = {
   title: string;
-  sport: 'running' | 'cycling';
-  sportSubgroup: 'street_running' | 'trail_running' | 'road_biking' | 'indoor_cycling';
+  sport: 'running' | 'cycling' | 'fitness_equipment';
+  sportSubgroup:
+    'street_running' | 'trail_running' | 'road_biking' | 'indoor_cycling' | 'strength_training';
   durationSeconds: number;
-  distanceMeters: number;
-  elevationMeters: number;
+  distanceMeters: number | null;
+  elevationMeters: number | null;
   averageHeartRateBpm: number;
   startHourUtc: string;
 };
@@ -149,81 +143,101 @@ function makeActivity(localDate: string, spec: ActivityTemplate): Activity {
     durationSeconds: spec.durationSeconds,
     distanceMeters: spec.distanceMeters,
     elevationMeters: spec.elevationMeters,
-    elevationLossMeters: Math.max(0, spec.elevationMeters - 10),
+    elevationLossMeters:
+      spec.elevationMeters === null ? null : Math.max(0, spec.elevationMeters - 10),
     averageHeartRateBpm: spec.averageHeartRateBpm,
     maxHeartRateBpm: Math.min(186, spec.averageHeartRateBpm + 19),
   });
 }
 
-function linkedPublicDemoOverrides(
-  day: (offset: number) => string,
-): Map<string, { linkedKey: LinkedActivityKey; template: ActivityTemplate }> {
-  return new Map([
+function publicDemoRecordings(today: string, day: (offset: number) => string) {
+  const recordings = new Map<string, ActivityTemplate>([
     [
       day(-12),
       {
-        linkedKey: 'thresholdPast',
-        template: {
-          title: 'Threshold intervals',
-          sport: 'cycling',
-          sportSubgroup: 'indoor_cycling',
-          durationSeconds: 3660,
-          distanceMeters: 32400,
-          elevationMeters: 210,
-          averageHeartRateBpm: 157,
-          startHourUtc: '06:45:00Z',
-        },
+        title: 'Threshold intervals',
+        sport: 'cycling',
+        sportSubgroup: 'indoor_cycling',
+        durationSeconds: 3660,
+        distanceMeters: 32400,
+        elevationMeters: 210,
+        averageHeartRateBpm: 157,
+        startHourUtc: '06:45:00Z',
       },
     ],
     [
       day(-9),
       {
-        linkedKey: 'trailClimbPast',
-        template: {
-          title: 'Trail climb progression',
-          sport: 'running',
-          sportSubgroup: 'trail_running',
-          durationSeconds: 4620,
-          distanceMeters: 13800,
-          elevationMeters: 510,
-          averageHeartRateBpm: 152,
-          startHourUtc: '06:50:00Z',
-        },
+        title: 'Trail climb progression',
+        sport: 'running',
+        sportSubgroup: 'trail_running',
+        durationSeconds: 4620,
+        distanceMeters: 13800,
+        elevationMeters: 510,
+        averageHeartRateBpm: 152,
+        startHourUtc: '06:50:00Z',
       },
     ],
     [
       day(-6),
       {
-        linkedKey: 'steadyRidePast',
-        template: {
-          title: 'Steady road ride',
-          sport: 'cycling',
-          sportSubgroup: 'road_biking',
-          durationSeconds: 4080,
-          distanceMeters: 35200,
-          elevationMeters: 420,
-          averageHeartRateBpm: 142,
-          startHourUtc: '06:40:00Z',
-        },
+        title: 'Steady road ride',
+        sport: 'cycling',
+        sportSubgroup: 'road_biking',
+        durationSeconds: 4080,
+        distanceMeters: 35200,
+        elevationMeters: 420,
+        averageHeartRateBpm: 142,
+        startHourUtc: '06:40:00Z',
       },
     ],
     [
       day(-2),
       {
-        linkedKey: 'ridgeRehearsal',
-        template: {
-          title: 'Long ridge rehearsal run',
-          sport: 'running',
-          sportSubgroup: 'trail_running',
-          durationSeconds: 7680,
-          distanceMeters: 21800,
-          elevationMeters: 890,
-          averageHeartRateBpm: 149,
-          startHourUtc: '07:20:00Z',
-        },
+        title: 'Long ridge rehearsal run',
+        sport: 'running',
+        sportSubgroup: 'trail_running',
+        durationSeconds: 7680,
+        distanceMeters: 21800,
+        elevationMeters: 890,
+        averageHeartRateBpm: 149,
+        startHourUtc: '07:20:00Z',
       },
     ],
+    [
+      day(0),
+      {
+        ...WEEKLY_TEMPLATES[1]!,
+        durationSeconds: 2760,
+        distanceMeters: 22400,
+        elevationMeters: 165,
+      },
+    ],
+    [
+      day(2),
+      {
+        title: 'Gym strength session',
+        sport: 'fitness_equipment',
+        sportSubgroup: 'strength_training',
+        durationSeconds: 2640,
+        distanceMeters: null,
+        elevationMeters: null,
+        averageHeartRateBpm: 116,
+        startHourUtc: '17:30:00Z',
+      },
+    ],
+    [day(3), { ...WEEKLY_TEMPLATES[4]!, durationSeconds: 2460, distanceMeters: 7500 }],
+    // Friday has no prescription. Keep a recording available for manual linking.
+    [day(4), WEEKLY_TEMPLATES[5]!],
+    [day(5), WEEKLY_TEMPLATES[0]!],
   ]);
+  recordings.set(partialThresholdDate(today, day), {
+    ...WEEKLY_TEMPLATES[2]!,
+    durationSeconds: 2880,
+    distanceMeters: 24800,
+    elevationMeters: 135,
+  });
+  return recordings;
 }
 
 function scaledTemplate(template: ActivityTemplate, dayIndex: number, totalDays: number) {
@@ -233,8 +247,14 @@ function scaledTemplate(template: ActivityTemplate, dayIndex: number, totalDays:
   return {
     ...template,
     durationSeconds: Math.round((template.durationSeconds * scale) / 60) * 60,
-    distanceMeters: Math.round((template.distanceMeters * scale) / 100) * 100,
-    elevationMeters: Math.round((template.elevationMeters * scale) / 10) * 10,
+    distanceMeters:
+      template.distanceMeters === null
+        ? null
+        : Math.round((template.distanceMeters * scale) / 100) * 100,
+    elevationMeters:
+      template.elevationMeters === null
+        ? null
+        : Math.round((template.elevationMeters * scale) / 10) * 10,
     averageHeartRateBpm: Math.round(template.averageHeartRateBpm + (progress - 0.5) * 4),
   };
 }
@@ -249,17 +269,16 @@ export function buildDemoActivities({
   day: (offset: number) => string;
   days?: number;
   publicDemo: boolean;
-}): DemoActivityEntry[] {
-  const overrides = publicDemo ? linkedPublicDemoOverrides(day) : new Map();
-  const entries: DemoActivityEntry[] = [];
+}): Activity[] {
+  const overrides = publicDemo ? publicDemoRecordings(today, day) : undefined;
+  const entries: Activity[] = [];
   for (let index = 0; index < days; index++) {
     const localDate = addUtcDays(today, index - (days - 1));
-    const override = overrides.get(localDate);
+    // The public athlete can still do today's workout. Seed only finished days.
+    if (publicDemo && localDate === today) continue;
+    const override = overrides?.get(localDate);
     if (override) {
-      entries.push({
-        record: makeActivity(localDate, override.template),
-        linkedKey: override.linkedKey,
-      });
+      entries.push(makeActivity(localDate, override));
       continue;
     }
     const weekday = new Date(`${localDate}T12:00:00Z`).getUTCDay();
@@ -270,7 +289,7 @@ export function buildDemoActivities({
     if (weekday === 1 && weekNumber % 3 === 1) continue;
     const template = WEEKLY_TEMPLATES[weekday];
     if (!template) continue;
-    entries.push({ record: makeActivity(localDate, scaledTemplate(template, index, days)) });
+    entries.push(makeActivity(localDate, scaledTemplate(template, index, days)));
   }
   return entries;
 }

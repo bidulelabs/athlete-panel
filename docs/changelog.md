@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- The public demo now links earlier workouts this week to their sample Garmin recordings. Open **Threshold intervals** to see a partial workout with planned and recorded time. Today and later workouts remain available to try. The change takes effect when the updated demo is deployed.
+
 ## v0.12.1 (2026-12-13)
 
 Fixed a public demo outage during repeated database resets on Neon. Migrations can now refresh an existing restricted login and restore its access to recreated tables without PostgreSQL superuser privileges.

@@ -86,10 +86,13 @@ describe('review rows of a new race plan', () => {
     );
     const text = rows.map((row) => `${row.field}: ${row.after}`);
     expect(text).toContain('Nutrition · Targets · Carbohydrate: 60 g per hour');
-    expect(text).toContain('Nutrition · Food schedule · Row 1 · Product: Synthetic gel');
-    expect(text).toContain('Nutrition · Food schedule · Row 1 · Every: 30 min');
-    expect(text).toContain(
-      'Aid stations · Aid station 1 · Drop bag · Item 1 · Product: Synthetic gel',
+    expect(text).toContain('Nutrition · Food schedule · Row 1: Synthetic gel, every 30 min');
+    expect(text).toContain('Aid stations · Aid station 1: Synthetic station, 9 km');
+    expect(rows.find((row) => row.field === 'Aid stations · Aid station 1')?.fields).toContainEqual(
+      {
+        field: 'Drop bag · Item 1 · Product',
+        value: 'Synthetic gel',
+      },
     );
     expect(JSON.stringify(rows)).not.toContain(productId);
     expect(JSON.stringify(rows)).not.toContain(id(30));
@@ -102,7 +105,9 @@ describe('review rows of a new race plan', () => {
         schedule: [{ productId, servings: 1, everyMinutes: 30 }],
       },
     });
-    expect(rows.map((row) => row.after)).toContain('Product no longer in your profile');
+    expect(rows.map((row) => row.after)).toContain(
+      'Product no longer in your profile, every 30 min',
+    );
   });
 
   it('shows the race and session titles instead of their ids', () => {
@@ -250,8 +255,8 @@ describe('review of a product when the profile was not shared', () => {
       },
     });
     const rows = proposalRows(change, 'metric', noProposalNames, 'Unknown product');
-    expect(rows.map((row) => row.after)).toContain('Unknown product');
-    expect(rows.map((row) => row.after)).not.toContain('Product no longer in your profile');
+    expect(rows.map((row) => row.after)).toContain('Unknown product, every 30 min');
+    expect(JSON.stringify(rows)).not.toContain('Product no longer in your profile');
   });
 });
 
@@ -351,25 +356,24 @@ describe('review rows of a nutrition change', () => {
     ]);
   });
 
-  it('shows a new product field by field, with no id and no row for an unknown amount', () => {
+  it('shows a new product as one row, with every field in a fold and no id', () => {
     const bar = { ...gel, id: id(43), name: 'Synthetic rice bar', kind: 'food' as const };
     const added = proposalRows(changeOf({ products: [bar] }));
     expect(added.map((row) => [row.field, row.before, row.after])).toEqual([
-      ['Nutrition · Products · Product 3 (Synthetic rice bar) · Name', 'Not present', bar.name],
-      ['Nutrition · Products · Product 3 (Synthetic rice bar) · Type', 'Not present', 'Food'],
       [
-        'Nutrition · Products · Product 3 (Synthetic rice bar) · Carbohydrate',
+        'Nutrition · Products · Product 3 (Synthetic rice bar)',
         'Not present',
-        '30 g',
+        'Food, 30 g carbohydrate',
       ],
-      ['Nutrition · Products · Product 3 (Synthetic rice bar) · Sodium', 'Not present', '50 mg'],
-      ['Nutrition · Products · Product 3 (Synthetic rice bar) · Caffeine', 'Not present', '0 mg'],
-      ['Nutrition · Products · Product 3 (Synthetic rice bar) · Source', 'Not present', 'label'],
-      [
-        'Nutrition · Products · Product 3 (Synthetic rice bar) · Tolerance',
-        'Not present',
-        'comfortable',
-      ],
+    ]);
+    expect(added[0]!.fields).toEqual([
+      { field: 'Name', value: bar.name },
+      { field: 'Type', value: 'Food' },
+      { field: 'Carbohydrate', value: '30 g' },
+      { field: 'Sodium', value: '50 mg' },
+      { field: 'Caffeine', value: '0 mg' },
+      { field: 'Source', value: 'label' },
+      { field: 'Tolerance', value: 'comfortable' },
     ]);
     expect(JSON.stringify(added)).not.toContain(bar.id);
   });
@@ -649,5 +653,159 @@ describe('product names in a proposal that adds products', () => {
     const names = namesById(workspace([bar]), [profileChange([bar])]);
     expect(names.productsBefore).toEqual({});
     expect(names.productsAfter[bar.id]).toBe('Synthetic rice bar');
+  });
+});
+
+describe('review rows of an added or removed list item', () => {
+  const station = (number: number, values: Record<string, unknown> = {}) => ({
+    id: id(70 + number),
+    name: `Synthetic station ${number}`,
+    distanceMeters: number * 10000,
+    stopSeconds: 300,
+    water: true,
+    dropBag: [],
+    ...values,
+  });
+  const stationRows = (before: unknown[], after: unknown[]) =>
+    proposalRows(
+      {
+        entity: 'racePlan',
+        id: id(10),
+        before: { id: id(10), stations: before },
+        after: { id: id(10), stations: after },
+      } as never,
+      'metric',
+    );
+
+  it('shows a new station as one row with no id, and every field in the fold', () => {
+    const rows = stationRows([], [station(1, { dropBag: [{ productId, servings: 2 }] })]);
+    expect(rows).toEqual([
+      {
+        field: 'Aid stations · Aid station 1',
+        before: 'Not present',
+        after: 'Synthetic station 1, 10 km',
+        fieldsSide: 'after',
+        fields: [
+          { field: 'Name', value: 'Synthetic station 1' },
+          { field: 'Distance', value: '10 km' },
+          { field: 'Planned stop', value: '5 min' },
+          { field: 'Water', value: 'Yes' },
+          { field: 'Drop bag · Item 1 · Product', value: 'Product no longer in your profile' },
+          { field: 'Drop bag · Item 1 · Servings', value: '2' },
+        ],
+      },
+    ]);
+    expect(JSON.stringify(rows)).not.toContain(id(71));
+    expect(JSON.stringify(rows)).not.toContain(productId);
+  });
+
+  it('gives two new stations with the same name two rows, told apart by position and distance', () => {
+    const rows = stationRows(
+      [],
+      [station(1, { name: 'Same name' }), station(2, { name: 'Same name' })],
+    );
+    expect(rows.map((row) => [row.field, row.after])).toEqual([
+      ['Aid stations · Aid station 1', 'Same name, 10 km'],
+      ['Aid stations · Aid station 2', 'Same name, 20 km'],
+    ]);
+  });
+
+  it('keeps the field row of a station present on both sides', () => {
+    const rows = stationRows([station(1)], [station(1, { stopSeconds: 600 })]);
+    expect(rows).toEqual([
+      { field: 'Aid stations · Aid station 1 · Planned stop', before: '5 min', after: '10 min' },
+    ]);
+  });
+
+  it('shows a removed station as one row with its values in the fold', () => {
+    const rows = stationRows([station(1), station(2)], [station(1)]);
+    expect(rows).toEqual([
+      {
+        field: 'Aid stations · Aid station 2',
+        before: 'Synthetic station 2, 20 km',
+        after: 'Not present',
+        fieldsSide: 'before',
+        fields: [
+          { field: 'Name', value: 'Synthetic station 2' },
+          { field: 'Distance', value: '20 km' },
+          { field: 'Planned stop', value: '5 min' },
+          { field: 'Water', value: 'Yes' },
+          { field: 'Drop bag', value: 'None' },
+        ],
+      },
+    ]);
+  });
+
+  it('keeps every value of a repeat group, nested steps and targets included', () => {
+    const rows = proposalRows(
+      {
+        entity: 'workout',
+        id: id(80),
+        before: { id: id(80), steps: [] },
+        after: {
+          id: id(80),
+          steps: [
+            {
+              kind: 'repeat',
+              times: 4,
+              steps: [
+                {
+                  kind: 'work',
+                  durationSeconds: 120,
+                  target: { kind: 'heartRateBpm', min: 150, max: 165 },
+                  notes: 'Controlled',
+                },
+                { kind: 'recovery', distanceMeters: 200 },
+              ],
+            },
+          ],
+        },
+      } as never,
+      'metric',
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.after).toBe('Repeat group, 4 times');
+    const values = rows[0]!.fields!.map((item) => item.value);
+    expect(values).toEqual(
+      expect.arrayContaining([
+        '4',
+        'Work',
+        '2 min',
+        'Heart rate',
+        '150 bpm',
+        '165 bpm',
+        'Controlled',
+        'Recovery',
+        '0.2 km',
+      ]),
+    );
+  });
+
+  it('shows an exercise removed from a workout as one row', () => {
+    const rows = proposalRows(
+      {
+        entity: 'workout',
+        id: id(80),
+        before: {
+          id: id(80),
+          exercises: [{ id: id(81), name: 'Squat', sets: 3, repetitions: '8' }],
+        },
+        after: { id: id(80), exercises: [] },
+      } as never,
+      'metric',
+    );
+    expect(rows).toEqual([
+      {
+        field: 'Strength exercises · Exercise 1',
+        before: 'Squat, 3 sets',
+        after: 'Not present',
+        fieldsSide: 'before',
+        fields: [
+          { field: 'Name', value: 'Squat' },
+          { field: 'Sets', value: '3' },
+          { field: 'Repetitions', value: '8' },
+        ],
+      },
+    ]);
   });
 });

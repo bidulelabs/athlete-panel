@@ -236,6 +236,7 @@ describe('complete, readable proposal review', () => {
       field: 'Intervals · Step 1',
       before: 'Not present',
       after: 'Repeat group, 3 times',
+      fieldsSide: 'after',
       fields: expect.arrayContaining([
         { field: 'Intervals · Step 1 · Target · Maximum', value: '160 bpm' },
       ]),

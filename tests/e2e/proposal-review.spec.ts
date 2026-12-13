@@ -426,7 +426,7 @@ test('owner reviews a multi-week proposal one line per record, grouped by week',
     );
   const owner = (operation: string, data: unknown) =>
     page.request.post('/api/plugins/' + operation, { headers: { Origin: origin }, data });
-  const independentRun = (id: string, title: string, date: string) => ({
+  const independentRun = (id: string, title: string, date: string, steps: unknown[] = []) => ({
     action: 'workout.create',
     values: {
       id,
@@ -434,7 +434,15 @@ test('owner reviews a multi-week proposal one line per record, grouped by week',
       sport: 'running',
       schedule: { kind: 'independent', date },
       durationSeconds: 2400,
+      steps,
     },
+  });
+  const timedStep = (kind: string, durationSeconds: number) => ({
+    kind,
+    durationSeconds,
+    distanceMeters: null,
+    target: null,
+    notes: '',
   });
   let grantId: string | undefined, proposalId: string | undefined;
   try {
@@ -443,7 +451,10 @@ test('owner reviews a multi-week proposal one line per record, grouped by week',
         await owner('training/mutate', {
           idempotencyKey: randomUUID(),
           commands: [
-            independentRun(movedId, 'Synthetic moved run', '2027-03-02'),
+            independentRun(movedId, 'Synthetic moved run', '2027-03-02', [
+              timedStep('warmup', 600),
+              timedStep('cooldown', 300),
+            ]),
             independentRun(removedId, 'Synthetic removed run', '2027-03-04'),
           ],
         })
@@ -533,7 +544,10 @@ test('owner reviews a multi-week proposal one line per record, grouped by week',
             action: 'workout.update',
             id: movedId,
             expectedRevision: revision(movedId),
-            values: { schedule: { kind: 'independent', date: '2027-03-10' } },
+            values: {
+              schedule: { kind: 'independent', date: '2027-03-10' },
+              steps: [timedStep('warmup', 600)],
+            },
           },
           { action: 'workout.delete', id: removedId, expectedRevision: revision(removedId) },
         ],
@@ -617,6 +631,18 @@ test('owner reviews a multi-week proposal one line per record, grouped by week',
     await repeatGroupFields.getByText('Show fields').click();
     await expect(repeatGroupFields.getByText('Repetitions', { exact: true })).toBeVisible();
     await expect(intervals.locator('.review-technical pre').first()).toBeHidden();
+    const movedRun = line('Synthetic moved run');
+    await movedRun.locator('summary.proposal-diff-summary').click();
+    const removedStep = movedRun.getByRole('row').filter({ hasText: 'Intervals · Step 2' });
+    await expect(removedStep).toHaveCount(1);
+    const beforeCell = removedStep.getByRole('cell').first();
+    const afterCell = removedStep.getByRole('cell').last();
+    await expect(beforeCell).toContainText('Cool-down, 5 min');
+    await expect(afterCell).toContainText('Not present');
+    await expect(beforeCell.locator('.review-item-fields')).toHaveCount(1);
+    await expect(afterCell.locator('.review-item-fields')).toHaveCount(0);
+    await beforeCell.getByText('Show fields').click();
+    await expect(beforeCell.getByText('Duration', { exact: true })).toBeVisible();
     for (const theme of ['dark', 'light']) {
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;

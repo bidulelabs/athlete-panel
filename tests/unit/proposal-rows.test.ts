@@ -684,6 +684,7 @@ describe('review rows of an added or removed list item', () => {
         field: 'Aid stations · Aid station 1',
         before: 'Not present',
         after: 'Synthetic station 1, 10 km',
+        fieldsSide: 'after',
         fields: [
           { field: 'Name', value: 'Synthetic station 1' },
           { field: 'Distance', value: '10 km' },
@@ -723,6 +724,7 @@ describe('review rows of an added or removed list item', () => {
         field: 'Aid stations · Aid station 2',
         before: 'Synthetic station 2, 20 km',
         after: 'Not present',
+        fieldsSide: 'before',
         fields: [
           { field: 'Name', value: 'Synthetic station 2' },
           { field: 'Distance', value: '20 km' },
@@ -797,6 +799,7 @@ describe('review rows of an added or removed list item', () => {
         field: 'Strength exercises · Exercise 1',
         before: 'Squat, 3 sets',
         after: 'Not present',
+        fieldsSide: 'before',
         fields: [
           { field: 'Name', value: 'Squat' },
           { field: 'Sets', value: '3' },

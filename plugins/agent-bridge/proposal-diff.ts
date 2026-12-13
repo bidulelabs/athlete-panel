@@ -18,6 +18,7 @@ export interface ReviewRow {
   before: string;
   after: string;
   fields?: { field: string; value: string }[];
+  fieldsSide?: 'before' | 'after';
 }
 const labels: Record<string, string> = {
   durationSeconds: 'Duration',
@@ -335,7 +336,7 @@ export function proposalRows(
           field: label,
           before: itemAdded ? 'Not present' : shown,
           after: itemAdded ? shown : 'Not present',
-          ...(fields.length && { fields }),
+          ...(fields.length && { fields, fieldsSide: side }),
         });
         return;
       }

@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Activities
+
+- **Garmin import** is quieter before a key is saved: it shows the title, one sentence and **Connect Garmin**. **How Garmin updates** and **Import details** appear once a key is saved, and the line under the page title is gone. Nothing is removed. No upgrade steps. [Garmin import](features/garmin-import.md)
+
 ## v0.12.1 (2026-12-13)
 
 Fixed a public demo outage during repeated database resets on Neon. Migrations can now refresh an existing restricted login and restore its access to recreated tables without PostgreSQL superuser privileges.

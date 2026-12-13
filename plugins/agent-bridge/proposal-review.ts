@@ -31,12 +31,15 @@ import {
   type BoundedContext,
 } from './proposal-validation';
 
-type ProposalRow = {
+import { verifyContent, unexpired, type RevisionColumns } from './revisions';
+type ProposalRow = RevisionColumns & {
+  grant_id: string;
   id: string;
   status: string;
   summary: string;
   digest: string;
   created_at: Date;
+  active: boolean;
   commands: unknown;
   changes: unknown;
   context: unknown;
@@ -96,7 +99,7 @@ function contextChanges(
 export async function evaluateProposal(tx: Transaction, input: { id: string; digest: string }) {
   const [proposal] = await tx<
     ProposalRow[]
-  >`select p.id,p.status,p.summary,p.digest,p.created_at,p.commands,p.changes,p.context,g.revoked,g.scope from host.proposals p join host.grants g on p.grant_id=g.id where p.id=${input.id} for update`;
+  >`select p.id,p.grant_id,${unexpired(tx, true, true)} as active,p.proposal_title as title,p.replaces,p.predecessors,p.status,p.summary,p.digest,p.created_at,p.commands,p.changes,p.context,g.revoked,g.scope from host.proposals p join host.grants g on p.grant_id=g.id where p.id=${input.id} for update`;
   assert(proposal, 'proposal_unavailable', 'This proposal is missing.', 404);
   assert(
     proposal.digest === input.digest,
@@ -127,7 +130,7 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
     return blocked('unavailable', 'proposal_unavailable', 'This proposal is no longer pending.');
   if (proposal.revoked)
     return blocked('revoked', 'invalid_grant', 'The proposal grant has been revoked.', 403);
-  if (Date.parse(review.expiresAt) <= Date.now())
+  if (!proposal.active)
     return blocked(
       'expired',
       'proposal_expired',
@@ -142,20 +145,7 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
     'The stored proposal scope no longer matches its grant.',
     403,
   );
-  assert(
-    digest(
-      canonical({
-        ...('requirements' in context ? { requirements: context.requirements } : {}),
-        commands: proposal.commands,
-        changes: proposal.changes,
-        contextDigest: context.digest,
-        summary: proposal.summary,
-      }),
-    ) === proposal.digest,
-    'digest_mismatch',
-    'The stored proposal no longer matches its immutable digest.',
-    409,
-  );
+  verifyContent({ ...proposal, context });
   const before = await loadWorkspace(tx, context.scope);
   const current = boundedContext(before, context.scope);
   review.currentContextDigest = digest(canonical(current));

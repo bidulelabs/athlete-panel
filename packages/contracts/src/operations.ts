@@ -53,6 +53,8 @@ import {
   coveragePageSchema,
   grantSummarySchema,
   proposalSummarySchema,
+  inboxQuerySchema,
+  rejectProposalsSchema,
   proposalDetailsSchema,
   agentArchiveInputSchema,
   agentArchivePageInfoSchema,
@@ -228,6 +230,8 @@ export const operationContracts = {
     ),
     revoke: operation(id, ok),
     reject: operation(id, ok),
+    'reject-proposals': operation(rejectProposalsSchema, ok),
+    'proposal-inbox': { ...operation(inboxQuerySchema, proposalListPage), readOnly: true },
     undo: operation(undo, mutationResponseSchema),
     review: { ...operation(proposalReviewRequestSchema, proposalReviewSchema), readOnly: true },
     apply: operation(

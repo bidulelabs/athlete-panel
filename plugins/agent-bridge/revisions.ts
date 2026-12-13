@@ -1,0 +1,103 @@
+import type { ISql } from 'postgres';
+import { PROPOSAL_LIFETIME_MS } from '@athlete-panel/contracts';
+import type { Transaction } from '../../packages/host/src/db';
+import { canonical, digest } from '../../packages/host/src/crypto';
+import { assert } from '../../packages/host/src/errors';
+
+// JS dates have millisecond precision. Use elapsed hours across DST and one
+// instant per snapshot, including when the page boundary row has expired.
+export function unexpired(sql: ISql, writing = false, joined = false) {
+  const now = writing ? sql`statement_timestamp()` : sql`now()`;
+  const created = joined ? sql`p.created_at` : sql`created_at`;
+  return sql`date_trunc('milliseconds', ${created}) + ${PROPOSAL_LIFETIME_MS} * interval '1 millisecond' > ${now}`;
+}
+
+export type RevisionColumns = {
+  title: string | null;
+  replaces: string[];
+  predecessors: string[];
+};
+
+// Empty metadata must preserve the original digest byte-for-byte.
+export function revisionFields({ title, replaces, predecessors }: RevisionColumns) {
+  return {
+    ...(title !== null ? { title } : {}),
+    ...(replaces.length || predecessors.length ? { replaces, predecessors } : {}),
+  };
+}
+
+type StoredContent = RevisionColumns & {
+  summary: string;
+  commands: unknown;
+  changes: unknown;
+  digest: string;
+  context: { digest: string; requirements?: unknown };
+};
+
+export function verifyContent(row: StoredContent) {
+  const { commands, changes, summary, context } = row;
+  assert(
+    digest(
+      canonical({
+        ...revisionFields(row),
+        commands,
+        changes,
+        summary,
+        contextDigest: context.digest,
+        requirements: context.requirements,
+      }),
+    ) === row.digest,
+    'digest_mismatch',
+    'The stored proposal no longer matches its immutable digest.',
+    409,
+  );
+}
+
+// Only a new server-assigned ID can link to already stored immutable rows.
+// Bind the bounded closure into the digest to prevent retroactive links.
+export async function revisionFor(
+  tx: Transaction,
+  grantId: string,
+  input: { title?: string; replaces?: string[] },
+): Promise<RevisionColumns> {
+  const replaces = input.replaces ?? [];
+  const ids = new Set(replaces);
+  if (replaces.length) {
+    // Verify each parent before inheriting its links. Read at most one
+    // proposal body at a time and leave the planning snapshot in PostgreSQL.
+    for (const id of replaces) {
+      const [parent] = await tx<StoredContent[]>`
+        select proposal_title as title, replaces, predecessors, summary, commands, changes, digest,
+          jsonb_strip_nulls(jsonb_build_object('digest',context->'digest','requirements',context->'requirements')) as context
+        from host.proposals where grant_id=${grantId} and id=${id}
+          and status='pending' and ${unexpired(tx, true)} for update`;
+      assert(
+        parent,
+        'invalid_predecessor',
+        'Replace only active proposals submitted through this connection.',
+        409,
+      );
+      verifyContent(parent);
+      for (const prior of parent.predecessors) ids.add(prior);
+    }
+    assert(
+      ids.size <= 100,
+      'revision_limit',
+      'Start a new proposal after 100 earlier revisions.',
+      409,
+    );
+  }
+  return { title: input.title ?? null, replaces, predecessors: [...ids].sort() };
+}
+
+export async function supersede(
+  tx: Transaction,
+  proposal: { id: string; grant_id: string; predecessors: string[] },
+) {
+  if (!proposal.predecessors.length) return;
+  // A previous decision (including expiry) is final. Only still-pending
+  // records of this grant can change, under the same lock as the training write.
+  await tx`update host.proposals set status='superseded', superseded_by=${proposal.id},decided_at=statement_timestamp()
+   where grant_id=${proposal.grant_id} and id=any(${proposal.predecessors}::uuid[])
+   and status='pending' and ${unexpired(tx, true)}`;
+}

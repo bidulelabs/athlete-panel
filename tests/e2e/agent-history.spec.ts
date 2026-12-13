@@ -194,7 +194,7 @@ test('one annual proposal stays pending until owner acknowledgement and applies 
     await page
       .locator('.proposal-row')
       .filter({ hasText: summary })
-      .getByRole('button', { name: 'Review', exact: true })
+      .getByRole('button', { name: /^Review .+ · / })
       .click();
     const dialog = page.getByRole('dialog'),
       apply = dialog.getByRole('button', { name: /^Apply all \d+ changes?$/, exact: true });

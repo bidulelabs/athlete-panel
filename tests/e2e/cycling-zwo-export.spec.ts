@@ -466,7 +466,7 @@ test.describe('installed live ZWO export', () => {
         await page
           .locator('.proposal-row')
           .filter({ hasText: summary })
-          .getByRole('button', { name: 'Review', exact: true })
+          .getByRole('button', { name: /^Review .+ · / })
           .click();
         const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
         await expect(dialog.locator('.proposal-diff').filter({ hasText: title })).toContainText(
@@ -479,7 +479,7 @@ test.describe('installed live ZWO export', () => {
         await page
           .locator('.proposal-row')
           .filter({ hasText: summary })
-          .getByRole('button', { name: 'Review', exact: true })
+          .getByRole('button', { name: /^Review .+ · / })
           .click();
         await expect(dialog).toContainText('Blocked');
         await expect(dialog).toContainText('Cycling ZWO export is off.');

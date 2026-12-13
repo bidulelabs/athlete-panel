@@ -352,7 +352,16 @@ describe('transactional migration and source lifecycle', () => {
     await migrate(root);
     expect(await sql`select * from activity_records.records`).toEqual(before.records);
     expect(await sql`select * from host.grants`).toEqual(before.grants);
-    expect(await sql`select * from host.proposals order by id`).toEqual(before.proposals);
+    expect(await sql`select * from host.proposals order by id`).toEqual(
+      before.proposals.map((row) => ({
+        ...row,
+        proposal_title: null,
+        replaces: [],
+        predecessors: [],
+        superseded_by: null,
+        decided_at: null,
+      })),
+    );
     expect(
       await sql`select name,checksum from host.migrations where name=any(${baseline}) order by name`,
     ).toEqual(before.migrations);

@@ -1,72 +1,35 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Eye, FileCheck2, Plus, ShieldCheck } from 'lucide-react';
+import { Plus, ShieldCheck } from 'lucide-react';
 import {
   Alert,
-  Badge,
   Button,
   Tabs,
   TabsList,
   TabsTrigger,
   TabsContent,
-  EmptyState,
   PageHeader,
-  dateLabel,
-  dateTimeLabel,
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import { planningScope, type ProposalSummary } from '@athlete-panel/contracts';
+
 import { ConnectAgentDialog, ConnectionApproval } from './connections-client';
 import { ConnectedAgents } from './connections-list';
-import { AgentList, useAgentList } from './agent-list';
+import { ProposalInbox } from './proposal-inbox';
 import { AgentHistory } from './history-client';
-import { ProposalLoader, type ProposalReceipt } from './proposal-dialog';
+import { type ProposalReceipt } from './proposal-dialog';
 import { AppliedProposal } from './proposal-receipt';
 import './review.css';
 import './workspace.css';
 
-function ProposalRow({ item, onReview }: { item: ProposalSummary; onReview: () => void }) {
-  const { from, to } = item.dateBounds;
-  const dateOptions = { day: 'numeric', month: 'short', year: 'numeric' } as const;
-  return (
-    <div className="proposal-row agent-proposal-row">
-      <div className="agent-row-copy">
-        <strong className="agent-summary-preview">{item.summary || 'Training adjustment'}</strong>
-        <p className="agent-row-meta">
-          {from && (
-            <span>
-              {dateLabel(from, dateOptions)}
-              {to && to !== from && ` – ${dateLabel(to, dateOptions)}`}
-            </span>
-          )}
-          <span>
-            {item.affectedCount} change{item.affectedCount === 1 ? '' : 's'}
-          </span>
-          <span>Submitted {dateTimeLabel(item.createdAt)}</span>
-        </p>
-      </div>
-      <div className="agent-row-actions">
-        {item.status !== 'pending' && (
-          <Badge className="badge">{item.undoneAt ? 'Undone' : item.status}</Badge>
-        )}
-        <Button variant="outline" onClick={onReview}>
-          <Eye size={16} aria-hidden="true" />
-          {item.status === 'pending' ? 'Review' : 'View details'}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 export default function AgentBridgePage(_: PluginPageProps) {
-  const { envelope, request, publicDemo } = useWorkspace();
+  const { envelope, proposalFeed = envelope, publicDemo } = useWorkspace();
   const [raceId, setRaceId] = useState<string | null>(null);
   const [tab, setTab] = useState('proposals');
   const connectedAgentsTab = useRef<HTMLButtonElement>(null);
   const [connectOpen, setConnectOpen] = useState(false);
   const [connectionId, setConnectionId] = useState<string | null>(null);
-  const [proposalId, setProposalId] = useState<string | null>(null);
+
   const [receipt, setReceipt] = useState<ProposalReceipt | null>(null);
   useEffect(() => {
     const address = new URLSearchParams(window.location.search);
@@ -75,22 +38,9 @@ export default function AgentBridgePage(_: PluginPageProps) {
     setRaceId(race);
     if (race && !publicDemo) setConnectOpen(true);
   }, [publicDemo]);
-  const pending = useAgentList(
-    envelope.proposals.filter((item) => item.status === 'pending'),
-    envelope.pendingProposalsPage,
-    (before) => request('agent-bridge', 'pending-proposals', { before }),
-  );
-  const past = useAgentList(
-    envelope.proposals.filter((item) => item.status !== 'pending'),
-    envelope.agentArchives.pastProposals,
-    (before) => request('agent-bridge', 'past-proposals', { before }),
-  );
-  const hasPlanningAccess = envelope.grants.some(
-    (grant) => !grant.revoked && Date.parse(grant.expiresAt) > Date.now() && planningScope(grant),
-  );
-  const proposalRow = (item: ProposalSummary) => (
-    <ProposalRow key={item.id} item={item} onReview={() => setProposalId(item.id)} />
-  );
+  const pending =
+    proposalFeed.proposals.filter((p) => p.status === 'pending').length +
+    proposalFeed.pendingProposalsPage.remaining;
   if (connectionId)
     return (
       <ConnectionApproval
@@ -128,24 +78,13 @@ export default function AgentBridgePage(_: PluginPageProps) {
       )}
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="workspace-tabs agent-tabs" aria-label="Agent workspace sections">
-          <TabsTrigger value="proposals">
-            Proposals{pending.total ? ` · ${pending.total}` : ''}
-          </TabsTrigger>
+          <TabsTrigger value="proposals">Proposals{pending ? ` · ${pending}` : ''}</TabsTrigger>
           <TabsTrigger value="grants" ref={connectedAgentsTab}>
             Connected agents
           </TabsTrigger>
         </TabsList>
         <TabsContent value="proposals">
-          {pending.total ? (
-            <AgentList list={pending} renderRow={proposalRow} />
-          ) : (
-            <EmptyState icon={<FileCheck2 size={26} />} title="No proposals awaiting review">
-              {hasPlanningAccess
-                ? 'Ask your agent to propose a training adjustment.'
-                : 'Connect an agent with proposal access to suggest training changes.'}
-            </EmptyState>
-          )}
-          <AgentList archiveTitle="Past proposals" list={past} renderRow={proposalRow} />
+          <ProposalInbox onApplied={setReceipt} />
         </TabsContent>
         <TabsContent value="grants">
           <ConnectedAgents />
@@ -162,14 +101,6 @@ export default function AgentBridgePage(_: PluginPageProps) {
         </p>
       </details>
       {connectOpen && <ConnectAgentDialog raceId={raceId} onClose={() => setConnectOpen(false)} />}
-      {proposalId && (
-        <ProposalLoader
-          key={proposalId}
-          id={proposalId}
-          onClose={() => setProposalId(null)}
-          onApplied={setReceipt}
-        />
-      )}
     </div>
   );
 }

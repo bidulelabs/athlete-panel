@@ -205,6 +205,10 @@ Configuration defaults to `~/.config/athlete-panel/agent.json`; `ATHLETE_PANEL_A
 
 Advanced compatibility: an owner-created manual grant can still be configured using `pnpm agent configure --url https://your-instance.example --token-stdin < /secure/agent-grant.txt`. This command refuses interactive terminal input and recommends browser connection instead. Remote connections require HTTPS, credentials are never put in browser URLs, and CLI HTTP requests do not follow redirects.
 
+#### Proposal inbox upgrade
+
+Use the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) with Agent Bridge 2.23, Contracts 2.40 and the matching web, worker and CLI. Back up first, apply [migration 005](../plugins/agent-bridge/migrations/005-proposal-inbox.sql) through the normal migrator and restart both services. It indexes proposal state and adds optional titles, revision links and decision metadata. Existing proposals need no backfill. Refresh open browsers. Older agents can still submit independent proposals. For rollback restore the matching backup and previous artifacts together because older readers do not understand superseded decisions.
+
 #### Workout logging upgrade
 
 Upgrade Training 2.19, Activity Records 2.6.3, Agent Bridge 2.11 and Contracts 2.24 together with the agent CLI. Use the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) to apply the additive request metadata migration and restart web and worker. Older pairing requests open with the general defaults, and older grants keep their original capabilities. Existing weight-only proposals stay reviewable. Roll back with the matching pre-upgrade backup and artifact.

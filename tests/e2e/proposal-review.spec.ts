@@ -60,7 +60,7 @@ test('a plan-only proposal shows its date before owner approval in both themes',
     await page
       .locator('.proposal-row')
       .filter({ hasText: summary })
-      .getByRole('button', { name: 'Review', exact: true })
+      .getByRole('button', { name: /^Review .+ · / })
       .click();
     const dialog = page.getByRole('dialog');
     for (const theme of ['light', 'dark']) {
@@ -315,7 +315,7 @@ test('owner reviews readable changes and applies the exact stored proposal', asy
     await page
       .locator('.proposal-row')
       .filter({ hasText: summary })
-      .getByRole('button', { name: 'Review', exact: true })
+      .getByRole('button', { name: /^Review .+ · / })
       .click();
     const dialog = page.getByRole('dialog');
     await dialog
@@ -547,7 +547,7 @@ test('owner reviews a multi-week proposal one line per record, grouped by week',
     await page
       .locator('.proposal-row')
       .filter({ hasText: summary })
-      .getByRole('button', { name: 'Review', exact: true })
+      .getByRole('button', { name: /^Review .+ · / })
       .click();
     const edits = page.getByRole('dialog').getByRole('region', { name: 'Proposed edits' });
     const week = (name: string) => edits.getByRole('region', { name, exact: true });
@@ -742,7 +742,7 @@ test('a week of a pending proposal shows its planned load now and after the prop
     await page
       .locator('.proposal-row')
       .filter({ hasText: summary })
-      .getByRole('button', { name: 'Review', exact: true })
+      .getByRole('button', { name: /^Review .+ · / })
       .click();
     const dialog = page.getByRole('dialog');
     const load = dialog.locator('.proposal-week-load');
@@ -847,7 +847,7 @@ test('a workout moved out of its only week shows that week and the week it joins
     await page
       .locator('.proposal-row')
       .filter({ hasText: summary })
-      .getByRole('button', { name: 'Review', exact: true })
+      .getByRole('button', { name: /^Review .+ · / })
       .click();
     const weeks = page.getByRole('dialog').locator('.proposal-week');
     await expect(weeks).toHaveCount(2);
@@ -948,7 +948,7 @@ test('the planned load includes workouts saved after the page loaded, before or 
     await page
       .locator('.proposal-row')
       .filter({ hasText: summary })
-      .getByRole('button', { name: 'Review', exact: true })
+      .getByRole('button', { name: /^Review .+ · / })
       .click();
     const load = page.getByRole('dialog').locator('.proposal-week-load');
     await expect(load).toContainText(/2h →\s+to 2h 30m/);

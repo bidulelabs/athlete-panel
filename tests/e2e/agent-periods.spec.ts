@@ -83,7 +83,7 @@ test('review, apply and undo a plan with a phase and its first workout in one pr
     await page
       .locator('.proposal-row')
       .filter({ hasText: summary })
-      .getByRole('button', { name: 'Review', exact: true })
+      .getByRole('button', { name: /^Review .+ · / })
       .click();
     const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
     const periodRow = dialog

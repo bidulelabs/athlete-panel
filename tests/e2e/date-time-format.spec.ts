@@ -121,7 +121,7 @@ test('a proposal to review shows when it must be applied by with the same date a
     }),
   );
   await openAgentWorkspace(page, { grants: [], proposals: [proposal] });
-  await page.getByRole('button', { name: 'Review', exact: true }).click();
+  await page.getByRole('button', { name: /^Review .+ · / }).click();
   await expect(page.getByRole('dialog').locator('.proposal-expiration')).toHaveText(
     'Apply before 15 Sept 2026, 16:24',
   );

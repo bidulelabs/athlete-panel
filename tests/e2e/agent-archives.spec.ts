@@ -93,11 +93,15 @@ for (const theme of ['light', 'dark']) {
       await expect(pendingList.getByRole('status')).toHaveText(
         `Showing ${counts.pending - 1} of ${counts.pending - 1}`,
       );
-      await proposal.getByRole('button', { name: 'Review', exact: true }).click();
+      await proposal.getByRole('button', { name: /^Review .+ · / }).click();
       const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
       await expect(dialog).toContainText(summary);
       await expect(dialog.getByRole('checkbox')).toBeEnabled();
       await dialog.getByRole('button', { name: 'Reject proposal', exact: true }).click();
+      await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Confirm rejection' })
+        .click();
       await expect(dialog).toBeHidden();
       await expect(
         page.getByRole('tab', { name: `Proposals · ${counts.pending - 2}`, exact: true }),

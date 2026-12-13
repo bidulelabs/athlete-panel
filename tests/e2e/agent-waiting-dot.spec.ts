@@ -114,10 +114,13 @@ test('the Agent workspace link says how many proposals wait and stops once one i
     await page
       .locator('.proposal-row')
       .filter({ hasText: summary })
-      .getByRole('button', { name: 'Review', exact: true })
+      .getByRole('button', { name: /^Review .+ · / })
       .click();
     await page.getByRole('dialog').getByRole('button', { name: 'Reject proposal' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Confirm rejection' }).click();
+    await expect(page.getByRole('alertdialog')).toBeHidden();
     await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.getByRole('status').filter({ hasText: '1 proposal rejected' })).toBeVisible();
     agent.pending.length = 0;
     await expect.poll(() => proposalsWaiting(page)).toBe(waitingBefore);
     await page.reload();
@@ -173,10 +176,13 @@ test('a count read that started before the last review cannot bring the dot back
     await page
       .locator('.proposal-row')
       .filter({ hasText: summary })
-      .getByRole('button', { name: 'Review', exact: true })
+      .getByRole('button', { name: /^Review .+ · / })
       .click();
     await page.getByRole('dialog').getByRole('button', { name: 'Reject proposal' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Confirm rejection' }).click();
+    await expect(page.getByRole('alertdialog')).toBeHidden();
     await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.getByRole('status').filter({ hasText: '1 proposal rejected' })).toBeVisible();
     agent.pending.length = 0;
     await expect.poll(() => proposalsWaiting(page)).toBe(waitingBefore);
 

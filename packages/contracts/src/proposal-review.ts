@@ -48,6 +48,13 @@ export const proposalSubmissionSchema = z
   .object({
     commands: agentCommandsSchema,
     summary: z.string().min(1).max(500),
+    title: z.string().trim().min(1).max(100).optional(),
+    replaces: z
+      .array(z.uuid().toLowerCase())
+      .min(1)
+      .max(20)
+      .refine((ids) => new Set(ids).size === ids.length, 'List each predecessor once.')
+      .optional(),
     contextDigest: z.string().length(64),
     idempotencyKey: z.uuid(),
     requirements: proposalRequirementsSchema.optional(),

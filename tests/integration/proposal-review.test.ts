@@ -14,7 +14,7 @@ import {
   reviewProposal,
   submitProposal,
 } from '../../plugins/agent-bridge/service';
-import { PROPOSAL_LIFETIME_MS } from '../../packages/contracts/src';
+import { unexpired } from '../../plugins/agent-bridge/revisions';
 import { syntheticDay } from '../fixtures/historical';
 import agentBridge from '../../plugins/agent-bridge/server';
 const url = isolatedDatabaseUrl();
@@ -246,19 +246,24 @@ it('allows owner application after agent access expires, while denying further r
 });
 it('expires at precisely seven days and retains identical committed retries after expiry', async () => {
   const { input } = await proposal();
-  const createdAt = new Date('2026-10-20T12:00:00Z');
-  await connection()`update host.proposals set created_at=${createdAt} where id=${input.id}`;
-  const clock = vi
-    .spyOn(Date, 'now')
-    .mockReturnValue(createdAt.getTime() + PROPOSAL_LIFETIME_MS - 1);
+  // Use the database clock that actually decides expiry. One statement
+  // fixes its timestamp across all three millisecond boundaries, including
+  // the last valid instant, independent of processing time and DST.
+  const sql = connection();
+  const boundaries = await sql`select ${unexpired(sql, true)} as active from (
+    select n, date_trunc('milliseconds',statement_timestamp()) - interval '168 hours'
+      + n * interval '1 millisecond' as created_at from generate_series(-1,1) n
+  ) instants order by n desc`;
+  expect(boundaries.map((row) => row.active)).toEqual([true, false, false]);
+  await sql`update host.proposals set created_at=now()-interval '167 hours' where id=${input.id}`;
   expect((await reviewProposal(input)).applicability).toBe('ready');
-  clock.mockReturnValue(createdAt.getTime() + PROPOSAL_LIFETIME_MS);
+  await sql`update host.proposals set created_at=now()-interval '168 hours' where id=${input.id}`;
   expect((await reviewProposal(input)).applicability).toBe('expired');
   const request = { ...input, idempotencyKey: randomUUID() };
   await expect(applyProposal(request)).rejects.toMatchObject({ code: 'proposal_expired' });
-  clock.mockReturnValue(createdAt.getTime() + PROPOSAL_LIFETIME_MS - 1);
+  await sql`update host.proposals set created_at=now()-interval '167 hours' where id=${input.id}`;
   const applied = await applyProposal(request);
-  clock.mockReturnValue(createdAt.getTime() + PROPOSAL_LIFETIME_MS + 1000);
+  await sql`update host.proposals set created_at=now()-interval '169 hours' where id=${input.id}`;
   expect(await applyProposal(request)).toEqual(applied);
 });
 it('still blocks a revoked grant after a successful review', async () => {
@@ -587,6 +592,8 @@ it('checks marked rides without saving, checks again at submission and binds req
   const { preflightProposal } = await import('../../plugins/agent-bridge/service');
   const { setPluginActivation } = await import('../../packages/host/src/plugins');
   const providers = await import('../../instance/registry.workout-validators');
+  // A previous test run may have left the live plugin enabled.
+  await setPluginActivation({ id: 'cycling-zwo-export', enabled: false });
   const { grant, context } = await readBeforeProposal();
   const runId = randomUUID(),
     key = randomUUID();

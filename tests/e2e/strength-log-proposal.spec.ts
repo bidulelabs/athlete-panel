@@ -92,7 +92,7 @@ for (const theme of ['light', 'dark']) {
       await page
         .locator('.proposal-row')
         .filter({ hasText: summary })
-        .getByRole('button', { name: 'Review', exact: true })
+        .getByRole('button', { name: /^Review .+ · / })
         .click();
       const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
       const diff = dialog.locator('.proposal-diff[data-type="workout"]');

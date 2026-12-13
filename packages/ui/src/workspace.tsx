@@ -152,7 +152,14 @@ export interface WorkspacePage {
   workoutScope?: WorkspaceWorkoutScope;
   showInSidebar?: (envelope: ClientWorkspaceEnvelope | null) => boolean;
 }
+type ProposalFeed = Pick<
+  ClientWorkspaceEnvelope,
+  'proposals' | 'pendingProposalsPage' | 'agentArchives' | 'proposalInbox'
+>;
 interface WorkspaceContextValue extends PluginPageProps {
+  proposalFeed?: ProposalFeed;
+  proposalRefreshFailed?: boolean;
+  checkProposals?: () => Promise<void>;
   refresh: (reportFailure?: boolean) => Promise<void>;
   /** A pending save and its recovery can outlive the page that started it. */
   backgroundSave: ReturnType<typeof useAction> & { reload: () => Promise<void> };
@@ -229,15 +236,13 @@ export function WorkspaceApp({
   const [locale, setLocale] = useState<string>();
   const [loaded, setLoaded] = useState<LoadedWorkspace | null>(null);
   const envelope = loaded?.envelope ?? null;
-  const [proposalCountRead, setProposalCountRead] = useState<{
-    count: number;
-    startedAt: number;
-  }>();
-  const pendingProposals = !loaded
-    ? 0
-    : proposalCountRead && proposalCountRead.startedAt > loaded.read.startedAt
-      ? proposalCountRead.count
-      : pendingProposalCount(loaded.envelope);
+  const [proposalRead, setProposalRead] = useState<{ feed: ProposalFeed; startedAt: number }>();
+  const [failedRead, setFailedRead] = useState(0);
+  const proposalFeed =
+    loaded && proposalRead && proposalRead.startedAt > loaded.read.startedAt
+      ? proposalRead.feed
+      : envelope;
+  const pendingProposals = proposalFeed ? pendingProposalCount(proposalFeed) : 0;
   // A response can supply the live week preference before its range is ready to display.
   const [weekPreference, setWeekPreference] = useState<WeekStartsOnPreference>();
   const weekStartsOn = resolveWeekStartsOn(weekPreference, locale);
@@ -430,21 +435,40 @@ export function WorkspaceApp({
     return () => document.removeEventListener('visibilitychange', refreshWhenVisible);
   }, [refresh]);
   const watchesProposals = !showingStatus && activePages.some((page) => page.path === '/agent');
+  // Publish the bounded proposal projection from the existing navigation poll.
+  // A delayed response must never overwrite a later poll or owner mutation.
+  const checkProposals = useCallback(async () => {
+    const startedAt = performance.timeOrigin + performance.now();
+    try {
+      const { envelope: latest, read } = await readRange(from, from);
+      const { proposals, pendingProposalsPage, agentArchives, proposalInbox } = latest;
+      setProposalRead((previous) =>
+        previous && previous.startedAt > read.startedAt
+          ? previous
+          : {
+              startedAt: read.startedAt,
+              feed: { proposals, pendingProposalsPage, agentArchives, proposalInbox },
+            },
+      );
+    } catch {
+      setFailedRead((previous) => Math.max(previous, startedAt));
+    }
+  }, [readRange, from]);
+  const deadline = proposalFeed?.proposalInbox?.nextExpiry;
   useEffect(() => {
     if (!watchesProposals) return;
-    const timer = setInterval(() => {
-      if (document.hidden || !navigator.onLine) return;
-      void readRange(from, from).then(
-        ({ envelope: latest, read }) =>
-          setProposalCountRead({
-            count: pendingProposalCount(latest),
-            startedAt: read.startedAt,
-          }),
-        () => {},
-      );
-    }, 30000);
-    return () => clearInterval(timer);
-  }, [watchesProposals, readRange, from]);
+    function poll() {
+      if (!document.hidden && navigator.onLine) void checkProposals();
+    }
+    const timer = setInterval(poll, 30000);
+    const expiry = deadline
+      ? setTimeout(poll, Math.max(100, Date.parse(deadline) - Date.now() + 50))
+      : undefined;
+    return () => {
+      clearInterval(timer);
+      clearTimeout(expiry);
+    };
+  }, [watchesProposals, checkProposals, deadline]);
   const request = useCallback(
     createPluginRequester(async (pluginId: string, operation: string, body: unknown) => {
       const readOnly = operationContract(pluginId, operation)?.readOnly;
@@ -579,6 +603,10 @@ export function WorkspaceApp({
               read: loaded.read,
               readRange,
               envelope,
+              proposalFeed: proposalFeed ?? envelope,
+              proposalRefreshFailed:
+                failedRead > Math.max(loaded.read.startedAt, proposalRead?.startedAt ?? 0),
+              checkProposals,
               publicDemo,
               refresh,
               request,

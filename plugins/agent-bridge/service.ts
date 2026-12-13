@@ -1,9 +1,11 @@
+import { revisionFields, revisionFor, supersede, unexpired } from './revisions';
 import { validateZwiftRequirements, zwiftValidator } from './zwift-requirements';
 import { persistAndAudit } from '../../instance/commit';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   proposalSubmissionSchema,
+  rejectProposalsSchema,
   grantScopeSchema,
   scopeFromGrant,
   planningScope,
@@ -307,7 +309,8 @@ async function withProposal<T>(
   });
 }
 export async function preflightProposal(token: string, body: unknown) {
-  return withProposal(token, body, async (_tx, _grant, _scope, input, simulate) => {
+  return withProposal(token, body, async (tx, grant, _scope, input, simulate) => {
+    await revisionFor(tx, grant.id, input);
     const { raceScenarioOutcomes } = await simulate();
     return {
       status: 'checked',
@@ -323,19 +326,21 @@ export async function submitProposal(token: string, body: unknown) {
       input.idempotencyKey,
       { operation: 'propose', grantId: grant.id, ...input },
       async () => {
+        const revision = await revisionFor(tx, grant.id, input);
         const { result, snapshot, commands } = await simulate();
         const requirements = input.requirements ? { requirements: input.requirements } : {};
         const id = randomUUID();
         const proposalDigest = digest(
           canonical({
             ...requirements,
+            ...revisionFields(revision),
             commands,
             changes: result.changes,
             contextDigest: input.contextDigest,
             summary: input.summary,
           }),
         );
-        await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json({ ...requirements, version: input.requirements ? 4 : 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never)},${proposalDigest})`;
+        await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,proposal_title,replaces,predecessors) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json({ ...requirements, version: input.requirements ? 4 : 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never)},${proposalDigest},${revision.title},${revision.replaces}::uuid[],${revision.predecessors}::uuid[])`;
         return {
           id,
           digest: proposalDigest,
@@ -375,15 +380,48 @@ export async function applyProposal(body: unknown) {
       );
       const id = await persistAndAudit(tx, result.changes, proposal.summary, 'agent');
       const output = { id, proposalId: proposal.id, changes: result.changes };
-      await tx`update host.proposals set status='applied',result=${tx.json(output as never)} where id=${proposal.id}`;
+      await supersede(tx, proposal);
+      const applied =
+        await tx`update host.proposals set status='applied',decided_at=statement_timestamp(),result=${tx.json(output as never)}
+        where id=${proposal.id} and status='pending' and ${unexpired(tx, true)} returning id`;
+      assert(
+        applied.length === 1,
+        'proposal_expired',
+        'This proposal expired after seven days. Request a replacement.',
+        409,
+      );
       return output;
     }),
+  );
+}
+async function rejectActive(tx: Transaction, ids: string[]) {
+  const changed =
+    await tx`update host.proposals set status='rejected', decided_at=statement_timestamp()
+   where id=any(${ids}::uuid[]) and status='pending' and ${unexpired(tx, true)} returning id`;
+  assert(
+    changed.length === ids.length,
+    'proposal_changed',
+    'A selected proposal changed or expired. Nothing was rejected. Refresh proposals and check your selection.',
+    409,
+  );
+  return { ok: true };
+}
+export async function rejectProposals(body: unknown) {
+  const { ids, idempotencyKey } = rejectProposalsSchema.parse(body);
+  return transaction((tx) =>
+    idempotent(tx, idempotencyKey, { operation: 'reject-proposals', ids }, () =>
+      rejectActive(tx, ids),
+    ),
   );
 }
 export async function rejectProposal(body: unknown) {
   const { id } = z.object({ id: z.uuid() }).parse(body);
   await transaction(async (tx) => {
-    await tx`update host.proposals set status='rejected' where id=${id} and status='pending'`;
+    // The original endpoint has no key. Preserve a successful retry without
+    // rewriting the decision time, even after the seven-day window.
+    const [alreadyRejected] =
+      await tx`select id from host.proposals where id=${id} and status='rejected'`;
+    if (!alreadyRejected) await rejectActive(tx, [id]);
   });
   return { ok: true };
 }
@@ -393,12 +431,20 @@ export { undoChange, reviewProposal };
 export async function proposalDetails(body: unknown) {
   const { id } = z.object({ id: z.uuid() }).parse(body);
   const rows =
-    await connection()`select p.id,p.status,p.digest,p.created_at,c.undone_at,p.summary,p.changes
+    await connection()`select p.id,case when p.status='pending' and not (${unexpired(connection(), false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
+      p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at
       from host.proposals p left join host.changes c on c.id = (p.result->>'id')::uuid where p.id=${id}`;
   const row = rows[0];
   assert(row, 'not_found', 'This proposal is unavailable.', 404);
   return proposalDetailsSchema.parse({
-    ...row,
+    id: row.id,
+    status: row.status,
+    digest: row.digest,
+    summary: row.summary,
+    changes: row.changes,
+    ...revisionFields({ title: row.title, replaces: row.replaces, predecessors: row.predecessors }),
+    ...(row.supersededBy && { supersededBy: row.supersededBy }),
+    decidedAt: row.decided_at?.toISOString(),
     createdAt: row.created_at.toISOString(),
     ...(row.undone_at && { undoneAt: row.undone_at.toISOString() }),
     expiresAt: proposalExpiresAt(row.created_at),

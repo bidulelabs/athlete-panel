@@ -200,17 +200,15 @@ export default function GarminPage() {
         )}
         <section className="garmin-connection" aria-label="Connection and sync summary">
           <div className="garmin-summary">
-            <div className="garmin-connection-line">
-              <h2>
-                {garmin.connected
-                  ? garmin.paused
+            {garmin.connected && (
+              <div className="garmin-connection-line">
+                <h2>
+                  {garmin.paused
                     ? 'Imports paused'
                     : garmin.verified
                       ? 'Connected'
-                      : 'Checking connection'
-                  : 'Connect your Garmin account'}
-              </h2>
-              {garmin.connected && (
+                      : 'Checking connection'}
+                </h2>
                 <span className="garmin-last-sync">
                   <span aria-hidden="true">· </span>
                   {garmin.lastSync ? (
@@ -221,8 +219,8 @@ export default function GarminPage() {
                     'No completed sync yet'
                   )}
                 </span>
-              )}
-            </div>
+              </div>
+            )}
             {detail && <p role={publicDemo ? undefined : 'status'}>{detail}</p>}
             {!publicDemo && <KeyExpiryReminder />}
             {!publicDemo && garmin.connected && garmin.keyGeneration && (

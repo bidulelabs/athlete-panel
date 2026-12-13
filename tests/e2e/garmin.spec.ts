@@ -30,6 +30,8 @@ test('Garmin connects with a key alone and queues automatic history', async ({ p
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Connect Garmin', exact: true })).toHaveCount(1);
     await expect(page.getByText('Your activities and health data, in one place.')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Connect your Garmin account' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'How Garmin updates' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Import details' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Automatic recovery' })).toHaveCount(0);

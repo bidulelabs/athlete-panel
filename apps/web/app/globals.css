@@ -1586,10 +1586,11 @@ svg {
   color: var(--muted);
   font-size: 10px;
 }
-.login-footer {
-  font-size: 10px;
-  color: var(--faint);
-  margin-top: 40px;
+.login-help summary {
+  cursor: pointer;
+}
+.login-help p {
+  margin-top: 8px;
 }
 .spin {
   animation: spin 1s linear infinite;

@@ -5,6 +5,7 @@ Use the documentation link for the version you installed. Each release page incl
 ## Unreleased
 
 - Pending proposals in **Agent workspace** no longer carry a "pending" badge, and **Change history** shows a badge only on changes you undid. Past proposals still show whether they were applied, rejected or undone. No upgrade steps.
+- The sign-in page says less: it drops the subtitle, the password placeholder and the "No subscription" line, and shows the password recovery help under a closed **Forgot your password?** fold.
 
 ## v0.12.2 (2026-12-13)
 

@@ -16,6 +16,7 @@ import { readOnboarding } from '../../packages/host/src/onboarding';
 import { pluginStatus, setPluginActivation } from '../../packages/host/src/plugins';
 import { PUBLIC_DEMO_PASSWORD } from '../../packages/host/src/public-demo';
 import { loadWorkspace } from '../../instance/services';
+import { effectiveDate } from '../../plugins/training/dates';
 import {
   PUBLIC_DEMO_MAX_ENTITIES,
   PUBLIC_DEMO_MAX_WORKSPACE_BYTES,
@@ -46,6 +47,7 @@ async function assertEnrichedPublicDemo() {
   const state = await loadWorkspace();
   expect(state.profile).toMatchObject({
     displayName: 'Alex Morgan',
+    weekStartsOnPreference: 'monday',
     restingHeartRateBpm: 49,
     maxHeartRateBpm: 188,
     ftpWatts: 245,
@@ -56,7 +58,34 @@ async function assertEnrichedPublicDemo() {
   expect(
     state.workouts.some((w) => w.sport === 'fitness_equipment' && (w.exercises?.length ?? 0) >= 3),
   ).toBe(true);
-  expect(state.workouts.filter((w) => Boolean(w.completion?.activityId))).toHaveLength(4);
+  // Use the seed's last health date so a test that spans Paris midnight stays consistent.
+  const today = state.health
+    .map((record) => record.localDate)
+    .sort()
+    .at(-1)!;
+  const linked = state.workouts.filter((w) => w.completion?.activityId);
+  expect(
+    linked.filter((w) => effectiveDate(w, state.plans)! < state.plans[0].startDate!),
+  ).toHaveLength(4);
+  expect(linked.filter((w) => w.completion?.status === 'partial')).toHaveLength(1);
+  for (const workout of state.workouts) {
+    const date = effectiveDate(workout, state.plans)!;
+    if (date >= today) expect(workout.completion).toBeNull();
+    else if (workout.completion?.source !== 'manual') {
+      expect(workout.completion).toMatchObject({
+        linkMethod: 'automatic',
+        source: 'garmin',
+        performedDate: date,
+      });
+      expect(state.activities.find((a) => a.id === workout.completion?.activityId)).toMatchObject({
+        localDate: date,
+        sport: workout.sport,
+      });
+    }
+  }
+  expect(state.activities.some((a) => !linked.some((w) => w.completion?.activityId === a.id))).toBe(
+    true,
+  );
   expect(
     state.workouts.some(
       (w) =>
@@ -277,7 +306,7 @@ it('rebuilds the enriched public demo and invalidates the previous visitor sessi
     const before = await fixtures();
     await setPluginActivation({ id: 'cycling-zwo-export', enabled: false });
     await setPluginActivation({ id: 'printable-training-week', enabled: true });
-    const editable = state.workouts.find((w) => w.title === 'Easy miles')!;
+    const editable = state.workouts.find((w) => w.title === 'Easy miles' && !w.completion)!;
     await mutate({
       idempotencyKey: randomUUID(),
       commands: [
@@ -329,6 +358,7 @@ it('rebuilds the enriched public demo and invalidates the previous visitor sessi
     });
     expect((await readOnboarding()).status).toBe('completed');
     const localState = await loadWorkspace();
+    expect(localState.workouts.every((w) => w.completion === null)).toBe(true);
     expect(localState.events.some((event) => event.title === 'Autumn 10 km')).toBe(true);
     expect(localState.periods).toHaveLength(0);
   } finally {

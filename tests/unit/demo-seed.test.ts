@@ -11,7 +11,8 @@ import {
   type CourseSection,
   type WorkspaceState,
 } from '../../packages/contracts/src';
-import { applyCommands } from '../../plugins/training/engine';
+import { applyCommands, effectiveDate } from '../../plugins/training/engine';
+import { automaticActivityMatches } from '../../plugins/training/activity-matching';
 import { chartsSummary } from '../../plugins/charts/summary';
 import { nightRows, nightState } from '../../plugins/charts/resting-heart-rate-hrv';
 import { dailyLoads, loadSentence } from '../../plugins/charts/training-load';
@@ -27,12 +28,10 @@ import { takenTotals } from '../../plugins/race-analysis/rehearsal';
 import { analyzeWorkout } from '../../personal-plugins/cycling-zwo-export/convert';
 import { buildTrainerPlan } from '../../personal-plugins/trainer-control/timeline';
 import {
-  buildDemoCurrentWeekStrengthWorkout,
   buildDemoNotes,
   buildDemoNutritionProfile,
-  buildDemoPastWorkouts,
   buildDemoPhases,
-  buildDemoPlanWorkouts,
+  buildDemoWorkoutCommands,
   DEMO_PROFILE_FTP_WATTS,
   DEMO_PROFILE_MAX_HR_BPM,
   DEMO_PROFILE_RESTING_HR_BPM,
@@ -94,64 +93,17 @@ function analyzeDemoCourseAndReferences() {
   return { courseTrack, sections, refFacts, estimateResult };
 }
 
-function buildCompletionCommands(
-  pastWorkouts: ReturnType<typeof buildDemoPastWorkouts>,
-  pastIds: Map<string, string>,
-  linkedActivityIds: Map<string, string>,
-): CommandInput[] {
-  const commands: CommandInput[] = [];
-  for (const spec of pastWorkouts) {
-    const id = pastIds.get(spec.key)!;
-    if (spec.linkActivityKey) {
-      commands.push({
-        action: 'workout.link',
-        id,
-        expectedRevision: 1,
-        activityId: linkedActivityIds.get(spec.linkActivityKey)!,
-      });
-    } else if (spec.manualCompletion) {
-      commands.push({
-        action: 'workout.complete',
-        id,
-        expectedRevision: 1,
-        values: {
-          status: 'completed',
-          performedDate: spec.manualCompletion.performedDate,
-          durationSeconds: spec.manualCompletion.durationSeconds,
-          distanceMeters: spec.manualCompletion.distanceMeters,
-          rpe: spec.manualCompletion.rpe,
-          notes: spec.manualCompletion.notes,
-        },
-        exerciseSets: spec.manualCompletion.exerciseSets,
-      });
-      commands.push({
-        action: 'workout.logStrengthLoads',
-        id,
-        expectedRevision: 1,
-        loads: spec.manualCompletion.loads,
-      });
-    }
-  }
-  return commands;
-}
-
-function buildSimulatedDemoWorkspace() {
+function buildSimulatedDemoWorkspace(today = FIXED_TODAY) {
   const nutrition = nutritionProfileSchema.parse(buildDemoNutritionProfile());
-  const health = buildDemoHealthRecords(FIXED_TODAY);
-  const activityEntries = buildDemoActivities({ today: FIXED_TODAY, day, publicDemo: true });
-  const linkedActivityIds = new Map(
-    activityEntries
-      .filter((entry) => entry.linkedKey)
-      .map((entry) => [entry.linkedKey!, entry.record.id]),
-  );
+  const health = buildDemoHealthRecords(today);
+  const activities = buildDemoActivities({ today, day, publicDemo: true });
   const { courseTrack, sections, estimateResult } = analyzeDemoCourseAndReferences();
   const estimate = estimateResult.estimate!;
   const planId = randomUUID();
   const raceId = randomUUID();
   const courseId = randomUUID();
   const proposalTargetId = randomUUID();
-  const pastWorkouts = buildDemoPastWorkouts(day);
-  const pastIds = new Map(pastWorkouts.map((spec) => [spec.key, randomUUID()]));
+  const rehearsalWorkoutId = randomUUID();
   const stations = buildDemoRaceStations(courseTrack.distanceMeters);
 
   const createCommands: CommandInput[] = [
@@ -173,19 +125,14 @@ function buildSimulatedDemoWorkspace() {
       action: 'plan.create',
       values: { id: planId, title: 'Build a steady foundation', startDate: day(0) },
     },
-    ...buildDemoPlanWorkouts().map(({ day: planDay, ...workout }) => ({
-      action: 'workout.create' as const,
-      values: {
-        ...(planDay === 9 ? { id: proposalTargetId } : {}),
-        ...workout,
-        schedule: { kind: 'plan' as const, planId, day: planDay },
-      },
-    })),
-    { action: 'workout.create', values: buildDemoCurrentWeekStrengthWorkout(day(2)) },
-    ...pastWorkouts.map((spec) => ({
-      action: 'workout.create' as const,
-      values: { id: pastIds.get(spec.key)!, ...spec.values },
-    })),
+    ...buildDemoWorkoutCommands({
+      today,
+      day,
+      planId,
+      publicDemo: true,
+      proposalTargetWorkoutId: proposalTargetId,
+      rehearsalWorkoutId,
+    }),
     ...buildDemoPhases(day).map((values) => ({ action: 'period.create' as const, values })),
     {
       action: 'event.create',
@@ -204,7 +151,7 @@ function buildSimulatedDemoWorkspace() {
   const initial: WorkspaceState = {
     ...emptyWorkspace(),
     health,
-    activities: activityEntries.map((entry) => entry.record),
+    activities,
   };
   const run = (prev: WorkspaceState, cmds: CommandInput[]) =>
     applyCommands(
@@ -213,9 +160,10 @@ function buildSimulatedDemoWorkspace() {
       { actor: 'owner' },
     ).state;
   const step1 = run(initial, createCommands);
-  const step2 = run(step1, buildCompletionCommands(pastWorkouts, pastIds, linkedActivityIds));
+  const matches = automaticActivityMatches(step1, new Set(activities.map((a) => a.id)), today);
+  const step2 = applyCommands(step1, matches, { actor: 'owner', linkMethod: 'automatic' }).state;
   const state = run(step2, [
-    buildDemoRehearsalCommand({ eventId: raceId, workoutId: pastIds.get('ridgeRehearsal')! }),
+    buildDemoRehearsalCommand({ eventId: raceId, workoutId: rehearsalWorkoutId }),
   ]);
 
   return {
@@ -226,7 +174,6 @@ function buildSimulatedDemoWorkspace() {
     estimate,
     courseId,
     proposalTargetId,
-    linkedActivityIds,
   };
 }
 
@@ -286,10 +233,51 @@ describe('demo synthetic GPX course and finish estimate', () => {
 });
 
 describe('demo workspace builders, charts, race plan and sample proposal', () => {
+  it.each([0, 1, 2, 3, 4, 5, 6])(
+    'matches only elapsed days when the demo resets on weekday %i (Monday = 0)',
+    (weekday) => {
+      const today = day(weekday);
+      const { state } = buildSimulatedDemoWorkspace(today);
+      const linked = new Set<string>();
+      expect(state.activities.every((a) => a.localDate < today)).toBe(true);
+      for (const workout of state.workouts) {
+        const date = effectiveDate(workout, state.plans)!;
+        if (date >= today) {
+          expect(workout.completion).toBeNull();
+        } else if (date === day(-5)) {
+          expect(workout.completion?.source).toBe('manual');
+        } else {
+          const activity = state.activities.find((a) => a.id === workout.completion?.activityId);
+          expect(activity).toMatchObject({ localDate: date, sport: workout.sport });
+          expect(workout.completion).toMatchObject({
+            source: 'garmin',
+            linkMethod: 'automatic',
+            performedDate: date,
+            durationSeconds: activity!.durationSeconds,
+            distanceMeters: activity!.distanceMeters,
+          });
+          linked.add(activity!.id);
+        }
+      }
+      expect(linked.size).toBe(4 + [0, 1, 2, 3, 5].filter((offset) => offset < weekday).length);
+      const partial = state.workouts.filter((w) => w.completion?.status === 'partial');
+      expect(partial).toHaveLength(1);
+      expect(partial[0].completion).toMatchObject({
+        performedDate: weekday >= 2 ? day(1) : day(-12),
+        reason: expect.stringContaining('two of the three intervals'),
+        durationSeconds: 2880,
+      });
+      expect(state.activities.some((a) => !linked.has(a.id))).toBe(true);
+      if (weekday > 4) {
+        const friday = state.activities.find((a) => a.localDate === day(4))!;
+        expect(linked.has(friday.id)).toBe(false);
+      }
+    },
+  );
+
   it('preserves Easy miles, validates strength/completed workouts, phases and storage caps', () => {
     expect(DEMO_PROFILE_RESTING_HR_BPM).toBeLessThan(DEMO_PROFILE_MAX_HR_BPM);
-    const { state, linkedActivityIds } = buildSimulatedDemoWorkspace();
-    expect(linkedActivityIds.size).toBe(4);
+    const { state } = buildSimulatedDemoWorkspace();
     expect(state.health).toHaveLength(DEMO_HISTORY_DAYS * 7);
     expect(state.activities.length).toBeGreaterThanOrEqual(25);
     expect(state.activities.every((a) => a.localDate <= FIXED_TODAY)).toBe(true);
@@ -298,7 +286,11 @@ describe('demo workspace builders, charts, race plan and sample proposal', () =>
       (w) => w.title === 'Easy miles' && w.schedule.kind === 'plan' && w.schedule.day === 1,
     );
     expect(easyMiles).toBeDefined();
-    expect(easyMiles!.completion).toBeNull();
+    expect(easyMiles!.completion).toMatchObject({
+      status: 'completed',
+      source: 'garmin',
+      linkMethod: 'automatic',
+    });
     expect(analyzeWorkout(easyMiles!, DEMO_PROFILE_FTP_WATTS).ok).toBe(true);
     expect(buildTrainerPlan(easyMiles!, DEMO_PROFILE_FTP_WATTS).ok).toBe(true);
 

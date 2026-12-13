@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type {
   CommandInput,
   ExerciseSetsEdit,
@@ -380,7 +381,7 @@ type WorkoutCreateCommand = Extract<CommandInput, { action: 'workout.create' }>;
 type PeriodCreateCommand = Extract<CommandInput, { action: 'period.create' }>;
 type NoteCreateCommand = Extract<CommandInput, { action: 'note.create' }>;
 
-export function buildDemoCurrentWeekStrengthWorkout(date: string): WorkoutCreateCommand['values'] {
+function buildDemoCurrentWeekStrengthWorkout(date: string): WorkoutCreateCommand['values'] {
   return {
     title: 'Trail strength & stability',
     sport: 'fitness_equipment',
@@ -395,11 +396,8 @@ export function buildDemoCurrentWeekStrengthWorkout(date: string): WorkoutCreate
   };
 }
 
-export type DemoPastWorkoutSpec = {
-  key: 'thresholdPast' | 'trailClimbPast' | 'steadyRidePast' | 'strengthPast' | 'ridgeRehearsal';
-  dateOffset: number;
+type DemoPastWorkoutSpec = {
   values: WorkoutCreateCommand['values'];
-  linkActivityKey?: 'thresholdPast' | 'trailClimbPast' | 'steadyRidePast' | 'ridgeRehearsal';
   manualCompletion?: {
     performedDate: string;
     durationSeconds: number;
@@ -467,14 +465,16 @@ function buildPastStrengthCompletion(
   };
 }
 
-export function buildDemoPastWorkouts(day: (offset: number) => string): DemoPastWorkoutSpec[] {
+function buildDemoPastWorkouts(
+  day: (offset: number) => string,
+  previousThresholdId: string,
+  rehearsalWorkoutId: string,
+): DemoPastWorkoutSpec[] {
   const strengthDate = day(-5);
   return [
     {
-      key: 'thresholdPast',
-      dateOffset: -12,
-      linkActivityKey: 'thresholdPast',
       values: {
+        id: previousThresholdId,
         title: 'Threshold intervals',
         sport: 'cycling',
         schedule: { kind: 'independent', date: day(-12) },
@@ -497,9 +497,6 @@ export function buildDemoPastWorkouts(day: (offset: number) => string): DemoPast
       },
     },
     {
-      key: 'trailClimbPast',
-      dateOffset: -9,
-      linkActivityKey: 'trailClimbPast',
       values: {
         title: 'Trail climb progression',
         sport: 'running',
@@ -514,9 +511,6 @@ export function buildDemoPastWorkouts(day: (offset: number) => string): DemoPast
       },
     },
     {
-      key: 'steadyRidePast',
-      dateOffset: -6,
-      linkActivityKey: 'steadyRidePast',
       values: {
         title: 'Steady road ride',
         sport: 'cycling',
@@ -529,8 +523,6 @@ export function buildDemoPastWorkouts(day: (offset: number) => string): DemoPast
       },
     },
     {
-      key: 'strengthPast',
-      dateOffset: -5,
       values: {
         title: 'Trail strength & stability',
         sport: 'fitness_equipment',
@@ -546,10 +538,8 @@ export function buildDemoPastWorkouts(day: (offset: number) => string): DemoPast
       manualCompletion: buildPastStrengthCompletion(strengthDate),
     },
     {
-      key: 'ridgeRehearsal',
-      dateOffset: -2,
-      linkActivityKey: 'ridgeRehearsal',
       values: {
+        id: rehearsalWorkoutId,
         title: 'Long ridge rehearsal run',
         sport: 'running',
         sportSubgroup: 'trail_running',
@@ -564,6 +554,73 @@ export function buildDemoPastWorkouts(day: (offset: number) => string): DemoPast
       },
     },
   ];
+}
+
+// Keep a shortened session in the history even on Monday and Tuesday.
+export function partialThresholdDate(today: string, day: (offset: number) => string) {
+  return day(1) < today ? day(1) : day(-12);
+}
+
+export function buildDemoWorkoutCommands({
+  day,
+  today,
+  publicDemo,
+  planId,
+  proposalTargetWorkoutId,
+  rehearsalWorkoutId,
+}: {
+  day: (offset: number) => string;
+  today: string;
+  publicDemo: boolean;
+  planId: string;
+  proposalTargetWorkoutId: string;
+  rehearsalWorkoutId: string;
+}): CommandInput[] {
+  const thresholdId = randomUUID();
+  const commands: CommandInput[] = buildDemoPlanWorkouts().map(({ day: planDay, ...workout }) => ({
+    action: 'workout.create',
+    values: {
+      ...(planDay === 9 ? { id: proposalTargetWorkoutId } : {}),
+      ...(publicDemo && planDay === 2 ? { id: thresholdId } : {}),
+      ...workout,
+      schedule: { kind: 'plan', planId, day: planDay },
+    },
+  }));
+  if (!publicDemo) return commands;
+
+  commands.push({ action: 'workout.create', values: buildDemoCurrentWeekStrengthWorkout(day(2)) });
+  const previousThresholdId = randomUUID();
+  for (const spec of buildDemoPastWorkouts(day, previousThresholdId, rehearsalWorkoutId)) {
+    const id = spec.values.id ?? randomUUID();
+    commands.push({ action: 'workout.create', values: { ...spec.values, id } });
+    if (spec.manualCompletion) {
+      const { exerciseSets, loads, ...values } = spec.manualCompletion;
+      commands.push(
+        {
+          action: 'workout.complete',
+          id,
+          expectedRevision: 1,
+          values: { status: 'completed', ...values },
+          exerciseSets,
+        },
+        { action: 'workout.logStrengthLoads', id, expectedRevision: 1, loads },
+      );
+    }
+  }
+  // Record the athlete's reason first. Automatic matching adds the watch measurements.
+  const performedDate = partialThresholdDate(today, day);
+  commands.push({
+    action: 'workout.complete',
+    id: performedDate === day(1) ? thresholdId : previousThresholdId,
+    expectedRevision: 1,
+    values: {
+      status: 'partial',
+      performedDate,
+      rpe: 7,
+      reason: 'I had time for two of the three intervals before work.',
+    },
+  });
+  return commands;
 }
 
 export function buildDemoPhases(day: (offset: number) => string): PeriodCreateCommand['values'][] {

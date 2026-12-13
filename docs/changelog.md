@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- The public demo now links earlier workouts this week to their sample Garmin recordings. Open **Threshold intervals** to see a partial workout with planned and recorded time. Today and later workouts remain available to try. The change takes effect when the updated demo is deployed.
+
 ### Activities
 
 - **Garmin import** is quieter before a key is saved: it shows the title, one sentence and **Connect Garmin**. **How Garmin updates** and **Import details** appear once a key is saved, and the line under the page title is gone. Nothing is removed. No upgrade steps. [Garmin import](features/garmin-import.md)

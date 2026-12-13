@@ -75,7 +75,9 @@ test('the private login page shows a password field and keeps recovery help in a
   const recoveryFold = page.locator('details.login-help');
   await expect(recoveryFold).not.toHaveAttribute('open', '');
   await expect(recoveryText).toBeHidden();
-  await page.getByRole('button', { name: 'Sign in', exact: true }).focus();
+  const signIn = page.getByRole('button', { name: 'Sign in', exact: true });
+  await expect(signIn).toBeEnabled();
+  await signIn.focus();
   await page.keyboard.press('Tab');
   await expect(page.getByText('Forgot your password?', { exact: true })).toBeFocused();
   await page.keyboard.press('Enter');

@@ -5,8 +5,8 @@ import { initialOnboarding, writeOnboarding } from '../packages/host/src/onboard
 import { bootstrapOwner } from '../packages/host/src/auth';
 import { setPluginActivation } from '../packages/host/src/plugins';
 import { PUBLIC_DEMO_PASSWORD } from '../packages/host/src/public-demo';
-import { todayInTimeZone } from '../plugins/training/dates';
-import { mutate } from '../plugins/training/service';
+import { addDays, mondayOf, todayInTimeZone } from '../plugins/training/dates';
+import { autoLinkImportedActivities, mutate } from '../plugins/training/public/server';
 import { recordsRepository } from '../plugins/activity-records/repository';
 import {
   analysis as readRaceAnalysis,
@@ -16,21 +16,15 @@ import {
 import { contextForToken, createGrant, submitProposal } from '../plugins/agent-bridge/service';
 import { demoDatabaseTarget, verifyConnectedDatabase } from './lib/demo-database';
 import {
-  buildDemoCurrentWeekStrengthWorkout,
   buildDemoNotes,
   buildDemoNutritionProfile,
-  buildDemoPastWorkouts,
   buildDemoPhases,
-  buildDemoPlanWorkouts,
+  buildDemoWorkoutCommands,
   DEMO_PROFILE_FTP_WATTS,
   DEMO_PROFILE_MAX_HR_BPM,
   DEMO_PROFILE_RESTING_HR_BPM,
 } from './lib/demo-plan';
-import {
-  buildDemoActivities,
-  buildDemoHealthRecords,
-  type LinkedActivityKey,
-} from './lib/demo-history';
+import { buildDemoActivities, buildDemoHealthRecords } from './lib/demo-history';
 import {
   buildDemoCourseGpx,
   buildDemoRacePlanCommand,
@@ -46,35 +40,18 @@ import { buildDemoAgentGrantInput, buildDemoProposalSubmission } from './lib/dem
 
 const PUBLIC_DEMO_LIVE_PLUGINS = ['cycling-zwo-export', 'trainer-control'] as const;
 
-function weekDayHelper(today: string) {
-  const base = new Date(`${today}T00:00:00Z`);
-  base.setUTCDate(base.getUTCDate() - ((base.getUTCDay() + 6) % 7));
-  return (offset: number) => {
-    const next = new Date(base);
-    next.setUTCDate(next.getUTCDate() + offset);
-    return next.toISOString().slice(0, 10);
-  };
-}
-
-function buildBaseCommands({
-  publicDemo,
-  day,
-  planId,
-  proposalTargetWorkoutId,
-}: {
+type DemoSeed = {
   publicDemo: boolean;
+  today: string;
   day: (offset: number) => string;
   planId: string;
+  primaryRaceId: string;
   proposalTargetWorkoutId: string;
-}): CommandInput[] {
-  const planWorkouts = buildDemoPlanWorkouts().map(({ day: planDay, ...workout }) => ({
-    action: 'workout.create' as const,
-    values: {
-      ...(planDay === 9 ? { id: proposalTargetWorkoutId } : {}),
-      ...workout,
-      schedule: { kind: 'plan' as const, planId, day: planDay },
-    },
-  }));
+  rehearsalWorkoutId: string;
+};
+
+function buildBaseCommands(seed: DemoSeed): CommandInput[] {
+  const { publicDemo, day, planId } = seed;
   return [
     {
       action: 'profile.set',
@@ -99,7 +76,9 @@ function buildBaseCommands({
           sunday: 7200,
         },
         heartRateZones: { cycling: [120, 140, 155, 170], running: [125, 145, 160, 178] },
-        ...(publicDemo ? { nutrition: buildDemoNutritionProfile() } : {}),
+        ...(publicDemo
+          ? { nutrition: buildDemoNutritionProfile(), weekStartsOnPreference: 'monday' }
+          : {}),
       },
     },
     {
@@ -113,26 +92,13 @@ function buildBaseCommands({
         startDate: day(0),
       },
     },
-    ...planWorkouts,
+    ...buildDemoWorkoutCommands(seed),
   ];
 }
 
-function buildCoreCommands({
-  publicDemo,
-  day,
-  planId,
-  primaryRaceId,
-  proposalTargetWorkoutId,
-  pastWorkoutIds,
-}: {
-  publicDemo: boolean;
-  day: (offset: number) => string;
-  planId: string;
-  primaryRaceId: string;
-  proposalTargetWorkoutId: string;
-  pastWorkoutIds: Map<string, string>;
-}): CommandInput[] {
-  const baseCommands = buildBaseCommands({ publicDemo, day, planId, proposalTargetWorkoutId });
+function buildCoreCommands(seed: DemoSeed): CommandInput[] {
+  const { publicDemo, day, primaryRaceId } = seed;
+  const baseCommands = buildBaseCommands(seed);
   if (!publicDemo) {
     return [
       ...baseCommands,
@@ -155,15 +121,8 @@ function buildCoreCommands({
       },
     ];
   }
-  const pastWorkoutCommands: CommandInput[] = buildDemoPastWorkouts(day).map((spec) => {
-    const id = randomUUID();
-    pastWorkoutIds.set(spec.key, id);
-    return { action: 'workout.create', values: { id, ...spec.values } };
-  });
   return [
     ...baseCommands,
-    { action: 'workout.create', values: buildDemoCurrentWeekStrengthWorkout(day(2)) },
-    ...pastWorkoutCommands,
     ...buildDemoPhases(day).map((values) => ({ action: 'period.create' as const, values })),
     {
       action: 'event.create',
@@ -260,52 +219,9 @@ async function seedPublicDemoExtras({
   day,
   primaryRaceId,
   proposalTargetWorkoutId,
-  pastWorkoutIds,
-  linkedActivityIds,
-}: {
-  today: string;
-  day: (offset: number) => string;
-  primaryRaceId: string;
-  proposalTargetWorkoutId: string;
-  pastWorkoutIds: Map<string, string>;
-  linkedActivityIds: Map<LinkedActivityKey, string>;
-}) {
-  const completionCommands: CommandInput[] = [];
-  for (const spec of buildDemoPastWorkouts(day)) {
-    const workoutId = pastWorkoutIds.get(spec.key)!;
-    if (spec.linkActivityKey) {
-      completionCommands.push({
-        action: 'workout.link',
-        id: workoutId,
-        expectedRevision: 1,
-        activityId: linkedActivityIds.get(spec.linkActivityKey)!,
-      });
-    } else if (spec.manualCompletion) {
-      completionCommands.push({
-        action: 'workout.complete',
-        id: workoutId,
-        expectedRevision: 1,
-        values: {
-          status: 'completed',
-          performedDate: spec.manualCompletion.performedDate,
-          durationSeconds: spec.manualCompletion.durationSeconds,
-          distanceMeters: spec.manualCompletion.distanceMeters,
-          rpe: spec.manualCompletion.rpe,
-          notes: spec.manualCompletion.notes,
-        },
-        exerciseSets: spec.manualCompletion.exerciseSets,
-      });
-      completionCommands.push({
-        action: 'workout.logStrengthLoads',
-        id: workoutId,
-        expectedRevision: 1,
-        loads: spec.manualCompletion.loads,
-      });
-    }
-  }
-  await mutate({ idempotencyKey: randomUUID(), commands: completionCommands });
-  await seedPublicDemoRace(primaryRaceId, pastWorkoutIds.get('ridgeRehearsal')!);
-
+  rehearsalWorkoutId,
+}: DemoSeed) {
+  await seedPublicDemoRace(primaryRaceId, rehearsalWorkoutId);
   const { grant, token } = await createGrant(buildDemoAgentGrantInput({ today, day }));
   const context = await contextForToken(token);
   await submitProposal(
@@ -325,7 +241,8 @@ const target = demoDatabaseTarget('seed');
 const today = target.publicDemo
   ? todayInTimeZone('Europe/Paris')
   : new Date().toISOString().slice(0, 10);
-const day = weekDayHelper(today);
+const monday = mondayOf(today);
+const day = (offset: number) => addDays(monday, offset);
 
 try {
   await verifyConnectedDatabase(connection(), target.name);
@@ -346,46 +263,33 @@ try {
     for (const id of PUBLIC_DEMO_LIVE_PLUGINS) await setPluginActivation({ id, enabled: true });
   }
 
+  const seed: DemoSeed = {
+    publicDemo: target.publicDemo,
+    today,
+    day,
+    planId: randomUUID(),
+    primaryRaceId: randomUUID(),
+    proposalTargetWorkoutId: randomUUID(),
+    rehearsalWorkoutId: randomUUID(),
+  };
+  await mutate({ idempotencyKey: randomUUID(), commands: buildCoreCommands(seed) });
+
   const healthRecords = buildDemoHealthRecords(today);
-  const activityEntries = buildDemoActivities({ today, day, publicDemo: target.publicDemo });
-  const linkedActivityIds = new Map<LinkedActivityKey, string>();
-  for (const entry of activityEntries) {
-    if (entry.linkedKey) linkedActivityIds.set(entry.linkedKey, entry.record.id);
-  }
+  const activities = buildDemoActivities(seed);
   await transaction(async (tx) => {
     await recordsRepository.saveMany('health', healthRecords, tx);
-    await recordsRepository.saveMany(
-      'activity',
-      activityEntries.map((entry) => entry.record),
-      tx,
-    );
-  });
-
-  const planId = randomUUID();
-  const primaryRaceId = randomUUID();
-  const proposalTargetWorkoutId = randomUUID();
-  const pastWorkoutIds = new Map<string, string>();
-  await mutate({
-    idempotencyKey: randomUUID(),
-    commands: buildCoreCommands({
-      publicDemo: target.publicDemo,
-      day,
-      planId,
-      primaryRaceId,
-      proposalTargetWorkoutId,
-      pastWorkoutIds,
-    }),
+    await recordsRepository.saveMany('activity', activities, tx);
+    if (target.publicDemo) {
+      await autoLinkImportedActivities(
+        tx,
+        activities.map((activity) => activity.localDate),
+        activities.map((activity) => activity.id),
+      );
+    }
   });
 
   if (target.publicDemo) {
-    const demoGrantId = await seedPublicDemoExtras({
-      today,
-      day,
-      primaryRaceId,
-      proposalTargetWorkoutId,
-      pastWorkoutIds,
-      linkedActivityIds,
-    });
+    const demoGrantId = await seedPublicDemoExtras(seed);
     await bootstrapOwner(PUBLIC_DEMO_PASSWORD, true);
     // bootstrapOwner revokes grants on password replace; reactivate only the synthetic demo grant
     // (its plaintext token was discarded immediately after submitting the sample pending proposal).

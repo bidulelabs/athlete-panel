@@ -117,12 +117,13 @@ test('review, apply and undo a plan with a phase and its first workout in one pr
       .getByRole('dialog', { name: 'Change history' })
       .locator('.agent-history-row')
       .filter({ has: page.getByText(summary, { exact: true }) });
+    await expect(row.locator('.badge')).toHaveCount(0);
     await row.getByRole('button', { name: 'Undo', exact: true }).click();
     await page
       .getByRole('alertdialog')
       .getByRole('button', { name: 'Undo change', exact: true })
       .click();
-    await expect(row).toContainText('Undone');
+    await expect(row.locator('.badge')).toHaveText('Undone');
     undone = true;
     await page.goto('/plans');
     await expect(page.getByRole('button', { name: `Open ${planTitle}` })).toHaveCount(0);

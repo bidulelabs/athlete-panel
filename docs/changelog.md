@@ -5,6 +5,7 @@ Use the documentation link for the version you installed. Each release page incl
 ## Unreleased
 
 - The Welcome setup dialog no longer repeats itself: the introduction under the title, the lines about changing these later in Settings and about heart-rate zones, and the footer are gone. The steps, fields and buttons are unchanged, and the close button is still named **Finish setup later**.
+- The public demo now links earlier workouts this week to their sample Garmin recordings. Open **Threshold intervals** to see a partial workout with planned and recorded time. Today and later workouts remain available to try. The change takes effect when the updated demo is deployed.
 
 ## v0.12.1 (2026-12-13)
 

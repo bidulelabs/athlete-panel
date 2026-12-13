@@ -87,3 +87,9 @@ The follow-up PostgreSQL test fills the stored payloads to exactly 1,500,000 byt
 The [v0.12.0 reset](https://github.com/bidulelabs/athlete-panel/actions/runs/49062081652) failed during permission provisioning after migrations committed. The [regression test](../../tests/integration/database-access.test.ts) reproduced the second-pass `ALTER ROLE` denial on the original code. The fix checks existing role restrictions before refreshing login credentials and grants.
 
 Two complete local reset, migration and seed cycles passed on PostgreSQL 17.12 with a non-superuser database owner. After each cycle, the restricted login read 34 synthetic training records and lacked owner update and migration deletion privileges. All 18 public demo browser checks passed against that login after the second cycle, including desktop and mobile workout logging in both themes. Repository checks passed with 2,107 unit tests, all 693 integration tests passed, and both production targets built. Live recovery still requires deploying a published release with the fix and verifying the next scheduled refresh.
+
+### Linked demo workouts (2026-12-13)
+
+The public seed now runs Training's automatic matcher after creating the plan and importing synthetic Garmin recordings. All seven reset weekdays passed in the [fixture tests](../../tests/unit/demo-seed.test.ts). Two consecutive local PostgreSQL 17 refreshes on Sunday produced four completed workouts and one partial workout linked this week. Friday's run stayed unlinked and Sunday's recovery spin remained planned.
+
+Local verification passed with 2,114 unit tests, 693 integration tests, the production build and 22 desktop and mobile public demo browser checks. In both themes the partial workout appeared on one card and opened the correct recording. The non-public seed retained its unlogged plan. Live deployment requires a release containing the seed change.

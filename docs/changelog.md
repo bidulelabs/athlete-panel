@@ -5,7 +5,12 @@ Use the documentation link for the version you installed. Each release page incl
 ## Unreleased
 
 - Pending proposals in **Agent workspace** no longer carry a "pending" badge, and **Change history** shows a badge only on changes you undid. Past proposals still show whether they were applied, rejected or undone. No upgrade steps.
-- The public demo now links earlier workouts this week to their sample Garmin recordings. Open **Threshold intervals** to see a partial workout with planned and recorded time. Today and later workouts remain available to try. The change takes effect when the updated demo is deployed.
+
+## v0.12.2 (2026-12-13)
+
+The [public demo](https://github.com/bidulelabs/athlete-panel/blob/v0.12.2/docs/features/public-demo.md) now links earlier workouts this week to sample Garmin recordings. Open the most recent past **Threshold intervals** workout to compare 48 minutes recorded with 60 planned. Choose **View imported activity** to see the recording. Today’s and upcoming workouts remain available to try.
+
+This change affects only the public demo. Private installations need no configuration changes.
 
 ## v0.12.1 (2026-12-13)
 

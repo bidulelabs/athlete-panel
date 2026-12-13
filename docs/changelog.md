@@ -5,6 +5,7 @@ Use the documentation link for the version you installed. Each release page incl
 ## Unreleased
 
 - The sign-in page says less: it drops the subtitle, the password placeholder and the "No subscription" line, and shows the password recovery help under a closed **Forgot your password?** fold.
+- The public demo now links earlier workouts this week to their sample Garmin recordings. Open **Threshold intervals** to see a partial workout with planned and recorded time. Today and later workouts remain available to try. The change takes effect when the updated demo is deployed.
 
 ## v0.12.1 (2026-12-13)
 

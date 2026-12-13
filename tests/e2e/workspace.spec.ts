@@ -1,7 +1,7 @@
 import { checkPublicDemo } from '../../scripts/lib/check-public-demo';
 import { test, expect, type Page } from '@playwright/test';
 import { goToCalendarDate } from './calendar-picker';
-import { addDays } from '../../packages/ui/src/calendar-dates';
+import { addDays, startOfWeek } from '../../packages/ui/src/calendar-dates';
 import { syntheticGpx } from '../fixtures/race-analysis';
 
 const password = process.env.E2E_PASSWORD;
@@ -110,6 +110,37 @@ test('a private login persists and refreshes its browser cookie when the workspa
 });
 
 for (const theme of ['light', 'dark']) {
+  test(`public demo shows a partial workout and its Garmin recording on one card in ${theme}`, async ({
+    page,
+  }) => {
+    test.skip(process.env.E2E_PUBLIC_DEMO !== 'true');
+    await page.addInitScript((value) => localStorage.setItem('athlete-panel-theme', value), theme);
+    await login(page);
+    const date = await today(page);
+    const monday = startOfWeek(date, 1);
+    const week = page.locator(`[data-week-start="${monday}"]`);
+    await expect(week.locator('.is-today')).toBeVisible();
+    if (date > monday) {
+      const ride = week.getByRole('button', { name: 'Open Easy miles', exact: true });
+      await expect(ride).toContainText('Completed');
+      await expect(ride).toContainText('Garmin linked');
+    }
+    const tuesday = addDays(monday, 1);
+    const partialDate = date > tuesday ? tuesday : addDays(monday, -12);
+    if (partialDate < monday) await goToCalendarDate(page, partialDate);
+    const day = page.locator(`[data-date="${partialDate}"]`);
+    const session = day.getByRole('button', { name: 'Open Threshold intervals', exact: true });
+    await expect(session).toContainText('Partial');
+    await expect(session).toContainText('Recorded 48m');
+    await expect(session).toContainText('Garmin linked');
+    await expect(day.getByRole('button', { name: /^Open activity / })).toHaveCount(0);
+    await session.click();
+    const link = page.getByRole('region', { name: 'Garmin linked' });
+    await expect(link).toContainText('Linked automatically by day and sport.');
+    await link.getByRole('button', { name: 'View imported activity' }).click();
+    await expect(page.getByRole('dialog', { name: 'Threshold trainer session' })).toBeVisible();
+  });
+
   test(`create, edit, log completion and reload a manual workout in ${theme}`, async ({
     page,
   }, info) => {

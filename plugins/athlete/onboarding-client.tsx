@@ -55,9 +55,7 @@ function PreferenceStep({
         save(draft, revision);
       }}
     >
-      <p>Choose how dates and distances appear. You can change these anytime in Settings.</p>
       <PreferenceFields value={draft} onChange={setDraft} detected={detected} />
-      <p className="muted-text">Heart-rate zones, FTP and other training settings can wait.</p>
       <div className="dialog-actions">
         <Button variant="default" className="button primary" disabled={busy}>
           {busy ? 'Saving preferences…' : 'Save and continue'}
@@ -267,7 +265,6 @@ function ActiveOnboardingDialog() {
         open={open}
         onClose={() => void dismiss()}
         title="Welcome to Athlete Panel"
-        description="Choose your preferences and activity sources."
         closeLabel="Finish setup later"
         closeOnBackdrop={false}
         focusHeading
@@ -436,9 +433,6 @@ function ActiveOnboardingDialog() {
               .
             </p>
           )}
-          <p className="onboarding-footer">
-            Saved steps are kept. You can finish later in Settings.
-          </p>
         </div>
         {step === 2 && (
           <div className="dialog-actions onboarding-source-actions">

@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- The Welcome setup dialog no longer repeats itself: the introduction under the title, the lines about changing these later in Settings and about heart-rate zones, and the footer are gone. The steps, fields and buttons are unchanged, and the close button is still named **Finish setup later**.
+
 ## v0.12.1 (2026-12-13)
 
 Fixed a public demo outage during repeated database resets on Neon. Migrations can now refresh an existing restricted login and restore its access to recreated tables without PostgreSQL superuser privileges.

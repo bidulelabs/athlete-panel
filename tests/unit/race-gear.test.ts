@@ -239,16 +239,17 @@ describe('gear checklist in a proposal', () => {
       ],
       'agent',
     ).changes;
-    const rows = proposalRows(change!, 'metric').map((row) => `${row.field}: ${row.after}`);
-    expect(rows).toEqual(
-      expect.arrayContaining([
-        'Gear · Gear item 1 · Name: Headlamp',
-        'Gear · Gear item 1 · Where: Drop bag',
-        'Gear · Gear item 1 · Mandatory: Yes',
-      ]),
+    const rows = proposalRows(change!, 'metric');
+    expect(rows.map((row) => `${row.field}: ${row.after}`)).toContain(
+      'Gear · Gear item 1: Headlamp, Drop bag',
     );
-    expect(rows.join()).not.toMatch(/Packed| Id:/);
-    expect(rows.join()).not.toContain(id(101));
+    expect(rows.find((row) => row.field === 'Gear · Gear item 1')?.fields).toEqual([
+      { field: 'Name', value: 'Headlamp' },
+      { field: 'Where', value: 'Drop bag' },
+      { field: 'Mandatory', value: 'Yes' },
+    ]);
+    expect(JSON.stringify(rows)).not.toMatch(/Packed|"Id"/);
+    expect(JSON.stringify(rows)).not.toContain(id(101));
   });
 
   describe('when the owner has ticked an item', () => {

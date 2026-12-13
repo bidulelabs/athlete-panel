@@ -46,7 +46,6 @@ export function coverageSummary(value: GarminStatus): string {
 }
 
 export function recoverySummary(value: GarminStatus): string {
-  if (!value.connected) return 'Connect Garmin to recover unscanned periods';
   if (value.paused) return 'Recovery paused';
   const recovery = value.recovery;
   if (!recovery) return 'Recovery status unavailable';

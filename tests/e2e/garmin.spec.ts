@@ -22,6 +22,19 @@ test('Garmin connects with a key alone and queues automatic history', async ({ p
   });
   try {
     await page.goto('/garmin');
+    await expect(page.getByRole('heading', { name: 'Garmin import', exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Use a Garmin Personal API key to import activities and health data.', {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connect Garmin', exact: true })).toHaveCount(1);
+    await expect(page.getByText('Your activities and health data, in one place.')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Connect your Garmin account' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'How Garmin updates' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Import details' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Automatic recovery' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Connect Garmin', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByLabel('Key expiry date (optional)')).toHaveValue('');
@@ -53,6 +66,8 @@ test('Garmin connects with a key alone and queues automatic history', async ({ p
     });
     await expect(dialog).not.toBeVisible();
     await expect(page.getByRole('heading', { name: 'Checking connection' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'How Garmin updates' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Import details' })).toBeVisible();
     await page.getByRole('button', { name: 'Automatic recovery', exact: true }).click();
     await expect(
       page.getByRole('button', { name: 'Import Garmin history', exact: true }),

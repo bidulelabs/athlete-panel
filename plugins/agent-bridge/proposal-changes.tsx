@@ -17,7 +17,7 @@ import {
   SportIcon,
 } from '@athlete-panel/ui';
 import type { Entity, PlannedLoad, ProposalDetails } from '@athlete-panel/contracts';
-import { proposalRows } from './proposal-diff';
+import { proposalRows, type ReviewRow } from './proposal-diff';
 import {
   changeType,
   changeTitle,
@@ -254,6 +254,21 @@ function ProposalWeek({
 const pluralCountLabel = (count: number, noun: string) =>
   count > 0 && `${count} ${noun}${count === 1 ? '' : 's'}`;
 
+const itemFields = (row: ReviewRow) =>
+  row.fields && (
+    <details className="review-item-fields">
+      <summary>Show fields</summary>
+      <dl>
+        {row.fields.map((item) => (
+          <div key={item.field}>
+            <dt>{item.field}</dt>
+            <dd>{item.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+
 export function ReviewChange({
   change,
   namesById,
@@ -369,11 +384,13 @@ export function ReviewChange({
                     <TableCell>
                       <span className="review-mobile-label">{beforeLabel}: </span>
                       {row.before}
+                      {row.fieldsSide === 'before' && itemFields(row)}
                     </TableCell>
                   )}
                   <TableCell>
                     {!single && <span className="review-mobile-label">{afterLabel}: </span>}
                     {single && action === 'delete' ? row.before : row.after}
+                    {(single || row.fieldsSide === 'after') && itemFields(row)}
                   </TableCell>
                 </TableRow>
               ))}

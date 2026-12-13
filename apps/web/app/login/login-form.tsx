@@ -95,11 +95,11 @@ export default function LoginForm({ demoPassword }: { demoPassword: string | nul
               Please use made-up data.
             </Alert>
           ) : (
-            <p>
-              {configured === false
-                ? 'Initialize the owner account from your server console to start using Athlete Panel.'
-                : 'Sign in to your training workspace.'}
-            </p>
+            configured === false && (
+              <p>
+                Initialize the owner account from your server console to start using Athlete Panel.
+              </p>
+            )
           )}
           {configured === false ? (
             <Alert role="status" className="callout">
@@ -123,7 +123,6 @@ export default function LoginForm({ demoPassword }: { demoPassword: string | nul
                     autoFocus
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
-                    placeholder="Your instance password"
                   />
                 </Field>
               )}
@@ -137,12 +136,14 @@ export default function LoginForm({ demoPassword }: { demoPassword: string | nul
             </>
           )}
           {!demoPassword && (
-            <div className="login-help">
-              Forgot your password? Use the owner recovery command from your server console. See the
-              development guide for recovery instructions.
-            </div>
+            <details className="login-help">
+              <summary>Forgot your password?</summary>
+              <p>
+                Use the owner recovery command from your server console. See the development guide
+                for recovery instructions.
+              </p>
+            </details>
           )}
-          <div className="login-footer">No subscription. No central account.</div>
         </form>
       </section>
     </main>

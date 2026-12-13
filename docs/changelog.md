@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- The sign-in page says less: it drops the subtitle, the password placeholder and the "No subscription" line, and shows the password recovery help under a closed **Forgot your password?** fold.
+
 ## v0.12.2 (2026-12-13)
 
 The [public demo](https://github.com/bidulelabs/athlete-panel/blob/v0.12.2/docs/features/public-demo.md) now links earlier workouts this week to sample Garmin recordings. Open the most recent past **Threshold intervals** workout to compare 48 minutes recorded with 60 planned. Choose **View imported activity** to see the recording. Today’s and upcoming workouts remain available to try.

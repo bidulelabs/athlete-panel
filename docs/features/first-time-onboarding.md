@@ -20,17 +20,17 @@ The browser accepts older workspace and onboarding responses that omit the activ
 
 ### Dialog and navigation
 
-Show a centered dialog on desktop and a near-full-height dialog on small screens. Use the existing light/dark styles. The heading is **Welcome to Athlete Panel**. The introduction reads “Choose your preferences and activity sources.”
+Show a centered dialog on desktop and a near-full-height dialog on small screens. Use the existing light/dark styles. The heading is **Welcome to Athlete Panel**. The dialog has no introduction line or footer: the step list and the step heading say what to do.
 
 Show **1 Preferences · 2 Activity sources · 3 Ready**, with accessible text such as “Step 1 of 3 — Your preferences.”
 
-The top-right close control has the accessible name **Finish setup later**. Escape has the same behavior; tapping outside does not dismiss the dialog. The footer reads “Saved steps are kept. You can finish later in Settings.” Closing preserves preferences, source choices and connections, and clears keys or tokens from the open forms.
+The top-right close control has the accessible name **Finish setup later**. Escape has the same behavior; tapping outside does not dismiss the dialog. Closing preserves preferences, source choices and connections, and clears keys or tokens from the open forms.
 
 **Back** returns to the preceding step without undoing saved preferences or connection changes. Step 2 can be skipped. Normal navigation controls are disabled during their own short save request, with a visible busy label; the close control remains available. Closing during a request does not promise to cancel a server operation. On resume, reload its authoritative result.
 
 ### Step 1 — Your preferences
 
-Suggested copy: “Choose how dates and distances appear. You can change these anytime in Settings.”
+The step shows the fields below with no sentence above them.
 
 | Field | Choices and suggested default | Help text |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ Suggested copy: “Choose how dates and distances appear. You can change these a
 
 All three fields are required, with valid defaults. Include UTC and any valid saved/detected timezone in the selector. Do not request geolocation. Do not silently use the contract's current Europe/Paris fallback for an undetected timezone.
 
-Below the fields: “Heart-rate zones, FTP and other training settings can wait.” Do not request a display name; a new profile can use the existing “Athlete” default. Preserve all existing detailed profile fields.
+Nothing sits below the fields except the button. Do not request a display name; a new profile can use the existing “Athlete” default. Preserve all existing detailed profile fields.
 
 Primary button: **Save and continue**; busy text: **Saving preferences…**. Validate through the existing profile schemas and save before advancing. On failure, keep the draft and show “Your preferences couldn't be saved. Please try again.” Show a specific field error where available. For a revision conflict, say “Your settings changed elsewhere. Review the latest values before saving,” with **Review latest settings**. Never silently overwrite another tab's changes.
 

@@ -145,7 +145,6 @@ export default function GarminPage() {
       <div className="garmin-page">
         <PageHeader
           title="Garmin import"
-          description="Your activities and health data, in one place."
           actions={
             garmin.connected ? (
               <div className="garmin-import-actions">
@@ -201,17 +200,15 @@ export default function GarminPage() {
         )}
         <section className="garmin-connection" aria-label="Connection and sync summary">
           <div className="garmin-summary">
-            <div className="garmin-connection-line">
-              <h2>
-                {garmin.connected
-                  ? garmin.paused
+            {garmin.connected && (
+              <div className="garmin-connection-line">
+                <h2>
+                  {garmin.paused
                     ? 'Imports paused'
                     : garmin.verified
                       ? 'Connected'
-                      : 'Checking connection'
-                  : 'Connect your Garmin account'}
-              </h2>
-              {garmin.connected && (
+                      : 'Checking connection'}
+                </h2>
                 <span className="garmin-last-sync">
                   <span aria-hidden="true">· </span>
                   {garmin.lastSync ? (
@@ -222,8 +219,8 @@ export default function GarminPage() {
                     'No completed sync yet'
                   )}
                 </span>
-              )}
-            </div>
+              </div>
+            )}
             {detail && <p role={publicDemo ? undefined : 'status'}>{detail}</p>}
             {!publicDemo && <KeyExpiryReminder />}
             {!publicDemo && garmin.connected && garmin.keyGeneration && (
@@ -276,57 +273,59 @@ export default function GarminPage() {
         {!publicDemo && garmin.lastError && garmin.lastError !== detail && (
           <ErrorMessage error={garmin.lastError} />
         )}
-        <div className="garmin-overview">
-          <section className="garmin-policy" aria-label="Refresh policy">
-            <h2>How Garmin updates</h2>
-            <ul>
-              <li>
-                <strong>Recent data:</strong> The latest seven days refresh every hour.
-              </li>
-              <li>
-                <strong>Late uploads:</strong> Activities of the last 30 days are checked again once
-                a day.
-              </li>
-              <li>
-                <strong>History:</strong> Earlier data and dates not yet checked are imported
-                automatically.
-              </li>
-              <li>
-                <strong>Older changes:</strong> Use <strong>Refresh date range</strong> for activity
-                corrections or late uploads older than 30 days, and for health data older than seven
-                days.
-              </li>
-            </ul>
-          </section>
-          <section className="garmin-details" aria-labelledby={detailsId}>
-            <h2 id={detailsId}>Import details</h2>
-            <div className="garmin-detail-list">
-              {(
-                [
-                  ['activity', 'Import log', activitySummary(garmin)],
-                  ['coverage', 'History coverage', coverageSummary(garmin)],
-                  ['recovery', 'Automatic recovery', recoverySummary(garmin)],
-                ] as const
-              ).map(([id, label, description]) => (
-                <Button
-                  key={id}
-                  variant="ghost"
-                  className="garmin-detail-link"
-                  onClick={() => (id === 'coverage' ? setCoverageOpen(true) : setDetails(id))}
-                  aria-haspopup="dialog"
-                  aria-label={label}
-                  aria-describedby={`garmin-${id}-summary`}
-                >
-                  <span>
-                    <strong>{label}</strong>
-                    <span id={`garmin-${id}-summary`}>{description}</span>
-                  </span>
-                  <ChevronRight size={18} />
-                </Button>
-              ))}
-            </div>
-          </section>
-        </div>
+        {garmin.connected && (
+          <div className="garmin-overview">
+            <section className="garmin-policy" aria-label="Refresh policy">
+              <h2>How Garmin updates</h2>
+              <ul>
+                <li>
+                  <strong>Recent data:</strong> The latest seven days refresh every hour.
+                </li>
+                <li>
+                  <strong>Late uploads:</strong> Activities of the last 30 days are checked again
+                  once a day.
+                </li>
+                <li>
+                  <strong>History:</strong> Earlier data and dates not yet checked are imported
+                  automatically.
+                </li>
+                <li>
+                  <strong>Older changes:</strong> Use <strong>Refresh date range</strong> for
+                  activity corrections or late uploads older than 30 days, and for health data older
+                  than seven days.
+                </li>
+              </ul>
+            </section>
+            <section className="garmin-details" aria-labelledby={detailsId}>
+              <h2 id={detailsId}>Import details</h2>
+              <div className="garmin-detail-list">
+                {(
+                  [
+                    ['activity', 'Import log', activitySummary(garmin)],
+                    ['coverage', 'History coverage', coverageSummary(garmin)],
+                    ['recovery', 'Automatic recovery', recoverySummary(garmin)],
+                  ] as const
+                ).map(([id, label, description]) => (
+                  <Button
+                    key={id}
+                    variant="ghost"
+                    className="garmin-detail-link"
+                    onClick={() => (id === 'coverage' ? setCoverageOpen(true) : setDetails(id))}
+                    aria-haspopup="dialog"
+                    aria-label={label}
+                    aria-describedby={`garmin-${id}-summary`}
+                  >
+                    <span>
+                      <strong>{label}</strong>
+                      <span id={`garmin-${id}-summary`}>{description}</span>
+                    </span>
+                    <ChevronRight size={18} />
+                  </Button>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
       </div>
       <Modal
         open={coverageOpen}

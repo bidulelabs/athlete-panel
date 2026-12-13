@@ -17,6 +17,8 @@ export interface ReviewRow {
   field: string;
   before: string;
   after: string;
+  fields?: { field: string; value: string }[];
+  fieldsSide?: 'before' | 'after';
 }
 const labels: Record<string, string> = {
   durationSeconds: 'Duration',
@@ -92,6 +94,28 @@ const listItemLabels: Record<string, string> = {
   cues: 'Cue',
   products: 'Product',
 };
+type ItemSay = (key: string) => string | undefined;
+const itemFacts: Record<string, (say: ItemSay, item: Record<string, unknown>) => unknown[]> = {
+  stations: (say) => [say('name'), say('distanceMeters')],
+  pacing: (say) => [say('name'), `${say('fromMeters')} to ${say('toMeters')}`],
+  gear: (say) => [say('name'), say('where')],
+  exercises: (say) => [say('name'), say('sets') && `${say('sets')} sets`],
+  steps: (say, item) => [
+    say('kind'),
+    item.kind === 'repeat'
+      ? `${say('times')} times`
+      : (say('durationSeconds') ?? say('distanceMeters')),
+  ],
+  products: (say) => [
+    say('kind'),
+    say('carbohydrateGrams') && `${say('carbohydrateGrams')} carbohydrate`,
+  ],
+  schedule: (say) => [say('productId'), say('everyMinutes') && `every ${say('everyMinutes')}`],
+  dropBag: (say) => [say('productId'), say('servings') && `${say('servings')} servings`],
+  cues: (say) => [say('when')],
+};
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object';
 const unitsByField: Record<string, string> = {
   carbohydrateGramsPerHour: 'g per hour',
   fluidMillilitresPerHour: 'ml per hour',
@@ -222,6 +246,21 @@ export function proposalRows(
     [change.after, change.before]
       .map((profile) => (profile as Profile | null)?.nutrition?.products[index]?.name)
       .find(Boolean);
+  let collapsingItems = true;
+  const fieldLabel = (path: string[]) =>
+    path
+      .map((part, index) =>
+        /^\d+$/.test(part)
+          ? `${listItemLabels[path[index - 1]!] ?? 'Step'} ${Number(part) + 1}${path[index - 1] === 'products' ? ` (${productNameAt(Number(part))})` : ''}`
+          : path.length === 1 && part === 'notes' && change.entity === 'workout'
+            ? 'Workout description'
+            : part === 'schedule' && path[0] === 'nutrition'
+              ? 'Food schedule'
+              : path[index - 1] === 'editedWeeks'
+                ? `Week of ${part}`
+                : readable(part),
+      )
+      .join(' · ');
   const visit = (
     before: unknown,
     after: unknown,
@@ -256,11 +295,55 @@ export function proposalRows(
       (after === null || after === '' || (Array.isArray(after) && !after.length))
     )
       return;
-    const object = (value: unknown): value is Record<string, unknown> =>
-      !!value && typeof value === 'object';
-    if (object(before) || object(after)) {
-      const left = object(before) ? before : {},
-        right = object(after) ? after : {};
+    const itemAdded = before === undefined && isRecord(after);
+    const itemRemoved = after === undefined && isRecord(before);
+    if (collapsingItems && /^\d+$/.test(key) && (itemAdded || itemRemoved)) {
+      const item = (itemAdded ? after : before) as Record<string, unknown>;
+      const itemKeys = Object.keys(item);
+      if (itemKeys.length) {
+        const label = fieldLabel(path);
+        const side = itemAdded ? 'after' : 'before';
+        const say: ItemSay = (name) =>
+          item[name] == null || item[name] === ''
+            ? undefined
+            : valueText(item[name], name, item, units, names, side, missingProductName, [
+                ...path,
+                name,
+              ]);
+        const facts = (itemFacts[path.at(-2) ?? ''] ?? ((say) => [say('name'), say('title')]))(
+          say,
+          item,
+        )
+          .filter(Boolean)
+          .join(', ');
+        const rowsBeforeItem = rows.length;
+        collapsingItems = false;
+        for (const child of itemKeys)
+          visit(
+            itemAdded ? undefined : item[child],
+            itemAdded ? item[child] : undefined,
+            [...path, child],
+            itemAdded ? {} : item,
+            itemAdded ? item : {},
+          );
+        collapsingItems = true;
+        const fields = rows.splice(rowsBeforeItem).map((row) => ({
+          field: row.field.slice(label.length + 3),
+          value: itemAdded ? row.after : row.before,
+        }));
+        const shown = facts || (itemAdded ? 'Added' : 'Removed');
+        rows.push({
+          field: label,
+          before: itemAdded ? 'Not present' : shown,
+          after: itemAdded ? shown : 'Not present',
+          ...(fields.length && { fields, fieldsSide: side }),
+        });
+        return;
+      }
+    }
+    if (isRecord(before) || isRecord(after)) {
+      const left = isRecord(before) ? before : {},
+        right = isRecord(after) ? after : {};
       const keys = [...new Set([...Object.keys(left), ...Object.keys(right)])];
       if (keys.length) {
         for (const child of keys) visit(left[child], right[child], [...path, child], left, right);
@@ -274,19 +357,7 @@ export function proposalRows(
         ? paceBoundTexts(before, after, units)
         : null;
     rows.push({
-      field: path
-        .map((part, index) =>
-          /^\d+$/.test(part)
-            ? `${listItemLabels[path[index - 1]!] ?? 'Step'} ${Number(part) + 1}${path[index - 1] === 'products' ? ` (${productNameAt(Number(part))})` : ''}`
-            : path.length === 1 && part === 'notes' && change.entity === 'workout'
-              ? 'Workout description'
-              : part === 'schedule' && path[0] === 'nutrition'
-                ? 'Food schedule'
-                : path[index - 1] === 'editedWeeks'
-                  ? `Week of ${part}`
-                  : readable(part),
-        )
-        .join(' · '),
+      field: fieldLabel(path),
       before:
         paceBounds?.[0] ??
         valueText(before, key, beforeParent, units, names, 'before', missingProductName, path),

@@ -528,18 +528,25 @@ describe('race day fields', () => {
     expect(first.nutrition.targets).not.toBe(second.nutrition.targets);
   });
 
-  it('names aid stations and their fields in the review rows', () => {
+  it('names each new aid station in one row, with its fields in a fold', () => {
     const planned = run(workspaceWithRaces(), [createRacePlan()]).state;
     const [change] = run(planned, [updateRacePlan({ ...raceDay, nutrition: undefined })]).changes;
-    const fields = proposalRows(change!, 'metric').map((row) => `${row.field}: ${row.after}`);
+    const rows = proposalRows(change!, 'metric');
+    const fields = rows.map((row) => `${row.field}: ${row.after}`);
     expect(fields).toEqual(
       expect.arrayContaining([
         'Start time: 07:00',
         'Finish cutoff · Days after race day: 1',
-        'Aid stations · Aid station 2 · Distance: 9 km',
-        'Aid stations · Aid station 2 · Planned stop: 5 min',
-        'Aid stations · Aid station 2 · Confirmed: Yes',
-        'Aid stations · Aid station 2 · Drop bag · Item 1 · Servings: 2',
+        'Aid stations · Aid station 1: Synthetic station 1, 0 km',
+        'Aid stations · Aid station 2: Synthetic station 2, 9 km',
+      ]),
+    );
+    expect(rows.find((row) => row.field === 'Aid stations · Aid station 2')?.fields).toEqual(
+      expect.arrayContaining([
+        { field: 'Distance', value: '9 km' },
+        { field: 'Planned stop', value: '5 min' },
+        { field: 'Confirmed', value: 'Yes' },
+        { field: 'Drop bag · Item 1 · Servings', value: '2' },
       ]),
     );
     expect(fields.join()).not.toContain('Step');
@@ -880,18 +887,22 @@ describe('race plan review rows', () => {
   it('names sections, assumptions and open questions, with distances in profile units', () => {
     const owned = run(workspaceWithRaces(), [createRacePlan({ target: 'Finish' })]);
     const [change] = run(owned.state, [updateRacePlan(agentWrites)], 'agent').changes;
-    const fields = proposalRows(change!, 'metric').map((row) => `${row.field}: ${row.after}`);
+    const rows = proposalRows(change!, 'metric');
+    const fields = rows.map((row) => `${row.field}: ${row.after}`);
     expect(fields).toEqual(
       expect.arrayContaining([
-        'Pacing · Section 1 · From: 0 km',
-        'Pacing · Section 2 · To: 12 km',
-        'Pacing · Section 1 · Effort: Easy, walk the steep ramps',
+        'Pacing · Section 1: 0 km to 5 km',
+        'Pacing · Section 2: 5 km to 12 km',
         'Assumptions · Assumption 1: Dry trail',
         'Open questions · Open question 1: Poles allowed?',
         `Written for · Course: ${courseId}`,
       ]),
     );
     expect(fields.join()).not.toContain('Step');
+    expect(rows.find((row) => row.field === 'Pacing · Section 1')?.fields).toContainEqual({
+      field: 'Effort',
+      value: 'Easy, walk the steep ramps',
+    });
   });
 });
 

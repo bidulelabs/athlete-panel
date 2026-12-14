@@ -253,3 +253,5 @@ Review keeps the title and approval controls fixed around scrolling content. Up 
 Use three labeled radio rows with a short description, a live summary and optional disclosures for access details. Keep destructive confirmation beside the named record in proposal review. Workout feedback uses wrapping, toggleable text buttons with a pressed state. Injury status always has a text label and date.
 
 Coaching preferences use one radio group per decision with the existing form spacing, a full text label and a visible save acknowledgement.
+
+Decision summaries use labeled text in proposal review and dated disclosures in Coaching history. Show visibility and undo state in words. Keep the link to the original proposal beside the visibility action.

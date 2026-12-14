@@ -31,11 +31,19 @@ type StoredContent = RevisionColumns & {
   commands: unknown;
   changes: unknown;
   digest: string;
-  context: { digest: string; requirements?: unknown };
+  context: { digest: string; requirements?: unknown; coachingDecisionDigest?: string };
+  decision?: unknown;
 };
 
 export function verifyContent(row: StoredContent) {
   const { commands, changes, summary, context } = row;
+  if (context.coachingDecisionDigest || row.decision)
+    assert(
+      row.decision && digest(canonical(row.decision)) === context.coachingDecisionDigest,
+      'digest_mismatch',
+      'The saved coaching decision has changed.',
+      409,
+    );
   assert(
     digest(
       canonical({
@@ -45,6 +53,7 @@ export function verifyContent(row: StoredContent) {
         summary,
         contextDigest: context.digest,
         requirements: context.requirements,
+        coachingDecisionDigest: context.coachingDecisionDigest,
       }),
     ) === row.digest,
     'digest_mismatch',
@@ -68,7 +77,8 @@ export async function revisionFor(
     for (const id of replaces) {
       const [parent] = await tx<StoredContent[]>`
         select proposal_title as title, replaces, predecessors, summary, commands, changes, digest,
-          jsonb_strip_nulls(jsonb_build_object('digest',context->'digest','requirements',context->'requirements')) as context
+(select decision from agent_bridge.coaching_decisions where proposal_id=host.proposals.id) as decision,
+          jsonb_strip_nulls(jsonb_build_object('digest',context->'digest','requirements',context->'requirements','coachingDecisionDigest',context->'coachingDecisionDigest')) as context
         from host.proposals where grant_id=${grantId} and id=${id}
           and status='pending' and ${unexpired(tx, true)} for update`;
       assert(

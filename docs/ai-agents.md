@@ -34,7 +34,13 @@ An open injury entry alone won't keep you on the same exercises. Completing a wo
 
 Set ambition and exercise variety in **Settings → Coaching**. Full coaching can read them and suggest changes. “Take it easy this week” applies once. “Remember that I prefer a cautious progression” asks for a lasting change that you can review before saving.
 
-If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. These preferences stay in your conversation. Moving a session unchanged skips this assessment.
+If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. Temporary answers stay in your conversation unless you request and approve a preference change. Moving a session unchanged skips this assessment.
+
+### Coaching history
+
+When you review a program, look for **Coaching decision**. It summarizes what the assistant proposes, why and what to reassess. Check it for private or medical information before applying. Reject a proposal if the summary contains something you do not want saved. The proposal keeps its summary even if you reject it.
+
+Full coaching shares up to ten recent applied decisions across programs. In **Settings → Coaching → Coaching history**, open a decision to see its proposal, choose **Hide from assistants** or share it again. Hiding stops future reads. It cannot retract a previous export. Undo removes a decision from future coaching context. Customize reading history and remembering new decisions separately. Existing grants need a new approval for either action.
 
 ### Read and submit with the CLI
 
@@ -62,7 +68,7 @@ They also allow proposals to change [plan phases](features/plan-phases.md) by de
 
 When **Cycling ZWO export** is enabled in **Plugins**, the planning context advertises `capabilities.zwiftWorkouts`, and proposals can list created or updated cycling workouts under `requirements.zwiftWorkoutIds`. Running `pnpm agent propose --check` validates Zwift compatibility (timed steps, fixed watts, watt bands, `% FTP` and directional ramps) before submission, and owner review labels verified workouts **Ready for Zwift**. Those same structured cycling prescriptions also run directly in **Smart trainer control** (`personal-plugins/trainer-control`) over Web Bluetooth FTMS once enabled in **Plugins**. [Zwift workout proposals](features/agent-training.md#zwift-workout-proposals) · [Cycling ZWO export](features/cycling-zwo-export.md) · [Smart trainer control](features/trainer-control.md)
 
-Tell your agent how a workout went, including any weights, sets and reps. For example, “I did 35 minutes, effort 7/10, and three sets of split squats for 8, 8 and 6 reps per side with two 6 kg kettlebells.” If you need a new connection, the agent can request the workout’s performed date. Choosing **Yes, for me to review** includes workout logging for the approved dates. Review the proposed log before saving it. Garmin and Apple Health supply the measurements for linked sessions. [Workout log proposals](features/agent-training.md#workout-log-proposals)
+Tell your agent how a workout went, including any weights, sets and reps. For example, “I did 35 minutes, effort 7/10, and three sets of split squats for 8, 8 and 6 reps per side with two 6 kg kettlebells.” If you need a new connection, the agent can request the workout’s performed date. A workout-specific connection starts with the requested day and action. Choose **Choose broader access** to create an unplanned workout or change a plan as well. Review the proposed log before saving it. Garmin and Apple Health supply the measurements for linked sessions. [Workout log proposals](features/agent-training.md#workout-log-proposals)
 
 The CLI saves its credential in `~/.config/athlete-panel/agent.json` with owner-only file permissions. It is **not encrypted on disk**. Grants expire, and you can revoke them in the app. The agent may read or propose only within the access you approved. Context and proposal files can contain personal data; keep them private and out of version control.
 

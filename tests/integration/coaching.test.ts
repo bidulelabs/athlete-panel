@@ -1,3 +1,4 @@
+import { coachingHistory, setDecisionVisibility } from '../../plugins/agent-bridge/coaching-memory';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 
@@ -10,6 +11,9 @@ import { loadWorkspace } from '../../instance/services';
 
 import {
   applyProposal,
+  proposalDetails,
+  rejectProposal,
+  reviewProposal,
   contextForToken,
   createGrant,
   submitProposal,
@@ -24,7 +28,7 @@ beforeAll(async () => {
   await migrate();
 });
 beforeEach(async () => {
-  await connection()`truncate host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,garmin.coverage`;
+  await connection()`truncate agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,garmin.coverage`;
   await connection()`delete from host.settings where key in ('maintenance','garmin','onboarding','worker','lastBackup','backupAttempt','backupSchedule')`;
 });
 afterAll(closeDatabase);
@@ -247,4 +251,159 @@ it('pages actual results by performed date independently of prescriptions', asyn
       perSide: true,
     },
   });
+});
+
+const decision = {
+  objective: 'Hill endurance',
+  decision: 'Keep two strength sessions',
+  rationale: 'Consistent benchmark work',
+  reassess: 'Training load',
+  nextProgression: 'Longer climbs',
+};
+async function program(token: string, index: number, extra = {}) {
+  const { contextDigest } = await contextForToken(token);
+  const { id, digest } = await submitProposal(token, {
+    summary: 'Build block ' + index,
+    contextDigest,
+    idempotencyKey: randomUUID(),
+    commands: [
+      {
+        action: 'workout.create',
+        values: {
+          title: 'Run ' + index,
+          sport: 'running',
+          schedule: { kind: 'independent', date: range.to },
+        },
+      },
+    ],
+    coachingDecision: { ...decision, objective: 'Hill endurance ' + index },
+    ...extra,
+  });
+  return { id, digest, idempotencyKey: randomUUID() };
+}
+it('reviews and binds decisions to approved training, excludes rejected, undone, superseded and hidden records before limiting history', async () => {
+  const old = await connect();
+  const { token } = await connect({ includeCoachingHistory: true, allowCoachingDecision: true });
+  const memory = async () => (await contextForToken(token)).context.coachingHistory!;
+  await expect(program(old.token, 1)).rejects.toMatchObject({ status: 403 });
+  const rejected = await program(token, 0);
+  expect((await proposalDetails(rejected)).coachingDecision?.objective).toBe('Hill endurance 0');
+  expect(await memory()).toEqual([]);
+  await rejectProposal({ id: rejected.id });
+  const predecessor = await program(token, 1);
+  const revision = await program(token, 2, { replaces: [predecessor.id] });
+  await applyProposal(revision);
+  expect((await memory()).map((i) => i.proposalId)).toEqual([revision.id]);
+  expect((await contextForToken(old.token)).context).not.toHaveProperty('coachingHistory');
+  const applied = [];
+  for (let n = 3; n <= 14; n++) applied.push(await applyProposal(await program(token, n)));
+  expect((await memory()).map((i) => i.proposalId)).toEqual(
+    applied
+      .slice(-10)
+      .reverse()
+      .map((c) => c.proposalId),
+  );
+  const newest = applied.at(-1)!;
+  await undoChange({ id: newest.id, idempotencyKey: randomUUID() });
+  const proposalId = applied.at(-2)!.proposalId;
+  const pending = await program(token, 15);
+  await setDecisionVisibility({ proposalId, hidden: true });
+  expect(
+    (await reviewProposal({ id: pending.id, digest: pending.digest })).coachingHistoryChanged,
+  ).toBe(true);
+  expect((await memory()).map((i) => i.proposalId)).toEqual(
+    applied
+      .slice(0, -2)
+      .reverse()
+      .map((c) => c.proposalId),
+  );
+  expect(await coachingHistory()).toHaveLength(13);
+  await setDecisionVisibility({ proposalId, hidden: false });
+  expect((await memory())[0]?.proposalId).toBe(proposalId);
+});
+it('refuses tampered decision text and private fields', async () => {
+  const { token } = await connect({ allowCoachingDecision: true });
+  await expect(
+    program(token, 1, { coachingDecision: { ...decision, privateNotes: 'Blocked' } }),
+  ).rejects.toThrow();
+  const input = await program(token, 2);
+  await connection()`update agent_bridge.coaching_decisions set decision=${connection().json({ ...decision, objective: 'Changed' })} where proposal_id=${input.id}`;
+  await expect(applyProposal(input)).rejects.toMatchObject({ code: 'digest_mismatch' });
+  expect((await loadWorkspace()).workouts).toHaveLength(0);
+});
+
+it('separates historical and planning follow-up, private notes and changes to existing feedback', async () => {
+  const id = randomUUID(),
+    workout = randomUUID(),
+    date = history.to;
+  const feedback = { discomfort: 'mild', injuryId: id, area: 'Knee' };
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [
+      {
+        action: 'injury.create',
+        values: { id, bodyPart: 'Knee', startDate: history.from, notes: 'Private onset' },
+      },
+      {
+        action: 'injury.addProgress',
+        id,
+        expectedRevision: 1,
+        values: { id: randomUUID(), date, status: 'stable', notes: 'Private progress' },
+      },
+      {
+        action: 'workout.create',
+        values: {
+          id: workout,
+          title: 'Run',
+          sport: 'running',
+          schedule: { kind: 'independent', date },
+        },
+      },
+      {
+        action: 'workout.complete',
+        id: workout,
+        expectedRevision: 1,
+        values: { performedDate: date, status: 'completed', feedback, notes: 'Private workout' },
+      },
+    ],
+  });
+  const grant = (share: boolean) =>
+    createGrant({
+      version: 2,
+      label: 'Feedback',
+      history: {
+        ...history,
+        weekStartsOn: 1,
+        categories: ['context', 'training'],
+        includeFollowUp: share,
+      },
+      planning: {
+        ...history,
+        allowWorkoutLogs: true,
+        includeFollowUp: share,
+        allowFeedback: share,
+      },
+    });
+  for (const share of [false, true]) {
+    const { token } = await grant(share);
+    const context = (await contextForToken(token)).context;
+    const injuries = await readHistory(token, 'records', { category: 'injuries' });
+    const workouts = await readHistory(token, 'records', { category: 'workouts' });
+    expect(JSON.stringify({ context, injuries, workouts })).not.toContain('Private ');
+    expect(injuries.records?.[0]?.data).toEqual(expect.objectContaining({ bodyPart: 'Knee' }));
+    expect(JSON.stringify(injuries)).toContain(share ? 'stable' : 'Knee');
+    expect(context.workouts[0]?.completion?.feedback).toEqual(share ? feedback : undefined);
+    if (share) expect(workouts.records?.[0]?.data).toMatchObject({ feedback });
+    else {
+      expect(workouts.records?.[0]?.data).not.toHaveProperty('feedback');
+      expect(injuries.records?.[0]?.data).not.toHaveProperty('progress');
+      const log = { action: 'workout.complete', id: workout, expectedRevision: 1 };
+      await expect(
+        draft(token, [{ ...log, values: { performedDate: date, status: 'skipped' } }]),
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(
+        draft(token, [{ ...log, values: { performedDate: date, status: 'completed', feedback } }]),
+      ).rejects.toMatchObject({ status: 403 });
+    }
+  }
 });

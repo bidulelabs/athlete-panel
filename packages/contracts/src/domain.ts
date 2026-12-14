@@ -164,6 +164,38 @@ export const nutritionProfileSchema = z
   })
   .strict();
 export type NutritionProfile = z.infer<typeof nutritionProfileSchema>;
+const decisionText = z.string().trim().min(1).max(400);
+export const coachingDecisionSchema = z
+  .object({
+    objective: decisionText,
+    decision: decisionText,
+    rationale: decisionText,
+    reassess: decisionText.optional(),
+    nextProgression: decisionText.optional(),
+  })
+  .strict()
+  .describe(
+    'Brief athlete-facing training decisions only. Exclude private notes, medical details, chat transcripts and internal reasoning.',
+  );
+export const coachingDecisionLabels = {
+  objective: 'Objective',
+  decision: 'Decision',
+  rationale: 'Why',
+  reassess: 'Reassess',
+  nextProgression: 'Next progression',
+};
+export type CoachingDecision = z.infer<typeof coachingDecisionSchema>;
+export const coachingHistoryItemSchema = z
+  .object({ proposalId: idSchema, appliedAt: z.iso.datetime(), decision: coachingDecisionSchema })
+  .strict();
+export const coachingHistoryRowSchema = coachingHistoryItemSchema.extend({
+  hidden: z.boolean(),
+  undone: z.boolean(),
+});
+export type CoachingHistoryRow = z.infer<typeof coachingHistoryRowSchema>;
+export const decisionVisibilitySchema = z
+  .object({ proposalId: idSchema, hidden: z.boolean() })
+  .strict();
 export const coachingPreferencesSchema = z
   .object({
     ambition: z.enum(['ask', 'cautious', 'balanced', 'ambitious']),
@@ -1958,6 +1990,8 @@ export const planningScopeSchema = z
     ...agentScopeFields,
     // Absence must remain absent in saved scopes; old grants never gain permission.
     logOnly: requestedLogActionSchema.optional(),
+    includeCoachingHistory: z.boolean().optional(),
+    allowCoachingDecision: z.boolean().optional(),
     includeCoachingPreferences: z.boolean().optional(),
     allowCoachingPreferences: z.boolean().optional(),
     includeFollowUp: z.boolean().optional(),
@@ -1995,7 +2029,10 @@ export const planningScopeSchema = z
     calendarRange(scope, 1, ctx);
     if (
       (scope.allowCoachingPreferences && !scope.includeCoachingPreferences) ||
-      (scope.logOnly && scope.includeCoachingPreferences)
+      (scope.logOnly &&
+        (scope.includeCoachingPreferences ||
+          scope.includeCoachingHistory ||
+          scope.allowCoachingDecision))
     )
       ctx.addIssue({
         code: 'custom',
@@ -2182,6 +2219,12 @@ export function describeAgentAccess(
       : []),
     ...(planning
       ? [
+          ...(planning.includeCoachingHistory
+            ? ['Share the ten most recent visible, applied coaching decisions across programs.']
+            : []),
+          ...(planning.allowCoachingDecision
+            ? ['Propose a coaching decision to remember with a training plan.']
+            : []),
           ...(planning.includeCoachingPreferences
             ? [
                 planning.allowCoachingPreferences

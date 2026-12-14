@@ -162,3 +162,20 @@ it('requires distinct explicit rights for historical actuals and coaching settin
     }).success,
   ).toBe(false);
 });
+
+it('separates reading decisions from proposing them and leaves existing connections unchanged', () => {
+  const full = assistantAccess(options('Full coaching'));
+  expect(full.planning).toMatchObject({
+    includeCoachingHistory: true,
+    allowCoachingDecision: true,
+  });
+  const old = structuredClone(full);
+  delete old.planning!.includeCoachingHistory;
+  delete old.planning!.allowCoachingDecision;
+  expect(effectiveProfile(agentAccessSchema.parse(old))).toBe('Customized');
+  const plan = assistantAccess(options('Plan'));
+  expect(plan.planning).toMatchObject({
+    includeCoachingHistory: false,
+    allowCoachingDecision: false,
+  });
+});

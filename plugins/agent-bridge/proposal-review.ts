@@ -1,3 +1,4 @@
+import { withMemory } from './coaching-memory';
 import { readDraftedScenarioOutcomes } from './race-scenario-drafts';
 import { validateZwiftRequirements } from './zwift-requirements';
 import { plannedLoadOfProposal } from './proposal-week-load';
@@ -42,6 +43,7 @@ type ProposalRow = RevisionColumns & {
   active: boolean;
   commands: unknown;
   changes: unknown;
+  decision: unknown;
   context: unknown;
   revoked: boolean;
   scope: unknown;
@@ -99,7 +101,7 @@ function contextChanges(
 export async function evaluateProposal(tx: Transaction, input: { id: string; digest: string }) {
   const [proposal] = await tx<
     ProposalRow[]
-  >`select p.id,p.grant_id,${unexpired(tx, true, true)} as active,p.proposal_title as title,p.replaces,p.predecessors,p.status,p.summary,p.digest,p.created_at,p.commands,p.changes,p.context,g.revoked,g.scope from host.proposals p join host.grants g on p.grant_id=g.id where p.id=${input.id} for update`;
+  >`select p.id,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.grant_id,${unexpired(tx, true, true)} as active,p.proposal_title as title,p.replaces,p.predecessors,p.status,p.summary,p.digest,p.created_at,p.commands,p.changes,p.context,g.revoked,g.scope from host.proposals p join host.grants g on p.grant_id=g.id where p.id=${input.id} for update`;
   assert(proposal, 'proposal_unavailable', 'This proposal is missing.', 404);
   assert(
     proposal.digest === input.digest,
@@ -147,7 +149,11 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
   );
   verifyContent({ ...proposal, context });
   const before = await loadWorkspace(tx, context.scope);
-  const current = boundedContext(before, context.scope);
+  const { context: current } = await withMemory(
+    tx,
+    context.scope,
+    boundedContext(before, context.scope),
+  );
   review.currentContextDigest = digest(canonical(current));
   let changed = review.currentContextDigest !== context.digest;
   if ('snapshot' in context) {
@@ -176,7 +182,12 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
       'raceLessons' in current ? (current.raceLessons ?? []) : [],
     );
     if (changedLessonRaces.length > 0) review.changedLessonRaces = changedLessonRaces;
-    changed = review.contextChanges.length > 0 || changedLessonRaces.length > 0;
+    if (context.snapshot.coachingHistoryDigest !== current.coachingHistoryDigest)
+      review.coachingHistoryChanged = true;
+    changed =
+      !!review.coachingHistoryChanged ||
+      review.contextChanges.length > 0 ||
+      changedLessonRaces.length > 0;
   }
   try {
     assertReadableSources(commands, before, context.scope);

@@ -221,7 +221,7 @@ After clarification the agent completes the requested duration and level of deta
 
 ### Adaptive training choices
 
-The owner approved the [first stage of adaptive coaching](https://github.com/bidulelabs/athlete-panel/issues/367) on 2026-12-14. This extends the clarification workflow above with guidance for the external assistant. The owner still approves each proposal. No coaching preferences, injury assessments or questionnaires are saved. The server does not run a coaching algorithm or recurring reviews.
+The owner approved the [first stage of adaptive coaching](https://github.com/bidulelabs/athlete-panel/issues/367) on 2026-12-14. This extends the clarification workflow above with guidance for the external assistant. The owner still approves each proposal. The [second stage](adaptive-coaching.md) adds reviewed preferences, reported progress and optional decision summaries. No questionnaire or chat transcript is retained by this workflow. The server does not run a coaching algorithm or recurring reviews.
 
 Before creating or adapting workouts, compare recent and usual training within the authorized history, including progress and interruptions. Use performed dates and actual measurements, count linked activities once and distinguish partial, skipped and unknown work. Earlier prescriptions alone cannot establish current capacity. Use current feedback and relevant dated limitations. A missing injury end date cannot justify indefinite restrictions. A completed session cannot establish recovery. Respect current clinician instructions and clarify unresolved limits only if they affect the choice.
 

@@ -367,7 +367,7 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     await expect(receipt).toContainText(`${historyFrom} through ${today}`);
     await expect(receipt).toContainText(`${planningFrom} through ${planningTo}`);
     await expect(receipt).toContainText(
-      'Training, profile, health, activities, events and injuries.',
+      'Shares training, recorded loads and reps, health, injuries, progress, feedback, preferences',
     );
     await period.selectOption('custom');
     await page.getByLabel('Proposals through', { exact: true }).fill(addDays(planningTo, 1));

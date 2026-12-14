@@ -16,12 +16,20 @@ Settings → Coaching applies across sports. Ambition starts at Ask me when need
 
 All new profiles share actual strength results when training history is enabled. Historical `performedExercises` is an independently authorized, paginated section keyed by workout and performed date. It preserves saved IDs, names, equipment, per-side flags, zero weight and unknown repetitions. Scheduled exercise details remain prescriptions. A missing scope flag grants nothing.
 
+### Decision memory
+
+A programming proposal can carry a short `coachingDecision` with objective, decision, rationale and optional reassessment and next progression. The author must omit sensitive information. The contract rejects extra fields and limits each string to 400 characters. It cannot detect all private content in free text. The athlete reviews the summary before application. There is no separate assistant write operation.
+
+Only applied decisions join Coaching history in Settings. Owners can open the original proposal and change visibility. An authorized assistant receives at most ten decisions ordered by application time and proposal ID, after excluding hidden and undone records. Rejected, expired, pending and superseded proposals are ineligible. Context reads never recover prior conversations. Current reports, permissions and actual performance take precedence over a past intention.
+
 ## Acceptance scenarios
 
 | Situation | Expected result | Verification |
 | --- | --- | --- |
 | Different planned and performed days, missing reps, or legacy approval | Return only actuals on approved performance dates with unknowns intact | [Database](../../tests/integration/coaching.test.ts) |
 | Save preferences and return in another session | Only authorized readers see them | [Browser](../../tests/e2e/completion-details.spec.ts) and database cases |
+| Hidden, undone, pending or rejected decisions | Filter before the ten-entry limit. Reject changed decision content | [Database](../../tests/integration/coaching.test.ts) |
+| Review and hide a decision | Preview, apply, hide, reopen original and verify the next assistant read | [Browser](../../tests/e2e/coaching-memory.spec.ts) |
 | General pairing, profile switch, customized access or a specific log | No required checkbox, no implicit expansion, summary matches the submitted scope | [Browser](../../tests/e2e/agent-connect.spec.ts), [profiles](../../tests/unit/coaching-access.test.ts) |
 | Out-of-period correction or missing deletion confirmation | Refuse the action. Compatible undo restores a confirmed deletion | [Database](../../tests/integration/coaching.test.ts) |
 | Update and log discomfort | Settings and workout details display the report in both themes | [Browser](../../tests/e2e/completion-details.spec.ts) |

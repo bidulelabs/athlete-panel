@@ -207,6 +207,7 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
   };
 }
 export type BoundedContext = ReturnType<typeof boundedContext> & {
+  coachingHistoryDigest?: string;
   raceCourseBaselines?: RaceCourseBaseline[];
 };
 export function assertKnownProducts(commands: Command[], state: WorkspaceState) {

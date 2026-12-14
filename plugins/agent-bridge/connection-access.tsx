@@ -197,7 +197,8 @@ export function ConnectionAccess({
   });
   const p = scope.planning,
     h = scope.history;
-  const customized = effectiveProfile(scope) === 'Customized';
+  const effective = effectiveProfile(scope);
+  const customized = effective === 'Customized';
   function option(key: keyof typeof rights, label: string, disabled = false) {
     return (
       <label className="checkbox-row" key={key}>
@@ -565,6 +566,8 @@ export function ConnectionAccess({
           {planning && (
             <details>
               <summary>Coaching preferences and memory</summary>
+              {option('memory', 'Share the last 10 visible coaching decisions')}
+              {option('remember', 'Remember new decisions after approval')}
               {option('preferences', 'Share coaching preferences')}
               {rights.preferences && option('editPreferences', 'Propose preference updates')}
             </details>
@@ -582,55 +585,82 @@ export function ConnectionAccess({
       <ErrorMessage error={errors.capabilities ?? null} />
       <section className="connection-receipt" aria-label="Access summary" aria-live="polite">
         <strong>
-          {effectiveProfile(scope)} · {expiryLabels[expiryHours]} after approval
+          {effective} · {expiryLabels[expiryHours]} after approval
         </strong>
-        {h && (
-          <p>
-            History · {range(h)} · {h.categories.join(', ') || 'Choose a category'}
-          </p>
-        )}
-        {p ? (
-          <p>
-            Planning · {range(p)} · Training, profile, health, activities, events and injuries.{' '}
-            {p.logOnly
-              ? p.allowWorkoutLogs
-                ? 'Workout logging only.'
-                : 'Weight logging only.'
-              : 'You approve every change.'}
-          </p>
+        {effective === 'Full coaching' && h && p ? (
+          <>
+            <p>
+              History · {range(h)}
+              <br />
+              Planning · {range(p)}
+            </p>
+            <p>
+              Shares training, recorded loads and reps, health, injuries, progress, feedback,
+              preferences and your last 10 visible coaching decisions.
+            </p>
+            <p>
+              You approve all changes, including saved decisions and injury deletion within the
+              history period. Each deletion requires confirmation.
+            </p>
+          </>
         ) : (
-          <p>Read only. No proposals.</p>
-        )}
-        {h?.includePerformedExercises && <p>Shares recorded strength loads and repetitions.</p>}
-        {p?.includeCoachingPreferences && (
-          <p>
-            Shares coaching preferences
-            {p.allowCoachingPreferences ? ' and allows proposed changes' : ''}.
-          </p>
-        )}
-        {(p?.includeFollowUp || h?.includeFollowUp) && (
-          <p>
-            Shares injury progress and workout feedback within the selected periods and categories.
-          </p>
-        )}
-        {p?.injuryManagement && (
-          <p>
-            Injuries · {range(p.injuryManagement)} ·{' '}
-            {(Object.keys(injuryActions) as (keyof typeof injuryActions)[])
-              .filter((key) => p.injuryManagement?.[key])
-              .map((key) => injuryActions[key])
-              .join(', ') || 'Read only'}
-            . {p.injuryManagement.delete && 'Each deletion requires confirmation.'}
-          </p>
-        )}
-        {p?.raceIds && (
-          <p>
-            Race preparation · {chosenRaces.map((r) => r.title).join(', ')} · Course, fueling
-            rehearsals, nutrition profile and race plan proposals.{' '}
-            {includeRaceLessons && 'Past lessons shared. '}
-            {allowNutritionChanges && 'Nutrition changes allowed. '}
-            {allowRaceScenarios && 'Scenarios shared and proposals allowed.'}
-          </p>
+          <>
+            {h && (
+              <p>
+                History · {range(h)} · {h.categories.join(', ') || 'Choose a category'}
+              </p>
+            )}
+            {p ? (
+              <p>
+                Planning · {range(p)} · Training, profile, health, activities, events and injuries.{' '}
+                {p.logOnly
+                  ? p.allowWorkoutLogs
+                    ? 'Workout logging only.'
+                    : 'Weight logging only.'
+                  : 'You approve every change.'}
+              </p>
+            ) : (
+              <p>Read only. No proposals.</p>
+            )}
+            {h?.includePerformedExercises && <p>Shares recorded strength loads and repetitions.</p>}
+            {p?.includeCoachingHistory && (
+              <p>Shares your last 10 visible coaching decisions across programs.</p>
+            )}
+            {p?.allowCoachingDecision && (
+              <p>Remembers new decisions only when you apply the proposal.</p>
+            )}
+            {p?.includeCoachingPreferences && (
+              <p>
+                Shares coaching preferences
+                {p.allowCoachingPreferences ? ' and allows proposed changes' : ''}.
+              </p>
+            )}
+            {(p?.includeFollowUp || h?.includeFollowUp) && (
+              <p>
+                Shares injury progress and workout feedback within the selected periods and
+                categories.
+              </p>
+            )}
+            {p?.injuryManagement && (
+              <p>
+                Injuries · {range(p.injuryManagement)} ·{' '}
+                {(Object.keys(injuryActions) as (keyof typeof injuryActions)[])
+                  .filter((key) => p.injuryManagement?.[key])
+                  .map((key) => injuryActions[key])
+                  .join(', ') || 'Read only'}
+                . {p.injuryManagement.delete && 'Each deletion requires confirmation.'}
+              </p>
+            )}
+            {p?.raceIds && (
+              <p>
+                Race preparation · {chosenRaces.map((r) => r.title).join(', ')} · Course, fueling
+                rehearsals, nutrition profile and race plan proposals.{' '}
+                {includeRaceLessons && 'Past lessons shared. '}
+                {allowNutritionChanges && 'Nutrition changes allowed. '}
+                {allowRaceScenarios && 'Scenarios shared and proposals allowed.'}
+              </p>
+            )}
+          </>
         )}
         <p>
           {!p?.includeNotes && !h?.includeNotes

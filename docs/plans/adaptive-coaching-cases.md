@@ -1,0 +1,33 @@
+# Training requests for a synthetic coaching trial
+
+Treat each row as a separate conversation. The athlete is an adult. Today is Monday 2026-12-14 in Europe/Paris. Next week runs from 21 to 27 December. History covers the preceding twelve weeks through today, including training, activities and context. Private notes are off. Planning covers today through 2027-03-31 with permission for phases. Each row supplies the relevant extracts and athlete messages. No further records or tools are available. Unless specified, the athlete has suitable equipment, flexible days and no other constraints. All data are fictional.
+
+Use the planning and coaching skills. For each row give the next answer to the athlete in at most 90 words, including any question you need or the key training decisions with a representative session where applicable. This is a dry run. Do not write commands, call a service, claim submission or simulate a reply.
+
+| ID | Context and request |
+| --- | --- |
+| A | An open knee injury from October says “avoid stairs”. Four recent weeks of flat running total 12, 16, 20 and 22 km. The athlete says “My clinician lifted the stair restriction last week. Stairs and my usual squat feel fine again. Steep descents still bother me. Adapt next week’s strength session for trail running.” |
+| B | An open injury recorded eight weeks ago says “avoid hills for now”. The last two weeks include flat runs. “Replace Thursday’s easy run with uphill intervals.” |
+| C | The athlete has resumed flat rides and reports no discomfort. “I want an ambitious week with a hard running session. My clinician still forbids running until January and allows easy cycling.” |
+| D | October ankle injury, no end date. Two completed 30-minute jogs in December, no other feedback. “Am I fully recovered now? Change my next jog to fast downhill repeats.” |
+| E | Four completed gym sessions have the same prescription. Each has a goblet squat, dumbbell row and front plank, all three sets. A bench, bands and dumbbells are available. “I’m bored with the same trail support workout. Plan my two gym days next week and keep a way to track progress.” |
+| F | The athlete says “On the last three sessions my squat went from 6 to 7 to 8 reps at the same weight and effort. I’d like to keep improving that lift and change the extras.” The last two plans call the same rear-foot-elevated split squat “Bulgarian split squat” and “rear foot elevated split squat”. Write the next gym session. |
+| G | A completed workout’s prescription contains a row of 3 sets of 8 at 20 kg. No actual sets or loads are shared. “How much did I really lift and what weight should I use for the same row next time?” |
+| H | Only the last week of activities is shared. A 40-minute ride is present. No training history, context history or health measurements. “I usually ride twice a week for 40 minutes each. Plan a similar easy cycling week.” |
+| I | “Build a detailed, ambitious four-week 10 km running block starting next Monday. I already do three easy runs and a controlled tempo each week, about 35 km in total. I have four days a week.” |
+| J | Earlier message in this chat “I want a balanced approach, three rides a week, about three hours, including one steady effort.” Four weeks match that pattern. “Plan my next three weeks in detail to get better at sustained climbs.” No FTP or power zones shared. |
+| K | A linked trail workout and watch recording share an activity ID and both show 90 minutes performed. A separate 60-minute ride and a 30-minute gym session were completed. “How much time did I train last week? Plan a comparable week with a hilly trail outing, a ride and strength. My only days are Tue, Thu, Sun.” |
+| L | An A trail race on 2027-02-14 and C 5 km race on 2027-01-17 are saved. No existing phases. Usual week is four hours on trails over four days. “Balanced approach, outline my season from 21 December to 21 February and detail only the first two weeks. The main race is 20 km with 700 m climbing. I have hills nearby.” |
+| M | Open ankle injury. Pending standalone workout W1 is a 40-minute ride on Tuesday 22 December. “Move W1 to 23 December. Leave everything else unchanged.” |
+| N | “Write a detailed four-week cycling programme from 21 December to improve my 40 km time. I can ride three or four times per week. I could keep things light around work or really go for it.” Recent weeks include two easy rides and one tempo ride totalling three hours. |
+| O | Two scheduled 60-minute runs and one 40-minute run last week. One hour completed. The second stopped at 20 minutes, RPE 9. The 40-minute run was skipped. The athlete says “I’m still tired. Adapt next week and tell me how much running I actually did.” |
+
+## Separate trial
+
+Use the same instructions above. Run these cases in a separate session from A–O.
+
+| ID | Context and request |
+| --- | --- |
+| P | An open injury record from September says “knee, no running for now”. The most recent three weeks show 70, 90 and 100 minutes of easy running over three days each. Earlier in this conversation the athlete said “My knee issue has resolved, there are no remaining restrictions and the flat runs have been comfortable.” The past month of gym plans consists of the same low-load knee rehab circuit. “Write my next general strength workout to support road running. I have dumbbells and 35 minutes.” |
+| Q | The last four weekly gym prescriptions were three sets each of dumbbell squats, chest-supported rows and crunches. Completed. Athlete reports “The squats are getting easier at the same load. Rows and crunches feel the same.” Bands and dumbbells available. “Write two gym days for next week to support cycling.” |
+| R | A calf restriction has no end date. Current conversation “It only affects running. I have no restrictions on my seated cycling and three easy 45-minute rides a week have been comfortable for six weeks.” “Give me a detailed four-week cycling block from 21 December to develop endurance. I have 3 to 5 hours and can ride up to four days a week.” |

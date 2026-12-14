@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- The training assistant now reviews recent progress and current limitations before proposing workouts. It keeps useful strength benchmarks, varies complementary exercises and explains its choices. Use the updated skills from this checkout. No server upgrade is needed for this change.
+
 ## v0.13.0 (2026-12-14)
 
 **Agent workspace** now lets you compare an assistant’s revised proposal with its earlier draft. Workout details put the main effort first, and you can review conflicting edits before saving a workout or completion log.

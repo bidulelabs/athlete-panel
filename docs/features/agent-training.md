@@ -219,7 +219,17 @@ Questions are brief and grouped, with choices when useful and a free-text answer
 
 After clarification the agent completes the requested duration and level of detail, validates the proposed changes and submits them through the existing scoped workflow. A three-month request is not silently reduced to two weeks or twelve weeks. Material scope/access conflicts are explained and resolved through the owner connection workflow before affected changes are submitted. Context is refreshed after a clarification pause. Coaching answers do not authorize application; the exact proposal is still reviewed/applied in Agent workspace.
 
-This addition defines agent instructions, not a server-enforced questionnaire, new coaching algorithm, sport model or persisted intake record. Broader sport-reference libraries, numerical coaching-policy tooling and automatic recurring reviews remain outside this change.
+### Adaptive training choices
+
+The owner approved the [first stage of adaptive coaching](https://github.com/bidulelabs/athlete-panel/issues/367) on 2026-12-14. This extends the clarification workflow above with guidance for the external assistant. The owner still approves each proposal. No coaching preferences, injury assessments or questionnaires are saved. The server does not run a coaching algorithm or recurring reviews.
+
+Before creating or adapting workouts, compare recent and usual training within the authorized history, including progress and interruptions. Use performed dates and actual measurements, count linked activities once and distinguish partial, skipped and unknown work. Earlier prescriptions alone cannot establish current capacity. Use current feedback and relevant dated limitations. A missing injury end date cannot justify indefinite restrictions. A completed session cannot establish recovery. Respect current clinician instructions and clarify unresolved limits only if they affect the choice.
+
+At the start of a program, ask about ambition once if it changes the program and the athlete has left it open. Offer concrete cautious, balanced and ambitious options. Use the athlete’s existing answer where available. Decide whether to progress, consolidate, recover or adapt. Reconcile running, trail, cycling and strength work with each other, the block objective and the existing race and planning style rules.
+
+For strength work, read the recent comparable exercise prescriptions when shared. Compare movements under different names. Keep benchmarks that still serve the goal, vary accessories purposefully and revisit earlier corrective work. Historical exercise parts give prescribed values. Actual loads and per-set reps require explicit evidence from shared planning completions or the athlete.
+
+Review the draft for unsupported restrictions, accidental repetition, progression, feasibility and consistency with the evidence. Correct it before technical validation. With the proposal, briefly explain in conversation what changed, what repeats deliberately and why. A move without prescription changes or a log alone skips coaching.
 
 ## Acceptance scenarios
 
@@ -258,6 +268,9 @@ This addition defines agent instructions, not a server-enforced questionnaire, n
 | Clarification pauses while context changes or access expires | Refreshes/reassesses context; expired access requires owner reconnection before submission | Coaching scenario walkthrough; existing stale-context/connection tests |
 | Requested program exceeds granted dates | Explains the mismatch and obtains owner-approved scope before affected submission; does not silently truncate or bypass limits | Coaching scenario walkthrough; existing source/scope checks |
 | Exact move-only edit, or harness without a question-card interface | Mechanical edit skips coaching intake; any required questions use ordinary chat | Coaching scenario walkthrough |
+| Old injury, improvement, uncertain return or active restriction | Reassess the particular demand, respect active instructions, clarify only material uncertainty | [Cases A–D and P](../plans/adaptive-coaching-cases.md) |
+| Repeated exercises or incomplete performance data | Retain a benchmark, vary complementary work or justify repeats, never infer performed loads | [Cases E–H and Q](../plans/adaptive-coaching-cases.md) |
+| Mixed sports, differing ambition, partial sessions, races or simple moves | Use available evidence, clarify material choices once and preserve the requested scope | [Cases I–O and R](../plans/adaptive-coaching-cases.md) |
 
 Coaching scenario walkthroughs inspect the instructions against synthetic requests and are not automated model evaluations. External-harness discovery, question rendering and live model adherence need separate demonstrations; individual results and remaining gaps belong in the execution record.
 
@@ -273,7 +286,7 @@ The [CLI implementation](../../scripts/lib/agent-client.ts) opens the default br
 
 The [approval UI](../../plugins/agent-bridge/connections-client.tsx) preserves the connection through sign-in and shows the shared context. The owner enters the code from the AI conversation or terminal that launched the command. The browser receives the code only through the owner's input. Revoked or expired access requires fresh browser approval. Actual discovery/loading by each external harness remains a separate demonstration recorded in the execution record.
 
-The [coaching skill](../../.agents/skills/athlete-panel-training-coaching/SKILL.md) implements the clarification instructions, and the [training-planning skill](../../.agents/skills/athlete-panel-training-planning/SKILL.md) links to it after context retrieval. Both have generated Claude discovery copies. Source inspection establishes the routing and instructions; it does not establish live model compliance. The CLI, proposal schema, server authorization and application UI are unchanged by this addition.
+The [training-planning skill](../../.agents/skills/athlete-panel-training-planning/SKILL.md) handles scoped reads and proposals. The [coaching skill](../../.agents/skills/athlete-panel-training-coaching/SKILL.md#which-guidance-to-read) selects among eight guides. The generated Claude copy follows links to the same canonical files. [Unit tests](../../tests/unit/adaptive-coaching.test.ts) exercise navigation. The [execution record](../plans/adaptive-coaching.md) reports separate synthetic behavior trials and their limits. The CLI, proposal schema, server authorization and application UI are unchanged.
 
 ### Nutrition proposals
 

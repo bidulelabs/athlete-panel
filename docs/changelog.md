@@ -4,18 +4,34 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- Workout details now lead with the main effort, match Calendar totals and group each effort with its recovery. Short intervals use metres or yards. Each workout opens at the top, even offline. Logging preserves drafts when switching to Skipped, asks before discarding edits on Escape or an outside tap, and confirms saved results including times under a minute. No extra upgrade steps.
-- Calendar editors keep keyboard focus, and phone week summaries open in view. Settings tabs keep drafts. Changing races, leaving through the sidebar and using browser history ask before discarding edits. You can compare conflicting workout edits and completion logs, then retry a reviewed save if the connection drops. Invalid titles and heart-rate zones point to the field to fix.
-- Review the full workout before linking an activity. Chart labels are easier to read in both themes, dates stay visible as tables scroll, and the year heatmap shows the selected day by touch or keyboard. No upgrade steps.
-- The Welcome setup dialog no longer repeats itself: the introduction under the title, the lines about changing these later in Settings and about heart-rate zones, and the footer are gone. The steps, fields and buttons are unchanged, and the close button is still named **Finish setup later**.
-- In proposal review, an item an assistant adds or removes, such as an aid station, a pacing section, a gear item, an exercise, an interval or a nutrition product, now reads as one row with its name and key facts (for example **Aid station 3** with **Synthetic station, 31 km**). A closed **Show fields** fold under the row lists every field. An item that changes still lists one row per changed field. No upgrade steps.
-- Pending proposals in **Agent workspace** no longer carry a "pending" badge, and **Change history** shows a badge only on changes you undid. Past proposals still show whether they were applied, rejected or undone. No upgrade steps.
-- **Agent workspace** moves seven-day-old suggestions out of the waiting count, shows new proposals as they arrive and lets you search, compare linked revisions and confirm several rejections together. You can review search and filter results before the waiting count refreshes. Applying a revision archives its earlier active drafts. Undoing a change updates even older rows already open in **Past proposals**. Follow the [proposal inbox upgrade](development.md#proposal-inbox-upgrade) for the new database migration.
-- The sign-in page says less: it drops the subtitle, the password placeholder and the "No subscription" line, and shows the password recovery help under a closed **Forgot your password?** fold.
-- **Garmin import** is quieter before a key is saved: it shows the title, one sentence and **Connect Garmin**. **How Garmin updates** and **Import details** appear once a key is saved, and the line under the page title is gone. Nothing is removed. No upgrade steps. [Garmin import](features/garmin-import.md)
-- Cycling previews show shorter FTP percentages for watt ranges. Downloaded ZWO files retain the original targets and instructions. Rebuild and restart to pick up the display change.
-- New builds and matched-source backups exclude additional local settings and fitness exports. Keep any needed exports in separate private storage. Existing backups stay readable.
-- Local demo seeding now uses the athlete’s Paris date around midnight. Existing calendars need no changes.
+## v0.13.0 (2026-12-14)
+
+**Agent workspace** now lets you compare an assistant’s revised proposal with its earlier draft. Workout details put the main effort first, and you can review conflicting edits before saving a workout or completion log.
+
+### Proposal inbox
+
+- [**Needs review**](https://github.com/bidulelabs/athlete-panel/blob/v0.13.0/docs/features/agent-training.md#proposal-inbox) updates as proposals arrive. Search by title or summary, filter for revisions and choose **Compare with previous**. After seven days, proposals move to **Expired** and stay readable.
+- Applying a revision moves its earlier active drafts to **Superseded**. You can select several proposals to reject together and check the full list before confirming. Undoing a change updates **Past proposals**, even on pages you already opened.
+- Added and removed items each appear in one row. Expand **Show fields** for details. Changed items still show each edited field. **Change history** marks only the changes you undid.
+
+### Workouts and calendar
+
+- [Workout details](https://github.com/bidulelabs/athlete-panel/blob/v0.13.0/docs/features/training-workspace.md) match Calendar totals, pair each effort with its recovery and show short intervals in metres or yards. Each workout opens at the top, even offline. You can review the full workout before linking a recording.
+- **Log completion** keeps your draft when you switch to **Skipped**, asks before discarding edits and confirms saved times under a minute. If another device changed a workout or log, [compare both versions](https://github.com/bidulelabs/athlete-panel/blob/v0.13.0/docs/features/training-workspace.md#draft-revision-and-refresh-recovery) and choose what to keep. **Retry reviewed save** repeats your choices if the connection drops.
+- Calendar editors keep keyboard focus. Week summaries scroll into view on phones. Settings keeps drafts across tabs, and switching races or leaving through the sidebar or browser history asks before discarding edits. Invalid titles and heart rate zones point to the field to fix.
+- Cycling previews show shorter FTP percentages for watt ranges. Downloaded ZWO files keep the original targets and instructions.
+
+### Setup, charts and demo
+
+- Sign-in puts recovery help under **Forgot your password?**. Welcome setup has shorter instructions. [Garmin import](https://github.com/bidulelabs/athlete-panel/blob/v0.13.0/docs/features/garmin-import.md) shows **Connect Garmin** first and reveals import details after you save a key.
+- Chart labels are easier to read in both themes. Dates stay visible as tables scroll, and you can select a day on the year heatmap by touch or keyboard.
+- Local demo setup now uses the athlete’s Paris date around midnight.
+
+### Upgrade steps
+
+1. Keep a verified backup and its matching release. Store any fitness exports you need separately. New images and source backups exclude additional local settings and fitness files, including ZWO exports. Existing backups remain readable.
+2. Follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/v0.13.0/docs/development.md#coordinated-upgrades-and-plugin-activation) or [local update](https://github.com/bidulelabs/athlete-panel/blob/v0.13.0/docs/development.md#updating-a-local-checkout). Upgrade the web app, worker and CLI together. The normal migration step applies Agent Bridge [migration 005](https://github.com/bidulelabs/athlete-panel/blob/v0.13.0/docs/development.md#proposal-inbox-upgrade). Existing proposals need no backfill, and older agents can still submit independent proposals.
+3. Restart the web app and worker and reload open tabs. To roll back after migration, restore the matching backup and previous release together. Older versions cannot read superseded decisions.
 
 ## v0.12.2 (2026-12-13)
 

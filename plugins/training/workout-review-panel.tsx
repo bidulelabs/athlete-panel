@@ -6,6 +6,7 @@ import { ChevronRight, X } from 'lucide-react';
 import {
   Button,
   dateLabel,
+  distance,
   duration,
   elevation,
   MarkdownContent,
@@ -14,13 +15,13 @@ import {
 import { WorkoutStatusBadge } from './completion-state';
 import { ExercisePrescription } from './exercises';
 import { InspectorPanel } from './inspector-panel';
-import { prescriptionDistance, prescriptionPreview, WorkoutPrescription } from './prescription';
+import { prescriptionPreview, WorkoutPrescription } from './prescription';
 import type { WorkoutReview } from './workout-review';
 
 function plannedSummary(workout: WorkoutReview, units: 'metric' | 'imperial') {
   const totals = [
     workout.durationSeconds == null ? null : duration(workout.durationSeconds),
-    workout.distanceMeters == null ? null : prescriptionDistance(workout.distanceMeters, units),
+    workout.distanceMeters == null ? null : distance(workout.distanceMeters, units),
     workout.elevationMeters == null
       ? null
       : `${elevation(workout.elevationMeters, units)} climbing`,

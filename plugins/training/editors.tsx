@@ -46,7 +46,7 @@ import { effectiveDate, todayInTimeZone } from './dates';
 import { sortPlans } from './plan-order';
 import { workoutDeleteQuestion } from './delete-questions';
 import { matchingDate } from './activity-matching';
-import { WorkoutStatus, WorkoutSource } from './completion-state';
+import { completionDuration, WorkoutStatus, WorkoutSource } from './completion-state';
 import { WorkoutReviewPanel } from './workout-review-panel';
 import { reviewWorkout } from './workout-review';
 import {
@@ -630,16 +630,26 @@ export function CompletionEditor({
   // Compare raw fields, including temporarily disabled measurements. Parsing
   // the submission here would lose incomplete numbers or reject unfinished reps.
   function hasUnsavedChanges() {
-    return (
-      status !== (workout.completion?.status ?? 'completed') ||
-      Array.from(
-        form.current!.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea'),
-      ).some((field) => {
-        if (field instanceof HTMLInputElement && field.type === 'checkbox')
-          return field.checked !== field.defaultChecked;
-        return field.validity.badInput || field.value !== field.defaultValue;
-      })
+    if (!form.current) return false;
+    if (status !== (workout.completion?.status ?? 'completed')) return true;
+    const fields = form.current.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+      'input, textarea',
     );
+    return Array.from(fields).some((field) => {
+      if (field instanceof HTMLInputElement && field.type === 'checkbox')
+        return field.checked !== field.defaultChecked;
+      return field.validity.badInput || field.value !== field.defaultValue;
+    });
+  }
+  function finishSave(result: Awaited<ReturnType<typeof mutate>>) {
+    // Explicit Cancel can unmount this form while its request is in flight.
+    // A later editor owns its own draft and save message.
+    if (!form.current) return;
+    const change = result.changes.find(
+      (item) => item.id === workout.id && item.entity === 'workout',
+    );
+    onSaved?.(change?.entity === 'workout' && change.after ? change.after : workout);
+    onClose();
   }
   return (
     <Modal
@@ -724,14 +734,7 @@ export function CompletionEditor({
               ],
               key,
             );
-            // Explicit Cancel can unmount this form while its request is in flight.
-            // A later editor owns its own draft and save message.
-            if (!form.current) return;
-            const change = result.changes.find(
-              (item) => item.id === workout.id && item.entity === 'workout',
-            );
-            onSaved?.(change?.entity === 'workout' && change.after ? change.after : workout);
-            onClose();
+            finishSave(result);
           });
         }}
       >
@@ -739,6 +742,7 @@ export function CompletionEditor({
           type="single"
           className="segmented"
           value={status}
+          disabled={action.busy}
           aria-label="Completion status"
           onValueChange={(value) => {
             if (value === 'completed' || value === 'partial' || value === 'skipped')
@@ -756,6 +760,7 @@ export function CompletionEditor({
         <Field label="Performed date">
           <Input
             required
+            disabled={action.busy}
             readOnly={linked}
             type="date"
             name="date"
@@ -769,7 +774,7 @@ export function CompletionEditor({
         <fieldset
           className="completion-actuals"
           hidden={status === 'skipped'}
-          disabled={status === 'skipped'}
+          disabled={action.busy || status === 'skipped'}
         >
           <div className="form-grid">
             <Field label="Actual duration · minutes">
@@ -827,6 +832,7 @@ export function CompletionEditor({
         <Field label={status === 'partial' ? 'Reason for partial completion' : 'Completion reason'}>
           <Textarea
             name="reason"
+            disabled={action.busy}
             required={status === 'partial'}
             defaultValue={workout.completion?.reason ?? ''}
             rows={3}
@@ -839,6 +845,7 @@ export function CompletionEditor({
         <Field label="Completion notes" hint="Markdown supported">
           <Textarea
             name="completionNotes"
+            disabled={action.busy}
             rows={3}
             maxLength={20000}
             defaultValue={workout.completion?.notes ?? ''}
@@ -868,7 +875,7 @@ function savedCompletionText({ completion }: Workout) {
       ? null
       : completion.durationSeconds == null
         ? 'Duration unknown'
-        : duration(completion.durationSeconds);
+        : completionDuration(completion.durationSeconds);
   return ['Saved', sportLabel(completion.status), measured, source].filter(Boolean).join(' · ');
 }
 
@@ -1010,7 +1017,7 @@ export function WorkoutInspector({
                         <>
                           <div>
                             <dt>Duration</dt>
-                            <dd>{duration(completion.durationSeconds)}</dd>
+                            <dd>{completionDuration(completion.durationSeconds)}</dd>
                           </div>
                           <div>
                             <dt>Distance</dt>

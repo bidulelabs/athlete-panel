@@ -16,12 +16,12 @@ import {
   Button,
   dateLabel,
   distance,
-  duration,
   ErrorMessage,
   useAction,
 } from '@athlete-panel/ui';
 import { ChevronDown, ChevronRight, Eye, Link2, Unlink } from 'lucide-react';
 import { createContext, useId, type ComponentType, type RefObject } from 'react';
+import { completionDuration } from './completion-state';
 
 export const WorkoutActivityDialogContext = createContext<
   ComponentType<{
@@ -98,7 +98,7 @@ export function LinkedResults({
           <dd>
             {completion.durationSeconds == null
               ? 'Unavailable'
-              : duration(completion.durationSeconds)}
+              : completionDuration(completion.durationSeconds)}
           </dd>
         </div>
         <div>

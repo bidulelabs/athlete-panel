@@ -79,6 +79,28 @@ function loggingControls(page: Page) {
   };
 }
 
+test('WD-06: sub-minute saves show seconds in the receipt and recorded results', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'dark');
+  const { address, read, cleanup } = await createStrengthWorkout(page, baseURL!);
+  try {
+    await page.goto(address);
+    const { log, duration, save, receipt, sheet } = loggingControls(page);
+    await log.click();
+    await duration.fill('0.25');
+    await save.click();
+    await expect(receipt).toHaveText('Saved · Completed · 15s · Manual');
+    expect((await read()).completion?.durationSeconds).toBe(15);
+    await page.reload();
+    await expect(sheet.getByRole('definition').filter({ hasText: /^15s$/ })).toBeVisible();
+    await expect(receipt).toBeEmpty();
+  } finally {
+    await cleanup();
+  }
+});
+
 async function checkDraft(page: Page) {
   const { status, duration, dialog, weight, squat, reps, reason, perSide } = loggingControls(page);
   await status('Partial').click();

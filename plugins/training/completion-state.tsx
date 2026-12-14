@@ -1,9 +1,16 @@
 'use client';
 
 import { activityProviderLabel, isRest, type Workout } from '@athlete-panel/contracts';
+import { duration } from '@athlete-panel/ui';
 import { Circle, CircleCheck, CircleDashed, CircleMinus, Link2, Pause } from 'lucide-react';
 import type { ReviewStatus } from './workout-review';
 import './completion-state.css';
+
+export function completionDuration(seconds: number | null | undefined) {
+  if (seconds != null && seconds > 0 && seconds < 60)
+    return seconds < 1 ? '<1s' : `${Math.round(seconds)}s`;
+  return duration(seconds);
+}
 
 export function WorkoutStatus({ workout }: { workout: Workout }) {
   const status = isRest(workout) ? 'rest' : (workout.completion?.status ?? 'planned');

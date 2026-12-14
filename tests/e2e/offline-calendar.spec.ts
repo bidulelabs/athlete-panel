@@ -732,6 +732,7 @@ async function seedPastWorkouts(request: APIRequestContext, locale: string) {
   const strengthId = randomUUID(),
     strengthTitle = 'Single-leg strength';
   const schedule = { kind: 'independent', date: range.from };
+  const cues = 'Stay relaxed and check your form between efforts.\n\n'.repeat(20);
   await mutate(request, [
     {
       action: 'workout.create',
@@ -742,7 +743,7 @@ async function seedPastWorkouts(request: APIRequestContext, locale: string) {
         schedule,
         durationSeconds: 2400,
         distanceMeters: 6000,
-        notes: 'Finish with an easy jog.',
+        notes: cues + 'Finish with an easy jog.',
         steps: [
           {
             kind: 'repeat',
@@ -763,6 +764,7 @@ async function seedPastWorkouts(request: APIRequestContext, locale: string) {
       values: {
         id: strengthId,
         title: strengthTitle,
+        notes: cues,
         sport: 'fitness_equipment',
         sportSubgroup: 'strength_training',
         schedule,
@@ -860,6 +862,8 @@ for (const theme of ['light', 'dark']) {
         path: `.runtime/design-review/offline-${test.info().project.name}-${theme}.png`,
         animations: 'disabled',
       });
+      const desktop = test.info().project.name === 'desktop';
+      if (desktop) await cold.setViewportSize({ width: 1600, height: 940 });
       await interval.click();
       const run = cold.locator('.inspector').filter({ hasText: title });
       await expect(run.getByText('Completed', { exact: true })).toBeVisible();
@@ -868,10 +872,16 @@ for (const theme of ['light', 'dark']) {
       await expect(run.getByText('3 × 2 min · 140–150 bpm', { exact: true })).toBeVisible();
       await expect(run.getByText('140–150 bpm', { exact: true })).toBeVisible();
       await expect(run.getByText('Finish with an easy jog.')).toBeVisible();
-      await cold.getByRole('button', { name: 'Close workout details' }).click();
+      if (desktop) {
+        await run.evaluate((panel) => panel.scrollTo(0, panel.scrollHeight));
+        await expect.poll(() => run.evaluate((panel) => panel.scrollTop)).toBeGreaterThan(100);
+      } else {
+        await cold.getByRole('button', { name: 'Close workout details' }).click();
+      }
       await cold.getByRole('button', { name: 'Open ' + strengthTitle, exact: true }).click();
       const strength = cold.locator('.inspector').filter({ hasText: strengthTitle });
-      await expect(strength.getByRole('heading', { name: strengthTitle })).toBeVisible();
+      await expect(strength.getByRole('heading', { name: strengthTitle })).toBeInViewport();
+      if (desktop) await expect(strength).toHaveJSProperty('scrollTop', 0);
       await expect(strength.getByText('Split squat')).toBeVisible();
       await expect(strength.getByText('Use the low step.')).toBeVisible();
       await cold.getByRole('button', { name: 'Close workout details' }).click();

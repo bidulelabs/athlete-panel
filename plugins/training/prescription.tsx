@@ -24,13 +24,15 @@ function timeLabel(seconds: number) {
 // One decimal place in km or miles can erase an entire pool length.
 export function prescriptionDistance(meters: number | null, units: Units) {
   if (meters == null || !Number.isFinite(meters)) return '—';
-  if (units === 'metric' && meters < 1000) return `${meters} m`;
-  if (units === 'imperial' && meters < 1609.344) {
-    const yards = meters / 0.9144;
-    return `${Number(yards.toFixed(2)) || Number(yards.toPrecision(3))} yd`;
-  }
   const miles = units === 'imperial';
-  const length = Number((meters / (miles ? 1609.344 : 1000)).toFixed(miles ? 4 : 3));
+  const metersPerUnit = miles ? 1609.344 : 1000;
+  if (meters < metersPerUnit) {
+    // Keep pool lengths precise, but avoid fractional yards on longer repeats.
+    const length = miles ? meters / 0.9144 : meters;
+    const rounded = meters <= 100 ? Number(length.toFixed(2)) : Math.round(length);
+    return `${rounded || Number(length.toPrecision(3))} ${miles ? 'yd' : 'm'}`;
+  }
+  const length = Number((meters / metersPerUnit).toFixed(miles ? 4 : 3));
   return `${Number.isInteger(length) ? length.toFixed(1) : length} ${miles ? 'mi' : 'km'}`;
 }
 function endLabel(step: Interval, units: Units) {

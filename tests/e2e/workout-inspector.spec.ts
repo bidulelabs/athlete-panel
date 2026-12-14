@@ -119,6 +119,34 @@ test('read-only prescription retains repeat structure, all targets, notes and di
   expect(writes()).toBe(0);
 });
 
+test('WD-01: planned totals match the calendar while steps keep their own units', async ({
+  page,
+}) => {
+  const { data } = await preview(page);
+  data.workouts[3] = workoutSchema.parse({
+    ...data.workouts[3],
+    distanceMeters: 42195,
+    steps: [{ kind: 'work', distanceMeters: 402.336 }],
+  });
+  const card = page.getByRole('button', { name: 'Open Threshold intervals', exact: true });
+  const inspector = page.getByRole('complementary', { name: 'Workout details' });
+  for (const [units, total, step] of [
+    ['metric', '42.2 km', '402 m'],
+    ['imperial', '26.2 mi', '440 yd'],
+  ] as const) {
+    data.profile!.units = units;
+    await page.reload();
+    await expect(card.locator('.calendar-session-planned')).toContainText(total);
+    await card.click();
+    await expect(inspector.locator('.inspector-subtitle')).toContainText(total);
+    await expect(inspector.locator('.inspector-overview')).toHaveText(step);
+    await expect(inspector.getByRole('region', { name: 'Workout prescription' })).toContainText(
+      step,
+    );
+    await inspector.getByRole('button', { name: 'Close workout details' }).click();
+  }
+});
+
 async function intervalPreview(page: Page) {
   const { data, writes } = await preview(page);
   const ride = buildDemoPlanWorkouts().find((item) => item.day === 9)!;
@@ -227,7 +255,9 @@ test('WD-01/04/05/07: the planned effort leads into grouped instructions and a r
       units === 'metric' ? '50 m' : '54.68 yd',
     );
     await expect(inspector.getByRole('link')).toHaveCount(0);
-    await expect(inspector).not.toContainText('Planned —');
+    await expect(inspector.locator('.inspector-subtitle')).toHaveText(
+      units === 'metric' ? 'Planned 0.5 km' : 'Planned 0.3 mi',
+    );
     await inspector.screenshot({
       path: `.runtime/workout-review/pool-${info.project.name}-${units}.png`,
       scale: 'css',
@@ -1041,6 +1071,7 @@ test('WD-03/06: a late save from a dismissed log cannot close a newer draft', as
   try {
     await dialog.getByRole('button', { name: 'Save completion' }).click();
     await submitted;
+    await expect(duration).toBeDisabled();
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(edit).toBeFocused();
     await edit.click();
@@ -1070,6 +1101,8 @@ test('WD-03/06: an in-flight log resists accidental dismissal and a stale respon
   const duration = dialog.getByLabel('Actual duration · minutes');
   await duration.fill('32');
   await duration.clear();
+  await dialog.getByRole('radio', { name: 'Skipped' }).click();
+  await dialog.getByRole('radio', { name: 'Completed' }).click();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await log.click();
@@ -1102,6 +1135,7 @@ test('WD-03/06: an in-flight log resists accidental dismissal and a stale respon
     finish();
   }
   await dialog.getByRole('button', { name: 'Reload saved data' }).click();
+  await expect(duration).toBeEditable();
   await expect(duration).toHaveValue('32');
   await expect(page.locator('.completion-receipt')).toBeEmpty();
   await page.keyboard.press('Escape');

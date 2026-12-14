@@ -1282,20 +1282,28 @@ export const injuryValuesSchema = z
     notes: notes.default(''),
   })
   .strict();
-export const injurySchema = injuryValuesSchema
+// A scoped read can omit the last report. The injury dates still describe the full record.
+export const sharedInjurySchema = injuryValuesSchema
   .extend({ ...base, progress: z.array(injuryProgressSchema).optional() })
   .refine(
     (i) =>
       !i.progress?.length ||
       (new Set(i.progress.map((p) => p.id)).size === i.progress.length &&
-        i.progress.every((p, index) => p.date >= (i.progress?.[index - 1]?.date ?? i.startDate)) &&
-        i.endDate === (i.progress.at(-1)?.status === 'resolved' ? i.progress.at(-1)?.date : null)),
+        i.progress.every(
+          (p, index) =>
+            p.date >= (i.progress?.[index - 1]?.date ?? i.startDate) &&
+            (i.endDate === null || p.date <= i.endDate),
+        )),
     'Check the injury dates and latest progress update.',
   )
   .refine((value) => value.endDate === null || value.endDate >= value.startDate, {
     path: ['endDate'],
     message: 'End date cannot be before start date.',
   });
+export const injurySchema = sharedInjurySchema.refine((injury) => {
+  const latest = injury.progress?.at(-1);
+  return !latest || injury.endDate === (latest.status === 'resolved' ? latest.date : null);
+}, 'Check the injury dates and latest progress update.');
 export type Injury = z.infer<typeof injurySchema>;
 
 export const importProvenanceSchema = z

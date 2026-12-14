@@ -4,6 +4,8 @@ See the [feature specification](../features/adaptive-coaching.md). Verification 
 
 ## Access, injuries and feedback
 
+Review follow-up covered injury timelines filtered by a grant, navigation away from an edited update and simultaneous edits to workout feedback. The first local integration database had already recorded migration 006 from the later branch. A fresh synthetic database for this branch passed all 706 integration tests. Generation, build, 2,156 unit tests and 16 desktop and phone cases passed, including both themes for the new interactions.
+
 The full CI browser suite exposed an expiry assertion that assumed the timestamp came before the planning period. The test now checks the expiry label independently and compares its timestamp with Access details. All eight date and time cases passed locally on desktop and phone after regeneration and a production build.
 
 The independent skill exercise used four synthetic conversations on 14 December 2026. The assistant offered easy flat trail running with a question about recent duration, refused a correction starting outside the authorized window, asked which of two knee entries was the duplicate, and declined to record discomfort or an injury under Plan. The exercise exposed a missing routing hint. The planning skill now names the injury and feedback workflows. This is a sample of model behavior, separate from API enforcement.

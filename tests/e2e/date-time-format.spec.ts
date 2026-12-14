@@ -64,13 +64,11 @@ test('a connected agent shows its expiry with the same date and time format in b
   await openAgentWorkspace(page, { grants: [grant], proposals: [] });
   await page.getByRole('tab', { name: 'Connected agents' }).click();
   const row = page.locator('.agent-connection-row').filter({ hasText: 'Synthetic reviewer' });
-  await expect(row.locator('.agent-row-meta')).toContainText(
-    new RegExp(`^Expires ${dayMonthYearTime.source}`),
-  );
+  const expiry = row.getByText(/^Expires /);
+  await expect(expiry).toHaveText(new RegExp(`^Expires ${dayMonthYearTime.source}$`));
+  const timestamp = (await expiry.innerText()).slice('Expires '.length);
   await row.getByRole('button', { name: 'Access details' }).click();
-  await expect(row.getByText(/^Access expiry: /)).toHaveText(
-    new RegExp(`^Access expiry: ${dayMonthYearTime.source}$`),
-  );
+  await expect(row.getByText(/^Access expiry: /)).toHaveText(`Access expiry: ${timestamp}`);
 });
 
 test('a proposal to review shows when it must be applied by with the same date and time format, September included', async ({

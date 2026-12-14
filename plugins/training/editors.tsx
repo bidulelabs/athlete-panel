@@ -47,7 +47,12 @@ import { effectiveDate, todayInTimeZone } from './dates';
 import { sortPlans } from './plan-order';
 import { workoutDeleteQuestion } from './delete-questions';
 import { matchingDate } from './activity-matching';
-import { completionDuration, WorkoutStatus, WorkoutSource } from './completion-state';
+import {
+  completionDuration,
+  FeedbackSummary,
+  WorkoutStatus,
+  WorkoutSource,
+} from './completion-state';
 import { WorkoutReviewPanel } from './workout-review-panel';
 import { reviewWorkout } from './workout-review';
 import {
@@ -1126,15 +1131,7 @@ export function WorkoutInspector({
                 )}
                 {completion.feedback && (
                   <p>
-                    {[
-                      completion.feedback.feeling && 'Feeling · ' + completion.feedback.feeling,
-                      completion.feedback.discomfort &&
-                        'Discomfort · ' + completion.feedback.discomfort,
-                      completion.feedback.area ??
-                        data.injuries.find((i) => i.id === completion.feedback?.injuryId)?.bodyPart,
-                    ]
-                      .filter(Boolean)
-                      .join(' / ')}
+                    <FeedbackSummary feedback={completion.feedback} />
                   </p>
                 )}
                 {completion.reason && (

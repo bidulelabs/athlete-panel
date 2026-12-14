@@ -7,6 +7,7 @@ import {
   idSchema,
   planningScopeSchema,
   raceLessonSchema,
+  sharedInjurySchema,
   sharedWorkoutSchema,
   workspaceStateSchema,
 } from './domain';
@@ -30,6 +31,7 @@ const courseIdAndEstimateBaselineSchema = z
   .strict();
 const contextSnapshotSchema = workspaceStateSchema.extend({
   coachingHistoryDigest: z.string().length(64).optional(),
+  injuries: z.array(sharedInjurySchema),
   workouts: z.array(sharedWorkoutSchema),
   raceLessons: z.array(raceLessonSchema).optional(),
   raceCourseBaselines: z

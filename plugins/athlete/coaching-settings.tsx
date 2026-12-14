@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { defaultCoachingPreferences, type CoachingPreferences } from '@athlete-panel/contracts';
 import {
+  Alert,
   Button,
   ErrorMessage,
   useAction,
@@ -35,10 +36,12 @@ export function CoachingSettings() {
   const dirty = values.ambition !== initial.ambition || values.variety !== initial.variety;
   useDraftNavigation(() => dirty, action.busy);
   if (!revision) return <p>Save your athlete profile before choosing coaching preferences.</p>;
+  const stale = (data.profile?.revision ?? 0) > revision;
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if (stale) return;
         void action.run(
           () =>
             mutate(request, [
@@ -53,6 +56,29 @@ export function CoachingSettings() {
       }}
     >
       <h2>Coaching preferences</h2>
+      {stale && (
+        <Alert className="callout" role="status">
+          <p>
+            This profile changed elsewhere. Your choices are still here. Loading saved preferences
+            will replace them with the latest settings.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={action.busy}
+            onClick={() => {
+              const latest = data.profile?.coachingPreferences ?? defaultCoachingPreferences;
+              setInitial(latest);
+              setValues(latest);
+              setRevision(data.profile?.revision);
+              setSaved(false);
+              action.setError(null);
+            }}
+          >
+            Load saved preferences
+          </Button>
+        </Alert>
+      )}
       <p>
         These preferences apply to all sports. You can ask for a different approach for a single
         workout or program.
@@ -78,10 +104,10 @@ export function CoachingSettings() {
         </fieldset>
       ))}
       <ErrorMessage error={action.error} />
-      <Button type="submit" disabled={!dirty || action.busy}>
+      <Button type="submit" disabled={stale || !dirty || action.busy}>
         Save preferences
       </Button>
-      {saved && <p role="status">Preferences saved.</p>}
+      {saved && !stale && <p role="status">Preferences saved.</p>}
     </form>
   );
 }

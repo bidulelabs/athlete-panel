@@ -244,11 +244,16 @@ for (const theme of ['light', 'dark'])
       await record.getByLabel('Update date').fill('2022-04-12');
       await record.getByLabel('Reported status').selectOption('improving');
       await record.getByLabel('Remaining limitations').fill('Steep descents');
+      await page.getByRole('link', { name: 'Back to Settings' }).click();
+      const discard = page.getByRole('alertdialog');
+      await expect(discard).toContainText('Discard your changes?');
+      await discard.getByRole('button', { name: 'Cancel' }).click();
+      await expect(record.getByLabel('Remaining limitations')).toHaveValue('Steep descents');
       await record.getByText('Save progress').click();
       await expect(record).toContainText('Improving');
       await expect(record.getByText('Current limitations · Steep descents')).toBeVisible();
       await page.goto(workout.address);
-      const { log, dialog, save, sheet } = loggingControls(page);
+      const { log, dialog, save, sheet, edit } = loggingControls(page);
       await log.click();
       await dialog.getByRole('button', { name: 'As expected', exact: true }).click();
       await dialog.getByRole('button', { name: 'Mild', exact: true }).click();
@@ -258,6 +263,33 @@ for (const theme of ['light', 'dark'])
       await expect(sheet).toContainText(bodyPart);
       expect((await workout.read()).completion?.feedback).toMatchObject({
         feeling: 'as expected',
+        injuryId: id,
+      });
+      await edit.click();
+      await dialog.getByRole('button', { name: 'Hard', exact: true }).click();
+      const current = await workout.read();
+      await ownerCommand(page, baseURL!, {
+        action: 'workout.complete',
+        id: current.id,
+        expectedRevision: current.revision,
+        values: {
+          status: 'completed',
+          performedDate: current.completion!.performedDate,
+          feedback: { feeling: 'easy', discomfort: 'limiting', area: 'Ankle' },
+        },
+      });
+      await save.click();
+      await dialog.getByRole('button', { name: 'Reload saved data' }).click();
+      const compare = page.getByRole('region', { name: 'Compare changes' });
+      await expect(compare).toContainText('Saved · Feeling · easy / Discomfort · limiting / Ankle');
+      await expect(compare).toContainText(
+        'Your draft · Feeling · hard / Discomfort · mild / ' + bodyPart,
+      );
+      await compare.getByLabel('Keep for Feedback').selectOption('draft');
+      await compare.getByRole('button', { name: 'Save reviewed changes' }).click();
+      await expect(compare).toBeHidden();
+      expect((await workout.read()).completion?.feedback).toMatchObject({
+        feeling: 'hard',
         injuryId: id,
       });
     } finally {
@@ -276,15 +308,51 @@ for (const theme of ['light', 'dark'])
   });
 
 for (const theme of ['light', 'dark'])
-  test('Coaching preferences persist in ' + theme, async ({ page }) => {
+  test('Coaching preferences persist in ' + theme, async ({ page, baseURL }) => {
     await signIn(page, theme);
+    const readProfile = async () => {
+      const response = await page.request.get('/api/workspace?from=2022-04-13&to=2022-04-13');
+      expect(response.ok()).toBe(true);
+      return (await response.json()).state.profile;
+    };
+    const original = await readProfile();
+    const originalAmbition = original.coachingPreferences?.ambition ?? 'ask';
     await page.goto('/settings?tab=coaching');
     const ambitious = page.getByRole('radio', { name: 'Ambitious' });
     const balanced = page.getByRole('radio', { name: 'Balanced', exact: true });
-    const choice = (await ambitious.isChecked()) ? balanced : ambitious;
-    await choice.check();
-    await page.getByRole('button', { name: 'Save preferences' }).click();
-    await expect(page.getByText('Preferences saved.')).toBeVisible();
-    await page.reload();
-    await expect(choice).toBeChecked();
+    const choice = originalAmbition === 'ambitious' ? balanced : ambitious;
+    const remote = originalAmbition === 'cautious' ? 'ask' : 'cautious';
+    const save = page.getByRole('button', { name: 'Save preferences' });
+    try {
+      await choice.check();
+      await ownerCommand(page, baseURL!, {
+        action: 'coachingPreferences.update',
+        expectedRevision: original.revision,
+        values: { ambition: remote },
+      });
+      await save.click();
+      await page.getByRole('button', { name: 'Reload saved data' }).click();
+      const load = page.getByRole('button', { name: 'Load saved preferences' });
+      await expect(load).toBeVisible();
+      await expect(choice).toBeChecked();
+      await expect(save).toBeDisabled();
+      await load.click();
+      await expect(
+        page.getByRole('radio', { name: remote === 'ask' ? 'Ask me when needed' : 'Cautious' }),
+      ).toBeChecked();
+      await expect(save).toBeDisabled();
+      await choice.check();
+      await save.click();
+      await expect(page.getByText('Preferences saved.')).toBeVisible();
+      await page.reload();
+      await expect(choice).toBeChecked();
+    } finally {
+      const current = await readProfile();
+      if (current.coachingPreferences && current.coachingPreferences.ambition !== originalAmbition)
+        await ownerCommand(page, baseURL!, {
+          action: 'coachingPreferences.update',
+          expectedRevision: current.revision,
+          values: { ambition: originalAmbition },
+        });
+    }
   });

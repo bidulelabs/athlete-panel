@@ -10,6 +10,7 @@ import {
   type Plan,
   type Schedule,
   type Workout,
+  type WorkoutFeedback,
   type WorkoutStep,
   type WorkoutIssue,
 } from '@athlete-panel/contracts';
@@ -620,6 +621,10 @@ export function CompletionEditor({
   const [status, setStatus] = useState<'completed' | 'partial' | 'skipped'>(
     workout.completion?.status ?? 'completed',
   );
+  const [feedback, setFeedback] = useState<WorkoutFeedback>(workout.completion?.feedback ?? {});
+  const reported = Object.values(feedback).some(Boolean);
+  const feedbackChanged =
+    JSON.stringify(feedback) !== JSON.stringify(workout.completion?.feedback ?? {});
   const linked = Boolean(workout.completion?.activityId);
   const action = useAction();
   const { submit, review, close } = useEditReview(workout, action, onClose, readCommands, onSaved);
@@ -634,6 +639,7 @@ export function CompletionEditor({
   // the submission here would lose incomplete numbers or reject unfinished reps.
   function hasUnsavedChanges() {
     if (!form.current) return false;
+    if (feedbackChanged) return true;
     if (status !== (workout.completion?.status ?? 'completed')) return true;
     const fields = form.current.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
       'input, textarea',
@@ -657,6 +663,9 @@ export function CompletionEditor({
         ...(exerciseSets.length ? { exerciseSets } : {}),
         values: {
           status,
+          ...(feedbackChanged && status !== 'skipped'
+            ? { feedback: reported ? feedback : null }
+            : {}),
           performedDate: linked ? workout.completion!.performedDate : String(fields.get('date')),
           durationSeconds: linked
             ? workout.completion!.durationSeconds
@@ -798,6 +807,68 @@ export function CompletionEditor({
             <p className="form-footnote">
               Date, duration, distance, and elevation gain come from the linked activity.
             </p>
+          )}
+          {(['feeling', 'discomfort'] as const).map((key) => (
+            <fieldset key={key} className="feedback-actions">
+              <legend>{key === 'feeling' ? 'How did it feel?' : 'Discomfort'}</legend>
+              {(key === 'feeling'
+                ? ['very easy', 'easy', 'as expected', 'hard', 'very hard']
+                : ['none', 'mild', 'limiting', 'stopped']
+              ).map((value) => (
+                <Button
+                  variant={feedback[key] === value ? 'default' : 'outline'}
+                  type="button"
+                  key={value}
+                  aria-pressed={feedback[key] === value}
+                  onClick={() =>
+                    setFeedback({ ...feedback, [key]: feedback[key] === value ? undefined : value })
+                  }
+                >
+                  {value.charAt(0).toUpperCase() + value.slice(1)}
+                </Button>
+              ))}
+            </fieldset>
+          ))}
+          {((feedback.discomfort && feedback.discomfort !== 'none') ||
+            feedback.area ||
+            feedback.injuryId) && (
+            <>
+              <Field label="Affected area">
+                <NativeSelect
+                  value={feedback.injuryId ?? ''}
+                  onChange={(e) => {
+                    const injury = data.injuries.find((i) => i.id === e.target.value);
+                    setFeedback({ ...feedback, injuryId: injury?.id, area: injury?.bodyPart });
+                  }}
+                >
+                  <option value="">Other area or unspecified</option>
+                  {feedback.injuryId && !data.injuries.some((i) => i.id === feedback.injuryId) && (
+                    <option value={feedback.injuryId}>{feedback.area ?? 'Previous injury'}</option>
+                  )}
+                  {data.injuries.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.bodyPart} · {dateLabel(i.startDate)}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              {!feedback.injuryId && (
+                <Field label="Other area">
+                  <Input
+                    maxLength={255}
+                    value={feedback.area ?? ''}
+                    onChange={(e) =>
+                      setFeedback({ ...feedback, area: e.target.value || undefined })
+                    }
+                  />
+                </Field>
+              )}
+              {feedback.discomfort && feedback.discomfort !== 'none' && (
+                <p className="form-footnote">
+                  You can record or update an injury in Settings → Injury constraints.
+                </p>
+              )}
+            </>
           )}
           <Field label="Perceived effort · RPE 1–10">
             <Input
@@ -1052,6 +1123,19 @@ export function WorkoutInspector({
                       </div>
                     </dl>
                   </>
+                )}
+                {completion.feedback && (
+                  <p>
+                    {[
+                      completion.feedback.feeling && 'Feeling · ' + completion.feedback.feeling,
+                      completion.feedback.discomfort &&
+                        'Discomfort · ' + completion.feedback.discomfort,
+                      completion.feedback.area ??
+                        data.injuries.find((i) => i.id === completion.feedback?.injuryId)?.bodyPart,
+                    ]
+                      .filter(Boolean)
+                      .join(' / ')}
+                  </p>
                 )}
                 {completion.reason && (
                   <p style={{ marginTop: 13, whiteSpace: 'pre-wrap' }}>{completion.reason}</p>

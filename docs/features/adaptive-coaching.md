@@ -1,0 +1,33 @@
+# Feature: Adaptive coaching
+
+## Purpose and scope
+
+The athlete requested a simpler approval workflow and continuity across conversations on 14 December 2026. A separate assistant interprets the shared evidence. Athlete Panel owns consent, review, persistence and undo. See [reviewed proposals](agent-training.md).
+
+## Intended behavior
+
+Choose **Analyse** for historical review, **Plan** to add proposals including phases, goals and logs, or **Full coaching** to add follow-up. New general approvals start with Full coaching, one year of history, twelve weeks for planning and seven days of access. No private notes or race data are selected. **Prepare a race** adds selected plans, course summaries, rehearsals and nutrition and adjusts planning to the last race. Other race options need separate consent. **Customize permissions** exposes the individual switches, dependent controls and reset. One-day logging starts with the requested action, weights and day. Broader access requires a deliberate choice.
+
+Athletes record dated reports in Settings and review them in Calendar. The most recent report sets the current state. Corrections can reorder the history. Equal dates keep entry order. Resolution requires a reported date. A workout may carry optional feeling, discomfort and an injury reference or free area. Missing answers stay unknown. Linking a supported activity retains annotations.
+
+## Acceptance scenarios
+
+| Situation | Expected result | Verification |
+| --- | --- | --- |
+| General pairing, profile switch, customized access or a specific log | No required checkbox, no implicit expansion, summary matches the submitted scope | [Browser](../../tests/e2e/agent-connect.spec.ts), [profiles](../../tests/unit/coaching-access.test.ts) |
+| Out-of-period correction or missing deletion confirmation | Refuse the action. Compatible undo restores a confirmed deletion | [Database](../../tests/integration/coaching.test.ts) |
+| Update and log discomfort | Settings and workout details display the report in both themes | [Browser](../../tests/e2e/completion-details.spec.ts) |
+
+## Observed implementation
+
+The approval form expands the profile to explicit version 2 fields. Missing fields are disabled. The receipt and connected list derive labels from those fields. The bridge checks permissions on submission and replay. Existing audit and optimistic concurrency apply to all mutations.
+
+## Contracts and constraints
+
+Injury management follows history through today or uses an independent interval ending no later than today. With neither interval, writes are off. The bridge checks the original and new progress dates and the entire record for deletion. Each deletion requires the injury ID in the owner's apply request. It preserves the reported area and the dormant link on the completion, so undo restores associations. The agent can propose creation, dated updates, corrections, resolution and explicit whole-record deletion. Original-record edits remain owner-only.
+
+Follow-up reads need explicit permission. Future planning may include the latest dated state of an open injury. Private comments require the corresponding notes grant. Historical workout feedback uses performed dates. No automatic diagnosis, recovery or direct assistant writes.
+
+## Verification and release details
+
+See the [execution record](../plans/coaching-continuity.md). Existing athlete and training JSON records support the optional fields without a rewrite.

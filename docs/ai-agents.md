@@ -12,7 +12,7 @@ pnpm agent connect --url http://127.0.0.1:3000
 
 Ask your AI agent to run the command in your conversation, or run it in your terminal. It opens the approval page. Sign in and enter the code from the same conversation or terminal. For a remote instance, supply its HTTPS address. Use `--no-open` to print the approval link.
 
-The approval form starts with the past year of history and the next 12 weeks for proposals. You choose which history dates and categories the agent may read. You can grant history alone for analysis. If you also allow suggestions, choose a separate planning period: the agent can read training context for those dates and submit proposed changes. Private notes are off by default and have separate controls for history and planning. Access defaults to one week. Choose an expiry of up to one month (30 days), then approve.
+Enter the code, choose **Analyse** for history, **Plan** for training proposals or **Full coaching** for follow-up, and select **Connect assistant**. Full coaching starts with one year of history, twelve weeks of planning and one week of access. Open **Customize permissions** to change categories, workout logging, injury management dates or private notes. Notes are off for both periods by default. **Prepare a race** is optional. A specific logging request starts with that day and action.
 
 After approval, the permission receipt shows what you shared and when access expires. When the command saves your credential, it prints **Connected.** in the AI conversation or terminal where you started. If the command timed out, run it again there. While access is active, you can reopen the receipt from the original approval link.
 
@@ -30,7 +30,7 @@ The coach compares your recent training with your usual routine. Tell it what ha
 
 > Stairs feel fine again and my clinician lifted that restriction. Steep descents still bother me. Plan two gym sessions to support my trail running. Keep the squat so I can track progress, and vary the other exercises.
 
-An open injury entry alone won't keep you on the same exercises. Completing a workout alone doesn't establish recovery either. The coach asks about remaining limits only when the answer affects the session. It cannot update the injury record. For strength work the shared history shows what was prescribed. If the next weight depends on what you actually lifted, the coach may ask how many reps you completed and what load you used.
+An open injury entry alone won't keep you on the same exercises. Completing a workout alone doesn't establish recovery either. The coach asks about remaining limits only when the answer affects the session. With permission you can ask for a new injury, a dated update, a correction, resolution or deletion. Review each proposal in Agent workspace. Confirm each deletion separately. Workouts and reported feedback remain available. You can also use **Settings → Injury constraints** and log discomfort in the workout form. For strength work the shared history shows what was prescribed. If the next weight depends on what you actually lifted, the coach may ask how many reps you completed and what load you used.
 
 If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. These preferences stay in your conversation. Moving a session unchanged skips this assessment.
 

@@ -345,8 +345,19 @@ const exerciseSetsEditSchema = z
   })
   .strict();
 export type ExerciseSetsEdit = z.infer<typeof exerciseSetsEditSchema>;
+export const workoutFeedbackSchema = z
+  .object({
+    feeling: z.enum(['very easy', 'easy', 'as expected', 'hard', 'very hard']).optional(),
+    discomfort: z.enum(['none', 'mild', 'limiting', 'stopped']).optional(),
+    area: text.optional(),
+    injuryId: idSchema.optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, 'Choose at least one feedback field.');
+export type WorkoutFeedback = z.infer<typeof workoutFeedbackSchema>;
 const completionFields = z
   .object({
+    feedback: workoutFeedbackSchema.optional(),
     status: z.enum(['completed', 'partial', 'skipped']),
     performedDate: dateSchema,
     durationSeconds: nullableNumber.default(null),
@@ -368,6 +379,7 @@ function requirePartialReason(completion: z.infer<typeof completionFields>, ctx:
 export const completionValuesSchema = completionFields.superRefine(requirePartialReason);
 export const completionInputSchema = z
   .object({
+    feedback: workoutFeedbackSchema.nullable().optional(),
     status: z.enum(['completed', 'partial', 'skipped']),
     performedDate: dateSchema,
     durationSeconds: nullableNumber
@@ -1237,6 +1249,17 @@ export const periodSchema = periodValuesSchema
 export type Period = z.infer<typeof periodSchema>;
 export type EditedWeek = z.infer<typeof editedWeek>;
 export type WeeklyTarget = z.infer<typeof weeklyTarget>;
+export const injuryProgressSchema = z
+  .object({
+    id: idSchema,
+    date: dateSchema,
+    status: z.enum(['active', 'improving', 'returning', 'stable', 'resolved']),
+    tolerated: notes.optional(),
+    limitations: notes.optional(),
+    notes: notes.optional(),
+  })
+  .strict();
+export type InjuryProgress = z.infer<typeof injuryProgressSchema>;
 export const injuryValuesSchema = z
   .object({
     bodyPart: text,
@@ -1248,7 +1271,15 @@ export const injuryValuesSchema = z
   })
   .strict();
 export const injurySchema = injuryValuesSchema
-  .extend(base)
+  .extend({ ...base, progress: z.array(injuryProgressSchema).optional() })
+  .refine(
+    (i) =>
+      !i.progress?.length ||
+      (new Set(i.progress.map((p) => p.id)).size === i.progress.length &&
+        i.progress.every((p, index) => p.date >= (i.progress?.[index - 1]?.date ?? i.startDate)) &&
+        i.endDate === (i.progress.at(-1)?.status === 'resolved' ? i.progress.at(-1)?.date : null)),
+    'Check the injury dates and latest progress update.',
+  )
   .refine((value) => value.endDate === null || value.endDate >= value.startDate, {
     path: ['endDate'],
     message: 'End date cannot be before start date.',
@@ -1618,7 +1649,38 @@ const completeWorkoutCommand = z
       ),
   })
   .strict();
+const injuryCommands = [
+  z
+    .object({ action: z.literal('injury.create'), values: injuryValuesSchema.extend(createId) })
+    .strict(),
+  z
+    .object({
+      action: z.literal('injury.addProgress'),
+      ...existing,
+      values: injuryProgressSchema
+        .omit({ status: true })
+        .extend({ status: injuryProgressSchema.shape.status.exclude(['resolved']) }),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('injury.updateProgress'),
+      ...existing,
+      progressId: idSchema,
+      values: nonemptyPatch(injuryProgressSchema.omit({ id: true })),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('injury.resolve'),
+      ...existing,
+      values: injuryProgressSchema.omit({ status: true }),
+    })
+    .strict(),
+  z.object({ action: z.literal('injury.delete'), ...existing }).strict(),
+] as const;
 const agentCommandsWithoutScenarios = [
+  ...injuryCommands,
   planCreateCommand,
   planUpdateCommand,
   planDeleteCommand,
@@ -1791,11 +1853,8 @@ export const commandSchema = z.discriminatedUnion('action', [
     })
     .strict(),
   z.object({ action: z.literal('raceReview.delete'), ...existing }).strict(),
-  z
-    .object({ action: z.literal('injury.create'), values: injuryValuesSchema.extend(createId) })
-    .strict(),
+  ...injuryCommands,
   z.object({ action: z.literal('injury.update'), ...existing, values: injuryPatchSchema }).strict(),
-  z.object({ action: z.literal('injury.delete'), ...existing }).strict(),
 ]);
 export type AgentCommand = z.infer<typeof agentCommandSchema>;
 export type StoredAgentCommand = z.infer<typeof storedAgentCommandSchema>;
@@ -1872,10 +1931,27 @@ function calendarRange(scope: { from: string; to: string }, years: number, ctx: 
     });
 }
 export const MAX_RACES_PER_CONNECTION = 5;
+const requestedLogActionSchema = z.enum(['workout.complete', 'workout.logStrengthLoads']);
 export const planningScopeSchema = z
   .object({
     ...agentScopeFields,
     // Absence must remain absent in saved scopes; old grants never gain permission.
+    logOnly: requestedLogActionSchema.optional(),
+    includeFollowUp: z.boolean().optional(),
+    allowFeedback: z.boolean().optional(),
+    injuryManagement: z
+      .object({
+        from: dateSchema,
+        to: dateSchema,
+        create: z.boolean().optional(),
+        progress: z.boolean().optional(),
+        correct: z.boolean().optional(),
+        resolve: z.boolean().optional(),
+        delete: z.boolean().optional(),
+      })
+      .strict()
+      .superRefine((v, ctx) => calendarRange(v, 5, ctx))
+      .optional(),
     allowEventCreation: z.boolean().optional(),
     allowPhaseChanges: z.boolean().optional(),
     allowNutritionChanges: z.boolean().optional(),
@@ -1894,6 +1970,29 @@ export const planningScopeSchema = z
   .strict()
   .superRefine((scope, ctx) => {
     calendarRange(scope, 1, ctx);
+    if (
+      (scope.injuryManagement && !scope.includeFollowUp) ||
+      (scope.allowFeedback && (!scope.allowWorkoutLogs || !scope.includeFollowUp))
+    )
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'Share progress and feedback to manage injuries. Feedback changes also require workout logging.',
+      });
+    if (
+      scope.logOnly &&
+      (scope.raceIds ||
+        scope.includeFollowUp ||
+        scope.allowEventCreation ||
+        scope.allowPhaseChanges ||
+        scope.includeNotes ||
+        !scope.allowStrengthLogs ||
+        !!scope.allowWorkoutLogs !== (scope.logOnly === 'workout.complete'))
+    )
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Choose a general profile to share more than workout logging.',
+      });
     if (scope.includeRaceLessons !== undefined && !scope.raceIds)
       ctx.addIssue({
         code: 'custom',
@@ -1916,6 +2015,7 @@ export const planningScopeSchema = z
 export const historyCategorySchema = z.enum(['activities', 'health', 'training', 'context']);
 export const historyScopeSchema = z
   .object({
+    includeFollowUp: z.boolean().optional(),
     ...agentScopeFields,
     categories: z
       .array(historyCategorySchema)
@@ -1977,7 +2077,7 @@ export function scopeFromGrant(input: z.infer<typeof agentGrantValuesSchema>): G
 }
 export const requestedWorkoutLogSchema = z
   .object({
-    action: z.enum(['workout.complete', 'workout.logStrengthLoads']),
+    action: requestedLogActionSchema,
     performedDate: dateSchema,
   })
   .strict();
@@ -2039,11 +2139,27 @@ export function describeAgentAccess(
   return [
     ...(history
       ? [
+          ...(history.includeFollowUp
+            ? ['Share historical injury progress and workout feedback within selected categories.']
+            : []),
           `Historical review: ${history.from} through ${history.to}; ${history.categories.join(', ')}; ${history.includeNotes ? 'private notes included' : 'private notes excluded'}; weeks start ${history.weekStartsOn === 0 ? 'Sunday' : 'Monday'}.`,
         ]
       : []),
     ...(planning
       ? [
+          ...(planning.includeFollowUp ? ['Share injury progress and workout feedback.'] : []),
+          ...(planning.allowFeedback ? ['Propose workout feedback.'] : []),
+          ...(planning.injuryManagement
+            ? [
+                `Injury management: ${planning.injuryManagement.from} through ${planning.injuryManagement.to} · ${
+                  Object.entries(planning.injuryManagement)
+                    .filter(([, v]) => v === true)
+                    .map(([k]) => k)
+                    .join(', ') || 'read only'
+                }.`,
+              ]
+            : []),
+          ...(planning.logOnly ? ['Only requested workout logging actions can be proposed.'] : []),
           `Training proposals: ${planning.from} through ${planning.to}; profile, training, events, injuries, activities and health; ${planning.includeNotes ? 'private notes included' : 'private notes excluded'}.`,
           `Create races and goals: ${planning.allowEventCreation === true ? 'permitted within the proposal dates' : 'not permitted'}.`,
           `Change plan phases: ${planning.allowPhaseChanges === true ? 'permitted for phases within the proposal dates' : 'not permitted'}.`,

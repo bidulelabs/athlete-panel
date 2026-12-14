@@ -102,6 +102,10 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
         completion?.status !== 'skipped';
       const canIdentifyExercises =
         canLog || (scope.allowWorkoutLogs === true && (!completion || performedInScope));
+      if (completion?.feedback && (!scope.includeFollowUp || !performedInScope)) {
+        const { feedback: _feedback, ...visible } = completion;
+        completion = visible;
+      }
       if (completion?.strengthLoads && !canLog) {
         const { strengthLoads: _loads, ...visible } = completion;
         completion = visible;
@@ -167,8 +171,30 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
       ? { raceLessons: raceLessonsOf(state, scope.raceIds) }
       : {}),
     injuries: state.injuries
-      .filter((i) => i.startDate <= scope.to && (i.endDate === null || i.endDate >= scope.from))
-      .map((i) => (scope.includeNotes ? i : { ...i, notes: '' })),
+      .filter((i) =>
+        [scope, scope.injuryManagement].some(
+          (r) => r && i.startDate <= r.to && (!i.endDate || i.endDate >= r.from),
+        ),
+      )
+      .map(({ progress, ...i }) => {
+        const range = scope.injuryManagement;
+        const visible = scope.includeFollowUp
+          ? progress?.flatMap((point, index) => {
+              const inRange =
+                within(point.date) ||
+                !!(range && point.date >= range.from && point.date <= range.to);
+              if (!inRange && (i.endDate || index !== progress.length - 1 || point.date > scope.to))
+                return [];
+              const { notes: _notes, ...shared } = point;
+              return [scope.includeNotes && inRange ? point : shared];
+            })
+          : undefined;
+        return {
+          ...i,
+          notes: scope.includeNotes ? i.notes : '',
+          ...(visible?.length ? { progress: visible } : {}),
+        };
+      }),
     activities: state.activities.filter((a) => within(a.localDate)).map(planningActivity),
     health: state.health.filter((h) => within(h.localDate)),
   };
@@ -258,10 +284,87 @@ export function assertReadableSources(
   const context = boundedContext(state, scope);
   assertRaceScenarioDrafts(commands, state, scope);
   const created = new Set<string>();
+  const createdInjuries = new Set<string>();
   const performed = new Map<string, string>();
   const within = (date: string | null | undefined) =>
     Boolean(date && date >= scope.from && date <= scope.to);
   for (const command of commands) {
+    if (scope.logOnly)
+      assert(
+        command.action === scope.logOnly || command.action === 'workout.logStrengthLoads',
+        'forbidden',
+        'This is a workout logging connection.',
+        403,
+      );
+    if (
+      command.action === 'injury.create' ||
+      command.action === 'injury.addProgress' ||
+      command.action === 'injury.updateProgress' ||
+      command.action === 'injury.resolve' ||
+      command.action === 'injury.delete'
+    ) {
+      const range = scope.injuryManagement;
+      assert(range && scope.includeFollowUp, 'forbidden', 'Injury management is disabled.', 403);
+      const checkDate = (date: string) =>
+        assert(
+          date >= range.from && date <= range.to,
+          'out_of_scope',
+          'Injury date outside the approved period.',
+          403,
+        );
+      if (command.action === 'injury.create') {
+        assert(
+          range.create && !command.values.endDate,
+          'forbidden',
+          'Creating an open injury requires permission.',
+          403,
+        );
+        checkDate(command.values.startDate);
+        if (command.values.id) createdInjuries.add(command.values.id);
+        continue;
+      }
+      const source = state.injuries.find((i) => i.id === command.id);
+      assert(
+        (source && context.injuries.some((i) => i.id === command.id)) ||
+          createdInjuries.has(command.id),
+        'out_of_scope',
+        'Injury outside the approved period.',
+        403,
+      );
+      if (command.action === 'injury.delete') {
+        assert(
+          range.delete && source,
+          'forbidden',
+          'Injury deletion requires permission and a saved injury.',
+          403,
+        );
+        checkDate(source.startDate);
+        if (source.endDate) checkDate(source.endDate);
+        for (const point of source.progress ?? []) checkDate(point.date);
+      } else {
+        assert(
+          scope.includeNotes || command.values.notes === undefined,
+          'forbidden',
+          'Private notes are excluded.',
+          403,
+        );
+        if (command.action === 'injury.updateProgress') {
+          const point = source?.progress?.find((p) => p.id === command.progressId);
+          assert(range.correct && point, 'forbidden', 'This update cannot be edited.', 403);
+          checkDate(point.date);
+          checkDate(command.values.date ?? point.date);
+        } else {
+          assert(
+            command.action === 'injury.resolve' ? range.resolve : range.progress,
+            'forbidden',
+            'This injury operation is disabled.',
+            403,
+          );
+          checkDate(command.values.date);
+        }
+      }
+      continue;
+    }
     if (command.action === 'workout.create' && command.values.id) created.add(command.values.id);
     if (command.action === 'workout.reorder') {
       assert(
@@ -300,6 +403,22 @@ export function assertReadableSources(
         403,
       );
       if (command.action === 'workout.complete') {
+        const feedback = command.values.feedback;
+        if (
+          feedback !== undefined ||
+          (state.workouts.find((w) => w.id === command.id)?.completion?.feedback &&
+            command.values.status === 'skipped')
+        ) {
+          assert(scope.allowFeedback, 'forbidden', 'Workout feedback is disabled.', 403);
+          assert(
+            !feedback?.injuryId ||
+              context.injuries.some((i) => i.id === feedback.injuryId) ||
+              createdInjuries.has(feedback.injuryId),
+            'out_of_scope',
+            'Choose a shared injury.',
+            403,
+          );
+        }
         assert(
           scope.includeNotes || command.values.notes === undefined,
           'forbidden',
@@ -467,6 +586,25 @@ export function assertBounded(
   commands: readonly (Command | AgentCommand)[],
 ) {
   for (const change of changes) {
+    if (change.entity === 'injury') {
+      const range = scope.injuryManagement;
+      assert(range, 'forbidden', 'No injury management permission.', 403);
+      if (
+        change.after &&
+        'endDate' in change.after &&
+        change.after.endDate &&
+        (!change.before ||
+          !('endDate' in change.before) ||
+          change.before.endDate !== change.after.endDate)
+      )
+        assert(
+          range.resolve && change.after.endDate >= range.from && change.after.endDate <= range.to,
+          'forbidden',
+          'Closing an injury requires permission for the resolution date.',
+          403,
+        );
+      continue;
+    }
     if (change.entity === 'event') {
       assertEventCreation(change, after, scope);
       continue;

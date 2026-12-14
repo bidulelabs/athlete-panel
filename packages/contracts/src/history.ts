@@ -5,6 +5,8 @@ import {
   historyScopeSchema,
   healthMetricSchema,
   profileSchema,
+  injuryProgressSchema,
+  workoutFeedbackSchema,
 } from './domain';
 
 export const HISTORY_PAGE_BYTES = 1024 * 1024;
@@ -106,6 +108,7 @@ const historyDataSchemas = {
     actualDistanceMeters: number.optional(),
     actualElevationGainMeters: number.optional(),
     rpe: number.optional(),
+    feedback: workoutFeedbackSchema.nullish(),
     notes: z.string().optional(),
     reason: z.string().optional(),
     completionNotes: z.string().optional(),
@@ -136,6 +139,7 @@ const historyDataSchemas = {
     notes: z.string().optional(),
   }),
   injuries: z.object({
+    progress: z.array(injuryProgressSchema).nullish(),
     ...identity,
     bodyPart: z.string().optional(),
     description: z.string().optional(),

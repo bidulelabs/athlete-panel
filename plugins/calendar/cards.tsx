@@ -1,4 +1,5 @@
 'use client';
+import { InjuryTimeline } from '../athlete/public/client';
 
 import {
   AlertDialog,
@@ -503,6 +504,7 @@ export function ContextDetails({
       </dl>
       <MarkdownContent source={body || 'No additional details.'} />
       <ExtensionSlot kind="inspector" selection={{ kind: item.kind, id: item.record.id }} />
+      {item.kind === 'injury' && <InjuryTimeline injury={item.record} />}
       {item.kind === 'injury' && item.record.notes && (
         <section className="calendar-detail-notes">
           <h3>Additional notes</h3>

@@ -24,7 +24,7 @@ import { applyCommands, DomainError } from '../training/public/server';
 import { idempotent, undoChange } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
 import { recentHealthAndWeeklyAverages } from './health-weeks';
-import { assertRacesUpToOneYearAhead } from './connections';
+import { assertInjuryPeriod, assertRacesUpToOneYearAhead } from './connections';
 import { proposalBaseline, rememberPlanningRead } from './planning-reads';
 import {
   raceCourseBaselines,
@@ -51,6 +51,7 @@ export async function createGrant(body: unknown) {
   const expiresAt = new Date(Date.now() + input.expiresInHours * 3600000).toISOString();
   const planning = planningScope(scope);
   await transaction(async (tx) => {
+    await assertInjuryPeriod(planning, tx);
     if (planning?.allowRaceScenarios) await assertRacesUpToOneYearAhead(planning.raceIds!, tx);
     await tx`insert into host.grants(id,token_hash,label,scope,expires_at) values(${id},${digest(token)},${input.label},${tx.json(scope)},${expiresAt})`;
   });
@@ -377,6 +378,14 @@ export async function applyProposal(body: unknown) {
         'stale_context',
         'Context changed. Review the latest context before applying.',
         409,
+      );
+      const deleted = result.changes.filter((c) => c.entity === 'injury' && c.before && !c.after);
+      const confirmed = input.confirmedInjuryDeletes ?? [];
+      assert(
+        deleted.length === confirmed.length && deleted.every((c) => confirmed.includes(c.id)),
+        'confirmation_required',
+        'Confirm the deletion of each injury in the proposal.',
+        400,
       );
       const id = await persistAndAudit(tx, result.changes, proposal.summary, 'agent');
       const output = { id, proposalId: proposal.id, changes: result.changes };

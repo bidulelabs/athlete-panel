@@ -71,7 +71,9 @@ async function approveRaceConnection(
   const summary = page.getByRole('region', { name: 'Access summary' });
   await expect(nutritionBox(page)).toHaveCount(0);
   await expect(summary).toContainText('Change nutrition settings: not permitted');
+  await page.getByText('Prepare a race', { exact: true }).click();
   await raceToPrepareBox(page, race.title).check();
+  await page.getByText('Advanced race options', { exact: true }).click();
   await expect(nutritionBox(page)).not.toBeChecked();
   await expect(summary).toContainText('Change nutrition settings: not permitted');
   if (allowNutrition) {
@@ -84,7 +86,7 @@ async function approveRaceConnection(
   const approval = page.waitForResponse((r) =>
     r.url().endsWith('/agent-bridge/approve-connection'),
   );
-  await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+  await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
   return (await (await approval).json()).grant;
 }
 

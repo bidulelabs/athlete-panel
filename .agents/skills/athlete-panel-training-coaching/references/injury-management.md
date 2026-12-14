@@ -1,6 +1,6 @@
 # Reassess the relevant limitation
 
-Start with the exact demand that could change the prescription, such as impact, incline, descending, load or range of motion. Reconcile dated records, the athlete’s latest statements, actual exposures and any clinician instructions. Assess each affected demand separately. Use these distinctions only for this proposal. Never diagnose, certify recovery, change a saved injury or prescribe treatment.
+Start with the exact demand that could change the prescription, such as impact, incline, descending, load or range of motion. Reconcile dated records, the athlete’s latest statements, actual exposures and any clinician instructions. Assess each affected demand separately. Use these distinctions only for this proposal. Never diagnose, certify recovery or prescribe treatment. A dated athlete report takes precedence over an old label. Distinguish an explicit report of no discomfort from missing feedback. Use the planning skill to propose an authorized change for owner review. Never apply it yourself.
 
 | Current evidence | Coaching decision |
 | --- | --- |

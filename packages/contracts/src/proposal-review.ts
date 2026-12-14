@@ -91,6 +91,7 @@ export const proposalReviewRequestSchema = proposalReviewInputSchema
 export const proposalApplyInputSchema = proposalReviewInputSchema
   .extend({
     idempotencyKey: z.uuid(),
+    confirmedInjuryDeletes: z.array(idSchema).optional(),
     reviewedContextDigest: z.string().length(64).optional(),
   })
   .strict();

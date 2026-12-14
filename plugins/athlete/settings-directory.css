@@ -49,3 +49,16 @@
 .settings-back:hover {
   text-decoration: underline;
 }
+
+.injury-timeline {
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+.injury-timeline summary {
+  padding-block: 12px;
+  cursor: pointer;
+}
+.injury-timeline form {
+  display: grid;
+  gap: 8px;
+}

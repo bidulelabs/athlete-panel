@@ -40,14 +40,10 @@ test('historical browser approval explains read-only access, validates dates and
     await page
       .getByLabel('Approval code', { exact: true })
       .fill(output.match(/Approval code: ([A-F0-9-]+)/)![1]!);
-    await expect(
-      page.getByRole('combobox', { name: 'Can it suggest training changes?', exact: true }),
-    ).toHaveValue('yes');
-    await page
-      .getByRole('combobox', { name: 'Can it suggest training changes?', exact: true })
-      .selectOption('no');
+    await expect(page.getByRole('radio', { name: /Full coaching/ })).toBeChecked();
+    await page.getByRole('radio', { name: /^Analyse/ }).check();
     const historyPeriod = page.getByRole('combobox', {
-      name: 'How much history can your assistant read?',
+      name: 'Training history',
       exact: true,
     });
     await historyPeriod.selectOption('1');
@@ -58,12 +54,12 @@ test('historical browser approval explains read-only access, validates dates and
     await historyPeriod.selectOption('custom');
     await page.getByLabel('History from', { exact: true }).fill('2021-10-31');
     await page.getByLabel('History through', { exact: true }).fill('2026-11-01');
-    await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     await expect(
       page.getByText(/Choose an end date from 2021-10-31 through 2026-10-31/),
     ).toBeVisible();
     await page.getByLabel('History through', { exact: true }).fill('2026-10-31');
-    await expect(page.getByText('This connection is read-only.', { exact: false })).toBeVisible();
+    await expect(page.getByText('Read only. No proposals.', { exact: false })).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 0));
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => {
@@ -79,7 +75,7 @@ test('historical browser approval explains read-only access, validates dates and
         true,
       );
     }
-    await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     expect(await done).toBe(0);
     const saved = JSON.parse(await readFile(config, 'utf8'));
     expect(output).not.toContain(saved.token);
@@ -331,17 +327,14 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
     await page.getByLabel('Agent name', { exact: true }).fill('Trail coach');
     const history = page.getByRole('combobox', {
-      name: 'How much history can your assistant read?',
+      name: 'Training history',
       exact: true,
     });
-    const planning = page.getByRole('combobox', {
-      name: 'Can it suggest training changes?',
-      exact: true,
-    });
-    const period = page.getByRole('combobox', { name: 'Proposal period', exact: true });
+    const planning = page.getByRole('radio', { name: /Full coaching/ });
+    const period = page.getByRole('combobox', { name: 'Planning period', exact: true });
     const receipt = page.getByRole('region', { name: 'Access summary' });
-    await expect(history.getByRole('option', { selected: true })).toHaveText('Last 1 year');
-    await expect(planning).toHaveValue('yes');
+    await expect(history.getByRole('option', { selected: true })).toHaveText('Last year');
+    await expect(planning).toBeChecked();
     await expect(period.getByRole('option', { selected: true })).toHaveText('Next 12 weeks');
     // Presets submit exact independent bounds without exposing four unnecessary date inputs.
     await expect(page.locator('input[type="date"]')).toHaveCount(0);
@@ -353,14 +346,15 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     await period.selectOption('short');
     await expect(receipt).toContainText(`${today} through ${addDays(today, 13)}`);
     await history.selectOption('none');
-    await expect(receipt).toContainText('Only the proposal period, shown below.');
-    await planning.selectOption('no');
-    await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+    await expect(receipt).not.toContainText('Each deletion requires confirmation');
+    await page.getByRole('radio', { name: /^Analyse/ }).check();
+    await history.selectOption('none');
+    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     await expect(page.locator('.connection-access').getByRole('alert')).toContainText(
-      'Choose a history period or allow training proposals',
+      'Choose historical review',
     );
+    await planning.check();
     await history.selectOption('5');
-    await planning.selectOption('yes');
     await period.selectOption('year');
     const viewport = page.viewportSize()!;
     await page.setViewportSize({ width: 320, height: 800 });
@@ -373,34 +367,34 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     await expect(receipt).toContainText(`${historyFrom} through ${today}`);
     await expect(receipt).toContainText(`${planningFrom} through ${planningTo}`);
     await expect(receipt).toContainText(
-      'Can also read profile, goals, availability, zones, training, events, injuries, activities and health in this period.',
+      'Training, profile, health, activities, events and injuries.',
     );
     await period.selectOption('custom');
     await page.getByLabel('Proposals through', { exact: true }).fill(addDays(planningTo, 1));
-    await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     await expect(page.locator('.connection-access').getByRole('alert')).toContainText(
       `Choose an end date from ${planningFrom} through ${planningTo}`,
     );
     await page.getByLabel('Proposals through', { exact: true }).fill(planningTo);
     // Analysis-only hides proposal fields without losing the deliberate custom dates.
-    await planning.selectOption('no');
+    await page.getByRole('radio', { name: /^Analyse/ }).check();
     await expect(page.locator('input[name="from"]')).toHaveCount(0);
-    await planning.selectOption('yes');
+    await planning.check();
     await expect(period).toHaveValue('custom');
     await expect(page.getByLabel('Proposals through', { exact: true })).toHaveValue(planningTo);
-    await page.getByText('Customize shared data', { exact: true }).click();
+    await page.getByText('Customize permissions', { exact: true }).click();
+    await page.getByText('Shared data', { exact: true }).click();
+    await page.getByText('Private notes', { exact: true }).click();
     await page.getByRole('checkbox', { name: 'Health measurements', exact: true }).uncheck();
     await page
       .getByRole('checkbox', { name: 'Include private notes in history', exact: true })
       .check();
-    await page
-      .getByRole('combobox', { name: 'Access expires after', exact: true })
-      .selectOption('4');
-    await expect(receipt).toContainText('Private notes: included');
-    await expect(receipt).toContainText('Private notes: excluded');
+    await page.getByRole('combobox', { name: 'Access duration', exact: true }).selectOption('4');
+    await expect(receipt).toContainText('Private notes included in history');
+    await expect(receipt).toContainText('private notes excluded');
     await expect(receipt).toContainText('4 hours after approval');
     const approval = page.waitForRequest((r) => r.url().endsWith('/approve-connection'));
-    await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     const submitted = (await approval).postDataJSON();
     expect(submitted).toMatchObject({
       version: 2,

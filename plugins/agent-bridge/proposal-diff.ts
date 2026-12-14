@@ -21,6 +21,11 @@ export interface ReviewRow {
   fieldsSide?: 'before' | 'after';
 }
 const labels: Record<string, string> = {
+  feedback: 'Feedback',
+  progress: 'Progress history',
+  tolerated: 'Tolerated activities',
+  limitations: 'Remaining limitations',
+  injuryId: 'Injury ID',
   durationSeconds: 'Duration',
   distanceMeters: 'Distance',
   startDate: 'Start date',
@@ -83,6 +88,7 @@ const labels: Record<string, string> = {
   goalPerHour: 'Goal per hour',
 };
 const listItemLabels: Record<string, string> = {
+  progress: 'Progress update',
   exercises: 'Exercise',
   pacing: 'Section',
   assumptions: 'Assumption',

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import {
   describeAgentAccess,
+  effectiveProfile,
   historicalScope,
   planningScope,
   type AgentConnectionStatus,
@@ -116,6 +117,7 @@ export function PermissionReceipt({
         </aside>
         <section className="permission-receipt-scope" aria-labelledby="approved-permissions-title">
           <h2 id="approved-permissions-title">Approved permissions</h2>
+          <strong>{effectiveProfile(grant)}</strong>
           <dl>
             <div>
               <dt>
@@ -140,9 +142,13 @@ export function PermissionReceipt({
                 {periodLabel(planning)}
                 {planning && (
                   <span className="permission-receipt-caption">
-                    {planning.allowWorkoutLogs
-                      ? 'Suggest training changes and log workouts performed in this period'
-                      : 'Read planning context and suggest changes'}
+                    {planning.logOnly
+                      ? planning.allowWorkoutLogs
+                        ? 'Workout logging only'
+                        : 'Weight logging only'
+                      : planning.allowWorkoutLogs
+                        ? 'Suggest training changes and log workouts performed in this period'
+                        : 'Read planning context and suggest changes'}
                   </span>
                 )}
               </dd>

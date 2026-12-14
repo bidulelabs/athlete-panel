@@ -1,4 +1,5 @@
 'use client';
+import { InjuryTimeline } from './injury-progress';
 
 import {
   heartRateZoneBoundsSchema,
@@ -429,6 +430,7 @@ function AthleteSettings({
                         <MarkdownContent
                           source={record.body ?? record.description ?? record.notes}
                         />
+                        {kind === 'injury' && <InjuryTimeline editable injury={record} />}
                         {kind === 'injury' && record.notes && (
                           <section className="context-record-notes" aria-label="Additional notes">
                             <h3>Additional notes</h3>

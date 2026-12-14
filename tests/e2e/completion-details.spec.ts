@@ -226,3 +226,51 @@ test('WD-02/03/05/06: log a strength draft from the last exercise, edit it, then
     await cleanup();
   }
 });
+
+for (const theme of ['light', 'dark'])
+  test('Coaching progress and optional feedback in ' + theme, async ({ page, baseURL }) => {
+    await signIn(page, theme);
+    const id = randomUUID(),
+      bodyPart = 'Knee ' + id.slice(0, 6);
+    const workout = await createStrengthWorkout(page, baseURL!);
+    await ownerCommand(page, baseURL!, {
+      action: 'injury.create',
+      values: { id, bodyPart, startDate: '2022-04-10' },
+    });
+    try {
+      await page.goto('/settings?tab=injuries');
+      const record = page.locator('.context-record').filter({ hasText: bodyPart });
+      await record.getByText('Add progress update').click();
+      await record.getByLabel('Update date').fill('2022-04-12');
+      await record.getByLabel('Reported status').selectOption('improving');
+      await record.getByLabel('Remaining limitations').fill('Steep descents');
+      await record.getByText('Save progress').click();
+      await expect(record).toContainText('Improving');
+      await expect(record.getByText('Current limitations · Steep descents')).toBeVisible();
+      await page.goto(workout.address);
+      const { log, dialog, save, sheet } = loggingControls(page);
+      await log.click();
+      await dialog.getByRole('button', { name: 'As expected', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Mild', exact: true }).click();
+      await dialog.getByLabel('Affected area').selectOption(id);
+      await save.click();
+      await expect(sheet).toContainText('Discomfort · mild');
+      await expect(sheet).toContainText(bodyPart);
+      expect((await workout.read()).completion?.feedback).toMatchObject({
+        feeling: 'as expected',
+        injuryId: id,
+      });
+    } finally {
+      await workout.cleanup();
+      const { state } = await (
+        await page.request.get('/api/workspace?from=2022-04-13&to=2022-04-13')
+      ).json();
+      const injury = state.injuries.find((i: { id: string }) => i.id === id);
+      if (injury)
+        await ownerCommand(page, baseURL!, {
+          action: 'injury.delete',
+          id,
+          expectedRevision: injury.revision,
+        });
+    }
+  });

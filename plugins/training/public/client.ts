@@ -3,6 +3,7 @@ export {
   ScheduleFields,
   WorkoutEditor,
   WorkoutInspector,
+  useInspectedWorkout,
   CompletionEditor,
   LinkActivityDialog,
 } from '../editors';

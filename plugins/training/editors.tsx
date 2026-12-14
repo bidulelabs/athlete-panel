@@ -41,7 +41,7 @@ import {
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import { ArrowDown, ArrowUp, Copy, Edit3, Link2, Plus, Repeat2, Trash2, X } from 'lucide-react';
-import { useContext, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { effectiveDate, todayInTimeZone } from './dates';
 import { sortPlans } from './plan-order';
 import { workoutDeleteQuestion } from './delete-questions';
@@ -378,10 +378,9 @@ export function WorkoutEditor({
   const rest = kind === 'rest';
   const [imperial] = useState(data.profile?.units === 'imperial');
   const [showStructure, setShowStructure] = useState(Boolean(workout?.steps.length));
-  const [key] = useState(requestId);
   const [createId] = useState(requestId);
   const action = useAction();
-  const { send, review, resetReview, close } = useEditReview(workout, action, onClose);
+  const { submit, review, close } = useEditReview(workout, action, onClose, readCommands);
   const [factor] = useState(data.profile?.units === 'imperial' ? 1609.344 : 1000);
   const metersPerElevationUnit = imperial ? 0.3048 : 1;
   const form = useRef<HTMLFormElement>(null);
@@ -420,10 +419,9 @@ export function WorkoutEditor({
       Array.from(element.querySelectorAll('input')).some((input) => input.validity.badInput)
     );
   }
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function readCommands(element: HTMLFormElement): CommandInput[] {
     const payload = {
-      ...readFormValues(event.currentTarget),
+      ...readFormValues(element),
       order:
         workout?.order ??
         data.workouts.filter(
@@ -432,23 +430,16 @@ export function WorkoutEditor({
             (schedule.kind === 'independent' ? schedule.date : null),
         ).length + 1,
     };
-    await action.run(
-      () =>
-        send(
-          [
-            workout
-              ? {
-                  action: 'workout.update',
-                  id: workout.id,
-                  expectedRevision: workout.revision,
-                  values: withoutDefaultsStoredAsAbsent(payload, workout) as typeof payload,
-                }
-              : { action: 'workout.create', values: { ...payload, id: createId } },
-          ],
-          key,
-        ),
-      onClose,
-    );
+    return [
+      workout
+        ? {
+            action: 'workout.update',
+            id: workout.id,
+            expectedRevision: workout.revision,
+            values: withoutDefaultsStoredAsAbsent(payload, workout) as typeof payload,
+          }
+        : { action: 'workout.create', values: { ...payload, id: createId } },
+    ];
   }
   return (
     <Modal
@@ -464,7 +455,6 @@ export function WorkoutEditor({
       <WorkspaceDraftForm
         style={review ? { display: 'none' } : undefined}
         inert={action.busy}
-        onChange={resetReview}
         className="dialog-body"
         onSubmit={submit}
         ref={(element) => {
@@ -599,7 +589,7 @@ export function WorkoutEditor({
             placeholder="Effort, route, or anything to remember…"
           />
         </CheckedField>
-        <ErrorMessage error={action.error} />
+        {!review && <ErrorMessage error={action.error} />}
         <div className="dialog-actions">
           <Button variant="outline" type="button" className="button" onClick={close}>
             Cancel
@@ -635,97 +625,89 @@ export function CompletionEditor({
     () => dirty || status !== (workout.completion?.status ?? 'completed'),
     action.busy,
   );
-  const { send, review, resetReview, close } = useEditReview(workout, action, onClose);
-  const [key] = useState(requestId);
+  const { submit, review, close } = useEditReview(workout, action, onClose, readCommands);
   const [factor] = useState(data.profile?.units === 'imperial' ? 1609.344 : 1000);
   const metersPerElevationUnit = imperial ? 0.3048 : 1;
   const recordedElevationGainMeters = linked
     ? data.activities.find((activity) => activity.id === workout.completion!.activityId)
         ?.elevationMeters
     : workout.completion?.elevationGainMeters;
+  function readCommands(element: HTMLFormElement): CommandInput[] {
+    const fields = new FormData(element);
+    const loads = status === 'skipped' ? [] : strengthLoadEdits(fields, workout, imperial);
+    const exerciseSets = status === 'skipped' ? [] : strengthSetEdits(fields, workout);
+    const notes = String(fields.get('completionNotes') ?? '');
+    return [
+      {
+        action: 'workout.complete',
+        id: workout.id,
+        expectedRevision: workout.revision,
+        ...(exerciseSets.length ? { exerciseSets } : {}),
+        values: {
+          status,
+          performedDate: linked ? workout.completion!.performedDate : String(fields.get('date')),
+          durationSeconds: linked
+            ? workout.completion!.durationSeconds
+            : status === 'skipped'
+              ? null
+              : storedFromUnitField(
+                  fields.get('duration'),
+                  workout.completion?.durationSeconds,
+                  60,
+                ),
+          distanceMeters: linked
+            ? workout.completion!.distanceMeters
+            : status === 'skipped'
+              ? null
+              : storedFromUnitField(
+                  fields.get('distance'),
+                  workout.completion?.distanceMeters,
+                  factor,
+                ),
+          ...(linked
+            ? {}
+            : {
+                elevationGainMeters:
+                  status === 'skipped'
+                    ? null
+                    : storedFromUnitField(
+                        fields.get('elevation'),
+                        workout.completion?.elevationGainMeters,
+                        metersPerElevationUnit,
+                      ),
+              }),
+          rpe: status === 'skipped' || fields.get('rpe') === '' ? null : Number(fields.get('rpe')),
+          reason: String(fields.get('reason') ?? ''),
+          ...(notes || workout.completion?.notes !== undefined ? { notes } : {}),
+        },
+      },
+      ...(loads.length
+        ? [
+            {
+              action: 'workout.logStrengthLoads' as const,
+              id: workout.id,
+              expectedRevision: workout.revision,
+              loads,
+            },
+          ]
+        : []),
+    ];
+  }
   return (
-    <Modal open onClose={close} title="Log completion" description={workout.title}>
+    <Modal
+      open
+      onClose={close}
+      blockDismiss={action.busy}
+      title="Log completion"
+      description={workout.title}
+    >
       {review}
       <WorkspaceDraftForm
         style={review ? { display: 'none' } : undefined}
         inert={action.busy}
-        onChange={() => {
-          setDirty(true);
-          resetReview();
-        }}
+        onChange={() => setDirty(true)}
         className="dialog-body"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const fields = new FormData(event.currentTarget);
-          void action.run(() => {
-            const loads = status === 'skipped' ? [] : strengthLoadEdits(fields, workout, imperial);
-            const exerciseSets = status === 'skipped' ? [] : strengthSetEdits(fields, workout);
-            const notes = String(fields.get('completionNotes') ?? '');
-            return send(
-              [
-                {
-                  action: 'workout.complete',
-                  id: workout.id,
-                  expectedRevision: workout.revision,
-                  ...(exerciseSets.length ? { exerciseSets } : {}),
-                  values: {
-                    status,
-                    performedDate: linked
-                      ? workout.completion!.performedDate
-                      : String(fields.get('date')),
-                    durationSeconds: linked
-                      ? workout.completion!.durationSeconds
-                      : status === 'skipped'
-                        ? null
-                        : storedFromUnitField(
-                            fields.get('duration'),
-                            workout.completion?.durationSeconds,
-                            60,
-                          ),
-                    distanceMeters: linked
-                      ? workout.completion!.distanceMeters
-                      : status === 'skipped'
-                        ? null
-                        : storedFromUnitField(
-                            fields.get('distance'),
-                            workout.completion?.distanceMeters,
-                            factor,
-                          ),
-                    ...(linked
-                      ? {}
-                      : {
-                          elevationGainMeters:
-                            status === 'skipped'
-                              ? null
-                              : storedFromUnitField(
-                                  fields.get('elevation'),
-                                  workout.completion?.elevationGainMeters,
-                                  metersPerElevationUnit,
-                                ),
-                        }),
-                    rpe:
-                      status === 'skipped' || fields.get('rpe') === ''
-                        ? null
-                        : Number(fields.get('rpe')),
-                    reason: String(fields.get('reason') ?? ''),
-                    ...(notes || workout.completion?.notes !== undefined ? { notes } : {}),
-                  },
-                },
-                ...(loads.length
-                  ? [
-                      {
-                        action: 'workout.logStrengthLoads' as const,
-                        id: workout.id,
-                        expectedRevision: workout.revision,
-                        loads,
-                      },
-                    ]
-                  : []),
-              ],
-              key,
-            );
-          }, onClose);
-        }}
+        onSubmit={submit}
       >
         <ToggleGroup
           type="single"
@@ -835,7 +817,7 @@ export function CompletionEditor({
             placeholder="How did it go?"
           />
         </Field>
-        <ErrorMessage error={action.error} />
+        {!review && <ErrorMessage error={action.error} />}
         <div className="dialog-actions">
           <Button variant="outline" type="button" className="button" onClick={close}>
             Cancel
@@ -847,6 +829,25 @@ export function CompletionEditor({
       </WorkspaceDraftForm>
     </Modal>
   );
+}
+
+// Inspectors can survive an out-of-scope refresh while their editor is open.
+// Reconcile the selection against the committed list, including direct saves
+// whose close callback was created before the refresh.
+export function useInspectedWorkout(
+  workouts: Workout[],
+  selectedId: string | null,
+  setSelectedId: (id: string | null) => void,
+) {
+  const [draft, onDraftChange] = useState<Workout | null>(null);
+  const selected =
+    workouts.find((item) => item.id === selectedId) ?? (draft?.id === selectedId ? draft : null);
+  const previous = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!selected && selectedId && previous.current === selectedId) setSelectedId(null);
+    previous.current = selected?.id ?? null;
+  }, [selected, selectedId, setSelectedId]);
+  return { selected, onDraftChange };
 }
 
 export function WorkoutInspector({

@@ -7,7 +7,6 @@ import {
   type Note,
   type TrainingEvent,
   type WorkspaceState,
-  type Workout,
 } from '@athlete-panel/contracts';
 import { Flag, NotebookPen, Plus, CalendarDays, HeartPulse, ArrowUpRight } from 'lucide-react';
 import {
@@ -27,7 +26,12 @@ import { weeklySummary, weekTargets } from '../training/public/shared';
 import { WeeklySummary } from './weekly-summary';
 import { DuplicateWeekDialog } from './duplicate-week-dialog';
 import { weeklySleep, weeklyHrv } from './weekly-sleep';
-import { LinkWorkoutDialog, WorkoutEditor, WorkoutInspector } from '../training/public/client';
+import {
+  LinkWorkoutDialog,
+  WorkoutEditor,
+  WorkoutInspector,
+  useInspectedWorkout,
+} from '../training/public/client';
 import { ContextEditor } from '../athlete/public/client';
 import {
   ActivityCard,
@@ -369,9 +373,7 @@ function OnlineCalendar({
   );
   const [detail, setDetail] = useState<(CardSelection & { originDate?: string }) | null>(null);
   const nights = useMemo(() => sleepNights(data.health), [data.health]);
-  const [editingWorkout, setEditingWorkout] = useState<Workout | null>(null);
-  const inRange = data.workouts.find((workout) => workout.id === selectedId);
-  const selected = inRange ?? (editingWorkout?.id === selectedId ? editingWorkout : null);
+  const { selected, onDraftChange } = useInspectedWorkout(data.workouts, selectedId, setSelectedId);
   const weeks = useMemo(
     () =>
       [0, 1, 2].map((week) => {
@@ -490,10 +492,7 @@ function OnlineCalendar({
           selected && (
             <WorkoutInspector
               workout={selected}
-              onDraftChange={(draft) => {
-                setEditingWorkout(draft);
-                if (!draft && !inRange) setSelectedId(null);
-              }}
+              onDraftChange={onDraftChange}
               onClose={() => setSelectedId(null)}
             />
           )

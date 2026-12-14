@@ -35,7 +35,7 @@ import {
 import { ChevronDown, ChevronRight, Copy, Edit3, Layers, Moon, Plus, Trash2 } from 'lucide-react';
 import { Fragment, useState, type ReactNode } from 'react';
 
-import { mutate, WorkoutEditor, WorkoutInspector } from './editors';
+import { mutate, WorkoutEditor, WorkoutInspector, useInspectedWorkout } from './editors';
 import { addDays, todayInTimeZone } from './dates';
 import { planDeleteQuestion } from './delete-questions';
 import { planWeeks, plannedDuration, weekToOpen } from './plan-workouts';
@@ -399,9 +399,7 @@ function PlanDetails({
   const workouts = data.workouts.filter(
     (workout) => workout.schedule.kind === 'plan' && workout.schedule.planId === plan.id,
   );
-  const [editingWorkout, setEditingWorkout] = useState<Workout | null>(null);
-  const inPlan = workouts.find((workout) => workout.id === selectedId);
-  const selected = inPlan ?? (editingWorkout?.id === selectedId ? editingWorkout : null);
+  const { selected, onDraftChange } = useInspectedWorkout(workouts, selectedId, setSelectedId);
   const weeks = planWeeks(workouts);
   const phases = planPhases(plan, data.plans, data.periods);
   const openWeek = weekToOpen(
@@ -553,10 +551,7 @@ function PlanDetails({
         <WorkoutInspector
           key={selected.id}
           workout={selected}
-          onDraftChange={(draft) => {
-            setEditingWorkout(draft);
-            if (!draft && !inPlan) setSelectedId(null);
-          }}
+          onDraftChange={onDraftChange}
           onClose={() => setSelectedId(null)}
           alwaysOverlay
         />

@@ -363,6 +363,9 @@ test('UX-03 review keeps a moved workout, its new elevation and decimal precisio
   await expect(editor).toContainText('Your draft · Keep draft');
   await button(page, 'Save reviewed changes').click();
   await expect(editor).toBeHidden();
+  await goToCalendarDate(page, moved);
+  await expect(button(page, 'Open ' + title)).toBeVisible();
+  await expect(button(page, 'Close workout details')).toHaveCount(0);
   await page.reload();
   await goToCalendarDate(page, moved);
   await button(page, 'Open ' + title).click();

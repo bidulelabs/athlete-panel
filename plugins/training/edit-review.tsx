@@ -3,6 +3,7 @@
 import type { CommandInput, Plan, Workout } from '@athlete-panel/contracts';
 import {
   Button,
+  ErrorMessage,
   Field,
   fetchWorkspace,
   dateLabel,
@@ -12,7 +13,7 @@ import {
   useWorkspace,
   type useAction,
 } from '@athlete-panel/ui';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { unitFieldText } from './unit-field';
 import { valueText } from './history-summary';
 import { WorkoutPrescription } from './prescription';
@@ -83,87 +84,123 @@ function reviewFields(original: Workout, latest: Workout, edit: Edit) {
   });
 }
 
-// Keep the submitted draft mounted. Only an explicit, rejected write can enter review.
-// An uncertain response must retain its original idempotency key and recovery flow.
-export function useEditReview(original: Workout | undefined, action: Action, onClose: () => void) {
+type ReviewedWrite = { commands: CommandInput[]; idempotencyKey: string };
+
+function reviewedWrite(
+  commands: CommandInput[],
+  revision: number,
+  values: Record<string, unknown>,
+): ReviewedWrite {
+  return {
+    idempotencyKey: requestId(),
+    commands: commands.map((command) => {
+      if (command.action === 'workout.logStrengthLoads')
+        return { ...command, expectedRevision: revision };
+      if (command.action === 'workout.complete' || command.action === 'workout.update')
+        return { ...command, expectedRevision: revision, values } as Edit;
+      return command;
+    }),
+  };
+}
+
+export function useEditReview(
+  original: Workout | undefined,
+  action: Action,
+  onClose: () => void,
+  readCommands: (form: HTMLFormElement) => CommandInput[],
+) {
   const { request, from, refresh } = useWorkspace();
-  const [attempt, setAttempt] = useState<CommandInput[]>([]);
+  const [key] = useState(requestId);
   const [loaded, setLoaded] = useState<{
-    error: ReloadableRequestError;
-    workout: Workout | null;
+    workout: Workout;
     plans: Plan[];
+    commands: CommandInput[];
   }>();
-  const edit = attempt[0];
-  const latest = loaded?.workout;
-  const compare =
-    original &&
-    latest &&
-    loaded.error === action.error &&
-    (edit?.action === 'workout.update' || edit?.action === 'workout.complete');
+  const [pending, setPending] = useState<ReviewedWrite>();
+  const currentDraft = useRef(readCommands);
+  useLayoutEffect(() => {
+    currentDraft.current = readCommands;
+  });
+  const form = useRef<HTMLFormElement | null>(null);
+  const attempt = useRef(0);
+  const reviewed = useRef(false);
   function close() {
     onClose();
-    if (loaded) void refresh();
+    if (reviewed.current) void refresh();
   }
-  async function write(commands: CommandInput[], idempotencyKey: string) {
+  async function write(payload: ReviewedWrite) {
+    const sequence = ++attempt.current;
     try {
-      return await request('training', 'mutate', { commands, idempotencyKey });
+      return await request('training', 'mutate', payload);
     } catch (error) {
-      if (!original || !(error instanceof ReloadableRequestError) || !error.rejectionReason)
-        throw error;
-      // A global refresh can unmount the editor when a concurrent change moved
-      // this workout outside the calendar. Keep the comparison local until close.
-      const conflict = new ReloadableRequestError(
+      // Keep the entire reviewed transaction, including strength commands and
+      // its original key, if the server may already have applied it.
+      if (error instanceof ReloadableRequestError && !error.rejectionReason) throw error;
+      setPending(undefined);
+      if (!original || !(error instanceof ReloadableRequestError)) throw error;
+      setLoaded(undefined);
+      throw new ReloadableRequestError(
         error.message,
         async () => {
+          // A global refresh can move the workout out of the editor's range.
           const { state } = await fetchWorkspace(from, from, 'all');
-          const workout = state.workouts.find((item) => item.id === original.id) ?? null;
-          setLoaded({ error: conflict, workout, plans: state.plans });
-          if (!workout)
+          if (sequence !== attempt.current || !form.current?.isConnected) return;
+          reviewed.current = true;
+          const workout = state.workouts.find((item) => item.id === original.id);
+          if (!workout) {
             action.setError(
               'This workout was removed. Copy any edits you need before closing the draft.',
             );
+            return;
+          }
+          // Read both live inputs and React state after the fetch. Buttons such
+          // as Remove interval and Skipped don't emit a form change event.
+          if (!form.current.reportValidity()) return;
+          try {
+            const commands = currentDraft.current(form.current);
+            setLoaded({ workout, plans: state.plans, commands });
+            action.setError(null);
+          } catch (invalid) {
+            action.setError(
+              invalid instanceof Error ? invalid.message : 'Check the draft before reviewing.',
+            );
+          }
         },
         error.rejectionReason,
       );
-      throw conflict;
     }
   }
-  function send(commands: CommandInput[], idempotencyKey: string) {
-    setAttempt(commands);
-    return write(commands, idempotencyKey);
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const element = event.currentTarget;
+    form.current = element;
+    void action.run(() => write({ commands: readCommands(element), idempotencyKey: key }), onClose);
   }
-  const review = compare && (
-    <EditReview
-      key={latest.revision}
-      original={original}
-      latest={latest}
-      plans={loaded.plans}
-      edit={edit}
-      hasLoads={attempt.length > 1}
-      close={close}
-      save={(values) =>
-        void action.run(() => {
-          const commands = attempt.map((command) => {
-            if (command.action === 'workout.logStrengthLoads')
-              return { ...command, expectedRevision: latest.revision };
-            if (command.action === 'workout.complete' || command.action === 'workout.update')
-              return { ...command, expectedRevision: latest.revision, values } as Edit;
-            return command;
-          });
-          return write(commands, requestId());
-        }, onClose)
-      }
-    />
-  );
-  return {
-    send,
-    close,
-    review,
-    resetReview: () => {
-      if (action.error instanceof ReloadableRequestError && action.error.rejectionReason)
-        action.setError(null);
-    },
-  };
+  const edit = loaded?.commands[0];
+  const review = original &&
+    loaded &&
+    (edit?.action === 'workout.update' || edit?.action === 'workout.complete') && (
+      <EditReview
+        key={loaded.workout.revision}
+        original={original}
+        latest={loaded.workout}
+        plans={loaded.plans}
+        edit={edit}
+        hasLoads={loaded.commands.length > 1}
+        action={action}
+        retrying={!!pending}
+        close={close}
+        save={(values) =>
+          void action.run(() => {
+            const payload =
+              pending ?? reviewedWrite(loaded.commands, loaded.workout.revision, values);
+            setPending(payload);
+            return write(payload);
+          }, onClose)
+        }
+      />
+    );
+  return { submit, close, review };
 }
 
 function resultsChanged(original: Workout, latest: Workout, edit: Edit, hasLoads: boolean) {
@@ -200,6 +237,8 @@ function describe(key: string, value: unknown, units: 'metric' | 'imperial', pla
     return units === 'imperial'
       ? unitFieldText(value, 0.3048) + ' ft'
       : unitFieldText(value, 1) + ' m';
+  if (key === 'performedDate' && typeof value === 'string')
+    return dateLabel(value, { day: 'numeric', month: 'short', year: 'numeric' });
   if (key === 'schedule' && value && typeof value === 'object' && 'date' in value)
     return dateLabel(String(value.date), { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -214,12 +253,34 @@ function describe(key: string, value: unknown, units: 'metric' | 'imperial', pla
   return valueText(comparable(key, value), key, units, plans) ?? 'Not set';
 }
 
+const measurements = ['durationSeconds', 'distanceMeters', 'elevationGainMeters', 'rpe'] as const;
+const skipFields = new Set<string>(['status', ...measurements]);
+
+function reviewedValues(
+  edit: Edit,
+  rows: ReturnType<typeof reviewFields>,
+  choices: Record<string, string>,
+) {
+  const values: Record<string, unknown> = { ...edit.values };
+  for (const row of rows) {
+    if ((choices[row.key] || row.choice) !== 'saved') continue;
+    // Keep required fields explicit. Omitted patch fields keep their saved
+    // value, including legacy defaults that were stored as absent.
+    if (edit.action === 'workout.complete' && (row.key === 'status' || row.key === 'performedDate'))
+      values[row.key] = row.current;
+    else delete values[row.key];
+  }
+  return values;
+}
+
 function EditReview({
   original,
   latest,
   plans,
   edit,
   hasLoads,
+  action,
+  retrying,
   close,
   save,
 }: {
@@ -228,6 +289,8 @@ function EditReview({
   plans: Plan[];
   edit: Edit;
   hasLoads: boolean;
+  action: Action;
+  retrying: boolean;
   close: () => void;
   save: (values: Record<string, unknown>) => void;
 }) {
@@ -238,27 +301,20 @@ function EditReview({
   }, []);
   const [choices, setChoices] = useState<Record<string, string>>({});
   const rows = reviewFields(original, latest, edit);
-  const logging = edit.action === 'workout.complete';
   const incompatible = resultsChanged(original, latest, edit, hasLoads);
   const units = data.profile?.units ?? 'metric';
+  const skipChoice =
+    edit.action === 'workout.complete' &&
+    latest.completion &&
+    (edit.values.status === 'skipped' || latest.completion.status === 'skipped');
   const resolved = rows.every((row) => row.choice || choices[row.key]);
-  const values: Record<string, unknown> = { ...edit.values };
-  for (const row of rows) {
-    if ((row.choice ?? choices[row.key]) === 'saved') {
-      // Omit unchanged patch fields, including legacy defaults that were stored as absent.
-      if (logging && (row.key === 'status' || row.key === 'performedDate'))
-        values[row.key] = row.current;
-      else delete values[row.key];
-    }
-  }
+  const values = reviewedValues(edit, rows, choices);
   const invalidSkip =
-    logging &&
+    edit.action === 'workout.complete' &&
     values.status === 'skipped' &&
-    ['durationSeconds', 'distanceMeters', 'elevationGainMeters', 'rpe'].some(
-      (key) =>
-        values[key] != null ||
-        (!(key in values) && rows.some((row) => row.key === key && row.current != null)),
-    );
+    (hasLoads ||
+      Boolean(edit.exerciseSets?.length) ||
+      measurements.some((key) => (key in values ? values[key] : latest.completion?.[key]) != null));
   return (
     <section className="dialog-body edit-review" aria-label="Compare changes">
       <h3 tabIndex={-1} ref={heading}>
@@ -270,15 +326,16 @@ function EditReview({
           <strong>{label}</strong>
           <div>Saved · {describe(key, current, units, plans)}</div>
           <div>Your draft · {describe(key, draft, units, plans)}</div>
-          {choice ? (
+          {choice && !(skipChoice && skipFields.has(key)) ? (
             <small>{choice === 'saved' ? 'Keeping saved value' : 'Keeping your edit'}</small>
           ) : (
             <Field label={`Keep for ${label}`}>
               <NativeSelect
-                value={choices[key] ?? ''}
+                disabled={retrying || action.busy}
+                value={choices[key] ?? choice ?? ''}
                 onChange={(e) => setChoices({ ...choices, [key]: e.target.value })}
               >
-                <option value="">Choose a value</option>
+                {!choice && <option value="">Choose a value</option>}
                 <option value="saved">Saved value</option>
                 <option value="draft">My edit</option>
               </NativeSelect>
@@ -299,15 +356,16 @@ function EditReview({
           before saving.
         </p>
       )}
+      <ErrorMessage error={action.error} />
       <div className="dialog-actions">
-        <Button variant="outline" onClick={close}>
+        <Button variant="outline" disabled={action.busy} onClick={close}>
           Use saved version
         </Button>
         <Button
-          disabled={disconnected || !resolved || incompatible || invalidSkip}
+          disabled={action.busy || disconnected || !resolved || incompatible || invalidSkip}
           onClick={() => save(values)}
         >
-          Save reviewed changes
+          {action.busy ? 'Saving…' : retrying ? 'Retry reviewed save' : 'Save reviewed changes'}
         </Button>
       </div>
     </section>

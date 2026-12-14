@@ -4,7 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- Calendar editors keep keyboard focus, and phone week summaries open in view. Settings tabs keep drafts, and changing races or using browser history asks before discarding unsaved changes. You can compare conflicting workout edits and completion logs before saving again. Invalid titles and heart-rate zones point to the field to fix.
+- Calendar editors keep keyboard focus, and phone week summaries open in view. Settings tabs keep drafts. Changing races, leaving through the sidebar and using browser history ask before discarding edits. You can compare conflicting workout edits and completion logs, then retry a reviewed save if the connection drops. Invalid titles and heart-rate zones point to the field to fix.
 - Review the full workout before linking an activity. Chart labels are easier to read in both themes, dates stay visible as tables scroll, and the year heatmap shows the selected day by touch or keyboard. No upgrade steps.
 - The Welcome setup dialog no longer repeats itself: the introduction under the title, the lines about changing these later in Settings and about heart-rate zones, and the footer are gone. The steps, fields and buttons are unchanged, and the close button is still named **Finish setup later**.
 - In proposal review, an item an assistant adds or removes, such as an aid station, a pacing section, a gear item, an exercise, an interval or a nutrition product, now reads as one row with its name and key facts (for example **Aid station 3** with **Synthetic station, 31 km**). A closed **Show fields** fold under the row lists every field. An item that changes still lists one row per changed field. No upgrade steps.

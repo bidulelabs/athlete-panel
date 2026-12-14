@@ -294,11 +294,11 @@
 .charts-plot.charts-plot-nights {
   height: 180px;
 }
-.charts-plot .recharts-cartesian-axis-tick text,
+.charts-plot .recharts-cartesian-axis-tick-value,
 .charts-plot .recharts-label,
-.charts-plot-hours .recharts-cartesian-axis-tick text,
+.charts-plot-hours .recharts-cartesian-axis-tick-value,
 .charts-plot-hours .recharts-label,
-.charts-plot-climbing .recharts-cartesian-axis-tick text,
+.charts-plot-climbing .recharts-cartesian-axis-tick-value,
 .charts-plot-climbing .recharts-label {
   font-size: 12px;
   fill: var(--muted);
@@ -349,6 +349,15 @@
 }
 .charts-values-scroll {
   overflow-x: auto;
+}
+.charts-values tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+  box-shadow: inset -1px 0 var(--line);
+  white-space: normal;
+  min-width: 6rem;
 }
 .charts-values table {
   font-variant-numeric: tabular-nums;

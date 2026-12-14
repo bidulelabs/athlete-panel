@@ -173,6 +173,18 @@ export function LinkWorkoutDialog({
                 ))}
               </NativeSelect>
             </Field>
+            {candidate && (
+              <p style={{ overflowWrap: 'anywhere' }} aria-live="polite">
+                <strong>{candidate.title}</strong>
+                <br />
+                {dateLabel(candidate.date, {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                })}{' '}
+                · {sportSelectionLabel(candidate)} · Planned {duration(candidate.durationSeconds)}
+              </p>
+            )}
             {candidate?.completion && (
               <p className="form-footnote">
                 {activityProviderLabel(activity.provider)} measurements replace the manually logged{' '}

@@ -3,6 +3,7 @@
 import { PublicDemoContext } from './markdown-content';
 export { PublicDemoContext } from './markdown-content';
 import { Alert } from './index';
+import { useWorkspaceNavigation } from './provider';
 import {
   WorkspaceFrame,
   NavigationIcon,
@@ -501,11 +502,7 @@ export function WorkspaceApp({
     }),
     [reloadSavedData, endSession],
   );
-  const navigate = useCallback((nextPath: string) => {
-    window.history.pushState(null, '', nextPath);
-    window.dispatchEvent(new PopStateEvent('popstate'));
-    window.scrollTo({ top: 0 });
-  }, []);
+  const navigate = useWorkspaceNavigation();
   return (
     <PublicDemoContext.Provider value={publicDemo}>
       <WorkspaceFrame

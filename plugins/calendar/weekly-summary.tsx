@@ -1,7 +1,8 @@
 'use client';
 
 import { activityProviderLabel, sportSelectionLabel } from '@athlete-panel/contracts';
-import { useId, useState, type ReactNode } from 'react';
+import { readPhoneCalendarPosition } from './navigation';
+import { useLayoutEffect, useRef, useId, useState, type ReactNode } from 'react';
 import {
   ChevronDown,
   Moon,
@@ -300,9 +301,26 @@ function WeekHeader({
   expanded: boolean;
   children: ReactNode;
 }) {
+  const heading = useRef<HTMLDivElement>(null);
+  const returnDay = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const week = heading.current?.closest<HTMLElement>('[data-week-start]');
+    if (!week || !returnDay.current) return;
+    if (expanded) {
+      const toolbar = document.querySelector('.calendar-sticky');
+      if (toolbar)
+        window.scrollBy({
+          top: week.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom,
+          behavior: 'instant',
+        });
+    } else {
+      returnDay.current.scrollIntoView({ block: 'start', behavior: 'instant' });
+      returnDay.current = null;
+    }
+  }, [expanded]);
   return (
     <div className="week-summary-header">
-      <div className="week-summary-heading">
+      <div ref={heading} className="week-summary-heading">
         <div className="week-summary-date">
           <h2>{dates}</h2>
           {start <= today && end >= today && <span className="week-current-label">This week</span>}
@@ -314,6 +332,16 @@ function WeekHeader({
             size="icon"
             id={buttonId}
             className="week-summary-toggle"
+            onClick={() => {
+              if (expanded) return;
+              const week = heading.current?.closest<HTMLElement>('[data-week-start]') ?? null;
+              const position = readPhoneCalendarPosition(
+                week?.closest<HTMLElement>('.calendar-workspace') ?? null,
+              );
+              returnDay.current = position
+                ? (week?.querySelector<HTMLElement>(`[data-date="${position.date}"]`) ?? null)
+                : null;
+            }}
             aria-controls={regionId}
             aria-label={`${expanded ? 'Collapse' : 'Expand'} summary for ${dates}`}
           >

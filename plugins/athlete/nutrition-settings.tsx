@@ -291,10 +291,12 @@ const saveNutrition = (
 function HourlyAmountsCapacityAndPreferencesForm({
   nutrition,
   revision,
+  onDirty,
   request,
 }: {
   nutrition: NutritionProfile;
   revision: number | null;
+  onDirty: (dirty: boolean) => void;
   request: PluginPageProps['request'];
 }) {
   const action = useAction();
@@ -321,11 +323,19 @@ function HourlyAmountsCapacityAndPreferencesForm({
     await action.run(async () => {
       await saveNutrition(request, next, revision);
       setLoadedNutrition(next);
+      onDirty(false);
       setSaved(true);
     });
   }
   return (
-    <form key={formKey} onSubmit={submit}>
+    <form
+      key={formKey}
+      onSubmit={submit}
+      onChange={() => {
+        onDirty(true);
+        setSaved(false);
+      }}
+    >
       {changedElsewhere && (
         <Alert className="callout" role="status">
           <p>
@@ -339,6 +349,7 @@ function HourlyAmountsCapacityAndPreferencesForm({
             disabled={action.busy}
             onClick={() => {
               setLoadedNutrition(nutrition);
+              onDirty(false);
               setFormKey((key) => key + 1);
               setSaved(false);
               action.setError(null);
@@ -403,7 +414,8 @@ export function NutritionSettings({
   data,
   request,
   onOpenProfile,
-}: PluginPageProps & { onOpenProfile: () => void }) {
+  onDirty,
+}: PluginPageProps & { onOpenProfile: () => void; onDirty: (dirty: boolean) => void }) {
   const confirm = useConfirm();
   const action = useAction();
   const [editing, setEditing] = useState<{ product?: NutritionProduct } | null>(null);
@@ -453,6 +465,7 @@ export function NutritionSettings({
       <HourlyAmountsCapacityAndPreferencesForm
         nutrition={nutrition}
         revision={revision}
+        onDirty={onDirty}
         request={request}
       />
       {editing && (

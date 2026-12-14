@@ -1,3 +1,4 @@
+import { expectAxisContrast } from './chart-contrast';
 import { test, expect, type Page } from '@playwright/test';
 import { chartsSummaryInputSchema, emptyWorkspace } from '@athlete-panel/contracts';
 import { chartsSummary } from '../../plugins/charts/summary';
@@ -125,6 +126,25 @@ for (const theme of ['dark', 'light'] as const)
       '30m (1 of 2 sessions without duration)',
     );
     await expect(valueRow(page, 'Week of 14 Jan (in progress)')).toContainText('No plan');
+    await expectAxisContrast(figure);
+    // UX-07. The last column must be readable alongside the row's week.
+    const scroll = table.locator('..');
+    const left = await scroll.evaluate((el) => el.getBoundingClientRect().left);
+    const offset = await scroll.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+      return el.scrollLeft;
+    });
+    if (info.project.name === 'mobile') expect(offset).toBeGreaterThan(0);
+    for (const row of [table.getByRole('row').first(), valueRow(page, 'Week of 26 Nov')]) {
+      const cells = row.locator('th, td');
+      expect((await cells.first().boundingBox())!.x).toBeCloseTo(left, 0);
+      expect((await cells.last().boundingBox())!.x).toBeGreaterThan(
+        left + (await cells.first().boundingBox())!.width - 1,
+      );
+    }
+    await scroll.evaluate((el) => {
+      el.scrollLeft = 0;
+    });
     await takeScreenshots(page, 'charts', info.project.name, theme);
   });
 

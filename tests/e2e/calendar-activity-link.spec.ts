@@ -268,3 +268,42 @@ test('asks before a drop replaces a manual log, and outlines only the card under
     await ownerCommand(page, baseURL!, { action: 'plan.delete', id: plan, expectedRevision: 1 });
   }
 });
+
+test('completion review blocks an edit after another session links a recording', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const id = randomUUID();
+  const activity = await uploadRecording(page, baseURL!, appleUuid(7103), recordedOn);
+  await ownerCommand(page, baseURL!, {
+    action: 'workout.create',
+    values: {
+      id,
+      title: 'Review recorded run',
+      sport: 'running',
+      schedule: { kind: 'independent', date: plannedOn },
+    },
+  });
+  try {
+    await goToCalendarDate(page, plannedOn);
+    await page.getByRole('button', { name: 'Open Review recorded run', exact: true }).click();
+    await page.getByRole('button', { name: 'Log workout', exact: true }).click();
+    await page.getByLabel('Completion notes').fill('Manual notes');
+    await ownerCommand(page, baseURL!, {
+      action: 'workout.link',
+      id,
+      expectedRevision: 1,
+      activityId: activity.id,
+    });
+    await page.getByRole('button', { name: 'Save completion' }).click();
+    await page.getByRole('button', { name: 'Reload saved data' }).click();
+    const review = page.getByRole('region', { name: 'Compare changes' });
+    await expect(review).toContainText('The recording or strength results changed');
+    await expect(review.getByRole('button', { name: 'Save reviewed changes' })).toBeDisabled();
+    await review.getByRole('button', { name: 'Use saved version' }).click();
+    await expect(page.getByRole('button', { name: 'View imported activity' })).toBeVisible();
+  } finally {
+    await deleteWorkouts(page, baseURL!, plannedOn, recordedOn, [id]);
+  }
+});

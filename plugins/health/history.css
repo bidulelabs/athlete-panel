@@ -60,7 +60,7 @@
   aspect-ratio: auto;
   font-variant-numeric: tabular-nums;
 }
-.health-sleep-plot .recharts-cartesian-axis-tick text {
+.health-sleep-plot .recharts-cartesian-axis-tick-value {
   fill: var(--muted);
   font-size: 12px;
 }

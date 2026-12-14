@@ -487,6 +487,13 @@ test('a failed initial week keeps the loaded dates and Settings usable through r
   await expect(error).toBeHidden();
   await expect(displayName).toHaveValue('Unsaved name');
 
+  const profileUrl = page.url();
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.goBack();
+  await expect(page).toHaveURL(profileUrl);
+  await expect(displayName).toHaveValue('Unsaved name');
+
+  page.once('dialog', (dialog) => dialog.accept());
   await page.goBack();
   await expect(directory).toBeVisible();
   await page.goBack();

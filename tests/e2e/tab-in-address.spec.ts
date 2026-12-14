@@ -97,6 +97,11 @@ test('Settings closes the note editor when browser Back leaves the profile', asy
   await page.getByRole('button', { name: 'Add note', exact: true }).first().click();
   const editor = page.getByRole('dialog', { name: 'Add note' });
   await editor.getByLabel('Title', { exact: true }).fill('Unsaved note');
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.goBack();
+  await expect(page).toHaveURL(/tab=notes/);
+  await expect(editor.getByLabel('Title', { exact: true })).toHaveValue('Unsaved note');
+  page.once('dialog', (dialog) => dialog.accept());
   await page.goBack();
   await page.getByRole('link', { name: /^Activity sources/ }).click();
   await expect(page).toHaveURL(/\/settings\?tab=activity-sources$/);

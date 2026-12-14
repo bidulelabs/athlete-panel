@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -36,7 +37,106 @@ export function useConfirm(): Confirm {
   if (!confirm) throw new Error('Confirmation requires UiProvider.');
   return confirm;
 }
+type DraftGuard = { dirty: () => boolean; busy: boolean };
+const Drafts = createContext<Set<DraftGuard> | null>(null);
+
+export function useDraftNavigation(dirty?: () => boolean, busy = false) {
+  const drafts = useContext(Drafts);
+  useLayoutEffect(() => {
+    if (!dirty || !drafts) return;
+    const guard = { dirty, busy };
+    drafts.add(guard);
+    function beforeUnload(event: BeforeUnloadEvent) {
+      if (!guard.dirty()) return;
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    // Uncontrolled inputs can change without another render.
+    function syncUnload() {
+      if (guard.dirty()) window.addEventListener('beforeunload', beforeUnload);
+      else window.removeEventListener('beforeunload', beforeUnload);
+    }
+    syncUnload();
+    window.addEventListener('input', syncUnload);
+    return () => {
+      drafts.delete(guard);
+      window.removeEventListener('input', syncUnload);
+      window.removeEventListener('beforeunload', beforeUnload);
+    };
+  }, [drafts, dirty, busy]);
+}
+
+function draftState(drafts: Set<DraftGuard>) {
+  let dirty = false;
+  for (const draft of drafts) {
+    if (!draft.dirty()) continue;
+    if (draft.busy) return 'saving';
+    dirty = true;
+  }
+  return dirty ? 'dirty' : 'clean';
+}
+
+const question = 'Discard your changes?';
+
+// Mark each workspace entry, including in browsers without the Navigation API.
+// Tab and filter changes replace the URL but retain this position.
+function historyIndex(): number {
+  const navigation = (window as Window & { navigation?: { currentEntry?: NavigationHistoryEntry } })
+    .navigation;
+  const index = navigation?.currentEntry?.index;
+  return index !== undefined && index >= 0 ? index : (history.state?.athletePanelPosition ?? 0);
+}
+
+export function useWorkspaceNavigation() {
+  const drafts = useContext(Drafts);
+  const confirm = useConfirm();
+  return useCallback(
+    async (nextPath: string) => {
+      if (drafts) {
+        const state = draftState(drafts);
+        if (state === 'saving') return;
+        if (state === 'dirty' && !(await confirm(question, 'Discard changes'))) return;
+      }
+      window.history.pushState({ athletePanelPosition: historyIndex() + 1 }, '', nextPath);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      window.scrollTo({ top: 0 });
+    },
+    [drafts, confirm],
+  );
+}
+
+function useHistoryGuard(drafts: Set<DraftGuard>) {
+  useLayoutEffect(() => {
+    let position = historyIndex();
+    let returning = false;
+    const guard = (event: PopStateEvent) => {
+      const current = historyIndex();
+      if (returning && current === position) {
+        returning = false;
+        event.stopImmediatePropagation();
+        return;
+      }
+      // Workspace links ask before pushing. Browser traversal has already
+      // changed the URL and needs a synchronous answer before listeners run.
+      const state = event.isTrusted ? draftState(drafts) : 'clean';
+      if (state === 'clean' || (state === 'dirty' && window.confirm(question))) {
+        position = current;
+        return;
+      }
+      event.stopImmediatePropagation();
+      if (position !== current) {
+        returning = true;
+        history.go(position - current);
+      }
+    };
+    window.addEventListener('popstate', guard, true);
+    return () => window.removeEventListener('popstate', guard, true);
+  }, [drafts]);
+}
+
 export function UiProvider({ children }: { children: ReactNode }) {
+  const [drafts] = useState(() => new Set<DraftGuard>());
+  useHistoryGuard(drafts);
   const [prompt, setPrompt] = useState<{ message: string; action: string } | null>(null);
   const pending = useRef<((value: boolean) => void) | null>(null);
   const isPending = useCallback(() => pending.current !== null, []);
@@ -73,7 +173,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
     <TooltipProvider delayDuration={300}>
       <ConfirmContext.Provider value={confirm}>
         <ConfirmationLayerContext.Provider value={confirmationLayer}>
-          {children}
+          <Drafts.Provider value={drafts}>{children}</Drafts.Provider>
         </ConfirmationLayerContext.Provider>
         <AlertDialog
           open={prompt !== null}

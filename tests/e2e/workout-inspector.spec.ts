@@ -1134,9 +1134,11 @@ test('WD-03/06: an in-flight log resists accidental dismissal and a stale respon
   } finally {
     finish();
   }
-  await dialog.getByRole('button', { name: 'Reload saved data' }).click();
   await expect(duration).toBeEditable();
   await expect(duration).toHaveValue('32');
+  await dialog.getByRole('button', { name: 'Reload saved data' }).click();
+  const review = dialog.getByRole('region', { name: 'Compare changes' });
+  await expect(review).toContainText('Your draft · 32m');
   await expect(page.locator('.completion-receipt')).toBeEmpty();
   await page.keyboard.press('Escape');
   await confirm.getByRole('button', { name: 'Discard changes' }).click();
@@ -1196,8 +1198,10 @@ test('a workout editor with nothing changed closes at once on Escape and on a ta
   await page.keyboard.press('Escape');
   await expect(editor).toHaveCount(0);
   await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+  // The third editor has just mounted. Wait for its input to be focused
+  // and actionable before sending a raw touch at the backdrop.
   await expect(title).toBeFocused();
-  await title.click();
+  await title.click({ trial: true });
   await tapOutside(page);
   await expect(editor).toHaveCount(0);
   await expect(page.getByRole('alertdialog')).toHaveCount(0);

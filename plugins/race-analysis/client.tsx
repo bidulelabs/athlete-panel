@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Flag, Upload } from 'lucide-react';
 import {
   Button,
@@ -20,7 +20,6 @@ import {
   localDate,
   useAction,
   useConfirm,
-  useDraftNavigation,
   useTabInAddress,
   type PluginPageProps,
   type ExtensionSelection,
@@ -597,7 +596,16 @@ export default function RacePage(props: PluginPageProps) {
   const [addingRace, setAddingRace] = useState(false);
   const confirm = useConfirm();
   const [dirty, setDirty] = useState(false);
-  useDraftNavigation(() => dirty);
+  // A refresh after creating a race can change the default before onSaved
+  // asks whether to leave this preparation. Keep the editor on its record.
+  const selectedId = selected?.id;
+  const markPreparation = useCallback(
+    (editing: boolean) => {
+      if (editing && selectedId) setRaceId(selectedId);
+      setDirty(editing);
+    },
+    [selectedId],
+  );
   const addRace = () => setAddingRace(true);
   const undoing = useAction();
   const chooseRace = async (chosenRaceId: string) => {
@@ -612,7 +620,7 @@ export default function RacePage(props: PluginPageProps) {
       return;
     undoing.setError(null);
     setRaceId(chosenRaceId);
-    window.history.replaceState(null, '', `/races?race=${chosenRaceId}`);
+    window.history.replaceState(window.history.state, '', `/races?race=${chosenRaceId}`);
   };
   const today = todayInTimeZone(props.data.profile?.timezone);
   const seasonRaces = racesInSeasonBlock(props.data.events, today);
@@ -664,7 +672,7 @@ export default function RacePage(props: PluginPageProps) {
       )}
       {selected ? (
         <SelectedRace
-          onDirty={setDirty}
+          onDirty={markPreparation}
           key={selected.id}
           raceId={selected.id}
           undoing={undoing}

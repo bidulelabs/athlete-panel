@@ -14,6 +14,7 @@ import {
   requestId,
   startOfWeek,
   useAction,
+  useDraftNavigation,
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
@@ -102,6 +103,7 @@ export function Preparation({
     null,
   );
   const busy = action.busy || undoing.busy || openingCopyDialog.busy;
+  useDraftNavigation(() => draft !== null, busy);
   const savedPlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const racePlan = draft ? draft.racePlan : savedPlan;
   const courseId = course?.id ?? null;

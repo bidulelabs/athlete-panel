@@ -96,7 +96,7 @@ export default function AgentBridgePage(_: PluginPageProps) {
       <ConnectionApproval
         id={connectionId}
         onDone={() => {
-          window.history.replaceState(null, '', '/agent');
+          window.history.replaceState(window.history.state, '', '/agent');
           setConnectionId(null);
           setTab('grants');
           window.requestAnimationFrame(() => connectedAgentsTab.current?.focus());

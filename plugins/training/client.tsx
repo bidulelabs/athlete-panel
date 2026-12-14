@@ -653,7 +653,7 @@ export default function TrainingPage({ data }: PluginPageProps) {
           plan={selected}
           onClose={() => {
             if (window.location.search)
-              window.history.replaceState(null, '', window.location.pathname);
+              window.history.replaceState(window.history.state, '', window.location.pathname);
             setSelectedId(null);
           }}
           onEdit={() => setEditing(selected)}
@@ -665,7 +665,8 @@ export default function TrainingPage({ data }: PluginPageProps) {
           defaultStartDate={newPlanFromAddress?.startDate}
           defaultTitle={newPlanFromAddress?.title}
           onClose={() => {
-            if (newPlanFromAddress) window.history.replaceState(null, '', window.location.pathname);
+            if (newPlanFromAddress)
+              window.history.replaceState(window.history.state, '', window.location.pathname);
             setNewPlanFromAddress(null);
             setEditing(null);
           }}

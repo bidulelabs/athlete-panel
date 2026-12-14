@@ -37,64 +37,106 @@ export function useConfirm(): Confirm {
   if (!confirm) throw new Error('Confirmation requires UiProvider.');
   return confirm;
 }
-// Resolve browser traversal before page listeners can unmount a dirty form. The
-// native question is synchronous because popstate has already changed the URL.
-function historyIndex() {
-  const navigation = (window as Window & { navigation?: { currentEntry?: NavigationHistoryEntry } })
-    .navigation;
-  return navigation?.currentEntry?.index ?? -1;
-}
-
-type DraftGuard = {
-  dirty: () => boolean;
-  busy: boolean;
-  index: number;
-  address: string;
-  state: unknown;
-};
+type DraftGuard = { dirty: () => boolean; busy: boolean };
 const Drafts = createContext<Set<DraftGuard> | null>(null);
 
 export function useDraftNavigation(dirty?: () => boolean, busy = false) {
   const drafts = useContext(Drafts);
   useLayoutEffect(() => {
     if (!dirty || !drafts) return;
-    const guard = {
-      dirty,
-      busy,
-      index: historyIndex(),
-      address: location.href,
-      state: history.state,
-    };
+    const guard = { dirty, busy };
     drafts.add(guard);
+    function beforeUnload(event: BeforeUnloadEvent) {
+      if (!guard.dirty()) return;
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    // Uncontrolled inputs can change without another render.
+    function syncUnload() {
+      if (guard.dirty()) window.addEventListener('beforeunload', beforeUnload);
+      else window.removeEventListener('beforeunload', beforeUnload);
+    }
+    syncUnload();
+    window.addEventListener('input', syncUnload);
     return () => {
       drafts.delete(guard);
+      window.removeEventListener('input', syncUnload);
+      window.removeEventListener('beforeunload', beforeUnload);
     };
   }, [drafts, dirty, busy]);
 }
 
-export function UiProvider({ children }: { children: ReactNode }) {
-  const [drafts] = useState(() => new Set<DraftGuard>());
+function draftState(drafts: Set<DraftGuard>) {
+  let dirty = false;
+  for (const draft of drafts) {
+    if (!draft.dirty()) continue;
+    if (draft.busy) return 'saving';
+    dirty = true;
+  }
+  return dirty ? 'dirty' : 'clean';
+}
+
+const question = 'Discard your changes?';
+
+// Mark each workspace entry, including in browsers without the Navigation API.
+// Tab and filter changes replace the URL but retain this position.
+function historyIndex(): number {
+  const navigation = (window as Window & { navigation?: { currentEntry?: NavigationHistoryEntry } })
+    .navigation;
+  const index = navigation?.currentEntry?.index;
+  return index !== undefined && index >= 0 ? index : (history.state?.athletePanelPosition ?? 0);
+}
+
+export function useWorkspaceNavigation() {
+  const drafts = useContext(Drafts);
+  const confirm = useConfirm();
+  return useCallback(
+    async (nextPath: string) => {
+      if (drafts) {
+        const state = draftState(drafts);
+        if (state === 'saving') return;
+        if (state === 'dirty' && !(await confirm(question, 'Discard changes'))) return;
+      }
+      window.history.pushState({ athletePanelPosition: historyIndex() + 1 }, '', nextPath);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      window.scrollTo({ top: 0 });
+    },
+    [drafts, confirm],
+  );
+}
+
+function useHistoryGuard(drafts: Set<DraftGuard>) {
   useLayoutEffect(() => {
-    let returning: number | undefined;
+    let position = historyIndex();
+    let returning = false;
     const guard = (event: PopStateEvent) => {
-      if (!event.isTrusted) return;
       const current = historyIndex();
-      if (returning === current) {
-        returning = undefined;
+      if (returning && current === position) {
+        returning = false;
         event.stopImmediatePropagation();
         return;
       }
-      const draft = Array.from(drafts).find((item) => item.dirty());
-      if (!draft || (!draft.busy && window.confirm('Discard your changes?'))) return;
+      // Workspace links ask before pushing. Browser traversal has already
+      // changed the URL and needs a synchronous answer before listeners run.
+      const state = event.isTrusted ? draftState(drafts) : 'clean';
+      if (state === 'clean' || (state === 'dirty' && window.confirm(question))) {
+        position = current;
+        return;
+      }
       event.stopImmediatePropagation();
-      if (draft.index >= 0 && current >= 0 && draft.index !== current) {
-        returning = draft.index;
-        history.go(draft.index - current);
-      } else history.pushState(draft.state, '', draft.address);
+      if (position !== current) {
+        returning = true;
+        history.go(position - current);
+      }
     };
     window.addEventListener('popstate', guard, true);
     return () => window.removeEventListener('popstate', guard, true);
   }, [drafts]);
+}
+
+export function UiProvider({ children }: { children: ReactNode }) {
+  const [drafts] = useState(() => new Set<DraftGuard>());
+  useHistoryGuard(drafts);
   const [prompt, setPrompt] = useState<{ message: string; action: string } | null>(null);
   const pending = useRef<((value: boolean) => void) | null>(null);
   const isPending = useCallback(() => pending.current !== null, []);

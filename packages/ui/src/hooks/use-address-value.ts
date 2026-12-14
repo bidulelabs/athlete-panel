@@ -25,7 +25,7 @@ export function useAddressValue(name: string, fallback: string) {
   const choose = (next: string) => {
     setValue(next);
     window.history.replaceState(
-      null,
+      window.history.state,
       '',
       addressWithValue(window.location.href, name, next, fallback),
     );

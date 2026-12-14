@@ -12,7 +12,7 @@ The owner requested implementation on 2026-12-13 after a workspace review. The r
 | P2-01 | Date-first review, linked revisions, comparison and filtered keyset pages | Recreate 12 waiting records, seven expired, five active across two groups and 16 past. Search and page through a larger backlog. |
 | P2-02 | Confirmation and atomic rejection of selected IDs | Confirm ten, retain an independent proposal, recover from failure, restore keyboard focus and verify persisted outcomes. |
 
-[Feature specification](../features/agent-training.md#proposal-inbox) · [Design decision](../decisions/039-proposal-inbox.md) · [Upgrade](../development.md#proposal-inbox-upgrade)
+[Feature specification](../features/agent-training.md#proposal-inbox) · [Design decision](../decisions/040-proposal-inbox.md) · [Upgrade](../development.md#proposal-inbox-upgrade)
 
 ## Verification record
 

@@ -1,4 +1,4 @@
-# 039: Explicit proposal revisions and bounded inbox reads
+# 040: Explicit proposal revisions and bounded inbox reads
 
 ## Record
 

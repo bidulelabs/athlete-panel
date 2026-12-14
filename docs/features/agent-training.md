@@ -110,7 +110,7 @@ Acceptance: [workspace browser scenarios](../../tests/e2e/agent-workspace.spec.t
 
 ### Proposal inbox
 
-The [owner request and verification plan](../plans/agent-proposal-inbox.md) cover a backlog with independent suggestions and multiple revisions. The [inbox decision](../decisions/039-proposal-inbox.md) describes limits and storage.
+The [owner request and verification plan](../plans/agent-proposal-inbox.md) cover a backlog with independent suggestions and multiple revisions. The [inbox decision](../decisions/040-proposal-inbox.md) describes limits and storage.
 
 - **Needs review** counts each pending proposal younger than seven elapsed days, including collapsed revisions and unloaded pages. **Expired**, **Superseded** and **Past proposals** start collapsed when present. They retain details and have separate counts and cursors. Expiry is independent of grant expiry. A revoked grant still blocks application. Seven expired proposals alone produce no notification and seven readable entries.
 - A visible online workspace checks at the next deadline and polls for arrivals. Navigation and the inbox use the same result. Search and filters can find proposals before the next poll. When an open draft is missing from the workspace snapshot, the dialog checks its ID against the pending inbox before reporting a decision. New rows arrive without closing a review or resetting search, selection or scroll. **Show latest** intentionally returns to the unfiltered start. Failed reads retain the last good result and offer retry.

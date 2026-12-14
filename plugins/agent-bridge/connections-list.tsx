@@ -32,7 +32,7 @@ function ConnectionRow({
   now: number;
   onRevoked: (id: string) => void;
 }) {
-  const { request, data, publicDemo } = useWorkspace();
+  const { request, data } = useWorkspace();
   const action = useAction();
   const confirm = useConfirm();
   const history = historicalScope(grant);
@@ -47,7 +47,7 @@ function ConnectionRow({
         ? 'History only · analysis access'
         : 'Training proposals';
   const revoke = async () => {
-    if (publicDemo) return;
+    if (grant.demoSample) return;
     if (
       await confirm(
         `${active ? 'Disconnect' : 'Revoke access for'} “${grant.label || 'Training agent'}”? This revokes its access and prevents applying any pending proposals associated with this connection.`,
@@ -63,7 +63,7 @@ function ConnectionRow({
     <Collapsible className="agent-connection-row">
       <div className="agent-connection-heading">
         <strong>{grant.label || 'Training agent'}</strong>
-        <Badge className="badge">{state}</Badge>
+        <Badge className="badge">{grant.demoSample ? 'Sample' : state}</Badge>
       </div>
       <p className="agent-capability">{capability}</p>
       <p className="agent-row-meta">
@@ -81,8 +81,8 @@ function ConnectionRow({
             <ChevronDown size={16} aria-hidden="true" />
           </Button>
         </CollapsibleTrigger>
-        {active && (
-          <Button variant="outline" disabled={publicDemo || action.busy} onClick={revoke}>
+        {active && !grant.demoSample && (
+          <Button variant="outline" disabled={action.busy} onClick={revoke}>
             {action.busy ? 'Disconnecting…' : 'Disconnect'}
           </Button>
         )}
@@ -93,13 +93,13 @@ function ConnectionRow({
           <p key={line}>{line}</p>
         ))}
         <p>Access expiry: {dateTimeLabel(grant.expiresAt)}</p>
-        {expired && !grant.revoked && (
+        {expired && !grant.revoked && !grant.demoSample && (
           <>
             <p>
               Expired access stops new reads and proposals. Revoking also prevents applying existing
               pending proposals.
             </p>
-            <Button variant="outline" disabled={publicDemo || action.busy} onClick={revoke}>
+            <Button variant="outline" disabled={action.busy} onClick={revoke}>
               {action.busy ? 'Revoking…' : 'Revoke access'}
             </Button>
           </>
@@ -143,7 +143,8 @@ export function ConnectedAgents() {
     <>
       {publicDemo && (
         <p className="muted-text">
-          Disconnecting or revoking agent access is disabled in the shared public demo.
+          Only agents you approved in this browser session can be disconnected here. The sample
+          agent is read-only.
         </p>
       )}
       {active.length ? (

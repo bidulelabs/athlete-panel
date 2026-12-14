@@ -432,8 +432,10 @@ describe('Public demo UI restrictions for agent-bridge', () => {
     workspaceMock.navigate.mockReset();
   });
 
-  it('allows opening and inspecting pending proposals while disabling apply, reject and revoke in publicDemo mode', () => {
+  it('allows a new agent connection and keeps the seeded proposal and grant read-only', () => {
     workspaceMock.publicDemo = true;
+    workspaceMock.envelope.proposals[0]!.demoSample = true;
+    workspaceMock.envelope.grants[0]!.demoSample = true;
     const pageHtml = renderInUi(
       createElement(AgentBridgePage, {
         data: workspaceMock.data,
@@ -446,19 +448,20 @@ describe('Public demo UI restrictions for agent-bridge', () => {
       /<button(?![^>]*\bdisabled="")[^>]*>[^<]*(?:<svg[\s\S]*?<\/svg>)?Review<\/button>/,
     );
     expect(pageHtml).toMatch(
-      /<button[^>]*\bdisabled=""[^>]*>[^<]*(?:<svg[\s\S]*?<\/svg>)?Connect an agent<\/button>/,
+      /<button(?![^>]*\bdisabled="")[^>]*>[^<]*(?:<svg[\s\S]*?<\/svg>)?Connect an agent<\/button>/,
     );
 
+    expect(pageHtml).not.toContain('Select all');
     const dialogHtml = renderInUi(
       createElement(ProposalDialog, {
-        proposal: makeProposalDetails(),
+        proposal: { ...makeProposalDetails(), demoSample: true },
         onClose: vi.fn(),
         onApplied: vi.fn(),
       }),
     );
     expect(dialogHtml).toContain('Ease mid-week threshold intervals after high load.');
     expect(dialogHtml).toContain('Aerobic tempo ride');
-    expect(dialogHtml).toContain('Applying or rejecting proposals is disabled');
+    expect(dialogHtml).toContain('This sample proposal is read-only');
     expect(dialogHtml).toMatch(/<button[^>]*\bdisabled=""[^>]*>Reject proposal<\/button>/);
     expect(dialogHtml).toMatch(
       /<button[^>]*\bdisabled=""[^>]*>[^<]*(?:<svg[\s\S]*?<\/svg>)?Apply all 1 change<\/button>/,
@@ -467,24 +470,26 @@ describe('Public demo UI restrictions for agent-bridge', () => {
 
     const grantsHtml = renderInUi(createElement(ConnectedAgents));
     expect(grantsHtml).toContain('Sample Coach Agent');
-    expect(grantsHtml).toContain('Disconnecting or revoking agent access is disabled');
-    expect(grantsHtml).toMatch(/<button[^>]*\bdisabled=""[^>]*>Disconnect<\/button>/);
+    expect(grantsHtml).toContain('The sample agent is read-only');
+    expect(grantsHtml).not.toContain('>Disconnect</button>');
   });
 
-  it('preserves proposal reject and agent disconnect actions when publicDemo is false', () => {
-    workspaceMock.publicDemo = false;
-    const dialogHtml = renderInUi(
-      createElement(ProposalDialog, {
-        proposal: makeProposalDetails(),
-        onClose: vi.fn(),
-        onApplied: vi.fn(),
-      }),
-    );
-    expect(dialogHtml).not.toContain('Applying or rejecting proposals is disabled');
-    expect(dialogHtml).toMatch(/<button(?![^>]*\bdisabled="")[^>]*>Reject proposal<\/button>/);
+  it.each([true, false])(
+    'allows rejection and disconnection for real connections with publicDemo=%s',
+    (demo) => {
+      workspaceMock.publicDemo = demo;
+      const dialogHtml = renderInUi(
+        createElement(ProposalDialog, {
+          proposal: makeProposalDetails(),
+          onClose: vi.fn(),
+          onApplied: vi.fn(),
+        }),
+      );
+      expect(dialogHtml).not.toContain('This sample proposal is read-only');
+      expect(dialogHtml).toMatch(/<button(?![^>]*\bdisabled="")[^>]*>Reject proposal<\/button>/);
 
-    const grantsHtml = renderInUi(createElement(ConnectedAgents));
-    expect(grantsHtml).not.toContain('Disconnecting or revoking agent access is disabled');
-    expect(grantsHtml).toMatch(/<button(?![^>]*\bdisabled="")[^>]*>Disconnect<\/button>/);
-  });
+      const grantsHtml = renderInUi(createElement(ConnectedAgents));
+      expect(grantsHtml).toMatch(/<button(?![^>]*\bdisabled="")[^>]*>Disconnect<\/button>/);
+    },
+  );
 });

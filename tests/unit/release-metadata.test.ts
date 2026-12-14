@@ -83,6 +83,8 @@ describe('recovery source identity', () => {
       const before = await sourceDigest(root);
       await writeFile(join(root, 'apps/web/public/offline-calendar.html'), 'generated reader');
       await writeFile(join(root, 'apps/web/public/sw.js'), 'generated worker');
+      await mkdir(join(root, 'apps/web/public/agent-setup'));
+      await writeFile(join(root, 'apps/web/public/agent-setup/athlete-panel.mjs'), 'generated CLI');
       for (const dir of ['dev/types', 'types']) {
         await writeFile(
           join(root, 'apps/web/next-env.d.ts'),

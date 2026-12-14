@@ -47,4 +47,5 @@
 **/*.bak
 apps/web/public/offline-calendar.html
 apps/web/public/sw.js
+apps/web/public/agent-setup
 apps/web/next-env.d.ts

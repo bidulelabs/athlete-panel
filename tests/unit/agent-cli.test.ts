@@ -4,12 +4,25 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   agentConfigPath,
+  instanceConfigPath,
   instanceOrigin,
   runAgentCli,
   savePrivateFile,
 } from '../../scripts/lib/agent-client';
 
 describe('agent CLI credential handling', () => {
+  it('keys standalone credentials by normalized origin and leaves checkout settings alone', async () => {
+    const home = '/synthetic';
+    const privateProfile = instanceConfigPath('https://training.example', home);
+    expect(instanceConfigPath('https://TRAINING.example:443/', home)).toBe(privateProfile);
+    expect(privateProfile).not.toBe(await agentConfigPath({}, home));
+    expect(privateProfile).not.toBe(instanceConfigPath('https://demo.example', home));
+    expect(instanceConfigPath('http://127.0.0.1:3000', home)).not.toBe(
+      instanceConfigPath('http://127.0.0.1:3001', home),
+    );
+    expect(() => instanceConfigPath('https://training.example/path', home)).toThrow();
+  });
+
   it('uses the standard credential location unless an explicit path is configured', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'athlete-panel-agent-'));
     try {

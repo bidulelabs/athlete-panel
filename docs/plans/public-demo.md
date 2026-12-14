@@ -2,7 +2,15 @@
 
 [Issue 202](https://github.com/bidulelabs/athlete-panel/issues/202) · [Feature specification](../features/public-demo.md) · [Setup and recovery](../demo-deployment.md)
 
-## Local verification
+## Visitor agent connections
+
+On 2026-12-14 the owner asked to enable agent connections in the public demo and chose “Also allow visitors to apply or reject their own agent’s proposals” when asked about the shared calendar. [Decision](../decisions/041-demo-agent-access.md) · [Feature scope](../features/public-demo.md#agent-connections)
+
+The web app and seed use existing storage. The new seed records the sample grant ID. The [browser checks](../../tests/e2e/workspace.spec.ts) exercise CLI pairing, both decisions, the read-only sample and disconnection. [Database checks](../../tests/integration/public-demo.test.ts) cover isolation, repeated requests, sign-out, training limits and reset.
+
+Local verification on 2026-12-14 passed `pnpm check` (2,142 unit tests), all 704 integration tests, the production web and worker build, and 26 public demo and 52 private agent browser checks across desktop and phone Chromium. After tightening sign-out handling, the 37 relevant integration tests and 26 public browser checks passed again. All runs used synthetic data. No hosted deployment or reset was run.
+
+## Original local verification
 
 | Check | Result |
 | --- | --- |

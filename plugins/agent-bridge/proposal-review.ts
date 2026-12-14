@@ -1,3 +1,5 @@
+import type { OperationContext } from '../../packages/plugin-sdk/src';
+import { visibleGrant } from './demo';
 import { readDraftedScenarioOutcomes } from './race-scenario-drafts';
 import { validateZwiftRequirements } from './zwift-requirements';
 import { plannedLoadOfProposal } from './proposal-week-load';
@@ -96,10 +98,15 @@ function contextChanges(
 }
 
 /** Both owner review and application evaluate the same immutable proposal under the domain lock. */
-export async function evaluateProposal(tx: Transaction, input: { id: string; digest: string }) {
+export async function evaluateProposal(
+  tx: Transaction,
+  input: { id: string; digest: string },
+  owner?: OperationContext,
+) {
   const [proposal] = await tx<
     ProposalRow[]
-  >`select p.id,p.grant_id,${unexpired(tx, true, true)} as active,p.proposal_title as title,p.replaces,p.predecessors,p.status,p.summary,p.digest,p.created_at,p.commands,p.changes,p.context,g.revoked,g.scope from host.proposals p join host.grants g on p.grant_id=g.id where p.id=${input.id} for update`;
+  >`select p.id,p.grant_id,${unexpired(tx, true, true)} as active,p.proposal_title as title,p.replaces,p.predecessors,p.status,p.summary,p.digest,p.created_at,p.commands,p.changes,p.context,g.revoked,g.scope from host.proposals p join host.grants g on p.grant_id=g.id where p.id=${input.id}
+    ${visibleGrant(tx, tx`p.grant_id`, owner?.demoSessionHash)} for update`;
   assert(proposal, 'proposal_unavailable', 'This proposal is missing.', 404);
   assert(
     proposal.digest === input.digest,
@@ -238,9 +245,12 @@ export async function evaluateProposal(tx: Transaction, input: { id: string; dig
   return { proposal, result, review, before, changes };
 }
 
-export async function reviewProposal(body: unknown): Promise<ProposalReview> {
+export async function reviewProposal(
+  body: unknown,
+  context?: OperationContext,
+): Promise<ProposalReview> {
   const { weekStartsOn, ...input } = proposalReviewRequestSchema.parse(body);
-  const evaluated = await transaction((tx) => evaluateProposal(tx, input));
+  const evaluated = await transaction((tx) => evaluateProposal(tx, input, context));
   if (weekStartsOn !== undefined && 'before' in evaluated)
     evaluated.review.plannedLoad = plannedLoadOfProposal(
       evaluated.before,

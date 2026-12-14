@@ -160,7 +160,7 @@ export function ProposalDialog({
   const overview = summarizeProposal(displayChanges);
   const reviewApplicable =
     pending && (review?.applicability === 'ready' || review?.applicability === 'review-required');
-  const canApply = !unavailable && !expired && !publicDemo && reviewApplicable;
+  const canApply = !unavailable && !expired && !proposal.demoSample && reviewApplicable;
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
@@ -345,8 +345,9 @@ export function ProposalDialog({
           )}
         {publicDemo && pending && (
           <Alert role="status" className="callout">
-            Applying or rejecting proposals is disabled in the shared public demo. You can inspect
-            every proposed change above.
+            {proposal.demoSample
+              ? 'This sample proposal is read-only. Connect an agent to try your own changes.'
+              : 'Everyone using the demo can see changes you apply, including the proposal summary in Change history.'}
           </Alert>
         )}
         {canApply && !!proposal.predecessors?.length && (
@@ -367,7 +368,7 @@ export function ProposalDialog({
           </label>
         )}
         <ErrorMessage error={action.error} />
-        {pending && filtered && (
+        {pending && !proposal.demoSample && filtered && (
           <p className="proposal-apply-scope">
             Apply includes all {proposal.changes.length} changes, including those hidden by filters.
           </p>
@@ -378,7 +379,7 @@ export function ProposalDialog({
               <Button
                 variant="ghost"
                 className="button proposal-reject"
-                disabled={unavailable || expired || publicDemo || action.busy}
+                disabled={unavailable || expired || proposal.demoSample || action.busy}
                 onClick={onReject}
               >
                 Reject proposal
@@ -389,9 +390,9 @@ export function ProposalDialog({
               <Button
                 variant="default"
                 className="button primary"
-                disabled={publicDemo || action.busy || !acknowledged || !canApply}
+                disabled={action.busy || !acknowledged || !canApply}
                 onClick={() => {
-                  if (publicDemo) return;
+                  if (proposal.demoSample) return;
                   return action.run(async () => {
                     try {
                       const result = await request('agent-bridge', 'apply', {

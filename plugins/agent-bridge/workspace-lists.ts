@@ -1,3 +1,5 @@
+import type { OperationContext } from '../../packages/plugin-sdk/src';
+import { sampleFlag, visibleGrant } from './demo';
 import { unexpired, revisionFields, type RevisionColumns } from './revisions';
 import type { Fragment, ISql } from 'postgres';
 import {
@@ -16,12 +18,18 @@ type ListedRow = { id: string; pageCount: number | null };
 
 // Current rows and the first archive page share a database snapshot. Later pages
 // look up the boundary by ID so PostgreSQL keeps the full timestamp precision.
-function selectPageIds(sql: ISql, table: Fragment, filter: Fragment, before?: string) {
+function selectPageIds(
+  sql: ISql,
+  table: Fragment,
+  filter: Fragment,
+  visible: Fragment,
+  before?: string,
+) {
   const boundary = before
-    ? sql`and (created_at, id) < (select created_at, id from ${table} where id = ${before})`
+    ? sql`and (created_at, id) < (select created_at, id from ${table} where id = ${before} ${visible})`
     : sql``;
   return sql`select id, (count(*) over ())::int as "pageCount" from ${table}
-    where (${filter}) ${boundary} order by created_at desc, id desc limit ${agentArchivePageSize}`;
+    where (${filter}) ${visible} ${boundary} order by created_at desc, id desc limit ${agentArchivePageSize}`;
 }
 
 function pageInfo(rows: ListedRow[]): AgentArchivePageInfo {
@@ -29,24 +37,33 @@ function pageInfo(rows: ListedRow[]): AgentArchivePageInfo {
   return { remaining, nextBefore: remaining > 0 ? rows.at(-1)!.id : null };
 }
 
-async function grantList(sql: ISql, before?: string) {
-  const archive = selectPageIds(sql, sql`host.grants`, sql`revoked or expires_at <= now()`, before);
+async function grantList(sql: ISql, sessionHash?: string, before?: string) {
+  const visible = visibleGrant(sql, sql`id`, sessionHash);
+  const archive = selectPageIds(
+    sql,
+    sql`host.grants`,
+    sql`revoked or expires_at <= now()`,
+    visible,
+    before,
+  );
   const selected = before
     ? archive
     : sql`select id, null::int as "pageCount" from host.grants
-    where not revoked and expires_at > now() union all (${archive})`;
+    where not revoked and expires_at > now() ${visible} union all (${archive})`;
   const rows = await sql<
     (ListedRow & {
       label: string;
+      sample: boolean;
       expiresAt: Date;
       revoked: boolean;
       scope: unknown;
     })[]
-  >`select g.id, g.label, g.expires_at as "expiresAt", g.revoked, g.scope, s."pageCount"
+  >`select g.id, g.label, ${sampleFlag(sql, sql`g.id`)} as sample, g.expires_at as "expiresAt", g.revoked, g.scope, s."pageCount"
     from (${selected}) s join host.grants g using (id) order by g.created_at desc, g.id desc`;
   return {
     ...pageInfo(rows.filter((row) => row.pageCount !== null)),
-    items: rows.map(({ id, label, expiresAt, revoked, scope }) => ({
+    items: rows.map(({ id, label, expiresAt, revoked, scope, sample }) => ({
+      ...(sample && { demoSample: true as const }),
       id,
       label,
       expiresAt: expiresAt.toISOString(),
@@ -59,6 +76,7 @@ async function grantList(sql: ISql, before?: string) {
 type ProposalGroup = InboxQuery['section'];
 type ProposalRow = ListedRow &
   RevisionColumns & {
+    sample: boolean;
     supersededBy: string | null;
     decidedAt: Date | null;
     status: ProposalSummary['status'];
@@ -70,7 +88,7 @@ type ProposalRow = ListedRow &
     summary: string;
   };
 
-function proposalIds(sql: ISql, group: ProposalGroup, before?: string, query?: InboxQuery) {
+function proposalIds(sql: ISql, group: ProposalGroup, sessionHash?: string, query?: InboxQuery) {
   const state = {
     pending: sql`status='pending' and ${unexpired(sql)}`,
     past: sql`status in ('applied','rejected')`,
@@ -91,14 +109,15 @@ function proposalIds(sql: ISql, group: ProposalGroup, before?: string, query?: I
     sql,
     sql`host.proposals`,
     sql`${state} ${search} ${revisions} ${selected}`,
-    before,
+    visibleGrant(sql, sql`grant_id`, sessionHash),
+    query?.before,
   );
 }
 
 function proposalRows(sql: ISql, selected: Fragment) {
   return sql<
     ProposalRow[]
-  >`select p.id, case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,
+  >`select p.id, ${sampleFlag(sql, sql`p.grant_id`)} as sample, case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,
     p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at as "decidedAt",p.digest, p.created_at as "createdAt", applied_change.undone_at as "undoneAt", p.summary, s."pageCount",
     jsonb_array_length(p.changes) as "affectedCount",
     (select jsonb_build_object('from', min(d.date), 'to', max(d.date))
@@ -120,6 +139,7 @@ function proposalRows(sql: ISql, selected: Fragment) {
 }
 
 function proposalSummary({
+  sample,
   title,
   replaces,
   predecessors,
@@ -136,6 +156,7 @@ function proposalSummary({
 }: ProposalRow): ProposalSummary {
   return {
     id,
+    ...(sample && { demoSample: true }),
     ...revisionFields({ title, replaces, predecessors }),
     ...(supersededBy && { supersededBy }),
     ...(decidedAt && { decidedAt: decidedAt.toISOString() }),
@@ -151,19 +172,19 @@ function proposalSummary({
   };
 }
 
-export async function readAgentWorkspaceLists(sql: Transaction) {
+export async function readAgentWorkspaceLists(sql: Transaction, sessionHash?: string) {
   // Select both first pages in one snapshot before expanding any proposal changes.
   const [{ items: grants, ...inactiveGrants }, rows, [counts]] = await Promise.all([
-    grantList(sql),
+    grantList(sql, sessionHash),
     proposalRows(
       sql,
-      sql`(${proposalIds(sql, 'pending')}) union all (${proposalIds(sql, 'past')})`,
+      sql`(${proposalIds(sql, 'pending', sessionHash)}) union all (${proposalIds(sql, 'past', sessionHash)})`,
     ),
     sql<{ expired: number; superseded: number; oldest: Date | null }[]>`select
        count(*) filter(where status='pending' and not (${unexpired(sql)}))::int as expired,
        count(*) filter(where status='superseded')::int as superseded,
        min(created_at) filter(where status='pending' and ${unexpired(sql)}) as oldest
-       from host.proposals where status in ('pending','superseded')`,
+       from host.proposals where status in ('pending','superseded') ${visibleGrant(sql, sql`grant_id`, sessionHash)}`,
   ]);
   return {
     grants,
@@ -192,24 +213,31 @@ export const noAgentWorkspaceLists: Awaited<ReturnType<typeof readAgentWorkspace
   },
 };
 
-export function inactiveGrantsPage(body: unknown) {
-  return grantList(connection(), agentArchiveInputSchema.parse(body).before);
+export function inactiveGrantsPage(body: unknown, context?: OperationContext) {
+  return grantList(
+    connection(),
+    context?.demoSessionHash,
+    agentArchiveInputSchema.parse(body).before,
+  );
 }
 
-async function proposalPage(group: ProposalGroup, body: unknown) {
-  return inboxPage({ section: group, ...agentArchiveInputSchema.parse(body) });
+async function proposalPage(group: ProposalGroup, body: unknown, context?: OperationContext) {
+  return inboxPage({ section: group, ...agentArchiveInputSchema.parse(body) }, context);
 }
-export async function inboxPage(body: unknown) {
+export async function inboxPage(body: unknown, context?: OperationContext) {
   const query = inboxQuerySchema.parse(body);
   const sql = connection();
-  const rows = await proposalRows(sql, proposalIds(sql, query.section, query.before, query));
+  const rows = await proposalRows(
+    sql,
+    proposalIds(sql, query.section, context?.demoSessionHash, query),
+  );
   return { ...pageInfo(rows), items: rows.map(proposalSummary) };
 }
 
-export function pastProposalsPage(body: unknown) {
-  return proposalPage('past', body);
+export function pastProposalsPage(body: unknown, context?: OperationContext) {
+  return proposalPage('past', body, context);
 }
 
-export function pendingProposalsPage(body: unknown) {
-  return proposalPage('pending', body);
+export function pendingProposalsPage(body: unknown, context?: OperationContext) {
+  return proposalPage('pending', body, context);
 }

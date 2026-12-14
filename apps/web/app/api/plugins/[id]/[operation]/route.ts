@@ -1,4 +1,5 @@
 import {
+  demoSessionHash,
   PUBLIC_DEMO_MUTATION_BUDGET,
   requireDemoOperationAllowed,
 } from '../../../../../../../instance/public-demo';
@@ -27,7 +28,8 @@ export async function POST(
 ) {
   try {
     requireOrigin(request);
-    await requireSession((await cookies()).get(SESSION_COOKIE)?.value);
+    const token = (await cookies()).get(SESSION_COOKIE)?.value;
+    await requireSession(token);
     const { id, operation } = await params;
     requireDemoOperationAllowed(id, operation);
     const contract = operationContract(id, operation);
@@ -42,7 +44,10 @@ export async function POST(
       );
     assert(isDeployedPluginEnabled(id), 'plugin_disabled', 'This plugin is not enabled.', 404);
     const handler = operationHandler(servers as Record<string, ServerPlugin>, id, operation);
-    const result = await handler(contract ? contract.input.parse(body) : body, { actor: 'owner' });
+    const result = await handler(contract ? contract.input.parse(body) : body, {
+      actor: 'owner',
+      demoSessionHash: demoSessionHash(token),
+    });
     return contract ? contractJson(contract.output, result) : json(result);
   } catch (e) {
     return failure(e);

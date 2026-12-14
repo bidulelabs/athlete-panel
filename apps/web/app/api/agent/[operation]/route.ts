@@ -1,6 +1,7 @@
 import { readHistory } from '../../../../../../plugins/agent-bridge/history';
 import {
   contextForToken,
+  grantForToken,
   preflightProposal,
   submitProposal,
 } from '../../../../../../plugins/agent-bridge/service';
@@ -10,6 +11,8 @@ import { assert } from '../../../../../../packages/host/src/errors';
 import { checkSchema } from '../../../../../../packages/host/src/schema';
 import { loginClient } from '../../../../../../packages/host/src/auth';
 import { isPublicDemo } from '../../../../../../packages/host/src/public-demo';
+import { consumeRequestBudget } from '../../../../../../packages/host/src/request-budget';
+import { PUBLIC_DEMO_MUTATION_BUDGET } from '../../../../../../instance/public-demo';
 import {
   startConnection,
   pollConnection,
@@ -25,13 +28,6 @@ async function dispatch(request: Request, operation: string) {
       404,
     );
     const enrolling = operation === 'connect' && request.method === 'POST';
-    if (enrolling)
-      assert(
-        !isPublicDemo(),
-        'public_demo_restricted',
-        'Agent enrollment is disabled in the public demo.',
-        403,
-      );
     await checkSchema();
     if (enrolling) {
       // Enrollment is public, but cannot grant access. Disallow cross-origin browser initiation.
@@ -61,6 +57,11 @@ async function dispatch(request: Request, operation: string) {
       return json(await pollConnection(token));
     if (operation === 'connect-cancel' && request.method === 'POST')
       return json(await cancelConnection(token));
+    // Validate before spending the shared edit budget or reading a large proposal body.
+    if (isPublicDemo() && ['context', 'propose-check', 'propose'].includes(operation)) {
+      await grantForToken(token);
+      await consumeRequestBudget(PUBLIC_DEMO_MUTATION_BUDGET, loginClient(request));
+    }
     if (
       ['history-discover', 'history-summary', 'history-records', 'history-context'].includes(
         operation,

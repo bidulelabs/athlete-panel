@@ -1952,6 +1952,10 @@
           "items": {
             "type": "object",
             "properties": {
+              "demoSample": {
+                "type": "boolean",
+                "const": true
+              },
               "expiresAt": {
                 "type": "string",
                 "format": "date-time",
@@ -2093,6 +2097,10 @@
                   "revoked": {
                     "type": "boolean"
                   },
+                  "demoSample": {
+                    "type": "boolean",
+                    "const": true
+                  },
                   "version": {
                     "type": "number",
                     "const": 2
@@ -2212,6 +2220,10 @@
                 "properties": {
                   "revoked": {
                     "type": "boolean"
+                  },
+                  "demoSample": {
+                    "type": "boolean",
+                    "const": true
                   },
                   "from": {
                     "$ref": "#/$defs/__schema19"
@@ -22522,6 +22534,10 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
           "properties": {
+            "demoSample": {
+              "type": "boolean",
+              "const": true
+            },
             "expiresAt": {
               "type": "string",
               "format": "date-time",
@@ -26473,6 +26489,10 @@
                     "revoked": {
                       "type": "boolean"
                     },
+                    "demoSample": {
+                      "type": "boolean",
+                      "const": true
+                    },
                     "version": {
                       "type": "number",
                       "const": 2
@@ -26592,6 +26612,10 @@
                   "properties": {
                     "revoked": {
                       "type": "boolean"
+                    },
+                    "demoSample": {
+                      "type": "boolean",
+                      "const": true
                     },
                     "from": {
                       "$ref": "#/$defs/__schema1"
@@ -26762,6 +26786,10 @@
             "__schema0": {
               "type": "object",
               "properties": {
+                "demoSample": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "expiresAt": {
                   "type": "string",
                   "format": "date-time",
@@ -26964,6 +26992,10 @@
             "__schema0": {
               "type": "object",
               "properties": {
+                "demoSample": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "expiresAt": {
                   "type": "string",
                   "format": "date-time",
@@ -27365,6 +27397,10 @@
                     "revoked": {
                       "type": "boolean"
                     },
+                    "demoSample": {
+                      "type": "boolean",
+                      "const": true
+                    },
                     "version": {
                       "type": "number",
                       "const": 2
@@ -27484,6 +27520,10 @@
                   "properties": {
                     "revoked": {
                       "type": "boolean"
+                    },
+                    "demoSample": {
+                      "type": "boolean",
+                      "const": true
                     },
                     "from": {
                       "$ref": "#/$defs/__schema0"
@@ -27806,6 +27846,10 @@
             "__schema0": {
               "type": "object",
               "properties": {
+                "demoSample": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "expiresAt": {
                   "type": "string",
                   "format": "date-time",

@@ -1,3 +1,11 @@
+import type { OperationContext } from '../../packages/plugin-sdk/src';
+import {
+  activeDemoSession,
+  checkDemoAgentStorage,
+  requireDemoOwnership,
+  sampleFlag,
+  visibleGrant,
+} from './demo';
 import { revisionFields, revisionFor, supersede, unexpired } from './revisions';
 import { validateZwiftRequirements, zwiftValidator } from './zwift-requirements';
 import { persistAndAudit } from '../../instance/commit';
@@ -20,7 +28,7 @@ import { connection, transaction, type Transaction } from '../../packages/host/s
 import { canonical, digest, randomToken } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { loadWorkspace } from '../../instance/services';
-import { applyCommands, DomainError } from '../training/public/server';
+import { applyCommands, checkRetainedDemoWorkspace, DomainError } from '../training/public/server';
 import { idempotent, undoChange } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
 import { recentHealthAndWeeklyAverages } from './health-weeks';
@@ -56,19 +64,20 @@ export async function createGrant(body: unknown) {
   });
   return { grant: { id, label: input.label, ...scope, expiresAt, revoked: false }, token };
 }
-export async function revokeGrant(body: unknown) {
+export async function revokeGrant(body: unknown, context?: OperationContext) {
   const { id } = z.object({ id: z.uuid() }).parse(body);
   await transaction(async (tx) => {
+    await requireDemoOwnership(tx, 'grant', [id], context?.demoSessionHash);
     await tx`update host.grants set revoked=true where id=${id}`;
   });
   return { ok: true };
 }
 export async function grantForToken(
   token: string,
-  tx: Transaction | ReturnType<typeof connection>,
+  tx: Transaction | ReturnType<typeof connection> = connection(),
 ) {
   const [grant] =
-    await tx`select * from host.grants where token_hash=${digest(token)} and revoked=false and expires_at>clock_timestamp()`;
+    await tx`select * from host.grants where token_hash=${digest(token)} and revoked=false and expires_at>clock_timestamp() ${activeDemoSession(tx)}`;
   assert(grant, 'invalid_grant', 'This agent grant is expired or revoked.', 401);
   return grant;
 }
@@ -341,6 +350,7 @@ export async function submitProposal(token: string, body: unknown) {
           }),
         );
         await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,proposal_title,replaces,predecessors) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json({ ...requirements, version: input.requirements ? 4 : 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never)},${proposalDigest},${revision.title},${revision.replaces}::uuid[],${revision.predecessors}::uuid[])`;
+        await checkDemoAgentStorage(tx);
         return {
           id,
           digest: proposalDigest,
@@ -351,11 +361,12 @@ export async function submitProposal(token: string, body: unknown) {
     ),
   );
 }
-export async function applyProposal(body: unknown) {
+export async function applyProposal(body: unknown, context?: OperationContext) {
   const input = proposalApplyInputSchema.parse(body);
-  return transaction((tx) =>
-    idempotent(tx, input.idempotencyKey, { operation: 'apply', ...input }, async () => {
-      const { proposal, result, review } = await evaluateProposal(tx, input);
+  return transaction(async (tx) => {
+    await requireDemoOwnership(tx, 'proposal', [input.id], context?.demoSessionHash);
+    return idempotent(tx, input.idempotencyKey, { operation: 'apply', ...input }, async () => {
+      const { proposal, result, review } = await evaluateProposal(tx, input, context);
       const conflict = review.conflicts[0];
       assert(
         !conflict,
@@ -379,6 +390,7 @@ export async function applyProposal(body: unknown) {
         409,
       );
       const id = await persistAndAudit(tx, result.changes, proposal.summary, 'agent');
+      await checkRetainedDemoWorkspace(tx);
       const output = { id, proposalId: proposal.id, changes: result.changes };
       await supersede(tx, proposal);
       const applied =
@@ -391,8 +403,8 @@ export async function applyProposal(body: unknown) {
         409,
       );
       return output;
-    }),
-  );
+    });
+  });
 }
 async function rejectActive(tx: Transaction, ids: string[]) {
   // Both rejection and application hold the domain write lock before touching any proposal.
@@ -401,10 +413,11 @@ async function rejectActive(tx: Transaction, ids: string[]) {
    where id=any(${ids}::uuid[]) and status='pending' and ${unexpired(tx, true)} returning id`;
   return changed.length;
 }
-export async function rejectProposals(body: unknown) {
+export async function rejectProposals(body: unknown, context?: OperationContext) {
   const { ids, idempotencyKey } = rejectProposalsSchema.parse(body);
-  return transaction((tx) =>
-    idempotent(tx, idempotencyKey, { operation: 'reject-proposals', ids }, async () => {
+  return transaction(async (tx) => {
+    await requireDemoOwnership(tx, 'proposal', ids, context?.demoSessionHash);
+    return idempotent(tx, idempotencyKey, { operation: 'reject-proposals', ids }, async () => {
       const changed = await rejectActive(tx, ids);
       assert(
         changed === ids.length,
@@ -413,28 +426,34 @@ export async function rejectProposals(body: unknown) {
         409,
       );
       return { ok: true };
-    }),
-  );
+    });
+  });
 }
-export async function rejectProposal(body: unknown) {
+export async function rejectProposal(body: unknown, context?: OperationContext) {
   const { id } = z.object({ id: z.uuid() }).parse(body);
   // Legacy owner clients expect success even when there is nothing left to reject.
-  await transaction((tx) => rejectActive(tx, [id]));
+  await transaction(async (tx) => {
+    await requireDemoOwnership(tx, 'proposal', [id], context?.demoSessionHash);
+    return rejectActive(tx, [id]);
+  });
   return { ok: true };
 }
 export { undoChange, reviewProposal };
 
 /** Owner-only detail operation; the external grant adapter does not expose it. */
-export async function proposalDetails(body: unknown) {
+export async function proposalDetails(body: unknown, context?: OperationContext) {
   const { id } = z.object({ id: z.uuid() }).parse(body);
+  const sql = connection();
   const rows =
-    await connection()`select p.id,case when p.status='pending' and not (${unexpired(connection(), false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
+    await sql`select p.id,${sampleFlag(sql, sql`p.grant_id`)} as sample,case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
       p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at
-      from host.proposals p left join host.changes c on c.id = (p.result->>'id')::uuid where p.id=${id}`;
+      from host.proposals p left join host.changes c on c.id = (p.result->>'id')::uuid where p.id=${id}
+      ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}`;
   const row = rows[0];
   assert(row, 'not_found', 'This proposal is unavailable.', 404);
   return proposalDetailsSchema.parse({
     id: row.id,
+    ...(row.sample && { demoSample: true }),
     status: row.status,
     digest: row.digest,
     summary: row.summary,

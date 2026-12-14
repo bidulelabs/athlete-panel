@@ -54,7 +54,7 @@ export function assertPublicDemoWorkspaceWithinLimits({
 
 // The profile contributes bytes but does not occupy a training record slot.
 // All payloads use the same PostgreSQL representation, even after a soft delete.
-async function checkRetainedDemoWorkspace(tx: Transaction) {
+export async function checkRetainedDemoWorkspace(tx: Transaction) {
   if (!isPublicDemo()) return;
   const training = await repositories.workout.storedUsage(tx);
   const athlete = await repositories.profile.storedUsage(tx, ['profile']);

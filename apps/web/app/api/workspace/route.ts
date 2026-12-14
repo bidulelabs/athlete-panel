@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import { demoSessionHash } from '../../../../../instance/public-demo';
 import { readWorkspaceResponse } from '../../../../../instance/workspace-response';
 import {
   applicationVersionSchema,
@@ -33,7 +34,7 @@ export async function GET(request: Request) {
       url.searchParams.get('workouts') ?? undefined,
     );
     const response = json({
-      ...(await readWorkspaceResponse({ from, to }, workoutScope)),
+      ...(await readWorkspaceResponse({ from, to }, workoutScope, demoSessionHash(token))),
       applicationVersion,
     });
     if (session.persistent && token) jar.set(sessionCookie(token));

@@ -225,6 +225,8 @@ async function seedPublicDemoExtras({
 }: DemoSeed) {
   await seedPublicDemoRace(primaryRaceId, rehearsalWorkoutId);
   const { grant, token } = await createGrant(buildDemoAgentGrantInput({ today, day }));
+  const sql = connection();
+  await sql`insert into host.settings(key,value) values('demoAgentGrant',${sql.json({ id: grant.id })})`;
   const context = await contextForToken(token);
   await submitProposal(
     token,

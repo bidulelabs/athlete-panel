@@ -98,7 +98,7 @@ def main():
     try:
         print('Preparing isolated source and dependencies…', flush=True)
         for directory in ['apps', 'packages', 'plugins', 'personal-plugins', 'instance', 'scripts', 'tests', 'docs', '.agents', '.claude', '.github']:
-            shutil.copytree(ROOT / directory, stage / directory, ignore=shutil.ignore_patterns('node_modules', '.next', 'dist', '__pycache__', '.env', '.env.*', '*.tsbuildinfo'))
+            shutil.copytree(ROOT / directory, stage / directory, ignore=shutil.ignore_patterns('node_modules', '.next', 'dist', '__pycache__', '.env', '.env.*', '*.tsbuildinfo', 'agent-setup'))
         for generated_asset in ['apps/web/next-env.d.ts', 'apps/web/public/sw.js', 'apps/web/public/offline-calendar.html']:
             (stage / generated_asset).unlink(missing_ok=True)
         for name in ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'compose.local.yml', 'compose.yml', 'compose.test.yml', 'Dockerfile', 'Caddyfile', '.env.example', '.dockerignore', '.gitignore', 'vitest.config.ts', 'playwright.config.ts', 'README.md', 'AGENTS.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'SECURITY.md', 'CONTRIBUTING.md']:
@@ -184,6 +184,9 @@ def main():
             if sql("select count(*) from pg_stat_activity where usename='athlete_panel_app'") != '0':
                 raise RuntimeError('An application database connection survived shutdown.')
         process = start()
+        cli = request_asset('/agent-setup/athlete-panel.mjs', 'javascript')
+        if not cli.startswith(b'/* Athlete Panel v'):
+            raise RuntimeError('Missing standalone agent CLI release.')
         sw = request_asset('/sw.js', 'javascript')
         if b'OFFLINE_READER_SHA256' in sw or b'/offline-calendar.html' not in sw:
             raise RuntimeError('Built service worker did not contain the offline reader digest.')

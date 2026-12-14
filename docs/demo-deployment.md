@@ -2,6 +2,8 @@
 
 Use a dedicated Neon PostgreSQL 17 database named exactly `athlete_panel_demo`. Every refresh erases it. Everyone shares the synthetic athlete. [Public demo decision](decisions/032-public-demo.md)
 
+[Agent connections](features/public-demo.md#agent-connections) use the existing public demo flag. Deploy the web build and seed from the same release through the workflow below. The seed identifies the shared example. A previous release’s seed lacks that marker, so the example stays hidden until the next matching refresh. No separate agent service, model credentials or migration are required.
+
 1. Create a Vercel Hobby Next.js project with Root Directory `apps/web`, Node.js **22.x**, and **Include source files outside the Root Directory** enabled. Leave Git auto-deployment disconnected. Actions uploads the release from the monorepo root.
 2. Add `athlete-panel.bidulelabs.com` as its production domain and configure the DNS record Vercel displays. Allow public access on that domain.
 3. Set these **Vercel Production** environment variables:

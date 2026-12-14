@@ -106,6 +106,7 @@ export const garminStatusSchema = garminConnectionSchema.extend({
   coverage: z.array(coverageRowSchema),
 });
 const proposalFields = {
+  demoSample: z.literal(true).optional(),
   expiresAt: z.iso.datetime().optional(),
   id: z.uuid(),
   status: z.enum(['pending', 'applied', 'rejected', 'expired', 'superseded']),
@@ -135,7 +136,7 @@ export const proposalDetailsSchema = z.object({
 export type ProposalDetails = z.infer<typeof proposalDetailsSchema>;
 export const grantSummarySchema = agentConnectionStatusSchema.shape.grant
   .unwrap()
-  .and(z.object({ revoked: z.boolean() }));
+  .and(z.object({ revoked: z.boolean(), demoSample: z.literal(true).optional() }));
 export type GrantSummary = z.infer<typeof grantSummarySchema>;
 export const inboxQuerySchema = z
   .object({

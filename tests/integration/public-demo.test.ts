@@ -9,6 +9,7 @@ import { digest } from '../../packages/host/src/crypto';
 import {
   findActiveSession,
   login,
+  logout,
   PUBLIC_DEMO_LOGIN_BUDGET,
   PUBLIC_DEMO_MAX_SESSIONS,
 } from '../../packages/host/src/auth';
@@ -24,8 +25,25 @@ import {
   mutate,
 } from '../../plugins/training/service';
 import { analysis as readRaceAnalysis } from '../../plugins/race-analysis/service';
-import { proposalDetails, reviewProposal } from '../../plugins/agent-bridge/service';
-import { readAgentWorkspaceLists } from '../../plugins/agent-bridge/workspace-lists';
+import {
+  applyProposal,
+  contextForToken,
+  proposalDetails,
+  rejectProposal,
+  rejectProposals,
+  reviewProposal,
+  revokeGrant,
+  submitProposal,
+} from '../../plugins/agent-bridge/service';
+import {
+  approveConnection,
+  denyConnection,
+  inspectConnection,
+  pollConnection,
+  startConnection,
+} from '../../plugins/agent-bridge/connections';
+import { inboxPage, readAgentWorkspaceLists } from '../../plugins/agent-bridge/workspace-lists';
+import { demoSessionHash } from '../../instance/public-demo';
 import { DEMO_HISTORY_DAYS } from '../../scripts/lib/demo-history';
 import { DEMO_RACE_TITLE } from '../../scripts/lib/demo-race';
 import { DEMO_PROPOSAL_SUMMARY } from '../../scripts/lib/demo-proposal';
@@ -113,11 +131,17 @@ async function assertEnrichedPublicDemo() {
 
   const lists = await transaction(readAgentWorkspaceLists);
   expect(lists.grants).toHaveLength(1);
-  expect(lists.grants[0]).toMatchObject({ label: 'Training Coach (Demo)', revoked: false });
+  expect(lists.grants[0]).toMatchObject({
+    label: 'Training Coach (Demo)',
+    revoked: false,
+    demoSample: true,
+  });
   const pending = lists.proposals.filter((proposal) => proposal.status === 'pending');
   expect(pending).toHaveLength(1);
   expect(pending[0]!.summary).toBe(DEMO_PROPOSAL_SUMMARY);
+  expect(pending[0]!.demoSample).toBe(true);
   const details = await proposalDetails({ id: pending[0]!.id });
+  expect(details.demoSample).toBe(true);
   expect(details.changes).toHaveLength(2);
   const review = await reviewProposal({
     id: pending[0]!.id,
@@ -132,6 +156,96 @@ async function assertEnrichedPublicDemo() {
   expect(trainingCount).toBeLessThan(120);
   expect(Buffer.byteLength(JSON.stringify(state), 'utf8')).toBeLessThan(500_000);
   return state;
+}
+
+async function checkDemoAgents(today: string) {
+  const browser = async () => {
+    const cookie = await login(PUBLIC_DEMO_PASSWORD);
+    const owner = { actor: 'owner' as const, demoSessionHash: demoSessionHash(cookie) };
+    const lists = () => transaction((tx) => readAgentWorkspaceLists(tx, owner.demoSessionHash));
+    return { cookie, owner, lists };
+  };
+  const a = await browser(),
+    b = await browser();
+  const sample = await a.lists();
+  const restricted = { status: 403, code: 'public_demo_restricted' };
+  const request = await startConnection({ label: 'Visitor assistant' });
+  const approval = {
+    id: request.id,
+    code: request.code,
+    label: 'Visitor assistant',
+    version: 2,
+    history: null,
+    planning: { from: today, to: today },
+    expiresInHours: 720,
+  };
+  const start = Date.now();
+  const approved = await approveConnection(approval, a.owner);
+  expect(approved.status).toBe('approved');
+  expect(Date.parse(approved.grant!.expiresAt)).toBeGreaterThanOrEqual(start + 3600000);
+  expect(Date.parse(approved.grant!.expiresAt)).toBeLessThanOrEqual(Date.now() + 3600000);
+  expect(await approveConnection(approval, a.owner)).toEqual(approved);
+  await expect(approveConnection(approval, b.owner)).rejects.toMatchObject({ status: 409 });
+  await expect(inspectConnection({ id: request.id }, b.owner)).rejects.toMatchObject({
+    status: 404,
+  });
+  const grantId = approved.grant!.id;
+  await expect(revokeGrant({ id: grantId }, b.owner)).rejects.toMatchObject(restricted);
+  await expect(revokeGrant({ id: sample.grants[0]!.id }, a.owner)).rejects.toMatchObject(
+    restricted,
+  );
+  const { contextDigest } = await contextForToken(request.token);
+  const submit = (summary: string) =>
+    submitProposal(request.token, {
+      contextDigest,
+      summary,
+      idempotencyKey: randomUUID(),
+      commands: [{ action: 'plan.create', values: { title: summary, startDate: today } }],
+    });
+  const first = await submit('Session plan');
+  const second = await submit('Other draft');
+  const own = await a.lists();
+  expect(own.grants).toHaveLength(2);
+  expect(own.proposals).toHaveLength(3);
+  expect(JSON.stringify(own)).not.toContain(a.owner.demoSessionHash!);
+  expect(await b.lists()).toEqual(sample);
+  expect((await inboxPage({ section: 'pending', ids: [first.id] }, b.owner)).items).toHaveLength(0);
+  expect((await inboxPage({ section: 'pending', before: first.id }, b.owner)).items).toHaveLength(
+    0,
+  );
+  const review = { id: first.id, digest: first.digest };
+  await expect(proposalDetails({ id: first.id }, b.owner)).rejects.toMatchObject({ status: 404 });
+  await expect(reviewProposal(review, b.owner)).rejects.toMatchObject({ status: 404 });
+  expect((await reviewProposal(review, a.owner)).applicability).toBe('ready');
+  const apply = { ...review, idempotencyKey: randomUUID() };
+  await expect(applyProposal(apply, b.owner)).rejects.toMatchObject(restricted);
+  const seeded = sample.proposals[0]!;
+  await expect(
+    applyProposal({ id: seeded.id, digest: seeded.digest, idempotencyKey: randomUUID() }, a.owner),
+  ).rejects.toMatchObject(restricted);
+  await expect(rejectProposal({ id: seeded.id }, a.owner)).rejects.toMatchObject(restricted);
+  await expect(rejectProposal({ id: first.id }, b.owner)).rejects.toMatchObject(restricted);
+  await expect(
+    rejectProposals({ ids: [second.id, seeded.id], idempotencyKey: randomUUID() }, a.owner),
+  ).rejects.toMatchObject(restricted);
+  const reject = { ids: [second.id], idempotencyKey: randomUUID() };
+  await rejectProposals(reject, a.owner);
+  await expect(rejectProposals(reject, b.owner)).rejects.toMatchObject(restricted);
+  const result = await applyProposal(apply, a.owner);
+  expect(await applyProposal(apply, a.owner)).toEqual(result);
+  await expect(applyProposal(apply, b.owner)).rejects.toMatchObject(restricted);
+  expect((await loadWorkspace()).plans.some((plan) => plan.title === 'Session plan')).toBe(true);
+  expect((await inboxPage({ section: 'past' }, b.owner)).items).toHaveLength(0);
+  expect((await inboxPage({ section: 'past' }, a.owner)).items).toHaveLength(2);
+  await logout(a.cookie);
+  expect((await pollConnection(request.token)).status).toBe('cancelled');
+  await expect(contextForToken(request.token)).rejects.toMatchObject({ code: 'invalid_grant' });
+  await expect(applyProposal(apply, a.owner)).rejects.toMatchObject(restricted);
+  expect(await a.lists()).toEqual(sample);
+  const next = await startConnection({ label: 'Decline' });
+  await denyConnection({ id: next.id });
+  expect((await pollConnection(next.token)).status).toBe('denied');
+  await logout(b.cookie);
 }
 
 async function checkSessionCap() {
@@ -300,6 +414,11 @@ it('rebuilds the enriched public demo and invalidates the previous visitor sessi
     });
     const state = await assertEnrichedPublicDemo();
 
+    const today = state.health
+      .map((h) => h.localDate)
+      .sort()
+      .at(-1)!;
+    await checkDemoAgents(today);
     const token = await checkSessionCap();
     const fixtures = () =>
       connection()`select id, data->>'title' as title from training.records where kind='workout' and not deleted order by id`;
@@ -322,7 +441,31 @@ it('rebuilds the enriched public demo and invalidates the previous visitor sessi
     expect(await findActiveSession(token)).toMatchObject({ persistent: false });
 
     await checkRetainedByteLimitOnUndo();
+    const owner = { actor: 'owner' as const, demoSessionHash: demoSessionHash(token) };
+    const agent = await startConnection({ label: 'Demo reset' });
+    await approveConnection(
+      { id: agent.id, code: agent.code, label: 'Demo reset', from: today, to: today },
+      owner,
+    );
+    const { contextDigest } = await contextForToken(agent.token);
+    const proposal = await submitProposal(agent.token, {
+      contextDigest,
+      summary: 'Over the demo budget',
+      idempotencyKey: randomUUID(),
+      commands: [
+        { action: 'plan.create', values: { title: 'Over the demo budget', startDate: today } },
+      ],
+    });
+    await expect(
+      applyProposal(
+        { id: proposal.id, digest: proposal.digest, idempotencyKey: randomUUID() },
+        owner,
+      ),
+    ).rejects.toMatchObject({ code: 'public_demo_limit' });
+    expect((await proposalDetails({ id: proposal.id }, owner)).status).toBe('pending');
+    expect((await storedWorkspaceUsage()).bytes).toBe(PUBLIC_DEMO_MAX_WORKSPACE_BYTES);
     await refresh();
+    await expect(contextForToken(agent.token)).rejects.toMatchObject({ code: 'invalid_grant' });
     expect(await livePlugins()).toEqual({
       'printable-training-week': false,
       'cycling-zwo-export': true,

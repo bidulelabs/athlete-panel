@@ -3,6 +3,7 @@ import { canonical, digest } from '../../packages/host/src/crypto';
 import { transaction, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { planningActivity, type BoundedContext } from './proposal-validation';
+import { checkDemoAgentStorage } from './demo';
 
 export async function rememberPlanningRead(
   tx: Transaction,
@@ -10,9 +11,10 @@ export async function rememberPlanningRead(
   context: BoundedContext,
 ) {
   const contextDigest = digest(canonical(context));
-  await tx`insert into agent_bridge.planning_reads(grant_id,digest,snapshot)
+  const inserted = await tx`insert into agent_bridge.planning_reads(grant_id,digest,snapshot)
     values(${grantId},${contextDigest},${tx.json(context as never)})
     on conflict (grant_id,digest) do nothing`;
+  if (inserted.count) await checkDemoAgentStorage(tx);
   return contextDigest;
 }
 

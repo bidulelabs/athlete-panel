@@ -2,6 +2,7 @@ import { firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { workoutSchema } from '@athlete-panel/contracts';
 import { weeklyFixture } from '../fixtures/weekly';
+import { buildDemoPlanWorkouts } from '../../scripts/lib/demo-plan';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
@@ -82,7 +83,7 @@ test('read-only prescription retains repeat structure, all targets, notes and di
     '220–245 W',
     '5 min',
     'RPE 2 / 10',
-    '1.6 km',
+    '1.609 km',
     '5:00–5:30 / km',
   ]) {
     await expect(prescription).toContainText(value);
@@ -115,6 +116,216 @@ test('read-only prescription retains repeat structure, all targets, notes and di
     animations: 'disabled',
   });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(writes()).toBe(0);
+});
+
+test('WD-01: planned totals match the calendar while steps keep their own units', async ({
+  page,
+}) => {
+  const { data } = await preview(page);
+  data.workouts[3] = workoutSchema.parse({
+    ...data.workouts[3],
+    distanceMeters: 42195,
+    steps: [{ kind: 'work', distanceMeters: 402.336 }],
+  });
+  const card = page.getByRole('button', { name: 'Open Threshold intervals', exact: true });
+  const inspector = page.getByRole('complementary', { name: 'Workout details' });
+  for (const [units, total, step] of [
+    ['metric', '42.2 km', '402 m'],
+    ['imperial', '26.2 mi', '440 yd'],
+  ] as const) {
+    data.profile!.units = units;
+    await page.reload();
+    await expect(card.locator('.calendar-session-planned')).toContainText(total);
+    await card.click();
+    await expect(inspector.locator('.inspector-subtitle')).toContainText(total);
+    await expect(inspector.locator('.inspector-overview')).toHaveText(step);
+    await expect(inspector.getByRole('region', { name: 'Workout prescription' })).toContainText(
+      step,
+    );
+    await inspector.getByRole('button', { name: 'Close workout details' }).click();
+  }
+});
+
+async function intervalPreview(page: Page) {
+  const { data, writes } = await preview(page);
+  const ride = buildDemoPlanWorkouts().find((item) => item.day === 9)!;
+  const plan = data.plans[0]!;
+  plan.title = 'Build a steady foundation';
+  data.workouts[3] = workoutSchema.parse({
+    ...data.workouts[3],
+    steps: ride.steps,
+    notes: ride.notes,
+    distanceMeters: null,
+    schedule: { kind: 'plan', planId: plan.id, day: 4 },
+  });
+  data.workouts[1] = workoutSchema.parse({
+    ...data.workouts[1],
+    sport: 'swimming',
+    title: 'Pool technique',
+    durationSeconds: null,
+    distanceMeters: 500,
+    completion: null,
+    notes: 'Use the short pool today.',
+    steps: [
+      { kind: 'warmup', distanceMeters: 100 },
+      {
+        kind: 'repeat',
+        times: 4,
+        steps: [
+          { kind: 'work', distanceMeters: 25 },
+          { kind: 'recovery', distanceMeters: 50 },
+        ],
+      },
+      { kind: 'cooldown', distanceMeters: 100 },
+    ],
+  });
+  return { data, writes, plan };
+}
+
+test('WD-01/04/05/07: the planned effort leads into grouped instructions and a reachable plan', async ({
+  page,
+}, info) => {
+  const { data, writes, plan } = await intervalPreview(page);
+  const mobile = info.project.name === 'mobile';
+  const inspector = page.getByRole('complementary', { name: 'Workout details' });
+  const close = inspector.getByRole('button', { name: 'Close workout details' });
+  const group = inspector
+    .getByRole('region', { name: 'Workout prescription' })
+    .getByRole('list')
+    .nth(1);
+  for (const units of ['metric', 'imperial'] as const) {
+    data.profile!.units = units;
+    await page.goto('/calendar?date=2030-01-10');
+    const card = page.getByRole('button', { name: 'Threshold intervals' });
+    if (mobile) await card.tap();
+    else await card.press('Enter');
+    await expect(close).toBeFocused();
+    await expect(inspector.getByRole('heading', { name: 'Completion' })).toHaveCount(0);
+    await expect(inspector).toContainText('Planned 1h 15m');
+    await expect(group.getByRole('listitem')).toHaveCount(2);
+    await expect(group).toContainText('Spin easy and reset breathing.');
+    for (const [width, height] of mobile
+      ? [
+          [320, 640],
+          [390, 844],
+        ]
+      : [
+          [1440, 1000],
+          [1600, 940],
+        ]) {
+      await page.setViewportSize({ width, height });
+      await expect(page.locator('.inspector-frame')).toHaveAttribute(
+        'data-overlay',
+        String(width < 1536),
+      );
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate((value) => {
+          document.documentElement.dataset.theme = value;
+        }, theme);
+        await expect(inspector.getByText('3 × 10 min · 97% FTP', { exact: true })).toBeInViewport({
+          ratio: 1,
+        });
+        await expect(inspector.getByText('Warm up', { exact: true })).toBeInViewport({ ratio: 1 });
+        expect(await inspector.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+        if (units === 'metric')
+          await page.screenshot({
+            path: `.runtime/workout-review/ride-${width}-${theme}.png`,
+            scale: 'css',
+            animations: 'disabled',
+          });
+      }
+    }
+    const link = inspector.getByRole('link', { name: plan.title, exact: true });
+    await link.scrollIntoViewIfNeeded();
+    const bounds = (await link.boundingBox())!;
+    expect(bounds.height).toBeGreaterThanOrEqual(44);
+    expect(bounds.width).toBeGreaterThan(220);
+    await expect(close).toBeInViewport();
+    // Wide Calendar can switch the adjacent panel directly while it is scrolled.
+    if (mobile) await close.click();
+    await page.getByRole('button', { name: 'Pool technique' }).click();
+    await expect(inspector.getByRole('heading', { name: 'Pool technique' })).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(group.getByRole('listitem').first()).toContainText(
+      units === 'metric' ? '25 m' : '27.34 yd',
+    );
+    await expect(group.getByRole('listitem').last()).toContainText(
+      units === 'metric' ? '50 m' : '54.68 yd',
+    );
+    await expect(inspector.getByRole('link')).toHaveCount(0);
+    await expect(inspector.locator('.inspector-subtitle')).toHaveText(
+      units === 'metric' ? 'Planned 0.5 km' : 'Planned 0.3 mi',
+    );
+    await inspector.screenshot({
+      path: `.runtime/workout-review/pool-${info.project.name}-${units}.png`,
+      scale: 'css',
+    });
+    await close.click();
+  }
+  expect(writes()).toBe(0);
+});
+
+test('WD-04: a repeated warm-up leaves the following work group in the summary', async ({
+  page,
+}, info) => {
+  const { data } = await preview(page);
+  const ride = data.workouts[3]!;
+  data.workouts[3] = workoutSchema.parse({
+    ...ride,
+    steps: [{ kind: 'repeat', times: 2, steps: [ride.steps[0]] }, ride.steps[1]],
+  });
+  await page.setViewportSize(
+    info.project.name === 'mobile' ? { width: 320, height: 640 } : { width: 1600, height: 940 },
+  );
+  await page.goto('/calendar?date=2030-01-10');
+  await page.getByRole('button', { name: 'Threshold intervals' }).click();
+  const sheet = page.getByRole('complementary', { name: 'Workout details' });
+  await expect(sheet.getByText('3 × 10 min · 220–245 W', { exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(sheet.getByText('Repeat 2 times')).toBeVisible();
+  await expect(sheet.getByText('Repeat 3 times')).toBeVisible();
+  await page.screenshot({
+    path: `.runtime/workout-review/groups-${info.project.name}.png`,
+    scale: 'css',
+    animations: 'disabled',
+  });
+});
+
+test('WD-04/05: long instructions, unknown loads and removed exercises preserve history', async ({
+  page,
+}, info) => {
+  const { data, writes } = await preview(page);
+  const instructions = 'Lower slowly. Pause before returning to the start. '.repeat(12).trim();
+  const title = 'Stability and mobility for the mountains ' + 'A'.repeat(60);
+  data.workouts[1] = workoutSchema.parse({
+    ...data.workouts[1],
+    title,
+    durationSeconds: null,
+    distanceMeters: null,
+    exercises: [{ name: 'Side plank', repetitions: '30 s each side', instructions }],
+    completion: {
+      ...data.workouts[1]!.completion,
+      strengthLoads: { 'slot-2': { exerciseName: 'Former squat', weightKg: 0 } },
+    },
+  });
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/calendar?date=2030-01-08');
+  await page.getByRole('button', { name: title }).click();
+  const sheet = page.getByRole('complementary', { name: 'Workout details' });
+  await expect(sheet.getByRole('heading', { name: title })).toBeVisible();
+  await expect(sheet.getByText('Planned', { exact: true })).toBeVisible();
+  const rows = sheet.getByRole('region', { name: 'Strength prescription' }).getByRole('listitem');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText(instructions);
+  await expect(rows.first()).not.toContainText('Planned load');
+  await expect(rows.first()).toContainText('Unlogged');
+  await expect(rows.last()).toContainText('Former squat');
+  await expect(rows.last()).toContainText('No longer prescribed');
+  await expect(rows.last()).toContainText('0 kg added');
+  expect(await sheet.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   expect(writes()).toBe(0);
 });
 
@@ -179,6 +390,7 @@ test('overlay contains keyboard focus, closes one layer at a time, and preserves
     'true',
   );
   await page.keyboard.press('Escape');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Discard changes' }).click();
   await expect(completion).not.toBeVisible();
   await expect(inspector).toBeVisible();
   await expect(inspector.getByRole('button', { name: 'Log workout', exact: true })).toBeFocused();
@@ -835,6 +1047,111 @@ async function tapOutside(page: Page) {
   if (test.info().project.name === 'mobile') await page.touchscreen.tap(4, 4);
   else await page.mouse.click(4, 4);
 }
+
+test('WD-03/06: a late save from a dismissed log cannot close a newer draft', async ({
+  page,
+}, info) => {
+  await preview(page);
+  await page.getByRole('button', { name: 'Short easy run' }).click();
+  const edit = page.getByRole('button', { name: 'Edit completion', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Log completion' });
+  const duration = dialog.getByLabel('Actual duration · minutes');
+  await edit.click();
+  await expect(duration).toHaveValue('30');
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    await pending;
+    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
+  });
+  const submitted = page.waitForRequest('**/api/plugins/training/mutate');
+  const refresh = page.waitForResponse((response) => response.url().includes('/api/workspace?'));
+  try {
+    await dialog.getByRole('button', { name: 'Save completion' }).click();
+    await submitted;
+    await expect(duration).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(edit).toBeFocused();
+    await edit.click();
+    await duration.fill('45');
+  } finally {
+    release();
+  }
+  await refresh;
+  await page.keyboard.press('Escape');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(duration).toHaveValue('45');
+  await expect(page.locator('.completion-receipt')).toBeEmpty();
+  await page.screenshot({
+    path: `.runtime/workout-review/reopened-${info.project.name}.png`,
+    scale: 'css',
+  });
+});
+
+test('WD-03/06: an in-flight log resists accidental dismissal and a stale response keeps the draft', async ({
+  page,
+}) => {
+  await preview(page);
+  await page.getByRole('button', { name: 'Threshold intervals' }).click();
+  const log = page.getByRole('button', { name: 'Log workout', exact: true });
+  await log.click();
+  const dialog = page.getByRole('dialog', { name: 'Log completion' });
+  const duration = dialog.getByLabel('Actual duration · minutes');
+  await duration.fill('32');
+  await duration.clear();
+  await dialog.getByRole('radio', { name: 'Skipped' }).click();
+  await dialog.getByRole('radio', { name: 'Completed' }).click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await log.click();
+  await duration.click();
+  await duration.fill('32');
+  await tapOutside(page);
+  const confirm = page.getByRole('alertdialog');
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(duration).toHaveValue('32');
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  await page.route('**/api/plugins/training/mutate', async (route) => {
+    await pending;
+    await route.fulfill({
+      status: 409,
+      json: { error: { code: 'STALE_REVISION', message: 'Workout changed.' } },
+    });
+  });
+  const submitted = page.waitForRequest('**/api/plugins/training/mutate');
+  await dialog.getByRole('button', { name: 'Save completion' }).click();
+  try {
+    await submitted;
+    await page.keyboard.press('Escape');
+    await tapOutside(page);
+    await expect(dialog).toBeVisible();
+    await expect(confirm).toHaveCount(0);
+  } finally {
+    finish();
+  }
+  await expect(duration).toBeEditable();
+  await expect(duration).toHaveValue('32');
+  await dialog.getByRole('button', { name: 'Reload saved data' }).click();
+  const review = dialog.getByRole('region', { name: 'Compare changes' });
+  await expect(review).toContainText('Your draft · 32m');
+  await expect(page.locator('.completion-receipt')).toBeEmpty();
+  await page.keyboard.press('Escape');
+  await confirm.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(log).toBeFocused();
+  await expect(page.locator('.completion-receipt')).toBeEmpty();
+  for (const name of ['Cancel', 'Close dialog']) {
+    await log.click();
+    await duration.fill('12');
+    await dialog.getByRole('button', { name, exact: true }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(log).toBeFocused();
+  }
+});
 
 for (const dismiss of [
   { name: 'Escape', run: (page: Page) => page.keyboard.press('Escape') },

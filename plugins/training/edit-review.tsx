@@ -108,6 +108,7 @@ export function useEditReview(
   action: Action,
   onClose: () => void,
   readCommands: (form: HTMLFormElement) => CommandInput[],
+  onSaved?: (saved: Workout) => void,
 ) {
   const { request, from, refresh } = useWorkspace();
   const [key] = useState(requestId);
@@ -170,11 +171,23 @@ export function useEditReview(
       );
     }
   }
+  async function save(payload: ReviewedWrite) {
+    const result = await write(payload);
+    // A dismissed editor must never close a newer draft or announce its result there.
+    if (!form.current?.isConnected) return;
+    if (original && onSaved) {
+      const change = result.changes.find(
+        (item) => item.id === original.id && item.entity === 'workout',
+      );
+      onSaved(change?.entity === 'workout' && change.after ? change.after : original);
+    }
+    onClose();
+  }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const element = event.currentTarget;
     form.current = element;
-    void action.run(() => write({ commands: readCommands(element), idempotencyKey: key }), onClose);
+    void action.run(() => save({ commands: readCommands(element), idempotencyKey: key }));
   }
   const edit = loaded?.commands[0];
   const review = original &&
@@ -195,8 +208,8 @@ export function useEditReview(
             const payload =
               pending ?? reviewedWrite(loaded.commands, loaded.workout.revision, values);
             setPending(payload);
-            return write(payload);
-          }, onClose)
+            return save(payload);
+          })
         }
       />
     );

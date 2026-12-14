@@ -1,0 +1,228 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+import type { Workout } from '@athlete-panel/contracts';
+import { buildDemoStrengthExercises } from '../../scripts/lib/demo-plan';
+import { ownerCommand, signIn } from './race-helpers';
+
+async function createStrengthWorkout(page: Page, baseURL: string) {
+  const id = randomUUID();
+  const date = '2022-04-13';
+  const exercises = buildDemoStrengthExercises();
+  const read = async () => {
+    const result = await page.request.get(`/api/workspace?from=${date}&to=${date}`);
+    const { state } = await result.json();
+    return (state.workouts as Workout[]).find((w) => w.id === id)!;
+  };
+  await ownerCommand(page, baseURL, {
+    action: 'workout.create',
+    values: {
+      id,
+      title: 'Trail strength & stability',
+      sport: 'fitness_equipment',
+      sportSubgroup: 'strength_training',
+      schedule: { kind: 'independent', date },
+      durationSeconds: 2700,
+      exercises,
+      notes: 'Single-leg stability and eccentric quad strength for steep alpine descents.',
+    },
+  });
+  return {
+    address: `/calendar?date=${date}&workout=${id}`,
+    read,
+    async cleanup() {
+      const saved = await read();
+      if (saved.completion)
+        await ownerCommand(page, baseURL, {
+          action: 'workout.clearCompletion',
+          id,
+          expectedRevision: saved.revision,
+        });
+      await ownerCommand(page, baseURL, {
+        action: 'workout.delete',
+        id,
+        expectedRevision: saved.revision + Number(Boolean(saved.completion)),
+      });
+    },
+  };
+}
+
+function loggingControls(page: Page) {
+  const sheet = page.getByRole('complementary', { name: 'Workout details' });
+  const steps = sheet.getByRole('region', { name: 'Strength prescription' });
+  const log = sheet.getByRole('button', { name: 'Log workout', exact: true });
+  const edit = sheet.getByRole('button', { name: 'Edit completion', exact: true });
+  const receipt = sheet.getByRole('status');
+  const dialog = page.getByRole('dialog', { name: 'Log completion' });
+  const save = dialog.getByRole('button', { name: 'Save completion' });
+  const status = (name: string) => dialog.getByRole('radio', { name, exact: true });
+  const squat = dialog.getByRole('group', { name: 'Bulgarian split squat' });
+  const perSide = squat.getByRole('checkbox');
+  const duration = dialog.getByLabel('Actual duration · minutes');
+  const reps = squat.getByLabel('Reps per set');
+  const weight = squat.getByLabel('Weight used · kg');
+  const reason = dialog.getByRole('textbox', { name: /reason/i });
+  return {
+    squat,
+    sheet,
+    steps,
+    log,
+    edit,
+    receipt,
+    dialog,
+    save,
+    status,
+    perSide,
+    duration,
+    reps,
+    weight,
+    reason,
+  };
+}
+
+test('WD-06: sub-minute saves show seconds in the receipt and recorded results', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'dark');
+  const { address, read, cleanup } = await createStrengthWorkout(page, baseURL!);
+  try {
+    await page.goto(address);
+    const { log, duration, save, receipt, sheet } = loggingControls(page);
+    await log.click();
+    await duration.fill('0.25');
+    await save.click();
+    await expect(receipt).toHaveText('Saved · Completed · 15s · Manual');
+    expect((await read()).completion?.durationSeconds).toBe(15);
+    await page.reload();
+    await expect(sheet.getByRole('definition').filter({ hasText: /^15s$/ })).toBeVisible();
+    await expect(receipt).toBeEmpty();
+  } finally {
+    await cleanup();
+  }
+});
+
+async function checkDraft(page: Page) {
+  const { status, duration, dialog, weight, squat, reps, reason, perSide } = loggingControls(page);
+  await status('Partial').click();
+  const draft = [
+    [duration, '31'],
+    [dialog.getByLabel('Actual distance · km'), '0'],
+    [dialog.getByLabel('Actual elevation gain · m'), '10'],
+    [dialog.getByLabel(/Perceived effort/), '6'],
+    [weight, '16'],
+    [squat.getByLabel('Equipment used'), 'Dumbbells'],
+    [reps, '8, 8, 6'],
+    [reason, 'Left before the last exercise.'],
+    [dialog.getByLabel('Completion notes'), 'Keep this note.'],
+  ] as const;
+  for (const [field, text] of draft) await field.fill(text);
+  await perSide.check();
+  await status('Skipped').click();
+  await expect(duration).toBeHidden();
+  await status('Partial').click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+  for (const [field, text] of draft) await expect(field).toHaveValue(text);
+  await expect(perSide).toBeChecked();
+}
+
+test('WD-02/03/05/06: log a strength draft from the last exercise, edit it, then skip it', async ({
+  page,
+  baseURL,
+}, info) => {
+  const mobile = info.project.name === 'mobile';
+  await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 });
+  await signIn(page, mobile ? 'dark' : 'light');
+  const { address, read, cleanup } = await createStrengthWorkout(page, baseURL!);
+  try {
+    await page.goto(address);
+    const {
+      sheet,
+      steps,
+      log,
+      edit,
+      receipt,
+      dialog,
+      save,
+      status,
+      perSide,
+      duration,
+      reps,
+      weight,
+    } = loggingControls(page);
+    await expect(steps).toContainText('3 × 8 each side');
+    await expect(steps).toContainText('Rest 75 s');
+    await expect(steps).toContainText('3 × 30 s each side');
+    await expect(steps).toContainText('0 kg added');
+    await expect(steps).not.toContainText('Weight used');
+    await page.screenshot({
+      path: `.runtime/workout-review/strength-${info.project.name}.png`,
+      scale: 'css',
+    });
+    await sheet.getByRole('button', { name: 'Delete workout' }).scrollIntoViewIfNeeded();
+    const position = await page.evaluate(() => scrollY);
+    await expect(log).toBeInViewport({ ratio: 1 });
+    if (mobile) await log.tap();
+    else await log.click();
+    await checkDraft(page);
+    await reps.fill('8, bad');
+    await save.click();
+    await expect(dialog.getByRole('alert')).toContainText('Enter one rep count');
+    await expect(duration).toHaveValue('31');
+    await expect(page.locator('.completion-receipt')).toBeEmpty();
+    await reps.fill('8, 8, 6');
+    await save.click();
+    await expect(receipt).toContainText('Saved · Partial · 31m · Manual');
+    await expect(receipt).toBeInViewport({ ratio: 1 });
+    await expect(edit).toBeFocused();
+    await expect(steps).toContainText('8, 8, 6 reps per side');
+    await expect(steps).toContainText('Unlogged');
+    await page.screenshot({
+      path: `.runtime/workout-review/saved-${info.project.name}.png`,
+      scale: 'css',
+    });
+    expect(await page.evaluate(() => scrollY)).toBeCloseTo(position, 0);
+    await page.reload();
+    await expect(steps).toContainText('16 kg · Dumbbells');
+    await expect(receipt).toBeEmpty();
+    await edit.click();
+    await expect(perSide).toBeChecked();
+    await perSide.uncheck();
+    await page.keyboard.press('Escape');
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+    await expect(perSide).not.toBeChecked();
+    await perSide.check();
+    await page.keyboard.press('Escape');
+    await expect(edit).toBeFocused();
+    await edit.click();
+    await duration.fill('34');
+    await weight.fill('18');
+    await reps.fill('9, 8, ?');
+    await status('Skipped').click();
+    await status('Completed').click();
+    await expect(duration).toHaveValue('34');
+    await expect(weight).toHaveValue('18');
+    await expect(reps).toHaveValue('9, 8, ?');
+    await save.click();
+    await expect(receipt).toContainText('Saved · Completed · 34m');
+    await expect(steps).toContainText('9, 8, ? reps per side');
+    await edit.click();
+    await duration.fill('-5');
+    await status('Skipped').click();
+    await save.click();
+    await expect(receipt).toHaveText('Saved · Skipped · Manual');
+    const saved = await read();
+    expect(saved.completion).toMatchObject({
+      status: 'skipped',
+      durationSeconds: null,
+      distanceMeters: null,
+      rpe: null,
+      notes: 'Keep this note.',
+    });
+    expect(saved.completion?.strengthLoads).toBeUndefined();
+    expect(saved.completion?.strengthSets).toBeUndefined();
+    await expect(steps).toContainText('3 × 8 each side');
+  } finally {
+    await cleanup();
+  }
+});

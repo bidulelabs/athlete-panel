@@ -139,6 +139,14 @@ for (const theme of ['dark', 'light'] as const) {
     await confirmation.getByRole('button', { name: 'Keep linked' }).click();
     await inspector.getByRole('button', { name: 'Edit completion', exact: true }).click();
     const log = page.getByRole('dialog', { name: 'Log completion' });
+    await expect(log.getByRole('radio', { name: 'Skipped' })).toHaveCount(0);
+    for (const label of [
+      /Performed date/,
+      /Actual duration/,
+      /Actual distance/,
+      /Actual elevation/,
+    ])
+      await expect(log.getByLabel(label)).not.toBeEditable();
     const step = log.getByRole('group', { name: 'Step-up' });
     const weight = step.getByLabel(theme === 'light' ? 'Weight used · lb' : 'Weight used · kg');
     await weight.fill('16');

@@ -491,6 +491,7 @@ function OnlineCalendar({
         inspector={
           selected && (
             <WorkoutInspector
+              key={selected.id}
               workout={selected}
               onDraftChange={onDraftChange}
               onClose={() => setSelectedId(null)}

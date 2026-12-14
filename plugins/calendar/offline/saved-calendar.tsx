@@ -158,6 +158,7 @@ export function SavedCalendar({
         inspector={
           selected && (
             <WorkoutReviewPanel
+              key={selected.id}
               workout={selected}
               date={selected.date}
               units={calendar.units}

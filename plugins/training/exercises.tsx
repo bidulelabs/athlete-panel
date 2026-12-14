@@ -145,7 +145,7 @@ function plannedLoad(exercise: Exercise, imperial: boolean) {
   const weight =
     exercise.weightKg == null
       ? null
-      : `${Number((exercise.weightKg / (imperial ? kilogramsPerPound : 1)).toFixed(2))} ${imperial ? 'lb' : 'kg'}`;
+      : `${Number((exercise.weightKg / (imperial ? kilogramsPerPound : 1)).toFixed(2))} ${imperial ? 'lb' : 'kg'} ${exercise.weightKg === 0 ? 'added' : 'total'}`;
   return [weight, exercise.loadDescription].filter(Boolean).join(' · ');
 }
 
@@ -218,6 +218,29 @@ export function ExerciseLoadFields({ workout, imperial }: { workout: Workout; im
   );
 }
 
+function ExerciseTarget({ exercise, imperial }: { exercise: Exercise; imperial: boolean }) {
+  const { sets, repetitions, restSeconds, instructions } = exercise;
+  const target =
+    sets == null
+      ? repetitions
+      : repetitions
+        ? `${sets} × ${repetitions}`
+        : `${sets} ${sets === 1 ? 'set' : 'sets'}`;
+  const load = plannedLoad(exercise, imperial);
+  return (
+    <>
+      {(target || restSeconds != null) && (
+        <div className="exercise-target">
+          {target && <strong>{target}</strong>}
+          {restSeconds != null && <span>Rest {restSeconds} s</span>}
+        </div>
+      )}
+      {load && <p>Planned load · {load}</p>}
+      {instructions && <p className="prescription-note">{instructions}</p>}
+    </>
+  );
+}
+
 export function ExercisePrescription({
   exercises,
   imperial,
@@ -233,32 +256,17 @@ export function ExercisePrescription({
   return (
     <section className="inspector-section prescription" aria-label="Strength prescription">
       <h3>Exercises</h3>
-      <ol className="prescription-list">
+      <ol className="prescription-list" role="list">
         {rows.map(({ id, label, exercise, load, sets }) => (
           <li key={id} className="prescription-step">
             <strong>{label}</strong>
-            {exercise && (
-              <p>
-                {[
-                  exercise.sets == null ? null : `${exercise.sets} sets`,
-                  exercise.repetitions,
-                  !recorded && plannedLoad(exercise, imperial),
-                  exercise.restSeconds == null ? null : `${exercise.restSeconds} sec rest`,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
+            {exercise ? (
+              <ExerciseTarget exercise={exercise} imperial={imperial} />
+            ) : (
+              <p>No longer prescribed</p>
             )}
             {recorded && (
-              <dl className="exercise-load-comparison">
-                <div>
-                  <dt>Planned load</dt>
-                  <dd>
-                    {exercise
-                      ? plannedLoad(exercise, imperial) || 'Unspecified'
-                      : 'No longer prescribed'}
-                  </dd>
-                </div>
+              <dl className="exercise-load-comparison" aria-label="Recorded results">
                 <div>
                   <dt>Weight used</dt>
                   <dd>{weightUsedText(load, imperial)}</dd>
@@ -271,7 +279,6 @@ export function ExercisePrescription({
                 )}
               </dl>
             )}
-            {exercise?.instructions && <p className="prescription-note">{exercise.instructions}</p>}
           </li>
         ))}
       </ol>

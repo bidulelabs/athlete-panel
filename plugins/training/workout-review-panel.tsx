@@ -2,20 +2,39 @@
 
 import type { ReactNode } from 'react';
 import type { Completion } from '@athlete-panel/contracts';
-import { X } from 'lucide-react';
+import { ChevronRight, X } from 'lucide-react';
 import {
   Button,
   dateLabel,
   distance,
   duration,
+  elevation,
   MarkdownContent,
   SportIcon,
 } from '@athlete-panel/ui';
 import { WorkoutStatusBadge } from './completion-state';
 import { ExercisePrescription } from './exercises';
 import { InspectorPanel } from './inspector-panel';
-import { WorkoutPrescription } from './prescription';
+import { prescriptionPreview, WorkoutPrescription } from './prescription';
 import type { WorkoutReview } from './workout-review';
+
+function plannedSummary(workout: WorkoutReview, units: 'metric' | 'imperial') {
+  const totals = [
+    workout.durationSeconds == null ? null : duration(workout.durationSeconds),
+    workout.distanceMeters == null ? null : distance(workout.distanceMeters, units),
+    workout.elevationMeters == null
+      ? null
+      : `${elevation(workout.elevationMeters, units)} climbing`,
+  ].filter(Boolean);
+  const count = workout.exercises.length;
+  const overview = [
+    prescriptionPreview(workout.steps, units),
+    count ? `${count} ${count === 1 ? 'exercise' : 'exercises'}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return { totals, overview };
+}
 
 export function WorkoutReviewPanel({
   workout,
@@ -42,14 +61,20 @@ export function WorkoutReviewPanel({
   plan?: { title: string; href: string };
   children?: ReactNode;
 }) {
+  const rest = workout.status === 'rest';
+  const { totals, overview } = plannedSummary(workout, units);
   return (
     <InspectorPanel onClose={onClose} alwaysOverlay={alwaysOverlay} deferResize={deferResize}>
       <div className="inspector-head">
-        <span>
-          {date
-            ? dateLabel(date, { weekday: 'short', day: 'numeric', month: 'short' })
-            : 'Undated plan'}
-        </span>
+        <div className="inspector-identity">
+          {!rest && <SportIcon sport={workout.sportKey} size={17} />}
+          <span>{rest ? 'Rest day' : workout.sport}</span>
+          <span>
+            {date
+              ? dateLabel(date, { weekday: 'short', day: 'numeric', month: 'short' })
+              : 'Undated plan'}
+          </span>
+        </div>
         <Button
           variant="ghost"
           size="icon"
@@ -60,44 +85,27 @@ export function WorkoutReviewPanel({
           <X size={18} />
         </Button>
       </div>
-      {activityLinked ? (
-        <div className="inspector-linked-identity">
-          <span>
-            <SportIcon sport={workout.sportKey} size={18} />
-            {workout.sport}
-          </span>
-          <WorkoutStatusBadge status={workout.status} />
-        </div>
-      ) : (
-        <div className="inspector-sport">
-          <SportIcon sport={workout.sportKey} size={29} />
-        </div>
-      )}
       <h2>{workout.title}</h2>
-      <div className="inspector-subtitle">
-        {workout.status === 'rest' ? 'Rest day' : `Planned ${duration(workout.durationSeconds)}`}
-        {!activityLinked && workout.status !== 'rest' && ` · ${workout.sport}`}
-        {workout.distanceMeters != null ? ` · ${distance(workout.distanceMeters, units)}` : ''}
-      </div>
-      {plan && (
-        <p className="inspector-plan">
-          Part of <a href={plan.href}>{plan.title}</a>
-        </p>
-      )}
-      {workout.elevationMeters != null && (
-        <p>
-          Elevation gain ·{' '}
-          {Math.round(workout.elevationMeters * (units === 'imperial' ? 3.28084 : 1))}{' '}
-          {units === 'imperial' ? 'ft' : 'm'}
-        </p>
-      )}
-      {completionSection ??
-        (workout.status !== 'rest' && (
-          <div className="inspector-section">
-            <h3>Completion</h3>
-            <WorkoutStatusBadge status={workout.status} />
+      {!rest && (
+        <>
+          <div className="inspector-subtitle">
+            <span>
+              Planned
+              {totals.length > 0 && (
+                <>
+                  {' '}
+                  <strong>{totals.join(' · ')}</strong>
+                </>
+              )}
+            </span>
+            {(activityLinked || (!completionSection && workout.status !== 'planned')) && (
+              <WorkoutStatusBadge status={workout.status} />
+            )}
           </div>
-        ))}
+          {overview && <p className="inspector-overview">{overview}</p>}
+        </>
+      )}
+      {completionSection}
       <ExercisePrescription
         exercises={workout.exercises}
         completion={completion}
@@ -108,6 +116,16 @@ export function WorkoutReviewPanel({
         <div className="inspector-section">
           <h3>Workout description</h3>
           <MarkdownContent source={workout.notes} />
+        </div>
+      )}
+      {plan && (
+        <div className="inspector-plan">
+          <a href={plan.href} aria-label={plan.title}>
+            <span>
+              Part of <span>{plan.title}</span>
+            </span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </a>
         </div>
       )}
       {children}

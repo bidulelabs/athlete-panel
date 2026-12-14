@@ -4,6 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- Workout details now lead with the main effort, match Calendar totals and group each effort with its recovery. Short intervals use metres or yards. Each workout opens at the top, even offline. Logging preserves drafts when switching to Skipped, asks before discarding edits on Escape or an outside tap, and confirms saved results including times under a minute. No extra upgrade steps.
 - Calendar editors keep keyboard focus, and phone week summaries open in view. Settings tabs keep drafts. Changing races, leaving through the sidebar and using browser history ask before discarding edits. You can compare conflicting workout edits and completion logs, then retry a reviewed save if the connection drops. Invalid titles and heart-rate zones point to the field to fix.
 - Review the full workout before linking an activity. Chart labels are easier to read in both themes, dates stay visible as tables scroll, and the year heatmap shows the selected day by touch or keyboard. No upgrade steps.
 - The Welcome setup dialog no longer repeats itself: the introduction under the title, the lines about changing these later in Settings and about heart-rate zones, and the footer are gone. The steps, fields and buttons are unchanged, and the close button is still named **Finish setup later**.

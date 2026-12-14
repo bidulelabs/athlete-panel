@@ -86,6 +86,9 @@ test('review reads a status button change made after the rejected save', async (
   await expect(compare(page)).toContainText('Your draft · partial');
   await button(page, 'Save reviewed changes').click();
   await expect(compare(page)).toBeHidden();
+  await expect(page.locator('.completion-receipt')).toHaveText(
+    'Saved · Partial · Duration unknown · Manual',
+  );
   expect((await stored(page, workout.id))?.completion).toMatchObject({
     notes: 'My notes',
     status: 'partial',
@@ -131,6 +134,9 @@ for (const committed of [false, true]) {
       expect(requests).toHaveLength(1);
       await button(page, 'Retry reviewed save').click();
       await expect(compare(page)).toBeHidden();
+      await expect(page.locator('.completion-receipt')).toHaveText(
+        'Saved · Partial · Duration unknown · Manual',
+      );
       expect(requests).toHaveLength(2);
       expect(requests[1]).toBe(requests[0]);
       expect(JSON.parse(requests[0]!).commands).toMatchObject([

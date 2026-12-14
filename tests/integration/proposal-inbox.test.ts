@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { beforeAll, beforeEach, afterAll, it, expect } from 'vitest';
-import { closeDatabase, connection } from '../../packages/host/src/db';
+import { beforeAll, beforeEach, afterAll, it, expect, vi } from 'vitest';
+import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { readWorkspaceResponse } from '../../instance/workspace-response';
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -95,7 +95,9 @@ it('rejects foreign, duplicate, missing and decided links and detects altered an
     code: 'invalid_predecessor',
   });
   await expect(b.submit('Other', [old.id])).rejects.toMatchObject({ code: 'invalid_predecessor' });
-  await expect(a.submit('Duplicate', [old.id, old.id])).rejects.toThrow();
+  await expect(a.submit('Duplicate', [old.id, old.id])).rejects.toMatchObject({
+    issues: [{ path: ['replaces'], code: 'custom', message: 'List each predecessor once.' }],
+  });
   await expect(a.submit('Missing', [randomUUID()])).rejects.toMatchObject({
     code: 'invalid_predecessor',
   });
@@ -109,6 +111,57 @@ it('rejects foreign, duplicate, missing and decided links and detects altered an
   await expect(a.submit('Closed', [old.id])).rejects.toMatchObject({ code: 'invalid_predecessor' });
   expect((await readWorkspaceResponse(range)).changes).toEqual([]);
 });
+it('allows 20 direct parents and 100 total predecessors, refusing the next of each', async () => {
+  const a = await planner();
+  const parents = [];
+  for (let i = 0; i < 21; i++) parents.push((await a.submit('Parent ' + i)).id);
+  await expect(a.submit('Too many parents', parents)).rejects.toMatchObject({
+    issues: [{ path: ['replaces'], code: 'too_big', maximum: 20 }],
+  });
+  let latest = await a.submit('Combined', parents.slice(0, 20));
+  for (let i = 21; i <= 100; i++) latest = await a.submit('Revision ' + i, [latest.id]);
+  expect((await proposalDetails(latest)).predecessors).toHaveLength(100);
+  await expect(a.submit('One too many', [latest.id])).rejects.toMatchObject({
+    code: 'revision_limit',
+    status: 409,
+  });
+  expect((await inboxPage({ section: 'pending' })).items[0]?.id).toBe(latest.id);
+});
+
+it('validates bulk rejection before writing and accepts exactly 100 distinct targets', async () => {
+  const a = await planner();
+  const first = await a.submit('First');
+  const sql = connection();
+  const copies = await sql<{ id: string }[]>`
+    insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest)
+    select gen_random_uuid(),grant_id,'pending',summary,commands,changes,context,digest
+    from host.proposals cross join generate_series(1,100) where id=${first.id} returning id`;
+  const ids = copies.map(({ id }) => id);
+  const mixed = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  for (const [targets, issue] of [
+    [[], { code: 'too_small', minimum: 1 }],
+    [[first.id, ...ids], { code: 'too_big', maximum: 100 }],
+    [[first.id, first.id], { code: 'custom' }],
+    [[mixed, mixed.toUpperCase()], { code: 'custom' }],
+  ] as const) {
+    await expect(rejectProposals(reject(...targets))).rejects.toMatchObject({
+      issues: [{ path: ['ids'], ...issue }],
+    });
+  }
+  await expect(rejectProposals({ ...reject(), ids: [first.id, null] })).rejects.toMatchObject({
+    issues: [{ path: ['ids', 1], code: 'invalid_type' }],
+  });
+  expect((await inboxPage({ section: 'past' })).items).toHaveLength(0);
+  const batch = reject(...ids);
+  expect(await rejectProposals(batch)).toEqual({ ok: true });
+  expect(await rejectProposals(batch)).toEqual({ ok: true });
+  expect((await inboxPage({ section: 'pending' })).items.map((p) => p.id)).toEqual([first.id]);
+  expect(
+    await sql`select count(*)::int as count from host.proposals
+    where status='rejected' and decided_at is not null`,
+  ).toMatchObject([{ count: 100 }]);
+});
+
 it('expires all seven without a worker and still pages and searches mixed states by exact cursor', async () => {
   const a = await planner();
   const old = await a.submit('Archived');
@@ -182,6 +235,51 @@ it('rejects ten atomically, retries the same decision, and serializes apply agai
   );
 });
 
+for (const first of ['apply', 'reject']) {
+  it(
+    'serializes applying a replacement against rejecting both drafts, first to ' + first,
+    async () => {
+      const a = await planner();
+      const original = await a.submit('Original');
+      const replacement = await a.submit('Replacement', [original.id]);
+      const unrelated = await a.submit('Unrelated');
+      const applyOne = () => applyProposal(apply(replacement));
+      const rejectBoth = () => rejectProposals(reject(original.id, replacement.id));
+      const applying = first === 'apply';
+      const [start, follow] = applying ? [applyOne, rejectBoth] : [rejectBoth, applyOne];
+      // Queue both operations behind the domain lock in a known order. Neither
+      // writer may lock a proposal row while the other holds the domain lock.
+      let results!: Promise<PromiseSettledResult<unknown>[]>;
+      await transaction(async (tx) => {
+        const waitForWriters = (count: number) =>
+          vi.waitFor(
+            async () => {
+              const [locks] = await tx`select count(*)::int as waiting from pg_locks
+            where locktype='advisory' and not granted and pg_backend_pid()=any(pg_blocking_pids(pid))`;
+              expect(locks.waiting).toBe(count);
+            },
+            { timeout: 3000, interval: 10 },
+          );
+        const winner = start();
+        await waitForWriters(1);
+        results = Promise.allSettled([winner, follow()]);
+        await waitForWriters(2);
+      });
+      expect(await results).toMatchObject([
+        { status: 'fulfilled' },
+        {
+          status: 'rejected',
+          reason: { status: 409, code: applying ? 'proposal_changed' : 'proposal_unavailable' },
+        },
+      ]);
+      expect((await proposalDetails(original)).status).toBe(applying ? 'superseded' : 'rejected');
+      expect((await proposalDetails(replacement)).status).toBe(applying ? 'applied' : 'rejected');
+      expect((await proposalDetails(unrelated)).status).toBe('pending');
+      expect((await readWorkspaceResponse(range)).changes).toHaveLength(applying ? 1 : 0);
+    },
+  );
+}
+
 it('rejects stray ancestry and never propagates a corrupted link into a new digest', async () => {
   const a = await planner();
   const original = await a.submit('Original');
@@ -210,4 +308,27 @@ it('keeps the original individual rejection idempotent without changing the audi
   expect(saved.decidedAt).toBeTruthy();
   expect(await rejectProposal(item)).toEqual({ ok: true });
   expect(await proposalDetails(item)).toEqual(saved);
+});
+
+it('keeps legacy reject a no-op for missing, expired, applied and superseded proposals', async () => {
+  const a = await planner();
+  const expired = await a.submit('Expired');
+  await connection()`update host.proposals set created_at=now()-interval '8 days' where id=${expired.id}`;
+  const original = await a.submit('Original');
+  const replacement = await a.submit('Replacement', [original.id]);
+  await applyProposal(apply(replacement));
+  const missing = { id: randomUUID() };
+  expect(await rejectProposal(missing)).toEqual({ ok: true });
+  await expect(proposalDetails(missing)).rejects.toMatchObject({ code: 'not_found' });
+  for (const item of [expired, original, replacement]) {
+    const before = await proposalDetails(item);
+    expect(await rejectProposal(item)).toEqual({ ok: true });
+    expect(await proposalDetails(item)).toEqual(before);
+  }
+  for (const item of [missing, expired, original, replacement]) {
+    await expect(rejectProposals(reject(item.id))).rejects.toMatchObject({
+      code: 'proposal_changed',
+      status: 409,
+    });
+  }
 });

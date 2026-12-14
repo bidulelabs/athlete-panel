@@ -199,6 +199,38 @@ test('12 waiting, 7 expired, 5 active across two groups, comparison and persiste
   }
 });
 
+test('undo from Change history updates an already loaded second page of Past proposals', async ({
+  page,
+}) => {
+  const f = await setup(page);
+  try {
+    const title = 'Earlier weekend runs ' + randomUUID().slice(0, 8);
+    const id = await f.submit(title);
+    await f.volume(id, 50, 'More recent decision', 'rejected');
+    const { digest } = await f.owner('details', { id });
+    await f.owner('apply', { id, digest, idempotencyKey: randomUUID() });
+    await visit(page);
+    const past = archive(page, 'Past proposals');
+    await past.locator('summary').click();
+    const row = past.locator('[data-proposal="' + id + '"]');
+    await expect(row).toHaveCount(0);
+    await past.getByRole('button', { name: 'Load older' }).click();
+    await expect(row.getByText('applied', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Change history', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Change history' });
+    const change = sheet.locator('.agent-history-row').filter({ hasText: title });
+    await change.getByRole('button', { name: 'Undo', exact: true }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Undo change' }).click();
+    await expect(change.getByText('Undone')).toBeVisible();
+    await sheet.getByRole('button', { name: 'Close change history' }).click();
+    await expect(row.getByText('Undone', { exact: true })).toBeVisible();
+    expect((await f.owner('details', { id })).undoneAt).toBeTruthy();
+  } finally {
+    await f.dispose();
+  }
+});
+
 test('live arrivals retain a selected row, search and open review, including refresh failure', async ({
   page,
 }) => {

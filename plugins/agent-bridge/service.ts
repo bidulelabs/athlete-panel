@@ -395,34 +395,31 @@ export async function applyProposal(body: unknown) {
   );
 }
 async function rejectActive(tx: Transaction, ids: string[]) {
+  // Both rejection and application hold the domain write lock before touching any proposal.
   const changed =
     await tx`update host.proposals set status='rejected', decided_at=statement_timestamp()
    where id=any(${ids}::uuid[]) and status='pending' and ${unexpired(tx, true)} returning id`;
-  assert(
-    changed.length === ids.length,
-    'proposal_changed',
-    'A selected proposal changed or expired. Nothing was rejected. Refresh proposals and check your selection.',
-    409,
-  );
-  return { ok: true };
+  return changed.length;
 }
 export async function rejectProposals(body: unknown) {
   const { ids, idempotencyKey } = rejectProposalsSchema.parse(body);
   return transaction((tx) =>
-    idempotent(tx, idempotencyKey, { operation: 'reject-proposals', ids }, () =>
-      rejectActive(tx, ids),
-    ),
+    idempotent(tx, idempotencyKey, { operation: 'reject-proposals', ids }, async () => {
+      const changed = await rejectActive(tx, ids);
+      assert(
+        changed === ids.length,
+        'proposal_changed',
+        'A selected proposal changed or expired. Nothing was rejected. Refresh proposals and check your selection.',
+        409,
+      );
+      return { ok: true };
+    }),
   );
 }
 export async function rejectProposal(body: unknown) {
   const { id } = z.object({ id: z.uuid() }).parse(body);
-  await transaction(async (tx) => {
-    // The original endpoint has no key. Preserve a successful retry without
-    // rewriting the decision time, even after the seven-day window.
-    const [alreadyRejected] =
-      await tx`select id from host.proposals where id=${id} and status='rejected'`;
-    if (!alreadyRejected) await rejectActive(tx, [id]);
-  });
+  // Legacy owner clients expect success even when there is nothing left to reject.
+  await transaction((tx) => rejectActive(tx, [id]));
   return { ok: true };
 }
 export { undoChange, reviewProposal };

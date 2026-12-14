@@ -25,7 +25,7 @@ const empty: ProposalPage = { items: [], remaining: 0, nextBefore: null };
 // Keep only explicitly opened pages. A new first page invalidates keyset
 // boundaries, so replay loaded continuations from the new cursor in order.
 export function useInboxPages(feed: ProposalFeed, query: InboxQuery, open = true) {
-  const { request, checkProposals } = useWorkspace();
+  const { request, checkProposals, read } = useWorkspace();
   const { section, filter, search } = query;
   const initial = !search && (!filter || filter === 'all') ? firstPage(feed, section) : undefined;
   const queryKey = JSON.stringify([section, filter, search]);
@@ -35,6 +35,9 @@ export function useInboxPages(feed: ProposalFeed, query: InboxQuery, open = true
     feed.pendingProposalsPage,
     feed.agentArchives.pastProposals,
   ]);
+  // Undo can change only a later archive row. The full workspace read changes
+  // after a mutation and stays stable during navigation polls.
+  const pastRead = section === 'past' ? read : undefined;
   const [saved, setSaved] = useState<{
     queryKey: string;
     version: string;
@@ -109,7 +112,7 @@ export function useInboxPages(feed: ProposalFeed, query: InboxQuery, open = true
     return () => {
       sequence.current++;
     };
-  }, [version, queryKey, open]);
+  }, [version, queryKey, open, pastRead]);
   return {
     page,
     busy,

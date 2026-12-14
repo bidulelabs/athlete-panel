@@ -222,7 +222,7 @@ test('approve nutrition changes, review the rows beside the race plan, apply and
     await page
       .locator('.proposal-row')
       .filter({ hasText: summary })
-      .getByRole('button', { name: 'Review', exact: true })
+      .getByRole('button', { name: /^Review .+ · / })
       .click();
     const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
     await expect(

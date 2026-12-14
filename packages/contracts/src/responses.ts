@@ -108,7 +108,12 @@ export const garminStatusSchema = garminConnectionSchema.extend({
 const proposalFields = {
   expiresAt: z.iso.datetime().optional(),
   id: z.uuid(),
-  status: z.enum(['pending', 'applied', 'rejected']),
+  status: z.enum(['pending', 'applied', 'rejected', 'expired', 'superseded']),
+  title: z.string().optional(),
+  replaces: z.array(z.uuid()).max(20).optional(),
+  predecessors: z.array(z.uuid()).max(100).optional(),
+  supersededBy: z.uuid().optional(),
+  decidedAt: z.iso.datetime().optional(),
   digest: z.string(),
   createdAt: z.iso.datetime(),
   undoneAt: z.iso.datetime().optional(),
@@ -132,6 +137,26 @@ export const grantSummarySchema = agentConnectionStatusSchema.shape.grant
   .unwrap()
   .and(z.object({ revoked: z.boolean() }));
 export type GrantSummary = z.infer<typeof grantSummarySchema>;
+export const inboxQuerySchema = z
+  .object({
+    section: z.enum(['pending', 'expired', 'superseded', 'past']),
+    before: z.uuid().optional(),
+    search: z.string().trim().max(120).optional(),
+    ids: z.array(z.uuid()).min(1).max(100).optional(),
+    filter: z.enum(['all', 'revisions', 'originals']).optional(),
+  })
+  .strict();
+export type InboxQuery = z.infer<typeof inboxQuerySchema>;
+export const rejectProposalsSchema = z
+  .object({
+    ids: z
+      .array(z.uuid().toLowerCase())
+      .min(1)
+      .max(100)
+      .refine((ids) => new Set(ids).size === ids.length, 'Select each proposal once.'),
+    idempotencyKey: z.uuid(),
+  })
+  .strict();
 export const agentArchivePageSize = 50;
 export const agentArchiveInputSchema = z.object({ before: z.uuid() }).strict();
 export const agentArchivePageInfoSchema = z.object({
@@ -241,6 +266,13 @@ export const workspaceEnvelopeSchema = z.object({
   proposals: z.array(proposalSummarySchema),
   grants: z.array(grantSummarySchema),
   pendingProposalsPage: agentArchivePageInfoSchema,
+  proposalInbox: z
+    .object({
+      expired: z.number().int().nonnegative(),
+      superseded: z.number().int().nonnegative(),
+      nextExpiry: z.iso.datetime().nullable(),
+    })
+    .optional(),
   agentArchives: z.object({
     pastProposals: agentArchivePageInfoSchema,
     inactiveGrants: agentArchivePageInfoSchema,

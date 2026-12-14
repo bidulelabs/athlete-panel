@@ -33,10 +33,12 @@ export function ProposalLoader({
   id,
   onClose,
   onApplied,
+  onReject,
 }: {
   id: string;
   onClose: () => void;
   onApplied: (receipt: ProposalReceipt) => void;
+  onReject?: () => void;
 }) {
   const { request } = useWorkspace();
   const [details, setDetails] = useState<ProposalDetails | null>(null);
@@ -66,7 +68,12 @@ export function ProposalLoader({
       focusHeading
     >
       {details ? (
-        <ProposalDialog proposal={details} onClose={onClose} onApplied={onApplied} />
+        <ProposalDialog
+          proposal={details}
+          onClose={onClose}
+          onApplied={onApplied}
+          onReject={onReject}
+        />
       ) : (
         <div className="dialog-body">
           {!error && <p role="status">Loading proposed edits…</p>}
@@ -82,12 +89,15 @@ export function ProposalDialog({
   proposal,
   onClose,
   onApplied,
+  onReject,
 }: {
   proposal: ProposalDetails;
   onClose: () => void;
   onApplied: (receipt: ProposalReceipt) => void;
+  onReject?: () => void;
 }) {
-  const { request, data, envelope, navigate, weekStartsOn, publicDemo } = useWorkspace();
+  const { request, data, envelope, proposalFeed, navigate, weekStartsOn, publicDemo } =
+    useWorkspace();
   const zwoPlugin = envelope.plugins.find((plugin) => plugin.id === 'cycling-zwo-export');
   const zwoEnabled = Boolean(zwoPlugin?.enabled);
   const namesById = namesByIdOf(data, proposal.changes);
@@ -97,7 +107,48 @@ export function ProposalDialog({
   const [review, setReview] = useState<ProposalReview | null>(null);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewVersion, setReviewVersion] = useState(0);
-  const [rejecting, setRejecting] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const [decided, setDecided] = useState(false);
+  // Keep the server's conflict explanation when review already identified
+  // the decision. Use the local notice only if a later poll discovered it.
+  const changedElsewhere = decided && review?.applicability !== 'unavailable';
+  const unavailable =
+    decided || review?.applicability === 'unavailable' || review?.applicability === 'expired';
+  useEffect(() => {
+    if (!proposalFeed || proposal.status !== 'pending' || decided) return;
+    if (proposalFeed.proposals.some((p) => p.status === 'pending' && p.id === proposal.id)) return;
+    let live = true;
+    // Search and filters can see newer drafts than the last workspace poll.
+    // Even a complete cached page cannot confirm a decision.
+    async function check() {
+      const result = await request('agent-bridge', 'proposal-inbox', {
+        section: 'pending',
+        ids: [proposal.id],
+      });
+      if (!live || result.items.length) return;
+      if (proposal.expiresAt && Date.parse(proposal.expiresAt) <= Date.now()) setExpired(true);
+      else setDecided(true);
+      setAcknowledged(false);
+    }
+    // A transient failure leaves the review open. Application always revalidates.
+    void check().catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [proposalFeed, proposal.id, proposal.status, proposal.expiresAt, decided, request]);
+  useEffect(() => {
+    if (!review?.expiresAt || !proposal.expiresAt || proposal.expiresAt !== review.expiresAt)
+      return;
+    const delay = Date.parse(review.expiresAt) - Date.now();
+    const timer = setTimeout(
+      () => {
+        setExpired(true);
+        setAcknowledged(false);
+      },
+      Math.max(0, delay),
+    );
+    return () => clearTimeout(timer);
+  }, [proposal.expiresAt, review?.expiresAt]);
   const [filtered, setFiltered] = useState(false);
   const pending = proposal.status === 'pending';
   const displayChanges = useMemo(() => {
@@ -109,7 +160,7 @@ export function ProposalDialog({
   const overview = summarizeProposal(displayChanges);
   const reviewApplicable =
     pending && (review?.applicability === 'ready' || review?.applicability === 'review-required');
-  const canApply = !publicDemo && reviewApplicable;
+  const canApply = !unavailable && !expired && !publicDemo && reviewApplicable;
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
@@ -158,6 +209,7 @@ export function ProposalDialog({
         aria-label="Proposal content"
       >
         <section className="proposal-overview" aria-label="Proposal overview">
+          {proposal.title && <h3>{proposal.title}</h3>}
           {proposal.summary && <p className="proposal-summary">{proposal.summary}</p>}
           {overview.from && (
             <p className="proposal-overview-dates">
@@ -243,50 +295,65 @@ export function ProposalDialog({
         </section>
       </div>
       <div className="proposal-review-footer">
-        {pending && (reviewError || !review || review.applicability !== 'ready') && (
-          <div className="proposal-review-state" role="status">
-            <strong>
-              {reviewError
-                ? 'Review unavailable'
-                : !review
-                  ? 'Checking proposal and current context…'
-                  : !reviewApplicable
-                    ? 'Blocked'
-                    : review.contextChanges.length === 0
-                      ? 'Needs review · race lessons changed'
-                      : 'Needs review · calendar context changed'}
-            </strong>
-            {review?.conflicts.map((conflict, index) => (
-              <p key={`${conflict.code}:${index}`}>{conflict.message}</p>
-            ))}
-            {zwoPlugin &&
-              review?.conflicts.some((conflict) => conflict.code === 'zwift_unavailable') && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    onClose();
-                    navigate('/plugins');
-                  }}
-                >
-                  Open Plugins
-                </Button>
-              )}
-            {reviewError && (
-              <>
-                <p>{reviewError}</p>
-                <Button variant="outline" onClick={() => setReviewVersion((value) => value + 1)}>
-                  Retry review
-                </Button>
-              </>
-            )}
-          </div>
+        {expired && (
+          <p role="status">This proposal expired after seven days. Request a replacement.</p>
         )}
+        {!expired && changedElsewhere && (
+          <p role="status">This proposal is no longer pending. Its details are still available.</p>
+        )}
+        {pending &&
+          !expired &&
+          !changedElsewhere &&
+          (reviewError || !review || review.applicability !== 'ready') && (
+            <div className="proposal-review-state" role="status">
+              <strong>
+                {reviewError
+                  ? 'Review unavailable'
+                  : !review
+                    ? 'Checking proposal and current context…'
+                    : !reviewApplicable
+                      ? 'Blocked'
+                      : review.contextChanges.length === 0
+                        ? 'Needs review · race lessons changed'
+                        : 'Needs review · calendar context changed'}
+              </strong>
+              {review?.conflicts.map((conflict, index) => (
+                <p key={`${conflict.code}:${index}`}>{conflict.message}</p>
+              ))}
+              {zwoPlugin &&
+                review?.conflicts.some((conflict) => conflict.code === 'zwift_unavailable') && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      onClose();
+                      navigate('/plugins');
+                    }}
+                  >
+                    Open Plugins
+                  </Button>
+                )}
+              {reviewError && (
+                <>
+                  <p>{reviewError}</p>
+                  <Button variant="outline" onClick={() => setReviewVersion((value) => value + 1)}>
+                    Retry review
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
         {publicDemo && pending && (
           <Alert role="status" className="callout">
             Applying or rejecting proposals is disabled in the shared public demo. You can inspect
             every proposed change above.
           </Alert>
+        )}
+        {canApply && !!proposal.predecessors?.length && (
+          <p className="proposal-apply-scope">
+            Applying also archives any still pending proposals among {proposal.predecessors.length}{' '}
+            linked earlier revision{proposal.predecessors.length === 1 ? '' : 's'} as Superseded.
+          </p>
         )}
         {canApply && (
           <label className="checkbox-row">
@@ -311,16 +378,10 @@ export function ProposalDialog({
               <Button
                 variant="ghost"
                 className="button proposal-reject"
-                disabled={publicDemo || action.busy}
-                onClick={() => {
-                  if (publicDemo) return;
-                  setRejecting(true);
-                  void action
-                    .run(() => request('agent-bridge', 'reject', { id: proposal.id }), onClose)
-                    .finally(() => setRejecting(false));
-                }}
+                disabled={unavailable || expired || publicDemo || action.busy}
+                onClick={onReject}
               >
-                {rejecting ? 'Rejecting…' : 'Reject proposal'}
+                Reject proposal
               </Button>
               <Button variant="outline" disabled={action.busy} onClick={onClose}>
                 Review later
@@ -358,7 +419,7 @@ export function ProposalDialog({
                 }}
               >
                 <CheckCircle2 size={16} />
-                {action.busy && !rejecting
+                {action.busy
                   ? 'Applying…'
                   : `Apply all ${proposal.changes.length} change${proposal.changes.length === 1 ? '' : 's'}`}
               </Button>

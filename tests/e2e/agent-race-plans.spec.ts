@@ -201,7 +201,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     await page
       .locator('.proposal-row')
       .filter({ hasText: summary })
-      .getByRole('button', { name: 'Review', exact: true })
+      .getByRole('button', { name: /^Review .+ · / })
       .click();
     const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
     const racePlanRow = dialog.locator('.proposal-diff[data-type="racePlan"]');
@@ -400,7 +400,7 @@ test('review a drafted race scenario next to the plan, apply it and undo it', as
     await page
       .locator('.proposal-row')
       .filter({ hasText: summary })
-      .getByRole('button', { name: 'Review', exact: true })
+      .getByRole('button', { name: /^Review .+ · / })
       .click();
     const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
     const scenarios = dialog.getByRole('region', { name: 'Race scenarios compared with the plan' });

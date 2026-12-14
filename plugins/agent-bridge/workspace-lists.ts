@@ -1,6 +1,9 @@
+import { unexpired, revisionFields, type RevisionColumns } from './revisions';
 import type { Fragment, ISql } from 'postgres';
 import {
   agentArchiveInputSchema,
+  inboxQuerySchema,
+  type InboxQuery,
   agentArchivePageSize,
   grantScopeSchema,
   proposalExpiresAt,
@@ -53,26 +56,50 @@ async function grantList(sql: ISql, before?: string) {
   };
 }
 
-type ProposalGroup = 'pending' | 'past';
-type ProposalRow = ListedRow & {
-  status: ProposalSummary['status'];
-  digest: string;
-  createdAt: Date;
-  undoneAt: Date | null;
-  affectedCount: number;
-  dateBounds: ProposalSummary['dateBounds'];
-  summary: string;
-};
+type ProposalGroup = InboxQuery['section'];
+type ProposalRow = ListedRow &
+  RevisionColumns & {
+    supersededBy: string | null;
+    decidedAt: Date | null;
+    status: ProposalSummary['status'];
+    digest: string;
+    createdAt: Date;
+    undoneAt: Date | null;
+    affectedCount: number;
+    dateBounds: ProposalSummary['dateBounds'];
+    summary: string;
+  };
 
-function proposalIds(sql: ISql, group: ProposalGroup, before?: string) {
-  const filter = group === 'pending' ? sql`status = 'pending'` : sql`status <> 'pending'`;
-  return selectPageIds(sql, sql`host.proposals`, filter, before);
+function proposalIds(sql: ISql, group: ProposalGroup, before?: string, query?: InboxQuery) {
+  const state = {
+    pending: sql`status='pending' and ${unexpired(sql)}`,
+    past: sql`status in ('applied','rejected')`,
+    expired: sql`status='pending' and not (${unexpired(sql)})`,
+    superseded: sql`status='superseded'`,
+  }[group];
+  const search = query?.search
+    ? sql`and strpos(lower(coalesce(proposal_title,'') || ' ' || summary), lower(${query.search}))>0`
+    : sql``;
+  const revisions =
+    query?.filter === 'revisions'
+      ? sql`and cardinality(replaces)>0`
+      : query?.filter === 'originals'
+        ? sql`and cardinality(replaces)=0`
+        : sql``;
+  const selected = query?.ids ? sql`and id = any(${query.ids}::uuid[])` : sql``;
+  return selectPageIds(
+    sql,
+    sql`host.proposals`,
+    sql`${state} ${search} ${revisions} ${selected}`,
+    before,
+  );
 }
 
 function proposalRows(sql: ISql, selected: Fragment) {
   return sql<
     ProposalRow[]
-  >`select p.id, p.status, p.digest, p.created_at as "createdAt", applied_change.undone_at as "undoneAt", p.summary, s."pageCount",
+  >`select p.id, case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,
+    p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at as "decidedAt",p.digest, p.created_at as "createdAt", applied_change.undone_at as "undoneAt", p.summary, s."pageCount",
     jsonb_array_length(p.changes) as "affectedCount",
     (select jsonb_build_object('from', min(d.date), 'to', max(d.date))
       from jsonb_array_elements(p.changes) c
@@ -93,6 +120,11 @@ function proposalRows(sql: ISql, selected: Fragment) {
 }
 
 function proposalSummary({
+  title,
+  replaces,
+  predecessors,
+  supersededBy,
+  decidedAt,
   id,
   status,
   digest,
@@ -104,6 +136,9 @@ function proposalSummary({
 }: ProposalRow): ProposalSummary {
   return {
     id,
+    ...revisionFields({ title, replaces, predecessors }),
+    ...(supersededBy && { supersededBy }),
+    ...(decidedAt && { decidedAt: decidedAt.toISOString() }),
     status,
     digest,
     createdAt: createdAt.toISOString(),
@@ -118,15 +153,25 @@ function proposalSummary({
 
 export async function readAgentWorkspaceLists(sql: Transaction) {
   // Select both first pages in one snapshot before expanding any proposal changes.
-  const [{ items: grants, ...inactiveGrants }, rows] = await Promise.all([
+  const [{ items: grants, ...inactiveGrants }, rows, [counts]] = await Promise.all([
     grantList(sql),
     proposalRows(
       sql,
       sql`(${proposalIds(sql, 'pending')}) union all (${proposalIds(sql, 'past')})`,
     ),
+    sql<{ expired: number; superseded: number; oldest: Date | null }[]>`select
+       count(*) filter(where status='pending' and not (${unexpired(sql)}))::int as expired,
+       count(*) filter(where status='superseded')::int as superseded,
+       min(created_at) filter(where status='pending' and ${unexpired(sql)}) as oldest
+       from host.proposals where status in ('pending','superseded')`,
   ]);
   return {
     grants,
+    proposalInbox: {
+      expired: counts!.expired,
+      superseded: counts!.superseded,
+      nextExpiry: counts!.oldest ? proposalExpiresAt(counts!.oldest) : null,
+    },
     proposals: rows.map(proposalSummary),
     pendingProposalsPage: pageInfo(rows.filter((row) => row.status === 'pending')),
     agentArchives: {
@@ -138,6 +183,7 @@ export async function readAgentWorkspaceLists(sql: Transaction) {
 
 export const noAgentWorkspaceLists: Awaited<ReturnType<typeof readAgentWorkspaceLists>> = {
   grants: [],
+  proposalInbox: { expired: 0, superseded: 0, nextExpiry: null },
   proposals: [],
   pendingProposalsPage: { remaining: 0, nextBefore: null },
   agentArchives: {
@@ -151,11 +197,12 @@ export function inactiveGrantsPage(body: unknown) {
 }
 
 async function proposalPage(group: ProposalGroup, body: unknown) {
+  return inboxPage({ section: group, ...agentArchiveInputSchema.parse(body) });
+}
+export async function inboxPage(body: unknown) {
+  const query = inboxQuerySchema.parse(body);
   const sql = connection();
-  const rows = await proposalRows(
-    sql,
-    proposalIds(sql, group, agentArchiveInputSchema.parse(body).before),
-  );
+  const rows = await proposalRows(sql, proposalIds(sql, query.section, query.before, query));
   return { ...pageInfo(rows), items: rows.map(proposalSummary) };
 }
 

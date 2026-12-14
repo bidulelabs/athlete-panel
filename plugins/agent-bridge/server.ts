@@ -4,13 +4,19 @@ import {
   revokeGrant,
   applyProposal,
   rejectProposal,
+  rejectProposals,
   reviewProposal,
   undoChange,
 } from './service';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 import { inspectConnection, approveConnection, denyConnection } from './connections';
 import { forgetExpiredReads } from './planning-reads';
-import { inactiveGrantsPage, pastProposalsPage, pendingProposalsPage } from './workspace-lists';
+import {
+  inboxPage,
+  inactiveGrantsPage,
+  pastProposalsPage,
+  pendingProposalsPage,
+} from './workspace-lists';
 export default {
   schedule: forgetExpiredReads,
   operations: {
@@ -23,6 +29,8 @@ export default {
     apply: applyProposal,
     review: reviewProposal,
     reject: rejectProposal,
+    'reject-proposals': rejectProposals,
+    'proposal-inbox': inboxPage,
     undo: undoChange,
     connection: inspectConnection,
     'approve-connection': approveConnection,

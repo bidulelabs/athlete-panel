@@ -52,6 +52,8 @@ Tell your agent how a workout went, including any weights, sets and reps. For ex
 
 The CLI saves its credential in `~/.config/athlete-panel/agent.json` with owner-only file permissions. It is **not encrypted on disk**. Grants expire, and you can revoke them in the app. The agent may read or propose only within the access you approved. Context and proposal files can contain personal data; keep them private and out of version control.
 
+Give the proposal a short `title` (up to 100 characters). When explicitly revising an active proposal from this connection, include its returned ID in `replaces` (an array of up to 20 direct predecessors). Keep the IDs for follow-up revisions. Omit `replaces` for independent suggestions, even for identical dates. Applying a revision archives its still-active predecessors, including earlier links in the chain.
+
 ## Prepare a race with an assistant
 
 Open **Races**, choose the race, and select **Open Agent workspace** on **Preparation**. The second step of **Connect your agent** points out the race when eligible. With suggestions allowed and Race analysis enabled, **Races to prepare** lets you check up to five races from today through one year ahead. The proposal dates default to today through the latest selected race. You can edit them.

@@ -193,3 +193,216 @@
     justify-content: space-between;
   }
 }
+
+.inbox-toolbar,
+.inbox-controls,
+.inbox-fields,
+.inbox-notice,
+.inbox-select {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.inbox-toolbar {
+  justify-content: space-between;
+  margin: 16px 0 6px;
+}
+.inbox-toolbar h2 {
+  font-size: 19px;
+  font-weight: 600;
+  scroll-margin-top: 80px;
+}
+.inbox-fields {
+  display: grid;
+  grid-template-columns: minmax(120px, 260px) auto;
+  gap: 8px;
+  max-width: 100%;
+}
+.inbox-fields [data-slot='native-select'] {
+  width: 100%;
+}
+.inbox-controls,
+.inbox-message,
+.inbox-notice,
+.agent-pending-proposals > p {
+  font-size: 13px;
+  min-height: 44px;
+  color: var(--muted);
+}
+.inbox-notice,
+.inbox-message {
+  color: var(--accent-ink);
+  padding: 6px 0;
+}
+.inbox-select {
+  cursor: pointer;
+  min-height: 44px;
+  gap: 10px;
+}
+.agent-workspace .inbox-select [data-slot='checkbox'] {
+  min-height: 18px;
+  width: 18px;
+  height: 18px;
+}
+.inbox-select [data-slot='checkbox']::after {
+  inset: -13px;
+}
+.agent-workspace .agent-proposal-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+}
+.agent-workspace .agent-proposal-row:not(:has(.inbox-select)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.agent-proposal-row .inbox-select {
+  justify-content: center;
+}
+.agent-proposal-row[data-selected='true'] {
+  background: var(--accent-soft);
+}
+.agent-proposal-row :is(.agent-row-meta, .agent-row-info) {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  gap: 2px 12px;
+  align-items: center;
+}
+.agent-proposal-row .agent-row-meta:first-child {
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.agent-proposal-row .inbox-latest {
+  color: var(--accent-ink);
+}
+.agent-proposal-row .agent-summary-preview {
+  margin: 2px 0;
+}
+.agent-proposal-row .agent-row-actions {
+  justify-content: flex-end;
+}
+.agent-proposal-row [data-review] {
+  scroll-margin: 88px;
+}
+.inbox-group:has(.earlier-revisions) > .proposal-row {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.inbox-group:has(.earlier-revisions) {
+  border-bottom: 1px solid var(--line);
+}
+.inbox-group .earlier-revisions {
+  margin: 0 0 6px 34px;
+  color: var(--accent-ink);
+}
+.inbox-earlier {
+  padding-left: 18px;
+  border-left: 2px solid var(--line);
+}
+.inbox-earlier .proposal-row {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+}
+.inbox-confirm.ui-confirm {
+  width: min(460px, calc(100vw - 20px));
+  max-width: 460px;
+  overflow-wrap: anywhere;
+}
+.inbox-confirm ul {
+  max-height: 40dvh;
+  overflow-y: auto;
+  font-size: 13px;
+}
+.inbox-confirm li {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.inbox-confirm li p {
+  font-size: 12px;
+  color: var(--muted);
+}
+.inbox-confirm .ui-confirm-actions {
+  flex-wrap: wrap;
+  margin-top: 0;
+}
+.revision-comparison {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.revision-comparison h3 {
+  margin: 12px 0 4px;
+  font-weight: 600;
+}
+.revision-comparison p {
+  color: var(--muted);
+  max-width: 70ch;
+  margin-bottom: 6px;
+}
+.revision-comparison details {
+  border-top: 1px solid var(--line);
+}
+.revision-comparison summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 12px 0;
+}
+.revision-values {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  padding: 6px 0;
+}
+@media (max-width: 1000px) {
+  .agent-proposal-row .agent-row-actions {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+}
+@media (max-width: 760px) {
+  .inbox-fields {
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .inbox-fields input {
+    min-width: 0;
+  }
+  .agent-workspace .agent-proposal-row {
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 2px 8px;
+    align-items: start;
+  }
+  .agent-workspace .agent-proposal-row:not(:has(.inbox-select)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .agent-proposal-row .agent-row-actions {
+    grid-column: -2/-1;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 4px;
+  }
+  .agent-proposal-row .agent-row-actions button {
+    padding-inline: 8px;
+  }
+  .agent-proposal-row .agent-row-copy {
+    width: auto;
+  }
+  .agent-proposal-row :is(.agent-row-meta, .agent-row-info) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+  .inbox-earlier {
+    padding-left: 6px;
+  }
+  .inbox-controls {
+    gap: 6px 12px;
+  }
+}

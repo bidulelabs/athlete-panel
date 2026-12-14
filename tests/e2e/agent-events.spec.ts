@@ -95,7 +95,7 @@ for (const theme of ['light', 'dark']) {
       const trigger = page
         .locator('.proposal-row')
         .filter({ hasText: summary })
-        .getByRole('button', { name: 'Review', exact: true });
+        .getByRole('button', { name: /^Review .+ · / });
       await trigger.focus();
       await page.keyboard.press('Enter');
       const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });

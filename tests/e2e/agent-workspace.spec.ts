@@ -361,7 +361,7 @@ test('review keeps the full summary, retries details and lazily opens medium-siz
   for (const color of ['light', 'dark']) {
     await theme(page, color);
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByRole('button', { name: 'Review', exact: true })).toBeInViewport();
+    await expect(page.getByRole('button', { name: /^Review .+ · / })).toBeInViewport();
     await expect(page.locator('.agent-row-meta')).toContainText('16 Nov 2026');
     const height = await page
       .locator('.agent-summary-preview')
@@ -372,7 +372,7 @@ test('review keeps the full summary, retries details and lazily opens medium-siz
       path: `.runtime/browser/agent-proposals-${info.project.name}-${color}.png`,
     });
   }
-  await page.getByRole('button', { name: 'Review', exact: true }).click();
+  await page.getByRole('button', { name: /^Review .+ · / }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Synthetic details unavailable');
   await expect(dialog.getByText('Loading proposed edits…')).toHaveCount(0);
@@ -421,14 +421,16 @@ test('review keeps the full summary, retries details and lazily opens medium-siz
     }
   }
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Review', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: /^Review .+ · / })).toBeFocused();
   for (const state of ['expired', 'revoked', 'conflict', 'replacement-required', 'unavailable']) {
     reviewState = state;
-    await page.getByRole('button', { name: 'Review', exact: true }).click();
+    await page.getByRole('button', { name: /^Review .+ · / }).click();
     await expect(dialog.locator('.proposal-review-state')).toContainText(
       `Synthetic ${state} reason`,
     );
     await expect(apply).toBeDisabled();
+    if (state === 'expired' || state === 'unavailable')
+      await expect(dialog.getByRole('button', { name: 'Reject proposal' })).toBeDisabled();
     await expect(dialog.getByRole('checkbox')).toHaveCount(0);
     await page.keyboard.press('Escape');
   }

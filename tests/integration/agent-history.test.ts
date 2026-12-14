@@ -818,8 +818,13 @@ it('returns history_changed if a collection changes shape between its core and s
       scope,
     ),
   );
-  await expect(
-    readHistory(token, 'records', { category: 'workouts', recordId: id, section: 'steps' }),
-  ).rejects.toMatchObject({ code: 'history_changed', status: 409 });
-  expect(changed).toBe(true);
+  try {
+    await expect(
+      readHistory(token, 'records', { category: 'workouts', recordId: id, section: 'steps' }),
+    ).rejects.toMatchObject({ code: 'history_changed', status: 409 });
+    expect(changed).toBe(true);
+  } finally {
+    // Other suites can read this date range. Never leave the invalid shape behind.
+    await connection()`delete from training.records where id=${id}`;
+  }
 });

@@ -4,7 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- Set ambition and exercise variety under Settings → Coaching. New assistant connections can share recorded strength results separately from prescriptions. Only a new approval can grant access. No database rewrite is needed.
+- Set ambition and exercise variety under Settings → Coaching. If another device changes the profile, you can load the latest preferences before editing again. New assistant connections can share recorded strength results separately from prescriptions. Only a new approval can grant access. No database rewrite is needed.
 
 - Connect a training assistant with Analyse, Plan or Full coaching. Existing connections keep their permissions. Track injury progress in Settings and record optional feedback when logging workouts. Every proposed injury deletion needs its own confirmation. No data migration is needed for these fields.
 - Leaving an edited injury update through workspace navigation prompts you to discard changes. When workout feedback conflicts, compare the saved answers with your draft before choosing which to keep.

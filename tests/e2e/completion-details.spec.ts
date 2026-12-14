@@ -315,14 +315,34 @@ for (const theme of ['light', 'dark'])
       expect(response.ok()).toBe(true);
       return (await response.json()).state.profile;
     };
-    const originalAmbition = (await readProfile()).coachingPreferences?.ambition ?? 'ask';
+    const original = await readProfile();
+    const originalAmbition = original.coachingPreferences?.ambition ?? 'ask';
     await page.goto('/settings?tab=coaching');
     const ambitious = page.getByRole('radio', { name: 'Ambitious' });
     const balanced = page.getByRole('radio', { name: 'Balanced', exact: true });
-    const choice = (await ambitious.isChecked()) ? balanced : ambitious;
+    const choice = originalAmbition === 'ambitious' ? balanced : ambitious;
+    const remote = originalAmbition === 'cautious' ? 'ask' : 'cautious';
+    const save = page.getByRole('button', { name: 'Save preferences' });
     try {
       await choice.check();
-      await page.getByRole('button', { name: 'Save preferences' }).click();
+      await ownerCommand(page, baseURL!, {
+        action: 'coachingPreferences.update',
+        expectedRevision: original.revision,
+        values: { ambition: remote },
+      });
+      await save.click();
+      await page.getByRole('button', { name: 'Reload saved data' }).click();
+      const load = page.getByRole('button', { name: 'Load saved preferences' });
+      await expect(load).toBeVisible();
+      await expect(choice).toBeChecked();
+      await expect(save).toBeDisabled();
+      await load.click();
+      await expect(
+        page.getByRole('radio', { name: remote === 'ask' ? 'Ask me when needed' : 'Cautious' }),
+      ).toBeChecked();
+      await expect(save).toBeDisabled();
+      await choice.check();
+      await save.click();
       await expect(page.getByText('Preferences saved.')).toBeVisible();
       await page.reload();
       await expect(choice).toBeChecked();

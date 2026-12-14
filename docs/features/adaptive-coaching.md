@@ -12,6 +12,8 @@ Athletes record dated reports in Settings and review them in Calendar. The most 
 
 ### Coaching preferences and recorded strength
 
+If the profile changes during an edit, **Reload saved data** refreshes the workspace and preserves the draft. **Load saved preferences** explicitly replaces it with the current values and revision. The athlete can then edit and save again.
+
 Settings → Coaching applies across sports. Ambition starts at Ask me when needed and variety at balanced, retaining benchmarks while varying accessories. The current request takes precedence for one program. Saving a lasting preference requires explicit intent and owner approval of a revision-checked `coachingPreferences.update`. Only Full coaching shares and proposes preference changes by default.
 
 All new profiles share actual strength results when training history is enabled. Historical `performedExercises` is an independently authorized, paginated section keyed by workout and performed date. It preserves saved IDs, names, equipment, per-side flags, zero weight and unknown repetitions. Scheduled exercise details remain prescriptions. A missing scope flag grants nothing.

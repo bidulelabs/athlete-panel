@@ -118,15 +118,14 @@ export function ProposalDialog({
     if (!proposalFeed || proposal.status !== 'pending' || decided) return;
     if (proposalFeed.proposals.some((p) => p.status === 'pending' && p.id === proposal.id)) return;
     let live = true;
-    // A missing ID may just have crossed a cursor. Check only the open draft.
+    // Search and filters can see newer drafts than the last workspace poll.
+    // Even a complete cached page cannot confirm a decision.
     async function check() {
-      if (proposalFeed!.pendingProposalsPage.remaining > 0) {
-        const result = await request('agent-bridge', 'proposal-inbox', {
-          section: 'pending',
-          ids: [proposal.id],
-        });
-        if (!live || result.items.length) return;
-      }
+      const result = await request('agent-bridge', 'proposal-inbox', {
+        section: 'pending',
+        ids: [proposal.id],
+      });
+      if (!live || result.items.length) return;
       if (proposal.expiresAt && Date.parse(proposal.expiresAt) <= Date.now()) setExpired(true);
       else setDecided(true);
       setAcknowledged(false);
@@ -136,7 +135,7 @@ export function ProposalDialog({
     return () => {
       live = false;
     };
-  }, [proposalFeed, proposal.id, proposal.status, decided, request]);
+  }, [proposalFeed, proposal.id, proposal.status, proposal.expiresAt, decided, request]);
   useEffect(() => {
     if (!review?.expiresAt || !proposal.expiresAt || proposal.expiresAt !== review.expiresAt)
       return;

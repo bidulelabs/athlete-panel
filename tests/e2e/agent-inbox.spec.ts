@@ -231,6 +231,49 @@ test('undo from Change history updates an already loaded second page of Past pro
   }
 });
 
+for (const discovery of ['search', 'filter']) {
+  test(`reviews a fresh proposal found by ${discovery} before the workspace polls`, async ({
+    page,
+  }) => {
+    const f = await setup(page);
+    try {
+      const original = await f.submit('Original draft');
+      await page.clock.install();
+      await visit(page);
+      await expect(review(page)).toHaveCount(1);
+      const id = await f.submit('Fresh revision', original);
+      if (discovery === 'search') {
+        await page.getByRole('searchbox', { name: 'Search proposals' }).fill('Fresh');
+        await page.clock.fastForward(400);
+      } else {
+        await page.getByRole('combobox', { name: 'Filter proposals' }).selectOption('revisions');
+      }
+      await expect(review(page)).toHaveAccessibleName(/Fresh revision/);
+      await expect(page.getByRole('tab', { name: 'Proposals · 1' })).toBeVisible();
+      await review(page).click();
+      const dialog = page.getByRole('dialog');
+      const apply = dialog.getByRole('button', { name: /Apply all/ });
+      const reject = dialog.getByRole('button', { name: 'Reject proposal' });
+      await expect(reject).toBeEnabled();
+      await expect(apply).toBeDisabled();
+      await dialog.getByRole('checkbox').check();
+      await expect(apply).toBeEnabled();
+      await page.clock.fastForward(31000);
+      await expect(page.locator('.inbox-notice')).toContainText('1 new proposal');
+      await expect(dialog.getByRole('checkbox')).toBeChecked();
+      await expect(apply).toBeEnabled();
+
+      await f.owner('reject-proposals', { ids: [id], idempotencyKey: randomUUID() });
+      await page.clock.fastForward(31000);
+      await expect(dialog).toContainText('no longer pending');
+      await expect(apply).toBeDisabled();
+      await expect(reject).toBeDisabled();
+    } finally {
+      await f.dispose();
+    }
+  });
+}
+
 test('live arrivals retain a selected row, search and open review, including refresh failure', async ({
   page,
 }) => {

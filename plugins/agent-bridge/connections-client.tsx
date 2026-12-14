@@ -2,7 +2,7 @@
 
 import { Alert, Button, Input } from '@athlete-panel/ui';
 import { useEffect, useState } from 'react';
-import { Check, Clipboard, ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import {
   planningScopeSchema,
   historyScopeSchema,
@@ -13,7 +13,6 @@ import {
   Field,
   dateTimeLabel,
   localDate,
-  Modal,
   PageHeader,
   useAction,
   useWorkspace,
@@ -22,99 +21,6 @@ import {
 import { ConnectionAccess } from './connection-access';
 import { racesUpToOneYearAhead } from './connection-periods';
 import { PermissionReceipt } from './permission-receipt';
-import { planningStyles } from './planning-styles';
-
-export function ConnectAgentDialog({
-  raceId,
-  onClose,
-}: {
-  raceId: string | null;
-  onClose: () => void;
-}) {
-  const [copied, setCopied] = useState(false);
-  const action = useAction();
-  const { data, envelope, publicDemo } = useWorkspace();
-  const raceToPrepare =
-    raceId && envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled)
-      ? racesUpToOneYearAhead(
-          data.events,
-          localDate(new Date(), data.profile?.timezone ?? 'Europe/Paris'),
-        ).find((race) => race.id === raceId)
-      : undefined;
-  const origin = typeof window === 'undefined' ? 'http://127.0.0.1:3000' : window.location.origin;
-  const version = envelope.applicationVersion?.version;
-  const guide = origin + '/agent-setup/start.md';
-  const prompt = `Connect to Athlete Panel${version ? ' v' + version : ''} using the setup instructions at ${guide}`;
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title="Connect your agent"
-      description="Paste this message into your AI conversation. You’ll approve access here."
-    >
-      <div className="dialog-body agent-setup">
-        {publicDemo && (
-          <Alert role="status" className="callout">
-            Use made-up data only. Your agent can read shared demo records for up to one hour.
-            Signing out or resetting the demo ends access early.
-          </Alert>
-        )}
-        <p className="agent-setup-prompt">{prompt}</p>
-        <p className="agent-setup-source">
-          Your agent needs Node.js 22.13 or later and access to <strong>{origin}</strong>. Only run
-          the CLI from an instance you trust.
-        </p>
-        <ol>
-          <li>Open the approval link and enter the code your agent shows you.</li>
-          <li>
-            Choose what to share and whether your agent can suggest changes. Check the dates and
-            expiry before approving.
-            {raceToPrepare &&
-              ` To prepare ${raceToPrepare.title}, choose it under Races to prepare.`}
-          </li>
-          <li>
-            Review proposals here before they change your calendar. For a season, ask it to “
-            {planningStyles[0]}” or to “{planningStyles[1]}”.
-          </li>
-        </ol>
-        <details>
-          <summary>Connect manually in a terminal</summary>
-          <p>
-            <a href="/agent-setup/athlete-panel.mjs" download="athlete-panel.mjs">
-              Download the CLI{version && ' v' + version}
-            </a>{' '}
-            from {origin}. Check the download against the checksum in the{' '}
-            <a href={guide} target="_blank" rel="noreferrer">
-              setup guide
-            </a>
-            , then run this in the download folder.
-          </p>
-          <code className="token-reveal">node athlete-panel.mjs --url {origin} connect</code>
-          <p>Use the same URL for every command. Each instance has its own saved connection.</p>
-        </details>
-        <ErrorMessage error={action.error} />
-        <div className="dialog-actions">
-          <Button variant="outline" className="button" onClick={onClose}>
-            Done
-          </Button>
-          <Button
-            variant="default"
-            className="button primary"
-            onClick={() =>
-              action.run(async () => {
-                await navigator.clipboard.writeText(prompt);
-                setCopied(true);
-              })
-            }
-          >
-            {copied ? <Check size={16} /> : <Clipboard size={16} />}
-            {copied ? 'Instructions copied' : 'Copy instructions'}
-          </Button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
 
 function useDeadlinePassed(expiresAt?: string) {
   const [now, setNow] = useState(Date.now);

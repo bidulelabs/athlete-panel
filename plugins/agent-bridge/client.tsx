@@ -13,7 +13,8 @@ import {
   type PluginPageProps,
 } from '@athlete-panel/ui';
 
-import { ConnectAgentDialog, ConnectionApproval } from './connections-client';
+import { ConnectAgentDialog } from './connect-agent-dialog';
+import { ConnectionApproval } from './connections-client';
 import { ConnectedAgents } from './connections-list';
 import { ProposalInbox } from './proposal-inbox';
 import { AgentHistory } from './history-client';

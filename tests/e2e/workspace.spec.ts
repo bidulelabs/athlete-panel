@@ -122,6 +122,8 @@ for (const theme of ['light', 'dark']) {
     await navigate(page, 'Agent workspace');
     await page.getByRole('button', { name: 'Connect an agent', exact: true }).click();
     const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Access lasts up to 1 hour');
+    await expect(dialog).toContainText('Use made-up data only.');
     await checkSetupDialog(page, baseURL!, `demo-connect-${info.project.name}-${theme}`);
     const label = 'Demo coach ' + randomUUID().slice(0, 8);
     const agent = await standaloneAgent(baseURL!);

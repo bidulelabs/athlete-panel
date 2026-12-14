@@ -110,10 +110,31 @@ export async function checkSetupDialog(page: Page, origin: string, capture: stri
     'href',
     '/agent-setup/start.md',
   );
-  await expect(dialog).toContainText('Connect to Athlete Panel v' + version);
-  await expect(dialog).toContainText(origin + '/agent-setup/start.md');
-  await expect(dialog.getByRole('button', { name: 'Copy instructions' })).toBeEnabled();
-  await page.screenshot({ path: `.runtime/browser/${capture}.png`, animations: 'disabled' });
+  const button = (name: string) => dialog.getByRole('button', { name, exact: true });
+  const prompt = `Connect to Athlete Panel v${version} using the setup instructions at ${origin}/agent-setup/start.md`;
+  const current = dialog.locator('[aria-current="step"]');
+  const screenshot = async (suffix = '') => {
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.screenshot({
+      path: `.runtime/browser/${capture}${suffix}.png`,
+      animations: 'disabled',
+    });
+  };
+  await expect(current).toHaveText(/Copy$/);
+  const title = dialog.getByRole('heading', { name: 'Copy the setup message' });
+  await expect(title).toBeVisible();
+  expect(
+    await title.evaluate(
+      (el) => el.clientHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight),
+    ),
+  ).toBe(true);
+  await expect(dialog.getByText(prompt)).toBeHidden();
+  await expect(button('Copy & continue')).toBeEnabled();
+  await screenshot();
+  await button('Preview message').click();
+  await expect(dialog.getByText(prompt)).toBeVisible();
+  await expect(dialog).toContainText('Node.js 22.13');
+  await button('Preview message').click();
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -124,17 +145,36 @@ export async function checkSetupDialog(page: Page, origin: string, capture: stri
       },
     });
   });
-  await dialog.getByRole('button', { name: 'Copy instructions' }).click();
-  await expect(page.locator('body')).toHaveAttribute(
-    'data-copied',
-    `Connect to Athlete Panel v${version} using the setup instructions at ${origin}/agent-setup/start.md`,
-  );
-  await dialog.getByText('Connect manually in a terminal').click();
+  await button('Use a terminal').click();
   await expect(dialog.getByRole('link', { name: /Download the CLI/ })).toHaveAttribute(
     'href',
     '/agent-setup/athlete-panel.mjs',
   );
-  await expect(dialog).toContainText('node athlete-panel.mjs --url ' + origin + ' connect');
-  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  const command = 'node athlete-panel.mjs --url ' + origin + ' connect';
+  await expect(dialog).toContainText(command);
+  await expect(dialog.getByRole('link', { name: 'setup guide' })).toHaveAttribute(
+    'href',
+    origin + '/agent-setup/start.md',
+  );
+  await button('Copy command').click();
+  await expect(page.locator('body')).toHaveAttribute('data-copied', command);
+  await screenshot('-terminal');
+  await button('Previous step').click();
+  await button('Copy & continue').click();
+  await expect(page.locator('body')).toHaveAttribute('data-copied', prompt);
+  await expect(current).toHaveText(/Paste$/);
+  await expect(dialog.getByRole('heading', { name: 'Send it to your agent' })).toBeFocused();
+  await screenshot('-paste');
+  await button('Copy again').click();
+  await expect(button('Copied again')).toBeVisible();
+  await button('I’ve sent it').click();
+  await expect(current).toHaveText(/Approve$/);
+  await expect(dialog.getByRole('heading', { name: 'Approve access' })).toBeFocused();
+  await screenshot('-approve');
+  await button('Previous step').click();
+  await expect(current).toHaveText(/Paste$/);
+  await button('I’ve sent it').click();
+  await button('Close instructions').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Connect an agent', exact: true })).toBeFocused();
 }

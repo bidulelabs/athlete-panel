@@ -4,8 +4,8 @@ Athlete Panel separates **training assistance** from **application development**
 
 ## Connect an agent
 
-1. Open **Agent workspace → Connect an agent** on your instance. Select **Copy instructions** and paste the message into your AI conversation.
-2. Check the instance address and release before your agent runs the downloaded CLI. Use only a server you trust. Your agent needs a terminal with Node.js 22.13 or later and network access to the instance. A local address such as `127.0.0.1` works only on the same machine.
+1. Open **Agent workspace → Connect an agent**. Choose **Preview message** to see what you’ll send, then **Copy & continue**. If your browser blocks copying, select and copy the displayed message and choose **I’ve copied it**.
+2. Paste the message into your AI chat, send it and choose **I’ve sent it** in Athlete Panel. Check the instance address and release before your agent runs the downloaded CLI. Use only a server you trust. Your agent needs a terminal with Node.js 22.13 or later and network access to the instance. A local address such as `127.0.0.1` works only on the same machine.
 3. Open the link your agent gives you, sign in and enter the matching code. Review the dates, data and expiry, then approve or decline. Keep passwords and tokens out of the conversation.
 4. Wait for **Connected.** in the original conversation. Your agent can now use the approved data and the training instructions supplied by your instance. You review every proposed change.
 
@@ -13,7 +13,7 @@ The message points directly to `/agent-setup/start.md` on your instance. The gui
 
 ### Connect manually
 
-In the same dialog, expand **Connect manually in a terminal**. Download the CLI in a private directory on the machine where your agent runs. Compare its SHA-256 with the value in the linked setup guide. If they differ, refresh the guide and download again. Run the displayed command from that directory. This example connects to a local instance on port 3000.
+On the first step, select **Use a terminal**. Download the CLI in a private directory on the machine where your agent runs. Compare its SHA-256 with the value in the linked setup guide. If they differ, refresh the guide and download again. Run the displayed command from that directory. This example connects to a local instance on port 3000.
 
 ```sh
 node athlete-panel.mjs --url http://127.0.0.1:3000 connect
@@ -75,7 +75,7 @@ Give the proposal a short `title` (up to 100 characters). When explicitly revisi
 
 ## Prepare a race with an assistant
 
-Open **Races**, choose the race, and select **Open Agent workspace** on **Preparation**. The second step of **Connect your agent** points out the race when eligible. With suggestions allowed and Race analysis enabled, **Races to prepare** lets you check up to five races from today through one year ahead. The proposal dates default to today through the latest selected race. You can edit them.
+Open **Races**, choose the race, and select **Open Agent workspace** on **Preparation**. The setup guide in **Connect your agent** names the race when it’s eligible. With suggestions allowed and Race analysis enabled, **Races to prepare** lets you check up to five races from today through one year ahead. The proposal dates default to today through the latest selected race. You can edit them.
 
 - **Selected races** share each plan, fueling rehearsals, a course summary and your nutrition profile. For races within the proposal dates the assistant can suggest briefing, pacing, start and cutoff times, aid stations and nutrition. It cannot set your target or write rehearsals. Your other approved dates and permissions still govern ordinary training proposals and history. [Race plan proposals](features/agent-training.md#race-plan-proposals)
 - **Share race scenarios** is off by default. It shares saved scenarios, effort, weather and the weather note for selected races. The assistant may propose new scenarios. It cannot change existing scenarios or apply a scenario for you. [Race scenarios](features/agent-training.md#race-scenarios)

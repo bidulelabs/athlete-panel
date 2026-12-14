@@ -1,4 +1,5 @@
 'use client';
+import { CoachingSettings } from './coaching-settings';
 import { InjuryTimeline } from './injury-progress';
 
 import {
@@ -270,6 +271,7 @@ function ProfileForm({
 const settingsTabs = {
   profile: 'Profile & zones',
   'activity-sources': 'Activity sources',
+  coaching: 'Coaching',
   nutrition: 'Nutrition',
   notes: 'Notes',
   events: 'Events',
@@ -326,6 +328,7 @@ function AthleteSettings({
         actions={
           tab !== 'profile' &&
           tab !== 'activity-sources' &&
+          tab !== 'coaching' &&
           tab !== 'nutrition' && (
             <AddButton onClick={() => setEditing({ kind })}>Add {kind}</AddButton>
           )
@@ -359,6 +362,7 @@ function AthleteSettings({
               />
             )}
           </div>
+          {tab === 'coaching' && <CoachingSettings />}
           {tab === 'activity-sources' && <ActivitySourceOptions />}
           {(tab === 'notes' || tab === 'events' || tab === 'injuries') && (
             <>

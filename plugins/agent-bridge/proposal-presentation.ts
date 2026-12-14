@@ -58,6 +58,8 @@ const onlyNutritionChanged = (change: EntityChange) =>
 export function changeTitle(change: EntityChange) {
   const record = change.after ?? change.before;
   if (change.entity === 'profile' && onlyNutritionChanged(change)) return 'Nutrition settings';
+  if (change.entity === 'profile' && record && 'coachingPreferences' in record)
+    return 'Coaching preferences';
   if (change.entity === 'raceScenario' && record) return (record as RaceScenario).name;
   return record && 'title' in record
     ? record.title
@@ -73,7 +75,8 @@ export function undatedGroupTitle(changes: readonly EntityChange[]) {
   const names = [
     entities.has('racePlan') && 'Race plan',
     entities.has('raceScenario') && 'Race scenarios',
-    entities.has('profile') && 'Nutrition settings',
+    entities.has('profile') && changeTitle(changes.find((c) => c.entity === 'profile')!),
+    entities.has('injury') && 'Injuries',
   ].filter(Boolean);
   return entities.size === names.length ? names.join(' · ') : 'Plans';
 }

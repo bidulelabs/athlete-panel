@@ -10,10 +10,18 @@ Choose **Analyse** for historical review, **Plan** to add proposals including ph
 
 Athletes record dated reports in Settings and review them in Calendar. The most recent report sets the current state. Corrections can reorder the history. Equal dates keep entry order. Resolution requires a reported date. A workout may carry optional feeling, discomfort and an injury reference or free area. Missing answers stay unknown. Linking a supported activity retains annotations.
 
+### Coaching preferences and recorded strength
+
+Settings → Coaching applies across sports. Ambition starts at Ask me when needed and variety at balanced, retaining benchmarks while varying accessories. The current request takes precedence for one program. Saving a lasting preference requires explicit intent and owner approval of a revision-checked `coachingPreferences.update`. Only Full coaching shares and proposes preference changes by default.
+
+All new profiles share actual strength results when training history is enabled. Historical `performedExercises` is an independently authorized, paginated section keyed by workout and performed date. It preserves saved IDs, names, equipment, per-side flags, zero weight and unknown repetitions. Scheduled exercise details remain prescriptions. A missing scope flag grants nothing.
+
 ## Acceptance scenarios
 
 | Situation | Expected result | Verification |
 | --- | --- | --- |
+| Different planned and performed days, missing reps, or legacy approval | Return only actuals on approved performance dates with unknowns intact | [Database](../../tests/integration/coaching.test.ts) |
+| Save preferences and return in another session | Only authorized readers see them | [Browser](../../tests/e2e/completion-details.spec.ts) and database cases |
 | General pairing, profile switch, customized access or a specific log | No required checkbox, no implicit expansion, summary matches the submitted scope | [Browser](../../tests/e2e/agent-connect.spec.ts), [profiles](../../tests/unit/coaching-access.test.ts) |
 | Out-of-period correction or missing deletion confirmation | Refuse the action. Compatible undo restores a confirmed deletion | [Database](../../tests/integration/coaching.test.ts) |
 | Update and log discomfort | Settings and workout details display the report in both themes | [Browser](../../tests/e2e/completion-details.spec.ts) |

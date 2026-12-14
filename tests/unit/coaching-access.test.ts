@@ -143,3 +143,22 @@ it('distinguishes no answer from no discomfort and keeps feedback during edits',
       ?.feedback?.discomfort,
   ).toBe('none');
 });
+
+it('requires distinct explicit rights for historical actuals and coaching settings', () => {
+  for (const profile of ['Analyse', 'Plan', 'Full coaching'] as const) {
+    const scope = assistantAccess(options(profile));
+    expect(scope.history?.includePerformedExercises).toBe(true);
+    expect(!!scope.planning?.allowCoachingPreferences).toBe(profile === 'Full coaching');
+  }
+  const scope = assistantAccess(options('Full coaching'));
+  delete scope.history!.includePerformedExercises;
+  delete scope.planning!.includeCoachingPreferences;
+  delete scope.planning!.allowCoachingPreferences;
+  expect(effectiveProfile(scope)).toBe('Customized');
+  expect(
+    agentAccessSchema.safeParse({
+      ...scope,
+      planning: { ...scope.planning, allowCoachingPreferences: true },
+    }).success,
+  ).toBe(false);
+});

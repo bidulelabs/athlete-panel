@@ -274,3 +274,17 @@ for (const theme of ['light', 'dark'])
         });
     }
   });
+
+for (const theme of ['light', 'dark'])
+  test('Coaching preferences persist in ' + theme, async ({ page }) => {
+    await signIn(page, theme);
+    await page.goto('/settings?tab=coaching');
+    const ambitious = page.getByRole('radio', { name: 'Ambitious' });
+    const balanced = page.getByRole('radio', { name: 'Balanced', exact: true });
+    const choice = (await ambitious.isChecked()) ? balanced : ambitious;
+    await choice.check();
+    await page.getByRole('button', { name: 'Save preferences' }).click();
+    await expect(page.getByText('Preferences saved.')).toBeVisible();
+    await page.reload();
+    await expect(choice).toBeChecked();
+  });

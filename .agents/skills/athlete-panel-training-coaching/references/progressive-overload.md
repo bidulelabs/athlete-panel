@@ -8,7 +8,7 @@ For example, “Would you prefer a cautious block around work, a balanced build 
 - **Balanced** develops a priority while preserving room for recovery and competing demands.
 - **Ambitious** pursues the strongest supported performance opportunity, often through specificity. Respect the same current limits and clinician instructions.
 
-For a simple weekly adjustment, use the existing direction unless a real choice has reopened. Never store this preference in a skill or profile.
+For a simple weekly adjustment, use the existing direction unless a real choice has reopened. Never store personal preferences in a skill. Use a shared saved ambition where available. Only propose a lasting profile update on explicit request with permission.
 
 ## Choose a direction and a reason
 

@@ -80,6 +80,9 @@ export async function readHistory(
         sportCategories: permitted.filter((c) => c === 'activities' || c === 'workouts'),
         healthMetrics: scope.categories.includes('health') ? healthMetricSchema.options : [],
         periods: ['month', 'week'],
+        ...(scope.categories.includes('training') && scope.includePerformedExercises
+          ? { performedExercises: true }
+          : {}),
         prescriptionSections: scope.categories.includes('training') ? ['steps', 'exercises'] : [],
       };
       for (const category of [

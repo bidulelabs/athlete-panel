@@ -62,3 +62,22 @@
   display: grid;
   gap: 8px;
 }
+
+.coaching-options {
+  padding: 0;
+  margin-block: 20px;
+  border: 0;
+  min-width: 0;
+}
+.coaching-options legend {
+  font-weight: 600;
+}
+.coaching-options label {
+  min-height: 44px;
+  cursor: pointer;
+}
+.coaching-options input {
+  accent-color: var(--primary);
+  width: 18px;
+  height: 18px;
+}

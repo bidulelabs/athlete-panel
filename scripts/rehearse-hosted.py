@@ -57,8 +57,10 @@ def copy_candidate(destination):
     def excluded(directory, names):
         base = Path(directory).relative_to(ROOT)
         return [name for name in names if name in policy['names']
+                or (base / name).as_posix() == 'apps/web/next-env.d.ts'
                 or (name.startswith('.env') and name != '.env.example')
-                or any(name.endswith(suffix) for suffix in policy['suffixes'])
+                or name.endswith(tuple(policy['suffixes']))
+                or name.lower().endswith(tuple(policy['caseInsensitiveSuffixes']))
                 or is_excluded_path((base / name).as_posix())]
     destination.mkdir(mode=0o700)
     for name in roots:

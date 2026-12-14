@@ -12,6 +12,14 @@ The [latest published verification report](https://github.com/bidulelabs/athlete
 4. Run the history scanner from [CI](../.github/workflows/verify.yml) against all reachable history with fully redacted output. An unborn repository has no committed history to scan. Ignoring a file does not remove an already staged or committed copy. Pattern scanners cannot recognize every health export or identifying image.
 5. Verify that the [private vulnerability reporting form](https://github.com/bidulelabs/athlete-panel/security/advisories/new) is available to reporters. Configure branch protection to require `verify`, `publication-security` and `container-installation`. Restrict `v*` tag creation, updates and deletion to authorized releasers, and enable release immutability for future releases. These repository settings require owner action on GitHub and are not activated by source files.
 
+## FIT redistribution decision
+
+**Continue current distribution.** On 2026-12-13 the project owner chose to keep the current FIT SDK packaging. [ADR 039](decisions/039-garmin-fit-distribution.md) records the scope and remaining uncertainty about Docker redistribution.
+
+- [ ] Compare the [pin](../package.json) and lockfile with the installed `@garmin/fitsdk@21.221.0`. Check the runtime image for its October 12, 2022 agreement in `node_modules/@garmin/fitsdk/LICENSE.txt` and the [notices](../THIRD_PARTY_NOTICES.md).
+- [ ] Confirm Git still contains only the dependency reference, the GHCR image retains the SDK and its notices, and the deployment bundle references that image by digest.
+- [ ] Cite ADR 039 in the release record for unchanged packaging. If the SDK, terms or distribution path changes, review sections 1, 2(a), 2(c) and 2(d) and record the decision for affected artifacts.
+
 ## Local and CI verification
 
 The `container-build` job exports one AMD64 runtime image with its archive checksum, image ID and full commit metadata. Every container rehearsal downloads and verifies that artifact; the runtime vulnerability scanner inspects the same tar. `verify` and `container-installation` reject failed, cancelled or skipped prerequisites. Version publication also requires publication-security, and is serialized per version without cancelling active publication. The publication helper refuses mismatched commit, version, image or evidence and never rebuilds. It verifies the pushed digest by pulling it before creating the deployment bundle and release reports. Existing version/commit tags and published assets cannot silently change on retries; a matching interrupted draft may be completed. Review actual CI results and release reports, not just the existence of a tag. The [execution record](plans/deployment-recovery.md) distinguishes local validation from real GitHub/GHCR publication.

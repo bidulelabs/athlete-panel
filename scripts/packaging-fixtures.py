@@ -33,6 +33,15 @@ def main():
         script = """const fs=require('node:fs'), f=JSON.parse(process.argv[1]);
 for(const p of f.excluded) if(fs.existsSync('/app/'+p)) throw Error('Private file included: '+p);
 for(const p of [...f.included,...f.required]) if(!fs.existsSync('/app/'+p)) throw Error('Required file missing: '+p);
+const notices=fs.readFileSync('/app/THIRD_PARTY_NOTICES.md','utf8');
+const sdk='/app/node_modules/@garmin/fitsdk/';
+const version=JSON.parse(fs.readFileSync(sdk+'package.json','utf8')).version;
+if(!fs.existsSync(sdk+'LICENSE.txt') || !notices.includes('@garmin/fitsdk@'+version))
+  throw Error('Review the installed FIT license and notice before release');
+const css=fs.readdirSync('/app/node_modules/.pnpm').filter(name=>/^lightningcss(-[^@]+)?@/.test(name));
+for(const name of css) if(!notices.includes('lightningcss@'+name.split('@')[1]))
+  throw Error('Review the Lightning CSS notice for '+name);
+console.log('FIT SDK', version, 'Lightning CSS package directories', css);
 console.log('Synthetic private files excluded; required source retained.');"""
         subprocess.run(['docker', 'run', '--rm', args.image, 'node', '-e', script, json.dumps(FIXTURES)], check=True)
         restore_check = (

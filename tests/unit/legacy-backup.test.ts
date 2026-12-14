@@ -16,8 +16,20 @@ const checksum = (data: string | Buffer) => createHash('sha256').update(data).di
 function legacyArchive(backupKey: Buffer, applicationKey: Buffer, routeBody: string) {
   const readme = 'Synthetic plugin workspace';
   const originalRoute = '<gpx/>';
+  const declaration = 'source/apps/web/next-env.d.ts';
+  const generated = 'import "./.next/types/routes.d.ts";';
   const sourceDigest = checksum(
-    'source/README.md\0' + checksum(readme) + '\n' + route + '\0' + checksum(originalRoute) + '\n',
+    'source/README.md\0' +
+      checksum(readme) +
+      '\n' +
+      declaration +
+      '\0' +
+      checksum(generated) +
+      '\n' +
+      route +
+      '\0' +
+      checksum(originalRoute) +
+      '\n',
   );
   const metadata = {
     format: 1,
@@ -35,6 +47,7 @@ function legacyArchive(backupKey: Buffer, applicationKey: Buffer, routeBody: str
   };
   const entries = [
     [route, routeBody],
+    [declaration, generated],
     ['database.dump', 'synthetic dump'],
     ['source/README.md', readme],
     ['metadata.json', JSON.stringify(metadata)],

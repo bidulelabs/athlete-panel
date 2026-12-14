@@ -3,10 +3,20 @@ description: Ask a question or share feedback about training and self-hosting.
 body:
   - type: markdown
     attributes:
-      value: This issue will be public. Use made-up data and omit credentials, private training records and identifying details. Report vulnerabilities through the private security link in the issue chooser.
+      value: This issue will be public. Use made-up data and omit credentials, private training records and identifying details. Omit private URLs, routes and raw logs. [Report vulnerabilities privately](https://github.com/bidulelabs/athlete-panel/security/advisories/new).
   - type: textarea
     id: feedback
     attributes:
       label: What would you like to ask or share?
     validations:
       required: true
+  - type: input
+    id: context
+    attributes:
+      label: Where did you try it?
+      description: Demo or self-hosted, phone or desktop, and the activity or setup step.
+  - type: textarea
+    id: friction
+    attributes:
+      label: What surprised you?
+      description: What did you expect to see or do next? A made-up example is enough.

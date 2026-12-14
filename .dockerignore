@@ -24,6 +24,10 @@
 **/apple_health_export
 **/.garth
 **/.impeccable/critique
+**/.impeccable/config.local.json
+**/.claude/settings.local.json
+**/.vercel
+**/.pnpm-store
 **/*.fgr
 **/*.partial
 **/*.dump
@@ -35,10 +39,12 @@
 **/*.pyc
 **/*.tsbuildinfo
 **/*.history-review.json
-**/*.fit
-**/*.tcx
-**/*.gpx
+**/*.[fF][iI][tT]
+**/*.[tT][cC][xX]
+**/*.[gG][pP][xX]
+**/*.[zZ][wW][oO]
 **/*.sql.gz
 **/*.bak
 apps/web/public/offline-calendar.html
 apps/web/public/sw.js
+apps/web/next-env.d.ts

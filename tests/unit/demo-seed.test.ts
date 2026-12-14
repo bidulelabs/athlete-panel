@@ -33,6 +33,7 @@ import {
   buildDemoPhases,
   buildDemoWorkoutCommands,
   DEMO_PROFILE_FTP_WATTS,
+  demoProfileDate,
   DEMO_PROFILE_MAX_HR_BPM,
   DEMO_PROFILE_RESTING_HR_BPM,
 } from '../../scripts/lib/demo-plan';
@@ -176,6 +177,15 @@ function buildSimulatedDemoWorkspace(today = FIXED_TODAY) {
     proposalTargetId,
   };
 }
+
+it.each([
+  ['2026-12-13T23:30:00Z', '2026-12-14'],
+  ['2026-06-14T22:30:00Z', '2026-06-15'],
+  ['2026-12-13T22:30:00Z', '2026-12-13'],
+  ['2026-06-17T12:00:00Z', '2026-06-17'],
+])('anchors demo history to the profile day at %s', (instant, day) => {
+  expect(demoProfileDate(new Date(instant))).toBe(day);
+});
 
 describe('demo synthetic GPX course and finish estimate', () => {
   it('builds a compact non-circular mountain trail GPX with varied climbs and clean analysis', () => {

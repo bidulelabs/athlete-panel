@@ -27,9 +27,24 @@ class PublicationChecks(unittest.TestCase):
             self.assertIn('**/' + path_prefix, patterns)
         for suffix in scanner.PRIVATE_FILES['suffixes']:
             self.assertIn('**/*' + suffix, patterns)
+        for suffix in scanner.PRIVATE_FILES['caseInsensitiveSuffixes']:
+            self.assertIn('**/*.' + ''.join(f'[{c}{c.upper()}]' for c in suffix[1:]), patterns)
         self.assertIn('**/.env*', patterns)
         self.assertIn('!**/.env.example', patterns)
         self.assertLess(patterns.index('!**/.env.example'), patterns.index('**/.secrets'))
+
+    def test_git_ignores_only_private_packaging_probes_on_case_sensitive_hosts(self):
+        root = SCANNER.parent.parent
+        fixtures = json.loads((root / 'tests/fixtures/packaging.json').read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run(['git', 'init', '-q'], cwd=directory, check=True)
+            (Path(directory) / '.gitignore').write_bytes((root / '.gitignore').read_bytes())
+            paths = fixtures['excluded'] + fixtures['included'] + fixtures['required']
+            ignored = subprocess.run(
+                ['git', '-c', 'core.ignoreCase=false', '-c', 'core.excludesFile=/dev/null',
+                 'check-ignore', '--no-index', '--stdin'],
+                cwd=directory, input='\n'.join(paths) + '\n', capture_output=True, text=True, check=True)
+            self.assertCountEqual(ignored.stdout.splitlines(), fixtures['excluded'])
 
     def test_private_files_and_sensitive_patterns_without_values(self):
         self.assertIn((0, 'private-or-generated-file'), list(scanner.findings('private-exports/context.json', b'{}')))

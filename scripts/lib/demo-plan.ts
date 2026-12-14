@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { formatDateInTimeZone } from '../../plugins/training/dates';
 import type {
   CommandInput,
   ExerciseSetsEdit,
@@ -7,6 +8,11 @@ import type {
   StrengthLoadEdit,
   WorkoutStep,
 } from '../../packages/contracts/src';
+
+export const DEMO_PROFILE_TIME_ZONE = 'Europe/Paris';
+export function demoProfileDate(instant = new Date()) {
+  return formatDateInTimeZone(instant, DEMO_PROFILE_TIME_ZONE);
+}
 
 export const DEMO_PROFILE_FTP_WATTS = 245;
 export const DEMO_PROFILE_RESTING_HR_BPM = 49;

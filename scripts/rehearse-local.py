@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Rehearse guided setup in a disposable checkout, Docker project and database. No owner .env is loaded."""
+import argparse
 import http.client
 import json
 import os
@@ -23,9 +24,13 @@ class HttpCheckError(RuntimeError):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--fresh', action='store_true',
+                        help='Use the default project and DB port on an empty, disposable Docker host.')
+    fresh = parser.parse_args().fresh
     stage = Path(tempfile.mkdtemp(prefix='athlete-panel-local-check-'))
     stage.chmod(0o700)
-    project = 'athlete-panel-local-check-' + secrets.token_hex(5)
+    project = 'athlete-panel-local' if fresh else 'athlete-panel-local-check-' + secrets.token_hex(5)
     processes = []
     env = {key: value for key, value in os.environ.items() if key in {
         'PATH', 'HOME', 'USER', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'PNPM_HOME', 'COREPACK_HOME',
@@ -94,19 +99,38 @@ def main():
         print('Preparing isolated source and dependencies…', flush=True)
         for directory in ['apps', 'packages', 'plugins', 'personal-plugins', 'instance', 'scripts', 'tests', 'docs', '.agents', '.claude', '.github']:
             shutil.copytree(ROOT / directory, stage / directory, ignore=shutil.ignore_patterns('node_modules', '.next', 'dist', '__pycache__', '.env', '.env.*', '*.tsbuildinfo'))
-        for generated_asset in ['apps/web/public/sw.js', 'apps/web/public/offline-calendar.html']:
+        for generated_asset in ['apps/web/next-env.d.ts', 'apps/web/public/sw.js', 'apps/web/public/offline-calendar.html']:
             (stage / generated_asset).unlink(missing_ok=True)
         for name in ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'compose.local.yml', 'compose.yml', 'compose.test.yml', 'Dockerfile', 'Caddyfile', '.env.example', '.dockerignore', '.gitignore', 'vitest.config.ts', 'playwright.config.ts', 'README.md', 'AGENTS.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'SECURITY.md', 'CONTRIBUTING.md']:
             shutil.copyfile(ROOT / name, stage / name)
         run(['pnpm', 'install', '--offline', '--frozen-lockfile'])
-        database_port, web_port = port(), port()
+        database_port = 55440 if fresh else port()
+        web_port = port()
         while web_port == database_port: web_port = port()
-        # Use the exact credential generator, selecting isolated ports/project rather than the owner defaults.
-        generate = "import {createLocalConfig,newLocalConfig} from './scripts/lib/local-config.ts'; await createLocalConfig(process.cwd(),newLocalConfig(" + json.dumps({'project': project, 'databasePort': database_port, 'webPort': web_port}) + '));'
-        run(['node', '--import', 'tsx', '--input-type=module', '-e', generate])
-        before = (stage / '.env').read_bytes()
+        config = stage / '.env'
         password = 'Synthetic-local-' + secrets.token_hex(12)
+        if fresh:
+            # Leave the CLI's own missing-config/storage guards in charge. A busy
+            # web port must be detected before publishing credentials or starting Docker.
+            env['ATHLETE_PANEL_LOCAL_WEB_PORT'] = str(web_port)
+            with socket.socket() as busy:
+                busy.bind(('127.0.0.1', web_port))
+                busy.listen()
+                conflict = run(['pnpm', 'run', 'setup', '--password-stdin'], data=password + '\n', ok=False)
+                if (not conflict.returncode or config.exists() or
+                        f'Port {web_port} is unavailable' not in conflict.stdout + conflict.stderr):
+                    raise RuntimeError('Fresh setup requires an empty Docker host and free DB port. Expected a web port conflict without .env.')
+            print('Verified fresh CLI port conflict with no configuration written.', flush=True)
+        else:
+            # Preserve the normal rehearsal on machines with existing local storage.
+            generate = "import {createLocalConfig,newLocalConfig} from './scripts/lib/local-config.ts'; await createLocalConfig(process.cwd(),newLocalConfig(" + json.dumps({'project': project, 'databasePort': database_port, 'webPort': web_port}) + '));'
+            run(['node', '--import', 'tsx', '--input-type=module', '-e', generate])
+        before = None if fresh else config.read_bytes()
         interactive_setup(cancel=True)
+        if config.stat().st_mode & 0o077: raise RuntimeError('Generated configuration was not private.')
+        if fresh:
+            before = config.read_bytes()
+            del env['ATHLETE_PANEL_LOCAL_WEB_PORT']
         if sql('select count(*) from host.owner') != '0': raise RuntimeError('Cancellation created an owner.')
         invalid = run(['pnpm', 'run', 'setup', '--password-stdin'], data='short\n', ok=False)
         if invalid.returncode == 0: raise RuntimeError('Short stdin password was accepted.')
@@ -229,7 +253,23 @@ def main():
     finally:
         for process in processes: stop(process)
         if (stage / '.env.rehearsal').exists(): (stage / '.env.rehearsal').rename(stage / '.env')
-        if (stage / '.env').exists(): run(compose + ['down', '--volumes', '--remove-orphans'], ok=False)
+        if (stage / '.env').exists():
+            # Never tear down a default project belonging to another checkout.
+            if fresh:
+                ids = run(compose + ['ps', '-aq']).stdout.split()
+                for container in ids:
+                    owner = run(['docker', 'inspect', '--format',
+                                 '{{index .Config.Labels "com.docker.compose.project.working_dir"}}', container])
+                    if Path(owner.stdout.strip()).resolve() != stage.resolve():
+                        raise RuntimeError('Refusing to remove a different Compose project.')
+                if ids:
+                    run(compose + ['down', '--volumes'])
+                elif run(['docker', 'volume', 'ls', '-q', '--filter', f'name=^{project}_database$']).stdout.strip():
+                    # A failed create can leave only a volume. Without a matching
+                    # container we cannot attribute it to the temporary checkout.
+                    print('Local database volume remains. Verify ownership on the disposable host before retrying. No storage was removed.', flush=True)
+            else:
+                run(compose + ['down', '--volumes', '--remove-orphans'], ok=False)
         shutil.rmtree(stage)
 
 

@@ -40,14 +40,14 @@ def git(*args, cwd=None):
 def is_private_path(path, policy=PRIVATE_FILES):
     rel = Path(path)
     parts = rel.parts
-    name = rel.name
     posix = rel.as_posix()
     if any(p in policy['names'] for p in parts):
         return True
-    if name.startswith('.env') and name != '.env.example':
-        return True
-    if any(name.endswith(suffix) for suffix in policy['suffixes']):
-        return True
+    for part in parts:
+        if part.startswith('.env') and part != '.env.example':
+            return True
+        if part.endswith(tuple(policy['suffixes'])) or part.lower().endswith(tuple(policy['caseInsensitiveSuffixes'])):
+            return True
     for prefix in policy.get('paths', []):
         norm = prefix.strip('/')
         if posix == norm or posix.startswith(norm + '/') or f'/{norm}/' in f'/{posix}/':

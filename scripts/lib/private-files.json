@@ -21,9 +21,11 @@
     "export.zip",
     "export.xml",
     "apple_health_export",
-    ".garth"
+    ".garth",
+    ".vercel",
+    ".pnpm-store"
   ],
-  "paths": [".impeccable/critique"],
+  "paths": [".impeccable/critique", ".impeccable/config.local.json", ".claude/settings.local.json"],
   "suffixes": [
     ".fgr",
     ".partial",
@@ -36,10 +38,8 @@
     ".pyc",
     ".tsbuildinfo",
     ".history-review.json",
-    ".fit",
-    ".tcx",
-    ".gpx",
     ".sql.gz",
     ".bak"
-  ]
+  ],
+  "caseInsensitiveSuffixes": [".fit", ".tcx", ".gpx", ".zwo"]
 }

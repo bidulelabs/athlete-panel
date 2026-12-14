@@ -7,7 +7,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Release or commit
+      label: Release, commit or demo date
+      description: Check Settings → App status or give the date you tried the public demo.
     validations:
       required: true
   - type: textarea
@@ -21,7 +22,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Operating system, Docker/Compose version, browser, installation method and sanitized errors.
+      description: Include relevant details such as installation method, CPU architecture, Docker/Compose version, device, browser and theme. Omit raw logs and location data.
   - type: checkboxes
     id: privacy
     attributes:

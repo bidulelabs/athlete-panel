@@ -46,7 +46,9 @@ class HostedCandidateSource(unittest.TestCase):
                     target.write_text('synthetic source')
             private = ['.env', 'arbitrary-export.json', '.impeccable/config.local.json',
                        '.impeccable/critique/review.md', 'docs/.impeccable/critique/review.md',
-                       'docs/review.history-review.json',
+                       'docs/review.history-review.json', 'apps/web/next-env.d.ts',
+                       'docs/ride.ZwO', 'docs/route.GpX', '.claude/settings.local.json',
+                       'apps/web/.vercel/project.json', 'docs/.impeccable/config.local.json',
                        'docs/context.json', 'docs/.env.production', 'docs/private-exports/record.json',
                        'apps/web/.next/cache', 'packages/ui/node_modules/example/index.js']
             for name in private:

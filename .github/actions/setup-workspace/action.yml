@@ -18,8 +18,15 @@ runs:
       if: inputs.postgres-client == 'true'
       shell: bash
       run: |
-        sudo install -d /usr/share/postgresql-common/pgdg
-        sudo curl --fail -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
-        echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/pgdg.list
-        sudo apt-get update
-        sudo apt-get install -y postgresql-client-17
+        # Only use the Ubuntu 24.04 runner's base sources and PGDG for these commands.
+        sources=$(mktemp -d)
+        trap 'rm -rf "$sources"' EXIT
+        mkdir "$sources/base"
+        chmod 755 "$sources" "$sources/base"
+        cp /etc/apt/sources.list.d/ubuntu.sources "$sources/base/"
+        curl --fail --show-error --silent -o "$sources/pgdg.asc" https://www.postgresql.org/media/keys/ACCC4CF8.asc
+        echo "deb [signed-by=$sources/pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" > "$sources/pgdg.list"
+        chmod 644 "$sources/pgdg.asc" "$sources/pgdg.list"
+        apt_sources=(-o Dir::Etc::sourcelist="$sources/pgdg.list" -o Dir::Etc::sourceparts="$sources/base")
+        sudo apt-get "${apt_sources[@]}" -o APT::Update::Error-Mode=any update
+        sudo apt-get "${apt_sources[@]}" install -y postgresql-client-17

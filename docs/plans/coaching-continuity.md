@@ -12,6 +12,8 @@ Generation, Claude adapter sync, build and check passed (2,156 unit tests, 147 d
 
 ## Coaching preferences and performed exercises
 
+The CI follow-up covers the Coaching link, tab order and onboarding directory. Profile edits and cleanup send only the fields they change, keeping saved coaching preferences separate. The preference test restores the previous ambition. All 26 targeted desktop and phone cases passed locally, along with generation, build and 2,157 unit tests.
+
 An independent skill pass tried four new synthetic cases. A temporary easy week retained the stored ambitious preference. Explicitly remembering accessory variety produced only a variety patch at revision 4. With 8, unknown and 7 reps at 16 kg the assistant reported two known sets and no invented total. With only 3 × 9 at 18 kg prescribed, it asked what was actually performed. Conflicting first-stage instructions on saving ambition were removed.
 
 Generation, pnpm check (2,157 unit tests), build and ten desktop and phone cases passed. The first integration run started with stale generated plugin metadata. Regenerating first and rerunning the whole suite passed 707 PostgreSQL tests, including paged actuals and preference round trips. Documentation links passed after the guide update.

@@ -50,7 +50,10 @@ test('Settings saves resting and maximum heart rate and refuses a resting rate a
     });
   } finally {
     const current = await savedProfile(page);
-    const { id: _id, revision: _revision, ...values } = original;
+    const values = {
+      restingHeartRateBpm: original.restingHeartRateBpm ?? null,
+      maxHeartRateBpm: original.maxHeartRateBpm ?? null,
+    };
     const response = await page.request.post('/api/plugins/training/mutate', {
       headers: { Origin: new URL(page.url()).origin },
       data: {

@@ -276,15 +276,31 @@ for (const theme of ['light', 'dark'])
   });
 
 for (const theme of ['light', 'dark'])
-  test('Coaching preferences persist in ' + theme, async ({ page }) => {
+  test('Coaching preferences persist in ' + theme, async ({ page, baseURL }) => {
     await signIn(page, theme);
+    const readProfile = async () => {
+      const response = await page.request.get('/api/workspace?from=2022-04-13&to=2022-04-13');
+      expect(response.ok()).toBe(true);
+      return (await response.json()).state.profile;
+    };
+    const originalAmbition = (await readProfile()).coachingPreferences?.ambition ?? 'ask';
     await page.goto('/settings?tab=coaching');
     const ambitious = page.getByRole('radio', { name: 'Ambitious' });
     const balanced = page.getByRole('radio', { name: 'Balanced', exact: true });
     const choice = (await ambitious.isChecked()) ? balanced : ambitious;
-    await choice.check();
-    await page.getByRole('button', { name: 'Save preferences' }).click();
-    await expect(page.getByText('Preferences saved.')).toBeVisible();
-    await page.reload();
-    await expect(choice).toBeChecked();
+    try {
+      await choice.check();
+      await page.getByRole('button', { name: 'Save preferences' }).click();
+      await expect(page.getByText('Preferences saved.')).toBeVisible();
+      await page.reload();
+      await expect(choice).toBeChecked();
+    } finally {
+      const current = await readProfile();
+      if (current.coachingPreferences && current.coachingPreferences.ambition !== originalAmbition)
+        await ownerCommand(page, baseURL!, {
+          action: 'coachingPreferences.update',
+          expectedRevision: current.revision,
+          values: { ambition: originalAmbition },
+        });
+    }
   });

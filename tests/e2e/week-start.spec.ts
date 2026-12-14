@@ -140,7 +140,7 @@ test('saved week starts align headings, navigation and totals without moving wor
     });
   } finally {
     const current = (await state(page)).profile;
-    const { id: _id, revision: _revision, ...values } = original;
+    const values = { weekStartsOnPreference: original.weekStartsOnPreference };
     await mutate(page, [
       { action: 'profile.set', expectedRevision: current.revision, values },
       ...ids.map((id) => ({ action: 'workout.delete', id, expectedRevision: 1 })),
@@ -154,13 +154,16 @@ test('Automatic follows browser region, while Today follows the athlete timezone
 }) => {
   await login(page);
   const original = { weekStartsOnPreference: 'auto', ...(await state(page)).profile };
-  const { id: _id, revision: _revision, ...values } = original;
+  const values = {
+    weekStartsOnPreference: original.weekStartsOnPreference,
+    timezone: original.timezone,
+  };
   try {
     await mutate(page, [
       {
         action: 'profile.set',
         expectedRevision: original.revision,
-        values: { ...values, weekStartsOnPreference: 'auto', timezone: 'America/Los_Angeles' },
+        values: { weekStartsOnPreference: 'auto', timezone: 'America/Los_Angeles' },
       },
     ]);
     for (const [locale, heading, first] of [
@@ -223,7 +226,7 @@ test('failed preference saves retain the choice and allow retry', async ({ page 
     await page.getByRole('button', { name: 'Save profile', exact: true }).click();
     await expect(page.getByRole('status')).toHaveText('Profile saved.');
   } finally {
-    const { id: _id, revision: _revision, ...values } = original;
+    const values = { weekStartsOnPreference: original.weekStartsOnPreference };
     await mutate(page, [
       { action: 'profile.set', expectedRevision: (await state(page)).profile.revision, values },
     ]);

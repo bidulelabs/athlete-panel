@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { injurySchema } from '@athlete-panel/contracts';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -11,6 +12,7 @@ import {
   applyProposal,
   contextForToken,
   createGrant,
+  reviewProposal,
   submitProposal,
   undoChange,
 } from '../../plugins/agent-bridge/service';
@@ -54,6 +56,53 @@ async function draft(token: string, commands: unknown[]) {
   });
   return { id, digest, idempotencyKey: randomUUID() };
 }
+it('reviews and applies a workout when the final injury report falls outside the shared period', async () => {
+  const id = randomUUID();
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [
+      { action: 'injury.create', values: { id, bodyPart: 'Knee', startDate: history.from } },
+      {
+        action: 'injury.addProgress',
+        id,
+        expectedRevision: 1,
+        values: { id: randomUUID(), date: '2025-01-12', status: 'improving', notes: 'Private' },
+      },
+      {
+        action: 'injury.resolve',
+        id,
+        expectedRevision: 1,
+        values: { id: randomUUID(), date: history.to, tolerated: 'Outside grant' },
+      },
+    ],
+  });
+  const { token } = await connect({ injuryManagement: { ...manage, to: '2025-01-31' } });
+  const { context } = await contextForToken(token);
+  const shared = context.injuries[0]!;
+  expect(shared.endDate).toBe(history.to);
+  expect(shared.progress).toEqual([
+    { id: expect.any(String), date: '2025-01-12', status: 'improving' },
+  ]);
+  expect(injurySchema.safeParse(shared).success).toBe(false);
+  const input = await draft(token, [
+    {
+      action: 'workout.create',
+      values: {
+        title: 'Easy ride',
+        sport: 'cycling',
+        schedule: { kind: 'independent', date: range.from },
+      },
+    },
+  ]);
+  expect((await reviewProposal({ id: input.id, digest: input.digest })).applicability).toBe(
+    'ready',
+  );
+  await applyProposal(input);
+  const saved = await loadWorkspace();
+  expect(saved.workouts[0]?.title).toBe('Easy ride');
+  expect(saved.injuries[0]?.progress).toHaveLength(2);
+});
+
 it('guards progress, corrections and per-record deletion at submission and apply, then restores history', async () => {
   const { token } = await connect();
   const old = await createGrant({ label: 'Older', ...range });

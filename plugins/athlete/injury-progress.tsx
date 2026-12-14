@@ -17,7 +17,9 @@ import {
   localDate,
   requestId,
   useAction,
+  useDraftNavigation,
   useWorkspace,
+  WorkspaceDraftForm,
 } from '@athlete-panel/ui';
 import { mutate } from '../training/public/client';
 
@@ -41,7 +43,9 @@ export function InjuryTimeline({
     point: InjuryProgress;
     existing: boolean;
     revision: number;
+    dirty: boolean;
   } | null>(null);
+  useDraftNavigation(editor ? () => editor.dirty || action.busy : undefined, action.busy);
   const latest = injury.progress?.at(-1);
   const today = localDate(new Date(), data.profile?.timezone);
   function start(status: InjuryProgress['status'], point?: InjuryProgress) {
@@ -49,6 +53,7 @@ export function InjuryTimeline({
       existing: !!point,
       point: point ?? { id: requestId(), date: today, status },
       revision: injury.revision,
+      dirty: false,
     });
   }
   return (
@@ -67,7 +72,7 @@ export function InjuryTimeline({
               <strong>
                 {dateLabel(point.date)} · {labels[point.status]}
               </strong>
-              {editable && (
+              {editable && !editor && (
                 <Button type="button" variant="ghost" onClick={() => start(point.status, point)}>
                   Edit
                 </Button>
@@ -94,8 +99,9 @@ export function InjuryTimeline({
         </>
       )}
       {editor && (
-        <form
+        <WorkspaceDraftForm
           key={editor.point.id}
+          onChange={() => setEditor({ ...editor, dirty: true })}
           onSubmit={(e) => {
             e.preventDefault();
             const fields = new FormData(e.currentTarget);
@@ -159,13 +165,18 @@ export function InjuryTimeline({
             <Textarea name="notes" rows={2} maxLength={4000} defaultValue={editor.point.notes} />
           </Field>
           <ErrorMessage error={action.error} />
-          <Button type="button" variant="ghost" onClick={() => setEditor(null)}>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={action.busy}
+            onClick={() => setEditor(null)}
+          >
             Cancel
           </Button>
           <Button type="submit" disabled={action.busy}>
             Save progress
           </Button>
-        </form>
+        </WorkspaceDraftForm>
       )}
     </section>
   );

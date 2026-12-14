@@ -1,6 +1,11 @@
 'use client';
 
-import type { CommandInput, Plan, Workout } from '@athlete-panel/contracts';
+import {
+  workoutFeedbackSchema,
+  type CommandInput,
+  type Plan,
+  type Workout,
+} from '@athlete-panel/contracts';
 import {
   Button,
   ErrorMessage,
@@ -18,6 +23,7 @@ import { unitFieldText } from './unit-field';
 import { valueText } from './history-summary';
 import { WorkoutPrescription } from './prescription';
 import { ExercisePrescription } from './exercises';
+import { FeedbackSummary } from './completion-state';
 import './edit-review.css';
 
 type Edit = Extract<CommandInput, { action: 'workout.update' | 'workout.complete' }>;
@@ -40,6 +46,7 @@ const labels: Record<string, string> = {
   performedDate: 'Performed date',
   reason: 'Reason',
   rpe: 'Perceived effort',
+  feedback: 'Feedback',
 };
 function comparable(key: string, value: unknown) {
   if (key === 'kind') return value ?? 'workout';
@@ -236,6 +243,8 @@ function resultsChanged(original: Workout, latest: Workout, edit: Edit, hasLoads
 }
 
 function describe(key: string, value: unknown, units: 'metric' | 'imperial', plans: Plan[]) {
+  if (key === 'feedback' && value != null)
+    return <FeedbackSummary feedback={workoutFeedbackSchema.parse(value)} />;
   if (typeof value === 'number' && key === 'durationSeconds' && value % 60)
     return unitFieldText(value, 60) + ' min';
   if (typeof value === 'number' && key === 'distanceMeters') {

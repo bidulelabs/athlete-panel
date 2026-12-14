@@ -17,6 +17,8 @@ Athletes record dated reports in Settings and review them in Calendar. The most 
 | General pairing, profile switch, customized access or a specific log | No required checkbox, no implicit expansion, summary matches the submitted scope | [Browser](../../tests/e2e/agent-connect.spec.ts), [profiles](../../tests/unit/coaching-access.test.ts) |
 | Out-of-period correction or missing deletion confirmation | Refuse the action. Compatible undo restores a confirmed deletion | [Database](../../tests/integration/coaching.test.ts) |
 | Update and log discomfort | Settings and workout details display the report in both themes | [Browser](../../tests/e2e/completion-details.spec.ts) |
+| Leave a progress draft or review conflicting workout feedback | Cancelling navigation preserves the draft. The review shows both sets of answers and keeps the selected version | [Browser](../../tests/e2e/completion-details.spec.ts) |
+| The grant omits the final injury report | The proposal snapshot accepts a partial timeline. Review and application preserve the full record and its resolution date | [Database](../../tests/integration/coaching.test.ts) |
 
 ## Observed implementation
 

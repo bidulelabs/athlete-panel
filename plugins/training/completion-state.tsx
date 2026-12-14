@@ -1,10 +1,33 @@
 'use client';
 
-import { activityProviderLabel, isRest, type Workout } from '@athlete-panel/contracts';
-import { duration } from '@athlete-panel/ui';
+import {
+  activityProviderLabel,
+  isRest,
+  type Workout,
+  type WorkoutFeedback,
+} from '@athlete-panel/contracts';
+import { dateLabel, duration, useWorkspace } from '@athlete-panel/ui';
 import { Circle, CircleCheck, CircleDashed, CircleMinus, Link2, Pause } from 'lucide-react';
 import type { ReviewStatus } from './workout-review';
 import './completion-state.css';
+
+export function FeedbackSummary({ feedback }: { feedback: WorkoutFeedback }) {
+  const { data } = useWorkspace();
+  const injury = data.injuries.find((i) => i.id === feedback.injuryId);
+  const affected = injury
+    ? `${injury.bodyPart} · ${dateLabel(injury.startDate)}`
+    : feedback.injuryId
+      ? 'Previous injury'
+      : undefined;
+  return [
+    feedback.feeling && 'Feeling · ' + feedback.feeling,
+    feedback.discomfort && 'Discomfort · ' + feedback.discomfort,
+    feedback.area !== injury?.bodyPart && feedback.area,
+    affected,
+  ]
+    .filter(Boolean)
+    .join(' / ');
+}
 
 export function completionDuration(seconds: number | null | undefined) {
   if (seconds != null && seconds > 0 && seconds < 60)

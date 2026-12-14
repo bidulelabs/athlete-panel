@@ -29,7 +29,13 @@ export function useTabInAddress<Tab extends string>(tabs: readonly [Tab, ...Tab[
   }, [tabs]);
   const chooseTab = (next: Tab) => {
     setTab(next);
-    window.history.replaceState(null, '', addressWithTab(window.location.href, tabs, next));
+    // Preserve the current entry's router metadata. Replacing it with null also
+    // schedules a route update that can race an immediate browser Back.
+    window.history.replaceState(
+      window.history.state,
+      '',
+      addressWithTab(window.location.href, tabs, next),
+    );
   };
   return [tab, chooseTab] as const;
 }

@@ -881,6 +881,10 @@ test('a workout editor with nothing changed closes at once on Escape and on a ta
   await page.keyboard.press('Escape');
   await expect(editor).toHaveCount(0);
   await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+  // The third editor has just mounted. Wait for its input to be focused
+  // and actionable before sending a raw touch at the backdrop.
+  await expect(title).toBeFocused();
+  await title.click({ trial: true });
   await tapOutside(page);
   await expect(editor).toHaveCount(0);
   await expect(page.getByRole('alertdialog')).toHaveCount(0);

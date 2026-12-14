@@ -105,7 +105,14 @@ async function preview(page: Page, linkMethod: 'automatic' | 'manual' = 'automat
   await page.route('**/api/plugins/training/link-candidates', (route) =>
     route.fulfill({
       json: workoutLinkCandidates(
-        [...state.workouts, workout(110, 'Previous training block', '2029-12-01')],
+        [
+          ...state.workouts,
+          workout(
+            110,
+            'Previous training block with a long title that wraps on a narrow phone screen',
+            '2029-12-01',
+          ),
+        ],
         state.plans,
         route.request().postDataJSON(),
       ),
@@ -378,7 +385,18 @@ test('activity-first linking sorts same-day workouts first and refreshes the com
   const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
   await expect(linking.locator('option').nth(1)).toContainText('Same day');
   await expect(linking.getByRole('option', { name: /Previous training block/ })).toHaveCount(1);
-  await linking.getByRole('combobox', { name: 'Workout', exact: true }).selectOption(id(101));
+  // UX-08. Review the entire choice outside the native picker, then change it.
+  const picker = linking.getByRole('combobox', { name: 'Workout', exact: true });
+  await picker.selectOption(id(110));
+  const previewText = linking.locator('p[aria-live="polite"]');
+  await expect(previewText).toContainText(
+    'Previous training block with a long title that wraps on a narrow phone screen',
+  );
+  await expect(previewText).toContainText('1 Dec 2029 · Running · Planned 45m');
+  expect(await previewText.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await picker.selectOption(id(101));
+  await expect(previewText).toContainText('Same-day run');
+  await expect(previewText).toContainText('6 Jan 2030 · Running · Planned 45m');
   await linking.getByRole('button', { name: 'Link a workout', exact: true }).click();
   await expect(linking).not.toBeVisible();
   await expect(activity.getByRole('button', { name: 'Same-day run', exact: true })).toBeVisible();

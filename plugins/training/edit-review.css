@@ -1,0 +1,16 @@
+.edit-review {
+  overflow-wrap: anywhere;
+}
+.edit-review-row {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.edit-review-row > div {
+  white-space: pre-wrap;
+}
+.edit-review-row small {
+  color: var(--muted);
+}
+.edit-review .dialog-actions {
+  flex-wrap: wrap;
+}

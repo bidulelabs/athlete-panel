@@ -1,6 +1,10 @@
 'use client';
 
-import type { CommandInput, EntityChange } from '@athlete-panel/contracts';
+import {
+  heartRateZoneBoundsSchema,
+  type CommandInput,
+  type EntityChange,
+} from '@athlete-panel/contracts';
 import {
   AddButton,
   Alert,
@@ -23,6 +27,7 @@ import {
   Textarea,
   useAction,
   useConfirm,
+  useDraftNavigation,
   useTabInAddress,
   useWorkspace,
   type PluginPageProps,
@@ -40,7 +45,11 @@ import { SignOutOtherDevices } from './sign-out-other-devices';
 export const contributions = { welcome: OnboardingDialog };
 
 import { ContextEditor, type ContextKind } from './context-editor';
-function ProfileForm({ data, request }: PluginPageProps) {
+function ProfileForm({
+  data,
+  request,
+  onDirty,
+}: PluginPageProps & { onDirty: (dirty: boolean) => void }) {
   // A refresh must never advance the revision attached to an unsaved draft.
   const [profile, setProfile] = useState(data.profile);
   const stale = (data.profile?.revision ?? 0) > (profile?.revision ?? 0);
@@ -60,6 +69,18 @@ function ProfileForm({ data, request }: PluginPageProps) {
         .map((value) => value.trim())
         .filter(Boolean)
         .map(Number);
+    for (const name of ['cyclingZones', 'runningZones']) {
+      if (!heartRateZoneBoundsSchema.safeParse(zones(name)).success) {
+        const input = event.currentTarget.elements.namedItem(name);
+        if (input instanceof HTMLInputElement) {
+          input.setCustomValidity(
+            'Enter up to six whole numbers from 1 to 300 in increasing order, separated by commas.',
+          );
+          input.reportValidity();
+        }
+        return;
+      }
+    }
     const values = {
       displayName: String(form.get('displayName')),
       timezone: String(form.get('timezone')),
@@ -85,12 +106,20 @@ function ProfileForm({ data, request }: PluginPageProps) {
         (change) => change.entity === 'profile',
       )?.after;
       if (next && 'displayName' in next) setProfile(next);
+      onDirty(false);
       setSaved(true);
     });
   }
   return (
     <div className="profile-layout">
-      <form key={profile?.revision ?? 'new'} onSubmit={submit}>
+      <form
+        key={profile?.revision ?? 'new'}
+        onSubmit={submit}
+        onChange={() => {
+          onDirty(true);
+          setSaved(false);
+        }}
+      >
         <section className="profile-form-section">
           <h2>Athlete profile</h2>
           {stale && (
@@ -105,6 +134,7 @@ function ProfileForm({ data, request }: PluginPageProps) {
                 className="button"
                 disabled={action.busy}
                 onClick={() => {
+                  onDirty(false);
                   setProfile(data.profile);
                   setPreferences(suggestedPreferences(data.profile, detected));
                   setSaved(false);
@@ -126,7 +156,15 @@ function ProfileForm({ data, request }: PluginPageProps) {
               />
             </Field>
           </div>
-          <PreferenceFields value={preferences} onChange={setPreferences} detected={detected} />
+          <PreferenceFields
+            value={preferences}
+            onChange={(next) => {
+              onDirty(true);
+              setSaved(false);
+              setPreferences(next);
+            }}
+            detected={detected}
+          />
           <Field label="Training goals">
             <Textarea
               name="goals"
@@ -165,6 +203,7 @@ function ProfileForm({ data, request }: PluginPageProps) {
             <Field label="Cycling heart-rate zones">
               <Input
                 name="cyclingZones"
+                onInput={(e) => e.currentTarget.setCustomValidity('')}
                 placeholder="e.g. 120, 140, 155, 170, 185"
                 defaultValue={profile?.heartRateZones.cycling.join(', ') ?? ''}
               />
@@ -172,6 +211,7 @@ function ProfileForm({ data, request }: PluginPageProps) {
             <Field label="Running heart-rate zones">
               <Input
                 name="runningZones"
+                onInput={(e) => e.currentTarget.setCustomValidity('')}
                 placeholder="e.g. 125, 145, 160, 175, 190"
                 defaultValue={profile?.heartRateZones.running.join(', ') ?? ''}
               />
@@ -269,6 +309,9 @@ function AthleteSettings({
   const confirm = useConfirm();
   const { envelope, publicDemo } = useWorkspace();
   const { data, request } = page;
+  const [profileDirty, setProfileDirty] = useState(false);
+  const [nutritionDirty, setNutritionDirty] = useState(false);
+  useDraftNavigation(() => profileDirty || nutritionDirty);
   const [editing, setEditing] = useState<{ kind: ContextKind; record?: any } | null>(null);
   const action = useAction();
   const kind: ContextKind = tab === 'notes' ? 'note' : tab === 'events' ? 'event' : 'injury';
@@ -296,16 +339,27 @@ function AthleteSettings({
           ))}
         </TabsList>
         <TabsContent value={tab}>
-          {tab === 'profile' ? (
-            <>
-              <ProfileForm key={`setup-${envelope.onboarding?.revision ?? 0}`} {...page} />
-              {!publicDemo && <SignOutOtherDevices />}
-            </>
-          ) : tab === 'activity-sources' ? (
-            <ActivitySourceOptions />
-          ) : tab === 'nutrition' ? (
-            <NutritionSettings {...page} onOpenProfile={() => setTab('profile')} />
-          ) : (
+          <div hidden={tab !== 'profile'}>
+            {(tab === 'profile' || profileDirty) && (
+              <ProfileForm
+                key={`setup-${envelope.onboarding?.revision ?? 0}`}
+                {...page}
+                onDirty={setProfileDirty}
+              />
+            )}
+            {tab === 'profile' && !publicDemo && <SignOutOtherDevices />}
+          </div>
+          <div hidden={tab !== 'nutrition'}>
+            {(tab === 'nutrition' || nutritionDirty) && (
+              <NutritionSettings
+                {...page}
+                onDirty={setNutritionDirty}
+                onOpenProfile={() => setTab('profile')}
+              />
+            )}
+          </div>
+          {tab === 'activity-sources' && <ActivitySourceOptions />}
+          {(tab === 'notes' || tab === 'events' || tab === 'injuries') && (
             <>
               <ErrorMessage error={action.error} />
               {!records.length ? (

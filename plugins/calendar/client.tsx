@@ -26,7 +26,12 @@ import { weeklySummary, weekTargets } from '../training/public/shared';
 import { WeeklySummary } from './weekly-summary';
 import { DuplicateWeekDialog } from './duplicate-week-dialog';
 import { weeklySleep, weeklyHrv } from './weekly-sleep';
-import { LinkWorkoutDialog, WorkoutEditor, WorkoutInspector } from '../training/public/client';
+import {
+  LinkWorkoutDialog,
+  WorkoutEditor,
+  WorkoutInspector,
+  useInspectedWorkout,
+} from '../training/public/client';
 import { ContextEditor } from '../athlete/public/client';
 import {
   ActivityCard,
@@ -354,6 +359,7 @@ function OnlineCalendar({
   const { from, anchorDate, weekStartsOn, setFrom, dateNavigationReady, envelope } = useWorkspace();
   const today = localDate(new Date(), data.profile?.timezone);
   const [addingDate, setAddingDate] = useState<string | null>(null);
+  const openAfterChooser = useRef<(() => void) | null>(null);
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
   const [savedOpenInjury, setSavedOpenInjury] = useState<{
     originDate: string;
@@ -367,7 +373,7 @@ function OnlineCalendar({
   );
   const [detail, setDetail] = useState<(CardSelection & { originDate?: string }) | null>(null);
   const nights = useMemo(() => sleepNights(data.health), [data.health]);
-  const selected = data.workouts.find((workout) => workout.id === selectedId);
+  const { selected, onDraftChange } = useInspectedWorkout(data.workouts, selectedId, setSelectedId);
   const weeks = useMemo(
     () =>
       [0, 1, 2].map((week) => {
@@ -483,7 +489,13 @@ function OnlineCalendar({
         }}
         extensions={<ExtensionSlot kind="calendar" selection={{ kind: 'date', id: from }} />}
         inspector={
-          selected && <WorkoutInspector workout={selected} onClose={() => setSelectedId(null)} />
+          selected && (
+            <WorkoutInspector
+              workout={selected}
+              onDraftChange={onDraftChange}
+              onClose={() => setSelectedId(null)}
+            />
+          )
         }
       />
       {detail && (
@@ -529,6 +541,11 @@ function OnlineCalendar({
       )}
       <Modal
         open={Boolean(quickAddDate)}
+        afterClose={() => {
+          const open = openAfterChooser.current;
+          openAfterChooser.current = null;
+          open?.();
+        }}
         onClose={() => setQuickAddDate(null)}
         title={quickAddDate ? `Add to ${dateLabel(quickAddDate)}` : 'Add to calendar'}
       >
@@ -537,7 +554,7 @@ function OnlineCalendar({
             variant="outline"
             className="button"
             onClick={() => {
-              setAddingDate(quickAddDate);
+              openAfterChooser.current = () => setAddingDate(quickAddDate);
               setQuickAddDate(null);
             }}
           >
@@ -550,7 +567,8 @@ function OnlineCalendar({
               className="button"
               key={kind}
               onClick={() => {
-                setContext({ kind, defaultDate: quickAddDate ?? undefined });
+                openAfterChooser.current = () =>
+                  setContext({ kind, defaultDate: quickAddDate ?? undefined });
                 setQuickAddDate(null);
               }}
             >

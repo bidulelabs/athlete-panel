@@ -26,7 +26,7 @@ import { Field as ShadcnField, FieldLabel, FieldDescription } from './components
 import { Alert, AlertDescription } from './components/alert';
 import { startOfWeek } from './calendar-dates';
 import { ReloadableRequestError } from './request-error';
-import { useConfirm } from './provider';
+import { useConfirm, useDraftNavigation } from './provider';
 export { addDays, localDate } from './calendar-dates';
 
 export function PageHeader({
@@ -89,6 +89,7 @@ export function Modal({
   closeOnBackdrop = true,
   focusHeading = false,
   initialFocusRef,
+  afterClose,
   hasUnsavedChanges,
   blockDismiss = false,
 }: {
@@ -103,6 +104,7 @@ export function Modal({
   closeOnBackdrop?: boolean;
   focusHeading?: boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
+  afterClose?: () => void;
   hasUnsavedChanges?: () => boolean;
   blockDismiss?: boolean;
 }) {
@@ -112,6 +114,7 @@ export function Modal({
   const titleRef = useRef<HTMLHeadingElement>(null);
   const descriptionId = useId();
   useLayoutEffect(() => () => discardRequest.current?.abort(), [open]);
+  useDraftNavigation(open ? hasUnsavedChanges : undefined, blockDismiss);
   async function dismiss() {
     if (blockDismiss || discardRequest.current) return;
     if (hasUnsavedChanges?.()) {
@@ -176,6 +179,8 @@ export function Modal({
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (trigger.current?.isConnected) trigger.current.focus({ preventScroll: true });
+          // A replacement dialog must mount after the departing focus scope releases its trigger.
+          afterClose?.();
         }}
         onInteractOutside={(event) => {
           if (!closeOnBackdrop) event.preventDefault();

@@ -27,6 +27,7 @@ import {
   SubmitButton,
   Textarea,
   useAction,
+  useDraftNavigation,
   useConfirm,
   useWorkspace,
   type PluginPageProps,
@@ -34,7 +35,7 @@ import {
 import { ChevronDown, ChevronRight, Copy, Edit3, Layers, Moon, Plus, Trash2 } from 'lucide-react';
 import { Fragment, useState, type ReactNode } from 'react';
 
-import { mutate, WorkoutEditor, WorkoutInspector } from './editors';
+import { mutate, WorkoutEditor, WorkoutInspector, useInspectedWorkout } from './editors';
 import { addDays, todayInTimeZone } from './dates';
 import { planDeleteQuestion } from './delete-questions';
 import { planWeeks, plannedDuration, weekToOpen } from './plan-workouts';
@@ -114,6 +115,8 @@ function PlanEditor({
   const action = useAction();
   const [key] = useState(requestId);
   const [startDate, setStartDate] = useState(plan?.startDate ?? defaultStartDate);
+  const [dirty, setDirty] = useState(false);
+  useDraftNavigation(() => dirty, action.busy);
   return (
     <Modal
       open
@@ -122,6 +125,7 @@ function PlanEditor({
       description="Give your sessions a starting point. You can schedule the plan later."
     >
       <form
+        onChange={() => setDirty(true)}
         className="dialog-body"
         onSubmit={(event) => {
           event.preventDefault();
@@ -163,9 +167,16 @@ function PlanEditor({
       >
         <Field label="Plan title">
           <Input
-            autoFocus
             required
             name="title"
+            onInput={(event) => {
+              const input = event.currentTarget;
+              input.setCustomValidity(
+                input.value && !input.value.trim()
+                  ? 'Enter a title with at least one visible character.'
+                  : '',
+              );
+            }}
             maxLength={255}
             defaultValue={plan?.title ?? defaultTitle}
             placeholder="e.g. Autumn endurance block"
@@ -388,7 +399,7 @@ function PlanDetails({
   const workouts = data.workouts.filter(
     (workout) => workout.schedule.kind === 'plan' && workout.schedule.planId === plan.id,
   );
-  const selected = workouts.find((workout) => workout.id === selectedId);
+  const { selected, onDraftChange } = useInspectedWorkout(workouts, selectedId, setSelectedId);
   const weeks = planWeeks(workouts);
   const phases = planPhases(plan, data.plans, data.periods);
   const openWeek = weekToOpen(
@@ -540,6 +551,7 @@ function PlanDetails({
         <WorkoutInspector
           key={selected.id}
           workout={selected}
+          onDraftChange={onDraftChange}
           onClose={() => setSelectedId(null)}
           alwaysOverlay
         />
@@ -636,7 +648,7 @@ export default function TrainingPage({ data }: PluginPageProps) {
           plan={selected}
           onClose={() => {
             if (window.location.search)
-              window.history.replaceState(null, '', window.location.pathname);
+              window.history.replaceState(window.history.state, '', window.location.pathname);
             setSelectedId(null);
           }}
           onEdit={() => setEditing(selected)}
@@ -648,7 +660,8 @@ export default function TrainingPage({ data }: PluginPageProps) {
           defaultStartDate={newPlanFromAddress?.startDate}
           defaultTitle={newPlanFromAddress?.title}
           onClose={() => {
-            if (newPlanFromAddress) window.history.replaceState(null, '', window.location.pathname);
+            if (newPlanFromAddress)
+              window.history.replaceState(window.history.state, '', window.location.pathname);
             setNewPlanFromAddress(null);
             setEditing(null);
           }}

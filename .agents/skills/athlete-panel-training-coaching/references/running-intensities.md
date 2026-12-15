@@ -5,7 +5,7 @@ If the athlete follows their own method or has a coach, work with it and apply o
 ## Principles
 
 - Give every run one purpose and keep most of the week easy. Keep an easy day between hard days and never replace an easy day with a quality session. When condition and plan disagree, choose the easier session.
-- Change one lever at a time (volume, intensity, recovery or frequency) and compare similar sessions before changing another. Adding a run or lengthening one is a change: do not pair it with more weekly volume. Never raise load on a schedule or by an automatic percentage.
+- Change one lever at a time (volume, intensity, recovery or frequency) and compare similar sessions before changing another. Adding a running day changes frequency: do not pair it with more weekly volume or intensity. A volume step lengthens existing runs at the same frequency and intensity. Never raise load on a schedule or by an automatic percentage.
 - Take paces only from a recent race or a completed session, and never invent them. Without a result, use perceived effort as the [endurance guide](endurance-training.md) says. A pace converted from a result is an estimate: name the result it rests on, give the effort beside it and correct it from the next session.
 - After time off, restart lower and slower and do not make up lost training. If an injury caused the break, the injury guide decides when running resumes.
 

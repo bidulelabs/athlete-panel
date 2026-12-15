@@ -128,6 +128,7 @@ export function ProposalDialog({
       if (!live || result.items.length) return;
       if (proposal.expiresAt && Date.parse(proposal.expiresAt) <= Date.now()) setExpired(true);
       else setDecided(true);
+      setConfirmed([]);
       setAcknowledged(false);
     }
     // A transient failure leaves the review open. Application always revalidates.
@@ -160,6 +161,10 @@ export function ProposalDialog({
   const overview = summarizeProposal(displayChanges);
   const reviewApplicable =
     pending && (review?.applicability === 'ready' || review?.applicability === 'review-required');
+  const deletions = displayChanges.flatMap((c) =>
+    c.entity === 'injury' && c.before && !c.after && 'bodyPart' in c.before ? [c.before] : [],
+  );
+  const [confirmed, setConfirmed] = useState<string[]>([]);
   const canApply = !unavailable && !expired && !publicDemo && reviewApplicable;
   useEffect(() => {
     const controller = new AbortController();
@@ -285,6 +290,30 @@ export function ProposalDialog({
         {!!review?.raceScenarioOutcomes?.length && (
           <RaceScenarioOutcomes outcomes={review.raceScenarioOutcomes} />
         )}
+        {pending &&
+          deletions.map((i) => (
+            <section className="callout" key={i.id}>
+              <h3>Delete injury?</h3>
+              <strong>
+                {i.bodyPart} · Started {dateLabel(i.startDate)}
+              </strong>
+              <p>
+                This will remove the injury record and {i.progress?.length ?? 0} progress updates.
+                Your workouts and reported feedback will be preserved.
+              </p>
+              <label className="checkbox-row">
+                <Checkbox
+                  checked={confirmed.includes(i.id)}
+                  onCheckedChange={(v) =>
+                    setConfirmed((ids) =>
+                      v === true ? [...ids, i.id] : ids.filter((id) => id !== i.id),
+                    )
+                  }
+                />
+                Confirm this injury deletion
+              </label>
+            </section>
+          ))}
         <section aria-label="Proposed edits">
           <ProposalBrowser
             changes={displayChanges}
@@ -389,7 +418,13 @@ export function ProposalDialog({
               <Button
                 variant="default"
                 className="button primary"
-                disabled={publicDemo || action.busy || !acknowledged || !canApply}
+                disabled={
+                  publicDemo ||
+                  action.busy ||
+                  !acknowledged ||
+                  !canApply ||
+                  deletions.some((i) => !confirmed.includes(i.id))
+                }
                 onClick={() => {
                   if (publicDemo) return;
                   return action.run(async () => {
@@ -398,6 +433,7 @@ export function ProposalDialog({
                         id: proposal.id,
                         digest: proposal.digest,
                         idempotencyKey,
+                        ...(confirmed.length ? { confirmedInjuryDeletes: confirmed } : {}),
                         ...(review?.currentContextDigest
                           ? { reviewedContextDigest: review.currentContextDigest }
                           : {}),

@@ -94,6 +94,18 @@ export function handleCompletion(
     case 'workout.complete': {
       const workout = get(state.workouts, command.id, command.expectedRevision);
       if (isRest(workout)) fail('INVALID_COMPLETION', 'Rest days cannot have recorded completion.');
+      const feedback =
+        command.values.feedback === undefined
+          ? workout.completion?.feedback
+          : command.values.feedback;
+      if (
+        feedback?.injuryId &&
+        feedback.injuryId !== workout.completion?.feedback?.injuryId &&
+        !state.injuries.some((i) => i.id === feedback.injuryId)
+      )
+        fail('NOT_FOUND', 'Select an existing injury.');
+      if (command.values.feedback && command.values.status === 'skipped')
+        fail('INVALID_COMPLETION', 'A skipped workout cannot have feedback.');
       const values = completionValuesSchema.parse({
         durationSeconds: workout.completion?.durationSeconds ?? null,
         distanceMeters: workout.completion?.distanceMeters ?? null,
@@ -104,6 +116,7 @@ export function handleCompletion(
         reason: workout.completion?.reason ?? '',
         ...(workout.completion?.notes !== undefined ? { notes: workout.completion.notes } : {}),
         ...command.values,
+        feedback: command.values.status === 'skipped' ? undefined : (feedback ?? undefined),
       });
       if (workout.completion?.activityId) {
         const activity = state.activities.find(
@@ -131,6 +144,7 @@ export function handleCompletion(
         workout.completion = {
           ...workout.completion,
           status: values.status,
+          feedback: values.feedback,
           reason: values.reason,
           ...(values.notes !== undefined ? { notes: values.notes } : {}),
           rpe: values.rpe,
@@ -210,6 +224,7 @@ export function handleCompletion(
         durationSeconds: activity.durationSeconds,
         distanceMeters: activity.distanceMeters,
         activityId: activity.id,
+        ...(workout.completion?.feedback ? { feedback: workout.completion.feedback } : {}),
         linkMethod: workout.completion?.activityId
           ? (workout.completion.linkMethod ?? 'manual')
           : (context.options.linkMethod ?? 'manual'),

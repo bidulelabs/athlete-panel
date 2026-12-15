@@ -65,7 +65,7 @@ export async function readTrainingHistory(tx: Transaction, q: HistorySelection) 
         case when data ? 'steps' and jsonb_typeof(data->'steps')<>'array' then 'steps' end,
         case when data ? 'exercises' and jsonb_typeof(data->'exercises')<>'array' then 'exercises' end
       ],null)))
-      ${q.facts ? tx`` : tx`|| jsonb_build_object('notes',data->'notes','reason',data#>'{completion,reason}','completionNotes',data#>'{completion,notes}')`}`
+      ${q.facts ? tx`` : tx`|| jsonb_build_object('notes',data->'notes','reason',data#>'{completion,reason}','feedback',data#>'{completion,feedback}','completionNotes',data#>'{completion,notes}')`}`
       : q.category === 'plans'
         ? tx`jsonb_build_object('revision',revision,'title',data->'title','startDate',scheduled,'scheduledDate',scheduled,'description',data->'description')`
         : q.category === 'events'

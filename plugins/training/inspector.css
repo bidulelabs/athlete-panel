@@ -469,3 +469,20 @@
     flex: 1;
   }
 }
+
+.feedback-actions {
+  margin: 0 0 12px;
+  border: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.feedback-actions legend {
+  margin-block: 8px;
+  font-weight: 600;
+}
+.feedback-actions button {
+  min-height: 44px;
+}

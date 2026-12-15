@@ -1,4 +1,5 @@
 export * from './domain';
+export * from './coaching-access';
 export * from './onboarding';
 export * from './activity-sources';
 export * from './garmin-connection';

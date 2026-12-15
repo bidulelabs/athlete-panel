@@ -48,7 +48,7 @@ export function changedFields(change: EntityChange) {
   const after = (change.after ?? {}) as Record<string, unknown>;
   return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
     (key) =>
-      !['id', 'revision'].includes(key) &&
+      !['id', 'revision', 'progressEntryOrder'].includes(key) &&
       JSON.stringify(before[key]) !== JSON.stringify(after[key]),
   );
 }

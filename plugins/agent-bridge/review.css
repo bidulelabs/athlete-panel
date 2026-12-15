@@ -190,9 +190,12 @@
   transform: rotate(90deg);
 }
 
+.connection-receipt p {
+  margin-block: 8px;
+}
 .connection-access {
   display: grid;
-  gap: 24px;
+  gap: 14px;
 }
 .connection-scope {
   display: grid;
@@ -701,4 +704,47 @@
 .proposal-scenario .proposal-scenario-late,
 .proposal-scenario-table .proposal-scenario-late {
   color: var(--danger);
+}
+
+.access-profiles {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.access-profiles legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.access-profiles label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 8px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--line);
+}
+.access-profiles label:has(input:checked) {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.access-profiles small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+.access-profiles input {
+  accent-color: var(--accent-ink);
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.connection-customize details > summary,
+.connection-receipt summary {
+  padding-block: 12px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.connection-access .checkbox-row {
+  min-height: 44px;
 }

@@ -1,0 +1,151 @@
+import {
+  historicalScope,
+  planningScope,
+  type GrantScope,
+  type HistoryScope,
+  type PlanningScope,
+  type RequestedWorkoutLog,
+} from './domain';
+
+export const assistantProfiles = {
+  Analyse: 'Review my training and answer questions.',
+  Plan: 'Analyse my training and propose workouts, programs and goals.',
+  'Full coaching': 'Manage training, track injuries and propose injury deletion.',
+};
+export type AssistantProfile = keyof typeof assistantProfiles;
+export const injuryActions = {
+  create: 'Create injuries',
+  progress: 'Add progress',
+  correct: 'Correct past updates',
+  resolve: 'Mark resolved',
+  delete: 'Delete injuries',
+};
+export function recommendedPermissions(profile: AssistantProfile) {
+  const planning = profile !== 'Analyse';
+  const full = profile === 'Full coaching';
+  return {
+    events: planning,
+    phases: planning,
+    logs: planning,
+    loads: planning,
+    historyNotes: false,
+    planningNotes: false,
+    followUp: full,
+    feedback: full,
+    create: full,
+    progress: full,
+    correct: full,
+    resolve: full,
+    delete: full,
+  };
+}
+type Range = { from: string; to: string };
+export type AccessOptions = {
+  profile: AssistantProfile;
+  rights: ReturnType<typeof recommendedPermissions>;
+  history: Range | null;
+  categories: HistoryScope['categories'];
+  weekStartsOn: 0 | 1;
+  planning: Range;
+  today: string;
+  injuries?: Range;
+  logOnly?: RequestedWorkoutLog['action'];
+  races?: Pick<
+    PlanningScope,
+    | 'raceIds'
+    | 'includeRehearsals'
+    | 'includeRaceLessons'
+    | 'allowRaceScenarios'
+    | 'allowNutritionChanges'
+  >;
+};
+export function assistantAccess({
+  profile,
+  rights: r,
+  history,
+  categories,
+  weekStartsOn,
+  planning,
+  today,
+  injuries,
+  logOnly,
+  races,
+}: AccessOptions): Extract<GrantScope, { version: 2 }> {
+  if (logOnly)
+    return {
+      version: 2,
+      history: null,
+      planning: {
+        ...planning,
+        includeNotes: false,
+        logOnly,
+        allowWorkoutLogs: logOnly === 'workout.complete',
+        allowStrengthLogs: true,
+      },
+    };
+  const range =
+    injuries ??
+    (history && history.from <= today
+      ? { from: history.from, to: history.to > today ? today : history.to }
+      : null);
+  return {
+    version: 2,
+    history: history
+      ? {
+          ...history,
+          weekStartsOn,
+          categories,
+          includeNotes: r.historyNotes,
+          includeFollowUp:
+            r.followUp && (categories.includes('context') || categories.includes('training')),
+        }
+      : null,
+    planning:
+      profile === 'Analyse'
+        ? null
+        : {
+            ...planning,
+            includeNotes: r.planningNotes,
+            allowEventCreation: r.events,
+            allowPhaseChanges: r.phases,
+            allowWorkoutLogs: r.logs,
+            allowStrengthLogs: r.logs || r.loads,
+            includeFollowUp: r.followUp,
+            allowFeedback: r.followUp && r.logs && r.feedback,
+            ...(r.followUp && range
+              ? {
+                  injuryManagement: {
+                    ...range,
+                    create: r.create,
+                    progress: r.progress,
+                    correct: r.correct,
+                    resolve: r.resolve,
+                    delete: r.delete,
+                  },
+                }
+              : {}),
+            ...races,
+          },
+  };
+}
+export function effectiveProfile(scope: GrantScope) {
+  const h = historicalScope(scope),
+    p = planningScope(scope);
+  if (p?.logOnly) return 'Workout logging';
+  if (!h || h.categories.length !== 4 || h.includeNotes || p?.includeNotes || p?.raceIds)
+    return 'Customized';
+  if (!p) return h.includeFollowUp ? 'Customized' : 'Analyse';
+  if (!p.allowEventCreation || !p.allowPhaseChanges || !p.allowWorkoutLogs || !p.allowStrengthLogs)
+    return 'Customized';
+  if (!p.includeFollowUp && !h.includeFollowUp) return 'Plan';
+  const range = p.injuryManagement;
+  return h.includeFollowUp &&
+    p.includeFollowUp &&
+    p.allowFeedback &&
+    range &&
+    range.from === h.from &&
+    range.to === h.to &&
+    Object.keys(injuryActions).every((key) => range[key as keyof typeof injuryActions])
+    ? 'Full coaching'
+    : 'Customized';
+}

@@ -1,6 +1,11 @@
 'use client';
 
-import type { CommandInput, Plan, Workout } from '@athlete-panel/contracts';
+import {
+  workoutFeedbackSchema,
+  type CommandInput,
+  type Plan,
+  type Workout,
+} from '@athlete-panel/contracts';
 import {
   Button,
   ErrorMessage,
@@ -18,6 +23,7 @@ import { unitFieldText } from './unit-field';
 import { valueText } from './history-summary';
 import { WorkoutPrescription } from './prescription';
 import { ExercisePrescription } from './exercises';
+import { FeedbackSummary } from './completion-state';
 import './edit-review.css';
 
 type Edit = Extract<CommandInput, { action: 'workout.update' | 'workout.complete' }>;
@@ -40,6 +46,7 @@ const labels: Record<string, string> = {
   performedDate: 'Performed date',
   reason: 'Reason',
   rpe: 'Perceived effort',
+  feedback: 'Feedback',
 };
 function comparable(key: string, value: unknown) {
   if (key === 'kind') return value ?? 'workout';
@@ -236,6 +243,8 @@ function resultsChanged(original: Workout, latest: Workout, edit: Edit, hasLoads
 }
 
 function describe(key: string, value: unknown, units: 'metric' | 'imperial', plans: Plan[]) {
+  if (key === 'feedback' && value != null)
+    return <FeedbackSummary feedback={workoutFeedbackSchema.parse(value)} />;
   if (typeof value === 'number' && key === 'durationSeconds' && value % 60)
     return unitFieldText(value, 60) + ' min';
   if (typeof value === 'number' && key === 'distanceMeters') {
@@ -266,8 +275,14 @@ function describe(key: string, value: unknown, units: 'metric' | 'imperial', pla
   return valueText(comparable(key, value), key, units, plans) ?? 'Not set';
 }
 
-const measurements = ['durationSeconds', 'distanceMeters', 'elevationGainMeters', 'rpe'] as const;
-const skipFields = new Set<string>(['status', ...measurements]);
+const clearedOnSkip = [
+  'durationSeconds',
+  'distanceMeters',
+  'elevationGainMeters',
+  'rpe',
+  'feedback',
+] as const;
+const skipFields = new Set<string>(['status', ...clearedOnSkip]);
 
 function reviewedValues(
   edit: Edit,
@@ -327,7 +342,9 @@ function EditReview({
     values.status === 'skipped' &&
     (hasLoads ||
       Boolean(edit.exerciseSets?.length) ||
-      measurements.some((key) => (key in values ? values[key] : latest.completion?.[key]) != null));
+      clearedOnSkip.some(
+        (key) => (key in values ? values[key] : latest.completion?.[key]) != null,
+      ));
   return (
     <section className="dialog-body edit-review" aria-label="Compare changes">
       <h3 tabIndex={-1} ref={heading}>
@@ -365,8 +382,8 @@ function EditReview({
       )}
       {invalidSkip && (
         <p role="alert">
-          A skipped workout cannot keep recorded measurements. Review the status and measurements
-          before saving.
+          A skipped workout cannot keep recorded measurements or feedback. Review what to keep or
+          change the status before saving.
         </p>
       )}
       <ErrorMessage error={action.error} />

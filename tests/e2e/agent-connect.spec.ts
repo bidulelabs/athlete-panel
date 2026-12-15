@@ -58,10 +58,10 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       page.getByText('Match the code in your AI conversation or terminal.', { exact: false }),
     ).toBeVisible();
     await expect(page.getByText(code)).toHaveCount(0);
-    const approve = page.getByRole('button', { name: 'Approve connection', exact: true });
+    const approve = page.getByRole('button', { name: 'Connect assistant', exact: true });
     const codeField = page.getByLabel('Approval code', { exact: true });
     await codeField.fill(code.toLowerCase());
-    const expiry = page.getByLabel('Access expires after');
+    const expiry = page.getByLabel('Access duration');
     const summary = page.getByRole('region', { name: 'Access summary' });
     const today = await page.locator('input[name="historyTo"]').inputValue();
     const historyFrom = historyAnniversaryStart(today, 1);
@@ -79,7 +79,12 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     ]);
     await expect(page.getByLabel('Allow proposals to create races and goals')).toBeChecked();
     await expect(page.getByRole('checkbox', { name: /log weights/i })).toHaveCount(0);
-    await expect(summary).toContainText('Log workouts performed in this period');
+    await expect(
+      page.getByRole('radio', { name: /Full coaching.*propose injury deletion/i }),
+    ).toBeChecked();
+    await expect(page.getByRole('checkbox')).toHaveCount(0);
+    await expect(summary).toContainText('Each deletion requires confirmation');
+    await expect(summary).toContainText('Log workouts: permitted');
     await expect(summary).toContainText('Create races and goals: permitted');
     await page.evaluate(() => window.scrollTo(0, 0));
     const approvalFields = await page.locator('.connection-access').boundingBox();
@@ -290,10 +295,14 @@ for (const includeDay of [true, false]) {
         .getByLabel('Approval code', { exact: true })
         .fill(process.output().match(/Approval code: ([A-F0-9-]+)/)![1]!);
       const approving = page.waitForResponse((r) => r.url().endsWith('/approve-connection'));
-      await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+      await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
       const approval = await (await approving).json();
       grantId = approval.grant.id;
-      expect(approval.grant.planning).toMatchObject({ ...bounds, allowWorkoutLogs: true });
+      expect(approval.grant.planning).toMatchObject({
+        ...bounds,
+        allowWorkoutLogs: !includeDay,
+        allowStrengthLogs: true,
+      });
       await page.getByText('Shared data details', { exact: true }).click();
       await expect(page.getByRole('region', { name: 'Approved permissions' })).toContainText(
         `${bounds.from} through ${bounds.to}`,
@@ -337,11 +346,13 @@ for (const analysisOnly of [false, true]) {
       await expect(checkbox).toBeChecked();
       await expect(outlineCheckbox).toBeChecked();
       if (analysisOnly) {
-        await page.getByLabel('Can it suggest training changes?').selectOption('no');
+        await page.getByRole('radio', { name: /^Analyse/ }).check();
         await expect(checkbox).toHaveCount(0);
         await expect(outlineCheckbox).toHaveCount(0);
       } else {
-        await page.getByLabel('How much history can your assistant read?').selectOption('none');
+        await page.getByLabel('Training history').selectOption('none');
+        await page.getByText('Customize permissions', { exact: true }).click();
+        await page.getByText('Training and workout permissions', { exact: true }).click();
         await checkbox.uncheck();
         await outlineCheckbox.uncheck();
         await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
@@ -355,7 +366,7 @@ for (const analysisOnly of [false, true]) {
       const response = page.waitForResponse((r) =>
         r.url().endsWith('/agent-bridge/approve-connection'),
       );
-      await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+      await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
       const approved = await (await response).json();
       grantId = approved.grant.id;
       const permissions = page.getByRole('region', { name: 'Approved permissions' });
@@ -442,7 +453,7 @@ test.describe('reopening a permission receipt', () => {
       await page.goto(`/agent?connect=${pending.id}`);
       await page.getByLabel('Password', { exact: true }).fill(password!);
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-      await expect(page.getByRole('button', { name: 'Approve connection' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Connect assistant' })).toBeVisible();
       const label = 'A'.repeat(100);
       const response = await page.request.post('/api/plugins/agent-bridge/approve-connection', {
         headers: { Origin: baseURL! },

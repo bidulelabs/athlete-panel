@@ -23,6 +23,16 @@ function redactPrescription(value: unknown): unknown {
   );
 }
 export function sanitizeHistoryRecord(r: HistoryRecord, scope: HistoryScope): HistoryRecord {
+  if (r.category === 'injuries') {
+    const data = { ...r.data };
+    if (!scope.includeNotes) delete data.notes;
+    if (!scope.includeFollowUp || !data.progress) delete data.progress;
+    else
+      data.progress = data.progress
+        .filter((p) => p.date >= scope.from && p.date <= scope.to)
+        .map(({ notes, ...p }) => (scope.includeNotes ? { ...p, notes } : p));
+    return { ...r, data };
+  }
   if (r.category !== 'workouts') {
     if (scope.includeNotes) return r;
     switch (r.category) {
@@ -32,8 +42,7 @@ export function sanitizeHistoryRecord(r: HistoryRecord, scope: HistoryScope): Hi
         return { ...r, data: { ...r.data, body: undefined } };
       case 'events':
         return { ...r, data: { ...r.data, notes: undefined } };
-      case 'injuries':
-        return { ...r, data: { ...r.data, notes: undefined } };
+
       default:
         return r;
     }
@@ -46,6 +55,12 @@ export function sanitizeHistoryRecord(r: HistoryRecord, scope: HistoryScope): Hi
     delete data.reason;
     delete data.completionNotes;
     if (data.part) data.part = redactPrescription(data.part) as Record<string, unknown>;
+  }
+  if (!scope.includeFollowUp || !within(data.performedDate) || !data.feedback) delete data.feedback;
+  else if (!scope.categories.includes('context')) {
+    data.feedback = { ...data.feedback };
+    delete data.feedback.injuryId;
+    if (!Object.keys(data.feedback).length) delete data.feedback;
   }
   if (!within(data.scheduledDate)) {
     delete data.scheduledDate;

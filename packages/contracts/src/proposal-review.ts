@@ -6,6 +6,7 @@ import {
   idSchema,
   planningScopeSchema,
   raceLessonSchema,
+  sharedInjurySchema,
   sharedWorkoutSchema,
   workspaceStateSchema,
 } from './domain';
@@ -28,6 +29,7 @@ const courseIdAndEstimateBaselineSchema = z
   })
   .strict();
 const contextSnapshotSchema = workspaceStateSchema.extend({
+  injuries: z.array(sharedInjurySchema),
   workouts: z.array(sharedWorkoutSchema),
   raceLessons: z.array(raceLessonSchema).optional(),
   raceCourseBaselines: z
@@ -91,6 +93,7 @@ export const proposalReviewRequestSchema = proposalReviewInputSchema
 export const proposalApplyInputSchema = proposalReviewInputSchema
   .extend({
     idempotencyKey: z.uuid(),
+    confirmedInjuryDeletes: z.array(idSchema).optional(),
     reviewedContextDigest: z.string().length(64).optional(),
   })
   .strict();

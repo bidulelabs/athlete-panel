@@ -133,11 +133,16 @@ for (const theme of ['light', 'dark']) {
         await page.goto('/agent?connect=' + pending.id);
         await expect(page.getByLabel('Proposals from', { exact: true })).toHaveValue(date);
         await expect(page.getByLabel('Proposals through', { exact: true })).toHaveValue(date);
+        if (planMoved || kind === 'new unplanned') {
+          await expect(page.getByRole('radio', { name: /Full coaching/ })).toHaveCount(0);
+          await page.getByRole('button', { name: 'Choose broader access' }).click();
+          await expect(page.getByRole('radio', { name: /^Plan/ })).toBeChecked();
+        }
         if (performedLater)
           await page.getByLabel('Proposals from', { exact: true }).fill(scheduledDate);
         await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
         const approving = page.waitForResponse((r) => r.url().endsWith('/approve-connection'));
-        await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+        await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
         grantId = (await (await approving).json()).grant.id;
         const headers = { Authorization: `Bearer ${pending.token}` };
         const context = await (await request.get('/api/agent/context', { headers })).json();

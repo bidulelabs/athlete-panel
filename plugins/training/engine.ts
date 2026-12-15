@@ -121,6 +121,9 @@ export function applyCommands(
       case 'raceReview.delete':
         handleRaceReview(context, command);
         break;
+      case 'injury.addProgress':
+      case 'injury.updateProgress':
+      case 'injury.resolve':
       case 'injury.create':
       case 'injury.update':
       case 'injury.delete':

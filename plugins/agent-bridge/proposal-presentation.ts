@@ -74,6 +74,7 @@ export function undatedGroupTitle(changes: readonly EntityChange[]) {
     entities.has('racePlan') && 'Race plan',
     entities.has('raceScenario') && 'Race scenarios',
     entities.has('profile') && 'Nutrition settings',
+    entities.has('injury') && 'Injuries',
   ].filter(Boolean);
   return entities.size === names.length ? names.join(' · ') : 'Plans';
 }

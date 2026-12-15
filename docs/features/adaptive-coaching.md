@@ -18,7 +18,7 @@ If the profile changes during an edit, **Reload saved data** refreshes the works
 
 Settings → Coaching applies across sports. Ambition starts at Ask me when needed and variety at balanced, retaining benchmarks while varying accessories. The current request takes precedence for one program. Saving a lasting preference requires explicit intent and owner approval of a revision-checked `coachingPreferences.update`. Only Full coaching shares and proposes preference changes by default.
 
-All new profiles share actual strength results when training history is enabled. Historical `performedExercises` is an independently authorized, paginated section keyed by workout and performed date. It preserves saved IDs, names, equipment, per-side flags, zero weight and unknown repetitions. Scheduled exercise details remain prescriptions. A missing scope flag grants nothing.
+All new profiles share actual strength results when training history is enabled. Historical `performedExercises` is an independently authorized, paginated section keyed by workout and performed date. It preserves saved IDs, names, equipment, per-side flags, zero weight and unknown repetitions. Sets without a logged load show a null weight. A completion with no recorded sets or loads returns no performed exercises. Older connections missing these permissions appear as **Customized**. Scheduled exercise details remain prescriptions. A missing scope flag grants nothing.
 
 ## Acceptance scenarios
 

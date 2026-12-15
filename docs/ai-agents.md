@@ -34,7 +34,7 @@ An open injury entry alone won't keep you on the same exercises. Completing a wo
 
 Set ambition and exercise variety in **Settings → Coaching**. Full coaching can read them and suggest changes. “Take it easy this week” applies once. “Remember that I prefer a cautious progression” asks for a lasting change that you can review before saving.
 
-If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. These preferences stay in your conversation. Moving a session unchanged skips this assessment.
+If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. Temporary answers stay in your conversation unless you request and approve a preference change. Moving a session unchanged skips this assessment.
 
 ### Read and submit with the CLI
 

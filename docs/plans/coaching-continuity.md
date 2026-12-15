@@ -36,6 +36,8 @@ Generation, pnpm check (2,157 unit tests), build and ten desktop and phone cases
 
 ## Decision memory
 
+The receipt test now checks the ten-decision sharing limit separately from the fields introduced on the two earlier branches. The desktop and phone cases passed after rebuilding.
+
 The second review verified the programming and permission requirements separately. Tests cover blank and oversized fields, modified pending and applied decisions, and the public demo refusal before the visibility handler runs. The access summary, selection colors and feedback tests now live with the features they cover earlier in the stack. Generation, check (2,171 unit tests), build, 719 PostgreSQL integration tests and 26 desktop and phone cases passed, including visibility changes in both themes.
 
 The 15 December review verified that changing decision visibility invalidates a prior review, a fresh review allows application, and an undone decision refuses visibility edits. Generation, check (2,162 unit tests), build, 713 PostgreSQL tests and 24 focused desktop and phone cases passed. The browser cases covered both themes. On disposable copies of the #369 and #370 browser databases, `pnpm db:migrate` created the empty decision table and refreshed the installed plugin composition. The startup schema check passed and the synthetic athlete records matched their pre-upgrade contents.

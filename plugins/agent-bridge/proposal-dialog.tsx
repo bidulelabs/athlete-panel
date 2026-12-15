@@ -15,6 +15,7 @@ import {
   useWorkspace,
 } from '@athlete-panel/ui';
 import {
+  coachingDecisionLabels,
   proposalReviewSchema,
   type ProposalReview,
   type ProposalDetails,
@@ -314,6 +315,32 @@ export function ProposalDialog({
               </label>
             </section>
           ))}
+        {review?.coachingHistoryChanged && (
+          <p role="status">
+            Shared coaching history has changed since this proposal was drafted. Check whether the
+            decision still fits.
+          </p>
+        )}
+        {proposal.coachingDecision && (
+          <section aria-label="Coaching decision">
+            <h3>Coaching decision</h3>
+            {(Object.keys(coachingDecisionLabels) as (keyof typeof coachingDecisionLabels)[]).map(
+              (key) =>
+                proposal.coachingDecision?.[key] && (
+                  <p key={key}>
+                    <strong>{coachingDecisionLabels[key]}</strong> ·{' '}
+                    {proposal.coachingDecision[key]}
+                  </p>
+                ),
+            )}
+            {pending && (
+              <p>
+                Applying remembers this summary. Review it for private or medical information before
+                approving. You can hide it later in Settings → Coaching.
+              </p>
+            )}
+          </section>
+        )}
         <section aria-label="Proposed edits">
           <ProposalBrowser
             changes={displayChanges}
@@ -342,9 +369,11 @@ export function ProposalDialog({
                     ? 'Checking proposal and current context…'
                     : !reviewApplicable
                       ? 'Blocked'
-                      : review.contextChanges.length === 0
-                        ? 'Needs review · race lessons changed'
-                        : 'Needs review · calendar context changed'}
+                      : review.coachingHistoryChanged
+                        ? 'Needs review · coaching history changed'
+                        : review.contextChanges.length === 0
+                          ? 'Needs review · race lessons changed'
+                          : 'Needs review · calendar context changed'}
               </strong>
               {review?.conflicts.map((conflict, index) => (
                 <p key={`${conflict.code}:${index}`}>{conflict.message}</p>

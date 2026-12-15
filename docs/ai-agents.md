@@ -36,6 +36,12 @@ Set ambition and exercise variety in **Settings → Coaching**. Full coaching ca
 
 If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. Temporary answers stay in your conversation unless you request and approve a preference change. Moving a session unchanged skips this assessment.
 
+### Coaching history
+
+When you review a program, look for **Coaching decision**. It summarizes what the assistant proposes, why and what to reassess. Check it for private or medical information before applying. Reject a proposal if the summary contains something you do not want saved. The proposal keeps its summary even if you reject it.
+
+Full coaching shares up to ten recent applied decisions across programs. In **Settings → Coaching → Coaching history**, open a decision to see its proposal, choose **Hide from assistants** or share it again. Hiding stops future reads. It cannot retract a previous export. Undo removes a decision from future coaching context. Customize reading history and remembering new decisions separately. Existing grants need a new approval for either action.
+
 ### Read and submit with the CLI
 
 With history access, the agent can read the approved period:

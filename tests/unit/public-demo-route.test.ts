@@ -80,6 +80,7 @@ it.each([
   ['agent-bridge', 'revoke'],
   ['agent-bridge', 'reject'],
   ['agent-bridge', 'apply'],
+  ['agent-bridge', 'decision-visibility'],
   ['agent-bridge', 'approve-connection'],
   ['agent-bridge', 'deny-connection'],
 ])('returns 403 before invoking %s/%s on the public demo', async (plugin, operation) => {

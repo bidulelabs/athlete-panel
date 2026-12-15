@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  coachingDecisionSchema,
   agentCommandsSchema,
   agentScopeSchema,
   dateSchema,
@@ -29,6 +30,7 @@ const courseIdAndEstimateBaselineSchema = z
   })
   .strict();
 const contextSnapshotSchema = workspaceStateSchema.extend({
+  coachingHistoryDigest: z.string().length(64).optional(),
   injuries: z.array(sharedInjurySchema),
   workouts: z.array(sharedWorkoutSchema),
   raceLessons: z.array(raceLessonSchema).optional(),
@@ -48,6 +50,7 @@ export const proposalRequirementsSchema = z
 export type ProposalRequirements = z.infer<typeof proposalRequirementsSchema>;
 export const proposalSubmissionSchema = z
   .object({
+    coachingDecision: coachingDecisionSchema.optional(),
     commands: agentCommandsSchema,
     summary: z.string().min(1).max(500),
     title: z.string().trim().min(1).max(100).optional(),
@@ -66,6 +69,7 @@ const legacyContext = z.object({ scope: agentScopeSchema, digest: z.string().len
 export const proposalContextSchema = z.union([
   z
     .object({
+      coachingDecisionDigest: z.string().length(64).optional(),
       version: z.literal(4),
       scope: z.union([planningScopeSchema, agentScopeSchema]),
       digest: z.string().length(64),
@@ -75,6 +79,7 @@ export const proposalContextSchema = z.union([
     .strict(),
   z
     .object({
+      coachingDecisionDigest: z.string().length(64).optional(),
       version: z.literal(3),
       scope: planningScopeSchema,
       digest: z.string().length(64),
@@ -170,6 +175,7 @@ export const proposalReviewSchema = z.object({
   contextChanges: z.array(contextChangeSchema),
   plannedLoad: plannedLoadSchema.optional(),
   readyForZwift: z.array(z.uuid()).optional(),
+  coachingHistoryChanged: z.boolean().optional(),
   changedLessonRaces: z.array(z.object({ eventId: z.string(), raceTitle: z.string() })).optional(),
   raceScenarioOutcomes: z.array(raceScenarioOutcomeSchema).optional(),
   conflicts: z.array(z.object({ code: z.string(), message: z.string(), status: z.number().int() })),

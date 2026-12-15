@@ -1,3 +1,4 @@
+import { withMemory } from './coaching-memory';
 import { revisionFields, revisionFor, supersede, unexpired } from './revisions';
 import { validateZwiftRequirements, zwiftValidator } from './zwift-requirements';
 import { persistAndAudit } from '../../instance/commit';
@@ -91,7 +92,8 @@ export async function contextForToken(token: string) {
       401,
     );
     const state = await loadWorkspace(tx, scope);
-    const context = boundedContext(state, scope);
+    const base = boundedContext(state, scope);
+    const { context, shared } = await withMemory(tx, scope, base);
     const raceCourses = scope.raceIds
       ? await readRaceCoursesInDateOrder(scope.raceIds, state.events, tx)
       : undefined;
@@ -100,7 +102,8 @@ export async function contextForToken(token: string) {
       capabilities: { zwiftWorkouts: Boolean(await zwiftValidator(tx)) },
       scope,
       context: {
-        ...context,
+        ...base,
+        ...shared,
         ...recentHealthAndWeeklyAverages(
           context,
           scope,
@@ -171,7 +174,23 @@ async function simulateProposal(
   input: Submission,
 ) {
   const before = await loadWorkspace(tx, scope),
-    context = boundedContext(before, scope);
+    { context } = await withMemory(tx, scope, boundedContext(before, scope));
+  if (input.coachingDecision) {
+    assert(
+      scope.allowCoachingDecision,
+      'forbidden',
+      'This connection cannot save coaching decisions.',
+      403,
+    );
+    assert(
+      input.commands.some((c) =>
+        /^(plan|workout|period|racePlan)\.(create|update|duplicate)$/.test(c.action),
+      ),
+      'invalid_decision',
+      'A coaching decision must accompany training programming.',
+      400,
+    );
+  }
   const snapshot = await proposalBaseline(
     tx,
     grantId,
@@ -329,7 +348,12 @@ export async function submitProposal(token: string, body: unknown) {
       async () => {
         const revision = await revisionFor(tx, grant.id, input);
         const { result, snapshot, commands } = await simulate();
-        const requirements = input.requirements ? { requirements: input.requirements } : {};
+        const requirements = {
+          ...(input.requirements ? { requirements: input.requirements } : {}),
+          ...(input.coachingDecision
+            ? { coachingDecisionDigest: digest(canonical(input.coachingDecision)) }
+            : {}),
+        };
         const id = randomUUID();
         const proposalDigest = digest(
           canonical({
@@ -342,6 +366,8 @@ export async function submitProposal(token: string, body: unknown) {
           }),
         );
         await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,proposal_title,replaces,predecessors) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json({ ...requirements, version: input.requirements ? 4 : 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never)},${proposalDigest},${revision.title},${revision.replaces}::uuid[],${revision.predecessors}::uuid[])`;
+        if (input.coachingDecision)
+          await tx`insert into agent_bridge.coaching_decisions(proposal_id,decision) values(${id},${tx.json(input.coachingDecision)})`;
         return {
           id,
           digest: proposalDigest,
@@ -437,12 +463,20 @@ export { undoChange, reviewProposal };
 export async function proposalDetails(body: unknown) {
   const { id } = z.object({ id: z.uuid() }).parse(body);
   const rows =
-    await connection()`select p.id,case when p.status='pending' and not (${unexpired(connection(), false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
+    await connection()`select p.id,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.context->>'coachingDecisionDigest' as checksum,case when p.status='pending' and not (${unexpired(connection(), false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
       p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at
       from host.proposals p left join host.changes c on c.id = (p.result->>'id')::uuid where p.id=${id}`;
   const row = rows[0];
   assert(row, 'not_found', 'This proposal is unavailable.', 404);
+  if (row.checksum || row.decision)
+    assert(
+      row.decision && row.checksum === digest(canonical(row.decision)),
+      'digest_mismatch',
+      'This decision has changed.',
+      409,
+    );
   return proposalDetailsSchema.parse({
+    ...(row.decision ? { coachingDecision: row.decision } : {}),
     id: row.id,
     status: row.status,
     digest: row.digest,

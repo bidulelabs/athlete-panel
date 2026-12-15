@@ -183,3 +183,5 @@ The generated workout-validator registry composes pure prescription checks into 
 [Access profiles](features/adaptive-coaching.md) expand in contracts before approval. Agent Bridge validates each action against the saved scope. Training runs revision-checked commands through the shared audit transaction. Athlete stores injury timelines, Training stores feedback, and Calendar reads the public timeline view.
 
 Athlete owns global coaching preferences. Training projects recorded strength results by performed date, while Agent Bridge authorizes the historical section independently of prescription access.
+
+Agent Bridge owns the additive coaching decision table described in the [decision record](decisions/041-coaching-memory.md). A foreign key links the immutable summary to the existing proposal. A digest covers its contents. Application and undo remain authoritative in the proposal and audit tables. Visibility is separate owner state. Planning snapshots retain a fingerprint of eligible decisions to detect changes without copying their text into later proposals.

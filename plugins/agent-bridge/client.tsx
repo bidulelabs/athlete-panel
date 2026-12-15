@@ -17,7 +17,7 @@ import { ConnectAgentDialog, ConnectionApproval } from './connections-client';
 import { ConnectedAgents } from './connections-list';
 import { ProposalInbox } from './proposal-inbox';
 import { AgentHistory } from './history-client';
-import { type ProposalReceipt } from './proposal-dialog';
+import { ProposalLoader, type ProposalReceipt } from './proposal-dialog';
 import { AppliedProposal } from './proposal-receipt';
 import './review.css';
 import './workspace.css';
@@ -30,10 +30,12 @@ export default function AgentBridgePage(_: PluginPageProps) {
   const [connectOpen, setConnectOpen] = useState(false);
   const [connectionId, setConnectionId] = useState<string | null>(null);
 
+  const [decisionId, setDecisionId] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<ProposalReceipt | null>(null);
   useEffect(() => {
     const address = new URLSearchParams(window.location.search);
     setConnectionId(address.get('connect'));
+    setDecisionId(address.get('proposal'));
     const race = address.get('race');
     setRaceId(race);
     if (race && !publicDemo) setConnectOpen(true);
@@ -55,6 +57,16 @@ export default function AgentBridgePage(_: PluginPageProps) {
     );
   return (
     <div className="agent-workspace">
+      {decisionId && (
+        <ProposalLoader
+          id={decisionId}
+          onApplied={setReceipt}
+          onClose={() => {
+            setDecisionId(null);
+            window.history.replaceState(window.history.state, '', '/agent');
+          }}
+        />
+      )}
       <PageHeader
         title="Agent workspace"
         actions={

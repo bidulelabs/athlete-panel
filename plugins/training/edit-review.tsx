@@ -275,8 +275,14 @@ function describe(key: string, value: unknown, units: 'metric' | 'imperial', pla
   return valueText(comparable(key, value), key, units, plans) ?? 'Not set';
 }
 
-const measurements = ['durationSeconds', 'distanceMeters', 'elevationGainMeters', 'rpe'] as const;
-const skipFields = new Set<string>(['status', ...measurements]);
+const clearedOnSkip = [
+  'durationSeconds',
+  'distanceMeters',
+  'elevationGainMeters',
+  'rpe',
+  'feedback',
+] as const;
+const skipFields = new Set<string>(['status', ...clearedOnSkip]);
 
 function reviewedValues(
   edit: Edit,
@@ -336,7 +342,9 @@ function EditReview({
     values.status === 'skipped' &&
     (hasLoads ||
       Boolean(edit.exerciseSets?.length) ||
-      measurements.some((key) => (key in values ? values[key] : latest.completion?.[key]) != null));
+      clearedOnSkip.some(
+        (key) => (key in values ? values[key] : latest.completion?.[key]) != null,
+      ));
   return (
     <section className="dialog-body edit-review" aria-label="Compare changes">
       <h3 tabIndex={-1} ref={heading}>
@@ -374,8 +382,8 @@ function EditReview({
       )}
       {invalidSkip && (
         <p role="alert">
-          A skipped workout cannot keep recorded measurements. Review the status and measurements
-          before saving.
+          A skipped workout cannot keep recorded measurements or feedback. Review what to keep or
+          change the status before saving.
         </p>
       )}
       <ErrorMessage error={action.error} />

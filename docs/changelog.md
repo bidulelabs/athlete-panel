@@ -4,8 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- Connect a training assistant with Analyse, Plan or Full coaching. Existing connections keep their permissions. Track injury progress in Settings and record optional feedback when logging workouts. Every proposed injury deletion needs its own confirmation. No data migration is needed for these fields.
-- Leaving an edited injury update through workspace navigation prompts you to discard changes. When workout feedback conflicts, compare the saved answers with your draft before choosing which to keep.
+- Connect a training assistant with Analyse, Plan or Full coaching. Existing connections keep their permissions. Track injury progress in Settings and record optional feedback when logging workouts. Every proposed injury deletion needs its own confirmation. During a [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh the installed plugin composition before restarting web and worker. These fields need no new SQL migration or athlete record rewrite.
+- Leaving an edited injury update through workspace navigation prompts you to discard changes. When workout feedback conflicts, compare the saved answers with your draft before choosing which to keep, including when you mark a workout skipped.
 
 - The training assistant now reviews recent progress and current limitations before proposing workouts. It keeps useful strength benchmarks, varies complementary exercises and explains its choices. Use the updated skills from this checkout. No server upgrade is needed for this change.
 

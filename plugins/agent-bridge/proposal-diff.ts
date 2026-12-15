@@ -291,7 +291,7 @@ export function proposalRows(
         rows.push({ field: label, before, after });
       return;
     }
-    if (path.length === 1 && ['id', 'revision'].includes(key)) return;
+    if (path.length === 1 && ['id', 'revision', 'progressEntryOrder'].includes(key)) return;
     if ((path[0] === 'stations' || path[0] === 'exercises' || path[0] === 'gear') && key === 'id')
       return;
     if (path[0] === 'gear' && key === 'packed') return;

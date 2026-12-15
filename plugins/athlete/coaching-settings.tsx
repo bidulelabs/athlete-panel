@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { defaultCoachingPreferences, type CoachingPreferences } from '@athlete-panel/contracts';
 import {
   Alert,
@@ -24,7 +24,7 @@ const labels = {
     frequent: 'Frequent variation',
   },
 } satisfies { [K in keyof CoachingPreferences]: Record<CoachingPreferences[K], string> };
-export function CoachingSettings() {
+export function CoachingSettings({ onDirty }: { onDirty: (dirty: boolean) => void }) {
   const { data, request } = useWorkspace();
   const action = useAction();
   const [initial, setInitial] = useState(
@@ -34,6 +34,7 @@ export function CoachingSettings() {
   const [revision, setRevision] = useState(data.profile?.revision);
   const [saved, setSaved] = useState(false);
   const dirty = values.ambition !== initial.ambition || values.variety !== initial.variety;
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
   useDraftNavigation(() => dirty, action.busy);
   if (!revision) return <p>Save your athlete profile before choosing coaching preferences.</p>;
   const stale = (data.profile?.revision ?? 0) > revision;

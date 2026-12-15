@@ -325,6 +325,11 @@ for (const theme of ['light', 'dark'])
     const save = page.getByRole('button', { name: 'Save preferences' });
     try {
       await choice.check();
+      await page.getByRole('tab', { name: 'Profile & zones' }).click();
+      await expect(save).toBeHidden();
+      await page.getByRole('tab', { name: 'Coaching', exact: true }).click();
+      await expect(choice).toBeChecked();
+      await expect(save).toBeEnabled();
       await ownerCommand(page, baseURL!, {
         action: 'coachingPreferences.update',
         expectedRevision: original.revision,

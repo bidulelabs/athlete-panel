@@ -439,6 +439,32 @@ describe('review rows of a nutrition change', () => {
     expect(changeTitle(alsoTimezone)).toBe('Profile');
   });
 
+  it('uses a specific profile title only when just that section changed', () => {
+    const coaching = {
+      action: 'coachingPreferences.update',
+      expectedRevision: 1,
+      values: { ambition: 'ambitious' },
+    } as const;
+    const updated = applyCommands(saved, [coaching], { actor: 'owner' });
+    expect(changeTitle(updated.changes[0]!)).toBe('Coaching preferences');
+    const nutrition = {
+      action: 'nutrition.update',
+      expectedRevision: 2,
+      values: { preferences: 'No dairy.' },
+    } as const;
+    const title = (commands: CommandInput[]) =>
+      changeTitle(applyCommands(updated.state, commands, { actor: 'owner' }).changes[0]!);
+    expect(title([nutrition])).toBe('Nutrition settings');
+    expect(
+      title([
+        { action: 'profile.set', expectedRevision: 2, values: { timezone: 'Europe/London' } },
+      ]),
+    ).toBe('Profile');
+    const variety = { ...coaching, expectedRevision: 2, values: { variety: 'frequent' as const } };
+    expect(title([variety])).toBe('Coaching preferences');
+    expect(title([nutrition, variety])).toBe('Profile');
+  });
+
   it('is titled Nutrition settings when the profile lists its fields in another order', () => {
     const reversedKeys = (value: unknown): unknown =>
       value && typeof value === 'object' && !Array.isArray(value)
@@ -462,7 +488,13 @@ describe('review rows of a nutrition change', () => {
 });
 
 describe('group title of changes with no date', () => {
-  const change = (entity: string) => ({ entity, id: id(1), before: null, after: null }) as never;
+  const change = (entity: string) =>
+    ({
+      entity,
+      id: id(1),
+      before: {},
+      after: entity === 'profile' ? { nutrition: { preferences: 'Vegan.' } } : {},
+    }) as never;
   it('names the race plan, the nutrition settings or both, and Plans for anything else', () => {
     expect(undatedGroupTitle([change('racePlan')])).toBe('Race plan');
     expect(undatedGroupTitle([change('profile')])).toBe('Nutrition settings');

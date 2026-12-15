@@ -16,6 +16,8 @@ Generation, Claude adapter sync, build and check passed (2,156 unit tests, 147 d
 
 ## Coaching preferences and performed exercises
 
+The 15 December review added tab-switch recovery coverage, checked titles for coaching, nutrition, timezone and combined changes, and documented the required composition refresh. Generation, check (2,160 unit tests), build, 709 isolated PostgreSQL cases and 16 desktop and phone tests passed. The preference tests covered both themes and reloaded a concurrent profile change before saving another choice.
+
 The stale-preference regression simulates a concurrent change, preserves the unsaved choice on refresh, explicitly loads the new baseline and saves a fresh edit. Generation, build, 2,157 unit tests, four coaching integration cases and eight targeted desktop and phone cases passed after the change.
 
 The CI follow-up covers the Coaching link, tab order and onboarding directory. Profile edits and cleanup send only the fields they change, keeping saved coaching preferences separate. The preference test restores the previous ambition. All 26 targeted desktop and phone cases passed locally, along with generation, build and 2,157 unit tests.

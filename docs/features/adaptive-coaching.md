@@ -12,6 +12,8 @@ Athletes record dated reports in Settings and review them in Calendar. The most 
 
 ### Coaching preferences and recorded strength
 
+Switching Settings tabs preserves unsaved selections. Proposal review labels changes confined to one section as **Coaching preferences** or **Nutrition settings**. Mixed and unrelated edits use **Profile**.
+
 If the profile changes during an edit, **Reload saved data** refreshes the workspace and preserves the draft. **Load saved preferences** explicitly replaces it with the current values and revision. The athlete can then edit and save again.
 
 Settings → Coaching applies across sports. Ambition starts at Ask me when needed and variety at balanced, retaining benchmarks while varying accessories. The current request takes precedence for one program. Saving a lasting preference requires explicit intent and owner approval of a revision-checked `coachingPreferences.update`. Only Full coaching shares and proposes preference changes by default.
@@ -43,4 +45,4 @@ Follow-up reads need explicit permission. Future planning may include the latest
 
 ## Verification and release details
 
-During the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh the installed composition for Athlete, Training, Calendar and Agent Bridge before restarting web and worker. Access profiles, injury progress and feedback need no new SQL migration or athlete record rewrite. See the [execution record](../plans/coaching-continuity.md).
+During the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh the installed composition for Athlete, Training, Calendar and Agent Bridge before restarting web and worker. For preferences and recorded strength results this refresh installs Athlete 1.11.0, Training 2.31.0 and Agent Bridge 2.25.0. These changes, access profiles, injury progress and feedback need no new SQL migration or athlete record rewrite. See the [execution record](../plans/coaching-continuity.md).

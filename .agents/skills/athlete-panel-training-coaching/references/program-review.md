@@ -6,6 +6,7 @@ Read the actual proposed sessions together, including adjacent pending work. For
 - **Restrictions.** What current evidence supports each restriction? Remove obsolete coaching assumptions. Respect active clinician instructions. If a material conflict remains, wait for the missing answer before finalizing the affected work.
 - **Repetition.** Compare movement patterns as well as names against recent sessions and across the draft. Keep intentional practice. Replace redundant accessories within the time budget. Check that variety did not simply add more work.
 - **Fit.** Does the plan reflect the stated ambition, goal, availability, equipment, event priorities, phases and chosen level of detail? Check the combined cost of hard sessions across sports, rest and interval totals.
+- **Consistency.** Add the draft up yourself. The weekly total equals the sum of its sessions, the session count and the split between easy and hard work match what the recap says, and each prescribed session fits the progression and the reason given for it. A week announced at half the usual volume holds no more than half and no harder session than the plan allows. Correct the draft or the explanation, whichever is wrong.
 - **Evidence and permission.** Check actual vs prescribed quantities, linked records, unknowns, dates, units and access. Keep private feedback out of unapproved fields. Confirm that the proposed edits match the explanation. If an issue remains, resolve it before technical validation.
 
 ## What to tell the athlete

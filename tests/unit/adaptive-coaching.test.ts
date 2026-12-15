@@ -84,4 +84,19 @@ describe('adaptive coaching references', () => {
       }
     }
   });
+
+  it('cites the source of the running reference values and keeps them from being the default', async () => {
+    for (const name of ['running-intensities', 'race-distance-running']) {
+      const guide = await readFile(resolve(references, `${name}.md`), 'utf8');
+      expect(guide, name).toContain('ISBN 9781718203662');
+      expect(guide, name).toContain('not make these');
+      expect(guide, name).not.toContain('starting points and upper bounds');
+    }
+  });
+
+  it('checks totals and prescriptions against the announced progression in the final review', async () => {
+    const review = await readFile(resolve(references, 'program-review.md'), 'utf8');
+    expect(review).toContain('The weekly total equals the sum of its sessions');
+    expect(review).toContain('holds no more than half');
+  });
 });

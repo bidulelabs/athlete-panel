@@ -20,6 +20,8 @@ Generation, Claude adapter sync, build and check passed (2,156 unit tests, 147 d
 
 ## Coaching preferences and performed exercises
 
+The approval receipt test also checks that the visible summary names recorded loads, repetitions and preferences. Desktop and phone passed on a new build.
+
 The second review verified sets without loads, older completions without results, logging-only grants and the Customized label on connections without strength history access. The selected preference now uses the same accent as the access profile. Generation, check (2,169 unit tests), build, 713 PostgreSQL integration tests and 22 desktop and phone cases passed, including preference edits in both themes.
 
 The 15 December review added tab-switch recovery coverage, checked titles for coaching, nutrition, timezone and combined changes, and documented the required composition refresh. Generation, check (2,160 unit tests), build, 709 isolated PostgreSQL cases and 16 desktop and phone tests passed. The preference tests covered both themes and reloaded a concurrent profile change before saving another choice.

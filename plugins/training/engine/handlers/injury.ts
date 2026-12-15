@@ -1,4 +1,4 @@
-import { injurySchema, type Command } from '@athlete-panel/contracts';
+import { MAX_INJURY_PROGRESS, injurySchema, type Command } from '@athlete-panel/contracts';
 import { fail } from '../errors';
 import { todayInTimeZone } from '../../dates';
 import type { CommandContext } from '../context';
@@ -37,6 +37,11 @@ export function handleInjury(
           (injury.endDate || command.values.date < (points.at(-1)?.date ?? injury.startDate))
         )
           fail('INVALID_DATE', 'Resolution must be the latest update on an open injury.');
+        if (points.length >= MAX_INJURY_PROGRESS)
+          fail(
+            'PROGRESS_LIMIT',
+            `This injury has reached ${MAX_INJURY_PROGRESS} updates. Edit an existing update to change its status.`,
+          );
         points.push(
           command.action === 'injury.resolve'
             ? { ...command.values, status: 'resolved' }

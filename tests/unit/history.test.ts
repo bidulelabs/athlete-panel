@@ -288,3 +288,50 @@ it('retains source-stream distinctions within an account and exposes unsupported
   });
   expect(unsupported.detailReferences![0]!.metric).toBeUndefined();
 });
+
+it('filters progress by date and checks notes and follow-up separately', () => {
+  const shared: HistoryScope = { ...scope, categories: ['context'], includeFollowUp: true };
+  const point = (day: string, date: string) => ({
+    id: '00000000-0000-4000-8000-00000000000' + day,
+    date,
+    status: 'improving',
+  });
+  const inside = point('2', scope.from);
+  const data = historicalRecord('injuries', 'i', scope.from, {
+    from: scope.from,
+    to: scope.to,
+    progress: [point('1', '2023-12-31'), { ...inside, notes: 'Private' }, point('3', '2024-02-01')],
+  });
+  expect(sanitizeHistoryRecord(data, shared).data).toHaveProperty('progress', [inside]);
+  expect(sanitizeHistoryRecord(data, { ...shared, includeNotes: true }).data).toHaveProperty(
+    'progress',
+    [{ ...inside, notes: 'Private' }],
+  );
+  expect(
+    sanitizeHistoryRecord(data, { ...shared, includeFollowUp: false, includeNotes: true }).data,
+  ).not.toHaveProperty('progress');
+});
+
+it('requires a shared performed date for feedback and context access for its injury reference', () => {
+  const shared: HistoryScope = {
+    ...scope,
+    categories: ['training', 'context'],
+    includeFollowUp: true,
+  };
+  const feedback = { discomfort: 'mild', injuryId: '00000000-0000-4000-8000-000000000001' };
+  const read = (access: HistoryScope, performedDate = scope.to) =>
+    sanitizeHistoryRecord(
+      historicalRecord('workouts', 'w', scope.from, {
+        scheduledDate: scope.from,
+        performedDate,
+        feedback,
+      }),
+      access,
+    ).data;
+  expect(read(shared)).toMatchObject({ feedback });
+  expect(read({ ...scope, includeFollowUp: true })).toHaveProperty('feedback', {
+    discomfort: 'mild',
+  });
+  expect(read({ ...shared, includeFollowUp: false })).not.toHaveProperty('feedback');
+  expect(read(shared, '2024-02-01')).not.toHaveProperty('feedback');
+});

@@ -120,13 +120,15 @@ export async function assertRacesUpToOneYearAhead(raceIds: readonly string[], tx
 
 export async function assertInjuryPeriod(scope: ReturnType<typeof planningScope>, tx: Transaction) {
   const range = scope?.injuryManagement;
-  if (range)
-    assert(
-      range.to <= todayInTimeZone((await loadProfile(tx))?.timezone),
-      'invalid_period',
-      'Injury management must end on or before today.',
-      400,
-    );
+  if (!range) return;
+  const timeZone = (await loadProfile(tx))?.timezone ?? 'UTC';
+  const today = todayInTimeZone(timeZone);
+  assert(
+    range.to <= today,
+    'invalid_period',
+    `Injury management must end on or before today (${today} in ${timeZone}).`,
+    400,
+  );
 }
 export async function approveConnection(body: unknown) {
   const input = agentConnectionApprovalSchema.parse(body);

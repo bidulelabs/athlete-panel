@@ -299,40 +299,45 @@ describe('pure training engine', () => {
         .workouts[0].completion,
     ).toBeNull();
   });
-  it('links once, replaces manual numbers, and unlinks without resurrecting them', () => {
-    const state = training();
-    state.activities.push(activity());
-    const manual = run(state, [
-      {
-        action: 'workout.complete',
-        id: id(2),
-        expectedRevision: 1,
-        values: {
-          status: 'partial',
-          performedDate: '2026-10-24',
-          durationSeconds: 1200,
-          reason: 'Time',
-          rpe: 4,
+  it.each(['garmin', 'apple-health'] as const)(
+    'links %s, preserves feedback and unlinks without resurrecting manual actuals',
+    (provider) => {
+      const state = training();
+      state.activities.push({ ...activity(), provider });
+      const manual = run(state, [
+        {
+          action: 'workout.complete',
+          id: id(2),
+          expectedRevision: 1,
+          values: {
+            status: 'partial',
+            performedDate: '2026-10-24',
+            durationSeconds: 1200,
+            feedback: { feeling: 'easy', discomfort: 'none' },
+            reason: 'Time',
+            rpe: 4,
+          },
         },
-      },
-    ]).state;
-    const result = run(manual, [
-      { action: 'workout.link', id: id(2), expectedRevision: 2, activityId: id(9) },
-    ]);
-    expect(result.state.workouts[0].completion).toMatchObject({
-      source: 'garmin',
-      durationSeconds: 4000,
-      rpe: 4,
-    });
-    expect(result.changes.find((change) => change.id === id(2))?.before).toMatchObject({
-      completion: { durationSeconds: 1200 },
-    });
-    const unlinked = run(result.state, [
-      { action: 'workout.unlink', id: id(2), expectedRevision: 3 },
-    ]).state;
-    expect(unlinked.workouts[0].completion).toBeNull();
-    expect(unlinked.activities).toEqual(state.activities);
-  });
+      ]).state;
+      const result = run(manual, [
+        { action: 'workout.link', id: id(2), expectedRevision: 2, activityId: id(9) },
+      ]);
+      expect(result.state.workouts[0].completion).toMatchObject({
+        source: provider,
+        feedback: { feeling: 'easy', discomfort: 'none' },
+        durationSeconds: 4000,
+        rpe: 4,
+      });
+      expect(result.changes.find((change) => change.id === id(2))?.before).toMatchObject({
+        completion: { durationSeconds: 1200 },
+      });
+      const unlinked = run(result.state, [
+        { action: 'workout.unlink', id: id(2), expectedRevision: 3 },
+      ]).state;
+      expect(unlinked.workouts[0].completion).toBeNull();
+      expect(unlinked.activities).toEqual(state.activities);
+    },
+  );
   it('rejects duplicate links, mismatched sport and implicit imported completion clearing', () => {
     const state = training();
     state.activities.push(activity());

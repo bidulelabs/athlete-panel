@@ -463,6 +463,10 @@ describe('review rows of a nutrition change', () => {
 
 describe('group title of changes with no date', () => {
   const change = (entity: string) => ({ entity, id: id(1), before: null, after: null }) as never;
+  it('groups injury changes under Injuries', () => {
+    expect(undatedGroupTitle([change('injury'), change('injury')])).toBe('Injuries');
+  });
+
   it('names the race plan, the nutrition settings or both, and Plans for anything else', () => {
     expect(undatedGroupTitle([change('racePlan')])).toBe('Race plan');
     expect(undatedGroupTitle([change('profile')])).toBe('Nutrition settings');

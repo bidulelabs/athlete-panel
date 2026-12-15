@@ -16,6 +16,7 @@ export const restrictedDemoOperations: ReadonlySet<string> = new Set([
   'apple-health/disconnect',
   'apple-health/set-source',
   'agent-bridge/grant',
+  'agent-bridge/decision-visibility',
 ]);
 
 // Called only after authenticating the session. Never pass the cookie to a plugin.

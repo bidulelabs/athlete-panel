@@ -321,7 +321,7 @@ describe('agent command contract', () => {
         if (isNumber(property) && !property.description) undescribed.push(`${path}.${name}`);
     };
     visit(contract, 'agentCommands');
-    expect((contract.items as { oneOf: unknown[] }).oneOf).toHaveLength(22);
+    expect((contract.items as { oneOf: unknown[] }).oneOf).toHaveLength(28);
     expect(undescribed).toEqual([]);
   });
 });

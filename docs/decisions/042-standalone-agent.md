@@ -20,4 +20,4 @@ The CLI release number, skills and schemas become public. There is no separate n
 
 ## Relationships
 
-[Agent setup](../features/agent-training.md#standalone-agent-setup) · [Demo ownership](041-demo-agent-access.md) · [Application version](../features/application-version.md) · [Execution record](../plans/standalone-agent.md)
+[Agent setup](../features/agent-training.md#standalone-agent-setup) · [Demo ownership](043-demo-agent-access.md) · [Application version](../features/application-version.md) · [Execution record](../plans/standalone-agent.md)

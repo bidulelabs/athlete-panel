@@ -51,7 +51,11 @@ export async function standaloneAgent(origin: string) {
   const files = ['start.md', 'planning.md', 'coaching.md', 'contracts.json', 'athlete-panel.mjs'];
   for (const text of [guide, await asset('planning.md'), await asset('coaching.md')]) {
     expect(text).not.toMatch(/pnpm agent|AGENTS\.md|\.\.\/|\{\{/);
-    for (const match of text.matchAll(/\]\(([^)#]+)/g)) expect(files).toContain(match[1]);
+    for (const [, file] of text.matchAll(/\]\(([^)#]+)/g)) {
+      if (file.startsWith('references/')) {
+        expect(await asset(file)).not.toMatch(/\.\.\/SKILL\.md|\.agents\//);
+      } else expect(files).toContain(file);
+    }
   }
   const schemas = JSON.parse(await asset('contracts.json'));
   expect(schemas.agentProposal.properties.commands).toBeDefined();

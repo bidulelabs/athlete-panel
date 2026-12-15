@@ -21,6 +21,14 @@ export interface ReviewRow {
   fieldsSide?: 'before' | 'after';
 }
 const labels: Record<string, string> = {
+  coachingPreferences: 'Coaching preferences',
+  ambition: 'Training ambition',
+  variety: 'Exercise variety',
+  feedback: 'Feedback',
+  progress: 'Progress history',
+  tolerated: 'Tolerated activities',
+  limitations: 'Remaining limitations',
+  injuryId: 'Injury ID',
   durationSeconds: 'Duration',
   distanceMeters: 'Distance',
   startDate: 'Start date',
@@ -83,6 +91,7 @@ const labels: Record<string, string> = {
   goalPerHour: 'Goal per hour',
 };
 const listItemLabels: Record<string, string> = {
+  progress: 'Progress update',
   exercises: 'Exercise',
   pacing: 'Section',
   assumptions: 'Assumption',
@@ -285,7 +294,7 @@ export function proposalRows(
         rows.push({ field: label, before, after });
       return;
     }
-    if (path.length === 1 && ['id', 'revision'].includes(key)) return;
+    if (path.length === 1 && ['id', 'revision', 'progressEntryOrder'].includes(key)) return;
     if ((path[0] === 'stations' || path[0] === 'exercises' || path[0] === 'gear') && key === 'id')
       return;
     if (path[0] === 'gear' && key === 'packed') return;

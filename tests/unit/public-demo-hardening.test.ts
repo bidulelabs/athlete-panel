@@ -148,6 +148,7 @@ describe('public demo restricted & read-only operations', () => {
     'apple-health/disconnect',
     'apple-health/set-source',
     'agent-bridge/grant',
+    'agent-bridge/decision-visibility',
   ];
 
   it('covers every required restricted operation and maps each to a contract', () => {
@@ -178,6 +179,7 @@ describe('public demo restricted & read-only operations', () => {
     for (const operation of [
       'details',
       'review',
+      'coaching-history',
       'pending-proposals',
       'proposal-inbox',
       'past-proposals',
@@ -202,6 +204,7 @@ describe('public demo restricted & read-only operations', () => {
       ['apple-health', 'heart-rate-zones'],
       ['activity-records', 'download-gpx'],
       ['agent-bridge', 'details'],
+      ['agent-bridge', 'coaching-history'],
       ['agent-bridge', 'pending-proposals'],
       ['agent-bridge', 'proposal-inbox'],
       ['agent-bridge', 'past-proposals'],
@@ -216,6 +219,7 @@ describe('public demo restricted & read-only operations', () => {
       ['activity-records', 'set-sport'],
       ['agent-bridge', 'undo'],
       ['agent-bridge', 'reject-proposals'],
+      ['agent-bridge', 'decision-visibility'],
       ['race-analysis', 'settings'],
       ['race-analysis', 'review-start'],
       ['custom', 'write'],

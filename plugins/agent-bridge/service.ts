@@ -6,6 +6,7 @@ import {
   sampleFlag,
   visibleGrant,
 } from './demo';
+import { withMemory } from './coaching-memory';
 import { revisionFields, revisionFor, supersede, unexpired } from './revisions';
 import { validateZwiftRequirements, zwiftValidator } from './zwift-requirements';
 import { persistAndAudit } from '../../instance/commit';
@@ -32,7 +33,7 @@ import { applyCommands, checkRetainedDemoWorkspace, DomainError } from '../train
 import { idempotent, undoChange } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
 import { recentHealthAndWeeklyAverages } from './health-weeks';
-import { assertRacesUpToOneYearAhead } from './connections';
+import { assertInjuryPeriod, assertRacesUpToOneYearAhead } from './connections';
 import { proposalBaseline, rememberPlanningRead } from './planning-reads';
 import {
   raceCourseBaselines,
@@ -59,6 +60,7 @@ export async function createGrant(body: unknown) {
   const expiresAt = new Date(Date.now() + input.expiresInHours * 3600000).toISOString();
   const planning = planningScope(scope);
   await transaction(async (tx) => {
+    await assertInjuryPeriod(planning, tx);
     if (planning?.allowRaceScenarios) await assertRacesUpToOneYearAhead(planning.raceIds!, tx);
     await tx`insert into host.grants(id,token_hash,label,scope,expires_at) values(${id},${digest(token)},${input.label},${tx.json(scope)},${expiresAt})`;
   });
@@ -99,7 +101,8 @@ export async function contextForToken(token: string) {
       401,
     );
     const state = await loadWorkspace(tx, scope);
-    const context = boundedContext(state, scope);
+    const base = boundedContext(state, scope);
+    const { context, shared } = await withMemory(tx, scope, base);
     const raceCourses = scope.raceIds
       ? await readRaceCoursesInDateOrder(scope.raceIds, state.events, tx)
       : undefined;
@@ -108,7 +111,8 @@ export async function contextForToken(token: string) {
       capabilities: { zwiftWorkouts: Boolean(await zwiftValidator(tx)) },
       scope,
       context: {
-        ...context,
+        ...base,
+        ...shared,
         ...recentHealthAndWeeklyAverages(
           context,
           scope,
@@ -179,7 +183,23 @@ async function simulateProposal(
   input: Submission,
 ) {
   const before = await loadWorkspace(tx, scope),
-    context = boundedContext(before, scope);
+    { context } = await withMemory(tx, scope, boundedContext(before, scope));
+  if (input.coachingDecision) {
+    assert(
+      scope.allowCoachingDecision,
+      'forbidden',
+      'This connection cannot save coaching decisions.',
+      403,
+    );
+    assert(
+      input.commands.some((c) =>
+        /^(plan|workout|period|racePlan)\.(create|update|duplicate)$/.test(c.action),
+      ),
+      'invalid_decision',
+      'A coaching decision must accompany training programming.',
+      400,
+    );
+  }
   const snapshot = await proposalBaseline(
     tx,
     grantId,
@@ -337,7 +357,12 @@ export async function submitProposal(token: string, body: unknown) {
       async () => {
         const revision = await revisionFor(tx, grant.id, input);
         const { result, snapshot, commands } = await simulate();
-        const requirements = input.requirements ? { requirements: input.requirements } : {};
+        const requirements = {
+          ...(input.requirements ? { requirements: input.requirements } : {}),
+          ...(input.coachingDecision
+            ? { coachingDecisionDigest: digest(canonical(input.coachingDecision)) }
+            : {}),
+        };
         const id = randomUUID();
         const proposalDigest = digest(
           canonical({
@@ -350,6 +375,8 @@ export async function submitProposal(token: string, body: unknown) {
           }),
         );
         await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,proposal_title,replaces,predecessors) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json({ ...requirements, version: input.requirements ? 4 : 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never)},${proposalDigest},${revision.title},${revision.replaces}::uuid[],${revision.predecessors}::uuid[])`;
+        if (input.coachingDecision)
+          await tx`insert into agent_bridge.coaching_decisions(proposal_id,decision) values(${id},${tx.json(input.coachingDecision)})`;
         await checkDemoAgentStorage(tx, grant.id);
         return {
           id,
@@ -388,6 +415,14 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         'stale_context',
         'Context changed. Review the latest context before applying.',
         409,
+      );
+      const deleted = result.changes.filter((c) => c.entity === 'injury' && c.before && !c.after);
+      const confirmed = input.confirmedInjuryDeletes ?? [];
+      assert(
+        deleted.length === confirmed.length && deleted.every((c) => confirmed.includes(c.id)),
+        'confirmation_required',
+        'Confirm the deletion of each injury in the proposal.',
+        400,
       );
       const id = await persistAndAudit(tx, result.changes, proposal.summary, 'agent');
       await checkRetainedDemoWorkspace(tx);
@@ -445,13 +480,21 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
   const { id } = z.object({ id: z.uuid() }).parse(body);
   const sql = connection();
   const rows =
-    await sql`select p.id,${sampleFlag(sql, sql`p.grant_id`)} as sample,case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
+    await sql`select p.id,${sampleFlag(sql, sql`p.grant_id`)} as sample,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.context->>'coachingDecisionDigest' as checksum,case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
       p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at
       from host.proposals p left join host.changes c on c.id = (p.result->>'id')::uuid where p.id=${id}
       ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}`;
   const row = rows[0];
   assert(row, 'not_found', 'This proposal is unavailable.', 404);
+  if (row.checksum || row.decision)
+    assert(
+      row.decision && row.checksum === digest(canonical(row.decision)),
+      'digest_mismatch',
+      'This decision has changed.',
+      409,
+    );
   return proposalDetailsSchema.parse({
+    ...(row.decision ? { coachingDecision: row.decision } : {}),
     id: row.id,
     ...(row.sample && { demoSample: true }),
     status: row.status,

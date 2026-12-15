@@ -51,6 +51,14 @@ async function bundle(version: string) {
 
 async function skill(name: 'planning' | 'coaching') {
   return (await source(`.agents/skills/athlete-panel-training-${name}/SKILL.md`))
+    .replaceAll(
+      '../../../.agents/skills/athlete-panel-training-coaching/references/',
+      'references/',
+    )
+    .replaceAll(
+      '../../../docs/development.md#historical-review-and-annual-planning-commands',
+      'start.md#work-within-the-approved-scope',
+    )
     .replaceAll('../../../docs/development.md', 'start.md')
     .replaceAll('../../../docs/reference/contracts.json', 'contracts.json')
     .replaceAll(/\.\.\/\.\.\/\.\.\/packages\/contracts\/src\/(index|domain)\.ts/g, 'contracts.json')
@@ -76,17 +84,24 @@ async function generate() {
     agentProposal: z.toJSONSchema(proposalSubmissionSchema, options),
     agentCommands: z.toJSONSchema(agentCommandsSchema, options),
   };
+  const coaching = await skill('coaching');
   const assets = {
     'athlete-panel.mjs': cli,
     'cli.json': JSON.stringify({ version, sha256 }) + '\n',
     'start.md': guide,
     'planning.md': await skill('planning'),
-    'coaching.md': await skill('coaching'),
+    'coaching.md': coaching,
     'contracts.json': JSON.stringify(contracts) + '\n',
   };
   await mkdir(destination, { recursive: true });
   for (const [file, contents] of Object.entries(assets))
     await writeFile(join(destination, file), contents);
+  // Publish only the Markdown references linked from the canonical coaching skill.
+  await mkdir(join(destination, 'references'), { recursive: true });
+  for (const [, file] of coaching.matchAll(/\]\((references\/[a-z-]+\.md)\)/g)) {
+    const text = await source('.agents/skills/athlete-panel-training-coaching/' + file);
+    await writeFile(join(destination, file), text.replaceAll('../SKILL.md', '../coaching.md'));
+  }
 }
 
 if (registry.some(({ enabled, manifest }) => enabled && manifest.id === 'agent-bridge'))

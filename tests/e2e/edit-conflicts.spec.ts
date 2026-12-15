@@ -25,7 +25,7 @@ test('a stale save offers a reload without a preceding read failure and preserve
   const state = await page.request
     .get('/api/workspace?from=2026-10-19&to=2026-11-08')
     .then((r) => r.json());
-  const { id: _id, revision, ...values } = state.state.profile;
+  const { revision, coachingPreferences } = state.state.profile;
   const result = await page.request.post('/api/plugins/training/mutate', {
     headers: { Origin: origin },
     data: {
@@ -34,12 +34,12 @@ test('a stale save offers a reload without a preceding read failure and preserve
         {
           action: 'profile.set',
           expectedRevision: revision,
-          values: { ...values, goals: 'Newer saved goals' },
+          values: { goals: 'Newer saved goals' },
         },
       ],
     },
   });
-  expect(result.ok()).toBeTruthy();
+  expect(result.ok(), await result.text()).toBeTruthy();
   await page.getByRole('button', { name: 'Save profile', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Reload saved data', exact: true }).click();
@@ -51,6 +51,7 @@ test('a stale save offers a reload without a preceding read failure and preserve
     .get('/api/workspace?from=2026-10-19&to=2026-11-08')
     .then((r) => r.json());
   expect(after.state.profile.goals).toBe('Newer saved goals');
+  expect(after.state.profile.coachingPreferences).toEqual(coachingPreferences);
   await page.getByRole('button', { name: 'Load saved profile' }).click();
   await expect(page.getByLabel('Training goals')).toHaveValue('Newer saved goals');
   await page.getByLabel('Training goals').fill('Reviewed goals');

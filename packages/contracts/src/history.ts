@@ -1,12 +1,28 @@
 import { z } from 'zod';
 import {
   dateSchema,
+  exerciseIdSchema,
+  strengthLoadSchema,
+  recordedSetsSchema,
   historyCategorySchema,
   historyScopeSchema,
   healthMetricSchema,
   profileSchema,
+  MAX_INJURY_PROGRESS,
+  injuryProgressSchema,
+  workoutFeedbackSchema,
 } from './domain';
 
+export const performedExerciseSchema = z
+  .object({
+    exerciseId: exerciseIdSchema,
+    exerciseName: z.string().min(1).max(255),
+    weightKg: strengthLoadSchema.shape.weightKg.nullable(),
+    equipment: strengthLoadSchema.shape.equipment.nullish(),
+    reps: recordedSetsSchema.shape.reps.nullable(),
+    perSide: z.boolean().nullable(),
+  })
+  .strict();
 export const HISTORY_PAGE_BYTES = 1024 * 1024;
 export const historyKindSchema = z.enum([
   'activities',
@@ -31,7 +47,7 @@ export const historyQuerySchema = z
     reviewToken: z.string().min(1).max(8192).optional(),
     cursor: z.string().min(1).max(16384).optional(),
     recordId: z.uuid().optional(),
-    section: z.enum(['core', 'steps', 'exercises']).default('core'),
+    section: z.enum(['core', 'steps', 'exercises', 'performedExercises']).default('core'),
   })
   .strict();
 export type HistoryQuery = z.infer<typeof historyQuerySchema>;
@@ -106,6 +122,7 @@ const historyDataSchemas = {
     actualDistanceMeters: number.optional(),
     actualElevationGainMeters: number.optional(),
     rpe: number.optional(),
+    feedback: workoutFeedbackSchema.nullish(),
     notes: z.string().optional(),
     reason: z.string().optional(),
     completionNotes: z.string().optional(),
@@ -136,6 +153,7 @@ const historyDataSchemas = {
     notes: z.string().optional(),
   }),
   injuries: z.object({
+    progress: z.array(injuryProgressSchema).max(MAX_INJURY_PROGRESS).nullish(),
     ...identity,
     bodyPart: z.string().optional(),
     description: z.string().optional(),
@@ -234,7 +252,7 @@ export const historyResponseSchema = z.object({
   nextCursor: z.string().nullable(),
   records: z.array(historyRecordSchema).max(200).optional(),
   summaries: z.array(historySummarySchema).max(200).optional(),
-  profile: profileSchema.omit({ nutrition: true }).nullable().optional(),
+  profile: profileSchema.omit({ nutrition: true, coachingPreferences: true }).nullable().optional(),
   profileMeaning: z.literal('Current profile; not historical settings.').optional(),
   availability: z
     .array(
@@ -252,6 +270,7 @@ export const historyResponseSchema = z.object({
       sportCategories: z.array(historyKindSchema),
       healthMetrics: z.array(healthMetricSchema),
       periods: z.array(z.enum(['month', 'week'])),
+      performedExercises: z.boolean().optional(),
       prescriptionSections: z.array(z.enum(['steps', 'exercises'])),
     })
     .optional(),

@@ -1,3 +1,4 @@
+import { coachingHistory, setDecisionVisibility } from './coaching-memory';
 import {
   createGrant,
   proposalDetails,
@@ -20,6 +21,8 @@ import {
 export default {
   schedule: forgetExpiredReads,
   operations: {
+    'coaching-history': coachingHistory,
+    'decision-visibility': setDecisionVisibility,
     grant: createGrant,
     details: proposalDetails,
     'inactive-grants': inactiveGrantsPage,

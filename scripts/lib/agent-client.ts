@@ -305,7 +305,7 @@ function printHelp() {
       `${command} context --out <file>`,
       `${command} propose [--check] --file <file>`,
       `${command} history --out <overview.json> (monthly overview, all pages with automatic review tracking)`,
-      `${command} history discover|summary|records|context [--from YYYY-MM-DD --to YYYY-MM-DD] [--period month|week] [--category activities|health|workouts|plans|notes|events|injuries|coverage] [--sport <group> --subgroup <type>] [--metric <metric>] [--review-file <file>] [--after-file <file>] [--limit 1..200] [--record-id <uuid> --section steps|exercises] [--page | --all] [--restart] [--out <file>]`,
+      `${command} history discover|summary|records|context [--from YYYY-MM-DD --to YYYY-MM-DD] [--period month|week] [--category activities|health|workouts|plans|notes|events|injuries|coverage] [--sport <group> --subgroup <type>] [--metric <metric>] [--review-file <file>] [--after-file <file>] [--limit 1..200] [--record-id <uuid> --section steps|exercises|performedExercises] [--page | --all] [--restart] [--out <file>]`,
       release
         ? `${command} disconnect`
         : 'Advanced: pnpm agent configure --url <instance> --token-stdin',

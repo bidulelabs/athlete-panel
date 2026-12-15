@@ -43,6 +43,7 @@ import {
   startConnection,
 } from '../../plugins/agent-bridge/connections';
 import { checkDemoAgentStorage } from '../../plugins/agent-bridge/demo';
+import { coachingHistory } from '../../plugins/agent-bridge/coaching-memory';
 import { inboxPage, readAgentWorkspaceLists } from '../../plugins/agent-bridge/workspace-lists';
 import { demoSessionHash, PUBLIC_DEMO_MUTATION_BUDGET } from '../../instance/public-demo';
 import { POST } from '../../apps/web/app/api/agent/[operation]/route';
@@ -173,7 +174,8 @@ async function withFullAgentStorage(
     select ${(shared ? 32 : 8) * 1024 * 1024}::int
       - (select coalesce(sum(pg_column_size(snapshot)),0) from agent_bridge.planning_reads ${filter})
       - (select coalesce(sum(pg_column_size(commands) + pg_column_size(changes)
-        + pg_column_size(context) + pg_column_size(summary)),0) from host.proposals ${filter}) as bytes
+        + pg_column_size(context) + pg_column_size(summary) + coalesce(pg_column_size(d.decision),0)),0)
+        from host.proposals p left join agent_bridge.coaching_decisions d on d.proposal_id=p.id ${filter}) as bytes
   )
   insert into agent_bridge.planning_reads(grant_id, digest, snapshot)
   select ${grantId}, 'padding-' || n,
@@ -205,7 +207,7 @@ async function checkDemoAgents(today: string) {
     label: 'Visitor assistant',
     version: 2,
     history: null,
-    planning: { from: today, to: today },
+    planning: { from: today, to: today, allowCoachingDecision: true },
     expiresInHours: 720,
   };
   const start = Date.now();
@@ -238,15 +240,22 @@ async function checkDemoAgents(today: string) {
     await sql`select digest from agent_bridge.planning_reads where grant_id=${grantId}`,
   ).toHaveLength(0);
   const { contextDigest } = await contextForToken(request.token);
+  const coachingDecision = {
+    objective: 'Build endurance',
+    decision: 'Keep one longer ride',
+    rationale: 'Make use of the weekend',
+  };
   const submit = (summary: string) =>
     submitProposal(request.token, {
       contextDigest,
       summary,
+      coachingDecision,
       idempotencyKey: randomUUID(),
       commands: [{ action: 'plan.create', values: { title: summary, startDate: today } }],
     });
   await expectRollback(() => submit('Session plan'));
   expect(await sql`select id from host.proposals where grant_id=${grantId}`).toHaveLength(0);
+  expect(await sql`select proposal_id from agent_bridge.coaching_decisions`).toHaveLength(0);
   const first = await submit('Session plan');
   const second = await submit('Other draft');
   const own = await a.lists();
@@ -259,6 +268,10 @@ async function checkDemoAgents(today: string) {
     0,
   );
   const review = { id: first.id, digest: first.digest };
+  expect((await proposalDetails({ id: first.id }, a.owner)).coachingDecision).toEqual(
+    coachingDecision,
+  );
+  expect(await coachingHistory()).toHaveLength(0);
   await expect(proposalDetails({ id: first.id }, b.owner)).rejects.toMatchObject({ status: 404 });
   await expect(reviewProposal(review, b.owner)).rejects.toMatchObject({ status: 404 });
   expect((await reviewProposal(review, a.owner)).applicability).toBe('ready');
@@ -277,6 +290,9 @@ async function checkDemoAgents(today: string) {
   await rejectProposals(reject, a.owner);
   await expect(rejectProposals(reject, b.owner)).rejects.toMatchObject(restricted);
   const result = await applyProposal(apply, a.owner);
+  expect(await coachingHistory()).toMatchObject([
+    { proposalId: first.id, decision: coachingDecision },
+  ]);
   expect(await applyProposal(apply, a.owner)).toEqual(result);
   await expect(applyProposal(apply, b.owner)).rejects.toMatchObject(restricted);
   expect((await loadWorkspace()).plans.some((plan) => plan.title === 'Session plan')).toBe(true);

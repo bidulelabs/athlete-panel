@@ -247,3 +247,11 @@ The agent page uses two tabs, Proposals and Connected agents, with Change histor
 Proposal rows start with affected dates, a short title, change count and submission time. Keep the full summary in review. Group earlier linked revisions under a disclosure, show the selection scope beside the checkbox and list each target in the rejection confirmation. Expired, superseded and past proposals start collapsed. Connected-agent rows lead with name and access status, then capability/expiry and inline Access details. Show a Private notes shared label when applicable. Active access leads; inactive connections and past proposals start collapsed. Use 14px row titles, supporting text of at least 12px, paired theme tokens, compact desktop buttons and 44px phone touch targets.
 
 Review keeps the title and approval controls fixed around scrolling content. Up to 20 edits start with expanded weeks; larger proposals start collapsed and mount rows on expansion, retaining the existing month grouping threshold. Active search/type/action filters open matching months and weeks only when at most 200 changes match. Broader results retain collapsed groups and lazy row rendering; clearing filters restores the initial grouping. Context-change warnings stay visible while their record list starts collapsed. Apply all N changes carries the complete batch count; filter-specific copy appears only while needed. Keep acknowledgement, exceptional states and retry beside the actions. Success and undo retain their existing receipt.
+
+## Assistant consent and athlete reports
+
+Use three labeled radio rows with a short description, a live summary and optional disclosures for access details. Keep destructive confirmation beside the named record in proposal review. Workout feedback uses wrapping, toggleable text buttons with a pressed state. Injury status always has a text label and date.
+
+Coaching preferences use one radio group per decision with the existing form spacing, a full text label and a visible save acknowledgement.
+
+Decision summaries use labeled text in proposal review and dated disclosures in Coaching history. Show visibility and undo state in words. Keep the link to the original proposal beside the visibility action.

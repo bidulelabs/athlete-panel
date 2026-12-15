@@ -61,6 +61,7 @@ export function applyCommands(
   const context = createCommandContext(initial, state, options);
   for (const command of commands) {
     switch (command.action) {
+      case 'coachingPreferences.update':
       case 'profile.set':
         handleProfile(context, command);
         break;
@@ -121,6 +122,9 @@ export function applyCommands(
       case 'raceReview.delete':
         handleRaceReview(context, command);
         break;
+      case 'injury.addProgress':
+      case 'injury.updateProgress':
+      case 'injury.resolve':
       case 'injury.create':
       case 'injury.update':
       case 'injury.delete':

@@ -37,3 +37,9 @@ The second review on 2026-12-15 added coverage for an expired session whose data
 The [terminal dialog](../images/standalone-agent/private-terminal-checksum.png) now shows the expected SHA-256 inside the copyable command. A local shell check launched the downloaded CLI with `--help` and stopped before running a modified copy. Browser checks verified the clipboard contents against the downloaded bytes and disabled copying on a missing, invalid or mismatched release file.
 
 The production build and `pnpm check` passed with 2,144 unit tests. All 704 integration tests, 12 focused private browser checks and 26 demo browser checks passed on synthetic instances. The Chromium runs covered desktop and phone layouts in both themes, including workout planning and logging. No deployment was performed.
+
+## Integration with coaching permissions
+
+The merge with `main` at `47e2f496` retains Analyse, Plan and Full coaching in the approval form. The demo keeps the one-hour maximum and session-specific proposal controls. Applied coaching decisions join the shared read-only history and count toward the [demo storage limits](../features/public-demo.md#agent-connections). The standalone download includes the eight coaching references linked by the updated skill.
+
+The merged production build passed. After renumbering the [demo decision](../decisions/043-demo-agent-access.md) to avoid a duplicate identifier, `pnpm check` passed with 2,170 unit tests. All 719 integration tests passed on isolated PostgreSQL 17. On synthetic instances, 20 focused private and 26 demo Chromium checks passed across desktop and phone in both themes.

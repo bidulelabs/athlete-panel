@@ -35,7 +35,11 @@ for (const theme of ['light', 'dark']) {
       await page.goto('/' + path);
       if (path === 'settings') {
         const directory = page.getByRole('navigation', { name: 'Settings sections' });
-        await expect(directory.getByRole('link')).toHaveCount(3);
+        await expect(directory.getByRole('link')).toHaveCount(4);
+        await expect(directory.getByRole('link', { name: /^Coaching/ })).toHaveAttribute(
+          'href',
+          '/settings?tab=coaching',
+        );
         const appStatus = directory.getByRole('link', { name: /^App status/ });
         await expect(appStatus).toContainText(`v${version.version} · Backups and recovery`);
         await appStatus.focus();

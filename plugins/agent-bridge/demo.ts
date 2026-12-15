@@ -67,9 +67,11 @@ export async function checkDemoAgentStorage(tx: Transaction, grantId: string) {
       select grant_id, sum(pg_column_size(snapshot)) as bytes
         from agent_bridge.planning_reads group by grant_id
       union all
-      select grant_id, sum(pg_column_size(commands) + pg_column_size(changes)
-        + pg_column_size(context) + pg_column_size(summary)) as bytes
-        from host.proposals group by grant_id
+      select p.grant_id, sum(pg_column_size(p.commands) + pg_column_size(p.changes)
+        + pg_column_size(p.context) + pg_column_size(p.summary)
+        + coalesce(pg_column_size(d.decision),0)) as bytes
+        from host.proposals p left join agent_bridge.coaching_decisions d on d.proposal_id=p.id
+        group by p.grant_id
     ), related as (
       select grant_id from agent_bridge.connections where approval->>'demoSessionHash' = (
         select approval->>'demoSessionHash' from agent_bridge.connections where grant_id=${grantId}

@@ -4,6 +4,13 @@ import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import {
   AGENT_GRANT_EXPIRY_HOURS,
+  assistantAccess,
+  assistantProfiles,
+  describeAgentAccess,
+  effectiveProfile,
+  injuryActions,
+  recommendedPermissions,
+  type AssistantProfile,
   addCalendarYears,
   dateSchema,
   MAX_RACES_PER_CONNECTION,
@@ -22,6 +29,7 @@ import {
   NativeSelect,
 } from '@athlete-panel/ui';
 import {
+  eventTitlesById,
   historyPresetRange,
   includePerformedDate,
   planningPresetRange,
@@ -126,15 +134,17 @@ export function ConnectionAccess({
   const [planningPreset, setPlanningPreset] = useState(
     requestedLog ? 'custom' : defaultPlanningPreset,
   );
-  const [planning, setPlanning] = useState(true);
-  const [allowEventCreation, setAllowEventCreation] = useState(true);
-  const [allowPhaseChanges, setAllowPhaseChanges] = useState(true);
+
+  const [special, setSpecial] = useState(!!requestedLog);
+  const [profile, setProfile] = useState<AssistantProfile>(requestedLog ? 'Plan' : 'Full coaching');
+  const [rights, setRights] = useState(() => recommendedPermissions(profile));
+  const [injuries, setInjuries] = useState<Range>();
+  const planning = profile !== 'Analyse';
   const [raceIds, setRaceIds] = useState<string[]>([]);
   const [includeRaceLessons, setIncludeRaceLessons] = useState(false);
   const [allowNutritionChanges, setAllowNutritionChanges] = useState(false);
   const [allowRaceScenarios, setAllowRaceScenarios] = useState(false);
   const chosenRaces = racesToPrepare.filter((race) => raceIds.includes(race.id));
-  const chosenRaceTitles = new Intl.ListFormat('en').format(chosenRaces.map((race) => race.title));
   const [historyRange, setHistoryRange] = useState(() =>
     historyPresetRange(today, defaultHistoryPreset),
   );
@@ -143,11 +153,73 @@ export function ConnectionAccess({
       ? { from: requestedLog.performedDate, to: requestedLog.performedDate }
       : planningPresetRange(today, defaultPlanningPreset),
   );
-  const [historyNotes, setHistoryNotes] = useState(false);
-  const [planningNotes, setPlanningNotes] = useState(false);
   const [expiryHours, setExpiryHours] = useState(publicDemo ? 1 : AGENT_GRANT_EXPIRY_HOURS.week);
   const [selected, setSelected] = useState<Category[]>(Object.keys(categories) as Category[]);
-  const history = historyPreset !== 'none';
+  const history = !special && historyPreset !== 'none';
+  function clearRaceOptions() {
+    setAllowRaceScenarios(false);
+    setAllowNutritionChanges(false);
+    setIncludeRaceLessons(false);
+  }
+  function choose(next: AssistantProfile) {
+    setSpecial(false);
+    setProfile(next);
+    setRights(recommendedPermissions(next));
+    setSelected(Object.keys(categories) as Category[]);
+    setRaceIds([]);
+    clearRaceOptions();
+    setInjuries(undefined);
+    if (special) setHistoryPreset('none');
+    if (!special && (raceIds.length || historyPreset === 'none')) {
+      setHistoryPreset(defaultHistoryPreset);
+      setHistoryRange(historyPresetRange(today, defaultHistoryPreset));
+      setPlanningPreset(defaultPlanningPreset);
+      setPlanningRange(planningPresetRange(today, defaultPlanningPreset));
+    }
+  }
+  const scope = assistantAccess({
+    profile,
+    rights,
+    history: history ? historyRange : null,
+    planning: planningRange,
+    categories: selected,
+    weekStartsOn,
+    today,
+    injuries,
+    logOnly: special ? requestedLog?.action : undefined,
+    races: raceIds.length
+      ? {
+          raceIds: chosenRaces.map((r) => r.id),
+          includeRehearsals: true,
+          ...(includeRaceLessons ? { includeRaceLessons } : {}),
+          ...(allowNutritionChanges ? { allowNutritionChanges } : {}),
+          ...(allowRaceScenarios ? { allowRaceScenarios } : {}),
+        }
+      : undefined,
+  });
+  const p = scope.planning,
+    h = scope.history;
+  const effective = effectiveProfile(scope);
+  const customized = effective === 'Customized';
+  function option(key: keyof typeof rights, label: string, disabled = false) {
+    return (
+      <label className="checkbox-row" key={key}>
+        <Checkbox
+          name={key}
+          disabled={disabled}
+          checked={disabled ? false : rights[key]}
+          onCheckedChange={(v) =>
+            setRights({
+              ...rights,
+              [key]: v === true,
+              ...(key === 'logs' && v ? { loads: true } : {}),
+            })
+          }
+        />
+        {label}
+      </label>
+    );
+  }
   const day = requestedLog?.performedDate;
   const missesDay =
     day &&
@@ -175,51 +247,70 @@ export function ConnectionAccess({
           .
         </p>
       )}
+
+      <input name="scope" type="hidden" value={JSON.stringify(scope)} />
+      {special ? (
+        <Button variant="outline" type="button" onClick={() => choose('Plan')}>
+          Choose broader access
+        </Button>
+      ) : (
+        <fieldset className="access-profiles">
+          <legend>What would you like your assistant to do?</legend>
+          {(Object.keys(assistantProfiles) as AssistantProfile[]).map((name) => (
+            <label key={name}>
+              <input
+                type="radio"
+                name="profile"
+                value={name}
+                checked={profile === name}
+                onChange={() => choose(name)}
+              />
+              <span>
+                <strong>{name}</strong>
+                {customized && name === profile && <> · Customized</>}
+                <small>{assistantProfiles[name]}</small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {!special && (
+        <div className="connection-scope">
+          <Field label="Training history">
+            <NativeSelect
+              value={historyPreset}
+              onChange={(event) => {
+                const value = event.target.value;
+                setHistoryPreset(value);
+                if (value === '4weeks' || value === '1' || value === '5')
+                  setHistoryRange(historyPresetRange(today, value));
+              }}
+            >
+              <option value="4weeks">Last 4 weeks</option>
+              <option value="1">Last year</option>
+              <option value="5">Last 5 years</option>
+              <option value="custom">Custom dates</option>
+              <option value="none">None</option>
+            </NativeSelect>
+          </Field>
+          {history && (
+            <>
+              <input type="hidden" name="allowHistory" value="on" />
+              <DateRange
+                kind="history"
+                custom={historyPreset === 'custom'}
+                range={historyRange}
+                onRange={setHistoryRange}
+              />
+            </>
+          )}
+          <ErrorMessage error={errors.history ?? null} />
+        </div>
+      )}
       <div className="connection-scope">
-        <Field label="How much history can your assistant read?">
-          <NativeSelect
-            value={historyPreset}
-            onChange={(event) => {
-              const value = event.target.value;
-              setHistoryPreset(value);
-              if (value === '4weeks' || value === '1' || value === '5')
-                setHistoryRange(historyPresetRange(today, value));
-            }}
-          >
-            <option value="4weeks">Last 4 weeks</option>
-            <option value="1">Last 1 year</option>
-            <option value="5">Last 5 years</option>
-            <option value="custom">Custom dates</option>
-            <option value="none">None</option>
-          </NativeSelect>
-        </Field>
-        {history && (
-          <>
-            <input type="hidden" name="allowHistory" value="on" />
-            <DateRange
-              kind="history"
-              custom={historyPreset === 'custom'}
-              range={historyRange}
-              onRange={setHistoryRange}
-            />
-          </>
-        )}
-        <ErrorMessage error={errors.history ?? null} />
-      </div>
-      <div className="connection-scope">
-        <Field label="Can it suggest training changes?">
-          <NativeSelect
-            value={planning ? 'yes' : 'no'}
-            onChange={(event) => setPlanning(event.target.value === 'yes')}
-          >
-            <option value="yes">Yes, for me to review</option>
-            <option value="no">No, analysis only</option>
-          </NativeSelect>
-        </Field>
         {planning && (
           <>
-            <input type="hidden" name="allowPlanning" value="on" />
-            <Field label="Proposal period">
+            <Field label="Planning period">
               <NativeSelect
                 value={planningPreset}
                 onChange={(event) => {
@@ -263,165 +354,13 @@ export function ConnectionAccess({
                 </Button>
               </div>
             )}
-            <label className="checkbox-row">
-              <Checkbox
-                name="allowEventCreation"
-                checked={allowEventCreation}
-                onCheckedChange={(value) => setAllowEventCreation(value === true)}
-              />
-              Allow proposals to create races and goals
-            </label>
-            <label className="checkbox-row">
-              <Checkbox
-                name="allowPhaseChanges"
-                checked={allowPhaseChanges}
-                onCheckedChange={(value) => setAllowPhaseChanges(value === true)}
-              />
-              Allow proposals to change plan phases
-            </label>
-            {racesToPrepare.length > 0 && (
-              <fieldset className="connection-races">
-                <legend>Races to prepare</legend>
-                <p className="form-footnote">
-                  Shares the plan, fueling rehearsals and course summary of each race you choose, up
-                  to {MAX_RACES_PER_CONNECTION}, and allows race plan proposals for them.
-                </p>
-                {racesToPrepare.map((race) => {
-                  const chosen = raceIds.includes(race.id);
-                  return (
-                    <label className="checkbox-row" key={race.id}>
-                      <Checkbox
-                        name="raceIds"
-                        value={race.id}
-                        checked={chosen}
-                        disabled={!chosen && raceIds.length >= MAX_RACES_PER_CONNECTION}
-                        onCheckedChange={(value) => {
-                          const next =
-                            value === true
-                              ? [...raceIds, race.id]
-                              : raceIds.filter((id) => id !== race.id);
-                          setRaceIds(next);
-                          const lastRaceDate = racesToPrepare
-                            .filter((item) => next.includes(item.id))
-                            .map((item) => item.date)
-                            .at(-1);
-                          if (!lastRaceDate) return;
-                          setPlanningPreset('custom');
-                          setPlanningRange({ from: today, to: lastRaceDate });
-                        }}
-                      />
-                      <span>
-                        {race.title} · {dateLabel(race.date)}
-                        {race.priority && (
-                          <>
-                            {' '}
-                            <Badge variant="outline" title={racePriorityLabels[race.priority]}>
-                              <span aria-hidden="true">{race.priority}</span>
-                              <span className="sr-only">{racePriorityLabels[race.priority]}</span>
-                            </Badge>
-                          </>
-                        )}
-                      </span>
-                    </label>
-                  );
-                })}
-              </fieldset>
-            )}
-            {chosenRaces.length > 0 && (
-              <label className="checkbox-row">
-                <Checkbox
-                  name="includeRaceLessons"
-                  checked={includeRaceLessons}
-                  onCheckedChange={(value) => setIncludeRaceLessons(value === true)}
-                />
-                Lessons from past race reviews
-              </label>
-            )}
-            {chosenRaces.length > 0 && (
-              <label className="checkbox-row">
-                <Checkbox
-                  name="allowNutritionChanges"
-                  checked={allowNutritionChanges}
-                  onCheckedChange={(value) => setAllowNutritionChanges(value === true)}
-                />
-                Allow proposals to add or change nutrition settings: products, carry capacity,
-                preferences and hourly amounts
-              </label>
-            )}
-            {chosenRaces.length > 0 && (
-              <label className="checkbox-row">
-                <Checkbox
-                  name="allowRaceScenarios"
-                  checked={allowRaceScenarios}
-                  onCheckedChange={(value) => setAllowRaceScenarios(value === true)}
-                />
-                Share race scenarios (the effort, weather and weather note of the race plan, and
-                your saved scenarios) and let the assistant propose new ones
-              </label>
-            )}
           </>
         )}
       </div>
-      <ErrorMessage error={errors.capabilities ?? null} />
-      {(history || planning) && (
-        <details className="connection-customize">
-          <summary>
-            <ChevronRight size={16} aria-hidden="true" />
-            Customize shared data
-          </summary>
-          {history && (
-            <fieldset>
-              <legend>History data</legend>
-              {(Object.keys(categories) as Category[]).map((category) => (
-                <label className="checkbox-row" key={category}>
-                  <Checkbox
-                    name="categories"
-                    value={category}
-                    checked={selected.includes(category)}
-                    onCheckedChange={(value) =>
-                      setSelected((items) =>
-                        value === true
-                          ? [...items, category]
-                          : items.filter((item) => item !== category),
-                      )
-                    }
-                  />
-                  {categories[category]}
-                </label>
-              ))}
-              <label className="checkbox-row">
-                <Checkbox
-                  name="historyNotes"
-                  checked={historyNotes}
-                  onCheckedChange={(value) => setHistoryNotes(value === true)}
-                />
-                Include private notes in history
-              </label>
-            </fieldset>
-          )}
-          {planning && (
-            <fieldset>
-              <legend>Proposal context</legend>
-              <p>
-                Profile, goals, availability, zones, training, events, injuries, activities and
-                health in the proposal period.
-              </p>
-              <label className="checkbox-row">
-                <Checkbox
-                  name="includeNotes"
-                  checked={planningNotes}
-                  onCheckedChange={(value) => setPlanningNotes(value === true)}
-                />
-                Include private notes in the proposal period
-              </label>
-            </fieldset>
-          )}
-        </details>
-      )}
       {publicDemo ? (
         <input type="hidden" name="expiresInHours" value={expiryHours} />
       ) : (
-        <Field label="Access expires after">
+        <Field label="Access duration">
           <NativeSelect
             name="expiresInHours"
             value={expiryHours}
@@ -435,84 +374,312 @@ export function ConnectionAccess({
           </NativeSelect>
         </Field>
       )}
+
+      {!special && planning && racesToPrepare.length > 0 && (
+        <details className="connection-customize">
+          <summary>
+            <ChevronRight size={16} />
+            Prepare a race
+          </summary>
+          {racesToPrepare.length > 0 && (
+            <fieldset className="connection-races">
+              <legend>Races to prepare</legend>
+              <p className="form-footnote">
+                Shares the plan, fueling rehearsals and course summary of each race you choose, up
+                to {MAX_RACES_PER_CONNECTION}, and allows race plan proposals for them.
+              </p>
+              {racesToPrepare.map((race) => {
+                const chosen = raceIds.includes(race.id);
+                return (
+                  <label className="checkbox-row" key={race.id}>
+                    <Checkbox
+                      name="raceIds"
+                      value={race.id}
+                      checked={chosen}
+                      disabled={!chosen && raceIds.length >= MAX_RACES_PER_CONNECTION}
+                      onCheckedChange={(value) => {
+                        const next =
+                          value === true
+                            ? [...raceIds, race.id]
+                            : raceIds.filter((id) => id !== race.id);
+                        setRaceIds(next);
+                        const lastRaceDate = racesToPrepare
+                          .filter((item) => next.includes(item.id))
+                          .map((item) => item.date)
+                          .at(-1);
+                        if (!lastRaceDate) {
+                          clearRaceOptions();
+                          setPlanningPreset(defaultPlanningPreset);
+                          setPlanningRange(planningPresetRange(today, defaultPlanningPreset));
+                          return;
+                        }
+                        setPlanningPreset('custom');
+                        setPlanningRange({ from: today, to: lastRaceDate });
+                      }}
+                    />
+                    <span>
+                      {race.title} · {dateLabel(race.date)}
+                      {race.priority && (
+                        <>
+                          {' '}
+                          <Badge variant="outline" title={racePriorityLabels[race.priority]}>
+                            <span aria-hidden="true">{race.priority}</span>
+                            <span className="sr-only">{racePriorityLabels[race.priority]}</span>
+                          </Badge>
+                        </>
+                      )}
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+          )}
+          {chosenRaces.length > 0 && (
+            <details>
+              <summary>Advanced race options</summary>{' '}
+              {chosenRaces.length > 0 && (
+                <label className="checkbox-row">
+                  <Checkbox
+                    name="includeRaceLessons"
+                    checked={includeRaceLessons}
+                    onCheckedChange={(value) => setIncludeRaceLessons(value === true)}
+                  />
+                  Lessons from past race reviews
+                </label>
+              )}
+              {chosenRaces.length > 0 && (
+                <label className="checkbox-row">
+                  <Checkbox
+                    name="allowNutritionChanges"
+                    checked={allowNutritionChanges}
+                    onCheckedChange={(value) => setAllowNutritionChanges(value === true)}
+                  />
+                  Allow proposals to add or change nutrition settings: products, carry capacity,
+                  preferences and hourly amounts
+                </label>
+              )}
+              {chosenRaces.length > 0 && (
+                <label className="checkbox-row">
+                  <Checkbox
+                    name="allowRaceScenarios"
+                    checked={allowRaceScenarios}
+                    onCheckedChange={(value) => setAllowRaceScenarios(value === true)}
+                  />
+                  Share race scenarios (the effort, weather and weather note of the race plan, and
+                  your saved scenarios) and let the assistant propose new ones
+                </label>
+              )}
+            </details>
+          )}
+        </details>
+      )}
+      {!special && (
+        <details className="connection-customize">
+          <summary>
+            <ChevronRight size={16} aria-hidden="true" />
+            Customize permissions
+          </summary>
+          <details>
+            <summary>Shared data</summary>
+            {history ? (
+              <fieldset>
+                <legend>History data</legend>
+                {selected.includes('training') &&
+                  option('performed', 'Share recorded strength loads and repetitions')}
+                {(Object.keys(categories) as Category[]).map((category) => (
+                  <label className="checkbox-row" key={category}>
+                    <Checkbox
+                      name="categories"
+                      value={category}
+                      checked={selected.includes(category)}
+                      onCheckedChange={(value) =>
+                        setSelected((items) =>
+                          value === true
+                            ? [...items, category]
+                            : items.filter((item) => item !== category),
+                        )
+                      }
+                    />
+                    {categories[category]}
+                  </label>
+                ))}
+              </fieldset>
+            ) : (
+              <p>No history selected.</p>
+            )}
+            {planning && (
+              <p>
+                The planning period shares training, profile, events, injuries, activities and
+                health.
+              </p>
+            )}
+          </details>
+          {planning && (
+            <details>
+              <summary>Training and workout permissions</summary>
+              {option('events', 'Allow proposals to create races and goals')}
+              {option('phases', 'Allow proposals to change plan phases')}
+              {option('logs', 'Log workouts, including weights, sets and reps')}
+              {!rights.logs && option('loads', 'Log weights on recorded workouts')}
+            </details>
+          )}
+          {planning && (
+            <details>
+              <summary>Injury management</summary>
+              {option('followUp', 'Share injury progress and workout feedback')}
+              {rights.followUp && (
+                <>
+                  {rights.logs ? (
+                    option('feedback', 'Propose workout feedback')
+                  ) : (
+                    <p>Enable workout logging to propose feedback.</p>
+                  )}
+                  <label className="checkbox-row">
+                    <Checkbox
+                      checked={!!injuries}
+                      onCheckedChange={(v) =>
+                        setInjuries(v ? { from: today, to: today } : undefined)
+                      }
+                    />
+                    Use a separate injury period
+                  </label>
+                  {injuries && (
+                    <div className="form-grid">
+                      {(['from', 'to'] as const).map((key) => (
+                        <Field key={key} label={key === 'from' ? 'Manage from' : 'Manage through'}>
+                          <Input
+                            required
+                            type="date"
+                            value={injuries[key]}
+                            max={today}
+                            onChange={(e) => setInjuries({ ...injuries, [key]: e.target.value })}
+                          />
+                        </Field>
+                      ))}
+                    </div>
+                  )}
+                  {p?.injuryManagement ? (
+                    (Object.keys(injuryActions) as (keyof typeof injuryActions)[]).map((key) =>
+                      option(key, injuryActions[key]),
+                    )
+                  ) : (
+                    <p>Choose history or a separate period to propose injury changes.</p>
+                  )}
+                </>
+              )}
+            </details>
+          )}
+          {planning && (
+            <details>
+              <summary>Coaching preferences and memory</summary>
+              {option('memory', 'Share the last 10 visible coaching decisions')}
+              {option('remember', 'Remember new decisions after approval')}
+              {option('preferences', 'Share coaching preferences')}
+              {rights.preferences && option('editPreferences', 'Propose preference updates')}
+            </details>
+          )}
+          <details>
+            <summary>Private notes</summary>
+            {history && option('historyNotes', 'Include private notes in history')}
+            {planning && option('planningNotes', 'Include private notes in planning')}
+          </details>
+          <Button type="button" variant="outline" onClick={() => choose(profile)}>
+            Reset to recommended permissions
+          </Button>
+        </details>
+      )}
+      <ErrorMessage error={errors.capabilities ?? null} />
       <section className="connection-receipt" aria-label="Access summary" aria-live="polite">
-        <h2>Before you approve</h2>
-        <dl>
-          <div>
-            <dt>Read history</dt>
-            <dd>
-              {history ? (
-                <>
-                  {range(historyRange)}
-                  <br />
-                  {selected.length
-                    ? selected.map((category) => categories[category]).join(' · ')
-                    : 'Select at least one history category.'}
-                  <br />
-                  Private notes: {historyNotes ? 'included' : 'excluded'} · Weeks start{' '}
-                  {weekStartsOn === 0 ? 'Sunday' : 'Monday'}
-                </>
-              ) : planning ? (
-                'Only the proposal period, shown below.'
-              ) : (
-                'No history selected.'
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>Propose changes</dt>
-            <dd>
-              {planning ? (
-                <>
-                  {range(planningRange)}
-                  <br />
-                  Create races and goals: {allowEventCreation ? 'permitted' : 'not permitted'}
-                  <br />
-                  Change plan phases: {allowPhaseChanges ? 'permitted' : 'not permitted'}
-                  <br />
-                  Log workouts performed in this period, including weights, sets and reps.
-                  <br />
-                  Race preparation:{' '}
-                  {chosenRaces.length > 0
-                    ? `${chosenRaceTitles}, with fueling rehearsals${includeRaceLessons ? ', your lessons from past race reviews (with the titles and dates of your other races)' : ''} and your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for)`
-                    : 'not permitted'}
-                  <br />
-                  Change nutrition settings:{' '}
-                  {chosenRaces.length > 0 && allowNutritionChanges
-                    ? 'permitted, to add or change products, carry capacity, preferences and the hourly amounts you take and aim for (never to remove a product)'
-                    : 'not permitted'}
-                  <br />
-                  Race scenarios:{' '}
-                  {chosenRaces.length > 0 && allowRaceScenarios
-                    ? 'shared, with the effort, weather and weather note of the race plan, and the assistant can propose new ones (never applied to the plan)'
-                    : 'not shared, and none can be proposed'}
-                  <br />
-                  Can also read profile, goals, availability, zones, training, events, injuries,
-                  activities and health in this period.
-                  <br />
-                  Private notes: {planningNotes ? 'included' : 'excluded'}
-                </>
-              ) : (
-                'Not permitted. Analysis only.'
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>Expires</dt>
-            <dd>
-              {publicDemo
-                ? '1 hour after approval, or sooner if you sign out or the demo resets.'
-                : expiryLabels[expiryHours] + ' after approval. Disconnect anytime.'}
-            </dd>
-          </div>
-        </dl>
+        <strong>
+          {effective} · {expiryLabels[expiryHours]} after approval
+          {publicDemo && ', or sooner if you sign out or the demo resets.'}
+        </strong>
+        {effective === 'Full coaching' && h && p ? (
+          <>
+            <p>
+              History · {range(h)}
+              <br />
+              Planning · {range(p)}
+            </p>
+            <p>
+              Shares training, recorded loads and reps, health, injuries, progress, feedback,
+              preferences and your last 10 visible coaching decisions.
+            </p>
+            <p>
+              You approve all changes, including saved decisions and injury deletion within the
+              history period. Each deletion requires confirmation.
+            </p>
+          </>
+        ) : (
+          <>
+            {h && (
+              <p>
+                History · {range(h)} · {h.categories.join(', ') || 'Choose a category'}
+              </p>
+            )}
+            {p ? (
+              <p>
+                Planning · {range(p)} · Training, profile, health, activities, events and injuries.{' '}
+                {p.logOnly
+                  ? p.allowWorkoutLogs
+                    ? 'Workout logging only.'
+                    : 'Weight logging only.'
+                  : 'You approve every change.'}
+              </p>
+            ) : (
+              <p>Read only. No proposals.</p>
+            )}
+            {h?.includePerformedExercises && <p>Shares recorded strength loads and repetitions.</p>}
+            {p?.includeCoachingHistory && (
+              <p>Shares your last 10 visible coaching decisions across programs.</p>
+            )}
+            {p?.allowCoachingDecision && (
+              <p>Remembers new decisions only when you apply the proposal.</p>
+            )}
+            {p?.includeCoachingPreferences && (
+              <p>
+                Shares coaching preferences
+                {p.allowCoachingPreferences ? ' and allows proposed changes' : ''}.
+              </p>
+            )}
+            {(p?.includeFollowUp || h?.includeFollowUp) && (
+              <p>
+                Shares injury progress and workout feedback within the selected periods and
+                categories.
+              </p>
+            )}
+            {p?.injuryManagement && (
+              <p>
+                Injuries · {range(p.injuryManagement)} ·{' '}
+                {(Object.keys(injuryActions) as (keyof typeof injuryActions)[])
+                  .filter((key) => p.injuryManagement?.[key])
+                  .map((key) => injuryActions[key])
+                  .join(', ') || 'Read only'}
+                . {p.injuryManagement.delete && 'Each deletion requires confirmation.'}
+              </p>
+            )}
+            {p?.raceIds && (
+              <p>
+                Race preparation · {chosenRaces.map((r) => r.title).join(', ')} · Course, fueling
+                rehearsals, nutrition profile and race plan proposals.{' '}
+                {includeRaceLessons && 'Past lessons shared. '}
+                {allowNutritionChanges && 'Nutrition changes allowed. '}
+                {allowRaceScenarios && 'Scenarios shared and proposals allowed.'}
+              </p>
+            )}
+          </>
+        )}
         <p>
-          {planning
-            ? 'Only you can apply changes, after reviewing the exact proposal in Agent workspace.'
-            : history
-              ? 'This connection is read-only. It cannot submit proposals or change your training.'
-              : 'Choose a history period or allow training proposals to connect.'}
+          {!p?.includeNotes && !h?.includeNotes
+            ? 'Private notes are excluded.'
+            : `Private notes included in ${[h?.includeNotes && 'history', p?.includeNotes && 'planning'].filter(Boolean).join(' and ')}.`}
         </p>
+        <details>
+          <summary>Access details</summary>
+          {describeAgentAccess(scope, eventTitlesById(racesToPrepare)).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </details>
       </section>
       <p className="form-footnote">
         Your external agent may send shared data to its model provider. Secrets, raw provider

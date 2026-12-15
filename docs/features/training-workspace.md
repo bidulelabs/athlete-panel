@@ -280,3 +280,7 @@ Cycling intervals support a fixed percentage of FTP and a ramp with directional 
 ### Links between plans and the calendar
 
 The workout inspector names the plan of a plan session ("Part of <plan title>"), as a link that opens the Training plans page on that plan's window (`/plans?plan=<plan id>`; closing the window removes the parameter). In a plan's window the date of each day links to that date in the calendar.
+
+## Athlete reports
+
+[Adaptive coaching](adaptive-coaching.md) specifies injury progress, optional feedback on manual and linked workouts, and the relationship between deletion and undo.

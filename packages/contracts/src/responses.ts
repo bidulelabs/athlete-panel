@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  coachingDecisionSchema,
   workspaceStateSchema,
   profileSchema,
   planSchema,
@@ -130,6 +131,7 @@ export const proposalSummarySchema = z.object({
 });
 export type ProposalSummary = z.infer<typeof proposalSummarySchema>;
 export const proposalDetailsSchema = z.object({
+  coachingDecision: coachingDecisionSchema.optional(),
   ...proposalFields,
   changes: z.array(entityChangeSchema),
 });

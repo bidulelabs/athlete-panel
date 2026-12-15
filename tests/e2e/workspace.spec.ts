@@ -136,7 +136,8 @@ for (const theme of ['light', 'dark']) {
       await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
         '1 hour after approval',
       );
-      await page.getByRole('button', { name: 'Approve connection' }).click();
+      await expect(page.getByLabel('Access duration')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
       await expect(
         page.getByRole('heading', { name: 'Access approved for ' + label }),
       ).toBeVisible();

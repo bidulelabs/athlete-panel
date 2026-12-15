@@ -16,6 +16,7 @@ import {
 } from '@athlete-panel/ui';
 import {
   describeAgentAccess,
+  effectiveProfile,
   historicalScope,
   planningScope,
   type GrantSummary,
@@ -40,12 +41,7 @@ function ConnectionRow({
   const expired = Date.parse(grant.expiresAt) <= now;
   const active = !grant.revoked && !expired;
   const state = grant.revoked ? 'Disconnected' : expired ? 'Expired' : 'Active';
-  const capability =
-    history && planning
-      ? 'History and training proposals'
-      : history
-        ? 'History only · analysis access'
-        : 'Training proposals';
+  const capability = effectiveProfile(grant);
   const revoke = async () => {
     if (grant.demoSample) return;
     if (
@@ -67,6 +63,16 @@ function ConnectionRow({
       </div>
       <p className="agent-capability">{capability}</p>
       <p className="agent-row-meta">
+        {history && (
+          <span>
+            History · {history.from} – {history.to}
+          </span>
+        )}
+        {planning && (
+          <span>
+            Planning · {planning.from} – {planning.to}
+          </span>
+        )}
         <span>
           {expired ? 'Expired' : 'Expires'} {dateTimeLabel(grant.expiresAt)}
         </span>

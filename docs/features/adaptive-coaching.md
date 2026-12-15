@@ -1,0 +1,56 @@
+# Feature: Adaptive coaching
+
+## Purpose and scope
+
+The athlete requested a simpler approval workflow and continuity across conversations on 14 December 2026. A separate assistant interprets the shared evidence. Athlete Panel owns consent, review, persistence and undo. See [reviewed proposals](agent-training.md).
+
+## Intended behavior
+
+Choose **Analyse** for historical review, **Plan** to add proposals including phases, goals and logs, or **Full coaching** to add follow-up. New general approvals start with Full coaching, one year of history, twelve weeks for planning and seven days of access. No private notes or race data are selected. **Prepare a race** adds selected plans, course summaries, rehearsals and nutrition and adjusts planning to the last race. Other race options need separate consent. **Customize permissions** exposes the individual switches, dependent controls and reset. One-day logging starts with the requested action, weights and day. Broader access requires a deliberate choice.
+
+Athletes record dated reports in Settings and review them in Calendar. The most recent report sets the current state. Corrections can reorder the history. Equal dates keep entry order, including after a backdated report is corrected. The owner record keeps the original order when it differs from date order. This metadata stays out of assistant reads. Resolution requires a reported date. Each injury supports up to 200 progress updates, including resolution. At the limit an existing update can still be corrected. A proposal that reopens a resolved injury needs correction rights covering the original resolution date as well as permission for the command. The management window ends no later than today in the athlete’s time zone, with UTC as the fallback when there is no profile. A workout may carry optional feeling, discomfort and an injury reference or free area. Missing answers stay unknown. Linking a supported activity retains annotations.
+
+### Coaching preferences and recorded strength
+
+Switching Settings tabs preserves unsaved selections. Proposal review labels changes confined to one section as **Coaching preferences** or **Nutrition settings**. Mixed and unrelated edits use **Profile**.
+
+If the profile changes during an edit, **Reload saved data** refreshes the workspace and preserves the draft. **Load saved preferences** explicitly replaces it with the current values and revision. The athlete can then edit and save again.
+
+Settings → Coaching applies across sports. Ambition starts at Ask me when needed and variety at balanced, retaining benchmarks while varying accessories. The current request takes precedence for one program. Saving a lasting preference requires explicit intent and owner approval of a revision-checked `coachingPreferences.update`. Only Full coaching shares and proposes preference changes by default.
+
+All new profiles share actual strength results when training history is enabled. Historical `performedExercises` is an independently authorized, paginated section keyed by workout and performed date. It preserves saved IDs, names, equipment, per-side flags, zero weight and unknown repetitions. Sets without a logged load show a null weight. A completion with no recorded sets or loads returns no performed exercises. Older connections missing these permissions appear as **Customized**. Scheduled exercise details remain prescriptions. A missing scope flag grants nothing.
+
+### Decision memory
+
+A programming proposal can carry a short `coachingDecision` with objective, decision, rationale and optional reassessment and next progression. The author must omit sensitive information. Saving a decision requires explicit permission and at least one programming command. The contract rejects extra fields and checks that every supplied string contains 1 to 400 characters after trimming. It cannot detect all private content in free text. The athlete reviews the summary before application. There is no separate assistant write operation.
+
+Only applied decisions join Coaching history in Settings. Owners can open the original proposal and change visibility. An authorized assistant receives at most ten decisions ordered by application time and proposal ID, after excluding hidden and undone records. Rejected, expired, pending and superseded proposals are ineligible. Context reads never recover prior conversations. Current reports, permissions and actual performance take precedence over a past intention. When the shared history changes after review, the athlete must review the new context before applying. Undone decisions remain in the owner's history. Their visibility can no longer be changed. The public demo allows history reads and denies visibility changes. A decision that fails its integrity check is rejected on proposal inspection, application and history reads.
+
+## Acceptance scenarios
+
+| Situation | Expected result | Verification |
+| --- | --- | --- |
+| Different planned and performed days, missing reps, or legacy approval | Return only actuals on approved performance dates with unknowns intact | [Database](../../tests/integration/coaching.test.ts) |
+| Save preferences and return in another session | Only authorized readers see them | [Browser](../../tests/e2e/completion-details.spec.ts) and database cases |
+| Hidden, undone, pending or rejected decisions | Filter before the ten-entry limit. Reject changed decision content | [Database](../../tests/integration/coaching.test.ts) |
+| Review and hide a decision | Preview, apply, hide, reopen original and verify the next assistant read | [Browser](../../tests/e2e/coaching-memory.spec.ts) |
+| General pairing, profile switch, customized access or a specific log | No required checkbox, no implicit expansion, summary matches the submitted scope | [Browser](../../tests/e2e/agent-connect.spec.ts), [profiles](../../tests/unit/coaching-access.test.ts) |
+| Out-of-period correction or missing deletion confirmation | Refuse the action. Compatible undo restores a confirmed deletion | [Database](../../tests/integration/coaching.test.ts) |
+| Update and log discomfort | Settings and workout details display the report in both themes | [Browser](../../tests/e2e/completion-details.spec.ts) |
+| Leave a progress draft or review conflicting workout feedback | Cancelling navigation preserves the draft. The review shows both sets of answers and keeps the selected version | [Browser](../../tests/e2e/completion-details.spec.ts) |
+| Another editor records feedback while a skip is pending | Compare the saved answers and the proposed removal. Saving stays disabled until the chosen status and feedback agree | [Browser](../../tests/e2e/edit-review.spec.ts) |
+| The grant omits the final injury report | The proposal snapshot accepts a partial timeline. Review and application preserve the full record and its resolution date | [Database](../../tests/integration/coaching.test.ts) |
+
+## Observed implementation
+
+The approval form expands the profile to explicit version 2 fields. Missing fields are disabled. The receipt and connected list derive labels from those fields. The bridge checks permissions on submission and replay. Existing audit and optimistic concurrency apply to all mutations.
+
+## Contracts and constraints
+
+Injury management follows history through today or uses an independent interval ending no later than today. With neither interval, writes are off. The bridge checks the original and new progress dates and the entire record for deletion. Each deletion requires the injury ID in the owner's apply request. It preserves the reported area and the dormant link on the completion, so undo restores associations. The agent can propose creation, dated updates, corrections, resolution and explicit whole-record deletion. Original-record edits remain owner-only.
+
+Follow-up reads need explicit permission. Future planning may include the latest dated state of an open injury. Creating an injury with private notes requires the planning notes grant. Private comments require the corresponding notes grant. Historical workout feedback uses performed dates. No automatic diagnosis, recovery or direct assistant writes.
+
+## Verification and release details
+
+During the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh the installed composition for Athlete, Training, Calendar and Agent Bridge before restarting web and worker. This refresh records Athlete 1.12.0, Training 2.31.0, Calendar 2.8.0 and Agent Bridge 2.26.0. The same command applies [migration 006](../../plugins/agent-bridge/migrations/006-coaching-decisions.sql) to create the coaching decision table. Preferences, recorded strength results, access profiles, injury progress and feedback need no separate SQL migration or athlete record rewrite. See the [execution record](../plans/coaching-continuity.md).

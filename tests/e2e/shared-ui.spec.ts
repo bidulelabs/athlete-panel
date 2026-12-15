@@ -58,16 +58,12 @@ test('shared controls and all app pages retain usable themes, navigation and key
     (await page.getByRole('heading', { name: 'Athlete profile', exact: true }).boundingBox())!.y,
   );
   await tabs.getByRole('tab', { name: 'Profile & zones' }).focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(tabs.getByRole('tab', { name: 'Activity sources' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-  await page.keyboard.press('ArrowRight');
-  await expect(tabs.getByRole('tab', { name: 'Nutrition' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
+  for (const name of ['Activity sources', 'Coaching', 'Nutrition']) {
+    await page.keyboard.press('ArrowRight');
+    const tab = tabs.getByRole('tab', { name, exact: true });
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(tab).toBeFocused();
+  }
   await page.goto('/calendar');
   const trigger = page.locator('.calendar-session').first();
   await trigger.click();

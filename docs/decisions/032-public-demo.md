@@ -4,7 +4,7 @@
 
 Status: accepted. Recorded on 2026-12-03; updated on 2026-12-10.
 
-[ADR 041](041-demo-agent-access.md) supersedes the restriction on browser-approved external agents and their proposals. The remaining provisions still apply.
+[ADR 043](043-demo-agent-access.md) supersedes the restriction on browser-approved external agents and their proposals. The remaining provisions still apply.
 
 The owner requested an opt-in public deployment in [issue 202](https://github.com/bidulelabs/athlete-panel/issues/202), approved tightening the reset and upload boundaries in [PR 203](https://github.com/bidulelabs/athlete-panel/pull/203), and approved enabling Cycling ZWO export and Smart trainer control while locking plugin activation changes on the public demo in [PR 294](https://github.com/bidulelabs/athlete-panel/pull/294). [ADR 001](001-private-instance.md) governs private installations.
 

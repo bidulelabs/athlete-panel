@@ -4,7 +4,7 @@
 
 ## Visitor agent connections
 
-On 2026-12-14 the owner asked to enable agent connections in the public demo and chose “Also allow visitors to apply or reject their own agent’s proposals” when asked about the shared calendar. [Decision](../decisions/041-demo-agent-access.md) · [Feature scope](../features/public-demo.md#agent-connections)
+On 2026-12-14 the owner asked to enable agent connections in the public demo and chose “Also allow visitors to apply or reject their own agent’s proposals” when asked about the shared calendar. [Decision](../decisions/043-demo-agent-access.md) · [Feature scope](../features/public-demo.md#agent-connections)
 
 The web app and seed use existing storage. The new seed records the sample grant ID. The [browser checks](../../tests/e2e/workspace.spec.ts) exercise CLI pairing, both decisions, the read-only sample and disconnection. [Database checks](../../tests/integration/public-demo.test.ts) cover isolation, repeated requests, sign-out, training limits and reset.
 

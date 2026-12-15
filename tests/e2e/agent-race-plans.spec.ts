@@ -78,11 +78,13 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     expect(uploaded.ok(), await uploaded.text()).toBe(true);
     await page.reload();
 
+    await page.getByText('Prepare a race', { exact: true }).click();
     await expect(raceToPrepareBox(page, raceBeyondAYearTitle)).toHaveCount(0);
     await raceToPrepareBox(page, raceTitle).check();
+    await page.getByText('Advanced race options', { exact: true }).click();
     await expect(page.locator('input[name="to"]')).toHaveValue(raceDate);
     await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-      `Race preparation: ${raceTitle}, with fueling rehearsals and your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for)`,
+      `Race preparation · ${raceTitle}`,
     );
     const lessonsBox = page.getByRole('checkbox', { name: 'Lessons from past race reviews' });
     await expect(lessonsBox).not.toBeChecked();
@@ -103,7 +105,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     const approval = page.waitForResponse((r) =>
       r.url().endsWith('/agent-bridge/approve-connection'),
     );
-    await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     const approved = await (await approval).json();
     grantId = approved.grant.id;
     expect(approved.grant.planning).toMatchObject({
@@ -354,13 +356,15 @@ test('review a drafted race scenario next to the plan, apply it and undo it', as
       },
     ]);
     await page.reload();
+    await page.getByText('Prepare a race', { exact: true }).click();
     await raceToPrepareBox(page, raceTitle).check();
+    await page.getByText('Advanced race options', { exact: true }).click();
     await page.getByRole('checkbox', { name: /^Share race scenarios/ }).check();
     await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
     const approval = page.waitForResponse((r) =>
       r.url().endsWith('/agent-bridge/approve-connection'),
     );
-    await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     grantId = (await (await approval).json()).grant.id;
 
     const headers = { Authorization: `Bearer ${pending.token}` };
@@ -472,10 +476,12 @@ test('a race connection approved without the lessons box shares no lessons', asy
     await expect(
       page.getByRole('checkbox', { name: 'Lessons from past race reviews' }),
     ).toHaveCount(0);
+    await page.getByText('Prepare a race', { exact: true }).click();
     await raceToPrepareBox(
       page,
       `Synthetic lessons race ${info.project.name} ${raceId.slice(0, 8)}`,
     ).check();
+    await page.getByText('Advanced race options', { exact: true }).click();
     await expect(
       page.getByRole('checkbox', { name: 'Lessons from past race reviews' }),
     ).not.toBeChecked();
@@ -483,7 +489,7 @@ test('a race connection approved without the lessons box shares no lessons', asy
     const approval = page.waitForResponse((r) =>
       r.url().endsWith('/agent-bridge/approve-connection'),
     );
-    await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     const approved = await (await approval).json();
     grantId = approved.grant.id;
     expect(approved.grant.planning).toMatchObject({ raceIds: [raceId], includeRehearsals: true });
@@ -536,6 +542,7 @@ test('connect an agent to several races, at most five, with the dates running to
     expect(created.ok(), await created.text()).toBe(true);
     await page.goto(`/agent?connect=${pending.id}`);
     await expect(page.getByLabel('Approval code', { exact: true })).toBeVisible();
+    await page.getByText('Prepare a race', { exact: true }).click();
     const box = (index: number) => raceToPrepareBox(page, races[index]!.title);
     await expect(box(1)).toHaveAccessibleName(/B · Important race/);
     await box(2).check();
@@ -552,17 +559,16 @@ test('connect an agent to several races, at most five, with the dates running to
     await expect(box(5)).toBeEnabled();
     await box(0).check();
     await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-      `Race preparation: ${races
+      `Race preparation · ${races
         .slice(0, 5)
         .map((race) => race.title)
-        .join(', ')
-        .replace(/, ([^,]*)$/, ', and $1')}, with fueling rehearsals`,
+        .join(', ')} · Course`,
     );
     await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
     const approval = page.waitForResponse((r) =>
       r.url().endsWith('/agent-bridge/approve-connection'),
     );
-    await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
+    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     const approved = await (await approval).json();
     grantId = approved.grant.id;
     expect(approved.grant.planning.raceIds).toEqual(races.slice(0, 5).map((race) => race.id));

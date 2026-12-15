@@ -3,11 +3,7 @@
 import { Alert, Button, Input } from '@athlete-panel/ui';
 import { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import {
-  planningScopeSchema,
-  historyScopeSchema,
-  type AgentConnectionStatus,
-} from '@athlete-panel/contracts';
+import { agentAccessSchema, type AgentConnectionStatus } from '@athlete-panel/contracts';
 import {
   ErrorMessage,
   Field,
@@ -58,7 +54,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
   const grant = connection?.status === 'approved' ? connection.grant : null;
   const pairingClosed = useDeadlinePassed(connection?.expiresAt);
   const grantExpired = useDeadlinePassed(grant?.expiresAt);
-  const timeZone = data.profile?.timezone ?? 'Europe/Paris';
+  const timeZone = data.profile?.timezone ?? 'UTC';
   if (grant && !grantExpired) {
     return (
       <PermissionReceipt
@@ -99,77 +95,18 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                 .replace(/[^0-9a-f]/gi, '')
                 .toUpperCase();
               const errors: Record<string, string> = {};
-              const allowHistory = form.get('allowHistory') === 'on';
-              const allowPlanning = form.get('allowPlanning') === 'on';
-              if (!allowHistory && !allowPlanning)
-                errors.capabilities =
-                  'Choose a history period or allow training proposals to connect.';
-              if (allowPlanning) {
-                const checked = planningScopeSchema.safeParse({
-                  from: String(form.get('from')),
-                  to: String(form.get('to')),
-                });
-                if (!checked.success)
-                  errors.planning = checked.error.issues.map((i) => i.message).join(' ');
+              const checked = agentAccessSchema.safeParse(JSON.parse(String(form.get('scope'))));
+              if (!checked.success) {
+                errors.capabilities = checked.error.issues.map((i) => i.message).join(' ');
+                setFieldErrors(errors);
+                return;
               }
-              if (allowHistory) {
-                const checked = historyScopeSchema.safeParse({
-                  from: String(form.get('historyFrom')),
-                  to: String(form.get('historyTo')),
-                  categories: form.getAll('categories'),
-                  weekStartsOn,
-                });
-                if (!checked.success)
-                  errors.history = checked.error.issues.map((i) => i.message).join(' ');
-              }
-              if (allowHistory && !form.getAll('categories').length)
-                errors.history =
-                  'Choose at least one history category under Customize shared data.';
-              setFieldErrors(errors);
-              if (Object.keys(errors).length) return;
               void action.run(async () => {
                 const result = await request('agent-bridge', 'approve-connection', {
                   id,
                   code: `${typedCode.slice(0, 4)}-${typedCode.slice(4)}`,
                   label: String(form.get('label')),
-                  version: 2,
-                  history: !allowHistory
-                    ? null
-                    : {
-                        from: String(form.get('historyFrom')),
-                        to: String(form.get('historyTo')),
-                        includeNotes: form.get('historyNotes') === 'on',
-                        categories: form.getAll('categories') as (
-                          'activities' | 'health' | 'training' | 'context'
-                        )[],
-                        weekStartsOn,
-                      },
-                  planning: !allowPlanning
-                    ? null
-                    : {
-                        from: String(form.get('from')),
-                        to: String(form.get('to')),
-                        includeNotes: form.get('includeNotes') === 'on',
-                        allowEventCreation: form.get('allowEventCreation') === 'on',
-                        allowPhaseChanges: form.get('allowPhaseChanges') === 'on',
-                        allowStrengthLogs: true,
-                        allowWorkoutLogs: true,
-                        ...(form.getAll('raceIds').length
-                          ? {
-                              raceIds: form.getAll('raceIds').map(String),
-                              includeRehearsals: true,
-                              ...(form.get('includeRaceLessons') === 'on'
-                                ? { includeRaceLessons: true }
-                                : {}),
-                              ...(form.get('allowNutritionChanges') === 'on'
-                                ? { allowNutritionChanges: true }
-                                : {}),
-                              ...(form.get('allowRaceScenarios') === 'on'
-                                ? { allowRaceScenarios: true }
-                                : {}),
-                            }
-                          : {}),
-                      },
+                  ...checked.data,
                   expiresInHours: Number(form.get('expiresInHours')),
                 });
                 setFocusReceipt(true);
@@ -236,7 +173,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                 disabled={action.busy}
               >
                 <ShieldCheck size={16} />
-                {action.busy ? 'Approving…' : 'Approve connection'}
+                {action.busy ? 'Approving…' : 'Connect assistant'}
               </Button>
             </div>
           </form>

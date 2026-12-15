@@ -27,13 +27,13 @@ For remote access, use the HTTPS address of your instance. Add `--no-open` to pr
 
 Use **Enter Demo** and follow [the same steps](#connect-an-agent). The download stores demo access separately from your private connection.
 
-Use made-up data only. Your agent can read records other visitors have edited. Only the browser session that approved the connection can see its drafts, apply or reject them, or disconnect the agent. Applied changes and their summaries become part of the shared workspace. The sample proposal is read-only.
+Use made-up data only. Your agent can read records other visitors have edited. Only the browser session that approved the connection can see its drafts, apply or reject them, or disconnect the agent. Applied changes, their summaries and any saved coaching decisions become part of the shared workspace. Coaching history is read-only in the demo. The sample proposal is read-only.
 
 Agent access lasts up to one hour and ends sooner if you sign out or the demo resets. All agents you approve in one session share 8 MiB for planning snapshots and proposals. History reads count toward demo request limits. The next reset clears your connections and proposals. [Demo behavior](features/public-demo.md#agent-connections)
 
 ## Propose training changes
 
-On a private instance the form starts with the past year of history and the next 12 weeks for proposals. Choose the history dates and categories the agent may read. You can grant history alone for analysis. If you also allow suggestions, choose a separate planning period. Private notes are off by default and have separate controls for history and planning. Access defaults to one week and can last up to 30 days.
+Enter the code, choose **Analyse** for history, **Plan** for training proposals or **Full coaching** for follow-up, and select **Connect assistant**. On a private instance, Full coaching starts with one year of history, twelve weeks of planning and one week of access. Open **Customize permissions** to change categories, workout logging, injury management dates or private notes. Notes are off for both periods by default. **Prepare a race** is optional. A specific logging request starts with that day and action.
 
 After approval, the permission receipt shows what you shared and when access expires. When the command saves your credential, it prints **Connected.** in the AI conversation or terminal where you started. If the command timed out, run it again there. While access is active, you can reopen the receipt from the original approval link.
 
@@ -44,6 +44,26 @@ You can then ask your agent for a change.
 > Use the training skill from my instance. Review my recent training and availability, and propose adjustments to next week's pending workouts. Explain the changes for my review.
 
 The training skill loads the [coaching workflow](../.agents/skills/athlete-panel-training-coaching/SKILL.md) for program creation and workout adjustments. The agent reads your context first, asks brief questions only when missing answers would materially change the plan, and proceeds directly when it has enough information. For a request such as “Generate a three-month trail-running program,” it clarifies unresolved goals, dates, availability, terrain and constraints, then prepares the requested program. Essential questions wait for your answer; minor assumptions are stated. This conversation happens in your agent, without requiring a special planning mode. Your answers do not apply calendar changes.
+
+### How the coach adapts training
+
+The coach compares your recent training with your usual routine. Tell it what has changed since an injury or a break, especially which movements you can do again and any restrictions that still apply. For example, you could say
+
+> Stairs feel fine again and my clinician lifted that restriction. Steep descents still bother me. Plan two gym sessions to support my trail running. Keep the squat so I can track progress, and vary the other exercises.
+
+An open injury entry alone won't keep you on the same exercises. Completing a workout alone doesn't establish recovery either. The coach asks about remaining limits only when the answer affects the session. With permission you can ask for a new injury, a dated update, a correction, resolution or deletion. Review each proposal in Agent workspace. Confirm each deletion separately. Workouts and reported feedback remain available. You can also use **Settings → Injury constraints** and log discomfort in the workout form. All three profiles can share recorded strength loads and repetitions within the history period. Your coach should distinguish missing sets from completed sets.
+
+Set ambition and exercise variety in **Settings → Coaching**. Full coaching can read them and suggest changes. “Take it easy this week” applies once. “Remember that I prefer a cautious progression” asks for a lasting change that you can review before saving.
+
+If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. Temporary answers stay in your conversation unless you request and approve a preference change. Moving a session unchanged skips this assessment.
+
+### Coaching history
+
+When you review a program, look for **Coaching decision**. It summarizes what the assistant proposes, why and what to reassess. Check it for private or medical information before applying. Reject a proposal if the summary contains something you do not want saved. The proposal keeps its summary even if you reject it.
+
+Full coaching shares up to ten recent applied decisions across programs. In **Settings → Coaching → Coaching history**, open a decision to see its proposal, choose **Hide from assistants** or share it again. Hiding stops future reads. It cannot retract a previous export. Undo removes a decision from future coaching context. Customize reading history and remembering new decisions separately. Existing grants need a new approval for either action.
+
+### Read and submit with the CLI
 
 With history access, the agent can read the approved period. These examples use a local instance. Substitute the address shown in your dialog.
 
@@ -69,7 +89,7 @@ They also allow proposals to change [plan phases](features/plan-phases.md) by de
 
 When **Cycling ZWO export** is enabled in **Plugins**, the planning context advertises `capabilities.zwiftWorkouts`, and proposals can list created or updated cycling workouts under `requirements.zwiftWorkoutIds`. Running `propose --check` validates Zwift compatibility (timed steps, fixed watts, watt bands, `% FTP` and directional ramps) before submission, and owner review labels verified workouts **Ready for Zwift**. Those same structured cycling prescriptions also run directly in **Smart trainer control** (`personal-plugins/trainer-control`) over Web Bluetooth FTMS once enabled in **Plugins**. [Zwift workout proposals](features/agent-training.md#zwift-workout-proposals) · [Cycling ZWO export](features/cycling-zwo-export.md) · [Smart trainer control](features/trainer-control.md)
 
-Tell your agent how a workout went, including any weights, sets and reps. For example, “I did 35 minutes, effort 7/10, and three sets of split squats for 8, 8 and 6 reps per side with two 6 kg kettlebells.” If you need a new connection, the agent can request the workout’s performed date. Choosing **Yes, for me to review** includes workout logging for the approved dates. Review the proposed log before saving it. Garmin and Apple Health supply the measurements for linked sessions. [Workout log proposals](features/agent-training.md#workout-log-proposals)
+Tell your agent how a workout went, including any weights, sets and reps. For example, “I did 35 minutes, effort 7/10, and three sets of split squats for 8, 8 and 6 reps per side with two 6 kg kettlebells.” If you need a new connection, the agent can request the workout’s performed date. A workout-specific connection starts with the requested day and action. Choose **Choose broader access** to create an unplanned workout or change a plan as well. Review the proposed log before saving it. Garmin and Apple Health supply the measurements for linked sessions. [Workout log proposals](features/agent-training.md#workout-log-proposals)
 
 The downloaded CLI saves one file per instance under `~/.config/athlete-panel/instances/` with owner-only file permissions. Credentials are **not encrypted on disk**. Grants expire, and you can revoke them in the app. The agent may read or propose only within the access you approved. Context and proposal files can contain personal data; keep them private and out of version control.
 

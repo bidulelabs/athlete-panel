@@ -1,4 +1,7 @@
 'use client';
+import { CoachingHistory } from './coaching-history';
+import { CoachingSettings } from './coaching-settings';
+import { InjuryTimeline } from './injury-progress';
 
 import {
   heartRateZoneBoundsSchema,
@@ -269,6 +272,7 @@ function ProfileForm({
 const settingsTabs = {
   profile: 'Profile & zones',
   'activity-sources': 'Activity sources',
+  coaching: 'Coaching',
   nutrition: 'Nutrition',
   notes: 'Notes',
   events: 'Events',
@@ -311,6 +315,7 @@ function AthleteSettings({
   const { data, request } = page;
   const [profileDirty, setProfileDirty] = useState(false);
   const [nutritionDirty, setNutritionDirty] = useState(false);
+  const [coachingDirty, setCoachingDirty] = useState(false);
   useDraftNavigation(() => profileDirty || nutritionDirty);
   const [editing, setEditing] = useState<{ kind: ContextKind; record?: any } | null>(null);
   const action = useAction();
@@ -325,6 +330,7 @@ function AthleteSettings({
         actions={
           tab !== 'profile' &&
           tab !== 'activity-sources' &&
+          tab !== 'coaching' &&
           tab !== 'nutrition' && (
             <AddButton onClick={() => setEditing({ kind })}>Add {kind}</AddButton>
           )
@@ -357,6 +363,12 @@ function AthleteSettings({
                 onOpenProfile={() => setTab('profile')}
               />
             )}
+          </div>
+          <div hidden={tab !== 'coaching'}>
+            {(tab === 'coaching' || coachingDirty) && (
+              <CoachingSettings onDirty={setCoachingDirty} />
+            )}
+            {tab === 'coaching' && <CoachingHistory />}
           </div>
           {tab === 'activity-sources' && <ActivitySourceOptions />}
           {(tab === 'notes' || tab === 'events' || tab === 'injuries') && (
@@ -429,6 +441,7 @@ function AthleteSettings({
                         <MarkdownContent
                           source={record.body ?? record.description ?? record.notes}
                         />
+                        {kind === 'injury' && <InjuryTimeline editable injury={record} />}
                         {kind === 'injury' && record.notes && (
                           <section className="context-record-notes" aria-label="Additional notes">
                             <h3>Additional notes</h3>

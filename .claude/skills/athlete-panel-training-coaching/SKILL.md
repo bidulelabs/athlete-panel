@@ -20,6 +20,8 @@ Use the following references at the indicated decision. Combine applicable rows 
 | Before choosing the dose or direction of any session or program | [Weigh ambition, progression, maintenance and recovery](../../../.agents/skills/athlete-panel-training-coaching/references/progressive-overload.md) |
 | Planning or adapting strength work | [Set the dose](../../../.agents/skills/athlete-panel-training-coaching/references/strength-training.md) and [compare movements and vary accessories](../../../.agents/skills/athlete-panel-training-coaching/references/exercise-selection.md) |
 | Planning or adapting running, trail, cycling or mixed endurance work | [Choose sport-specific sessions and combine demands](../../../.agents/skills/athlete-panel-training-coaching/references/endurance-training.md) |
+| Choosing run types, paces, session limits or a return after time off for a running session | [Choose run types, paces and limits](../../../.agents/skills/athlete-panel-training-coaching/references/running-intensities.md) |
+| Preparing for a running race or planning the weeks of a running season | [Shape a running build for the race distance](../../../.agents/skills/athlete-panel-training-coaching/references/race-distance-running.md) |
 | Organizing multiple weeks or adjusting a session within a block or season | [Connect weekly choices to phases](../../../.agents/skills/athlete-panel-training-coaching/references/periodization.md) |
 | For every training proposal before technical validation | [Review, correct and explain the draft](../../../.agents/skills/athlete-panel-training-coaching/references/program-review.md) |
 

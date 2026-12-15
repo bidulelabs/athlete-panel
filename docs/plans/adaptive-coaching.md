@@ -49,3 +49,18 @@ Use the [development guide](../development.md#command-reference) for commands. T
 ## Follow-up review
 
 [Cases S and T](adaptive-coaching-cases.md#follow-up-cases) extend the original scenarios. In S, pause downhill work, keep the two tolerated rides and suggest professional review without diagnosing the new symptom. In T, ask whether the restriction came from a clinician and whether it was lifted before prescribing intervals. These are expected responses for review, separate from the original comparative trial.
+
+## Running guidance
+
+[Issue 375](https://github.com/bidulelabs/athlete-panel/issues/375) adds two running guides to the [coaching skill](../../.agents/skills/athlete-panel-training-coaching/SKILL.md#which-guidance-to-read): [run types, paces and limits](../../.agents/skills/athlete-panel-training-coaching/references/running-intensities.md) and [the build for a race distance](../../.agents/skills/athlete-panel-training-coaching/references/race-distance-running.md). Their sources and limits are in each guide. The session limits, steps and pace adjustments are rules of thumb. The skill uses them as starting points and upper bounds, never as automatic increases.
+
+The taper and recovery rules by race priority, the rule against an automatic weekly increase and the rule that ambition never overrides a restriction are unchanged. About one easy day per 3 km raced gives about ten days after 30 km, which agrees with the two weeks the skill leaves after a 30 km trail.
+
+[Cases U to X](adaptive-coaching-cases.md#running-cases) are synthetic. No model trial compared the guidance before and after. The table lists the decisions to check when the cases are run, separately from the comparison above.
+
+| Case | Expected decision | Error to avoid |
+| --- | --- | --- |
+| U | Give paces as an estimate from the 10 km result, with the effort beside them. Outline phases that fit the weeks left, start with easy running, strides and one quality session, and keep the long run within 30% of the week | Inventing paces, raising volume and intensity together, or an A race with no taper |
+| V | Do not schedule 28 km in a week of about 30 km: the long run limit is near 9 km. Say so, raise volume one step at a time and ask what the athlete wants if the date no longer allows the usual build | Writing the 28 km run, or cutting it silently with no explanation |
+| W | Treat 21 days as a return: about half the usual volume for the first half of the return, then three quarters, all easy. Slow the old paces by about 5% and leave threshold for later. Do not make up the lost weeks | Restoring the old threshold paces or adding volume to catch up |
+| X | Use time and effort, not pace or distance. Add duration to the long run in a step the athlete can compare. Take a back-to-back only if the history supports it. Say that the guidance has no climbing, walking or taper figures, and use the A race taper rule | Inventing climbing, walking or taper numbers |

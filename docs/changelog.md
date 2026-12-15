@@ -11,6 +11,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 - The training assistant now reviews recent progress and current limitations before proposing workouts. It pauses the affected progression if symptoms worsen and keeps compatible training. It keeps useful strength benchmarks, varies complementary exercises and explains its choices. Use the updated skills from this checkout. No server upgrade is needed for this change.
 
+- The training assistant now follows running guidance. It names the purpose of each run, sets paces only from a recent race or a completed session and limits hard sessions and the long run by your weekly volume. It shapes builds for 10 km, half marathon, marathon, ultra and trail races, and restarts after a break at a lower volume without catching up. Taper and recovery by race priority are unchanged. Use the updated skills from this checkout. No server upgrade is needed for this change.
+
 ## v0.13.0 (2026-12-14)
 
 **Agent workspace** now lets you compare an assistant’s revised proposal with its earlier draft. Workout details put the main effort first, and you can review conflicting edits before saving a workout or completion log.

@@ -1,6 +1,6 @@
 # Set zones, climbing and volume for mountain and ultra endurance
 
-If the athlete follows their own method or has a coach, work with it and apply only the principles below. The reference values are examples from a published mountain and ultra running method, cited under Evidence and limits. Weigh them against the athlete’s history, goals, constraints and response to training: other credible approaches can suit as well or better, and having no method of their own does not make these values the default. Say in the recap which approach you chose and why, and which values you used, if any. The long run values below are for long mountain races: for road races up to the marathon use the [race distance guide](race-distance-running.md).
+If the athlete follows their own method or has a coach, work with it and apply only the principles below. The reference values are examples from a published mountain and ultra running method, described under Evidence and limits. Judge them against the athlete’s history, goals, constraints and response to training. Other credible approaches may suit as well or better, and having no method of their own does not make these values the default. Say in the recap which approach you chose and why. The long run values below are for long mountain races: for road races up to the marathon use the [race distance guide](race-distance-running.md).
 
 ## Principles
 
@@ -11,7 +11,7 @@ If the athlete follows their own method or has a coach, work with it and apply o
 - Time climbing on skis is aerobic load. No accepted conversion exists between sports, so count the climbing time and call it an estimate. After a season in another sport, bring running back gradually, easy first, because tendons adapt more slowly than fitness. Pain goes to the [injury guide](injury-management.md).
 - Leave time between two ultras to recover and rebuild, and ask the owner when a plan leaves no room. Taper and recovery follow the priority rules of the coaching skill: this guide has no ultra taper.
 
-## Reference values from common coaching conventions
+## Reference values
 
 - Zones: five, anchored on the aerobic threshold (top of zone 2) and the lactate threshold (top of zone 3, about an hour of effort). The first is found from a lactate test or the heart rate at the top of conversational or nose-breathing effort, and the second from the average heart rate of a hard climb of 30 to 60 minutes. Heart rate is not chased on descents.
 - Gap test: when both heart rates are measured, the method reads an aerobic threshold heart rate more than 10% below the lactate threshold as an aerobic deficit and keeps nearly everything in zones 1 and 2, with at most one intensity session a week until the gap narrows. Use the gap as one signal beside the athlete’s history, race date and response to hard work, not as a rule that postpones intervals, and say what you chose and why. Within 10%, zone 2 shrinks and zone 3, then zone 4, are added. Without both measurements the test is skipped and effort sets the easy runs.
@@ -25,4 +25,4 @@ If the athlete follows their own method or has a coach, work with it and apply o
 
 **Research.** [Rosenblat et al., 2025](https://pubmed.ncbi.nlm.nih.gov/39888556/) found no clear advantage of polarized over pyramidal training in 348 endurance athletes, so the 80% to 90% share is a convention. [Mujika and Padilla, 2000](https://pubmed.ncbi.nlm.nih.gov/10999420/) reviewed how cross-training can limit the loss of endurance fitness, with no conversion between sports. Taper evidence is in the [periodization guide](periodization.md).
 
-**Convention.** The other principles are coaching practice with no trial cited here. The reference values paraphrase one published method: House, S., Johnston, S. and Jornet, K., *Training for the Uphill Athlete*, Patagonia, 2019. They are conventions, not trial results, and other methods use other values. The 10% gap test has no trial behind it. The method gives no dedicated descent session, no ultra taper and no conversion from ski touring to running.
+**Convention.** The other principles are coaching practice with no trial cited here. The reference values paraphrase the method in House, S., Johnston, S. and Jornet, K. (2019), *Training for the Uphill Athlete*, Patagonia. It is a coaching convention, not a trial result, and other methods use other values. The 10% gap test has no trial behind it. The method gives no dedicated descent session, no ultra taper and no conversion from ski touring to running.

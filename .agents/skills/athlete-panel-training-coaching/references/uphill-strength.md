@@ -1,6 +1,6 @@
 # Build muscular endurance for steep climbs and long descents
 
-If the athlete follows their own method or has a coach, work with it and apply only the principles below. The reference sessions are examples from a published mountain and ultra running method, cited under Evidence and limits. Weigh them against the athlete’s history, goals, constraints and response to training: other credible approaches can suit as well or better, and having no method of their own does not make these sessions the default. Say in the recap which approach you chose and why, and which values you used, if any. Read the [strength guide](strength-training.md) and the [exercise selection guide](exercise-selection.md) for the dose and the exercises of any session: this guide adds what steep work is for and when it fits.
+If the athlete follows their own method or has a coach, work with it and apply only the principles below. The reference sessions are examples from a published mountain and ultra running method, described under Evidence and limits. Judge them against the athlete’s history, goals, constraints and response to training. Other credible approaches may suit as well or better, and having no method of their own does not make these sessions the default. Say in the recap which approach you chose and why. Read the [strength guide](strength-training.md) and the [exercise selection guide](exercise-selection.md) for the dose and the exercises of any session: this guide adds what steep work is for and when it fits.
 
 ## Principles
 
@@ -9,7 +9,7 @@ If the athlete follows their own method or has a coach, work with it and apply o
 - Count hard steep work with the week’s intensity, as the [mountain endurance guide](mountain-endurance.md) does, and keep it apart from harder intervals. When climbs do not get easier, look at total volume before adding sessions.
 - Plan descents from the athlete’s history. The reference sessions include no dedicated descent session, so do not invent one from them.
 
-## Reference sessions from common coaching conventions
+## Reference sessions
 
 - Signs of a muscular endurance deficit: the legs give out before the breathing, pace falls in an effort under 2 hours with no lack of fuel, descents leave the legs wrecked for days, or heart rate falls while the effort rises.
 - Checks before the sessions: in a squat, a step-up and a single-leg sit to stand, a knee drifting more than about 2.5 cm from the line of the foot points to general strength first. A plank under 30 seconds points to core and general strength first, and over 60 seconds to readiness, with both between. Without better knee control after 3 weeks, send the athlete to a professional.
@@ -22,4 +22,4 @@ If the athlete follows their own method or has a coach, work with it and apply o
 
 **Research.** [Blagrove et al., 2018](https://pubmed.ncbi.nlm.nih.gov/29249083/) reviewed 24 studies of strength training in middle- and long-distance runners. Running economy and short time trials generally improved, with mixed results. The runners raced 1.5 to 10 km, not mountain or ultra distances, and the review sets no steep session.
 
-**Convention.** The other principles are coaching practice with no trial cited here. The reference sessions paraphrase one published method: House, S., Johnston, S. and Jornet, K., *Training for the Uphill Athlete*, Patagonia, 2019. They are conventions, not trial results, and other methods use other sessions. The method includes no dedicated descent session.
+**Convention.** The other principles are coaching practice with no trial cited here. The reference sessions paraphrase the method in House, S., Johnston, S. and Jornet, K. (2019), *Training for the Uphill Athlete*, Patagonia. It is a coaching convention, not a trial result, and other methods use other sessions. The method includes no dedicated descent session.

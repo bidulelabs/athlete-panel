@@ -45,7 +45,9 @@ export async function standaloneAgent(origin: string) {
   const cli = await asset('athlete-panel.mjs');
   const guide = await asset('start.md');
   expect(guide).toContain('Athlete Panel v' + version);
-  expect(guide).toContain(createHash('sha256').update(cli).digest('hex'));
+  const sha256 = createHash('sha256').update(cli).digest('hex');
+  expect(guide).toContain(sha256);
+  expect(JSON.parse(await asset('cli.json'))).toEqual({ version, sha256 });
   const files = ['start.md', 'planning.md', 'coaching.md', 'contracts.json', 'athlete-panel.mjs'];
   for (const text of [guide, await asset('planning.md'), await asset('coaching.md')]) {
     expect(text).not.toMatch(/pnpm agent|AGENTS\.md|\.\.\/|\{\{/);
@@ -150,8 +152,13 @@ export async function checkSetupDialog(page: Page, origin: string, capture: stri
     'href',
     '/agent-setup/athlete-panel.mjs',
   );
-  const command = 'node athlete-panel.mjs --url ' + origin + ' connect';
-  await expect(dialog).toContainText(command);
+  const cli = await page.request.get('/agent-setup/athlete-panel.mjs');
+  expect(cli.ok()).toBe(true);
+  const sha256 = createHash('sha256')
+    .update(await cli.body())
+    .digest('hex');
+  const command = `echo '${sha256}  athlete-panel.mjs' | shasum -a 256 -c - && node athlete-panel.mjs --url ${origin} connect`;
+  await expect(dialog.locator('.token-reveal')).toHaveText(command);
   await expect(dialog.getByRole('link', { name: 'setup guide' })).toHaveAttribute(
     'href',
     origin + '/agent-setup/start.md',

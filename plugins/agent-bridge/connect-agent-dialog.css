@@ -114,6 +114,7 @@
 }
 .agent-setup .token-reveal {
   font-size: 13px;
+  white-space: pre-wrap;
 }
 .agent-setup a {
   text-decoration: underline;

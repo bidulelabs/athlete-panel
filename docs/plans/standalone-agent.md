@@ -29,3 +29,11 @@ On 2026-12-15 the [disconnect regression](../../tests/integration/agent-connecti
 The [demo storage checks](../../tests/integration/public-demo.test.ts) fill the shared allowance to within 128 bytes of 32 MiB. A planning read and a proposal submission each return `429 public_demo_limit` and leave no new row. Both succeed again when space is available.
 
 The production build, all 704 integration tests on isolated PostgreSQL 17 and all 20 [connection browser checks](../../tests/e2e/agent-connect.spec.ts) on desktop and phone Chromium passed. The browser checks use the downloaded CLI and exercise cleanup during a subsequent enrollment.
+
+## Demo limits and terminal verification
+
+The second review on 2026-12-15 added coverage for an expired session whose database row still exists. The [demo tests](../../tests/integration/public-demo.test.ts) exercise all four history operations against the shared request budget. They also verify that two agents approved by the same session share 8 MiB, another visitor can still save a snapshot, and writes above either the session or 32 MiB global limit roll back. The [two-origin test](../../tests/unit/standalone-agent.test.ts) uses synthetic profiles and a simulated server.
+
+The [terminal dialog](../images/standalone-agent/private-terminal-checksum.png) now shows the expected SHA-256 inside the copyable command. A local shell check launched the downloaded CLI with `--help` and stopped before running a modified copy. Browser checks verified the clipboard contents against the downloaded bytes and disabled copying on a missing, invalid or mismatched release file.
+
+The production build and `pnpm check` passed with 2,144 unit tests. All 704 integration tests, 12 focused private browser checks and 26 demo browser checks passed on synthetic instances. The Chromium runs covered desktop and phone layouts in both themes, including workout planning and logging. No deployment was performed.

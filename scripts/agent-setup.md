@@ -8,6 +8,8 @@ This instance supplies the [standalone CLI](athlete-panel.mjs) and the training 
 2. Check for Node.js 22.13 or later and network access to this instance. HTTPS is required except on loopback. A loopback URL works only from the same machine. If unavailable, explain what is missing and let the athlete run the manual steps from **Agent workspace → Connect an agent**.
 3. Save the linked file as `athlete-panel.mjs` in a private working directory. Fetch it directly from this origin without credentials or redirects. Compare its SHA-256 with `{{SHA256}}` to check the download matches this release. If it differs, refresh this guide and stop if it still differs. Do not pipe a download into a shell.
 
+Run `shasum -a 256 athlete-panel.mjs` to print the checksum. If `shasum` is unavailable, use `sha256sum athlete-panel.mjs` on Linux or `Get-FileHash .\athlete-panel.mjs -Algorithm SHA256` in PowerShell. A matching checksum detects a stale or damaged download. You still need to trust the server that supplied both files.
+
 ## Pair in the browser
 
 Run the following command and keep it running while the athlete approves.

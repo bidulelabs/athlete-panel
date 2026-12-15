@@ -13,7 +13,9 @@ The message points directly to `/agent-setup/start.md` on your instance. The gui
 
 ### Connect manually
 
-On the first step, select **Use a terminal**. Download the CLI in a private directory on the machine where your agent runs. Compare its SHA-256 with the value in the linked setup guide. If they differ, refresh the guide and download again. Run the displayed command from that directory. This example connects to a local instance on port 3000.
+On the first step, select **Use a terminal**. Download the CLI in a private directory on the machine where your agent runs. In that directory, run the command from **Copy command** in a shell with `shasum`. It checks the SHA-256 and starts the CLI only if the file matches the release. A mismatch can indicate an old or damaged download. Refresh the page and download again. The checksum comes from the same server as the file, so use an instance you trust.
+
+If you don’t have `shasum`, follow the setup guide to compare the checksum using `sha256sum` or PowerShell. Once it matches, use the connection command with your instance address. This example uses a local instance on port 3000.
 
 ```sh
 node athlete-panel.mjs --url http://127.0.0.1:3000 connect
@@ -27,7 +29,7 @@ Use **Enter Demo** and follow [the same steps](#connect-an-agent). The download 
 
 Use made-up data only. Your agent can read records other visitors have edited. Only the browser session that approved the connection can see its drafts, apply or reject them, or disconnect the agent. Applied changes and their summaries become part of the shared workspace. The sample proposal is read-only.
 
-Agent access lasts up to one hour and ends sooner if you sign out or the demo resets. The next reset clears your connections and proposals. [Demo behavior](features/public-demo.md#agent-connections)
+Agent access lasts up to one hour and ends sooner if you sign out or the demo resets. All agents you approve in one session share 8 MiB for planning snapshots and proposals. History reads count toward demo request limits. The next reset clears your connections and proposals. [Demo behavior](features/public-demo.md#agent-connections)
 
 ## Propose training changes
 

@@ -26,6 +26,8 @@ The [2026-12-14 request](../plans/public-demo.md#visitor-agent-connections) enab
 
 Agent access lasts up to one hour. Disconnection, session loss or a reset ends access sooner. The approving session can still decide proposals after the hour, subject to the [usual grant revocation and review rules](agent-training.md#proposal-inbox). Signing in again creates a new session. Resetting the demo clears all proposals and connections.
 
+Agent history, planning reads, proposal checks and submissions share the [demo request limits](#intended-behavior) with browser edits. Each approving session can store up to 8 MiB of snapshots and proposals across all its agents. A second connection in the same session shares that allowance. The demo has 32 MiB for all sessions and the sample combined.
+
 ## Acceptance scenarios
 
 | Situation | Expected result |
@@ -42,7 +44,9 @@ Agent access lasts up to one hour. Disconnection, session loss or a reset ends a
 | Visitor enters external Markdown links or opens **Settings** / **Plugins** / **Garmin** in public demo mode | External links (`https://`, `http://`, `//`, `mailto:`) render as plain text without clickable `<a>` tags while `#` footnote anchors stay usable; `<OperationalStatus />` and the **Garmin** view suppress false worker/backup failure banners. |
 | CLI starts agent enrollment (`POST /api/agent/connect`) on the public demo | The normal enrollment budget applies. Only a signed-in visitor with the code can approve access. A request carrying a browser Origin header is refused. |
 | Visitor approves an agent, submits proposals and reviews them | Only the approving session sees the new connection and proposals, including counts, archive pages, search, details and comparisons. Applying a reviewed proposal respects the shared workspace limits and updates the calendar for everyone. |
-| A new planning snapshot or proposal would exceed the shared 32 MiB agent storage limit | The request returns `429 public_demo_limit` and the database retains neither the oversized snapshot nor the oversized proposal. |
+| A history request reaches the demo request limit | All four history operations return `429 rate_limited` with `Retry-After`. An invalid grant returns 401 before spending capacity. |
+| A snapshot or proposal would exceed 8 MiB in one session or 32 MiB overall | The write rolls back with `429 public_demo_limit`. Another session can still write when only the first session is full. |
+| A session expires while its grant is still valid and the session row still exists | The agent loses context access, the session’s lists contain only the sample, and applying a pending proposal returns 403. |
 | Another session tries to use a known ID | Individual reads return 404. Disconnect, apply and single or bulk rejection return 403, including on retries. One ineligible ID prevents the entire batch. |
 | Agent reads context after the visitor signs out or the demo resets | Access fails. The prior session’s drafts do not appear in a later session. |
 | A beta or release candidate is published | Publication skips automatic deployment and database refresh. |
@@ -57,7 +61,7 @@ Agent access lasts up to one hour. Disconnection, session loss or a reset ends a
 
 ## Observed implementation
 
-[Agent Bridge](../../plugins/agent-bridge/demo.ts) checks the authenticated session against approval metadata. The [seed](../../scripts/seed-demo.ts) identifies the shared sample grant explicitly. The [CLI route](../../apps/web/app/api/agent/[operation]/route.ts) charges planning reads, preflight and submission against the demo mutation budget. The implementation caps stored planning snapshots and proposal commands, changes, context and summaries at 32 MiB combined, measured with PostgreSQL column sizes. Excess writes roll back with `429 public_demo_limit`. [Database checks](../../tests/integration/public-demo.test.ts) and [browser checks](../../tests/e2e/workspace.spec.ts) cover the visitor flow.
+[Agent Bridge](../../plugins/agent-bridge/demo.ts) checks the authenticated session against approval metadata. The [seed](../../scripts/seed-demo.ts) identifies the shared sample grant explicitly. The [CLI route](../../apps/web/app/api/agent/[operation]/route.ts) validates grants before charging history reads, planning reads, preflight and submission to the demo mutation budget. Both storage limits count the PostgreSQL column sizes of planning snapshots and proposal commands, changes, context and summaries. Excess writes roll back with `429 public_demo_limit`. [Database checks](../../tests/integration/public-demo.test.ts) and [browser checks](../../tests/e2e/workspace.spec.ts) cover the visitor flow.
 
 The seed creates workouts and logs the shortened interval session before saving the synthetic activities. [Training's automatic matcher](../../plugins/training/automatic-linking.ts) links unique day and sport matches in the import transaction. [Weekday tests](../../tests/unit/demo-seed.test.ts) exercise all seven reset days. The [browser checks](../../tests/e2e/workspace.spec.ts) open a linked partial workout and its recording on desktop and phone.
 

@@ -21,7 +21,7 @@ import { loadProfile } from '../../instance/services';
 import { findRaceEvent } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
 import { isUpToOneYearAhead } from './connection-periods';
-import { activeDemoSession } from './demo';
+import { demoGrantFilter } from './demo';
 
 type ConnectionRow = {
   id: string;
@@ -76,7 +76,7 @@ async function publicStatus(
   if (status === 'approved') {
     const [stored] =
       await tx`select id,label,scope,expires_at,revoked from host.grants where id=${row.grant_id}
-        ${activeDemoSession(tx)}`;
+        ${demoGrantFilter(tx)}`;
     if (!stored || stored.revoked) status = 'cancelled';
     else if (stored.expires_at.getTime() <= Date.now()) status = 'expired';
     else

@@ -4,9 +4,9 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- **Agent workspace → Connect an agent** now [walks you through copying a message, sending it to your agent and approving access](ai-agents.md#connect-an-agent). You can also download the standalone CLI and connect in a terminal. The agent needs Node.js 22.13 or later and access to the instance. Each instance has its own connection. Disconnecting from the CLI blocks pending proposals even after the connection expires. The standard web update includes the files. Custom deployments should serve `/agent-setup/` from the matching web build. No database or settings changes are required.
+- **Agent workspace → Connect an agent** now [walks you through copying a message, sending it to your agent and approving access](ai-agents.md#connect-an-agent). The terminal command checks the standalone CLI’s SHA-256 before connecting. If you don’t have `shasum`, the setup guide lists alternatives. The agent needs Node.js 22.13 or later and access to the instance. Each instance has its own connection. Disconnecting from the CLI blocks pending proposals even after the connection expires. The standard web update includes the files. Custom deployments should serve `/agent-setup/` from the matching web build. No database or settings changes are required.
 
-- In the [public demo](features/public-demo.md#agent-connections), connect an agent for up to one hour and review, apply or reject its proposals from the browser session that approved it. Applied changes are shared. The sample stays read-only. Demo operators should deploy the updated web app and seed together through the usual demo release workflow. Private installations need no configuration change or database migration.
+- In the [public demo](features/public-demo.md#agent-connections), connect an agent for up to one hour and review, apply or reject its proposals from the browser session that approved it. Applied changes are shared. The sample stays read-only. History reads count toward the demo request limits. Each browser session can use up to 8 MiB of the 32 MiB shared agent storage. Demo operators should deploy the updated web app and seed together through the usual demo release workflow. Private installations need no configuration change or database migration.
 
 ## v0.13.0 (2026-12-14)
 

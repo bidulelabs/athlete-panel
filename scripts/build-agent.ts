@@ -67,9 +67,10 @@ async function skill(name: 'planning' | 'coaching') {
 async function generate() {
   const version = await readPackageVersion(root);
   const cli = await bundle(version);
+  const sha256 = createHash('sha256').update(cli).digest('hex');
   const guide = (await source('scripts/agent-setup.md'))
     .replace('{{VERSION}}', version)
-    .replace('{{SHA256}}', createHash('sha256').update(cli).digest('hex'));
+    .replace('{{SHA256}}', sha256);
   const options = { reused: 'ref', unrepresentable: 'any' } as const;
   const contracts = {
     agentProposal: z.toJSONSchema(proposalSubmissionSchema, options),
@@ -77,6 +78,7 @@ async function generate() {
   };
   const assets = {
     'athlete-panel.mjs': cli,
+    'cli.json': JSON.stringify({ version, sha256 }) + '\n',
     'start.md': guide,
     'planning.md': await skill('planning'),
     'coaching.md': await skill('coaching'),

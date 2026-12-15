@@ -57,17 +57,20 @@ async function dispatch(request: Request, operation: string) {
       return json(await pollConnection(token));
     if (operation === 'connect-cancel' && request.method === 'POST')
       return json(await cancelConnection(token));
-    // Validate before spending the shared edit budget or reading a large proposal body.
-    if (isPublicDemo() && ['context', 'propose-check', 'propose'].includes(operation)) {
+    const history =
+      request.method === 'POST' &&
+      ['history-discover', 'history-summary', 'history-records', 'history-context'].includes(
+        operation,
+      );
+    // Validate before spending the shared demo budget or reading the request body.
+    if (
+      isPublicDemo() &&
+      (history || ['context', 'propose-check', 'propose'].includes(operation))
+    ) {
       await grantForToken(token);
       await consumeRequestBudget(PUBLIC_DEMO_MUTATION_BUDGET, loginClient(request));
     }
-    if (
-      ['history-discover', 'history-summary', 'history-records', 'history-context'].includes(
-        operation,
-      ) &&
-      request.method === 'POST'
-    )
+    if (history)
       return json(
         await readHistory(
           token,

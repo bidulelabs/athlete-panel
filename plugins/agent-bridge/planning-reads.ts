@@ -14,7 +14,7 @@ export async function rememberPlanningRead(
   const inserted = await tx`insert into agent_bridge.planning_reads(grant_id,digest,snapshot)
     values(${grantId},${contextDigest},${tx.json(context as never)})
     on conflict (grant_id,digest) do nothing`;
-  if (inserted.count) await checkDemoAgentStorage(tx);
+  if (inserted.count) await checkDemoAgentStorage(tx, grantId);
   return contextDigest;
 }
 

@@ -175,6 +175,35 @@ test('blocked clipboard allows manual setup and both planning styles stay availa
   await expect(dialog.getByRole('alert')).toBeHidden();
 });
 
+test('terminal setup withholds the command if the checksum is unavailable, invalid or from another release', async ({
+  page,
+}) => {
+  await workspace(page, { grants: [] });
+  await page.setViewportSize({ width: 320, height: 568 });
+  const trigger = page.getByRole('button', { name: 'Connect an agent', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Connect your agent' });
+  const path = '**/agent-setup/cli.json';
+  const metadata = await (await page.request.get('/agent-setup/cli.json')).json();
+  for (const json of [
+    null,
+    { ...metadata, sha256: 'invalid' },
+    { ...metadata, version: '0.0.0' },
+  ]) {
+    await page.route(path, (route) => (json ? route.fulfill({ json }) : route.abort()));
+    await trigger.click();
+    await dialog.getByRole('button', { name: 'Use a terminal' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('Couldn’t load the checksum');
+    await expect(dialog.getByRole('button', { name: 'Copy command' })).toBeDisabled();
+    await expect(dialog).not.toContainText('node athlete-panel.mjs');
+    await page.keyboard.press('Escape');
+    await page.unroute(path);
+  }
+  await trigger.click();
+  await dialog.getByRole('button', { name: 'Use a terminal' }).click();
+  await expect(dialog.getByRole('button', { name: 'Copy command' })).toBeEnabled();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test('connection details retain exact scopes while inactive grants stay collapsed', async ({
   page,
 }, info) => {

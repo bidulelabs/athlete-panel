@@ -44,7 +44,8 @@ import {
 } from '../../plugins/agent-bridge/connections';
 import { checkDemoAgentStorage } from '../../plugins/agent-bridge/demo';
 import { inboxPage, readAgentWorkspaceLists } from '../../plugins/agent-bridge/workspace-lists';
-import { demoSessionHash } from '../../instance/public-demo';
+import { demoSessionHash, PUBLIC_DEMO_MUTATION_BUDGET } from '../../instance/public-demo';
+import { POST } from '../../apps/web/app/api/agent/[operation]/route';
 import { DEMO_HISTORY_DAYS } from '../../scripts/lib/demo-history';
 import { DEMO_RACE_TITLE } from '../../scripts/lib/demo-race';
 import { DEMO_PROPOSAL_SUMMARY } from '../../scripts/lib/demo-proposal';
@@ -159,36 +160,42 @@ async function assertEnrichedPublicDemo() {
   return state;
 }
 
-async function expectAgentStorageRollback(grantId: string, write: () => Promise<unknown>) {
+async function withFullAgentStorage(
+  grantId: string,
+  scope: 'shared' | 'visitor',
+  check: () => Promise<void>,
+) {
   const sql = connection();
+  const shared = scope === 'shared';
+  const filter = shared ? sql`` : sql`where grant_id=${grantId}`;
   // Fill to within 128 bytes of the cap in 1 KiB chunks so PostgreSQL won't compress the padding.
   await sql`with remaining as (
-    select 32 * 1024 * 1024
-      - (select coalesce(sum(pg_column_size(snapshot)),0) from agent_bridge.planning_reads)
+    select ${(shared ? 32 : 8) * 1024 * 1024}::int
+      - (select coalesce(sum(pg_column_size(snapshot)),0) from agent_bridge.planning_reads ${filter})
       - (select coalesce(sum(pg_column_size(commands) + pg_column_size(changes)
-        + pg_column_size(context) + pg_column_size(summary)),0) from host.proposals) as bytes
+        + pg_column_size(context) + pg_column_size(summary)),0) from host.proposals ${filter}) as bytes
   )
   insert into agent_bridge.planning_reads(grant_id, digest, snapshot)
   select ${grantId}, 'padding-' || n,
     to_jsonb(repeat('x', least(bytes - n, 1024)::int - pg_column_size(to_jsonb(''::text))))
   from remaining, generate_series(0, bytes - 128, 1024) n`;
   try {
-    await transaction(checkDemoAgentStorage); // The next write must be what crosses the limit.
-    await expect(write()).rejects.toMatchObject({ status: 429, code: 'public_demo_limit' });
+    await check();
   } finally {
     await sql`delete from agent_bridge.planning_reads where grant_id=${grantId} and digest like 'padding-%'`;
   }
 }
 
+async function demoBrowser() {
+  const cookie = await login(PUBLIC_DEMO_PASSWORD);
+  const owner = { actor: 'owner' as const, demoSessionHash: demoSessionHash(cookie) };
+  const lists = () => transaction((tx) => readAgentWorkspaceLists(tx, owner.demoSessionHash));
+  return { cookie, owner, lists };
+}
+
 async function checkDemoAgents(today: string) {
-  const browser = async () => {
-    const cookie = await login(PUBLIC_DEMO_PASSWORD);
-    const owner = { actor: 'owner' as const, demoSessionHash: demoSessionHash(cookie) };
-    const lists = () => transaction((tx) => readAgentWorkspaceLists(tx, owner.demoSessionHash));
-    return { cookie, owner, lists };
-  };
-  const a = await browser(),
-    b = await browser();
+  const a = await demoBrowser(),
+    b = await demoBrowser();
   const sample = await a.lists();
   const restricted = { status: 403, code: 'public_demo_restricted' };
   const request = await startConnection({ label: 'Visitor assistant' });
@@ -217,7 +224,16 @@ async function checkDemoAgents(today: string) {
     restricted,
   );
   const sql = connection();
-  await expectAgentStorageRollback(grantId, () => contextForToken(request.token));
+  const expectRollback = async (write: () => Promise<unknown>) => {
+    for (const scope of ['shared', 'visitor'] as const) {
+      const padding = scope === 'shared' ? sample.grants[0]!.id : grantId;
+      await withFullAgentStorage(padding, scope, async () => {
+        await transaction((tx) => checkDemoAgentStorage(tx, grantId));
+        await expect(write()).rejects.toMatchObject({ status: 429, code: 'public_demo_limit' });
+      });
+    }
+  };
+  await expectRollback(() => contextForToken(request.token));
   expect(
     await sql`select digest from agent_bridge.planning_reads where grant_id=${grantId}`,
   ).toHaveLength(0);
@@ -229,7 +245,7 @@ async function checkDemoAgents(today: string) {
       idempotencyKey: randomUUID(),
       commands: [{ action: 'plan.create', values: { title: summary, startDate: today } }],
     });
-  await expectAgentStorageRollback(grantId, () => submit('Session plan'));
+  await expectRollback(() => submit('Session plan'));
   expect(await sql`select id from host.proposals where grant_id=${grantId}`).toHaveLength(0);
   const first = await submit('Session plan');
   const second = await submit('Other draft');
@@ -274,6 +290,99 @@ async function checkDemoAgents(today: string) {
   const next = await startConnection({ label: 'Decline' });
   await denyConnection({ id: next.id });
   expect((await pollConnection(next.token)).status).toBe('denied');
+  await logout(b.cookie);
+}
+
+async function checkHistoryBudget(token: string) {
+  const sql = connection();
+  const { namespace, clientLimit } = PUBLIC_DEMO_MUTATION_BUDGET;
+  const history = (operation: string, credential = token) => {
+    const request = new Request('http://localhost/api/agent/' + operation, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + credential, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    return POST(request, { params: Promise.resolve({ operation }) });
+  };
+  expect((await history('history-discover')).status).toBe(200);
+  await sql`update host.request_budgets set count=${clientLimit}
+    where namespace=${namespace} and key<>'global'`;
+  for (const operation of [
+    'history-discover',
+    'history-summary',
+    'history-records',
+    'history-context',
+  ]) {
+    expect((await history(operation, 'X'.repeat(43))).status).toBe(401);
+    const response = await history(operation);
+    expect(response.status).toBe(429);
+    expect(response.headers.has('Retry-After')).toBe(true);
+  }
+  expect(
+    await sql`select count from host.request_budgets where namespace=${namespace} and key='global'`,
+  ).toEqual([{ count: 1 }]);
+}
+
+async function checkAgentSessionLimits(today: string) {
+  const a = await demoBrowser(),
+    b = await demoBrowser();
+  const sample = await a.lists();
+  const connect = async (visitor: typeof a) => {
+    const { id, code, token } = await startConnection(
+      { label: 'Demo assistant' },
+      'session-limits',
+    );
+    const approved = await approveConnection(
+      {
+        id,
+        code,
+        label: 'Demo assistant',
+        version: 2,
+        history: {
+          from: today,
+          to: today,
+          categories: ['training'],
+          includeNotes: false,
+          weekStartsOn: 1,
+        },
+        planning: { from: today, to: today },
+      },
+      visitor.owner,
+    );
+    return { token, grantId: approved.grant!.id };
+  };
+  const first = await connect(a),
+    second = await connect(a),
+    other = await connect(b);
+  await withFullAgentStorage(first.grantId, 'visitor', async () => {
+    await expect(contextForToken(second.token)).rejects.toMatchObject({
+      status: 429,
+      code: 'public_demo_limit',
+    });
+    await contextForToken(other.token);
+  });
+  await checkHistoryBudget(second.token);
+  const { contextDigest } = await contextForToken(second.token);
+  const { id, digest } = await submitProposal(second.token, {
+    contextDigest,
+    summary: 'Pending at expiry',
+    idempotencyKey: randomUUID(),
+    commands: [{ action: 'plan.create', values: { title: 'Pending at expiry', startDate: today } }],
+  });
+  expect((await reviewProposal({ id, digest }, a.owner)).applicability).toBe('ready');
+  // Leave the expired session in place, as it is until the next demo sign-in.
+  const sql = connection();
+  const expired = await sql`update host.sessions set expires_at=now()-interval '1 second'
+    where token_hash=${a.owner.demoSessionHash!} returning token_hash`;
+  expect(expired).toHaveLength(1);
+  await expect(contextForToken(second.token)).rejects.toMatchObject({
+    status: 401,
+    code: 'invalid_grant',
+  });
+  expect(await a.lists()).toEqual(sample);
+  await expect(
+    applyProposal({ id, digest, idempotencyKey: randomUUID() }, a.owner),
+  ).rejects.toMatchObject({ status: 403, code: 'public_demo_restricted' });
   await logout(b.cookie);
 }
 
@@ -416,6 +525,7 @@ it('rebuilds the enriched public demo and invalidates the previous visitor sessi
     source.pathname = '/' + name;
     vi.stubEnv('DATABASE_URL', source.href);
     vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
+    vi.stubEnv('ENCRYPTION_KEY', Buffer.alloc(32, 7).toString('base64'));
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       ATHLETE_PANEL_DEMO: 'true',
@@ -448,6 +558,7 @@ it('rebuilds the enriched public demo and invalidates the previous visitor sessi
       .sort()
       .at(-1)!;
     await checkDemoAgents(today);
+    await checkAgentSessionLimits(today);
     const token = await checkSessionCap();
     const fixtures = () =>
       connection()`select id, data->>'title' as title from training.records where kind='workout' and not deleted order by id`;

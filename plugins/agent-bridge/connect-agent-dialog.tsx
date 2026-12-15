@@ -177,41 +177,82 @@ function ApprovalStep({ go, onClose }: { go: Navigate; onClose: () => void }) {
   );
 }
 
+function useCliChecksum(expectedVersion: string | undefined) {
+  const [checksum, setChecksum] = useState<string | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      const response = await fetch('/agent-setup/cli.json', {
+        cache: 'no-store',
+        credentials: 'omit',
+        redirect: 'error',
+        signal: controller.signal,
+      });
+      if (!response.ok) return '';
+      const { version, sha256 } = await response.json();
+      if (!expectedVersion || expectedVersion !== version) return '';
+      return typeof sha256 === 'string' && /^[a-f0-9]{64}$/.test(sha256) ? sha256 : '';
+    }
+    void load()
+      .catch(() => '')
+      .then((value) => {
+        if (!controller.signal.aborted) setChecksum(value);
+      });
+    return () => controller.abort();
+  }, [expectedVersion]);
+  return checksum;
+}
+
 function TerminalSetup({
   origin,
-  release,
+  version,
   guide,
   go,
 }: {
   origin: string;
-  release: string;
+  version: string | undefined;
   guide: string;
   go: Navigate;
 }) {
-  const command = `node athlete-panel.mjs --url ${origin} connect`;
+  const checksum = useCliChecksum(version);
+  const command = checksum
+    ? `echo '${checksum}  athlete-panel.mjs' | shasum -a 256 -c - && node athlete-panel.mjs --url ${origin} connect`
+    : '';
   const { busy, error, copied, copy } = useRepeatCopy(command);
   return (
     <div className="agent-setup-terminal">
       <p>
         <a href="/agent-setup/athlete-panel.mjs" download="athlete-panel.mjs">
-          Download the CLI{release}
+          Download the CLI{version && ' v' + version}
         </a>{' '}
-        from {origin}. Check its checksum against the{' '}
-        <a href={guide} target="_blank" rel="noreferrer">
-          setup guide
-        </a>
-        , then run this in the download folder.
+        from {origin}. In the download folder, run this command to check the SHA-256 and connect
+        only if it matches.
       </p>
-      <code className="token-reveal">{command}</code>
+      {checksum ? (
+        <code className="token-reveal">{command}</code>
+      ) : checksum === null ? (
+        <p role="status">Loading checksum…</p>
+      ) : (
+        <p role="alert" className="agent-copy-error">
+          Couldn’t load the checksum for this version. Reload the page and try again.
+        </p>
+      )}
       {error && (
         <p role="alert" className="agent-copy-error">
           Select the command above and copy it manually.
         </p>
       )}
-      <p>Open the link and enter the code to review access. Use the same URL for every command.</p>
+      <p>
+        Open the link and enter the code to review access. If you don’t have <code>shasum</code>,
+        see the{' '}
+        <a href={guide} target="_blank" rel="noreferrer">
+          setup guide
+        </a>
+        .
+      </p>
       <div className="agent-setup-step-actions">
         <Back onClick={() => go('Copy')} disabled={busy} />
-        <Button disabled={busy} onClick={copy}>
+        <Button disabled={busy || !command} onClick={copy}>
           {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
           {copied ? 'Command copied' : 'Copy command'}
         </Button>
@@ -275,7 +316,7 @@ export function ConnectAgentDialog({
         {step === 'Paste' && <PasteStep prompt={prompt} go={setStep} />}
         {step === 'Approve' && <ApprovalStep go={setStep} onClose={onClose} />}
         {step === 'Terminal' && (
-          <TerminalSetup origin={origin} release={release} guide={guide} go={setStep} />
+          <TerminalSetup origin={origin} version={version} guide={guide} go={setStep} />
         )}
       </div>
       {publicDemo && (

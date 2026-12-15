@@ -50,7 +50,8 @@ export async function requireDemoOwnership(
   );
 }
 
-export function activeDemoSession(sql: ISql) {
+// Restrict host.grants to the seeded example and grants approved by a live demo session.
+export function demoGrantFilter(sql: ISql) {
   return isPublicDemo()
     ? sql`and id in (${sampleGrant(sql)} union all ${activeSessionGrants(sql)})`
     : sql``;
@@ -58,15 +59,34 @@ export function activeDemoSession(sql: ISql) {
 
 // The demo runs without a worker. Bound the snapshots and drafts between
 // resets under the same domain lock as the insert so excess writes roll back.
-export async function checkDemoAgentStorage(tx: Transaction) {
+export async function checkDemoAgentStorage(tx: Transaction, grantId: string) {
   if (!isPublicDemo()) return;
-  const [usage] = await tx<{ allowed: boolean }[]>`select (
-    coalesce((select sum(pg_column_size(snapshot)) from agent_bridge.planning_reads),0)
-    + coalesce((select sum(pg_column_size(commands) + pg_column_size(changes)
-      + pg_column_size(context) + pg_column_size(summary)) from host.proposals),0)
-    ) <= ${32 * 1024 * 1024} as allowed`;
+  // Count every grant approved by this visitor together, including earlier connections.
+  const [usage] = await tx<{ shared: boolean; visitor: boolean }[]>`
+    with sizes as (
+      select grant_id, sum(pg_column_size(snapshot)) as bytes
+        from agent_bridge.planning_reads group by grant_id
+      union all
+      select grant_id, sum(pg_column_size(commands) + pg_column_size(changes)
+        + pg_column_size(context) + pg_column_size(summary)) as bytes
+        from host.proposals group by grant_id
+    ), related as (
+      select grant_id from agent_bridge.connections where approval->>'demoSessionHash' = (
+        select approval->>'demoSessionHash' from agent_bridge.connections where grant_id=${grantId}
+      )
+    )
+    select coalesce(sum(bytes),0) <= ${32 * 1024 * 1024} as shared,
+      coalesce(sum(bytes) filter (where grant_id=${grantId} or grant_id in (select grant_id from related)),0)
+        <= ${8 * 1024 * 1024} as visitor
+    from sizes`;
   assert(
-    usage?.allowed,
+    usage?.visitor,
+    'public_demo_limit',
+    'This demo session has reached its 8 MiB agent storage limit. Try again after the next reset.',
+    429,
+  );
+  assert(
+    usage.shared,
     'public_demo_limit',
     'The public demo has reached its agent storage limit. Try again after the next reset.',
     429,

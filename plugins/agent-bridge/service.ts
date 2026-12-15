@@ -1,7 +1,7 @@
 import type { OperationContext } from '../../packages/plugin-sdk/src';
 import {
-  activeDemoSession,
   checkDemoAgentStorage,
+  demoGrantFilter,
   requireDemoOwnership,
   sampleFlag,
   visibleGrant,
@@ -77,7 +77,7 @@ export async function grantForToken(
   tx: Transaction | ReturnType<typeof connection> = connection(),
 ) {
   const [grant] =
-    await tx`select * from host.grants where token_hash=${digest(token)} and revoked=false and expires_at>clock_timestamp() ${activeDemoSession(tx)}`;
+    await tx`select * from host.grants where token_hash=${digest(token)} and revoked=false and expires_at>clock_timestamp() ${demoGrantFilter(tx)}`;
   assert(grant, 'invalid_grant', 'This agent grant is expired or revoked.', 401);
   return grant;
 }
@@ -350,7 +350,7 @@ export async function submitProposal(token: string, body: unknown) {
           }),
         );
         await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,proposal_title,replaces,predecessors) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json({ ...requirements, version: input.requirements ? 4 : 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never)},${proposalDigest},${revision.title},${revision.replaces}::uuid[],${revision.predecessors}::uuid[])`;
-        await checkDemoAgentStorage(tx);
+        await checkDemoAgentStorage(tx, grant.id);
         return {
           id,
           digest: proposalDigest,

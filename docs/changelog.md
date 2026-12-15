@@ -4,18 +4,30 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- **Agent workspace → Connect an agent** now [walks you through copying a message, sending it to your agent and approving access](ai-agents.md#connect-an-agent). The terminal command checks the standalone CLI’s SHA-256 before connecting. If you don’t have `shasum`, the setup guide lists alternatives. The agent needs Node.js 22.13 or later and access to the instance. Each instance has its own connection. Disconnecting from the CLI blocks pending proposals even after the connection expires. The standard web update includes the files. Custom deployments should serve `/agent-setup/` from the matching web build. The standalone CLI itself needs no database or settings changes.
+## v0.14.0 (2026-12-15)
 
-- In the [public demo](features/public-demo.md#agent-connections), connect an agent for up to one hour and review, apply or reject its proposals from the browser session that approved it. Applied changes are shared. The sample stays read-only. History reads count toward the demo request limits. Each browser session can use up to 8 MiB of the 32 MiB shared agent storage. Demo operators should deploy the updated web app and seed together through the usual demo release workflow. These demo limits require no private configuration changes.
+You can now [connect an agent](https://github.com/bidulelabs/athlete-panel/blob/v0.14.0/docs/ai-agents.md#connect-an-agent) without cloning Athlete Panel. Your agent can use workout feedback, recorded strength results and decisions you approve to adapt future training.
 
-- Full coaching can remember a short training decision after you apply a proposal. Review it before applying and hide it from future reads under Settings → Coaching. In the public demo, coaching history is read-only. Existing access stays unchanged. During the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` before restarting web and worker. This refreshes the installed plugin composition and applies Agent Bridge migration 006 to create the coaching decision table.
+### Connect and review
 
-- Set ambition and exercise variety under Settings → Coaching. Unsaved selections survive switching Settings tabs. If another device changes the profile, you can load the latest preferences before editing again. New assistant connections can share recorded strength results separately from prescriptions. Older connections may now show **Customized** because they keep their original permissions. Only a new approval can grant access to recorded results and preferences. Preferences and strength history need no separate SQL migration or data rewrite.
+- In **Agent workspace → Connect an agent**, copy the message into your AI chat and approve access in your browser. The agent needs Node.js 22.13 or later and access to your instance. The optional terminal command checks the download’s SHA-256 before connecting. Disconnecting through the CLI blocks pending proposals even if access has expired.
+- Choose **Analyse** for history, **Plan** for training proposals or **Full coaching** for follow-up. You can share recorded sets and loads separately from prescribed exercises. Existing connections keep their permissions and may appear as **Customized**. Sharing additional data requires a new approval.
+- In the [public demo](https://github.com/bidulelabs/athlete-panel/blob/v0.14.0/docs/features/public-demo.md#agent-connections), try an agent for up to an hour. Only the browser session that approved it can review, apply or reject its drafts. Applied changes and saved coaching decisions are shared. Use made-up data. The sample proposal and coaching history are read-only.
 
-- Connect a training assistant with Analyse, Plan or Full coaching. Existing connections keep their permissions. Track injury progress in Settings and record optional feedback when logging workouts. Full coaching can propose injury deletion. Each deletion needs its own confirmation. An injury supports 200 updates. Reopening it through an assistant requires permission to correct the original resolution.
-- Leaving an edited injury update through workspace navigation prompts you to discard changes. When workout feedback conflicts, compare the saved answers with your draft before choosing which to keep, including when you mark a workout skipped.
+### Coaching and workout feedback
 
-- The training assistant now reviews recent progress and current limitations before proposing workouts. It pauses the affected progression if symptoms worsen and keeps compatible training. It keeps useful strength benchmarks, varies complementary exercises and explains its choices. Use the updated skills from this checkout. No server upgrade is needed for this change.
+- Set ambition and exercise variety in **Settings → Coaching**. The [updated coaching guidance](https://github.com/bidulelabs/athlete-panel/blob/v0.14.0/docs/ai-agents.md#how-the-coach-adapts-training) asks your agent to explain how recent progress and current limits shape the plan, keep useful benchmarks and pause affected progressions when symptoms worsen.
+- Review a proposed [coaching decision](https://github.com/bidulelabs/athlete-panel/blob/v0.14.0/docs/features/adaptive-coaching.md#decision-memory) before applying it. You can hide saved decisions from future agent reads in **Settings → Coaching**. Undoing a proposal also removes its decision from future reads.
+- Track up to 200 updates per injury in Settings and optionally log how a workout felt or where you noticed discomfort. Full coaching can propose deleting an injury. You confirm each deletion separately.
+- Switching Settings tabs keeps unsaved coaching preferences. Leaving an edited injury update prompts you to confirm. If someone edits a workout log on another device, compare the saved feedback with your draft before saving or skipping the workout.
+
+### Upgrade steps
+
+1. Keep a verified backup and the matching previous release. Follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/v0.14.0/docs/development.md#coordinated-upgrades-and-plugin-activation) or [local update](https://github.com/bidulelabs/athlete-panel/blob/v0.14.0/docs/development.md#updating-a-local-checkout). The normal migration step refreshes the installed plugins and applies [Agent Bridge migration 006](https://github.com/bidulelabs/athlete-panel/blob/v0.14.0/docs/features/adaptive-coaching.md#verification-and-release-details) before the web app and worker restart. For a manual upgrade, run `pnpm db:migrate` during maintenance.
+2. Reload open tabs and use the updated CLI and training skills from your instance or checkout. Custom deployments must serve `/agent-setup/` from the matching web build. The standard build includes these files. Each instance has its own connection.
+3. If you need to roll back, restore the previous release and its matching backup together.
+
+Public demo operators should update the web app and seed together through the [demo release workflow](https://github.com/bidulelabs/athlete-panel/blob/v0.14.0/docs/demo-deployment.md). Agent history reads count toward demo request limits. Each browser session can use up to 8 MiB of the 32 MiB shared agent storage. Private installations need no demo configuration changes.
 
 ## v0.13.0 (2026-12-14)
 

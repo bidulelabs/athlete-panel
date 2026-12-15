@@ -17,7 +17,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 - The training assistant now reviews recent progress and current limitations before proposing workouts. It pauses the affected progression if symptoms worsen and keeps compatible training. It keeps useful strength benchmarks, varies complementary exercises and explains its choices. Use the updated skills from this checkout. No server upgrade is needed for this change.
 
-- The training assistant now follows general running principles and works with your own method or coach. Without one, it can use optional reference values from Daniels’ Running Formula (4th edition): session types, limits on hard sessions and the long run, season phases and builds for 10 km, half marathon and marathon races. It sets paces only from a recent race or a completed session, restarts after a break at a lower volume without catching up and says which values it used. Taper and recovery by race priority are unchanged. Use the updated skills from this checkout. No server upgrade is needed for this change.
+- The training assistant now follows general running principles and works with your own method or coach. Without one, it can use optional reference values from published running methods: session types, limits on hard sessions and the long run, season phases and builds for 10 km, half marathon and marathon races. It sets paces only from a recent race or a completed session, restarts after a break at a lower volume without catching up and says which values it used. Taper and recovery by race priority are unchanged. Use the updated skills from this checkout. No server upgrade is needed for this change.
 
 ## v0.13.0 (2026-12-14)
 

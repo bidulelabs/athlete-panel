@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- The training assistant now follows general running principles and works with your own method or coach. Without one, it can use optional reference values from published running methods: session types, limits on hard sessions and the long run, season phases and builds for 10 km, half marathon and marathon races. It sets paces only from a recent race or a completed session, restarts after a break at a lower volume without catching up and says which values it used. Taper and recovery by race priority are unchanged. Use the updated skills from this checkout. No server upgrade is needed for this change.
+
 ## v0.14.0 (2026-12-15)
 
 You can now [connect an agent](https://github.com/bidulelabs/athlete-panel/blob/v0.14.0/docs/ai-agents.md#connect-an-agent) without cloning Athlete Panel. Your agent can use workout feedback, recorded strength results and decisions you approve to adapt future training.
@@ -28,8 +30,6 @@ You can now [connect an agent](https://github.com/bidulelabs/athlete-panel/blob/
 3. If you need to roll back, restore the previous release and its matching backup together.
 
 Public demo operators should update the web app and seed together through the [demo release workflow](https://github.com/bidulelabs/athlete-panel/blob/v0.14.0/docs/demo-deployment.md). Agent history reads count toward demo request limits. Each browser session can use up to 8 MiB of the 32 MiB shared agent storage. Private installations need no demo configuration changes.
-
-- The training assistant now follows general running principles and works with your own method or coach. Without one, it can use optional reference values from published running methods: session types, limits on hard sessions and the long run, season phases and builds for 10 km, half marathon and marathon races. It sets paces only from a recent race or a completed session, restarts after a break at a lower volume without catching up and says which values it used. Taper and recovery by race priority are unchanged. Use the updated skills from this checkout. No server upgrade is needed for this change.
 
 ## v0.13.0 (2026-12-14)
 

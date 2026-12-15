@@ -4,6 +4,8 @@ See the [feature specification](../features/adaptive-coaching.md). Verification 
 
 ## Access, injuries and feedback
 
+Full CI caught an outdated receipt assertion after the shorter summary moved to this branch. The approval test now checks the visible paragraph for shared health, injuries, progress and feedback. The desktop and phone cases passed against a fresh build.
+
 The second review added coverage for correction rights on reopening, the 200-report limit, time zone boundaries on pairing and direct grants, logging-only permissions, private notes and feedback filters. This branch now includes the Garmin and Apple Health feedback checks and the shorter approval summary. Generation, check (2,166 unit tests), build, 710 PostgreSQL integration tests and 18 focused desktop and phone cases passed, including both themes.
 
 The 15 December review covered private notes on injury creation, equal-date corrections, client validation, dependency versions and the composition refresh. Two open editors exercised both choices when a skip would clear newly saved feedback. Generation, check (2,158 unit tests), build, 707 integration tests on isolated PostgreSQL 17 and 16 focused desktop and phone cases passed. The browser cases also exercised progress draft navigation, feedback comparisons and manual logging in both themes.

@@ -21,3 +21,11 @@ On 2026-12-14 the owner chose the three-step guide for private and demo connecti
 The production build and `pnpm check` passed, including 2,143 unit tests. The first integration run encountered a migration recorded in the existing test database that this branch does not contain. All 704 integration tests passed on a new isolated test database.
 
 After correcting a layout conflict with an older global style, 26 demo and 10 focused private browser checks passed on desktop and phone Chromium. They cover setup, terminal commands, clipboard fallback, race reminders, planning examples, connection and proposal handling, and workout logging in both themes. Additional visual checks at 320px and 390px confirmed that each step fits the viewport width. The copy checks use a simulated clipboard. No external model or live deployment was involved.
+
+## PR review follow-up
+
+On 2026-12-15 the [disconnect regression](../../tests/integration/agent-connections.test.ts) reproduced a pending proposal that remained applicable after the CLI's cancellation request. The server now revokes the matching grant even when a later enrollment has removed the expired pairing. The test verifies that applying the proposal returns `403 invalid_grant`, repeating disconnect succeeds and a second connection stays active.
+
+The [demo storage checks](../../tests/integration/public-demo.test.ts) fill the shared allowance to within 128 bytes of 32 MiB. A planning read and a proposal submission each return `429 public_demo_limit` and leave no new row. Both succeed again when space is available.
+
+The production build, all 704 integration tests on isolated PostgreSQL 17 and all 20 [connection browser checks](../../tests/e2e/agent-connect.spec.ts) on desktop and phone Chromium passed. The browser checks use the downloaded CLI and exercise cleanup during a subsequent enrollment.

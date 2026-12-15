@@ -212,17 +212,19 @@ export async function pollConnection(token: string) {
 }
 
 export async function cancelConnection(token: string) {
-  const [candidate] =
-    await connection()`select id from agent_bridge.connections where token_hash=${digest(token)}`;
+  const tokenHash = digest(token);
+  // Keep unknown tokens off the domain lock. A grant can outlive its pairing
+  // and still authorize pending proposals after it expires.
+  const [candidate] = await connection()`
+    select 1 from agent_bridge.connections where token_hash=${tokenHash} and status in ('pending','approved')
+    union all
+    select 1 from host.grants where token_hash=${tokenHash} and not revoked
+    limit 1`;
   if (!candidate) return { ok: true };
   return transaction(async (tx) => {
-    const [row] = await tx<
-      ConnectionRow[]
-    >`select * from agent_bridge.connections where token_hash=${digest(token)} for update`;
-    if (row && row.id === candidate.id && (row.status === 'pending' || row.status === 'approved')) {
-      if (row.grant_id) await tx`update host.grants set revoked=true where id=${row.grant_id}`;
-      await tx`update agent_bridge.connections set status='cancelled' where id=${row.id}`;
-    }
+    await tx`update agent_bridge.connections set status='cancelled'
+      where token_hash=${tokenHash} and status in ('pending','approved')`;
+    await tx`update host.grants set revoked=true where token_hash=${tokenHash} and not revoked`;
     return { ok: true };
   });
 }

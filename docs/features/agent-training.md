@@ -16,7 +16,7 @@ An agent with Node.js 22.13 or later can use the instance's CLI, instructions, p
 
 The [setup checks](../../tests/support/agent-cli.ts) verify the preview, copied message and terminal command against the active instance, plus keyboard focus and the three steps in both modes. The [workspace checks](../../tests/e2e/agent-workspace.spec.ts) cover manual copying and reopening the guide.
 
-Each standalone command requires the target origin. Approving access stores the connection for that normalized origin, independent of any other instance and any checkout CLI configuration. Declining preserves the saved profile. Disconnecting through the downloaded CLI cancels the paired grant and removes that profile and its history review file after the server responds. An owner can also disconnect from the browser. The next CLI read then reports lost access.
+Each standalone command requires the target origin. Approving access stores the connection for that normalized origin, independent of any other instance and any checkout CLI configuration. Declining preserves the saved profile. Disconnecting through the downloaded CLI revokes the grant and blocks its pending proposals, even if the server has already removed the expired pairing request. The CLI removes that profile and its history review file after the server responds. An owner can also disconnect from the browser. The next CLI read then reports lost access.
 
 ### Approval and scope
 
@@ -266,6 +266,7 @@ This addition defines agent instructions, not a server-enforced questionnaire, n
 | Anonymous approval or foreign browser origin | Denied; public enrollment and polling cannot approve | Browser/CLI cases |
 | CLI starts a connection on the [public demo](public-demo.md#agent-connections) | Enrollment creates a pending request. Only approval in a signed-in browser with the matching code grants access. | [Enrollment route tests](../../tests/integration/agent-boundaries.test.ts), [demo browser tests](../../tests/e2e/workspace.spec.ts) |
 | Disconnected agent | Context access denied and CLI explains how to reconnect | Browser/CLI cases |
+| CLI disconnects after a later enrollment removed an expired pairing | Pending proposals that could still be applied after expiry are blocked on disconnect. Other grants remain usable. | [Connection cases](../../tests/integration/agent-connections.test.ts), [standalone CLI](../../tests/e2e/agent-connect.spec.ts) |
 | Next-week adjustment with sufficient goals, recent training and availability | Reads context, skips intake questions and prepares only the requested pending changes | Coaching scenario walkthrough |
 | Weekly availability conflicts with the request and intent is unresolved | Asks a focused scheduling question; waits before dependent scheduling | Coaching scenario walkthrough |
 | Three-month trail program with missing goal, start and terrain access | Groups the material missing questions; does not invent a race or submit before essential answers | Coaching scenario walkthrough |

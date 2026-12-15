@@ -42,6 +42,7 @@ import {
   pollConnection,
   startConnection,
 } from '../../plugins/agent-bridge/connections';
+import { checkDemoAgentStorage } from '../../plugins/agent-bridge/demo';
 import { inboxPage, readAgentWorkspaceLists } from '../../plugins/agent-bridge/workspace-lists';
 import { demoSessionHash } from '../../instance/public-demo';
 import { DEMO_HISTORY_DAYS } from '../../scripts/lib/demo-history';
@@ -158,6 +159,27 @@ async function assertEnrichedPublicDemo() {
   return state;
 }
 
+async function expectAgentStorageRollback(grantId: string, write: () => Promise<unknown>) {
+  const sql = connection();
+  // Fill to within 128 bytes of the cap in 1 KiB chunks so PostgreSQL won't compress the padding.
+  await sql`with remaining as (
+    select 32 * 1024 * 1024
+      - (select coalesce(sum(pg_column_size(snapshot)),0) from agent_bridge.planning_reads)
+      - (select coalesce(sum(pg_column_size(commands) + pg_column_size(changes)
+        + pg_column_size(context) + pg_column_size(summary)),0) from host.proposals) as bytes
+  )
+  insert into agent_bridge.planning_reads(grant_id, digest, snapshot)
+  select ${grantId}, 'padding-' || n,
+    to_jsonb(repeat('x', least(bytes - n, 1024)::int - pg_column_size(to_jsonb(''::text))))
+  from remaining, generate_series(0, bytes - 128, 1024) n`;
+  try {
+    await transaction(checkDemoAgentStorage); // The next write must be what crosses the limit.
+    await expect(write()).rejects.toMatchObject({ status: 429, code: 'public_demo_limit' });
+  } finally {
+    await sql`delete from agent_bridge.planning_reads where grant_id=${grantId} and digest like 'padding-%'`;
+  }
+}
+
 async function checkDemoAgents(today: string) {
   const browser = async () => {
     const cookie = await login(PUBLIC_DEMO_PASSWORD);
@@ -194,6 +216,11 @@ async function checkDemoAgents(today: string) {
   await expect(revokeGrant({ id: sample.grants[0]!.id }, a.owner)).rejects.toMatchObject(
     restricted,
   );
+  const sql = connection();
+  await expectAgentStorageRollback(grantId, () => contextForToken(request.token));
+  expect(
+    await sql`select digest from agent_bridge.planning_reads where grant_id=${grantId}`,
+  ).toHaveLength(0);
   const { contextDigest } = await contextForToken(request.token);
   const submit = (summary: string) =>
     submitProposal(request.token, {
@@ -202,6 +229,8 @@ async function checkDemoAgents(today: string) {
       idempotencyKey: randomUUID(),
       commands: [{ action: 'plan.create', values: { title: summary, startDate: today } }],
     });
+  await expectAgentStorageRollback(grantId, () => submit('Session plan'));
+  expect(await sql`select id from host.proposals where grant_id=${grantId}`).toHaveLength(0);
   const first = await submit('Session plan');
   const second = await submit('Other draft');
   const own = await a.lists();

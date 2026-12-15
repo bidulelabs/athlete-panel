@@ -18,7 +18,7 @@ test.beforeEach(async () => {
 });
 test.afterAll(() => sql.end());
 
-test('standalone agent pairs, preserves access after a decline, submits and disconnects', async ({
+test('standalone agent submits, keeps its profile after a decline and disconnects after pairing cleanup', async ({
   page,
   baseURL,
 }, info) => {
@@ -49,18 +49,27 @@ test('standalone agent pairs, preserves access after a decline, submits and disc
       await checkSetupDialog(page, baseURL!, `private-connect-${info.project.name}-${theme}`);
     }
 
+    await agent.success('history', 'summary', '--period', 'week', '--out', 'history.json');
+    proposalId = await agent.propose(label);
+    await page.goto('/agent');
+    await expect(page.locator(`[data-review="${proposalId}"]`)).toBeVisible();
+
+    // The next enrollment prunes the expired pairing while its proposal is still pending.
+    const [grant] = await sql`update host.grants set expires_at=now()-interval '1 hour'
+      where id=(select grant_id from host.proposals where id=${proposalId}) returning id`;
+    await sql`update agent_bridge.connections set created_at=now()-interval '2 days',
+      expires_at=now()-interval '1 day' where grant_id=${grant.id}`;
     decline = agent.invoke('connect', '--no-open');
     await expect.poll(decline.output).toContain('Approval code:');
     await page.goto(decline.output().match(/Open: (http[^\s]+)/)![1]);
     await page.getByRole('button', { name: 'Decline', exact: true }).click();
     expect(await decline.done).toBe(1);
     expect(decline.output()).toContain('declined');
-    await agent.success('history', 'summary', '--period', 'week', '--out', 'history.json');
-    proposalId = await agent.propose(label);
-    await page.goto('/agent');
-    await expect(page.locator(`[data-review="${proposalId}"]`)).toBeVisible();
+    expect(
+      await sql`select id from agent_bridge.connections where grant_id=${grant.id}`,
+    ).toHaveLength(0);
     await agent.success('disconnect');
-    await page.reload();
+    await page.goto('/agent');
     await page.getByRole('tab', { name: 'Connected agents' }).click();
     await page.locator('.agent-archive > summary').click();
     await expect(page.locator('.agent-connection-row').filter({ hasText: label })).toContainText(

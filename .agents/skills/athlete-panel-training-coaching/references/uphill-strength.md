@@ -1,6 +1,6 @@
 # Build muscular endurance for steep climbs and long descents
 
-If the athlete follows their own method or has a coach, work with it and apply only the principles below. The reference sessions are common coaching conventions from published mountain and ultra running methods, described under Evidence and limits. They are one option among several, so follow another method when the athlete’s history, goals and response to training point to it. Otherwise use the values as starting points and upper bounds. Say in the recap which values you used and why. Read the [strength guide](strength-training.md) and the [exercise selection guide](exercise-selection.md) for the dose and the exercises of any session: this guide adds what steep work is for and when it fits.
+If the athlete follows their own method or has a coach, work with it and apply only the principles below. The reference sessions are examples from a published mountain and ultra running method, cited under Evidence and limits. Weigh them against the athlete’s history, goals, constraints and response to training: other credible approaches can suit as well or better, and having no method of their own does not make these sessions the default. Say in the recap which approach you chose and why, and which values you used, if any. Read the [strength guide](strength-training.md) and the [exercise selection guide](exercise-selection.md) for the dose and the exercises of any session: this guide adds what steep work is for and when it fits.
 
 ## Principles
 
@@ -22,4 +22,4 @@ If the athlete follows their own method or has a coach, work with it and apply o
 
 **Research.** [Blagrove et al., 2018](https://pubmed.ncbi.nlm.nih.gov/29249083/) reviewed 24 studies of strength training in middle- and long-distance runners. Running economy and short time trials generally improved, with mixed results. The runners raced 1.5 to 10 km, not mountain or ultra distances, and the review sets no steep session.
 
-**Convention.** The other principles are coaching practice with no trial cited here. The reference sessions are common coaching conventions from published mountain and ultra running methods, not trial results, and other methods use other sessions. These conventions include no dedicated descent session.
+**Convention.** The other principles are coaching practice with no trial cited here. The reference sessions paraphrase one published method: House, S., Johnston, S. and Jornet, K., *Training for the Uphill Athlete*, Patagonia, 2019. They are conventions, not trial results, and other methods use other sessions. The method includes no dedicated descent session.

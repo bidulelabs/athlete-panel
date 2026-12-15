@@ -24,6 +24,18 @@ Then ask your agent:
 
 The training skill loads the [coaching workflow](../.agents/skills/athlete-panel-training-coaching/SKILL.md) for program creation and workout adjustments. The agent reads your context first, asks brief questions only when missing answers would materially change the plan, and proceeds directly when it has enough information. For a request such as “Generate a three-month trail-running program,” it clarifies unresolved goals, dates, availability, terrain and constraints, then prepares the requested program. Essential questions wait for your answer; minor assumptions are stated. This conversation happens in your agent, without requiring a special planning mode. Your answers do not apply calendar changes.
 
+### How the coach adapts training
+
+The coach compares your recent training with your usual routine. Tell it what has changed since an injury or a break, especially which movements you can do again and any restrictions that still apply. For example, you could say
+
+> Stairs feel fine again and my clinician lifted that restriction. Steep descents still bother me. Plan two gym sessions to support my trail running. Keep the squat so I can track progress, and vary the other exercises.
+
+An open injury entry alone won't keep you on the same exercises. Completing a workout alone doesn't establish recovery either. The coach asks about remaining limits only when the answer affects the session. It cannot update the injury record. For strength work the shared history shows what was prescribed. If the next weight depends on what you actually lifted, the coach may ask how many reps you completed and what load you used.
+
+If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. These preferences stay in your conversation. Moving a session unchanged skips this assessment.
+
+### Read and submit with the CLI
+
 With history access, the agent can read the approved period:
 
 ```sh

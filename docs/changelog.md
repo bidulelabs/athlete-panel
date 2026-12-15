@@ -6,10 +6,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 - Full coaching can remember a short training decision after you apply a proposal. Review it before applying and hide it from future reads under Settings → Coaching. Existing access stays unchanged. Operators must run the standard migrations before starting this version to create the Agent Bridge decision table.
 
-- Set ambition and exercise variety under Settings → Coaching. If another device changes the profile, you can load the latest preferences before editing again. New assistant connections can share recorded strength results separately from prescriptions. Only a new approval can grant access. No database rewrite is needed.
+- Set ambition and exercise variety under Settings → Coaching. Unsaved selections survive switching Settings tabs. If another device changes the profile, you can load the latest preferences before editing again. New assistant connections can share recorded strength results separately from prescriptions. Only a new approval can grant access. During the coordinated upgrade, run `pnpm db:migrate` to refresh the plugin composition before restarting web and worker. No new SQL migration or data rewrite is needed for preferences and strength history.
 
-- Connect a training assistant with Analyse, Plan or Full coaching. Existing connections keep their permissions. Track injury progress in Settings and record optional feedback when logging workouts. Every proposed injury deletion needs its own confirmation. No data migration is needed for these fields.
-- Leaving an edited injury update through workspace navigation prompts you to discard changes. When workout feedback conflicts, compare the saved answers with your draft before choosing which to keep.
+- Connect a training assistant with Analyse, Plan or Full coaching. Existing connections keep their permissions. Track injury progress in Settings and record optional feedback when logging workouts. Every proposed injury deletion needs its own confirmation. These fields use the same [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation).
+- Leaving an edited injury update through workspace navigation prompts you to discard changes. When workout feedback conflicts, compare the saved answers with your draft before choosing which to keep, including when you mark a workout skipped.
 
 - The training assistant now reviews recent progress and current limitations before proposing workouts. It keeps useful strength benchmarks, varies complementary exercises and explains its choices. Use the updated skills from this checkout. No server upgrade is needed for this change.
 

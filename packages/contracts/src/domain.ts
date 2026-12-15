@@ -1332,10 +1332,22 @@ export const sharedInjurySchema = injuryValuesSchema
     path: ['endDate'],
     message: 'End date cannot be before start date.',
   });
-export const injurySchema = sharedInjurySchema.refine((injury) => {
-  const latest = injury.progress?.at(-1);
-  return !latest || injury.endDate === (latest.status === 'resolved' ? latest.date : null);
-}, 'Check the injury dates and latest progress update.');
+// Only the owner record needs the insertion order when it differs from date order.
+export const injurySchema = sharedInjurySchema
+  .safeExtend({ progressEntryOrder: z.array(idSchema).optional() })
+  .refine(({ progress, progressEntryOrder: order }) => {
+    if (!order) return true;
+    const ids = new Set(order);
+    return (
+      ids.size === order.length &&
+      order.length === progress?.length &&
+      progress.every((p) => ids.has(p.id))
+    );
+  }, 'Check the entry order of injury progress updates.')
+  .refine((injury) => {
+    const latest = injury.progress?.at(-1);
+    return !latest || injury.endDate === (latest.status === 'resolved' ? latest.date : null);
+  }, 'Check the injury dates and latest progress update.');
 export type Injury = z.infer<typeof injurySchema>;
 
 export const importProvenanceSchema = z

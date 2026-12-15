@@ -48,18 +48,24 @@ const jsonWithSortedKeys = (value: unknown) =>
         )
       : nested,
   );
-const otherProfileFieldsJson = (profile: Profile | null) => {
-  const { nutrition: _nutrition, revision: _revision, ...otherFields } = profile ?? ({} as Profile);
-  return jsonWithSortedKeys(otherFields);
-};
-const onlyNutritionChanged = (change: EntityChange) =>
-  otherProfileFieldsJson(change.before as Profile | null) ===
-  otherProfileFieldsJson(change.after as Profile | null);
+function profileTitle(before: Profile | null, after: Profile | null) {
+  if (!before || !after) return 'Profile';
+  const fields = Object.keys({ ...before, ...after }) as (keyof Profile)[];
+  const changed = fields.filter(
+    (field) =>
+      field !== 'revision' &&
+      jsonWithSortedKeys(before[field]) !== jsonWithSortedKeys(after[field]),
+  );
+  if (changed.length === 1) {
+    if (changed[0] === 'nutrition') return 'Nutrition settings';
+    if (changed[0] === 'coachingPreferences') return 'Coaching preferences';
+  }
+  return 'Profile';
+}
 export function changeTitle(change: EntityChange) {
   const record = change.after ?? change.before;
-  if (change.entity === 'profile' && onlyNutritionChanged(change)) return 'Nutrition settings';
-  if (change.entity === 'profile' && record && 'coachingPreferences' in record)
-    return 'Coaching preferences';
+  if (change.entity === 'profile')
+    return profileTitle(change.before as Profile | null, change.after as Profile | null);
   if (change.entity === 'raceScenario' && record) return (record as RaceScenario).name;
   return record && 'title' in record
     ? record.title

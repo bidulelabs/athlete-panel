@@ -183,7 +183,7 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
           (r) => r && i.startDate <= r.to && (!i.endDate || i.endDate >= r.from),
         ),
       )
-      .map(({ progress, ...i }) => {
+      .map(({ progress, progressEntryOrder: _entryOrder, ...i }) => {
         const range = scope.injuryManagement;
         const visible = scope.includeFollowUp
           ? progress?.flatMap((point, index) => {
@@ -325,6 +325,12 @@ export function assertReadableSources(
           range.create && !command.values.endDate,
           'forbidden',
           'Creating an open injury requires permission.',
+          403,
+        );
+        assert(
+          scope.includeNotes || !command.values.notes,
+          'forbidden',
+          'Private notes are excluded.',
           403,
         );
         checkDate(command.values.startDate);

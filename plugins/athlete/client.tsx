@@ -315,6 +315,7 @@ function AthleteSettings({
   const { data, request } = page;
   const [profileDirty, setProfileDirty] = useState(false);
   const [nutritionDirty, setNutritionDirty] = useState(false);
+  const [coachingDirty, setCoachingDirty] = useState(false);
   useDraftNavigation(() => profileDirty || nutritionDirty);
   const [editing, setEditing] = useState<{ kind: ContextKind; record?: any } | null>(null);
   const action = useAction();
@@ -363,12 +364,12 @@ function AthleteSettings({
               />
             )}
           </div>
-          {tab === 'coaching' && (
-            <>
-              <CoachingSettings />
-              <CoachingHistory />
-            </>
-          )}
+          <div hidden={tab !== 'coaching'}>
+            {(tab === 'coaching' || coachingDirty) && (
+              <CoachingSettings onDirty={setCoachingDirty} />
+            )}
+            {tab === 'coaching' && <CoachingHistory />}
+          </div>
           {tab === 'activity-sources' && <ActivitySourceOptions />}
           {(tab === 'notes' || tab === 'events' || tab === 'injuries') && (
             <>

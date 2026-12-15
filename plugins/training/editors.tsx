@@ -668,8 +668,9 @@ export function CompletionEditor({
         ...(exerciseSets.length ? { exerciseSets } : {}),
         values: {
           status,
-          ...(feedbackChanged && status !== 'skipped'
-            ? { feedback: reported ? feedback : null }
+          // Skipping clears feedback even when this editor opened with no answers.
+          ...(status === 'skipped' || feedbackChanged
+            ? { feedback: status !== 'skipped' && reported ? feedback : null }
             : {}),
           performedDate: linked ? workout.completion!.performedDate : String(fields.get('date')),
           durationSeconds: linked

@@ -105,23 +105,29 @@ export function InjuryTimeline({
           onSubmit={(e) => {
             e.preventDefault();
             const fields = new FormData(e.currentTarget);
-            const { id, status, ...values } = injuryProgressSchema.parse({
-              id: editor.point.id,
-              ...Object.fromEntries(fields),
-            });
-            const target = { id: injury.id, expectedRevision: editor.revision };
-            const command: CommandInput = editor.existing
-              ? {
-                  ...target,
-                  action: 'injury.updateProgress',
-                  progressId: id,
-                  values: { ...values, status },
-                }
-              : status === 'resolved'
-                ? { ...target, action: 'injury.resolve', values: { ...values, id } }
-                : { ...target, action: 'injury.addProgress', values: { ...values, id, status } };
             void action.run(
-              () => mutate(request, [command]),
+              () => {
+                const { id, status, ...values } = injuryProgressSchema.parse({
+                  id: editor.point.id,
+                  ...Object.fromEntries(fields),
+                });
+                const target = { id: injury.id, expectedRevision: editor.revision };
+                const command: CommandInput = editor.existing
+                  ? {
+                      ...target,
+                      action: 'injury.updateProgress',
+                      progressId: id,
+                      values: { ...values, status },
+                    }
+                  : status === 'resolved'
+                    ? { ...target, action: 'injury.resolve', values: { ...values, id } }
+                    : {
+                        ...target,
+                        action: 'injury.addProgress',
+                        values: { ...values, id, status },
+                      };
+                return mutate(request, [command]);
+              },
               () => setEditor(null),
             );
           }}

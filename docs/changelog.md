@@ -4,7 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- Full coaching can remember a short training decision after you apply a proposal. Review it before applying and hide it from future reads under Settings → Coaching. Existing access stays unchanged. During the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` before restarting web and worker. This refreshes the installed plugin composition and applies Agent Bridge migration 006 to create the coaching decision table.
+- Full coaching can remember a short training decision after you apply a proposal. Review it before applying and hide it from future reads under Settings → Coaching. In the public demo, coaching history is read-only. Existing access stays unchanged. During the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` before restarting web and worker. This refreshes the installed plugin composition and applies Agent Bridge migration 006 to create the coaching decision table.
 
 - Set ambition and exercise variety under Settings → Coaching. Unsaved selections survive switching Settings tabs. If another device changes the profile, you can load the latest preferences before editing again. New assistant connections can share recorded strength results separately from prescriptions. Older connections may now show **Customized** because they keep their original permissions. Only a new approval can grant access to recorded results and preferences. Preferences and strength history need no separate SQL migration or data rewrite.
 

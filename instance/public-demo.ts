@@ -19,6 +19,7 @@ export const restrictedDemoOperations: ReadonlySet<string> = new Set([
   'agent-bridge/reject',
   'agent-bridge/reject-proposals',
   'agent-bridge/apply',
+  'agent-bridge/decision-visibility',
   'agent-bridge/approve-connection',
   'agent-bridge/deny-connection',
 ]);

@@ -152,6 +152,7 @@ describe('public demo restricted & read-only operations', () => {
     'agent-bridge/reject',
     'agent-bridge/reject-proposals',
     'agent-bridge/apply',
+    'agent-bridge/decision-visibility',
     'agent-bridge/approve-connection',
     'agent-bridge/deny-connection',
   ];
@@ -169,6 +170,7 @@ describe('public demo restricted & read-only operations', () => {
     for (const operation of [
       'details',
       'review',
+      'coaching-history',
       'pending-proposals',
       'proposal-inbox',
       'past-proposals',
@@ -193,6 +195,7 @@ describe('public demo restricted & read-only operations', () => {
       ['apple-health', 'heart-rate-zones'],
       ['activity-records', 'download-gpx'],
       ['agent-bridge', 'details'],
+      ['agent-bridge', 'coaching-history'],
       ['agent-bridge', 'pending-proposals'],
       ['agent-bridge', 'proposal-inbox'],
       ['agent-bridge', 'past-proposals'],
@@ -207,6 +210,7 @@ describe('public demo restricted & read-only operations', () => {
       ['activity-records', 'set-sport'],
       ['agent-bridge', 'undo'],
       ['agent-bridge', 'reject-proposals'],
+      ['agent-bridge', 'decision-visibility'],
       ['race-analysis', 'settings'],
       ['race-analysis', 'review-start'],
       ['custom', 'write'],

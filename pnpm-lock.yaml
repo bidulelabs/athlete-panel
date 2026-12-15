@@ -12,8 +12,8 @@ importers:
   .:
     dependencies:
       '@garmin/fitsdk':
-        specifier: 21.221.0
-        version: 21.221.0
+        specifier: 21.223.0
+        version: 21.223.0
       fast-xml-parser:
         specifier: 5.12.1
         version: 5.12.1
@@ -385,8 +385,8 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@garmin/fitsdk@21.221.0':
-    resolution: {integrity: sha512-dZiBXPNFowe8VhjHUAoRMFW0sgI6SZaqb3OhOX5UjdLuRmtCoC/bXDJPOObDzyPP68CoEBLv6ueGXayT2tohjw==}
+  '@garmin/fitsdk@21.223.0':
+    resolution: {integrity: sha512-grEZUwmCiYcX1lveahM/krj8hdvg0/JSa5cqHDZuiEGt4sqFj0t+2Ffafk8ulP9fBqdwq8u471aNE07YNrOwtA==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -3350,7 +3350,7 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@garmin/fitsdk@21.221.0': {}
+  '@garmin/fitsdk@21.223.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

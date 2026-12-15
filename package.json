@@ -51,7 +51,7 @@
     "typecheck:strict": "tsc --noEmit -p tsconfig.strict.json"
   },
   "dependencies": {
-    "@garmin/fitsdk": "21.221.0",
+    "@garmin/fitsdk": "21.223.0",
     "fast-xml-parser": "5.12.1",
     "json-bigint": "1.0.0",
     "lucide-react": "1.73.0",

@@ -366,9 +366,13 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     const planningTo = await page.locator('input[name="to"]').inputValue();
     await expect(receipt).toContainText(`${historyFrom} through ${today}`);
     await expect(receipt).toContainText(`${planningFrom} through ${planningTo}`);
-    await expect(receipt).toContainText(
-      'Shares training, recorded loads and reps, health, injuries, progress, feedback, preferences',
-    );
+    const shared = receipt.locator('p').filter({ hasText: 'Shares training' });
+    await expect(shared).toBeVisible();
+    await expect(shared).toContainText('health, injuries, progress');
+    await expect(shared).toContainText('feedback');
+    await expect(shared).toContainText('recorded loads and reps');
+    await expect(shared).toContainText('preferences');
+    await expect(shared).toContainText('your last 10 visible coaching decisions');
     await period.selectOption('custom');
     await page.getByLabel('Proposals through', { exact: true }).fill(addDays(planningTo, 1));
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();

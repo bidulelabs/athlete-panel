@@ -34,7 +34,7 @@ export function ConnectAgentDialog({
     raceId && envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled)
       ? racesUpToOneYearAhead(
           data.events,
-          localDate(new Date(), data.profile?.timezone ?? 'Europe/Paris'),
+          localDate(new Date(), data.profile?.timezone ?? 'UTC'),
         ).find((race) => race.id === raceId)
       : undefined;
   const origin = typeof window === 'undefined' ? 'http://127.0.0.1:3000' : window.location.origin;
@@ -143,7 +143,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
   const grant = connection?.status === 'approved' ? connection.grant : null;
   const pairingClosed = useDeadlinePassed(connection?.expiresAt);
   const grantExpired = useDeadlinePassed(grant?.expiresAt);
-  const timeZone = data.profile?.timezone ?? 'Europe/Paris';
+  const timeZone = data.profile?.timezone ?? 'UTC';
   if (grant && !grantExpired) {
     return (
       <PermissionReceipt

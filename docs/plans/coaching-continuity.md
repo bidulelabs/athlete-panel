@@ -4,6 +4,8 @@ See the [feature specification](../features/adaptive-coaching.md). Verification 
 
 ## Access, injuries and feedback
 
+The second review added coverage for correction rights on reopening, the 200-report limit, time zone boundaries on pairing and direct grants, logging-only permissions, private notes and feedback filters. This branch now includes the Garmin and Apple Health feedback checks and the shorter approval summary. Generation, check (2,166 unit tests), build, 710 PostgreSQL integration tests and 18 focused desktop and phone cases passed, including both themes.
+
 The 15 December review covered private notes on injury creation, equal-date corrections, client validation, dependency versions and the composition refresh. Two open editors exercised both choices when a skip would clear newly saved feedback. Generation, check (2,158 unit tests), build, 707 integration tests on isolated PostgreSQL 17 and 16 focused desktop and phone cases passed. The browser cases also exercised progress draft navigation, feedback comparisons and manual logging in both themes.
 
 Review follow-up covered injury timelines filtered by a grant, navigation away from an edited update and simultaneous edits to workout feedback. The first local integration database had already recorded migration 006 from the later branch. A fresh synthetic database for this branch passed all 706 integration tests. Generation, build, 2,156 unit tests and 16 desktop and phone cases passed, including both themes for the new interactions.
@@ -15,6 +17,8 @@ The independent skill exercise used four synthetic conversations on 14 December 
 Generation, Claude adapter sync, build and check passed (2,156 unit tests, 147 documents). PostgreSQL passed 705 tests. The deletion test also passed after adding an assertion on preserved workout feedback. The first browser run passed 42 of 56 cases. Sorting selected race IDs, omitting unchecked race options and explicitly choosing broader access for unplanned creation or a plan move fixed the 14 remaining cases. All 14 passed on rerun along with four new injury and feedback cases on desktop and phone in both themes. The suite uses synthetic local instances.
 
 ## Coaching preferences and performed exercises
+
+The second review verified sets without loads, older completions without results, logging-only grants and the Customized label on connections without strength history access. The selected preference now uses the same accent as the access profile. Generation, check (2,169 unit tests), build, 713 PostgreSQL integration tests and 22 desktop and phone cases passed, including preference edits in both themes.
 
 The 15 December review added tab-switch recovery coverage, checked titles for coaching, nutrition, timezone and combined changes, and documented the required composition refresh. Generation, check (2,160 unit tests), build, 709 isolated PostgreSQL cases and 16 desktop and phone tests passed. The preference tests covered both themes and reloaded a concurrent profile change before saving another choice.
 

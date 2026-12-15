@@ -93,8 +93,7 @@ export async function readTrainingHistory(tx: Transaction, q: HistorySelection) 
       workout?.category !== 'workouts' ||
       !workout.data.performedDate ||
       workout.data.performedDate < q.from ||
-      workout.data.performedDate > q.to ||
-      workout.data.completionStatus === 'skipped'
+      workout.data.performedDate > q.to
     )
       return [];
     const day = workout.data.performedDate;

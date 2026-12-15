@@ -7,6 +7,9 @@ import {
   agentAccessSchema,
   emptyWorkspace,
   workoutSchema,
+  MAX_INJURY_PROGRESS,
+  injurySchema,
+  agentCommandsSchema,
   type AssistantProfile,
 } from '@athlete-panel/contracts';
 import { applyCommands } from '../../plugins/training/engine';
@@ -60,13 +63,38 @@ it('caps management and removes dependent rights', () => {
   const special = assistantAccess({ ...full, logOnly: 'workout.logStrengthLoads' });
   expect(special.history).toBeNull();
   expect(special.planning?.allowWorkoutLogs).toBe(false);
-  expect(() =>
-    assertReadableSources(
-      [{ action: 'injury.delete', id: randomUUID(), expectedRevision: 1 }],
-      emptyWorkspace(),
-      special.planning!,
-    ),
-  ).toThrow();
+  const id = randomUUID();
+  const workout = {
+    id,
+    title: 'Strength',
+    sport: 'fitness_equipment',
+    sportSubgroup: 'strength_training',
+    schedule: { kind: 'independent', date: today },
+  };
+  const create = agentCommandsSchema.parse([{ action: 'workout.create', values: workout }]);
+  const s0 = emptyWorkspace();
+  expect(() => assertReadableSources(create, s0, special.planning!)).toThrow(
+    'workout logging connection',
+  );
+  expect(() => assertReadableSources(create, s0, assistantAccess(full).planning!)).not.toThrow();
+  s0.workouts.push(
+    workoutSchema.parse({
+      ...workout,
+      revision: 1,
+      order: 1,
+      exercises: [{ name: 'Squat', sets: 3, repetitions: '8' }],
+      completion: { status: 'completed', performedDate: today, source: 'manual', activityId: null },
+    }),
+  );
+  const loads = agentCommandsSchema.parse([
+    {
+      action: 'workout.logStrengthLoads',
+      id,
+      expectedRevision: 1,
+      loads: [{ exerciseId: 'slot-1', exerciseName: 'Squat', load: { weightKg: 16 } }],
+    },
+  ]);
+  expect(() => assertReadableSources(loads, s0, special.planning!)).not.toThrow();
 });
 it('recomputes the latest report on a backdated correction and filters progress separately', () => {
   const id = randomUUID(),
@@ -162,11 +190,81 @@ it('distinguishes no answer from no discomfort and keeps feedback during edits',
   ).toBe('none');
 });
 
+it('permits 200 reports and corrections at the limit, rejecting another report', () => {
+  const state = emptyWorkspace(),
+    id = randomUUID();
+  const point = () => ({ id: randomUUID(), date: today, status: 'stable' as const });
+  const injury = {
+    id,
+    revision: 1,
+    bodyPart: 'Knee',
+    startDate: history.from,
+    progress: Array.from({ length: 200 }, point),
+  };
+  expect(MAX_INJURY_PROGRESS).toBe(200);
+  state.injuries.push(injurySchema.parse(injury));
+  expect(
+    injurySchema.safeParse({ ...injury, progress: [...injury.progress, point()] }).success,
+  ).toBe(false);
+  const base = { id, expectedRevision: 1 };
+  expect(() =>
+    applyCommands(state, [{ ...base, action: 'injury.addProgress', values: point() }], {
+      actor: 'owner',
+    }),
+  ).toThrow('200 updates');
+  const corrected = applyCommands(
+    state,
+    [
+      {
+        ...base,
+        action: 'injury.updateProgress',
+        progressId: injury.progress.at(-1)!.id,
+        values: { status: 'resolved' },
+      },
+    ],
+    { actor: 'owner' },
+  );
+  expect(corrected.state.injuries[0]?.endDate).toBe(today);
+});
+
+it('shares planning feedback only for a permitted performed date and follow-up access', () => {
+  const state = emptyWorkspace(),
+    id = randomUUID();
+  const feedback = { discomfort: 'none' };
+  state.workouts.push(
+    workoutSchema.parse({
+      id,
+      revision: 1,
+      title: 'Easy',
+      sport: 'running',
+      order: 1,
+      schedule: { kind: 'independent', date: planning.to },
+      completion: {
+        source: 'manual',
+        activityId: null,
+        status: 'completed',
+        performedDate: today,
+        feedback,
+      },
+    }),
+  );
+  const read = (includeFollowUp: boolean, from = today) =>
+    boundedContext(state, { ...planning, from, includeFollowUp, includeNotes: false }).workouts[0]
+      ?.completion;
+  expect(read(true)?.feedback).toEqual(feedback);
+  expect(read(false)).not.toHaveProperty('feedback');
+  expect(read(true, '2025-02-01')).not.toHaveProperty('feedback');
+});
+
 it('requires distinct explicit rights for historical actuals and coaching settings', () => {
   for (const profile of ['Analyse', 'Plan', 'Full coaching'] as const) {
     const scope = assistantAccess(options(profile));
     expect(scope.history?.includePerformedExercises).toBe(true);
     expect(!!scope.planning?.allowCoachingPreferences).toBe(profile === 'Full coaching');
+    delete scope.history!.includePerformedExercises;
+    const saved = agentAccessSchema.parse(scope);
+    expect(effectiveProfile(saved)).toBe('Customized');
+    expect(saved.history?.includePerformedExercises).toBeUndefined();
   }
   const scope = assistantAccess(options('Full coaching'));
   delete scope.history!.includePerformedExercises;
@@ -177,6 +275,17 @@ it('requires distinct explicit rights for historical actuals and coaching settin
     agentAccessSchema.safeParse({
       ...scope,
       planning: { ...scope.planning, allowCoachingPreferences: true },
+    }).success,
+  ).toBe(false);
+});
+
+it('prevents a logging-only approval from sharing even read-only coaching preferences', () => {
+  const logging = assistantAccess({ ...options('Full coaching'), logOnly: 'workout.complete' });
+  expect(agentAccessSchema.safeParse(logging).success).toBe(true);
+  expect(
+    agentAccessSchema.safeParse({
+      ...logging,
+      planning: { ...logging.planning, includeCoachingPreferences: true },
     }).success,
   ).toBe(false);
 });

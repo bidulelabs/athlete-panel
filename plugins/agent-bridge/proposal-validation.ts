@@ -610,20 +610,24 @@ export function assertBounded(
     if (change.entity === 'injury') {
       const range = scope.injuryManagement;
       assert(range, 'forbidden', 'No injury management permission.', 403);
-      if (
-        change.after &&
-        'endDate' in change.after &&
-        change.after.endDate &&
-        (!change.before ||
-          !('endDate' in change.before) ||
-          change.before.endDate !== change.after.endDate)
-      )
-        assert(
-          range.resolve && change.after.endDate >= range.from && change.after.endDate <= range.to,
-          'forbidden',
-          'Closing an injury requires permission for the resolution date.',
-          403,
-        );
+      if (change.after && 'endDate' in change.after) {
+        const previous = change.before && 'endDate' in change.before ? change.before.endDate : null;
+        const next = change.after.endDate;
+        if (previous && !next)
+          assert(
+            range.correct && previous >= range.from && previous <= range.to,
+            'forbidden',
+            'Reopening an injury requires correction permission for the original resolution date.',
+            403,
+          );
+        if (next && previous !== next)
+          assert(
+            range.resolve && next >= range.from && next <= range.to,
+            'forbidden',
+            'Closing an injury requires permission for the resolution date.',
+            403,
+          );
+      }
       continue;
     }
     if (change.entity === 'event') {

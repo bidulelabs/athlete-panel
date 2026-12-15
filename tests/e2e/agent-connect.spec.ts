@@ -79,7 +79,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     ]);
     await expect(page.getByLabel('Allow proposals to create races and goals')).toBeChecked();
     await expect(page.getByRole('checkbox', { name: /log weights/i })).toHaveCount(0);
-    await expect(page.getByRole('radio', { name: /Full coaching/ })).toBeChecked();
+    await expect(
+      page.getByRole('radio', { name: /Full coaching.*propose injury deletion/i }),
+    ).toBeChecked();
     await expect(page.getByRole('checkbox')).toHaveCount(0);
     await expect(summary).toContainText('Each deletion requires confirmation');
     await expect(summary).toContainText('Log workouts: permitted');

@@ -1293,6 +1293,7 @@ export const periodSchema = periodValuesSchema
 export type Period = z.infer<typeof periodSchema>;
 export type EditedWeek = z.infer<typeof editedWeek>;
 export type WeeklyTarget = z.infer<typeof weeklyTarget>;
+export const MAX_INJURY_PROGRESS = 200;
 export const injuryProgressSchema = z
   .object({
     id: idSchema,
@@ -1316,7 +1317,7 @@ export const injuryValuesSchema = z
   .strict();
 // A scoped read can omit the last report. The injury dates still describe the full record.
 export const sharedInjurySchema = injuryValuesSchema
-  .extend({ ...base, progress: z.array(injuryProgressSchema).optional() })
+  .extend({ ...base, progress: z.array(injuryProgressSchema).max(MAX_INJURY_PROGRESS).optional() })
   .refine(
     (i) =>
       !i.progress?.length ||
@@ -1334,7 +1335,7 @@ export const sharedInjurySchema = injuryValuesSchema
   });
 // Only the owner record needs the insertion order when it differs from date order.
 export const injurySchema = sharedInjurySchema
-  .safeExtend({ progressEntryOrder: z.array(idSchema).optional() })
+  .safeExtend({ progressEntryOrder: z.array(idSchema).max(MAX_INJURY_PROGRESS).optional() })
   .refine(({ progress, progressEntryOrder: order }) => {
     if (!order) return true;
     const ids = new Set(order);

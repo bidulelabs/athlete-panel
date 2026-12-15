@@ -24,6 +24,12 @@ const configSchema = z.object({
 });
 type AgentConfig = z.infer<typeof configSchema>;
 
+// Set only in the downloadable build. The checkout CLI retains its existing default profile.
+declare const ATHLETE_PANEL_AGENT_RELEASE: string;
+const release =
+  typeof ATHLETE_PANEL_AGENT_RELEASE === 'string' ? ATHLETE_PANEL_AGENT_RELEASE : null;
+const command = release ? 'node athlete-panel.mjs --url <origin>' : 'pnpm agent';
+
 export function instanceOrigin(input: string): string {
   let url: URL;
   try {
@@ -66,7 +72,7 @@ async function readConfig(file: string): Promise<AgentConfig | null> {
     if (error instanceof z.ZodError || error instanceof SyntaxError)
       // eslint-disable-next-line preserve-caught-error -- Parser errors may contain stored credentials.
       throw new Error(
-        'The saved agent configuration is invalid. Remove it and run pnpm agent connect again.',
+        `The saved agent configuration is invalid. Remove it and run ${command} connect again.`,
       );
     throw error;
   }
@@ -113,7 +119,7 @@ async function request(
   if (!response.ok) {
     if (body?.error?.code === 'invalid_grant')
       throw new RequestError(
-        'Agent access expired or was disconnected. Run pnpm agent connect to approve fresh access.',
+        `Agent access expired or was disconnected. Run ${command} connect to approve fresh access.`,
         response.status,
         'invalid_grant',
       );
@@ -170,7 +176,7 @@ async function connect(
   let token: string | undefined,
     saved = false;
   try {
-    console.log(`Connecting to ${origin}…`);
+    console.log(`Connecting to ${origin}${release ? ' with Athlete Panel v' + release : ''}…`);
     const started = agentConnectionStartedSchema.parse(
       await request(origin, 'connect', {
         body: { label, requestedLog },
@@ -213,10 +219,10 @@ async function connect(
         throw new Error('Connection declined in the browser. No agent access was saved.');
       if (status.status === 'cancelled')
         throw new Error(
-          'This connection was cancelled or disconnected. Run pnpm agent connect again.',
+          `This connection was cancelled or disconnected. Run ${command} connect again.`,
         );
       if (status.status === 'expired')
-        throw new Error('This connection request expired. Run pnpm agent connect again.');
+        throw new Error(`This connection request expired. Run ${command} connect again.`);
       if (!status.grant)
         throw new Error('The approved connection did not include a grant. Please reconnect.');
       controller.signal.throwIfAborted();
@@ -252,18 +258,20 @@ async function connect(
       }
       if (planningScope(status.grant))
         console.log(
-          'Read the training-planning skill linked in AGENTS.md, refresh the context and submit the requested proposal for athlete review.',
+          release
+            ? `Read ${origin}/agent-setup/planning.md before proposing changes. Use --url ${origin} for every command.`
+            : 'Read the training-planning skill linked in AGENTS.md, refresh the context and submit the requested proposal for athlete review.',
         );
       return;
     }
-    throw new Error('Approval timed out. Run pnpm agent connect again.');
+    throw new Error(`Approval timed out. Run ${command} connect again.`);
   } catch (error) {
     // eslint-disable-next-line preserve-caught-error -- Transport errors may contain connection credentials.
     if (controller.signal.aborted) throw new Error('Connection cancelled.');
     if (error instanceof z.ZodError)
       // eslint-disable-next-line preserve-caught-error -- Validation details may contain connection credentials.
       throw new Error(
-        'Athlete Panel returned an incompatible connection response. Update the app and checkout together.',
+        'Incompatible connection response. Use the CLI supplied by the running instance.',
       );
     throw error;
   } finally {
@@ -283,8 +291,30 @@ export async function agentConfigPath(
   return join(home, '.config/athlete-panel/agent.json');
 }
 
-export async function runAgentCli(args: string[]) {
-  const { positionals, values } = parseArgs({
+export function instanceConfigPath(url: string, home = homedir()) {
+  const key = createHash('sha256').update(instanceOrigin(url)).digest('hex');
+  return join(home, '.config/athlete-panel/instances', key + '.json');
+}
+
+function printHelp() {
+  if (release)
+    console.log(`Athlete Panel v${release}. Use the same instance origin for each command.`);
+  console.log(
+    [
+      `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
+      `${command} context --out <file>`,
+      `${command} propose [--check] --file <file>`,
+      `${command} history --out <overview.json> (monthly overview, all pages with automatic review tracking)`,
+      `${command} history discover|summary|records|context [--from YYYY-MM-DD --to YYYY-MM-DD] [--period month|week] [--category activities|health|workouts|plans|notes|events|injuries|coverage] [--sport <group> --subgroup <type>] [--metric <metric>] [--review-file <file>] [--after-file <file>] [--limit 1..200] [--record-id <uuid> --section steps|exercises|performedExercises] [--page | --all] [--restart] [--out <file>]`,
+      release
+        ? `${command} disconnect`
+        : 'Advanced: pnpm agent configure --url <instance> --token-stdin',
+    ].join('\n'),
+  );
+}
+
+function parseAgentArgs(args: string[]) {
+  return parseArgs({
     args,
     allowPositionals: true,
     options: {
@@ -315,53 +345,63 @@ export async function runAgentCli(args: string[]) {
       restart: { type: 'boolean' },
     },
   });
-  const action = positionals[0];
-  if (values.help || !action) {
-    console.log(
-      'pnpm agent connect [--url <instance>] [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]\npnpm agent context --out <file>\npnpm agent propose [--check] --file <file>\nAdvanced: pnpm agent configure --url <instance> --token-stdin',
+}
+
+async function configureCheckout(configPath: string, url?: string, stdin?: boolean) {
+  if (!stdin || !url)
+    throw new Error(
+      'Use configure --url <instance> --token-stdin, or pnpm agent connect for browser approval.',
     );
-    console.log(
-      'pnpm agent history --out <overview.json> (monthly overview, all pages; automatic review tracking)\npnpm agent history discover|summary|records|context [--from YYYY-MM-DD --to YYYY-MM-DD] [--period month|week] [--category activities|health|workouts|plans|notes|events|injuries|coverage] [--sport <group> --subgroup <type>] [--metric <metric>] [--review-file <file>] [--after-file <file>] [--limit 1..200] [--record-id <uuid> --section steps|exercises|performedExercises] [--page | --all] [--restart] [--out <file>]',
+  if (process.stdin.isTTY)
+    throw new Error(
+      'This advanced command expects a token piped through stdin. Use pnpm agent connect to approve in your browser instead.',
     );
-    return;
+  let token = '';
+  for await (const chunk of process.stdin) {
+    token += chunk;
+    if (token.length > 1024) throw new Error('Invalid grant token input.');
   }
+  const config = configSchema.safeParse({ url, token: token.trim() });
+  if (!config.success)
+    throw new Error('Supply the grant token through stdin, or use pnpm agent connect.');
+  await savePrivateFile(configPath, JSON.stringify(config.data) + '\n');
+  console.log('Protected agent configuration saved.');
+}
+
+async function disconnect(configPath: string, config: AgentConfig) {
+  const result = await request(config.url, 'connect-cancel', { token: config.token, body: {} });
+  if (!z.object({ ok: z.literal(true) }).safeParse(result).success)
+    throw new Error('Could not confirm disconnection. Check Connected agents in your browser.');
+  await rm(configPath, { force: true });
+  await rm(`${configPath}.history-review.json`, { force: true });
+  console.log(`Disconnected from ${config.url}.`);
+}
+
+export async function runAgentCli(args: string[]) {
+  const { positionals, values } = parseAgentArgs(args);
+  const action = positionals[0];
+  if (values.help || !action) return printHelp();
   if (
     (action === 'history' ? positionals.length > 2 : positionals.length !== 1) ||
-    !['connect', 'configure', 'context', 'propose', 'history'].includes(action)
+    !['connect', release ? 'disconnect' : 'configure', 'context', 'propose', 'history'].includes(
+      action,
+    )
   )
-    throw new Error(
-      'Use pnpm agent connect, context, propose, or configure. See pnpm agent --help.',
-    );
+    throw new Error(`Unknown command. See ${command} --help.`);
   if (
     action !== 'connect' &&
     (values['log-workout'] !== undefined || values['log-weights'] !== undefined)
   )
-    throw new Error('Use --log-workout or --log-weights with pnpm agent connect.');
+    throw new Error(`Use --log-workout or --log-weights with ${command} connect.`);
   if (values.check && action !== 'propose') throw new Error('Use --check with propose.');
-  const configPath = await agentConfigPath();
-  if (action === 'configure') {
-    if (!values['token-stdin'] || !values.url)
-      throw new Error(
-        'Use configure --url <instance> --token-stdin, or pnpm agent connect for browser approval.',
-      );
-    if (process.stdin.isTTY)
-      throw new Error(
-        'This advanced command expects a token piped through stdin. Use pnpm agent connect to approve in your browser instead.',
-      );
-    const url = instanceOrigin(values.url);
-    let token = '';
-    for await (const chunk of process.stdin) {
-      token += chunk;
-      if (token.length > 1024) throw new Error('Invalid grant token input.');
-    }
-    const config = configSchema.safeParse({ url, token: token.trim() });
-    if (!config.success)
-      throw new Error('Supply the grant token through stdin, or use pnpm agent connect.');
-    await savePrivateFile(configPath, JSON.stringify(config.data) + '\n');
-    console.log('Protected agent configuration saved.');
-    return;
-  }
+  if (release && !values.url)
+    throw new Error('Choose an instance with --url <origin> on every command.');
+  const target = values.url === undefined ? undefined : instanceOrigin(values.url);
+  const configPath = release && target ? instanceConfigPath(target) : await agentConfigPath();
+  if (action === 'configure') return configureCheckout(configPath, target, values['token-stdin']);
   const config = await readConfig(configPath);
+  if (config && target && config.url !== target && (release || action !== 'connect'))
+    throw new Error('The saved connection belongs to another instance. Check the URL.');
   if (action === 'connect') {
     const workoutDate = values['log-workout'],
       weightsDate = values['log-weights'];
@@ -371,7 +411,7 @@ export async function runAgentCli(args: string[]) {
     if (date !== undefined && !dateSchema.safeParse(date).success)
       throw new Error('Use the performed date in YYYY-MM-DD format.');
     const origin = instanceOrigin(
-      values.url ?? config?.url ?? process.env.APP_ORIGIN ?? 'http://127.0.0.1:3000',
+      target ?? config?.url ?? process.env.APP_ORIGIN ?? 'http://127.0.0.1:3000',
     );
     await connect(
       origin,
@@ -387,9 +427,10 @@ export async function runAgentCli(args: string[]) {
     );
     return;
   }
-  if (!config) throw new Error('No agent connection is configured. Run pnpm agent connect first.');
+  if (!config) throw new Error(`No agent connection is configured. Run ${command} connect first.`);
+  if (action === 'disconnect') return disconnect(configPath, config);
   if (config.expiresAt && Date.parse(config.expiresAt) <= Date.now())
-    throw new Error('Agent access expired. Run pnpm agent connect to approve fresh access.');
+    throw new Error(`Agent access expired. Run ${command} connect to approve fresh access.`);
   if (action === 'history') {
     await runHistoryCli(
       positionals[1],
@@ -406,7 +447,7 @@ export async function runAgentCli(args: string[]) {
     return;
   }
   if (action === 'propose' && !values.file)
-    throw new Error('Use pnpm agent propose --file <proposal.json>.');
+    throw new Error(`Use ${command} propose --file <proposal.json>.`);
   const payload =
     action === 'propose' ? JSON.parse(await readFile(resolve(values.file!), 'utf8')) : undefined;
   const result = await request(config.url, values.check ? 'propose-check' : action, {

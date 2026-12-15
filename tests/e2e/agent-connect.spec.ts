@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { addDays } from '../../plugins/training/dates';
 import { historyAnniversaryStart } from '../../plugins/agent-bridge/connection-periods';
 import { isolatedDatabaseUrl } from '../support/test-database';
-import { spawn } from 'node:child_process';
+import { checkSetupDialog, cli, standaloneAgent } from '../support/agent-cli';
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import postgres from 'postgres';
 
@@ -18,22 +18,79 @@ test.beforeEach(async () => {
 });
 test.afterAll(() => sql.end());
 
-async function cli(origin: string, config: string, args: string[]) {
-  const child = spawn(process.execPath, ['--import', 'tsx', 'scripts/agent.ts', ...args], {
-    cwd: resolve('.'),
-    env: { ...process.env, ATHLETE_PANEL_AGENT_CONFIG: config, APP_ORIGIN: origin },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let output = '';
-  child.stdout.on('data', (data) => {
-    output += data.toString();
-  });
-  child.stderr.on('data', (data) => {
-    output += data.toString();
-  });
-  const done = new Promise<number | null>((resolve) => child.once('exit', resolve));
-  return { child, done, output: () => output };
-}
+test('standalone agent submits, keeps its profile after a decline and disconnects after pairing cleanup', async ({
+  page,
+  baseURL,
+}, info) => {
+  const agent = await standaloneAgent(baseURL!);
+  const label = 'Standalone ' + randomUUID().slice(0, 8);
+  const pairing = agent.invoke('connect', '--no-open', '--label', label);
+  let decline: typeof pairing | undefined;
+  let proposalId: string | undefined;
+  try {
+    await expect.poll(pairing.output).toContain('Approval code:');
+    await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
+    await page.getByLabel('Password', { exact: true }).fill(password!);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page
+      .getByLabel('Approval code', { exact: true })
+      .fill(pairing.output().match(/Approval code: ([A-F0-9-]+)/)![1]);
+    await expect(page.getByLabel('Access duration')).toHaveValue('168');
+    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+    expect(await pairing.done).toBe(0);
+    expect(pairing.output()).toContain(baseURL + '/agent-setup/planning.md');
+    await page.goto('/agent');
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => {
+        document.documentElement.dataset.theme = value;
+        document.documentElement.classList.toggle('dark', value === 'dark');
+      }, theme);
+      await page.getByRole('button', { name: 'Connect an agent', exact: true }).click();
+      await checkSetupDialog(page, baseURL!, `private-connect-${info.project.name}-${theme}`);
+    }
+
+    await agent.success('history', 'summary', '--period', 'week', '--out', 'history.json');
+    proposalId = await agent.propose(label);
+    await page.goto('/agent');
+    await expect(page.locator(`[data-review="${proposalId}"]`)).toBeVisible();
+
+    // The next enrollment prunes the expired pairing while its proposal is still pending.
+    const [grant] = await sql`update host.grants set expires_at=now()-interval '1 hour'
+      where id=(select grant_id from host.proposals where id=${proposalId}) returning id`;
+    await sql`update agent_bridge.connections set created_at=now()-interval '2 days',
+      expires_at=now()-interval '1 day' where grant_id=${grant.id}`;
+    decline = agent.invoke('connect', '--no-open');
+    await expect.poll(decline.output).toContain('Approval code:');
+    await page.goto(decline.output().match(/Open: (http[^\s]+)/)![1]);
+    await page.getByRole('button', { name: 'Decline', exact: true }).click();
+    expect(await decline.done).toBe(1);
+    expect(decline.output()).toContain('declined');
+    expect(
+      await sql`select id from agent_bridge.connections where grant_id=${grant.id}`,
+    ).toHaveLength(0);
+    await agent.success('disconnect');
+    await page.goto('/agent');
+    await page.getByRole('tab', { name: 'Connected agents' }).click();
+    await page.locator('.agent-archive > summary').click();
+    await expect(page.locator('.agent-connection-row').filter({ hasText: label })).toContainText(
+      'Disconnected',
+    );
+    const disconnected = agent.invoke('context');
+    expect(await disconnected.done).toBe(1);
+    expect(disconnected.output()).toContain('No agent connection');
+  } finally {
+    for (const command of [pairing, decline])
+      if (command?.child.exitCode === null) command.child.kill('SIGTERM');
+    await agent.dispose();
+    if (proposalId) {
+      const cleanup = await page.request.post('/api/plugins/agent-bridge/reject', {
+        headers: { Origin: baseURL! },
+        data: { id: proposalId },
+      });
+      expect(cleanup.ok()).toBe(true);
+    }
+  }
+});
 
 test('connect signs in, approves scope, saves privately, exports context and disconnects', async ({
   page,
@@ -496,7 +553,9 @@ test.describe('reopening a permission receipt', () => {
       await expect(lateHandoff).toContainText(
         'Check your original AI conversation or terminal for “Connected.”',
       );
-      await expect(lateHandoff).toContainText('If the command timed out, run pnpm agent connect');
+      await expect(lateHandoff).toContainText(
+        'If the command timed out, start again with Connect an agent',
+      );
       await expect(details).toBeFocused();
       await expect(scope).toBeVisible();
 

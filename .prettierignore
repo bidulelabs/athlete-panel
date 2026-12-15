@@ -4,6 +4,7 @@ dist/
 coverage/
 .runtime/
 apps/web/public/sw.js
+apps/web/public/agent-setup/
 playwright-report/
 test-results/
 pnpm-lock.yaml

@@ -82,7 +82,7 @@ export function PermissionReceipt({
   onDone: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const { data } = useWorkspace();
+  const { data, publicDemo } = useWorkspace();
   useEffect(() => {
     if (focusHeading) heading.current?.focus();
   }, [focusHeading]);
@@ -105,8 +105,8 @@ export function PermissionReceipt({
           {pairingClosed ? (
             <p>
               The ten-minute pairing window has closed. Check your original AI conversation or
-              terminal for “Connected.” If the command timed out, run{' '}
-              <code>pnpm agent connect</code> there to start again.
+              terminal for “Connected.” If the command timed out, start again with
+              <strong> Connect an agent</strong> in Agent workspace.
             </p>
           ) : (
             <p>
@@ -160,6 +160,11 @@ export function PermissionReceipt({
               </dt>
               <dd>
                 <AccessExpiry value={grant.expiresAt} timeZone={timeZone} />
+                {publicDemo && (
+                  <span className="permission-receipt-caption">
+                    Access ends sooner if you sign out or the demo resets.
+                  </span>
+                )}
               </dd>
             </div>
           </dl>

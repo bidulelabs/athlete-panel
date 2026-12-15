@@ -2,14 +2,13 @@
 
 import { Alert, Button, Input } from '@athlete-panel/ui';
 import { useEffect, useState } from 'react';
-import { Check, Clipboard, ShieldCheck, SquareCode } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { agentAccessSchema, type AgentConnectionStatus } from '@athlete-panel/contracts';
 import {
   ErrorMessage,
   Field,
   dateTimeLabel,
   localDate,
-  Modal,
   PageHeader,
   useAction,
   useWorkspace,
@@ -18,94 +17,6 @@ import {
 import { ConnectionAccess } from './connection-access';
 import { racesUpToOneYearAhead } from './connection-periods';
 import { PermissionReceipt } from './permission-receipt';
-import { planningStyles } from './planning-styles';
-
-export function ConnectAgentDialog({
-  raceId,
-  onClose,
-}: {
-  raceId: string | null;
-  onClose: () => void;
-}) {
-  const [copied, setCopied] = useState(false);
-  const action = useAction();
-  const { data, envelope, publicDemo } = useWorkspace();
-  const raceToPrepare =
-    raceId && envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled)
-      ? racesUpToOneYearAhead(
-          data.events,
-          localDate(new Date(), data.profile?.timezone ?? 'UTC'),
-        ).find((race) => race.id === raceId)
-      : undefined;
-  const origin = typeof window === 'undefined' ? 'http://127.0.0.1:3000' : window.location.origin;
-  const command =
-    origin === 'http://127.0.0.1:3000'
-      ? 'pnpm agent connect'
-      : `pnpm agent connect --url ${origin}`;
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title="Connect your agent"
-      description="Approve access in your browser. No token copying needed."
-    >
-      <div className="dialog-body">
-        {publicDemo && (
-          <Alert role="status" className="callout">
-            Connecting external agents is disabled in the shared public demo.
-          </Alert>
-        )}
-        <div className="agent-handoff-note">
-          <SquareCode size={22} aria-hidden="true" />
-          <div>
-            <strong>From your project folder</strong>
-            <p>
-              Ask your AI agent to run this command, or run it in your terminal. It opens the
-              approval page.
-            </p>
-          </div>
-        </div>
-        <div className="token-reveal">{command}</div>
-        <Button
-          variant="outline"
-          className="button"
-          onClick={() =>
-            action.run(async () => {
-              await navigator.clipboard.writeText(command);
-              setCopied(true);
-            })
-          }
-        >
-          {copied ? <Check size={16} /> : <Clipboard size={16} />}
-          {copied ? 'Command copied' : 'Copy command'}
-        </Button>
-        <ol>
-          <li>Enter the approval code shown in your AI conversation or terminal.</li>
-          <li>
-            Choose how much history to share and whether your assistant can suggest changes. Review
-            the separate dates, shared data and expiry before approving.
-            {raceToPrepare &&
-              ` To prepare ${raceToPrepare.title}, choose it under Races to prepare.`}
-          </li>
-          <li>
-            Ask your agent to read the training-planning skill linked in AGENTS.md and propose your
-            changes. For a season, ask it to “{planningStyles[0]}” or to “{planningStyles[1]}”.
-          </li>
-        </ol>
-        <p className="form-footnote">
-          The credential is saved privately on your computer. Proposed training changes still need
-          your review and approval here.
-        </p>
-        <ErrorMessage error={action.error} />
-        <div className="dialog-actions">
-          <Button variant="default" className="button primary" onClick={onClose}>
-            Done
-          </Button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
 
 function useDeadlinePassed(expiresAt?: string) {
   const [now, setNow] = useState(Date.now);
@@ -179,7 +90,6 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
             onChange={() => setFieldErrors({})}
             onSubmit={(event) => {
               event.preventDefault();
-              if (publicDemo) return;
               const form = new FormData(event.currentTarget);
               const typedCode = String(form.get('code'))
                 .replace(/[^0-9a-f]/gi, '')
@@ -204,6 +114,13 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
               });
             }}
           >
+            {publicDemo && (
+              <Alert role="status" className="callout">
+                This demo uses a shared calendar. Only this browser session can manage the
+                connection and review its proposals. Everyone can see changes you apply. Use made-up
+                data only.
+              </Alert>
+            )}
             <Field
               label="Approval code"
               hint="Enter the code from your AI conversation or terminal."
@@ -223,6 +140,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
             </Field>
             <ConnectionAccess
               key={connection.id}
+              publicDemo={publicDemo}
               requestedLog={connection.requestedLog}
               today={today}
               weekStartsOn={weekStartsOn}
@@ -234,19 +152,13 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
               disconnect the agent at any time.
             </p>
             <ErrorMessage error={action.error} />
-            {publicDemo && (
-              <Alert role="status" className="callout">
-                Approving or declining agent connections is disabled in the shared public demo.
-              </Alert>
-            )}
             <div className="dialog-actions">
               <Button
                 variant="outline"
                 type="button"
                 className="button"
-                disabled={publicDemo || action.busy}
+                disabled={action.busy}
                 onClick={() => {
-                  if (publicDemo) return;
                   void action.run(async () =>
                     setConnection(await request('agent-bridge', 'deny-connection', { id })),
                   );
@@ -258,7 +170,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                 variant="default"
                 type="submit"
                 className="button primary"
-                disabled={publicDemo || action.busy}
+                disabled={action.busy}
               >
                 <ShieldCheck size={16} />
                 {action.busy ? 'Approving…' : 'Connect assistant'}
@@ -276,8 +188,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                   : 'This connection is no longer active'}
             </h2>
             <p>
-              To start a new connection, run <code>pnpm agent connect</code> from your AI
-              conversation or terminal.
+              Open Agent workspace and choose <strong>Connect an agent</strong> to start again.
             </p>
           </div>
         )}

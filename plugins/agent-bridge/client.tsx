@@ -13,7 +13,8 @@ import {
   type PluginPageProps,
 } from '@athlete-panel/ui';
 
-import { ConnectAgentDialog, ConnectionApproval } from './connections-client';
+import { ConnectAgentDialog } from './connect-agent-dialog';
+import { ConnectionApproval } from './connections-client';
 import { ConnectedAgents } from './connections-list';
 import { ProposalInbox } from './proposal-inbox';
 import { AgentHistory } from './history-client';
@@ -38,8 +39,8 @@ export default function AgentBridgePage(_: PluginPageProps) {
     setDecisionId(address.get('proposal'));
     const race = address.get('race');
     setRaceId(race);
-    if (race && !publicDemo) setConnectOpen(true);
-  }, [publicDemo]);
+    if (race) setConnectOpen(true);
+  }, []);
   const pending =
     proposalFeed.proposals.filter((p) => p.status === 'pending').length +
     proposalFeed.pendingProposalsPage.remaining;
@@ -72,7 +73,7 @@ export default function AgentBridgePage(_: PluginPageProps) {
         actions={
           <>
             <AgentHistory />
-            <Button variant="default" disabled={publicDemo} onClick={() => setConnectOpen(true)}>
+            <Button variant="default" onClick={() => setConnectOpen(true)}>
               <Plus size={16} aria-hidden="true" />
               Connect an agent
             </Button>
@@ -81,8 +82,8 @@ export default function AgentBridgePage(_: PluginPageProps) {
       />
       {publicDemo && (
         <Alert role="status" className="callout">
-          You can open and inspect sample proposals in the shared public demo. Connecting agents and
-          applying, rejecting or revoking access are disabled.
+          You can apply or reject your agent’s proposals in this browser session. Everyone can see
+          changes you apply to the shared calendar. Use made-up data only.
         </Alert>
       )}
       {receipt && (

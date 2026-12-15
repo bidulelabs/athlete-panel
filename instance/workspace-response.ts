@@ -41,13 +41,15 @@ type DateRange = { from: string; to: string };
 export function readWorkspaceResponse(
   range: DateRange,
   workoutScope: WorkspaceWorkoutScope = defaultWorkspaceWorkoutScope,
+  demoSessionHash?: string,
 ): Promise<WorkspaceEnvelope> {
-  return readSnapshot((tx) => workspaceSnapshot(tx, range, workoutScope));
+  return readSnapshot((tx) => workspaceSnapshot(tx, range, workoutScope, demoSessionHash));
 }
 async function workspaceSnapshot(
   sql: Transaction,
   range: DateRange,
   workoutScope: WorkspaceWorkoutScope,
+  demoSessionHash?: string,
 ): Promise<WorkspaceEnvelope> {
   const trainingSelection =
     workoutScope === 'all'
@@ -73,7 +75,7 @@ async function workspaceSnapshot(
           coverage: [],
         }),
     isDeployedPluginEnabled('agent-bridge')
-      ? readAgentWorkspaceLists(sql)
+      ? readAgentWorkspaceLists(sql, demoSessionHash)
       : Promise.resolve(noAgentWorkspaceLists),
     recentChanges(sql),
     sql<

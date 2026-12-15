@@ -250,7 +250,7 @@ test('the agent link opens the connect window and names the race to choose', asy
   await expect(dialog).toContainText(
     `To prepare ${courseRace().title}, choose it under Races to prepare.`,
   );
-  await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Close dialog', exact: true }).click();
   await page.goto('/agent');
   await expect(page.getByRole('heading', { name: 'Agent workspace', exact: true })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);

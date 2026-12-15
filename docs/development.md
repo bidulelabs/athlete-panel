@@ -47,7 +47,7 @@ set +a
 | `TEST_DATABASE_URL` | Explicit local database whose name ends in `_test`; operations tests never fall back to `DATABASE_URL`. The role needs permission to create/drop its isolated temporary test databases. |
 | `PLAYWRIGHT_BASE_URL`, `E2E_PASSWORD` | Running loopback synthetic instance and its owner password for browser tests. |
 | `ATHLETE_PANEL_IMAGE_TMPDIR` | Optional existing absolute disk-backed directory for private temporary image exports; default `/var/tmp`, independent of `TMPDIR`. Linux memory filesystems are rejected. Allow the inspected image size plus at least 64 MiB overhead; concurrent writes/multi-platform exports can require more. Temporary exports are removed after success, errors or handled interruption. |
-| `ATHLETE_PANEL_AGENT_CONFIG` | Optional protected CLI configuration path; otherwise `~/.config/athlete-panel/agent.json`. |
+| `ATHLETE_PANEL_AGENT_CONFIG` | Optional configuration path for the checkout CLI only. Defaults to `~/.config/athlete-panel/agent.json`. |
 
 Generate independent keys using Node's `crypto.randomBytes(32).toString('base64')`. A protected backup key file can be created without displaying its contents:
 
@@ -186,7 +186,22 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 
 ### External-agent CLI
 
-Run the connection command from the local checkout while Athlete Panel is running:
+**Agent workspace → Connect an agent** offers a [copyable instruction and a manual download](ai-agents.md#connect-an-agent) for the private instance and the [public demo](features/public-demo.md#agent-connections). The agent needs Node.js 22.13 or newer and access to that origin. Serve the generated `/agent-setup/` directory alongside the other web assets. The web build, dev server and local launcher generate the same files automatically. Rebuild and restart after changing the CLI, skills or contracts. No npm publication, operator configuration or database migration is needed.
+
+From the directory containing the downloaded file, replace the example origin throughout. Check the origin, release and SHA-256 against the setup guide before running code from a trusted instance.
+
+```sh
+node athlete-panel.mjs --url https://training.example connect --no-open
+node athlete-panel.mjs --url https://training.example context --out context.json
+node athlete-panel.mjs --url https://training.example propose --check --file proposal.json
+node athlete-panel.mjs --url https://training.example propose --file proposal.json
+```
+
+Run `node athlete-panel.mjs --url https://training.example disconnect` to revoke the connection and remove the saved profile and history review sidecar. The standalone CLI requires `--url` on every operation. It selects a profile in `~/.config/athlete-panel/instances/` by the SHA-256 of the normalized origin. It ignores `APP_ORIGIN` and `ATHLETE_PANEL_AGENT_CONFIG`. It never migrates or replaces the checkout profile. Existing connections survive a declined request.
+
+#### Checkout CLI
+
+The commands below use the original developer workflow. Run the connection command from the repository root with dependencies installed.
 
 ```sh
 pnpm agent connect
@@ -212,6 +227,8 @@ pnpm agent propose --file /secure/proposal.json
 ```
 
 Configuration defaults to `~/.config/athlete-panel/agent.json`; `ATHLETE_PANEL_AGENT_CONFIG` selects another path. Credentials and exported files are atomically saved with mode 0600 and are not encrypted on the local filesystem. Keep context/proposal files outside Git. Runtime command schemas are documented in the [generated reference](reference/contracts.json). The grant permits only its explicitly approved historical and/or planning capabilities. Historical-only access cannot submit proposals. The owner reviews/applies the exact proposal in the app; there is no CLI apply command or SQL grant.
+
+When using the checkout CLI for multiple instances, select a separate `ATHLETE_PANEL_AGENT_CONFIG` for each one before connecting. The downloadable CLI handles this automatically.
 
 Advanced compatibility: an owner-created manual grant can still be configured using `pnpm agent configure --url https://your-instance.example --token-stdin < /secure/agent-grant.txt`. This command refuses interactive terminal input and recommends browser connection instead. Remote connections require HTTPS, credentials are never put in browser URLs, and CLI HTTP requests do not follow redirects.
 

@@ -1,4 +1,5 @@
 import { AppError } from '../packages/host/src/errors';
+import { digest } from '../packages/host/src/crypto';
 import { isPublicDemo } from '../packages/host/src/public-demo';
 import type { RequestBudget } from '../packages/host/src/request-budget';
 
@@ -15,14 +16,13 @@ export const restrictedDemoOperations: ReadonlySet<string> = new Set([
   'apple-health/disconnect',
   'apple-health/set-source',
   'agent-bridge/grant',
-  'agent-bridge/revoke',
-  'agent-bridge/reject',
-  'agent-bridge/reject-proposals',
-  'agent-bridge/apply',
   'agent-bridge/decision-visibility',
-  'agent-bridge/approve-connection',
-  'agent-bridge/deny-connection',
 ]);
+
+// Called only after authenticating the session. Never pass the cookie to a plugin.
+export function demoSessionHash(token?: string) {
+  return isPublicDemo() && token ? digest(token) : undefined;
+}
 
 export const PUBLIC_DEMO_MUTATION_BUDGET: RequestBudget = {
   namespace: 'public-demo-mutation',

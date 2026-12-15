@@ -14,11 +14,14 @@ import {
 import { connection, transaction, type Transaction } from '../../packages/host/src/db';
 import { canonical, digest, randomToken } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
+import { isPublicDemo } from '../../packages/host/src/public-demo';
+import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { consumeRequestBudget } from '../../packages/host/src/request-budget';
 import { loadProfile } from '../../instance/services';
 import { findRaceEvent } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
 import { isUpToOneYearAhead } from './connection-periods';
+import { demoGrantFilter } from './demo';
 
 type ConnectionRow = {
   id: string;
@@ -72,7 +75,8 @@ async function publicStatus(
   let grant: AgentConnectionStatus['grant'] = null;
   if (status === 'approved') {
     const [stored] =
-      await tx`select id,label,scope,expires_at,revoked from host.grants where id=${row.grant_id}`;
+      await tx`select id,label,scope,expires_at,revoked from host.grants where id=${row.grant_id}
+        ${demoGrantFilter(tx)}`;
     if (!stored || stored.revoked) status = 'cancelled';
     else if (stored.expires_at.getTime() <= Date.now()) status = 'expired';
     else
@@ -93,14 +97,19 @@ async function publicStatus(
   });
 }
 
-export async function inspectConnection(body: unknown) {
+export async function inspectConnection(body: unknown, context?: OperationContext) {
   const { id } = agentConnectionIdSchema.parse(body);
   return transaction(async (tx) => {
-    const [row] = await tx<ConnectionRow[]>`select * from agent_bridge.connections where id=${id}`;
+    const visitor = isPublicDemo()
+      ? tx`and (grant_id is null or approval->>'demoSessionHash'=${context?.demoSessionHash ?? null})`
+      : tx``;
+    const [row] = await tx<
+      ConnectionRow[]
+    >`select * from agent_bridge.connections where id=${id} ${visitor}`;
     assert(
       row,
       'connection_missing',
-      'This connection request is unavailable. Run pnpm agent connect again.',
+      'This connection request is unavailable. Start again from Connect an agent.',
       404,
     );
     return publicStatus(row, tx, 'owner-receipt');
@@ -130,8 +139,15 @@ export async function assertInjuryPeriod(scope: ReturnType<typeof planningScope>
     400,
   );
 }
-export async function approveConnection(body: unknown) {
+
+export async function approveConnection(body: unknown, context?: OperationContext) {
   const input = agentConnectionApprovalSchema.parse(body);
+  const demo = isPublicDemo();
+  const demoSessionHash = context?.demoSessionHash;
+  assert(!demo || demoSessionHash, 'unauthorized', 'Sign in to the demo to approve access.', 401);
+  const approval = demo
+    ? { ...input, expiresInHours: Math.min(input.expiresInHours, 1), demoSessionHash }
+    : input;
   return transaction(async (tx) => {
     const [row] = await tx<
       ConnectionRow[]
@@ -139,13 +155,13 @@ export async function approveConnection(body: unknown) {
     assert(
       row && row.expires_at.getTime() > Date.now(),
       'connection_expired',
-      'This request expired. Run pnpm agent connect again.',
+      'This request expired. Start again from Connect an agent.',
       410,
     );
     assert(row.code === input.code, 'code_mismatch', 'The connection code does not match.', 409);
     if (row.status === 'approved') {
       assert(
-        canonical(row.approval) === canonical(input),
+        canonical(row.approval) === canonical(approval),
         'connection_conflict',
         'This connection was already approved with different access.',
         409,
@@ -163,9 +179,9 @@ export async function approveConnection(body: unknown) {
     await assertInjuryPeriod(planningScope(scope), tx);
     const raceIds = planningScope(scope)?.raceIds;
     if (raceIds) await assertRacesUpToOneYearAhead(raceIds, tx);
-    const expiresAt = new Date(Date.now() + input.expiresInHours * 3600000).toISOString();
+    const expiresAt = new Date(Date.now() + approval.expiresInHours * 3600000).toISOString();
     await tx`insert into host.grants(id,token_hash,label,scope,expires_at) values(${id},${row.token_hash},${input.label},${tx.json(scope)},${expiresAt})`;
-    await tx`update agent_bridge.connections set status='approved',grant_id=${id},approval=${tx.json(input)} where id=${row.id}`;
+    await tx`update agent_bridge.connections set status='approved',grant_id=${id},approval=${tx.json(approval)} where id=${row.id}`;
     return publicStatus({ ...row, status: 'approved', grant_id: id }, tx);
   });
 }
@@ -198,7 +214,7 @@ export async function pollConnection(token: string) {
     assert(
       row,
       'connection_missing',
-      'This connection request is unavailable. Run pnpm agent connect again.',
+      'This connection request is unavailable. Start again from Connect an agent.',
       401,
     );
     const [allowed] =
@@ -210,17 +226,19 @@ export async function pollConnection(token: string) {
 }
 
 export async function cancelConnection(token: string) {
-  const [candidate] =
-    await connection()`select id from agent_bridge.connections where token_hash=${digest(token)}`;
+  const tokenHash = digest(token);
+  // Keep unknown tokens off the domain lock. A grant can outlive its pairing
+  // and still authorize pending proposals after it expires.
+  const [candidate] = await connection()`
+    select 1 from agent_bridge.connections where token_hash=${tokenHash} and status in ('pending','approved')
+    union all
+    select 1 from host.grants where token_hash=${tokenHash} and not revoked
+    limit 1`;
   if (!candidate) return { ok: true };
   return transaction(async (tx) => {
-    const [row] = await tx<
-      ConnectionRow[]
-    >`select * from agent_bridge.connections where token_hash=${digest(token)} for update`;
-    if (row && row.id === candidate.id && (row.status === 'pending' || row.status === 'approved')) {
-      if (row.grant_id) await tx`update host.grants set revoked=true where id=${row.grant_id}`;
-      await tx`update agent_bridge.connections set status='cancelled' where id=${row.id}`;
-    }
+    await tx`update agent_bridge.connections set status='cancelled'
+      where token_hash=${tokenHash} and status in ('pending','approved')`;
+    await tx`update host.grants set revoked=true where token_hash=${tokenHash} and not revoked`;
     return { ok: true };
   });
 }

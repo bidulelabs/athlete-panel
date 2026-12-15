@@ -29,8 +29,10 @@ export function CoachingHistory() {
     <section className="coaching-history" aria-label="Coaching history">
       <h2>Coaching history</h2>
       <p>
-        Assistants with permission can see the last ten visible decisions. Hiding a decision
-        excludes it from future reads. It stays in the original proposal.
+        Assistants with permission can see the last ten visible decisions.{' '}
+        {publicDemo
+          ? 'Coaching history is shared and read-only in the demo. You can review your own proposals in Agent workspace.'
+          : 'Hiding a decision excludes it from future reads. It stays in the original proposal.'}
       </p>
       <ErrorMessage error={error ?? action.error} />
       {error ? (
@@ -62,7 +64,7 @@ export function CoachingHistory() {
                   </p>
                 ),
             )}
-            <a href={`/agent?proposal=${row.proposalId}`}>View proposal</a>
+            {!publicDemo && <a href={`/agent?proposal=${row.proposalId}`}>View proposal</a>}
             {!row.undone && (
               <Button
                 type="button"

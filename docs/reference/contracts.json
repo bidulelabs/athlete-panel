@@ -1985,6 +1985,10 @@
           "items": {
             "type": "object",
             "properties": {
+              "demoSample": {
+                "type": "boolean",
+                "const": true
+              },
               "expiresAt": {
                 "type": "string",
                 "format": "date-time",
@@ -2125,6 +2129,10 @@
                 "properties": {
                   "revoked": {
                     "type": "boolean"
+                  },
+                  "demoSample": {
+                    "type": "boolean",
+                    "const": true
                   },
                   "version": {
                     "type": "number",
@@ -2275,6 +2283,10 @@
                 "properties": {
                   "revoked": {
                     "type": "boolean"
+                  },
+                  "demoSample": {
+                    "type": "boolean",
+                    "const": true
                   },
                   "from": {
                     "$ref": "#/$defs/__schema19"
@@ -23567,6 +23579,10 @@
               "additionalProperties": false,
               "description": "Brief athlete-facing training decisions only. Exclude private notes, medical details, chat transcripts and internal reasoning."
             },
+            "demoSample": {
+              "type": "boolean",
+              "const": true
+            },
             "expiresAt": {
               "type": "string",
               "format": "date-time",
@@ -27658,6 +27674,10 @@
                     "revoked": {
                       "type": "boolean"
                     },
+                    "demoSample": {
+                      "type": "boolean",
+                      "const": true
+                    },
                     "version": {
                       "type": "number",
                       "const": 2
@@ -27807,6 +27827,10 @@
                   "properties": {
                     "revoked": {
                       "type": "boolean"
+                    },
+                    "demoSample": {
+                      "type": "boolean",
+                      "const": true
                     },
                     "from": {
                       "$ref": "#/$defs/__schema3"
@@ -28054,6 +28078,10 @@
             "__schema0": {
               "type": "object",
               "properties": {
+                "demoSample": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "expiresAt": {
                   "type": "string",
                   "format": "date-time",
@@ -28256,6 +28284,10 @@
             "__schema0": {
               "type": "object",
               "properties": {
+                "demoSample": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "expiresAt": {
                   "type": "string",
                   "format": "date-time",
@@ -28764,6 +28796,10 @@
                     "revoked": {
                       "type": "boolean"
                     },
+                    "demoSample": {
+                      "type": "boolean",
+                      "const": true
+                    },
                     "version": {
                       "type": "number",
                       "const": 2
@@ -28913,6 +28949,10 @@
                   "properties": {
                     "revoked": {
                       "type": "boolean"
+                    },
+                    "demoSample": {
+                      "type": "boolean",
+                      "const": true
                     },
                     "from": {
                       "$ref": "#/$defs/__schema2"
@@ -29312,6 +29352,10 @@
             "__schema0": {
               "type": "object",
               "properties": {
+                "demoSample": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "expiresAt": {
                   "type": "string",
                   "format": "date-time",

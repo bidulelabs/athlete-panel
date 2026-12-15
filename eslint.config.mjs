@@ -12,6 +12,7 @@ export default tseslint.config(
       'instance/registry.*.ts',
       'apps/web/next-env.d.ts',
       'apps/web/public/sw.js',
+      'apps/web/public/agent-setup/**',
     ],
   },
   {

@@ -121,7 +121,9 @@ export function ConnectionAccess({
   errors,
   racesToPrepare,
   requestedLog,
+  publicDemo = false,
 }: {
+  publicDemo?: boolean;
   today: string;
   weekStartsOn: 0 | 1;
   errors: Record<string, string>;
@@ -151,7 +153,7 @@ export function ConnectionAccess({
       ? { from: requestedLog.performedDate, to: requestedLog.performedDate }
       : planningPresetRange(today, defaultPlanningPreset),
   );
-  const [expiryHours, setExpiryHours] = useState(AGENT_GRANT_EXPIRY_HOURS.week);
+  const [expiryHours, setExpiryHours] = useState(publicDemo ? 1 : AGENT_GRANT_EXPIRY_HOURS.week);
   const [selected, setSelected] = useState<Category[]>(Object.keys(categories) as Category[]);
   const history = !special && historyPreset !== 'none';
   function clearRaceOptions() {
@@ -355,19 +357,23 @@ export function ConnectionAccess({
           </>
         )}
       </div>
-      <Field label="Access duration">
-        <NativeSelect
-          name="expiresInHours"
-          value={expiryHours}
-          onChange={(event) => setExpiryHours(Number(event.target.value))}
-        >
-          {Object.entries(expiryLabels).map(([hours, label]) => (
-            <option key={hours} value={hours}>
-              {label}
-            </option>
-          ))}
-        </NativeSelect>
-      </Field>
+      {publicDemo ? (
+        <input type="hidden" name="expiresInHours" value={expiryHours} />
+      ) : (
+        <Field label="Access duration">
+          <NativeSelect
+            name="expiresInHours"
+            value={expiryHours}
+            onChange={(event) => setExpiryHours(Number(event.target.value))}
+          >
+            {Object.entries(expiryLabels).map(([hours, label]) => (
+              <option key={hours} value={hours}>
+                {label}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      )}
 
       {!special && planning && racesToPrepare.length > 0 && (
         <details className="connection-customize">
@@ -586,6 +592,7 @@ export function ConnectionAccess({
       <section className="connection-receipt" aria-label="Access summary" aria-live="polite">
         <strong>
           {effective} · {expiryLabels[expiryHours]} after approval
+          {publicDemo && ', or sooner if you sign out or the demo resets.'}
         </strong>
         {effective === 'Full coaching' && h && p ? (
           <>

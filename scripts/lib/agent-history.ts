@@ -15,7 +15,7 @@ export async function runHistoryCli(
 ) {
   operation ??= 'summary';
   if (!['discover', 'summary', 'records', 'context'].includes(operation))
-    throw new Error('Use history discover, summary, records or context. See pnpm agent --help.');
+    throw new Error('Use history discover, summary, records or context. See --help for options.');
   const explicitReview = Boolean(values['review-file'] || values['after-file']);
   if (values.restart && explicitReview)
     throw new Error('Use --restart without --review-file or --after-file to start a new review.');

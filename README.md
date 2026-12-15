@@ -43,7 +43,7 @@
 2. Compare **48 minutes recorded** with **60 planned**. Can you tell why the ride ended early?
 3. Choose **View imported activity** to inspect the sample Garmin recording. [Tell us what was clear or hard to find](https://github.com/bidulelabs/athlete-panel/issues/new?template=feedback.yml).
 
-The demo disables provider setup, file uploads, plugin changes and agent connections or edits. You can still explore **Ridge Trail 28 km**, preview a ride or inspect a sample proposal.
+In **Agent workspace**, inspect a read-only sample or [connect your own agent](docs/ai-agents.md#try-the-public-demo). You can review, apply or reject your agent’s proposals in the browser session that approved it. Everyone can see changes you apply. Provider setup, file uploads and plugin changes stay disabled.
 
 ## What you can do
 
@@ -51,7 +51,7 @@ The demo disables provider setup, file uploads, plugin changes and agent connect
 - **Connect a watch.** Optional read-only imports support [Garmin Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api/) and Apple Health through [Sync for Health](https://apps.apple.com/app/sync-for-health/id6819742018) on iOS 26+ over HTTPS. [Import guide](docs/integrations.md)
 - **Prepare for race day.** Combine a GPX course with past GPX or FIT efforts to estimate moving time, compare pacing scenarios and print a race card.
 - **Ride indoors.** Enable optional plugins to export Zwift `.zwo` workouts or control a Bluetooth FTMS trainer from a compatible Chromium browser.
-- **Review suggestions.** Give an [external AI assistant](docs/ai-agents.md) access to selected dates and categories. Inspect each proposed change before you apply it.
+- **Review suggestions.** Connect an [external AI assistant](docs/ai-agents.md#connect-an-agent) without cloning this repository. Choose which dates and categories to share. Inspect each proposed change before you apply it.
 
 <table>
   <tr>

@@ -47,7 +47,7 @@ set +a
 | `TEST_DATABASE_URL` | Explicit local database whose name ends in `_test`; operations tests never fall back to `DATABASE_URL`. The role needs permission to create/drop its isolated temporary test databases. |
 | `PLAYWRIGHT_BASE_URL`, `E2E_PASSWORD` | Running loopback synthetic instance and its owner password for browser tests. |
 | `ATHLETE_PANEL_IMAGE_TMPDIR` | Optional existing absolute disk-backed directory for private temporary image exports; default `/var/tmp`, independent of `TMPDIR`. Linux memory filesystems are rejected. Allow the inspected image size plus at least 64 MiB overhead; concurrent writes/multi-platform exports can require more. Temporary exports are removed after success, errors or handled interruption. |
-| `ATHLETE_PANEL_AGENT_CONFIG` | Optional protected CLI configuration path; otherwise `~/.config/athlete-panel/agent.json`. |
+| `ATHLETE_PANEL_AGENT_CONFIG` | Optional configuration path for the checkout CLI only. Defaults to `~/.config/athlete-panel/agent.json`. |
 
 Generate independent keys using Node's `crypto.randomBytes(32).toString('base64')`. A protected backup key file can be created without displaying its contents:
 
@@ -186,13 +186,28 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 
 ### External-agent CLI
 
-Run the connection command from the local checkout while Athlete Panel is running:
+**Agent workspace → Connect an agent** offers a [copyable instruction and a manual download](ai-agents.md#connect-an-agent) for the private instance and the [public demo](features/public-demo.md#agent-connections). The agent needs Node.js 22.13 or newer and access to that origin. Serve the generated `/agent-setup/` directory alongside the other web assets. The web build, dev server and local launcher generate the same files automatically. Rebuild and restart after changing the CLI, skills or contracts. No npm publication, operator configuration or database migration is needed.
+
+From the directory containing the downloaded file, replace the example origin throughout. Check the origin, release and SHA-256 against the setup guide before running code from a trusted instance.
+
+```sh
+node athlete-panel.mjs --url https://training.example connect --no-open
+node athlete-panel.mjs --url https://training.example context --out context.json
+node athlete-panel.mjs --url https://training.example propose --check --file proposal.json
+node athlete-panel.mjs --url https://training.example propose --file proposal.json
+```
+
+Run `node athlete-panel.mjs --url https://training.example disconnect` to revoke the connection and remove the saved profile and history review sidecar. The standalone CLI requires `--url` on every operation. It selects a profile in `~/.config/athlete-panel/instances/` by the SHA-256 of the normalized origin. It ignores `APP_ORIGIN` and `ATHLETE_PANEL_AGENT_CONFIG`. It never migrates or replaces the checkout profile. Existing connections survive a declined request.
+
+#### Checkout CLI
+
+The commands below use the original developer workflow. Run the connection command from the repository root with dependencies installed.
 
 ```sh
 pnpm agent connect
 ```
 
-The command opens the owner approval page. Sign in if necessary, compare its code with your terminal, choose how much history to share, decide whether it can suggest training changes, check the separate dates in the access summary and approve. New approvals default to the past calendar year of history through today. The proposal period starts today and covers 12 weeks (84 days including today). The agent can propose changes only within the approved proposal dates. Choose “No, analysis only” to prevent proposals, or “None” to share only proposal-period context. Exact date fields appear for Custom dates. “Customize shared data” contains category and private-note choices; notes are off by default. History allows up to five calendar years and planning up to one calendar year; expanding either requires fresh approval. The CLI saves the credential automatically and reports success. No token is copied into the terminal or model conversation. Agent workspace → Connected agents shows access, expiration and Disconnect.
+The command opens the owner approval page. Sign in if necessary and enter the code. Choose Analyse for history alone, Plan to add training proposals, or Full coaching to include follow-up, preferences and decision history. General approvals default to Full coaching with a year of history through today, proposals from today for 84 days and one week of access. Select **Connect assistant** after reviewing the summary. **Customize permissions** includes historical categories, injury dates, memory, and independent history and planning notes, both off by default. History allows up to five calendar years and planning up to one calendar year. Injury management ends no later than today. Expanding existing access requires fresh approval. The CLI saves the credential automatically and reports success. No token is copied into the terminal or model conversation. Agent workspace → Connected agents shows access, expiration and Disconnect.
 
 The instance defaults to the previously configured URL, then `APP_ORIGIN`, then `http://127.0.0.1:3000`. For a different instance or a terminal without a browser:
 
@@ -212,6 +227,8 @@ pnpm agent propose --file /secure/proposal.json
 ```
 
 Configuration defaults to `~/.config/athlete-panel/agent.json`; `ATHLETE_PANEL_AGENT_CONFIG` selects another path. Credentials and exported files are atomically saved with mode 0600 and are not encrypted on the local filesystem. Keep context/proposal files outside Git. Runtime command schemas are documented in the [generated reference](reference/contracts.json). The grant permits only its explicitly approved historical and/or planning capabilities. Historical-only access cannot submit proposals. The owner reviews/applies the exact proposal in the app; there is no CLI apply command or SQL grant.
+
+When using the checkout CLI for multiple instances, select a separate `ATHLETE_PANEL_AGENT_CONFIG` for each one before connecting. The downloadable CLI handles this automatically.
 
 Advanced compatibility: an owner-created manual grant can still be configured using `pnpm agent configure --url https://your-instance.example --token-stdin < /secure/agent-grant.txt`. This command refuses interactive terminal input and recommends browser connection instead. Remote connections require HTTPS, credentials are never put in browser URLs, and CLI HTTP requests do not follow redirects.
 
@@ -352,7 +369,7 @@ pnpm agent history records --review-file /secure/history.json --category activit
 pnpm agent history records --after-file /secure/page-1.json --out /secure/page-2.json
 ```
 
-Approve the example's exact dates/categories in the browser. `history discover` lists available categories/date bounds and supported filters. `history summary` defaults to calendar months; use `--period week` for drill-down. `history records` requires `--category activities|health|workouts|plans|notes|events|injuries|coverage`. Sport/subgroup filters apply only to activities/workouts; `--metric` requires health. Workouts expose counts of prescription parts; use `--record-id UUID --section steps|exercises` to page those parts. Core details are the default. Notes require the corresponding capability's notes permission.
+Approve the example's exact dates/categories in the browser. `history discover` lists available categories/date bounds and supported filters. `history summary` defaults to calendar months; use `--period week` for drill-down. `history records` requires `--category activities|health|workouts|plans|notes|events|injuries|coverage`. Sport/subgroup filters apply only to activities/workouts; `--metric` requires health. Workouts expose counts of prescription parts; use `--record-id UUID --section steps|exercises` to page those parts. When discovery advertises `performedExercises`, use `--category workouts --record-id UUID --section performedExercises` with the performed date in the selected range. Page those results independently of the prescription. Core details are the default. Notes require the corresponding capability's notes permission.
 
 All history commands accept `--review-file` to explicitly select source versions instead of the automatic review. `--page` opts into one-page output; `--after-file` also remains one-page by default. Existing `--all` commands still work. Existing scripts expecting a single page with `--out` must add `--page`. Summary/record pages default to 100 items, permit `--limit 1..200`, and never exceed 1 MiB. `--after-file` reads the previous response's exact query/token/cursor. `--all --out FILE` streams pages into a protected temporary file and replaces the destination only after successful completion. Changed records return `history_changed`: discard the prior review/results and restart with `--restart` without explicit review/cursor files. A stale cached review remains stale until that explicit restart; the CLI never silently retries with newer data. Explicit file workflows obtain a fresh discovery with `--restart`. The CLI does not silently mix versions or publish a partial export. Collection-wide invalidation can also occur after an unrelated import/edit. Current-profile context is not historical profile evidence. See the [summary semantics](features/agent-training.md#summary-semantics-and-evidence).
 

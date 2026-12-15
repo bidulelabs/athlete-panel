@@ -46,6 +46,8 @@ Tests use synthetic manifests and temporary directories. They establish validati
 
 ## Contracts and constraints
 
+The authenticated plugin operation adapter supplies an optional server-only `demoSessionHash` in [OperationContext](../../packages/plugin-sdk/src/index.ts) on the [shared demo](public-demo.md#agent-connections). Agent Bridge uses it to scope browser decisions. The value comes from the signed-in session and stays out of client responses and exports.
+
 Host API 1.7 allows a pinned optional client page to declare `activation: "live"`. The registry validates both the default composition and bundled pages, including dependency versions and route collisions. A live page has no server entry, public exports, jobs, services, contributions, capabilities or migrations. The authenticated owner operation validates the resulting active set under the host write lock. Deployment requests validate their proposed set. Workspace status reports activation mode, active state and desired state.
 
 The coordinated upgrade records bundled code and a live page’s release default in the installed composition. Backups verify both against the source. It initializes each missing live preference from the prior deployed state, or from the release default on first install. A differing legacy request stays pending for the owner to apply or withdraw. Ordinary migrations preserve the saved choice. Runtime changes never modify schema signatures or the source snapshot used by backup and restore. The `plugin-settings` contribution lets an enabled plugin provide a control or link on its own row. [Activation decision](../decisions/029-live-plugin-pages.md)

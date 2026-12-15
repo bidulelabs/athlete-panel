@@ -11,7 +11,14 @@ import {
   pollConnection,
   startConnection,
 } from '../../plugins/agent-bridge/connections';
-import { contextForToken, createGrant, revokeGrant } from '../../plugins/agent-bridge/service';
+import {
+  applyProposal,
+  contextForToken,
+  createGrant,
+  reviewProposal,
+  revokeGrant,
+  submitProposal,
+} from '../../plugins/agent-bridge/service';
 import { readWorkspaceResponse } from '../../instance/workspace-response';
 import {
   inactiveGrantsPage,
@@ -29,7 +36,7 @@ describe('browser-approved agent connections', () => {
     await migrate();
   });
   beforeEach(async () => {
-    await connection()`truncate agent_bridge.connections, host.proposals, agent_bridge.planning_reads,host.grants, host.request_budgets`;
+    await connection()`truncate agent_bridge.connections, agent_bridge.coaching_decisions,host.proposals, agent_bridge.planning_reads,host.grants, host.request_budgets`;
     await connection()`delete from host.settings where key='maintenance'`;
   });
   afterAll(closeDatabase);
@@ -299,9 +306,20 @@ describe('browser-approved agent connections', () => {
     });
   });
 
-  it('removes an old pairing request after its unrevoked grant expires', async () => {
+  it('blocks pending proposals on disconnect even after enrollment prunes the expired pairing', async () => {
     const request = await start();
-    const approved = await approveConnection(approval(request));
+    const scope = approval(request);
+    const approved = await approveConnection({ ...scope, expiresInHours: 1 });
+    const { contextDigest } = await contextForToken(request.token);
+    const proposal = await submitProposal(request.token, {
+      contextDigest,
+      summary: 'Pending plan',
+      idempotencyKey: randomUUID(),
+      commands: [
+        { action: 'plan.create', values: { title: 'Pending plan', startDate: scope.from } },
+      ],
+    });
+    const review = { id: proposal.id, digest: proposal.digest };
     const sql = connection();
     await sql`
       update agent_bridge.connections
@@ -316,10 +334,21 @@ describe('browser-approved agent connections', () => {
       grant: null,
     });
 
-    await start();
+    const next = await start();
     await expect(inspectConnection({ id: request.id })).rejects.toMatchObject({
       code: 'connection_missing',
     });
+    await approveConnection(approval(next));
+    expect((await reviewProposal(review)).applicability).toBe('ready');
+
+    expect(await cancelConnection(request.token)).toEqual({ ok: true });
+    expect(await cancelConnection(request.token)).toEqual({ ok: true });
+    expect((await reviewProposal(review)).applicability).toBe('revoked');
+    await expect(applyProposal({ ...review, idempotencyKey: randomUUID() })).rejects.toMatchObject({
+      status: 403,
+      code: 'invalid_grant',
+    });
+    expect((await inspectConnection({ id: next.id })).status).toBe('approved');
   });
 
   it('cancellation cannot leave an unsaved approved grant active', async () => {

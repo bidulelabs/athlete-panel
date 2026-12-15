@@ -18,6 +18,10 @@ Local operation uses the [persistent PostgreSQL container](../compose.local.yml)
 
 The optional [public demo](features/public-demo.md) runs only the web app. GitHub Actions owns staged Vercel releases and database refreshes on its isolated Neon instance. The deployment metadata ties the reset scripts to the release serving visitors. [ADR 032](decisions/032-public-demo.md) records the shared login, upload restrictions and database isolation.
 
+In the public demo, the web adapters pass the authenticated session hash to the workspace reader and server operation context. Agent Bridge records it in the connection approval and limits each visitor’s inbox, receipts and decisions to that session, with a read-only exception for the seeded example. Applied edits enter the shared training calendar and change history. [Demo agent access](decisions/043-demo-agent-access.md)
+
+With Agent Bridge enabled, the [web build](../scripts/build-agent.ts) serves [standalone agent setup](features/agent-training.md#standalone-agent-setup) under `/agent-setup/`. These public files contain the CLI and its dependencies, the two training skills, linked coaching references and agent schemas. The agent runs the download on its own machine. Each origin has its own credential. Pairing, scoped requests, human review and revocation use the existing server operations. [ADR 042](decisions/042-standalone-agent.md)
+
 The web build embeds its [application version](features/application-version.md) in server code. The authenticated workspace adapter adds it to the response independently of PostgreSQL, so restoring data cannot change which web version the owner sees.
 
 The packaged worker enables Docker's init process as PID 1 to forward signals and reap orphaned descendants of health-check subprocesses. Node continues to run the worker, and both Docker probe health and the persisted application heartbeat remain distinct checks. Adopted profiles retain their saved Compose model; applying this default to those installations requires explicit configuration reconciliation and worker recreation through the [upgrade procedure](development.md#worker-process-reaping).
@@ -183,3 +187,5 @@ The generated workout-validator registry composes pure prescription checks into 
 [Access profiles](features/adaptive-coaching.md) expand in contracts before approval. Agent Bridge validates each action against the saved scope. Training runs revision-checked commands through the shared audit transaction. Athlete stores injury timelines, Training stores feedback, and Calendar reads the public timeline view.
 
 Athlete owns global coaching preferences. Training projects recorded strength results by performed date, while Agent Bridge authorizes the historical section independently of prescription access.
+
+Agent Bridge owns the additive coaching decision table described in the [decision record](decisions/041-coaching-memory.md). A foreign key links the immutable summary to the existing proposal. A digest covers its contents. Application and undo remain authoritative in the proposal and audit tables. Visibility is separate owner state. Planning snapshots retain a fingerprint of eligible decisions to detect changes without copying their text into later proposals.

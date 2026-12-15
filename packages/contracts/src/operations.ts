@@ -6,6 +6,8 @@ import {
 import { z } from 'zod';
 import { importScopeSchema, importStreamSchema } from './import-recovery';
 import {
+  decisionVisibilitySchema,
+  coachingHistoryRowSchema,
   commandsSchema,
   completionInputSchema,
   activitySchema,
@@ -206,6 +208,11 @@ export const operationContracts = {
     },
   },
   'agent-bridge': {
+    'coaching-history': {
+      ...operation(z.object({}).strict(), z.array(coachingHistoryRowSchema)),
+      readOnly: true,
+    },
+    'decision-visibility': operation(decisionVisibilitySchema, ok),
     details: { ...operation(id, proposalDetailsSchema), readOnly: true },
     'inactive-grants': {
       ...operation(

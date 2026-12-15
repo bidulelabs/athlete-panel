@@ -15,6 +15,7 @@ import {
   useWorkspace,
 } from '@athlete-panel/ui';
 import {
+  coachingDecisionLabels,
   proposalReviewSchema,
   type ProposalReview,
   type ProposalDetails,
@@ -165,7 +166,7 @@ export function ProposalDialog({
     c.entity === 'injury' && c.before && !c.after && 'bodyPart' in c.before ? [c.before] : [],
   );
   const [confirmed, setConfirmed] = useState<string[]>([]);
-  const canApply = !unavailable && !expired && !publicDemo && reviewApplicable;
+  const canApply = !unavailable && !expired && !proposal.demoSample && reviewApplicable;
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
@@ -314,6 +315,33 @@ export function ProposalDialog({
               </label>
             </section>
           ))}
+        {review?.coachingHistoryChanged && (
+          <p role="status">
+            Shared coaching history has changed since this proposal was drafted. Check whether the
+            decision still fits.
+          </p>
+        )}
+        {proposal.coachingDecision && (
+          <section aria-label="Coaching decision">
+            <h3>Coaching decision</h3>
+            {(Object.keys(coachingDecisionLabels) as (keyof typeof coachingDecisionLabels)[]).map(
+              (key) =>
+                proposal.coachingDecision?.[key] && (
+                  <p key={key}>
+                    <strong>{coachingDecisionLabels[key]}</strong> ·{' '}
+                    {proposal.coachingDecision[key]}
+                  </p>
+                ),
+            )}
+            {pending && (
+              <p>
+                {publicDemo
+                  ? 'Applying shares this decision in the demo’s read-only coaching history. Use made-up data only.'
+                  : 'Applying remembers this summary. Review it for private or medical information before approving. You can hide it later in Settings → Coaching.'}
+              </p>
+            )}
+          </section>
+        )}
         <section aria-label="Proposed edits">
           <ProposalBrowser
             changes={displayChanges}
@@ -342,9 +370,11 @@ export function ProposalDialog({
                     ? 'Checking proposal and current context…'
                     : !reviewApplicable
                       ? 'Blocked'
-                      : review.contextChanges.length === 0
-                        ? 'Needs review · race lessons changed'
-                        : 'Needs review · calendar context changed'}
+                      : review.coachingHistoryChanged
+                        ? 'Needs review · coaching history changed'
+                        : review.contextChanges.length === 0
+                          ? 'Needs review · race lessons changed'
+                          : 'Needs review · calendar context changed'}
               </strong>
               {review?.conflicts.map((conflict, index) => (
                 <p key={`${conflict.code}:${index}`}>{conflict.message}</p>
@@ -374,8 +404,9 @@ export function ProposalDialog({
           )}
         {publicDemo && pending && (
           <Alert role="status" className="callout">
-            Applying or rejecting proposals is disabled in the shared public demo. You can inspect
-            every proposed change above.
+            {proposal.demoSample
+              ? 'This sample proposal is read-only. Connect an agent to try your own changes.'
+              : 'Everyone using the demo can see changes you apply, including the proposal summary in Change history.'}
           </Alert>
         )}
         {canApply && !!proposal.predecessors?.length && (
@@ -396,7 +427,7 @@ export function ProposalDialog({
           </label>
         )}
         <ErrorMessage error={action.error} />
-        {pending && filtered && (
+        {pending && !proposal.demoSample && filtered && (
           <p className="proposal-apply-scope">
             Apply includes all {proposal.changes.length} changes, including those hidden by filters.
           </p>
@@ -407,7 +438,7 @@ export function ProposalDialog({
               <Button
                 variant="ghost"
                 className="button proposal-reject"
-                disabled={unavailable || expired || publicDemo || action.busy}
+                disabled={unavailable || expired || proposal.demoSample || action.busy}
                 onClick={onReject}
               >
                 Reject proposal
@@ -419,14 +450,13 @@ export function ProposalDialog({
                 variant="default"
                 className="button primary"
                 disabled={
-                  publicDemo ||
                   action.busy ||
                   !acknowledged ||
                   !canApply ||
                   deletions.some((i) => !confirmed.includes(i.id))
                 }
                 onClick={() => {
-                  if (publicDemo) return;
+                  if (proposal.demoSample) return;
                   return action.run(async () => {
                     try {
                       const result = await request('agent-bridge', 'apply', {

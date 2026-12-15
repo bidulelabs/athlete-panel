@@ -3,6 +3,7 @@ export { effectiveDate } from '../dates';
 export {
   mutate,
   applyOwnerCommands,
+  checkRetainedDemoWorkspace,
   undoChange,
   undoChangeInTransaction,
   audit,

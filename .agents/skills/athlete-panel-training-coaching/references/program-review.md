@@ -10,7 +10,7 @@ Read the actual proposed sessions together, including adjacent pending work. For
 
 ## What to tell the athlete
 
-With each training proposal, give a short conversational recap in the athlete’s language. Connect a concrete observation or evidence gap to what changes, what deliberately repeats and the progression sought. Mention any material uncertainty. Use two or three sentences, alongside the proposal ID and review instructions. Keep personal details out of reusable files. No new proposal fields or additional approval step.
+With each training proposal, give a short conversational recap in the athlete’s language. Connect a concrete observation or evidence gap to what changes, what deliberately repeats and the progression sought. Mention any material uncertainty. Use two or three sentences, alongside the proposal ID and review instructions. Keep personal details out of reusable files. The conversational recap requires no extra fields. When allowed, use the separate coachingDecision field for a concise training summary that can inform a later program. Exclude medical details, private notes and transcripts.
 
 > Your usual climb now feels easier at the same duration. I kept the squat so you can compare reps and swapped the second set of accessories for trunk work. The longer climb targets sustained effort while the ride stays easy.
 

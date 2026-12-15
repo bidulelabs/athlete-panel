@@ -56,6 +56,7 @@ const isExcludedPath = (relative: string) =>
 const generatedWebAssets = new Set([
   'apps/web/public/offline-calendar.html',
   'apps/web/public/sw.js',
+  'apps/web/public/agent-setup',
   'apps/web/next-env.d.ts',
 ]);
 export async function sha256(file: string): Promise<string> {

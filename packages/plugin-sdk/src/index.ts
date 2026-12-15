@@ -183,7 +183,12 @@ export function validateComposition(
   return ordered;
 }
 
-export type OperationContext = { actor: 'owner' | 'agent'; grantId?: string };
+export type OperationContext = {
+  actor: 'owner' | 'agent';
+  grantId?: string;
+  /** Server-only identity for operations scoped to a shared demo visitor. */
+  demoSessionHash?: string;
+};
 export type UploadedFile = { name: string; bytes: Uint8Array };
 export type UploadOperation = {
   maxBytes: number;

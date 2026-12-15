@@ -77,11 +77,7 @@ it.each([
   ['apple-health', 'disconnect'],
   ['apple-health', 'set-source'],
   ['agent-bridge', 'grant'],
-  ['agent-bridge', 'revoke'],
-  ['agent-bridge', 'reject'],
-  ['agent-bridge', 'apply'],
-  ['agent-bridge', 'approve-connection'],
-  ['agent-bridge', 'deny-connection'],
+  ['agent-bridge', 'decision-visibility'],
 ])('returns 403 before invoking %s/%s on the public demo', async (plugin, operation) => {
   vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
   const response = await post(plugin, operation);

@@ -1,4 +1,6 @@
 import { checkPublicDemo } from '../../scripts/lib/check-public-demo';
+import { randomUUID } from 'node:crypto';
+import { checkSetupDialog, standaloneAgent } from '../support/agent-cli';
 import { test, expect, type Page } from '@playwright/test';
 import { goToCalendarDate } from './calendar-picker';
 import { addDays, startOfWeek } from '../../packages/ui/src/calendar-dates';
@@ -110,6 +112,72 @@ test('a private login persists and refreshes its browser cookie when the workspa
 });
 
 for (const theme of ['light', 'dark']) {
+  test(`public demo connects an agent, rejects and applies its proposals, and disconnects in ${theme}`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    test.skip(process.env.E2E_PUBLIC_DEMO !== 'true');
+    await page.addInitScript((value) => localStorage.setItem('athlete-panel-theme', value), theme);
+    await login(page);
+    await navigate(page, 'Agent workspace');
+    await page.getByRole('button', { name: 'Connect an agent', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Access lasts up to 1 hour');
+    await expect(dialog).toContainText('Use made-up data only.');
+    await checkSetupDialog(page, baseURL!, `demo-connect-${info.project.name}-${theme}`);
+    const label = 'Demo coach ' + randomUUID().slice(0, 8);
+    const agent = await standaloneAgent(baseURL!);
+    const command = agent.invoke('connect', '--no-open', '--label', label);
+    try {
+      await expect.poll(command.output).toContain('Approval code:');
+      const code = command.output().match(/Approval code: ([A-F0-9-]+)/)![1];
+      await page.goto(command.output().match(/Open: (http[^\s]+)/)![1]);
+      await page.getByLabel('Approval code', { exact: true }).fill(code);
+      await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
+        '1 hour after approval',
+      );
+      await expect(page.getByLabel('Access duration')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+      await expect(
+        page.getByRole('heading', { name: 'Access approved for ' + label }),
+      ).toBeVisible();
+      expect(await command.done).toBe(0);
+      await agent.propose('Demo ride');
+      await agent.propose('Alternative ride');
+      await page.goto('/agent');
+      await expect(page.getByRole('tab', { name: 'Proposals · 3' })).toBeVisible();
+      await page.screenshot({
+        path: `.runtime/browser/demo-inbox-${info.project.name}-${theme}.png`,
+        animations: 'disabled',
+      });
+      const sample = page.locator('.agent-proposal-row').filter({ hasText: 'Sample' });
+      await expect(sample.getByRole('checkbox')).toHaveCount(0);
+      await sample.getByRole('button', { name: /Review/ }).click();
+      await expect(dialog.getByRole('button', { name: /Apply all/ })).toBeDisabled();
+      await expect(dialog.getByRole('button', { name: 'Reject proposal' })).toBeDisabled();
+      await dialog.getByRole('button', { name: 'Review later' }).click();
+      await page.getByRole('checkbox', { name: /Select .*Alternative ride/ }).check();
+      await page.getByRole('button', { name: 'Reject selected' }).click();
+      await page.getByRole('button', { name: 'Confirm rejection' }).click();
+      await expect(page.getByRole('tab', { name: 'Proposals · 2' })).toBeVisible();
+      await page.getByRole('button', { name: /Review .*Demo ride/ }).click();
+      await dialog.getByRole('checkbox').check();
+      await dialog.getByRole('button', { name: /Apply all/ }).click();
+      await expect(page.getByText('Proposal applied', { exact: true })).toBeVisible();
+      await page.getByRole('tab', { name: 'Connected agents' }).click();
+      await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
+      await page.getByRole('button', { name: 'Disconnect agent', exact: true }).click();
+      await expect(page.getByText(/Inactive connections/)).toBeVisible();
+      const revoked = agent.invoke('context');
+      expect(await revoked.done).toBe(1);
+      expect(revoked.output()).toContain('expired or was disconnected');
+      await agent.success('disconnect');
+    } finally {
+      if (command.child.exitCode === null) command.child.kill('SIGTERM');
+      await agent.dispose();
+    }
+  });
+
   test(`public demo shows a partial workout and its Garmin recording on one card in ${theme}`, async ({
     page,
   }) => {

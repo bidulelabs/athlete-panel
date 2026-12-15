@@ -27,13 +27,14 @@ export function RejectSelection({
   onClose: () => void;
   onRejected: () => void;
 }) {
-  const { request, publicDemo } = useWorkspace();
+  const { request } = useWorkspace();
+  const readOnly = items.some((item) => item.demoSample);
   const [key] = useState(requestId);
   const action = useAction();
   const submitting = useRef(false);
   const completed = useRef(false);
   async function confirm() {
-    if (publicDemo || submitting.current) return;
+    if (readOnly || submitting.current) return;
     submitting.current = true;
     try {
       await action.run(
@@ -102,7 +103,7 @@ export function RejectSelection({
           <AlertDialogCancel disabled={action.busy}>Cancel</AlertDialogCancel>
           <Button
             variant="danger"
-            disabled={action.busy || publicDemo}
+            disabled={action.busy || readOnly}
             onClick={() => void confirm()}
           >
             {action.busy ? 'Rejecting…' : 'Confirm rejection'}

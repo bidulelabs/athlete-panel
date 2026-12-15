@@ -2,25 +2,46 @@
 
 Athlete Panel separates **training assistance** from **application development**. Both use an external agent of your choice; the application has no embedded chat, model SDK or required AI subscription.
 
-## Propose training changes
+## Connect an agent
 
-From a local checkout with dependencies installed:
+1. Open **Agent workspace → Connect an agent**. Choose **Preview message** to see what you’ll send, then **Copy & continue**. If your browser blocks copying, select and copy the displayed message and choose **I’ve copied it**.
+2. Paste the message into your AI chat, send it and choose **I’ve sent it** in Athlete Panel. Check the instance address and release before your agent runs the downloaded CLI. Use only a server you trust. Your agent needs a terminal with Node.js 22.13 or later and network access to the instance. A local address such as `127.0.0.1` works only on the same machine.
+3. Open the link your agent gives you, sign in and enter the matching code. Review the dates, data and expiry, then approve or decline. Keep passwords and tokens out of the conversation.
+4. Wait for **Connected.** in the original conversation. Your agent can now use the approved data and the training instructions supplied by your instance. You review every proposed change.
+
+The message points directly to `/agent-setup/start.md` on your instance. The guide links to the matching CLI, planning and coaching skills, and command schemas. No repository checkout, Git, pnpm or package installation is needed for this flow.
+
+### Connect manually
+
+On the first step, select **Use a terminal**. Download the CLI in a private directory on the machine where your agent runs. In that directory, run the command from **Copy command** in a shell with `shasum`. It checks the SHA-256 and starts the CLI only if the file matches the release. A mismatch can indicate an old or damaged download. Refresh the page and download again. The checksum comes from the same server as the file, so use an instance you trust.
+
+If you don’t have `shasum`, follow the setup guide to compare the checksum using `sha256sum` or PowerShell. Once it matches, use the connection command with your instance address. This example uses a local instance on port 3000.
 
 ```sh
-pnpm agent connect --url http://127.0.0.1:3000
+node athlete-panel.mjs --url http://127.0.0.1:3000 connect
 ```
 
-Ask your AI agent to run the command in your conversation, or run it in your terminal. It opens the approval page. Sign in and enter the code from the same conversation or terminal. For a remote instance, supply its HTTPS address. Use `--no-open` to print the approval link.
+For remote access, use the HTTPS address of your instance. Add `--no-open` to print the link without opening a browser. Use the same `--url` for every subsequent command. Each origin has its own saved connection. To end access, use **Connected agents → Disconnect** or run the same command with `disconnect` in place of `connect`. After an upgrade, fetch the new download from the instance. Developers can still use the [checkout CLI](development.md#external-agent-cli).
 
-Enter the code, choose **Analyse** for history, **Plan** for training proposals or **Full coaching** for follow-up, and select **Connect assistant**. Full coaching starts with one year of history, twelve weeks of planning and one week of access. Open **Customize permissions** to change categories, workout logging, injury management dates or private notes. Notes are off for both periods by default. **Prepare a race** is optional. A specific logging request starts with that day and action.
+## Try the public demo
+
+Use **Enter Demo** and follow [the same steps](#connect-an-agent). The download stores demo access separately from your private connection.
+
+Use made-up data only. Your agent can read records other visitors have edited. Only the browser session that approved the connection can see its drafts, apply or reject them, or disconnect the agent. Applied changes, their summaries and any saved coaching decisions become part of the shared workspace. Coaching history is read-only in the demo. The sample proposal is read-only.
+
+Agent access lasts up to one hour and ends sooner if you sign out or the demo resets. All agents you approve in one session share 8 MiB for planning snapshots and proposals. History reads count toward demo request limits. The next reset clears your connections and proposals. [Demo behavior](features/public-demo.md#agent-connections)
+
+## Propose training changes
+
+Enter the code, choose **Analyse** for history, **Plan** for training proposals or **Full coaching** for follow-up, and select **Connect assistant**. On a private instance, Full coaching starts with one year of history, twelve weeks of planning and one week of access. Open **Customize permissions** to change categories, workout logging, injury management dates or private notes. Notes are off for both periods by default. **Prepare a race** is optional. A specific logging request starts with that day and action.
 
 After approval, the permission receipt shows what you shared and when access expires. When the command saves your credential, it prints **Connected.** in the AI conversation or terminal where you started. If the command timed out, run it again there. While access is active, you can reopen the receipt from the original approval link.
 
 For example, you can share the past four weeks and allow suggestions for the next two. The agent can review those weeks and suggest moving Tuesday’s run to Thursday. The calendar changes only when you review and apply the proposal in **Agent workspace**.
 
-Then ask your agent:
+You can then ask your agent for a change.
 
-> Read the training-planning skill linked in AGENTS.md. Review my recent training and availability, and propose adjustments to next week's pending workouts. Explain the changes for my review.
+> Use the training skill from my instance. Review my recent training and availability, and propose adjustments to next week's pending workouts. Explain the changes for my review.
 
 The training skill loads the [coaching workflow](../.agents/skills/athlete-panel-training-coaching/SKILL.md) for program creation and workout adjustments. The agent reads your context first, asks brief questions only when missing answers would materially change the plan, and proceeds directly when it has enough information. For a request such as “Generate a three-month trail-running program,” it clarifies unresolved goals, dates, availability, terrain and constraints, then prepares the requested program. Essential questions wait for your answer; minor assumptions are stated. This conversation happens in your agent, without requiring a special planning mode. Your answers do not apply calendar changes.
 
@@ -40,23 +61,29 @@ For running, give the coach your latest race result or a recent hard session, an
 
 If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. Temporary answers stay in your conversation unless you request and approve a preference change. Moving a session unchanged skips this assessment.
 
+### Coaching history
+
+When you review a program, look for **Coaching decision**. It summarizes what the assistant proposes, why and what to reassess. Check it for private or medical information before applying. Reject a proposal if the summary contains something you do not want saved. The proposal keeps its summary even if you reject it.
+
+Full coaching shares up to ten recent applied decisions across programs. In **Settings → Coaching → Coaching history**, open a decision to see its proposal, choose **Hide from assistants** or share it again. Hiding stops future reads. It cannot retract a previous export. Undo removes a decision from future coaching context. Customize reading history and remembering new decisions separately. Existing grants need a new approval for either action.
+
 ### Read and submit with the CLI
 
-With history access, the agent can read the approved period:
+With history access, the agent can read the approved period. These examples use a local instance. Substitute the address shown in your dialog.
 
 ```sh
-pnpm agent history summary --period week --out private-exports/history.json
+node athlete-panel.mjs --url http://127.0.0.1:3000 history summary --period week --out private-exports/history.json
 ```
 
-With planning access, it can read the planning context, run a read-only server preflight check, and submit a proposal it has prepared:
+With planning access, it can retrieve context, check a proposal file and submit it for review.
 
 ```sh
-pnpm agent context --out private-exports/context.json
-pnpm agent propose --check --file private-exports/proposal.json
-pnpm agent propose --file private-exports/proposal.json
+node athlete-panel.mjs --url http://127.0.0.1:3000 context --out private-exports/context.json
+node athlete-panel.mjs --url http://127.0.0.1:3000 propose --check --file private-exports/proposal.json
+node athlete-panel.mjs --url http://127.0.0.1:3000 propose --file private-exports/proposal.json
 ```
 
-`pnpm agent propose --check` sends the proposal envelope to `POST /api/agent/propose-check` and runs the same bounded context, scope, note-permission and batch validation checks as submission without creating a pending proposal. It also verifies any cycling workouts the file marks as required for Zwift export ([Zwift workout proposals](features/agent-training.md#zwift-workout-proposals)).
+`propose --check` sends the proposal envelope to `POST /api/agent/propose-check` and runs the same bounded context, scope, note-permission and batch validation checks as submission without creating a pending proposal. It also verifies any cycling workouts the file marks as required for Zwift export ([Zwift workout proposals](features/agent-training.md#zwift-workout-proposals)).
 
 The agent prepares the proposal file using the [training skill](../.agents/skills/athlete-panel-training-planning/SKILL.md) and shared schemas. You review the exact diff in **Agent workspace** and apply it yourself. Validation, scope and freshness checks run again at application time; a stale or invalid batch writes nothing.
 
@@ -64,17 +91,17 @@ New planning connections also allow proposals to create races and dated goals by
 
 They also allow proposals to change [plan phases](features/plan-phases.md) by default: phases with a focus and optional weekly hours, distance and climbing targets, within the proposal dates. Uncheck **Allow proposals to change plan phases** during approval to disable this; existing connections need to reconnect.
 
-When **Cycling ZWO export** is enabled in **Plugins**, the planning context advertises `capabilities.zwiftWorkouts`, and proposals can list created or updated cycling workouts under `requirements.zwiftWorkoutIds`. Running `pnpm agent propose --check` validates Zwift compatibility (timed steps, fixed watts, watt bands, `% FTP` and directional ramps) before submission, and owner review labels verified workouts **Ready for Zwift**. Those same structured cycling prescriptions also run directly in **Smart trainer control** (`personal-plugins/trainer-control`) over Web Bluetooth FTMS once enabled in **Plugins**. [Zwift workout proposals](features/agent-training.md#zwift-workout-proposals) · [Cycling ZWO export](features/cycling-zwo-export.md) · [Smart trainer control](features/trainer-control.md)
+When **Cycling ZWO export** is enabled in **Plugins**, the planning context advertises `capabilities.zwiftWorkouts`, and proposals can list created or updated cycling workouts under `requirements.zwiftWorkoutIds`. Running `propose --check` validates Zwift compatibility (timed steps, fixed watts, watt bands, `% FTP` and directional ramps) before submission, and owner review labels verified workouts **Ready for Zwift**. Those same structured cycling prescriptions also run directly in **Smart trainer control** (`personal-plugins/trainer-control`) over Web Bluetooth FTMS once enabled in **Plugins**. [Zwift workout proposals](features/agent-training.md#zwift-workout-proposals) · [Cycling ZWO export](features/cycling-zwo-export.md) · [Smart trainer control](features/trainer-control.md)
 
 Tell your agent how a workout went, including any weights, sets and reps. For example, “I did 35 minutes, effort 7/10, and three sets of split squats for 8, 8 and 6 reps per side with two 6 kg kettlebells.” If you need a new connection, the agent can request the workout’s performed date. A workout-specific connection starts with the requested day and action. Choose **Choose broader access** to create an unplanned workout or change a plan as well. Review the proposed log before saving it. Garmin and Apple Health supply the measurements for linked sessions. [Workout log proposals](features/agent-training.md#workout-log-proposals)
 
-The CLI saves its credential in `~/.config/athlete-panel/agent.json` with owner-only file permissions. It is **not encrypted on disk**. Grants expire, and you can revoke them in the app. The agent may read or propose only within the access you approved. Context and proposal files can contain personal data; keep them private and out of version control.
+The downloaded CLI saves one file per instance under `~/.config/athlete-panel/instances/` with owner-only file permissions. Credentials are **not encrypted on disk**. Grants expire, and you can revoke them in the app. The agent may read or propose only within the access you approved. Context and proposal files can contain personal data; keep them private and out of version control.
 
 Give the proposal a short `title` (up to 100 characters). When explicitly revising an active proposal from this connection, include its returned ID in `replaces` (an array of up to 20 direct predecessors). Keep the IDs for follow-up revisions. Omit `replaces` for independent suggestions, even for identical dates. Applying a revision archives its still-active predecessors, including earlier links in the chain.
 
 ## Prepare a race with an assistant
 
-Open **Races**, choose the race, and select **Open Agent workspace** on **Preparation**. The second step of **Connect your agent** points out the race when eligible. With suggestions allowed and Race analysis enabled, **Races to prepare** lets you check up to five races from today through one year ahead. The proposal dates default to today through the latest selected race. You can edit them.
+Open **Races**, choose the race, and select **Open Agent workspace** on **Preparation**. The setup guide in **Connect your agent** names the race when it’s eligible. With suggestions allowed and Race analysis enabled, **Races to prepare** lets you check up to five races from today through one year ahead. The proposal dates default to today through the latest selected race. You can edit them.
 
 - **Selected races** share each plan, fueling rehearsals, a course summary and your nutrition profile. For races within the proposal dates the assistant can suggest briefing, pacing, start and cutoff times, aid stations and nutrition. It cannot set your target or write rehearsals. Your other approved dates and permissions still govern ordinary training proposals and history. [Race plan proposals](features/agent-training.md#race-plan-proposals)
 - **Share race scenarios** is off by default. It shares saved scenarios, effort, weather and the weather note for selected races. The assistant may propose new scenarios. It cannot change existing scenarios or apply a scenario for you. [Race scenarios](features/agent-training.md#race-scenarios)

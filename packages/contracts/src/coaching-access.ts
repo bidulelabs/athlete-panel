@@ -26,6 +26,8 @@ export function recommendedPermissions(profile: AssistantProfile) {
   const full = profile === 'Full coaching';
   return {
     performed: true,
+    memory: full,
+    remember: full,
     preferences: full,
     editPreferences: full,
     events: planning,
@@ -110,6 +112,8 @@ export function assistantAccess({
         ? null
         : {
             ...planning,
+            includeCoachingHistory: r.memory,
+            allowCoachingDecision: r.remember,
             includeCoachingPreferences: r.preferences,
             allowCoachingPreferences: r.preferences && r.editPreferences,
             includeNotes: r.planningNotes,
@@ -151,9 +155,18 @@ export function effectiveProfile(scope: GrantScope) {
   if (!p) return h.includeFollowUp ? 'Customized' : 'Analyse';
   if (!p.allowEventCreation || !p.allowPhaseChanges || !p.allowWorkoutLogs || !p.allowStrengthLogs)
     return 'Customized';
-  if (!p.includeCoachingPreferences && !p.includeFollowUp && !h.includeFollowUp) return 'Plan';
+  if (
+    !p.includeCoachingHistory &&
+    !p.allowCoachingDecision &&
+    !p.includeCoachingPreferences &&
+    !p.includeFollowUp &&
+    !h.includeFollowUp
+  )
+    return 'Plan';
   const range = p.injuryManagement;
-  return p.includeCoachingPreferences &&
+  return p.includeCoachingHistory &&
+    p.allowCoachingDecision &&
+    p.includeCoachingPreferences &&
     p.allowCoachingPreferences &&
     h.includeFollowUp &&
     p.includeFollowUp &&

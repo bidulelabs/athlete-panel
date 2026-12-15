@@ -1,0 +1,198 @@
+.ui-modal.agent-setup {
+  --setup-pad: clamp(16px, 5vw, 26px);
+  width: min(424px, calc(100vw - 24px));
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.agent-setup .dialog-head {
+  align-items: center;
+  padding: var(--setup-pad) var(--setup-pad) 0;
+  border: none;
+  gap: 4px;
+}
+.agent-setup .dialog-head [data-slot='button'] {
+  margin: -7px -11px -7px 0;
+  min-height: 44px;
+  min-width: 44px;
+}
+.agent-setup .dialog-head h2 {
+  font-size: clamp(19px, 5.2vw, 22px);
+  letter-spacing: -0.035em;
+}
+.agent-setup .dialog-body {
+  flex-shrink: 0;
+  padding: 22px var(--setup-pad) 18px;
+}
+.agent-setup-steps,
+.agent-setup-steps li,
+.agent-setup-step-actions,
+.agent-setup-links,
+.agent-setup-review,
+.agent-setup-demo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.agent-setup-steps {
+  color: var(--muted);
+  font-weight: 500;
+  gap: clamp(4px, 1.5vw, 9px);
+  margin-bottom: 17px;
+}
+.agent-setup-steps li {
+  gap: clamp(4px, 1.3vw, 7px);
+}
+.agent-setup-steps li + li {
+  flex: 1;
+}
+.agent-setup-steps li + li::before {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: var(--line);
+}
+.agent-setup-steps span {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  font-size: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}
+.agent-setup-steps [aria-current] {
+  color: var(--text);
+  font-weight: 600;
+}
+.agent-setup-steps li:has(~ [aria-current]) span,
+.agent-setup-steps [aria-current] span {
+  color: var(--ui-primary-foreground);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.agent-setup-step {
+  font-size: 14px;
+  text-align: center;
+}
+.agent-setup-step-art {
+  display: block;
+  width: 176px;
+  height: 92px;
+  margin: 0 auto 10px;
+}
+.agent-setup-step h3 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+}
+.agent-setup-step p {
+  margin: 6px auto 0;
+  color: var(--muted);
+  max-width: 310px;
+  text-wrap: pretty;
+}
+.agent-setup-terminal {
+  color: var(--muted);
+  font-size: 14px;
+}
+.agent-setup-terminal p {
+  margin-top: 12px;
+}
+.agent-setup .token-reveal,
+.agent-setup-prompt {
+  display: block;
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+  user-select: all;
+  margin: 10px 0;
+  color: var(--text);
+}
+.agent-setup .token-reveal {
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+.agent-setup a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--accent-ink);
+}
+.agent-setup-step-actions {
+  margin-top: 20px;
+}
+.agent-setup-step-actions [data-slot='button'] {
+  min-height: 47px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.agent-setup-step-actions [data-variant='default'] {
+  flex: 1;
+}
+.agent-setup-links {
+  margin: 8px 0 -6px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.agent-setup-links [data-variant='link'] {
+  min-height: 44px;
+  font-size: clamp(12px, 3.3vw, 13px);
+  gap: 5px;
+}
+.agent-setup-links button:only-child {
+  margin: auto;
+}
+.agent-setup-links [aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.agent-preview,
+.agent-setup details {
+  margin-top: 10px;
+  color: var(--muted);
+}
+.agent-setup summary {
+  cursor: pointer;
+  font-weight: 500;
+  padding-block: 12px;
+}
+.agent-copy-error {
+  margin-top: 14px;
+  color: var(--accent-ink);
+}
+.agent-setup-demo,
+.agent-setup-review {
+  color: var(--muted);
+  align-items: flex-start;
+  gap: 10px;
+}
+.agent-setup-review {
+  margin-top: 18px;
+}
+.agent-setup-demo {
+  border-top: 1px solid var(--line);
+  padding: 15px var(--setup-pad);
+  background: var(--surface-raised);
+}
+.agent-setup-demo strong {
+  color: var(--text);
+}
+.agent-setup-demo svg,
+.agent-setup-review svg {
+  flex: none;
+  margin-top: 1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .agent-setup-step-art {
+    animation: agent-setup-step-enter 180ms ease-out;
+  }
+}
+@keyframes agent-setup-step-enter {
+  from {
+    opacity: 0.4;
+    transform: translateX(-6px);
+  }
+}

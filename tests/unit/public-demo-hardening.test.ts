@@ -148,12 +148,7 @@ describe('public demo restricted & read-only operations', () => {
     'apple-health/disconnect',
     'apple-health/set-source',
     'agent-bridge/grant',
-    'agent-bridge/revoke',
-    'agent-bridge/reject',
-    'agent-bridge/reject-proposals',
-    'agent-bridge/apply',
-    'agent-bridge/approve-connection',
-    'agent-bridge/deny-connection',
+    'agent-bridge/decision-visibility',
   ];
 
   it('covers every required restricted operation and maps each to a contract', () => {
@@ -164,11 +159,27 @@ describe('public demo restricted & read-only operations', () => {
     }
   });
 
+  it('dispatches browser-approved actions to Agent Bridge for per-session checks', () => {
+    vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
+    for (const operation of [
+      'approve-connection',
+      'deny-connection',
+      'revoke',
+      'apply',
+      'reject',
+      'reject-proposals',
+    ]) {
+      expect(() => requireDemoOperationAllowed('agent-bridge', operation)).not.toThrow();
+      expect(operationContract('agent-bridge', operation)?.readOnly).toBeFalsy();
+    }
+  });
+
   it('keeps read-only agent-bridge proposal inspection operations allowed', () => {
     vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
     for (const operation of [
       'details',
       'review',
+      'coaching-history',
       'pending-proposals',
       'proposal-inbox',
       'past-proposals',
@@ -193,6 +204,7 @@ describe('public demo restricted & read-only operations', () => {
       ['apple-health', 'heart-rate-zones'],
       ['activity-records', 'download-gpx'],
       ['agent-bridge', 'details'],
+      ['agent-bridge', 'coaching-history'],
       ['agent-bridge', 'pending-proposals'],
       ['agent-bridge', 'proposal-inbox'],
       ['agent-bridge', 'past-proposals'],
@@ -207,6 +219,7 @@ describe('public demo restricted & read-only operations', () => {
       ['activity-records', 'set-sport'],
       ['agent-bridge', 'undo'],
       ['agent-bridge', 'reject-proposals'],
+      ['agent-bridge', 'decision-visibility'],
       ['race-analysis', 'settings'],
       ['race-analysis', 'review-start'],
       ['custom', 'write'],
@@ -308,7 +321,7 @@ describe('plugin operation route demo mutation rate limiting', () => {
   it('rejects restricted operations before spending mutation budget', async () => {
     vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
     vi.stubEnv('APP_ORIGIN', 'https://demo.example');
-    const response = await postPlugin('agent-bridge', 'apply', {});
+    const response = await postPlugin('agent-bridge', 'grant', {});
     expect(response.status).toBe(403);
     expect(consumeRequestBudgetMock).not.toHaveBeenCalled();
     expect(pluginHandlerMock).not.toHaveBeenCalled();

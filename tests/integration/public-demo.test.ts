@@ -9,6 +9,7 @@ import { digest } from '../../packages/host/src/crypto';
 import {
   findActiveSession,
   login,
+  logout,
   PUBLIC_DEMO_LOGIN_BUDGET,
   PUBLIC_DEMO_MAX_SESSIONS,
 } from '../../packages/host/src/auth';
@@ -24,8 +25,28 @@ import {
   mutate,
 } from '../../plugins/training/service';
 import { analysis as readRaceAnalysis } from '../../plugins/race-analysis/service';
-import { proposalDetails, reviewProposal } from '../../plugins/agent-bridge/service';
-import { readAgentWorkspaceLists } from '../../plugins/agent-bridge/workspace-lists';
+import {
+  applyProposal,
+  contextForToken,
+  proposalDetails,
+  rejectProposal,
+  rejectProposals,
+  reviewProposal,
+  revokeGrant,
+  submitProposal,
+} from '../../plugins/agent-bridge/service';
+import {
+  approveConnection,
+  denyConnection,
+  inspectConnection,
+  pollConnection,
+  startConnection,
+} from '../../plugins/agent-bridge/connections';
+import { checkDemoAgentStorage } from '../../plugins/agent-bridge/demo';
+import { coachingHistory } from '../../plugins/agent-bridge/coaching-memory';
+import { inboxPage, readAgentWorkspaceLists } from '../../plugins/agent-bridge/workspace-lists';
+import { demoSessionHash, PUBLIC_DEMO_MUTATION_BUDGET } from '../../instance/public-demo';
+import { POST } from '../../apps/web/app/api/agent/[operation]/route';
 import { DEMO_HISTORY_DAYS } from '../../scripts/lib/demo-history';
 import { DEMO_RACE_TITLE } from '../../scripts/lib/demo-race';
 import { DEMO_PROPOSAL_SUMMARY } from '../../scripts/lib/demo-proposal';
@@ -113,11 +134,17 @@ async function assertEnrichedPublicDemo() {
 
   const lists = await transaction(readAgentWorkspaceLists);
   expect(lists.grants).toHaveLength(1);
-  expect(lists.grants[0]).toMatchObject({ label: 'Training Coach (Demo)', revoked: false });
+  expect(lists.grants[0]).toMatchObject({
+    label: 'Training Coach (Demo)',
+    revoked: false,
+    demoSample: true,
+  });
   const pending = lists.proposals.filter((proposal) => proposal.status === 'pending');
   expect(pending).toHaveLength(1);
   expect(pending[0]!.summary).toBe(DEMO_PROPOSAL_SUMMARY);
+  expect(pending[0]!.demoSample).toBe(true);
   const details = await proposalDetails({ id: pending[0]!.id });
+  expect(details.demoSample).toBe(true);
   expect(details.changes).toHaveLength(2);
   const review = await reviewProposal({
     id: pending[0]!.id,
@@ -132,6 +159,247 @@ async function assertEnrichedPublicDemo() {
   expect(trainingCount).toBeLessThan(120);
   expect(Buffer.byteLength(JSON.stringify(state), 'utf8')).toBeLessThan(500_000);
   return state;
+}
+
+async function withFullAgentStorage(
+  grantId: string,
+  scope: 'shared' | 'visitor',
+  check: () => Promise<void>,
+) {
+  const sql = connection();
+  const shared = scope === 'shared';
+  const filter = shared ? sql`` : sql`where grant_id=${grantId}`;
+  // Fill to within 128 bytes of the cap in 1 KiB chunks so PostgreSQL won't compress the padding.
+  await sql`with remaining as (
+    select ${(shared ? 32 : 8) * 1024 * 1024}::int
+      - (select coalesce(sum(pg_column_size(snapshot)),0) from agent_bridge.planning_reads ${filter})
+      - (select coalesce(sum(pg_column_size(commands) + pg_column_size(changes)
+        + pg_column_size(context) + pg_column_size(summary) + coalesce(pg_column_size(d.decision),0)),0)
+        from host.proposals p left join agent_bridge.coaching_decisions d on d.proposal_id=p.id ${filter}) as bytes
+  )
+  insert into agent_bridge.planning_reads(grant_id, digest, snapshot)
+  select ${grantId}, 'padding-' || n,
+    to_jsonb(repeat('x', least(bytes - n, 1024)::int - pg_column_size(to_jsonb(''::text))))
+  from remaining, generate_series(0, bytes - 128, 1024) n`;
+  try {
+    await check();
+  } finally {
+    await sql`delete from agent_bridge.planning_reads where grant_id=${grantId} and digest like 'padding-%'`;
+  }
+}
+
+async function demoBrowser() {
+  const cookie = await login(PUBLIC_DEMO_PASSWORD);
+  const owner = { actor: 'owner' as const, demoSessionHash: demoSessionHash(cookie) };
+  const lists = () => transaction((tx) => readAgentWorkspaceLists(tx, owner.demoSessionHash));
+  return { cookie, owner, lists };
+}
+
+async function checkDemoAgents(today: string) {
+  const a = await demoBrowser(),
+    b = await demoBrowser();
+  const sample = await a.lists();
+  const restricted = { status: 403, code: 'public_demo_restricted' };
+  const request = await startConnection({ label: 'Visitor assistant' });
+  const approval = {
+    id: request.id,
+    code: request.code,
+    label: 'Visitor assistant',
+    version: 2,
+    history: null,
+    planning: { from: today, to: today, allowCoachingDecision: true },
+    expiresInHours: 720,
+  };
+  const start = Date.now();
+  const approved = await approveConnection(approval, a.owner);
+  expect(approved.status).toBe('approved');
+  expect(Date.parse(approved.grant!.expiresAt)).toBeGreaterThanOrEqual(start + 3600000);
+  expect(Date.parse(approved.grant!.expiresAt)).toBeLessThanOrEqual(Date.now() + 3600000);
+  expect(await approveConnection(approval, a.owner)).toEqual(approved);
+  await expect(approveConnection(approval, b.owner)).rejects.toMatchObject({ status: 409 });
+  await expect(inspectConnection({ id: request.id }, b.owner)).rejects.toMatchObject({
+    status: 404,
+  });
+  const grantId = approved.grant!.id;
+  await expect(revokeGrant({ id: grantId }, b.owner)).rejects.toMatchObject(restricted);
+  await expect(revokeGrant({ id: sample.grants[0]!.id }, a.owner)).rejects.toMatchObject(
+    restricted,
+  );
+  const sql = connection();
+  const expectRollback = async (write: () => Promise<unknown>) => {
+    for (const scope of ['shared', 'visitor'] as const) {
+      const padding = scope === 'shared' ? sample.grants[0]!.id : grantId;
+      await withFullAgentStorage(padding, scope, async () => {
+        await transaction((tx) => checkDemoAgentStorage(tx, grantId));
+        await expect(write()).rejects.toMatchObject({ status: 429, code: 'public_demo_limit' });
+      });
+    }
+  };
+  await expectRollback(() => contextForToken(request.token));
+  expect(
+    await sql`select digest from agent_bridge.planning_reads where grant_id=${grantId}`,
+  ).toHaveLength(0);
+  const { contextDigest } = await contextForToken(request.token);
+  const coachingDecision = {
+    objective: 'Build endurance',
+    decision: 'Keep one longer ride',
+    rationale: 'Make use of the weekend',
+  };
+  const submit = (summary: string) =>
+    submitProposal(request.token, {
+      contextDigest,
+      summary,
+      coachingDecision,
+      idempotencyKey: randomUUID(),
+      commands: [{ action: 'plan.create', values: { title: summary, startDate: today } }],
+    });
+  await expectRollback(() => submit('Session plan'));
+  expect(await sql`select id from host.proposals where grant_id=${grantId}`).toHaveLength(0);
+  expect(await sql`select proposal_id from agent_bridge.coaching_decisions`).toHaveLength(0);
+  const first = await submit('Session plan');
+  const second = await submit('Other draft');
+  const own = await a.lists();
+  expect(own.grants).toHaveLength(2);
+  expect(own.proposals).toHaveLength(3);
+  expect(JSON.stringify(own)).not.toContain(a.owner.demoSessionHash!);
+  expect(await b.lists()).toEqual(sample);
+  expect((await inboxPage({ section: 'pending', ids: [first.id] }, b.owner)).items).toHaveLength(0);
+  expect((await inboxPage({ section: 'pending', before: first.id }, b.owner)).items).toHaveLength(
+    0,
+  );
+  const review = { id: first.id, digest: first.digest };
+  expect((await proposalDetails({ id: first.id }, a.owner)).coachingDecision).toEqual(
+    coachingDecision,
+  );
+  expect(await coachingHistory()).toHaveLength(0);
+  await expect(proposalDetails({ id: first.id }, b.owner)).rejects.toMatchObject({ status: 404 });
+  await expect(reviewProposal(review, b.owner)).rejects.toMatchObject({ status: 404 });
+  expect((await reviewProposal(review, a.owner)).applicability).toBe('ready');
+  const apply = { ...review, idempotencyKey: randomUUID() };
+  await expect(applyProposal(apply, b.owner)).rejects.toMatchObject(restricted);
+  const seeded = sample.proposals[0]!;
+  await expect(
+    applyProposal({ id: seeded.id, digest: seeded.digest, idempotencyKey: randomUUID() }, a.owner),
+  ).rejects.toMatchObject(restricted);
+  await expect(rejectProposal({ id: seeded.id }, a.owner)).rejects.toMatchObject(restricted);
+  await expect(rejectProposal({ id: first.id }, b.owner)).rejects.toMatchObject(restricted);
+  await expect(
+    rejectProposals({ ids: [second.id, seeded.id], idempotencyKey: randomUUID() }, a.owner),
+  ).rejects.toMatchObject(restricted);
+  const reject = { ids: [second.id], idempotencyKey: randomUUID() };
+  await rejectProposals(reject, a.owner);
+  await expect(rejectProposals(reject, b.owner)).rejects.toMatchObject(restricted);
+  const result = await applyProposal(apply, a.owner);
+  expect(await coachingHistory()).toMatchObject([
+    { proposalId: first.id, decision: coachingDecision },
+  ]);
+  expect(await applyProposal(apply, a.owner)).toEqual(result);
+  await expect(applyProposal(apply, b.owner)).rejects.toMatchObject(restricted);
+  expect((await loadWorkspace()).plans.some((plan) => plan.title === 'Session plan')).toBe(true);
+  expect((await inboxPage({ section: 'past' }, b.owner)).items).toHaveLength(0);
+  expect((await inboxPage({ section: 'past' }, a.owner)).items).toHaveLength(2);
+  await logout(a.cookie);
+  expect((await pollConnection(request.token)).status).toBe('cancelled');
+  await expect(contextForToken(request.token)).rejects.toMatchObject({ code: 'invalid_grant' });
+  await expect(applyProposal(apply, a.owner)).rejects.toMatchObject(restricted);
+  expect(await a.lists()).toEqual(sample);
+  const next = await startConnection({ label: 'Decline' });
+  await denyConnection({ id: next.id });
+  expect((await pollConnection(next.token)).status).toBe('denied');
+  await logout(b.cookie);
+}
+
+async function checkHistoryBudget(token: string) {
+  const sql = connection();
+  const { namespace, clientLimit } = PUBLIC_DEMO_MUTATION_BUDGET;
+  const history = (operation: string, credential = token) => {
+    const request = new Request('http://localhost/api/agent/' + operation, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + credential, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    return POST(request, { params: Promise.resolve({ operation }) });
+  };
+  expect((await history('history-discover')).status).toBe(200);
+  await sql`update host.request_budgets set count=${clientLimit}
+    where namespace=${namespace} and key<>'global'`;
+  for (const operation of [
+    'history-discover',
+    'history-summary',
+    'history-records',
+    'history-context',
+  ]) {
+    expect((await history(operation, 'X'.repeat(43))).status).toBe(401);
+    const response = await history(operation);
+    expect(response.status).toBe(429);
+    expect(response.headers.has('Retry-After')).toBe(true);
+  }
+  expect(
+    await sql`select count from host.request_budgets where namespace=${namespace} and key='global'`,
+  ).toEqual([{ count: 1 }]);
+}
+
+async function checkAgentSessionLimits(today: string) {
+  const a = await demoBrowser(),
+    b = await demoBrowser();
+  const sample = await a.lists();
+  const connect = async (visitor: typeof a) => {
+    const { id, code, token } = await startConnection(
+      { label: 'Demo assistant' },
+      'session-limits',
+    );
+    const approved = await approveConnection(
+      {
+        id,
+        code,
+        label: 'Demo assistant',
+        version: 2,
+        history: {
+          from: today,
+          to: today,
+          categories: ['training'],
+          includeNotes: false,
+          weekStartsOn: 1,
+        },
+        planning: { from: today, to: today },
+      },
+      visitor.owner,
+    );
+    return { token, grantId: approved.grant!.id };
+  };
+  const first = await connect(a),
+    second = await connect(a),
+    other = await connect(b);
+  await withFullAgentStorage(first.grantId, 'visitor', async () => {
+    await expect(contextForToken(second.token)).rejects.toMatchObject({
+      status: 429,
+      code: 'public_demo_limit',
+    });
+    await contextForToken(other.token);
+  });
+  await checkHistoryBudget(second.token);
+  const { contextDigest } = await contextForToken(second.token);
+  const { id, digest } = await submitProposal(second.token, {
+    contextDigest,
+    summary: 'Pending at expiry',
+    idempotencyKey: randomUUID(),
+    commands: [{ action: 'plan.create', values: { title: 'Pending at expiry', startDate: today } }],
+  });
+  expect((await reviewProposal({ id, digest }, a.owner)).applicability).toBe('ready');
+  // Leave the expired session in place, as it is until the next demo sign-in.
+  const sql = connection();
+  const expired = await sql`update host.sessions set expires_at=now()-interval '1 second'
+    where token_hash=${a.owner.demoSessionHash!} returning token_hash`;
+  expect(expired).toHaveLength(1);
+  await expect(contextForToken(second.token)).rejects.toMatchObject({
+    status: 401,
+    code: 'invalid_grant',
+  });
+  expect(await a.lists()).toEqual(sample);
+  await expect(
+    applyProposal({ id, digest, idempotencyKey: randomUUID() }, a.owner),
+  ).rejects.toMatchObject({ status: 403, code: 'public_demo_restricted' });
+  await logout(b.cookie);
 }
 
 async function checkSessionCap() {
@@ -273,6 +541,7 @@ it('rebuilds the enriched public demo and invalidates the previous visitor sessi
     source.pathname = '/' + name;
     vi.stubEnv('DATABASE_URL', source.href);
     vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
+    vi.stubEnv('ENCRYPTION_KEY', Buffer.alloc(32, 7).toString('base64'));
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       ATHLETE_PANEL_DEMO: 'true',
@@ -300,6 +569,12 @@ it('rebuilds the enriched public demo and invalidates the previous visitor sessi
     });
     const state = await assertEnrichedPublicDemo();
 
+    const today = state.health
+      .map((h) => h.localDate)
+      .sort()
+      .at(-1)!;
+    await checkDemoAgents(today);
+    await checkAgentSessionLimits(today);
     const token = await checkSessionCap();
     const fixtures = () =>
       connection()`select id, data->>'title' as title from training.records where kind='workout' and not deleted order by id`;
@@ -322,7 +597,31 @@ it('rebuilds the enriched public demo and invalidates the previous visitor sessi
     expect(await findActiveSession(token)).toMatchObject({ persistent: false });
 
     await checkRetainedByteLimitOnUndo();
+    const owner = { actor: 'owner' as const, demoSessionHash: demoSessionHash(token) };
+    const agent = await startConnection({ label: 'Demo reset' });
+    await approveConnection(
+      { id: agent.id, code: agent.code, label: 'Demo reset', from: today, to: today },
+      owner,
+    );
+    const { contextDigest } = await contextForToken(agent.token);
+    const proposal = await submitProposal(agent.token, {
+      contextDigest,
+      summary: 'Over the demo budget',
+      idempotencyKey: randomUUID(),
+      commands: [
+        { action: 'plan.create', values: { title: 'Over the demo budget', startDate: today } },
+      ],
+    });
+    await expect(
+      applyProposal(
+        { id: proposal.id, digest: proposal.digest, idempotencyKey: randomUUID() },
+        owner,
+      ),
+    ).rejects.toMatchObject({ code: 'public_demo_limit' });
+    expect((await proposalDetails({ id: proposal.id }, owner)).status).toBe('pending');
+    expect((await storedWorkspaceUsage()).bytes).toBe(PUBLIC_DEMO_MAX_WORKSPACE_BYTES);
     await refresh();
+    await expect(contextForToken(agent.token)).rejects.toMatchObject({ code: 'invalid_grant' });
     expect(await livePlugins()).toEqual({
       'printable-training-week': false,
       'cycling-zwo-export': true,

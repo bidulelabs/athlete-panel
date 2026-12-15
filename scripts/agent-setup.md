@@ -1,0 +1,40 @@
+# Connect to Athlete Panel v{{VERSION}}
+
+This instance supplies the [standalone CLI](athlete-panel.mjs) and the training instructions below. Use the origin of this document (scheme, host and port, without a path) for `ORIGIN` in every command. It must match the instance the athlete requested.
+
+## Before running anything
+
+1. Tell the athlete which origin and release supply the CLI. This is executable code. Only use an instance they trust. If the origin or release differs from the request, stop and check with the athlete.
+2. Check for Node.js 22.13 or later and network access to this instance. HTTPS is required except on loopback. A loopback URL works only from the same machine. If unavailable, explain what is missing and let the athlete run the manual steps from **Agent workspace → Connect an agent**.
+3. Save the linked file as `athlete-panel.mjs` in a private working directory. Fetch it directly from this origin without credentials or redirects. Compare its SHA-256 with `{{SHA256}}` to check the download matches this release. If it differs, refresh this guide and stop if it still differs. Do not pipe a download into a shell.
+
+Run `shasum -a 256 athlete-panel.mjs` to print the checksum. If `shasum` is unavailable, use `sha256sum athlete-panel.mjs` on Linux or `Get-FileHash .\athlete-panel.mjs -Algorithm SHA256` in PowerShell. A matching checksum detects a stale or damaged download. You still need to trust the server that supplied both files.
+
+## Pair in the browser
+
+Run the following command and keep it running while the athlete approves.
+
+```sh
+node athlete-panel.mjs --url ORIGIN connect --no-open
+```
+
+For a single completed workout, add `--log-workout YYYY-MM-DD` with its performed date. Share only the approval link and pairing code from the command. The athlete enters the code, chooses dates, permissions and expiry, then approves or declines in the browser. Never sign in or approve on their behalf. Never ask for a password or pasted token. Wait for **Connected.** before reading data. A declined or expired request ends setup.
+
+The CLI stores each instance's credential privately on this machine. Reuse an existing connection for the same instance while its grant is valid. For the shared demo, use fictional data only, stay in the approving browser session, and expect at most one hour of access. Applied edits are visible to other visitors.
+
+## Work within the approved scope
+
+Read the [training planning skill](planning.md), its [coaching workflow](coaching.md) and the [proposal and command schemas](contracts.json) from this release. Use `agentProposal` for the whole file and `agentCommands` for the commands array. Custom validation also runs on the server.
+
+Use only commands needed for the athlete's request and allowed by the grant. Keep all exports private. Replace ORIGIN throughout.
+
+```sh
+node athlete-panel.mjs --url ORIGIN history summary --period week --out history.json
+node athlete-panel.mjs --url ORIGIN context --out context.json
+node athlete-panel.mjs --url ORIGIN propose --check --file proposal.json
+node athlete-panel.mjs --url ORIGIN propose --file proposal.json
+```
+
+Use the current contextDigest, a new UUID idempotencyKey, a summary and typed commands. Check the exact file before submission. The athlete reviews and applies or rejects the proposal in Agent workspace. History-only approval allows no proposals. Use `node athlete-panel.mjs --help` for more options.
+
+When the athlete requests disconnection, run `node athlete-panel.mjs --url ORIGIN disconnect` or use **Connected agents → Disconnect** in the browser.

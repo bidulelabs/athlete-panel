@@ -13,11 +13,12 @@ import {
   type PluginPageProps,
 } from '@athlete-panel/ui';
 
-import { ConnectAgentDialog, ConnectionApproval } from './connections-client';
+import { ConnectAgentDialog } from './connect-agent-dialog';
+import { ConnectionApproval } from './connections-client';
 import { ConnectedAgents } from './connections-list';
 import { ProposalInbox } from './proposal-inbox';
 import { AgentHistory } from './history-client';
-import { type ProposalReceipt } from './proposal-dialog';
+import { ProposalLoader, type ProposalReceipt } from './proposal-dialog';
 import { AppliedProposal } from './proposal-receipt';
 import './review.css';
 import './workspace.css';
@@ -30,14 +31,16 @@ export default function AgentBridgePage(_: PluginPageProps) {
   const [connectOpen, setConnectOpen] = useState(false);
   const [connectionId, setConnectionId] = useState<string | null>(null);
 
+  const [decisionId, setDecisionId] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<ProposalReceipt | null>(null);
   useEffect(() => {
     const address = new URLSearchParams(window.location.search);
     setConnectionId(address.get('connect'));
+    setDecisionId(address.get('proposal'));
     const race = address.get('race');
     setRaceId(race);
-    if (race && !publicDemo) setConnectOpen(true);
-  }, [publicDemo]);
+    if (race) setConnectOpen(true);
+  }, []);
   const pending =
     proposalFeed.proposals.filter((p) => p.status === 'pending').length +
     proposalFeed.pendingProposalsPage.remaining;
@@ -55,12 +58,22 @@ export default function AgentBridgePage(_: PluginPageProps) {
     );
   return (
     <div className="agent-workspace">
+      {decisionId && (
+        <ProposalLoader
+          id={decisionId}
+          onApplied={setReceipt}
+          onClose={() => {
+            setDecisionId(null);
+            window.history.replaceState(window.history.state, '', '/agent');
+          }}
+        />
+      )}
       <PageHeader
         title="Agent workspace"
         actions={
           <>
             <AgentHistory />
-            <Button variant="default" disabled={publicDemo} onClick={() => setConnectOpen(true)}>
+            <Button variant="default" onClick={() => setConnectOpen(true)}>
               <Plus size={16} aria-hidden="true" />
               Connect an agent
             </Button>
@@ -69,8 +82,8 @@ export default function AgentBridgePage(_: PluginPageProps) {
       />
       {publicDemo && (
         <Alert role="status" className="callout">
-          You can open and inspect sample proposals in the shared public demo. Connecting agents and
-          applying, rejecting or revoking access are disabled.
+          You can apply or reject your agent’s proposals in this browser session. Everyone can see
+          changes you apply to the shared calendar. Use made-up data only.
         </Alert>
       )}
       {receipt && (

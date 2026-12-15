@@ -20,12 +20,20 @@ Settings → Coaching applies across sports. Ambition starts at Ask me when need
 
 All new profiles share actual strength results when training history is enabled. Historical `performedExercises` is an independently authorized, paginated section keyed by workout and performed date. It preserves saved IDs, names, equipment, per-side flags, zero weight and unknown repetitions. Sets without a logged load show a null weight. A completion with no recorded sets or loads returns no performed exercises. Older connections missing these permissions appear as **Customized**. Scheduled exercise details remain prescriptions. A missing scope flag grants nothing.
 
+### Decision memory
+
+A programming proposal can carry a short `coachingDecision` with objective, decision, rationale and optional reassessment and next progression. The author must omit sensitive information. Saving a decision requires explicit permission and at least one programming command. The contract rejects extra fields and checks that every supplied string contains 1 to 400 characters after trimming. It cannot detect all private content in free text. The athlete reviews the summary before application. There is no separate assistant write operation.
+
+Only applied decisions join Coaching history in Settings. Owners can open the original proposal and change visibility. An authorized assistant receives at most ten decisions ordered by application time and proposal ID, after excluding hidden and undone records. Rejected, expired, pending and superseded proposals are ineligible. Context reads never recover prior conversations. Current reports, permissions and actual performance take precedence over a past intention. When the shared history changes after review, the athlete must review the new context before applying. Undone decisions remain in the owner's history. Their visibility can no longer be changed. The public demo allows history reads and denies visibility changes. A decision that fails its integrity check is rejected on proposal inspection, application and history reads.
+
 ## Acceptance scenarios
 
 | Situation | Expected result | Verification |
 | --- | --- | --- |
 | Different planned and performed days, missing reps, or legacy approval | Return only actuals on approved performance dates with unknowns intact | [Database](../../tests/integration/coaching.test.ts) |
 | Save preferences and return in another session | Only authorized readers see them | [Browser](../../tests/e2e/completion-details.spec.ts) and database cases |
+| Hidden, undone, pending or rejected decisions | Filter before the ten-entry limit. Reject changed decision content | [Database](../../tests/integration/coaching.test.ts) |
+| Review and hide a decision | Preview, apply, hide, reopen original and verify the next assistant read | [Browser](../../tests/e2e/coaching-memory.spec.ts) |
 | General pairing, profile switch, customized access or a specific log | No required checkbox, no implicit expansion, summary matches the submitted scope | [Browser](../../tests/e2e/agent-connect.spec.ts), [profiles](../../tests/unit/coaching-access.test.ts) |
 | Out-of-period correction or missing deletion confirmation | Refuse the action. Compatible undo restores a confirmed deletion | [Database](../../tests/integration/coaching.test.ts) |
 | Update and log discomfort | Settings and workout details display the report in both themes | [Browser](../../tests/e2e/completion-details.spec.ts) |
@@ -45,4 +53,4 @@ Follow-up reads need explicit permission. Future planning may include the latest
 
 ## Verification and release details
 
-During the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh the installed composition for Athlete, Training, Calendar and Agent Bridge before restarting web and worker. For preferences and recorded strength results this refresh installs Athlete 1.11.0, Training 2.31.0 and Agent Bridge 2.25.0. These changes, access profiles, injury progress and feedback need no new SQL migration or athlete record rewrite. See the [execution record](../plans/coaching-continuity.md).
+During the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh the installed composition for Athlete, Training, Calendar and Agent Bridge before restarting web and worker. This refresh records Athlete 1.12.0, Training 2.31.0, Calendar 2.8.0 and Agent Bridge 2.26.0. The same command applies [migration 006](../../plugins/agent-bridge/migrations/006-coaching-decisions.sql) to create the coaching decision table. Preferences, recorded strength results, access profiles, injury progress and feedback need no separate SQL migration or athlete record rewrite. See the [execution record](../plans/coaching-continuity.md).

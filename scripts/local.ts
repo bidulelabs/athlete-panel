@@ -55,6 +55,12 @@ try {
     env: systemEnvironment(),
     message: 'Offline calendar assets could not be built. Check installed dependencies.',
   });
+  await runCommand(process.execPath, ['--import', 'tsx', 'scripts/build-agent.ts'], {
+    root,
+    signal: controller.signal,
+    env: systemEnvironment(),
+    message: 'Agent setup files could not be built. Check installed dependencies.',
+  });
   await verifyRuntime(root, config);
   const env = runtimeEnvironment(config);
   console.log(

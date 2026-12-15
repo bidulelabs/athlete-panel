@@ -22,34 +22,52 @@ beforeAll(async () => {
   await migrate();
 });
 beforeEach(async () => {
-  await connection()`truncate host.request_budgets, agent_bridge.connections, host.proposals, agent_bridge.planning_reads,host.grants`;
+  await connection()`truncate host.request_budgets, agent_bridge.connections, agent_bridge.coaching_decisions,host.proposals, agent_bridge.planning_reads,host.grants`;
   await connection()`delete from host.settings where key='maintenance'`;
 });
 afterAll(closeDatabase);
 afterEach(() => vi.unstubAllEnvs());
 
-it.each([
-  ['true', 403],
-  [undefined, 200],
-  ['false', 200],
-  ['TRUE', 200],
-] as const)('handles agent enrollment with public demo flag %s', async (flag, status) => {
-  vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', flag);
-  const request = new Request('http://localhost/api/agent/connect', {
-    method: 'POST',
-    body: JSON.stringify({ label: 'Synthetic terminal' }),
-  });
-  const response = await POST(request, { params: Promise.resolve({ operation: 'connect' }) });
-  expect(response.status).toBe(status);
-  if (status === 403) {
-    expect(await response.json()).toMatchObject({ error: { code: 'public_demo_restricted' } });
-    expect(request.bodyUsed).toBe(false);
-    expect(await connection()`select id from agent_bridge.connections`).toHaveLength(0);
-    expect(await connection()`select key from host.request_budgets`).toHaveLength(0);
-  } else {
-    expect(await connection()`select id from agent_bridge.connections`).toHaveLength(1);
-  }
-});
+it.each(['true', undefined, 'false', 'TRUE'])(
+  'accepts CLI enrollment without granting access with public demo flag %s',
+  async (flag) => {
+    vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', flag);
+    const start = (headers?: Record<string, string>) =>
+      POST(
+        new Request('http://localhost/api/agent/connect', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ label: 'Synthetic terminal' }),
+        }),
+        { params: Promise.resolve({ operation: 'connect' }) },
+      );
+    const refused = await start({ origin: 'https://example.org' });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ error: { code: 'invalid_origin' } });
+    const response = await start();
+    expect(response.status).toBe(200);
+    const { token, id } = await response.json();
+    await expect(contextForToken(token)).rejects.toMatchObject({ code: 'invalid_grant' });
+    if (flag === 'true') {
+      const proposal = new Request('http://localhost/api/agent/propose', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        body: '{}',
+      });
+      expect(
+        (await POST(proposal, { params: Promise.resolve({ operation: 'propose' }) })).status,
+      ).toBe(401);
+      expect(proposal.bodyUsed).toBe(false);
+    }
+    expect(await connection()`select id,status from agent_bridge.connections`).toEqual([
+      { id, status: 'pending' },
+    ]);
+    expect(await connection()`select id from host.grants`).toHaveLength(0);
+    expect(
+      await connection()`select count from host.request_budgets where key='global'`,
+    ).toMatchObject([{ count: 1 }]);
+  },
+);
 
 it('serializes per-client admissions without spending the global allowance on rejected requests', async () => {
   const results = await Promise.allSettled(

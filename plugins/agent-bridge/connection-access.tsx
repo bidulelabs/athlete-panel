@@ -121,7 +121,9 @@ export function ConnectionAccess({
   errors,
   racesToPrepare,
   requestedLog,
+  publicDemo = false,
 }: {
+  publicDemo?: boolean;
   today: string;
   weekStartsOn: 0 | 1;
   errors: Record<string, string>;
@@ -151,7 +153,7 @@ export function ConnectionAccess({
       ? { from: requestedLog.performedDate, to: requestedLog.performedDate }
       : planningPresetRange(today, defaultPlanningPreset),
   );
-  const [expiryHours, setExpiryHours] = useState(AGENT_GRANT_EXPIRY_HOURS.week);
+  const [expiryHours, setExpiryHours] = useState(publicDemo ? 1 : AGENT_GRANT_EXPIRY_HOURS.week);
   const [selected, setSelected] = useState<Category[]>(Object.keys(categories) as Category[]);
   const history = !special && historyPreset !== 'none';
   function clearRaceOptions() {
@@ -355,19 +357,23 @@ export function ConnectionAccess({
           </>
         )}
       </div>
-      <Field label="Access duration">
-        <NativeSelect
-          name="expiresInHours"
-          value={expiryHours}
-          onChange={(event) => setExpiryHours(Number(event.target.value))}
-        >
-          {Object.entries(expiryLabels).map(([hours, label]) => (
-            <option key={hours} value={hours}>
-              {label}
-            </option>
-          ))}
-        </NativeSelect>
-      </Field>
+      {publicDemo ? (
+        <input type="hidden" name="expiresInHours" value={expiryHours} />
+      ) : (
+        <Field label="Access duration">
+          <NativeSelect
+            name="expiresInHours"
+            value={expiryHours}
+            onChange={(event) => setExpiryHours(Number(event.target.value))}
+          >
+            {Object.entries(expiryLabels).map(([hours, label]) => (
+              <option key={hours} value={hours}>
+                {label}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      )}
 
       {!special && planning && racesToPrepare.length > 0 && (
         <details className="connection-customize">
@@ -566,6 +572,8 @@ export function ConnectionAccess({
           {planning && (
             <details>
               <summary>Coaching preferences and memory</summary>
+              {option('memory', 'Share the last 10 visible coaching decisions')}
+              {option('remember', 'Remember new decisions after approval')}
               {option('preferences', 'Share coaching preferences')}
               {rights.preferences && option('editPreferences', 'Propose preference updates')}
             </details>
@@ -584,6 +592,7 @@ export function ConnectionAccess({
       <section className="connection-receipt" aria-label="Access summary" aria-live="polite">
         <strong>
           {effective} · {expiryLabels[expiryHours]} after approval
+          {publicDemo && ', or sooner if you sign out or the demo resets.'}
         </strong>
         {effective === 'Full coaching' && h && p ? (
           <>
@@ -593,12 +602,12 @@ export function ConnectionAccess({
               Planning · {range(p)}
             </p>
             <p>
-              Shares training, recorded loads and reps, health, injuries, progress, feedback and
-              coaching preferences.
+              Shares training, recorded loads and reps, health, injuries, progress, feedback,
+              preferences and your last 10 visible coaching decisions.
             </p>
             <p>
-              You approve all changes, including injury deletion within the history period. Each
-              deletion requires confirmation.
+              You approve all changes, including saved decisions and injury deletion within the
+              history period. Each deletion requires confirmation.
             </p>
           </>
         ) : (
@@ -621,6 +630,12 @@ export function ConnectionAccess({
               <p>Read only. No proposals.</p>
             )}
             {h?.includePerformedExercises && <p>Shares recorded strength loads and repetitions.</p>}
+            {p?.includeCoachingHistory && (
+              <p>Shares your last 10 visible coaching decisions across programs.</p>
+            )}
+            {p?.allowCoachingDecision && (
+              <p>Remembers new decisions only when you apply the proposal.</p>
+            )}
             {p?.includeCoachingPreferences && (
               <p>
                 Shares coaching preferences

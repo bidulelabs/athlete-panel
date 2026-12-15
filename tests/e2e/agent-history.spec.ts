@@ -372,6 +372,7 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     await expect(shared).toContainText('feedback');
     await expect(shared).toContainText('recorded loads and reps');
     await expect(shared).toContainText('preferences');
+    await expect(shared).toContainText('your last 10 visible coaching decisions');
     await period.selectOption('custom');
     await page.getByLabel('Proposals through', { exact: true }).fill(addDays(planningTo, 1));
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();

@@ -27,7 +27,7 @@ import { RejectSelection } from './rejection';
 type Actions = {
   review: (item: ProposalSummary) => void;
   compare: (item: ProposalSummary) => void;
-  select?: (items: ProposalSummary[], checked: boolean) => void;
+  select: (items: ProposalSummary[], checked: boolean) => void;
   selected: Map<string, ProposalSummary>;
 };
 function ProposalRow({
@@ -48,18 +48,19 @@ function ProposalRow({
       data-selected={selected}
       data-proposal={item.id}
     >
-      {pending && actions.select && (
+      {pending && !item.demoSample && (
         <label className="inbox-select">
           <Checkbox
             aria-label={'Select ' + name}
             checked={selected}
-            onCheckedChange={(checked) => actions.select?.([item], checked === true)}
+            onCheckedChange={(checked) => actions.select([item], checked === true)}
           />
         </label>
       )}
       <div className="agent-row-copy">
         <p className="agent-row-meta">
           <span>{inboxDates(item)}</span>
+          {item.demoSample && <Badge className="badge">Sample</Badge>}
           {latest && <span className="inbox-latest">Latest revision</span>}
           {!pending && <Badge className="badge">{item.undoneAt ? 'Undone' : item.status}</Badge>}
         </p>
@@ -239,8 +240,7 @@ function useSelection(feed: ProposalFeed) {
 }
 
 export function ProposalInbox({ onApplied }: { onApplied: (receipt: ProposalReceipt) => void }) {
-  const { envelope, proposalFeed, publicDemo, checkProposals, proposalRefreshFailed } =
-    useWorkspace();
+  const { envelope, proposalFeed, checkProposals, proposalRefreshFailed } = useWorkspace();
   const feed = proposalFeed ?? envelope;
   const count = total(firstPage(feed, 'pending')!);
   const [filter, setFilter] = useState<InboxQuery['filter']>('all');
@@ -313,12 +313,13 @@ export function ProposalInbox({ onApplied }: { onApplied: (receipt: ProposalRece
   const actions: Actions = {
     review: setReview,
     compare: setCompare,
-    select: publicDemo ? undefined : select,
+    select,
     selected,
   };
   const visibleIds = new Set(visible.map((p) => p.id));
   const hiddenCount = [...selected.keys()].filter((id) => !visibleIds.has(id)).length;
-  const scope = visible.slice(0, 100 - hiddenCount);
+  const selectable = visible.filter((item) => !item.demoSample);
+  const scope = selectable.slice(0, 100 - hiddenCount);
   const all = scope.length > 0 && scope.every((p) => selected.has(p.id));
   function closeReview() {
     setReview(undefined);
@@ -392,20 +393,22 @@ export function ProposalInbox({ onApplied }: { onApplied: (receipt: ProposalRece
           {message}
         </p>
       )}
-      {!publicDemo && (count > 0 || selected.size > 0) && (
+      {(selectable.length > 0 || selected.size > 0) && (
         <div className="inbox-controls">
-          {visible.length > 0 && (
+          {selectable.length > 0 && (
             <label className="inbox-select">
               <Checkbox
                 checked={all}
                 disabled={!scope.length}
                 onCheckedChange={(v) => select(scope, v === true)}
               />
-              {scope.length === visible.length
-                ? 'Select all ' + visible.length + ' visible'
-                : scope.length
-                  ? 'Select first ' + scope.length + ' of ' + visible.length + ' visible'
-                  : '100 selected across filters'}
+              {scope.length === selectable.length && selectable.length !== visible.length
+                ? `Select my ${scope.length} visible draft${scope.length === 1 ? '' : 's'}`
+                : scope.length === selectable.length
+                  ? 'Select all ' + selectable.length + ' visible'
+                  : scope.length
+                    ? 'Select first ' + scope.length + ' of ' + selectable.length + ' visible'
+                    : '100 selected across filters'}
             </label>
           )}
           {selected.size > 0 && (

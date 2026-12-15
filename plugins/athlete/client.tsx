@@ -1,4 +1,5 @@
 'use client';
+import { CoachingHistory } from './coaching-history';
 import { CoachingSettings } from './coaching-settings';
 import { InjuryTimeline } from './injury-progress';
 
@@ -367,6 +368,7 @@ function AthleteSettings({
             {(tab === 'coaching' || coachingDirty) && (
               <CoachingSettings onDirty={setCoachingDirty} />
             )}
+            {tab === 'coaching' && <CoachingHistory />}
           </div>
           {tab === 'activity-sources' && <ActivitySourceOptions />}
           {(tab === 'notes' || tab === 'events' || tab === 'injuries') && (

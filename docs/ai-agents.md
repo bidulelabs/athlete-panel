@@ -59,6 +59,10 @@ For running, give the coach your latest race result or a recent hard session, an
 
 > I ran a 10 km in 52 minutes three weeks ago. Outline my half marathon block for 7 March and detail the next two weeks. I can run four days a week.
 
+For trail and mountain races, give the coach the heart rate at your aerobic and lactate thresholds if you measured them, your recent weekly time and climbing, and the race distance and climbing. If you follow another method or have a coach, say so and the coach works with it. Without one it can use optional reference values from common mountain and ultra running coaching conventions: the gap between the two heart rates to decide how much hard work to add, capped steps in climbing and the weekly peaks of 50 km, 100 km and 100 miles builds. Ski touring days count by their climbing time, and after a ski season the coach brings running back gradually. If your legs fail on descents, it checks general strength before adding steep hill work. It tells you which values it used and why. For example, you could say
+
+> My legs fail on descents after two hours of running. I have a 50 km trail on 28 February. What should my next two weeks look like?
+
 If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. Temporary answers stay in your conversation unless you request and approve a preference change. Moving a session unchanged skips this assessment.
 
 ### Coaching history

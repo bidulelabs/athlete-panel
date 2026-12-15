@@ -20,7 +20,7 @@ After any race, leave about one easy day for each 3 km raced before the next key
 
 ## Ultra and trail
 
-Published ultra guidance has no climbing, walking or taper figures, so treat this as a rough shape. Weekly time is about 10 to 14 hours. The weekly long run lasts 2.5 to 4.5 hours, very easy on rolling ground, walking the climbs. A back-to-back weekend of 3 to 4 hours then 2 to 3 hours comes about once a month. Add it only when the history shows the athlete has run two long days in a row, and otherwise ask or leave it out. Keep repetitions and threshold work each week, and practise eating and drinking. Choose climbing, descent, walking and taper from the athlete’s history and the race, in time and effort as the [endurance guide](endurance-training.md) says.
+Published ultra guidance has no climbing, walking or taper figures, so treat this as a rough shape. Weekly time is about 10 to 14 hours. The weekly long run lasts 2.5 to 4.5 hours, very easy on rolling ground, walking the climbs. A back-to-back weekend of 3 to 4 hours then 2 to 3 hours comes about once a month. Add it only when the history shows the athlete has run two long days in a row, and otherwise ask or leave it out. Keep repetitions and threshold work each week, and practise eating and drinking. Choose climbing, descent, walking and taper from the athlete’s history and the race, in time and effort as the [endurance guide](endurance-training.md) says. For climbing and weekly volume in a long mountain race, see the [mountain endurance guide](mountain-endurance.md).
 
 ## Evidence and limits
 

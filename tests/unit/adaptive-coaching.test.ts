@@ -20,6 +20,8 @@ const routes: [RegExp, string[]][] = [
   [/endurance/i, ['endurance-training']],
   [/run types/i, ['running-intensities']],
   [/running race/i, ['race-distance-running']],
+  [/ski touring/i, ['mountain-endurance']],
+  [/steep climbs/i, ['uphill-strength']],
   [/block/i, ['periodization']],
   [/before technical validation/i, ['program-review']],
 ];

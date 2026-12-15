@@ -31,6 +31,15 @@ describe('adaptive coaching references', () => {
       expect(destinations(companion, await readFile(companion, 'utf8'))).toContain(entry);
     });
 
+    it(`uses the same trail fields as the endurance guide under ${root}`, async () => {
+      const entry = await readFile(resolve(root, coaching, 'SKILL.md'), 'utf8');
+      const guide = await readFile(resolve(references, 'endurance-training.md'), 'utf8');
+      for (const field of ['trail_running', 'plannedElevationGainMeters']) {
+        expect(entry).toContain(field);
+        expect(guide).toContain(field);
+      }
+    });
+
     it(`routes each decision under ${root} to the canonical references`, async () => {
       const file = resolve(root, coaching, 'SKILL.md');
       const rows = (await readFile(file, 'utf8'))

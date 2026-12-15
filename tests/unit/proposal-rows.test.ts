@@ -495,6 +495,10 @@ describe('group title of changes with no date', () => {
       before: {},
       after: entity === 'profile' ? { nutrition: { preferences: 'Vegan.' } } : {},
     }) as never;
+  it('groups injury changes under Injuries', () => {
+    expect(undatedGroupTitle([change('injury'), change('injury')])).toBe('Injuries');
+  });
+
   it('names the race plan, the nutrition settings or both, and Plans for anything else', () => {
     expect(undatedGroupTitle([change('racePlan')])).toBe('Race plan');
     expect(undatedGroupTitle([change('profile')])).toBe('Nutrition settings');

@@ -6,6 +6,8 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { readHistory } from '../../plugins/agent-bridge/history';
+import { approveConnection, startConnection } from '../../plugins/agent-bridge/connections';
+import { addDays, todayInTimeZone } from '../../plugins/training/dates';
 import { mutate } from '../../plugins/training/service';
 import { loadWorkspace } from '../../instance/services';
 
@@ -199,6 +201,180 @@ it('guards progress, corrections and per-record deletion at submission and apply
     id,
     endDate: history.to,
     progress: [{ id: progressId, limitations: 'Descents' }, { status: 'resolved' }],
+  });
+});
+
+it('separates historical and planning follow-up, private notes and changes to existing feedback', async () => {
+  const id = randomUUID(),
+    workout = randomUUID(),
+    date = history.to;
+  const feedback = { discomfort: 'mild', injuryId: id, area: 'Knee' };
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [
+      {
+        action: 'injury.create',
+        values: { id, bodyPart: 'Knee', startDate: history.from, notes: 'Private onset' },
+      },
+      {
+        action: 'injury.addProgress',
+        id,
+        expectedRevision: 1,
+        values: { id: randomUUID(), date, status: 'stable', notes: 'Private progress' },
+      },
+      {
+        action: 'workout.create',
+        values: {
+          id: workout,
+          title: 'Run',
+          sport: 'running',
+          schedule: { kind: 'independent', date },
+        },
+      },
+      {
+        action: 'workout.complete',
+        id: workout,
+        expectedRevision: 1,
+        values: { performedDate: date, status: 'completed', feedback, notes: 'Private workout' },
+      },
+    ],
+  });
+  const grant = (share: boolean) =>
+    createGrant({
+      version: 2,
+      label: 'Feedback',
+      history: {
+        ...history,
+        weekStartsOn: 1,
+        categories: ['context', 'training'],
+        includeFollowUp: share,
+      },
+      planning: {
+        ...history,
+        allowWorkoutLogs: true,
+        includeFollowUp: share,
+        allowFeedback: share,
+      },
+    });
+  for (const share of [false, true]) {
+    const { token } = await grant(share);
+    const context = (await contextForToken(token)).context;
+    const injuries = await readHistory(token, 'records', { category: 'injuries' });
+    const workouts = await readHistory(token, 'records', { category: 'workouts' });
+    expect(JSON.stringify({ context, injuries, workouts })).not.toContain('Private ');
+    expect(injuries.records?.[0]?.data).toEqual(expect.objectContaining({ bodyPart: 'Knee' }));
+    if (share) {
+      expect(injuries.records?.[0]?.data).toMatchObject({ progress: [{ status: 'stable', date }] });
+      const earlier = await readHistory(token, 'records', {
+        category: 'injuries',
+        from: history.from,
+        to: '2025-01-31',
+      });
+      expect(earlier.records?.[0]?.data).toMatchObject({ progress: [] });
+    }
+    expect(context.workouts[0]?.completion?.feedback).toEqual(share ? feedback : undefined);
+    if (share) {
+      expect(workouts.records?.[0]?.data).toMatchObject({ feedback });
+      await expect(
+        draft(token, [
+          {
+            action: 'workout.complete',
+            id: workout,
+            expectedRevision: 1,
+            values: { performedDate: date, status: 'completed', feedback: { discomfort: 'none' } },
+          },
+        ]),
+      ).resolves.toHaveProperty('digest');
+    } else {
+      expect(workouts.records?.[0]?.data).not.toHaveProperty('feedback');
+      expect(injuries.records?.[0]?.data).not.toHaveProperty('progress');
+      const log = { action: 'workout.complete', id: workout, expectedRevision: 1 };
+      await expect(
+        draft(token, [{ ...log, values: { performedDate: date, status: 'skipped' } }]),
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(
+        draft(token, [{ ...log, values: { performedDate: date, status: 'completed', feedback } }]),
+      ).rejects.toMatchObject({ status: 403 });
+    }
+  }
+});
+
+it('checks the injury period at both pairing and direct grant creation', async () => {
+  const request = await startConnection({ label: 'Synthetic terminal' });
+  const today = todayInTimeZone();
+  const access = (to: string) => ({
+    version: 2,
+    label: 'Coach',
+    history: null,
+    expiresInHours: 24,
+    planning: {
+      from: today,
+      to: today,
+      includeNotes: false,
+      includeFollowUp: true,
+      injuryManagement: { from: today, to, create: true },
+    },
+  });
+  const approve = (to: string) =>
+    approveConnection({ ...access(to), id: request.id, code: request.code });
+  const tomorrow = addDays(today, 1);
+  const error = {
+    code: 'invalid_period',
+    status: 400,
+    message: expect.stringContaining(today + ' in UTC'),
+  };
+  await expect(approve(tomorrow)).rejects.toMatchObject(error);
+  await expect(createGrant(access(tomorrow))).rejects.toMatchObject(error);
+  await expect(approve(today)).resolves.toMatchObject({ status: 'approved' });
+  await expect(createGrant(access(today))).resolves.toHaveProperty('token');
+});
+
+it('requires correction rights for the resolution date to reopen an injury via progress', async () => {
+  const id = randomUUID();
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [
+      { action: 'injury.create', values: { id, bodyPart: 'Knee', startDate: history.from } },
+      {
+        action: 'injury.resolve',
+        id,
+        expectedRevision: 1,
+        values: { id: randomUUID(), date: '2025-01-12' },
+      },
+    ],
+  });
+  const reopen = {
+    action: 'injury.addProgress',
+    id,
+    expectedRevision: 1,
+    values: { id: randomUUID(), date: history.to, status: 'active' },
+  };
+  const progress = { ...history, progress: true };
+  const basic = await connect({ injuryManagement: progress });
+  await expect(draft(basic.token, [reopen])).rejects.toMatchObject({
+    code: 'forbidden',
+    status: 403,
+  });
+  const edit = { ...progress, correct: true };
+  // Keep the injury readable through planning while withholding its original closure date from edits.
+  const narrow = await connect({ ...history, injuryManagement: { ...edit, from: '2025-01-13' } });
+  await expect(draft(narrow.token, [reopen])).rejects.toMatchObject({
+    code: 'forbidden',
+    status: 403,
+  });
+  const allowed = await connect({ injuryManagement: edit });
+  await applyProposal(await draft(allowed.token, [reopen]));
+  expect((await loadWorkspace()).injuries[0]?.endDate).toBeNull();
+  const close = {
+    action: 'injury.updateProgress',
+    id,
+    progressId: reopen.values.id,
+    expectedRevision: 2,
+    values: { status: 'resolved' },
+  };
+  await expect(draft(allowed.token, [close])).rejects.toMatchObject({
+    code: 'forbidden',
+    status: 403,
   });
 });
 

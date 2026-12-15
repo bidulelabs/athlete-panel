@@ -6,10 +6,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 - Set ambition and exercise variety under Settings → Coaching. Unsaved selections survive switching Settings tabs. If another device changes the profile, you can load the latest preferences before editing again. New assistant connections can share recorded strength results separately from prescriptions. Only a new approval can grant access. During the coordinated upgrade, run `pnpm db:migrate` to refresh the plugin composition before restarting web and worker. No new SQL migration or data rewrite is needed for preferences and strength history.
 
-- Connect a training assistant with Analyse, Plan or Full coaching. Existing connections keep their permissions. Track injury progress in Settings and record optional feedback when logging workouts. Every proposed injury deletion needs its own confirmation. These fields use the same [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation).
+- Connect a training assistant with Analyse, Plan or Full coaching. Existing connections keep their permissions. Track injury progress in Settings and record optional feedback when logging workouts. Full coaching can propose injury deletion. Each deletion needs its own confirmation. An injury supports 200 updates. Reopening it through an assistant requires permission to correct the original resolution. These fields use the same [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation).
 - Leaving an edited injury update through workspace navigation prompts you to discard changes. When workout feedback conflicts, compare the saved answers with your draft before choosing which to keep, including when you mark a workout skipped.
 
-- The training assistant now reviews recent progress and current limitations before proposing workouts. It keeps useful strength benchmarks, varies complementary exercises and explains its choices. Use the updated skills from this checkout. No server upgrade is needed for this change.
+- The training assistant now reviews recent progress and current limitations before proposing workouts. It pauses the affected progression if symptoms worsen and keeps compatible training. It keeps useful strength benchmarks, varies complementary exercises and explains its choices. Use the updated skills from this checkout. No server upgrade is needed for this change.
 
 ## v0.13.0 (2026-12-14)
 

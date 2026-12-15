@@ -190,9 +190,12 @@
   transform: rotate(90deg);
 }
 
+.connection-receipt p {
+  margin-block: 8px;
+}
 .connection-access {
   display: grid;
-  gap: 24px;
+  gap: 14px;
 }
 .connection-scope {
   display: grid;
@@ -719,18 +722,19 @@
   gap: 12px;
   padding: 12px 8px;
   cursor: pointer;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
 }
 .access-profiles label:has(input:checked) {
-  background: var(--muted);
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
 }
 .access-profiles small {
   display: block;
-  color: var(--muted-foreground);
+  color: var(--muted);
   font-size: 14px;
 }
 .access-profiles input {
-  accent-color: var(--primary);
+  accent-color: var(--accent-ink);
   width: 18px;
   height: 18px;
   flex-shrink: 0;
@@ -742,5 +746,5 @@
   font-weight: 600;
 }
 .connection-access .checkbox-row {
-  min-height: 40px;
+  min-height: 44px;
 }

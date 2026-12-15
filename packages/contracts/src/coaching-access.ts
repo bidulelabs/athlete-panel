@@ -11,7 +11,7 @@ export const assistantProfiles = {
   Analyse: 'Review my training and answer questions.',
   Plan: 'Analyse my training and propose workouts, programs and goals.',
   'Full coaching':
-    'Follow my progress, manage training, track injuries and remember my preferences.',
+    'Manage training, track injuries, propose injury deletion and remember my preferences.',
 };
 export type AssistantProfile = keyof typeof assistantProfiles;
 export const injuryActions = {

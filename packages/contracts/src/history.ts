@@ -8,6 +8,7 @@ import {
   historyScopeSchema,
   healthMetricSchema,
   profileSchema,
+  MAX_INJURY_PROGRESS,
   injuryProgressSchema,
   workoutFeedbackSchema,
 } from './domain';
@@ -152,7 +153,7 @@ const historyDataSchemas = {
     notes: z.string().optional(),
   }),
   injuries: z.object({
-    progress: z.array(injuryProgressSchema).nullish(),
+    progress: z.array(injuryProgressSchema).max(MAX_INJURY_PROGRESS).nullish(),
     ...identity,
     bodyPart: z.string().optional(),
     description: z.string().optional(),

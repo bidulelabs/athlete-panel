@@ -306,3 +306,58 @@ for (const theme of ['light', 'dark'])
         });
     }
   });
+
+for (const theme of ['light', 'dark'])
+  test('Coaching preferences persist in ' + theme, async ({ page, baseURL }) => {
+    await signIn(page, theme);
+    const readProfile = async () => {
+      const response = await page.request.get('/api/workspace?from=2022-04-13&to=2022-04-13');
+      expect(response.ok()).toBe(true);
+      return (await response.json()).state.profile;
+    };
+    const original = await readProfile();
+    const originalAmbition = original.coachingPreferences?.ambition ?? 'ask';
+    await page.goto('/settings?tab=coaching');
+    const ambitious = page.getByRole('radio', { name: 'Ambitious' });
+    const balanced = page.getByRole('radio', { name: 'Balanced', exact: true });
+    const choice = originalAmbition === 'ambitious' ? balanced : ambitious;
+    const remote = originalAmbition === 'cautious' ? 'ask' : 'cautious';
+    const save = page.getByRole('button', { name: 'Save preferences' });
+    try {
+      await choice.check();
+      await page.getByRole('tab', { name: 'Profile & zones' }).click();
+      await expect(save).toBeHidden();
+      await page.getByRole('tab', { name: 'Coaching', exact: true }).click();
+      await expect(choice).toBeChecked();
+      await expect(save).toBeEnabled();
+      await ownerCommand(page, baseURL!, {
+        action: 'coachingPreferences.update',
+        expectedRevision: original.revision,
+        values: { ambition: remote },
+      });
+      await save.click();
+      await page.getByRole('button', { name: 'Reload saved data' }).click();
+      const load = page.getByRole('button', { name: 'Load saved preferences' });
+      await expect(load).toBeVisible();
+      await expect(choice).toBeChecked();
+      await expect(save).toBeDisabled();
+      await load.click();
+      await expect(
+        page.getByRole('radio', { name: remote === 'ask' ? 'Ask me when needed' : 'Cautious' }),
+      ).toBeChecked();
+      await expect(save).toBeDisabled();
+      await choice.check();
+      await save.click();
+      await expect(page.getByText('Preferences saved.')).toBeVisible();
+      await page.reload();
+      await expect(choice).toBeChecked();
+    } finally {
+      const current = await readProfile();
+      if (current.coachingPreferences && current.coachingPreferences.ambition !== originalAmbition)
+        await ownerCommand(page, baseURL!, {
+          action: 'coachingPreferences.update',
+          expectedRevision: current.revision,
+          values: { ambition: originalAmbition },
+        });
+    }
+  });

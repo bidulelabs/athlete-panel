@@ -8,7 +8,11 @@ export async function historicalProfile(tx: Transaction) {
   const rows =
     await tx`select data from athlete.records where kind='profile' and deleted=false limit 1`;
   if (!rows[0]) return null;
-  const { nutrition: _nutrition, ...profile } = profileSchema.parse(rows[0].data);
+  const {
+    nutrition: _nutrition,
+    coachingPreferences: _preferences,
+    ...profile
+  } = profileSchema.parse(rows[0].data);
   return profile;
 }
 export async function readAthleteHistory(tx: Transaction, q: HistorySelection) {

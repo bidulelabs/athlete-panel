@@ -1,4 +1,5 @@
 import {
+  defaultCoachingPreferences,
   canLinkSport,
   strengthExerciseId,
   type Activity,
@@ -75,6 +76,12 @@ function raceLessonsOf(state: WorkspaceState, grantedRaceIds: readonly string[])
       }));
     });
 }
+function sharedProfile(profile: Profile, scope: Scope): Profile {
+  const { coachingPreferences, ...shared } = scope.raceIds ? profile : withoutNutrition(profile);
+  return scope.includeCoachingPreferences
+    ? { ...shared, coachingPreferences: coachingPreferences ?? defaultCoachingPreferences }
+    : shared;
+}
 export function boundedContext(state: WorkspaceState, scope: Scope) {
   const within = (date: string | null) => date !== null && date >= scope.from && date <= scope.to;
   const workouts = state.workouts.filter(
@@ -89,7 +96,7 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
     : [];
   for (const note of notes) if (note.schedule.kind === 'plan') planIds.add(note.schedule.planId);
   return {
-    profile: state.profile && !scope.raceIds ? withoutNutrition(state.profile) : state.profile,
+    profile: state.profile ? sharedProfile(state.profile, scope) : null,
     plans: state.plans
       .filter((p) => planIds.has(p.id) || within(p.startDate))
       .map((p) => (scope.includeNotes ? p : { ...p, description: '' })),
@@ -388,6 +395,13 @@ export function assertReadableSources(
         'This grant does not allow race plan changes for this race. Approve a new connection with this race selected.',
         403,
       );
+    if (command.action === 'coachingPreferences.update')
+      assert(
+        scope.allowCoachingPreferences && scope.includeCoachingPreferences,
+        'forbidden',
+        'Coaching preference updates require permission.',
+        403,
+      );
     if (command.action === 'nutrition.update') assertNutritionChange(scope);
     if (!('id' in command)) continue;
     if (command.action === 'workout.logStrengthLoads' || command.action === 'workout.complete') {
@@ -632,7 +646,18 @@ export function assertBounded(
       continue;
     }
     if (change.entity === 'profile') {
-      assertNutritionChange(scope);
+      if (
+        !commands.some((c) => c.action === 'coachingPreferences.update') ||
+        commands.some((c) => c.action === 'nutrition.update')
+      )
+        assertNutritionChange(scope);
+      if (commands.some((c) => c.action === 'coachingPreferences.update'))
+        assert(
+          scope.allowCoachingPreferences,
+          'forbidden',
+          'Coaching preference updates require permission.',
+          403,
+        );
       continue;
     }
     assert(

@@ -287,7 +287,7 @@ for (const theme of ['light', 'dark']) {
     await page.goto('/settings');
     const directory = page.getByRole('navigation', { name: 'Settings sections' });
     const titles = directory.locator('strong');
-    const permanent = ['Athlete profile', 'App status', 'Activity sources'];
+    const permanent = ['Athlete profile', 'Coaching', 'App status', 'Activity sources'];
     await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
     const prompt = page.getByRole('region', { name: 'Welcome setup' });
     const start = prompt.getByRole('button', { name: 'Start setup', exact: true });

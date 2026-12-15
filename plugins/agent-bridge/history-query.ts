@@ -91,6 +91,13 @@ export function resolveHistoryQuery(
     'Prescription sections require category workouts and a recordId.',
     400,
   );
+  if (q.section === 'performedExercises')
+    assert(
+      scope.includePerformedExercises && scope.categories.includes('training'),
+      'forbidden',
+      'Performed strength history was not shared.',
+      403,
+    );
   if (operation === 'summary' && q.category)
     assert(
       ['activities', 'health', 'workouts', 'coverage'].includes(q.category),

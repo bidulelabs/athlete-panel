@@ -10,7 +10,8 @@ import {
 export const assistantProfiles = {
   Analyse: 'Review my training and answer questions.',
   Plan: 'Analyse my training and propose workouts, programs and goals.',
-  'Full coaching': 'Manage training, track injuries and propose injury deletion.',
+  'Full coaching':
+    'Manage training, track injuries, propose injury deletion and remember my preferences.',
 };
 export type AssistantProfile = keyof typeof assistantProfiles;
 export const injuryActions = {
@@ -24,6 +25,9 @@ export function recommendedPermissions(profile: AssistantProfile) {
   const planning = profile !== 'Analyse';
   const full = profile === 'Full coaching';
   return {
+    performed: true,
+    preferences: full,
+    editPreferences: full,
     events: planning,
     phases: planning,
     logs: planning,
@@ -95,6 +99,7 @@ export function assistantAccess({
           ...history,
           weekStartsOn,
           categories,
+          includePerformedExercises: r.performed && categories.includes('training'),
           includeNotes: r.historyNotes,
           includeFollowUp:
             r.followUp && (categories.includes('context') || categories.includes('training')),
@@ -105,6 +110,8 @@ export function assistantAccess({
         ? null
         : {
             ...planning,
+            includeCoachingPreferences: r.preferences,
+            allowCoachingPreferences: r.preferences && r.editPreferences,
             includeNotes: r.planningNotes,
             allowEventCreation: r.events,
             allowPhaseChanges: r.phases,
@@ -132,14 +139,23 @@ export function effectiveProfile(scope: GrantScope) {
   const h = historicalScope(scope),
     p = planningScope(scope);
   if (p?.logOnly) return 'Workout logging';
-  if (!h || h.categories.length !== 4 || h.includeNotes || p?.includeNotes || p?.raceIds)
+  if (
+    !h ||
+    !h.includePerformedExercises ||
+    h.categories.length !== 4 ||
+    h.includeNotes ||
+    p?.includeNotes ||
+    p?.raceIds
+  )
     return 'Customized';
   if (!p) return h.includeFollowUp ? 'Customized' : 'Analyse';
   if (!p.allowEventCreation || !p.allowPhaseChanges || !p.allowWorkoutLogs || !p.allowStrengthLogs)
     return 'Customized';
-  if (!p.includeFollowUp && !h.includeFollowUp) return 'Plan';
+  if (!p.includeCoachingPreferences && !p.includeFollowUp && !h.includeFollowUp) return 'Plan';
   const range = p.injuryManagement;
-  return h.includeFollowUp &&
+  return p.includeCoachingPreferences &&
+    p.allowCoachingPreferences &&
+    h.includeFollowUp &&
     p.includeFollowUp &&
     p.allowFeedback &&
     range &&

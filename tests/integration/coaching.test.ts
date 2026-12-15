@@ -377,3 +377,185 @@ it('requires correction rights for the resolution date to reopen an injury via p
     status: 403,
   });
 });
+
+it('persists preferences across approved sessions without exposing them to older grants', async () => {
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [
+      { action: 'profile.set', expectedRevision: null, values: { displayName: 'Synthetic owner' } },
+    ],
+  });
+  const write = await connect({ includeCoachingPreferences: true, allowCoachingPreferences: true });
+  const old = await connect();
+  const cmd = {
+    action: 'coachingPreferences.update',
+    expectedRevision: 1,
+    values: { ambition: 'ambitious' },
+  };
+  await expect(draft(old.token, [cmd])).rejects.toMatchObject({ status: 403 });
+  await applyProposal(await draft(write.token, [cmd]));
+  const read = await connect({ includeCoachingPreferences: true });
+  const profile = (await contextForToken(read.token)).context.profile;
+  expect(profile?.coachingPreferences).toEqual({ ambition: 'ambitious', variety: 'balanced' });
+  expect((await contextForToken(old.token)).context.profile?.coachingPreferences).toBeUndefined();
+  await expect(draft(read.token, [{ ...cmd, expectedRevision: 2 }])).rejects.toMatchObject({
+    status: 403,
+  });
+});
+it('pages actual results by performed date independently of prescriptions', async () => {
+  const id = randomUUID(),
+    date = history.from,
+    performedDate = history.to;
+  const exercises = ['Squat', 'Step up'].map((name) => ({ name, sets: 3, repetitions: '8' }));
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [
+      {
+        action: 'workout.create',
+        values: {
+          id,
+          title: 'Strength',
+          sport: 'fitness_equipment',
+          sportSubgroup: 'strength_training',
+          schedule: { kind: 'independent', date },
+          exercises,
+        },
+      },
+      {
+        action: 'workout.complete',
+        id,
+        expectedRevision: 1,
+        values: { performedDate, status: 'completed' },
+        exerciseSets: [
+          {
+            exerciseId: 'slot-2',
+            exerciseName: 'Step up',
+            sets: { reps: [9, null, 7], perSide: true },
+          },
+        ],
+      },
+      {
+        action: 'workout.logStrengthLoads',
+        id,
+        expectedRevision: 1,
+        loads: [
+          { exerciseId: 'slot-1', exerciseName: 'Squat', load: { weightKg: 0 } },
+          {
+            exerciseId: 'slot-2',
+            exerciseName: 'Step up',
+            load: { weightKg: 16, equipment: '2 x 8 kg' },
+          },
+        ],
+      },
+    ],
+  });
+  const grant = (approved: boolean) =>
+    createGrant({
+      label: 'Synthetic history',
+      version: 2,
+      history: {
+        ...history,
+        categories: ['training'],
+        weekStartsOn: 1,
+        ...(approved ? { includePerformedExercises: true } : {}),
+      },
+      planning: null,
+    });
+  const { token } = await grant(true);
+  const query = { category: 'workouts', recordId: id, section: 'performedExercises', limit: 1 };
+  await expect(readHistory((await grant(false)).token, 'records', query)).rejects.toMatchObject({
+    status: 403,
+  });
+  expect((await readHistory(token, 'records', { ...query, to: date })).records).toEqual([]);
+  const first = await readHistory(token, 'records', { ...query, from: performedDate });
+  expect(first.records?.[0]?.data).toMatchObject({
+    performedDate,
+    part: { exerciseId: 'slot-1', exerciseName: 'Squat', weightKg: 0, reps: null },
+  });
+  expect(first.nextCursor).toBeTruthy();
+  const second = await readHistory(token, 'records', {
+    ...query,
+    from: performedDate,
+    reviewToken: first.reviewToken,
+    cursor: first.nextCursor,
+  });
+  expect(second.records?.[0]?.data).toMatchObject({
+    part: {
+      exerciseId: 'slot-2',
+      weightKg: 16,
+      equipment: '2 x 8 kg',
+      reps: [9, null, 7],
+      perSide: true,
+    },
+  });
+});
+
+it('reports an unknown weight for recorded sets and no rows for an older completion without results', async () => {
+  const setsOnly = randomUUID(),
+    legacy = randomUUID();
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [setsOnly, legacy].flatMap((id) => [
+      {
+        action: 'workout.create',
+        values: {
+          id,
+          title: 'Strength',
+          sport: 'fitness_equipment',
+          sportSubgroup: 'strength_training',
+          schedule: { kind: 'independent', date: history.from },
+          exercises: [{ name: 'Squat', sets: 2, repetitions: '8', weightKg: 16 }],
+        },
+      },
+      {
+        action: 'workout.complete',
+        id,
+        expectedRevision: 1,
+        values: { status: 'completed', performedDate: history.from },
+        ...(id === setsOnly
+          ? {
+              exerciseSets: [
+                {
+                  exerciseId: 'slot-1',
+                  exerciseName: 'Squat',
+                  sets: { reps: [8, 7], perSide: false },
+                },
+              ],
+            }
+          : {}),
+      },
+    ]),
+  });
+  const { token } = await createGrant({
+    version: 2,
+    label: 'Strength history',
+    history: {
+      ...history,
+      categories: ['training'],
+      weekStartsOn: 1,
+      includePerformedExercises: true,
+    },
+    planning: null,
+  });
+  const actual = async (recordId: string) =>
+    (
+      await readHistory(token, 'records', {
+        category: 'workouts',
+        recordId,
+        section: 'performedExercises',
+      })
+    ).records;
+  expect(await actual(setsOnly)).toMatchObject([
+    {
+      data: {
+        part: {
+          exerciseId: 'slot-1',
+          exerciseName: 'Squat',
+          reps: [8, 7],
+          weightKg: null,
+        },
+      },
+    },
+  ]);
+  expect(await actual(legacy)).toEqual([]);
+});

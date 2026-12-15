@@ -25,7 +25,7 @@ Use the following references at the indicated decision. Combine applicable rows 
 
 ## Read before asking
 
-Read the permitted athlete context and the current conversation before drafting workouts or asking intake questions. Reuse goals, events, availability, recent completed and pending training, zones, constraints and answers already supplied. Distinguish recorded facts, current user preferences, assumptions and missing information. If a current request changes a saved preference, use it for this proposal without editing the profile. Clarify material contradictions when the user's intent is unresolved.
+Read the permitted athlete context and the current conversation before drafting workouts or asking intake questions. Reuse goals, events, availability, recent completed and pending training, zones, constraints and answers already supplied. Distinguish recorded facts, current user preferences, assumptions and missing information. Use temporary overrides only for this proposal. For an explicit request to remember a lasting preference follow the planning skill and require review. Clarify material contradictions when the user's intent is unresolved.
 
 Do not infer rest from missing activity records, readiness from absent health measurements, or a training-volume target from the maximum available time. Notes excluded by the grant remain private; do not request their contents or broader access merely to complete an intake checklist. Ask for a specific decision needed for the task, such as a scheduling preference, instead.
 
@@ -34,6 +34,8 @@ Reconcile current statements with dated restrictions and what was actually perfo
 ## Clarify only material gaps
 
 A question is useful when different plausible answers would change the goal, training dose, schedule, feasibility or relevant constraints. Ask only for information that is missing, ambiguous or materially conflicting. Do not repeat information already supplied or require a standard questionnaire for every request.
+
+Use the latest explicit request first, then shared coaching preferences. A request for this week alone leaves stored settings unchanged. With stable variety keep comparable exercises throughout the block. Balanced variety keeps benchmarks and changes accessories. Frequent variation rotates relevant options while retaining a way to measure progress. Treat "ask" as an open ambition.
 
 At the start of a new program, if plausible approaches differ materially and ambition is unknown, ask once whether the athlete wants a cautious, balanced or ambitious approach. Give the practical tradeoff in their sport. For instance, three or four feasible days can support different workloads. Reuse an answer or clear intent from this conversation. Ambition never overrides a current restriction.
 

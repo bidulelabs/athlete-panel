@@ -255,3 +255,37 @@ it('shares planning feedback only for a permitted performed date and follow-up a
   expect(read(false)).not.toHaveProperty('feedback');
   expect(read(true, '2025-02-01')).not.toHaveProperty('feedback');
 });
+
+it('requires distinct explicit rights for historical actuals and coaching settings', () => {
+  for (const profile of ['Analyse', 'Plan', 'Full coaching'] as const) {
+    const scope = assistantAccess(options(profile));
+    expect(scope.history?.includePerformedExercises).toBe(true);
+    expect(!!scope.planning?.allowCoachingPreferences).toBe(profile === 'Full coaching');
+    delete scope.history!.includePerformedExercises;
+    const saved = agentAccessSchema.parse(scope);
+    expect(effectiveProfile(saved)).toBe('Customized');
+    expect(saved.history?.includePerformedExercises).toBeUndefined();
+  }
+  const scope = assistantAccess(options('Full coaching'));
+  delete scope.history!.includePerformedExercises;
+  delete scope.planning!.includeCoachingPreferences;
+  delete scope.planning!.allowCoachingPreferences;
+  expect(effectiveProfile(scope)).toBe('Customized');
+  expect(
+    agentAccessSchema.safeParse({
+      ...scope,
+      planning: { ...scope.planning, allowCoachingPreferences: true },
+    }).success,
+  ).toBe(false);
+});
+
+it('prevents a logging-only approval from sharing even read-only coaching preferences', () => {
+  const logging = assistantAccess({ ...options('Full coaching'), logOnly: 'workout.complete' });
+  expect(agentAccessSchema.safeParse(logging).success).toBe(true);
+  expect(
+    agentAccessSchema.safeParse({
+      ...logging,
+      planning: { ...logging.planning, includeCoachingPreferences: true },
+    }).success,
+  ).toBe(false);
+});

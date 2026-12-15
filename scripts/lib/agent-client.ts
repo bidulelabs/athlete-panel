@@ -321,7 +321,7 @@ export async function runAgentCli(args: string[]) {
       'pnpm agent connect [--url <instance>] [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]\npnpm agent context --out <file>\npnpm agent propose [--check] --file <file>\nAdvanced: pnpm agent configure --url <instance> --token-stdin',
     );
     console.log(
-      'pnpm agent history --out <overview.json> (monthly overview, all pages; automatic review tracking)\npnpm agent history discover|summary|records|context [--from YYYY-MM-DD --to YYYY-MM-DD] [--period month|week] [--category activities|health|workouts|plans|notes|events|injuries|coverage] [--sport <group> --subgroup <type>] [--metric <metric>] [--review-file <file>] [--after-file <file>] [--limit 1..200] [--record-id <uuid> --section steps|exercises] [--page | --all] [--restart] [--out <file>]',
+      'pnpm agent history --out <overview.json> (monthly overview, all pages; automatic review tracking)\npnpm agent history discover|summary|records|context [--from YYYY-MM-DD --to YYYY-MM-DD] [--period month|week] [--category activities|health|workouts|plans|notes|events|injuries|coverage] [--sport <group> --subgroup <type>] [--metric <metric>] [--review-file <file>] [--after-file <file>] [--limit 1..200] [--record-id <uuid> --section steps|exercises|performedExercises] [--page | --all] [--restart] [--out <file>]',
     );
     return;
   }

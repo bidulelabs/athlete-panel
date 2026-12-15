@@ -21,6 +21,9 @@ export interface ReviewRow {
   fieldsSide?: 'before' | 'after';
 }
 const labels: Record<string, string> = {
+  coachingPreferences: 'Coaching preferences',
+  ambition: 'Training ambition',
+  variety: 'Exercise variety',
   feedback: 'Feedback',
   progress: 'Progress history',
   tolerated: 'Tolerated activities',

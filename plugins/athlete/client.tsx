@@ -1,4 +1,5 @@
 'use client';
+import { CoachingSettings } from './coaching-settings';
 import { InjuryTimeline } from './injury-progress';
 
 import {
@@ -270,6 +271,7 @@ function ProfileForm({
 const settingsTabs = {
   profile: 'Profile & zones',
   'activity-sources': 'Activity sources',
+  coaching: 'Coaching',
   nutrition: 'Nutrition',
   notes: 'Notes',
   events: 'Events',
@@ -312,6 +314,7 @@ function AthleteSettings({
   const { data, request } = page;
   const [profileDirty, setProfileDirty] = useState(false);
   const [nutritionDirty, setNutritionDirty] = useState(false);
+  const [coachingDirty, setCoachingDirty] = useState(false);
   useDraftNavigation(() => profileDirty || nutritionDirty);
   const [editing, setEditing] = useState<{ kind: ContextKind; record?: any } | null>(null);
   const action = useAction();
@@ -326,6 +329,7 @@ function AthleteSettings({
         actions={
           tab !== 'profile' &&
           tab !== 'activity-sources' &&
+          tab !== 'coaching' &&
           tab !== 'nutrition' && (
             <AddButton onClick={() => setEditing({ kind })}>Add {kind}</AddButton>
           )
@@ -357,6 +361,11 @@ function AthleteSettings({
                 onDirty={setNutritionDirty}
                 onOpenProfile={() => setTab('profile')}
               />
+            )}
+          </div>
+          <div hidden={tab !== 'coaching'}>
+            {(tab === 'coaching' || coachingDirty) && (
+              <CoachingSettings onDirty={setCoachingDirty} />
             )}
           </div>
           {tab === 'activity-sources' && <ActivitySourceOptions />}

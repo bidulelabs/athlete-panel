@@ -164,6 +164,17 @@ export const nutritionProfileSchema = z
   })
   .strict();
 export type NutritionProfile = z.infer<typeof nutritionProfileSchema>;
+export const coachingPreferencesSchema = z
+  .object({
+    ambition: z.enum(['ask', 'cautious', 'balanced', 'ambitious']),
+    variety: z.enum(['stable', 'balanced', 'frequent']),
+  })
+  .strict();
+export type CoachingPreferences = z.infer<typeof coachingPreferencesSchema>;
+export const defaultCoachingPreferences: CoachingPreferences = {
+  ambition: 'ask',
+  variety: 'balanced',
+};
 export const profileValuesSchema = z
   .object({
     displayName: text.default('Athlete'),
@@ -186,6 +197,7 @@ export const profileValuesSchema = z
     ftpWatts: ftpWatts.default(null),
     restingHeartRateBpm: restingHeartRateBpm.optional(),
     maxHeartRateBpm: maxHeartRateBpm.optional(),
+    coachingPreferences: coachingPreferencesSchema.optional(),
     nutrition: nutritionProfileSchema.optional(),
   })
   .strict();
@@ -284,7 +296,7 @@ export type WorkoutStep = z.infer<typeof workoutStepSchema>;
 
 // Older prescriptions have no row ID. Their one-based slot stays usable until an
 // editor moves the row, at which point it carries that same ID explicitly.
-const exerciseIdSchema = z.union([idSchema, z.string().regex(/^slot-(?:[1-9]\d?|100)$/)]);
+export const exerciseIdSchema = z.union([idSchema, z.string().regex(/^slot-(?:[1-9]\d?|100)$/)]);
 export function strengthExerciseId(exercise: { id?: string }, index: number): string {
   return exercise.id ?? `slot-${index + 1}`;
 }
@@ -1609,6 +1621,13 @@ const agentRaceScenarioCreateCommand = z
       .strict(),
   })
   .strict();
+const preferencesCommand = z
+  .object({
+    action: z.literal('coachingPreferences.update'),
+    expectedRevision: revisionSchema.describe('Current revision of the athlete profile.'),
+    values: nonemptyPatch(coachingPreferencesSchema),
+  })
+  .strict();
 const nutritionUpdateCommand = z
   .object({
     action: z.literal('nutrition.update'),
@@ -1702,6 +1721,7 @@ const injuryCommands = [
 ] as const;
 const agentCommandsWithoutScenarios = [
   ...injuryCommands,
+  preferencesCommand,
   planCreateCommand,
   planUpdateCommand,
   planDeleteCommand,
@@ -1807,6 +1827,7 @@ export const commandSchema = z.discriminatedUnion('action', [
       values: profilePatchSchema,
     })
     .strict(),
+  preferencesCommand,
   nutritionUpdateCommand,
   planCreateCommand,
   planUpdateCommand,
@@ -1958,6 +1979,8 @@ export const planningScopeSchema = z
     ...agentScopeFields,
     // Absence must remain absent in saved scopes; old grants never gain permission.
     logOnly: requestedLogActionSchema.optional(),
+    includeCoachingPreferences: z.boolean().optional(),
+    allowCoachingPreferences: z.boolean().optional(),
     includeFollowUp: z.boolean().optional(),
     allowFeedback: z.boolean().optional(),
     injuryManagement: z
@@ -1991,6 +2014,14 @@ export const planningScopeSchema = z
   .strict()
   .superRefine((scope, ctx) => {
     calendarRange(scope, 1, ctx);
+    if (
+      (scope.allowCoachingPreferences && !scope.includeCoachingPreferences) ||
+      (scope.logOnly && scope.includeCoachingPreferences)
+    )
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Preference changes require shared coaching preferences in a general connection.',
+      });
     if (
       (scope.injuryManagement && !scope.includeFollowUp) ||
       (scope.allowFeedback && (!scope.allowWorkoutLogs || !scope.includeFollowUp))
@@ -2036,6 +2067,7 @@ export const planningScopeSchema = z
 export const historyCategorySchema = z.enum(['activities', 'health', 'training', 'context']);
 export const historyScopeSchema = z
   .object({
+    includePerformedExercises: z.boolean().optional(),
     includeFollowUp: z.boolean().optional(),
     ...agentScopeFields,
     categories: z
@@ -2160,6 +2192,9 @@ export function describeAgentAccess(
   return [
     ...(history
       ? [
+          ...(history.includePerformedExercises && history.categories.includes('training')
+            ? ['Share performed strength exercises, loads and repetitions.']
+            : []),
           ...(history.includeFollowUp
             ? ['Share historical injury progress and workout feedback within selected categories.']
             : []),
@@ -2168,6 +2203,13 @@ export function describeAgentAccess(
       : []),
     ...(planning
       ? [
+          ...(planning.includeCoachingPreferences
+            ? [
+                planning.allowCoachingPreferences
+                  ? 'Share coaching preferences and propose updates.'
+                  : 'Share coaching preferences for reading only.',
+              ]
+            : []),
           ...(planning.includeFollowUp ? ['Share injury progress and workout feedback.'] : []),
           ...(planning.allowFeedback ? ['Propose workout feedback.'] : []),
           ...(planning.injuryManagement

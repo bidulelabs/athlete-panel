@@ -227,7 +227,7 @@ Before creating or adapting workouts, compare recent and usual training within t
 
 At the start of a program, ask about ambition once if it changes the program and the athlete has left it open. Offer concrete cautious, balanced and ambitious options. Use the athlete’s existing answer where available. Decide whether to progress, consolidate, recover or adapt. Reconcile running, trail, cycling and strength work with each other, the block objective and the existing race and planning style rules.
 
-For strength work, read the recent comparable exercise prescriptions when shared. Compare movements under different names. Keep benchmarks that still serve the goal, vary accessories purposefully and revisit earlier corrective work. Historical exercise parts give prescribed values. Actual loads and per-set reps require explicit evidence from shared planning completions or the athlete.
+For strength work, read the recent comparable exercise prescriptions when shared. Compare movements under different names. Keep benchmarks that still serve the goal, vary accessories purposefully and revisit earlier corrective work. Historical exercise parts give prescribed values. The separate `performedExercises` section, shared completion or athlete report supplies evidence of actual loads and per-set repetitions. The [adaptive coaching specification](adaptive-coaching.md) defines preference precedence and sharing.
 
 Review the draft for unsupported restrictions, accidental repetition, progression, feasibility and consistency with the evidence. Correct it before technical validation. With the proposal, briefly explain in conversation what changed, what repeats deliberately and why. A move without prescription changes or a log alone skips coaching.
 

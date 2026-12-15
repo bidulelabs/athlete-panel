@@ -1,5 +1,6 @@
 import {
   historicalRecord,
+  performedExerciseSchema,
   workoutStepSchema,
   strengthExerciseSchema,
   type HistorySelection,
@@ -86,6 +87,37 @@ export async function readTrainingHistory(tx: Transaction, q: HistorySelection) 
     ),
   );
   if (q.section === 'core') return core;
+  if (q.section === 'performedExercises') {
+    const workout = core[0];
+    if (
+      workout?.category !== 'workouts' ||
+      !workout.data.performedDate ||
+      workout.data.performedDate < q.from ||
+      workout.data.performedDate > q.to
+    )
+      return [];
+    const day = workout.data.performedDate;
+    const parts = await tx<{ part: unknown; index: number }[]>`with actual as (
+ select data#>'{completion,strengthLoads}' as loads,data#>'{completion,strengthSets}' as sets from training.records where kind='workout' and not deleted and id=${q.recordId!} and data#>>'{completion,performedDate}'=${day}
+), entries as (
+ select key,loads->key as load, sets->key as performed,row_number() over(order by key collate "C")::int as index
+ from actual cross join lateral jsonb_object_keys(coalesce(loads,'{}'::jsonb)||coalesce(sets,'{}'::jsonb)) as ids(key)
+)
+select index,jsonb_build_object('exerciseId',key,'exerciseName',coalesce(performed->'exerciseName',load->'exerciseName'),'weightKg',load->'weightKg','equipment',load->'equipment','reps',performed->'reps','perSide',performed->'perSide') as part
+from entries where index>${Number(q.after?.id.split(':').at(-1) ?? 0)} order by index limit ${q.take}`;
+    return parts.map((row) => {
+      const parsed = performedExerciseSchema.safeParse(row.part);
+      return historicalRecord(
+        'workouts',
+        `${q.recordId}:${row.index}`,
+        day,
+        parsed.success
+          ? { performedDate: day, part: parsed.data }
+          : { unsupportedFields: [q.section] },
+      );
+    });
+  }
+
   if (
     !core[0] ||
     core[0].category !== 'workouts' ||

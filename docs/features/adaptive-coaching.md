@@ -10,10 +10,22 @@ Choose **Analyse** for historical review, **Plan** to add proposals including ph
 
 Athletes record dated reports in Settings and review them in Calendar. The most recent report sets the current state. Corrections can reorder the history. Equal dates keep entry order, including after a backdated report is corrected. The owner record keeps the original order when it differs from date order. This metadata stays out of assistant reads. Resolution requires a reported date. Each injury supports up to 200 progress updates, including resolution. At the limit an existing update can still be corrected. A proposal that reopens a resolved injury needs correction rights covering the original resolution date as well as permission for the command. The management window ends no later than today in the athlete’s time zone, with UTC as the fallback when there is no profile. A workout may carry optional feeling, discomfort and an injury reference or free area. Missing answers stay unknown. Linking a supported activity retains annotations.
 
+### Coaching preferences and recorded strength
+
+Switching Settings tabs preserves unsaved selections. Proposal review labels changes confined to one section as **Coaching preferences** or **Nutrition settings**. Mixed and unrelated edits use **Profile**.
+
+If the profile changes during an edit, **Reload saved data** refreshes the workspace and preserves the draft. **Load saved preferences** explicitly replaces it with the current values and revision. The athlete can then edit and save again.
+
+Settings → Coaching applies across sports. Ambition starts at Ask me when needed and variety at balanced, retaining benchmarks while varying accessories. The current request takes precedence for one program. Saving a lasting preference requires explicit intent and owner approval of a revision-checked `coachingPreferences.update`. Only Full coaching shares and proposes preference changes by default.
+
+All new profiles share actual strength results when training history is enabled. Historical `performedExercises` is an independently authorized, paginated section keyed by workout and performed date. It preserves saved IDs, names, equipment, per-side flags, zero weight and unknown repetitions. Sets without a logged load show a null weight. A completion with no recorded sets or loads returns no performed exercises. Older connections missing these permissions appear as **Customized**. Scheduled exercise details remain prescriptions. A missing scope flag grants nothing.
+
 ## Acceptance scenarios
 
 | Situation | Expected result | Verification |
 | --- | --- | --- |
+| Different planned and performed days, missing reps, or legacy approval | Return only actuals on approved performance dates with unknowns intact | [Database](../../tests/integration/coaching.test.ts) |
+| Save preferences and return in another session | Only authorized readers see them | [Browser](../../tests/e2e/completion-details.spec.ts) and database cases |
 | General pairing, profile switch, customized access or a specific log | No required checkbox, no implicit expansion, summary matches the submitted scope | [Browser](../../tests/e2e/agent-connect.spec.ts), [profiles](../../tests/unit/coaching-access.test.ts) |
 | Out-of-period correction or missing deletion confirmation | Refuse the action. Compatible undo restores a confirmed deletion | [Database](../../tests/integration/coaching.test.ts) |
 | Update and log discomfort | Settings and workout details display the report in both themes | [Browser](../../tests/e2e/completion-details.spec.ts) |
@@ -33,4 +45,4 @@ Follow-up reads need explicit permission. Future planning may include the latest
 
 ## Verification and release details
 
-During the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh the installed composition for Athlete, Training, Calendar and Agent Bridge before restarting web and worker. Access profiles, injury progress and feedback need no new SQL migration or athlete record rewrite. See the [execution record](../plans/coaching-continuity.md).
+During the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh the installed composition for Athlete, Training, Calendar and Agent Bridge before restarting web and worker. For preferences and recorded strength results this refresh installs Athlete 1.11.0, Training 2.31.0 and Agent Bridge 2.25.0. These changes, access profiles, injury progress and feedback need no new SQL migration or athlete record rewrite. See the [execution record](../plans/coaching-continuity.md).

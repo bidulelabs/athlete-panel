@@ -181,3 +181,5 @@ The generated workout-validator registry composes pure prescription checks into 
 ## Adaptive coaching
 
 [Access profiles](features/adaptive-coaching.md) expand in contracts before approval. Agent Bridge validates each action against the saved scope. Training runs revision-checked commands through the shared audit transaction. Athlete stores injury timelines, Training stores feedback, and Calendar reads the public timeline view.
+
+Athlete owns global coaching preferences. Training projects recorded strength results by performed date, while Agent Bridge authorizes the historical section independently of prescription access.

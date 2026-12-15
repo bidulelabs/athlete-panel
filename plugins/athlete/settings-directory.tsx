@@ -8,7 +8,7 @@ import {
   useAction,
   useWorkspace,
 } from '@athlete-panel/ui';
-import { ArrowLeft, ChevronRight, Server, UserRound, Watch } from 'lucide-react';
+import { Dumbbell, ArrowLeft, ChevronRight, Server, UserRound, Watch } from 'lucide-react';
 import { useLayoutEffect, useRef, type ComponentPropsWithoutRef, type RefObject } from 'react';
 import './settings-directory.css';
 
@@ -116,6 +116,12 @@ export function SettingsDirectory({ listRef }: { listRef?: RefObject<HTMLElement
       title: 'Athlete profile',
       description: data.profile?.displayName || 'Preferences and training zones',
       icon: UserRound,
+    },
+    {
+      tab: 'coaching',
+      title: 'Coaching',
+      description: 'Training ambition and exercise variety',
+      icon: Dumbbell,
     },
     {
       tab: 'app-status',

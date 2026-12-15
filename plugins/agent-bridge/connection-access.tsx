@@ -478,6 +478,8 @@ export function ConnectionAccess({
             {history ? (
               <fieldset>
                 <legend>History data</legend>
+                {selected.includes('training') &&
+                  option('performed', 'Share recorded strength loads and repetitions')}
                 {(Object.keys(categories) as Category[]).map((category) => (
                   <label className="checkbox-row" key={category}>
                     <Checkbox
@@ -561,6 +563,13 @@ export function ConnectionAccess({
               )}
             </details>
           )}
+          {planning && (
+            <details>
+              <summary>Coaching preferences and memory</summary>
+              {option('preferences', 'Share coaching preferences')}
+              {rights.preferences && option('editPreferences', 'Propose preference updates')}
+            </details>
+          )}
           <details>
             <summary>Private notes</summary>
             {history && option('historyNotes', 'Include private notes in history')}
@@ -583,7 +592,10 @@ export function ConnectionAccess({
               <br />
               Planning · {range(p)}
             </p>
-            <p>Shares training, health, injuries, progress and workout feedback.</p>
+            <p>
+              Shares training, recorded loads and reps, health, injuries, progress, feedback and
+              coaching preferences.
+            </p>
             <p>
               You approve all changes, including injury deletion within the history period. Each
               deletion requires confirmation.
@@ -607,6 +619,13 @@ export function ConnectionAccess({
               </p>
             ) : (
               <p>Read only. No proposals.</p>
+            )}
+            {h?.includePerformedExercises && <p>Shares recorded strength loads and repetitions.</p>}
+            {p?.includeCoachingPreferences && (
+              <p>
+                Shares coaching preferences
+                {p.allowCoachingPreferences ? ' and allows proposed changes' : ''}.
+              </p>
             )}
             {(p?.includeFollowUp || h?.includeFollowUp) && (
               <p>

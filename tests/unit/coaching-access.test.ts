@@ -90,6 +90,23 @@ it('recomputes the latest report on a backdated correction and filters progress 
     ],
     { actor: 'owner' },
   ).state;
+  // Correcting the first report onto the date of the later entry must
+  // leave the second report in charge, despite its backdated insertion.
+  const tied = applyCommands(
+    s,
+    [
+      {
+        action: 'injury.updateProgress',
+        id,
+        progressId,
+        expectedRevision: 1,
+        values: { date: '2025-01-20', status: 'resolved' },
+      },
+    ],
+    { actor: 'owner' },
+  ).state.injuries[0]!;
+  expect(tied.progress!.map((point) => point.status)).toEqual(['resolved', 'stable']);
+  expect(tied.endDate).toBeNull();
   const corrected = applyCommands(
     s,
     [
@@ -112,6 +129,7 @@ it('recomputes the latest report on a backdated correction and filters progress 
     includeNotes: false,
     includeFollowUp: true,
   });
+  expect(context.injuries[0]).not.toHaveProperty('progressEntryOrder');
   expect(context.injuries[0]?.progress).toEqual([
     { id: progressId, date: today, status: 'improving' },
   ]);

@@ -45,7 +45,15 @@ export function handleInjury(
       }
       if (points.some((p) => p.date > today || p.date < injury.startDate))
         fail('INVALID_DATE', 'Progress dates must fall between the start of the injury and today.');
-      points.sort((a, b) => a.date.localeCompare(b.date));
+      // Remember arrival order before sorting. A later correction can move
+      // differently dated reports onto the same day, even across saves.
+      const order = injury.progressEntryOrder ?? points.map((point) => point.id);
+      if (order.length < points.length) order.push(points.at(-1)!.id);
+      const rank = new Map(order.map((id, index) => [id, index]));
+      points.sort((a, b) => a.date.localeCompare(b.date) || rank.get(a.id)! - rank.get(b.id)!);
+      if (points.some((point, index) => point.id !== order[index]))
+        injury.progressEntryOrder = order;
+      else delete injury.progressEntryOrder;
       const latest = points.at(-1)!;
       injury.endDate = latest.status === 'resolved' ? latest.date : null;
       injurySchema.parse(injury);

@@ -4,6 +4,8 @@ See the [feature specification](../features/adaptive-coaching.md). Verification 
 
 ## Access, injuries and feedback
 
+The 15 December review covered private notes on injury creation, equal-date corrections, client validation, dependency versions and the composition refresh. Two open editors exercised both choices when a skip would clear newly saved feedback. Generation, check (2,158 unit tests), build, 707 integration tests on isolated PostgreSQL 17 and 16 focused desktop and phone cases passed. The browser cases also exercised progress draft navigation, feedback comparisons and manual logging in both themes.
+
 Review follow-up covered injury timelines filtered by a grant, navigation away from an edited update and simultaneous edits to workout feedback. The first local integration database had already recorded migration 006 from the later branch. A fresh synthetic database for this branch passed all 706 integration tests. Generation, build, 2,156 unit tests and 16 desktop and phone cases passed, including both themes for the new interactions.
 
 The full CI browser suite exposed an expiry assertion that assumed the timestamp came before the planning period. The test now checks the expiry label independently and compares its timestamp with Access details. All eight date and time cases passed locally on desktop and phone after regeneration and a production build.

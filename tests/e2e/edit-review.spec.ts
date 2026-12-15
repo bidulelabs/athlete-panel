@@ -183,6 +183,44 @@ test('conflicting performed dates include the year and accept the saved date', a
   });
 });
 
+for (const keep of ['saved', 'draft'] as const) {
+  test(
+    'a stale skip reviews newly reported feedback and keeps the ' + keep + ' choice',
+    async ({ page, baseURL, workout }) => {
+      await openCompletion(page, baseURL!, workout);
+      await page.getByRole('radio', { name: 'Skipped', exact: true }).click();
+      const other = await page.context().newPage();
+      try {
+        await other.goto('/calendar?date=' + today() + '&workout=' + workout.id);
+        await button(other, 'Edit completion').click();
+        await button(other, 'Hard').click();
+        await button(other, 'Mild').click();
+        await button(other, 'Save completion').click();
+        await expect(button(other, 'Edit completion')).toBeVisible();
+      } finally {
+        await other.close();
+      }
+      await reviewCompletion(page);
+      const review = compare(page);
+      const save = button(page, 'Save reviewed changes');
+      await expect(review).toContainText('Saved · Feeling · hard / Discomfort · mild');
+      await expect(review).toContainText('Your draft · Not set');
+      await expect(save).toBeDisabled();
+      await review.getByLabel('Keep for Feedback').selectOption('saved');
+      await expect(save).toBeDisabled();
+      if (keep === 'saved') await review.getByLabel('Keep for Status').selectOption('saved');
+      else await review.getByLabel('Keep for Feedback').selectOption('draft');
+      await save.click();
+      await expect(review).toBeHidden();
+      const completion = (await stored(page, workout.id))?.completion;
+      expect(completion?.status).toBe(keep === 'saved' ? 'completed' : 'skipped');
+      if (keep === 'saved')
+        expect(completion?.feedback).toMatchObject({ feeling: 'hard', discomfort: 'mild' });
+      else expect(completion?.feedback).toBeUndefined();
+    },
+  );
+}
+
 test('a remote skip blocks a new effort until the owner reconciles the measurements', async ({
   page,
   baseURL,

@@ -104,6 +104,22 @@ it('reviews and applies a workout when the final injury report falls outside the
   expect(saved.injuries[0]?.progress).toHaveLength(2);
 });
 
+it('requires explicit notes access when proposing a new injury', async () => {
+  const injury = {
+    action: 'injury.create',
+    values: { bodyPart: 'Knee', startDate: history.from, notes: 'Private follow-up' },
+  };
+  const withoutNotes = await connect({ includeNotes: false });
+  await expect(draft(withoutNotes.token, [injury])).rejects.toMatchObject({
+    code: 'forbidden',
+    status: 403,
+  });
+  const withNotes = await connect({ includeNotes: true });
+  await applyProposal(await draft(withNotes.token, [injury]));
+  expect((await loadWorkspace()).injuries[0]?.notes).toBe(injury.values.notes);
+  expect((await contextForToken(withoutNotes.token)).context.injuries[0]?.notes).toBe('');
+});
+
 it('guards progress, corrections and per-record deletion at submission and apply, then restores history', async () => {
   const { token } = await connect();
   const old = await createGrant({ label: 'Older', ...range });

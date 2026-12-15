@@ -31,6 +31,24 @@ describe('adaptive coaching references', () => {
       expect(destinations(companion, await readFile(companion, 'utf8'))).toContain(entry);
     });
 
+    it(`keeps safety, approval and history instructions under ${root}`, async () => {
+      const entry = resolve(root, coaching, 'SKILL.md');
+      const coach = await readFile(entry, 'utf8');
+      const plan = await readFile(resolve(root, planning, 'SKILL.md'), 'utf8');
+      const injury = destinations(entry, coach).find((link) =>
+        link.endsWith('/injury-management.md'),
+      );
+      expect(injury).toBe(resolve(references, 'injury-management.md'));
+      const guide = await readFile(injury!, 'utf8');
+      expect(guide).toContain('Never diagnose, certify recovery');
+      expect(guide).toContain('Do not progress the affected demand');
+      expect(guide).toContain('until it expires or the athlete reports it was lifted');
+      expect(coach).toContain('Ambition never overrides a current restriction');
+      expect(coach).toContain('do not authorize applying changes');
+      expect(plan).toContain('--record-id UUID --section exercises');
+      expect(plan).toContain('--section steps');
+    });
+
     it(`uses the same trail fields as the endurance guide under ${root}`, async () => {
       const entry = await readFile(resolve(root, coaching, 'SKILL.md'), 'utf8');
       const guide = await readFile(resolve(references, 'endurance-training.md'), 'utf8');

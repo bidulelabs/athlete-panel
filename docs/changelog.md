@@ -4,7 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- The training assistant now reviews recent progress and current limitations before proposing workouts. It keeps useful strength benchmarks, varies complementary exercises and explains its choices. Use the updated skills from this checkout. No server upgrade is needed for this change.
+- The training assistant now reviews recent progress and current limitations before proposing workouts. It pauses the affected progression if symptoms worsen and keeps compatible training. It keeps useful strength benchmarks, varies complementary exercises and explains its choices. Use the updated skills from this checkout. No server upgrade is needed for this change.
 
 ## v0.13.0 (2026-12-14)
 

@@ -45,3 +45,7 @@ Use the [development guide](../development.md#command-reference) for commands. T
 - The targeted routing, planning style, taper and race scenario suites passed 19 tests. The first full check passed all 2,150 unit tests before reporting a missing link to this then-unwritten record.
 - After writing this record and refining the strength examples, the full check passed. It covered formatting, lint, generated files, dependency boundaries, both TypeScript configurations, 2,150 tests in 137 files and documentation checks across 144 files. ESLint reported 394 warnings in unchanged files and none in the new test.
 - Reviewed the changed guidance against the history and strength contracts, existing race rules and owner approval boundaries. The examples were edited for clarity after the trials. No new diagram, application code or runtime contract changed. Database, browser and production build checks were outside this skills-only change.
+
+## Follow-up review
+
+[Cases S and T](adaptive-coaching-cases.md#follow-up-cases) extend the original scenarios. In S, pause downhill work, keep the two tolerated rides and suggest professional review without diagnosing the new symptom. In T, ask whether the restriction came from a clinician and whether it was lifted before prescribing intervals. These are expected responses for review, separate from the original comparative trial.

@@ -41,8 +41,12 @@ export function coachingHistory() {
 export function setDecisionVisibility(body: unknown) {
   const { proposalId, hidden } = decisionVisibilitySchema.parse(body);
   return transaction(async (tx) => {
-    const rows =
-      await tx`update agent_bridge.coaching_decisions d set hidden=${hidden} from host.proposals p where d.proposal_id=${proposalId} and p.id=d.proposal_id and p.status='applied' returning d.proposal_id`;
+    const rows = await tx`update agent_bridge.coaching_decisions d set hidden=${hidden}
+        from host.proposals p
+        join host.changes c on c.id=(p.result->>'id')::uuid
+        where d.proposal_id=${proposalId} and p.id=d.proposal_id
+          and p.status='applied' and c.undone_at is null
+        returning d.proposal_id`;
     assert(rows.length === 1, 'not_found', 'This coaching decision is unavailable.', 404);
     return { ok: true };
   });

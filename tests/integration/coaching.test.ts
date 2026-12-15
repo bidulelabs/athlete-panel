@@ -385,6 +385,37 @@ it('reviews and binds decisions to approved training, excludes rejected, undone,
   await setDecisionVisibility({ proposalId, hidden: false });
   expect((await memory())[0]?.proposalId).toBe(proposalId);
 });
+it('requires a fresh review after a visibility change and makes undone decisions read-only', async () => {
+  const { token } = await connect({ includeCoachingHistory: true, allowCoachingDecision: true });
+  const first = await applyProposal(await program(token, 1));
+  const pending = await program(token, 2);
+  const input = { id: pending.id, digest: pending.digest };
+  const reviewed = await reviewProposal(input);
+  expect(reviewed.applicability).toBe('ready');
+  await setDecisionVisibility({ proposalId: first.proposalId, hidden: true });
+  await expect(
+    applyProposal({ ...pending, reviewedContextDigest: reviewed.currentContextDigest }),
+  ).rejects.toMatchObject({ code: 'stale_context', status: 409 });
+  expect((await loadWorkspace()).workouts).toHaveLength(1);
+  const current = await reviewProposal(input);
+  expect(current.applicability).toBe('review-required');
+  expect(current.coachingHistoryChanged).toBe(true);
+  expect(current.currentContextDigest).not.toBe(reviewed.currentContextDigest);
+  const applied = await applyProposal({
+    ...pending,
+    reviewedContextDigest: current.currentContextDigest,
+  });
+  expect((await loadWorkspace()).workouts).toHaveLength(2);
+  await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
+  await expect(
+    setDecisionVisibility({ proposalId: pending.id, hidden: true }),
+  ).rejects.toMatchObject({ code: 'not_found', status: 404 });
+  expect((await coachingHistory()).find((row) => row.proposalId === pending.id)).toMatchObject({
+    undone: true,
+    hidden: false,
+  });
+});
+
 it('refuses tampered decision text and private fields', async () => {
   const { token } = await connect({ allowCoachingDecision: true });
   await expect(

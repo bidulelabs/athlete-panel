@@ -1,4 +1,9 @@
-import type { HistoryScope, HistoryQuery, HistoryRecord } from '@athlete-panel/contracts';
+import {
+  includesAgentDate,
+  type HistoryScope,
+  type HistoryQuery,
+  type HistoryRecord,
+} from '@athlete-panel/contracts';
 const permissions: Record<string, HistoryScope['categories'][number]> = {
   activities: 'activities',
   health: 'health',
@@ -29,7 +34,7 @@ export function sanitizeHistoryRecord(r: HistoryRecord, scope: HistoryScope): Hi
     if (!scope.includeFollowUp || !data.progress) delete data.progress;
     else
       data.progress = data.progress
-        .filter((p) => p.date >= scope.from && p.date <= scope.to)
+        .filter((p) => includesAgentDate(scope, p.date))
         .map(({ notes, ...p }) => (scope.includeNotes ? { ...p, notes } : p));
     return { ...r, data };
   }
@@ -48,8 +53,7 @@ export function sanitizeHistoryRecord(r: HistoryRecord, scope: HistoryScope): Hi
     }
   }
   const data = { ...r.data };
-  const within = (date: string | null | undefined) =>
-    Boolean(date && date >= scope.from && date <= scope.to);
+  const within = (date: string | null | undefined) => includesAgentDate(scope, date);
   if (!scope.includeNotes) {
     delete data.notes;
     delete data.reason;

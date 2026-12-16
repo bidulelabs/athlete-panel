@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { addDays } from '../../plugins/training/dates';
-import { historyAnniversaryStart } from '../../plugins/agent-bridge/connection-periods';
+import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { checkSetupDialog, cli, standaloneAgent } from '../support/agent-cli';
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -120,11 +120,11 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await codeField.fill(code.toLowerCase());
     const expiry = page.getByLabel('Access duration');
     const summary = page.getByRole('region', { name: 'Access summary' });
-    const today = await page.locator('input[name="historyTo"]').inputValue();
-    const historyFrom = historyAnniversaryStart(today, 1);
-    const planningTo = addDays(today, 83);
-    await expect(summary).toContainText(`${historyFrom} through ${today}`);
-    await expect(summary).toContainText(`${today} through ${planningTo}`);
+    const today = demoProfileDate();
+    await expect(
+      summary.getByText('All available history through today', { exact: false }),
+    ).toBeVisible();
+    await expect(summary.getByText('Today and all future dates', { exact: false })).toBeVisible();
     await expect(expiry).toHaveValue('168');
     await expect(summary).toContainText('1 week after approval');
     await expect(expiry.getByRole('option')).toHaveText([
@@ -238,8 +238,10 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     const discovery = await page.request.post('/api/agent/history-discover', { headers, data: {} });
     expect(discovery.ok()).toBe(true);
     const readScope = (await discovery.json()).scope;
-    expect(readScope).toMatchObject({ from: historyFrom, to: today });
-    expect(exported.scope).toMatchObject({ from: today, to: planningTo });
+    expect(readScope).toMatchObject({ from: null, to: today });
+    expect(exported.scope).toMatchObject({ from: today, to: null });
+    expect(process.output()).toContain(`All history through ${today}`);
+    expect(process.output()).toContain(`From ${today} onward`);
     // Reading yesterday must not authorize a proposal for yesterday.
     const outOfScope = await page.request.post('/api/agent/propose', {
       headers,
@@ -266,6 +268,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(connectedTab).toHaveAttribute('aria-selected', 'true');
     await expect(connectedTab).toBeFocused();
     const row = page.locator('.agent-connection-row').filter({ hasText: label });
+    await expect(row).toContainText(`All history through ${today}`);
+    await expect(row).toContainText(`From ${today} onward`);
     await row.getByRole('button', { name: 'Access details' }).click();
     await expect(row).toContainText('Create races and goals: permitted within the proposal dates');
     await row.getByRole('button', { name: 'Disconnect', exact: true }).click();
@@ -350,6 +354,7 @@ for (const includeDay of [true, false]) {
       await expect(page.getByText('Your assistant wants to', { exact: false })).toContainText(
         includeDay ? 'log weights' : 'log the workout',
       );
+      await page.getByText('Adjust workout dates', { exact: true }).click();
       const from = page.getByLabel('Proposals from', { exact: true }),
         to = page.getByLabel('Proposals through', { exact: true });
       await expect(from).toHaveValue(day);
@@ -431,8 +436,9 @@ for (const analysisOnly of [false, true]) {
         await expect(checkbox).toHaveCount(0);
         await expect(outlineCheckbox).toHaveCount(0);
       } else {
-        await page.getByLabel('Training history').selectOption('none');
         await page.getByText('Customize permissions', { exact: true }).click();
+        await page.getByText('Shared data', { exact: true }).click();
+        await page.getByRole('checkbox', { name: 'Share training history' }).uncheck();
         await page.getByText('Training and workout permissions', { exact: true }).click();
         await checkbox.uncheck();
         await outlineCheckbox.uncheck();

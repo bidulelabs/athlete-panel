@@ -15,7 +15,7 @@ import {
 } from '@athlete-panel/ui';
 
 import { ConnectionAccess } from './connection-access';
-import { racesUpToOneYearAhead } from './connection-periods';
+import { upcomingRaces } from './connection-periods';
 import { PermissionReceipt } from './permission-receipt';
 
 function useDeadlinePassed(expiresAt?: string) {
@@ -70,7 +70,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
   const today = pending ? localDate(new Date(), timeZone) : '';
   const racesToPrepare =
     pending && envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled)
-      ? racesUpToOneYearAhead(data.events, today)
+      ? upcomingRaces(data.events, today)
       : [];
   return (
     <>

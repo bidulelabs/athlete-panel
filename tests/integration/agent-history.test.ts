@@ -12,7 +12,6 @@ import {
   undoChange,
 } from '../../plugins/agent-bridge/service';
 import { readHistory } from '../../plugins/agent-bridge/history';
-import { historyAnniversaryStart } from '../../plugins/agent-bridge/connection-periods';
 import { syntheticDay, historyId } from '../fixtures/historical';
 import { addDays, todayInTimeZone } from '../../plugins/training/dates';
 import { workoutSchema } from '@athlete-panel/contracts';
@@ -108,12 +107,12 @@ it('keeps recent health in separately approved history under the default and fut
         await sql`insert into activity_records.records(kind,id,revision,data) values(${kind},${record.id},1,${sql.json(record)})`;
   }
   const history = {
-    from: historyAnniversaryStart(today, 1),
+    from: null,
     to: today,
     categories: ['activities', 'health'],
     weekStartsOn: 1,
   };
-  const planning = { from: today, to: addDays(today, 83) };
+  const planning = { from: today, to: null };
   const combined = await createGrant({ label: 'Default combined', version: 2, history, planning });
   const planningOnly = await createGrant({
     label: 'No history',
@@ -386,6 +385,85 @@ it('summarizes recorded facts without linked duplication and returns page/covera
   });
   expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(1024 * 1024);
 });
+it('reads old imports through today, pages across years and reviews a distant proposal', async () => {
+  const sql = connection();
+  const { token } = await createGrant({
+    label: 'Open dates',
+    version: 2,
+    history: { from: null, to: '2026-12-16', categories: ['activities'], weekStartsOn: 1 },
+    planning: { from: '2026-12-16', to: null },
+  });
+  const empty = await readHistory(token, 'summary');
+  expect(empty.query.from).toBe('2026-12-16');
+  expect(empty.nextCursor).toBeNull();
+  const dates = ['2012-02-29', '2017-02-01', '2026-12-16', '2033-05-04'];
+  for (const [index, date] of dates.entries()) {
+    const item = syntheticDay(date, index).activities[0]!;
+    await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${item.id},1,${sql.json(item)})`;
+  }
+  const visible = await readHistory(token, 'records', { category: 'activities' });
+  expect(visible.records!.map((row) => row.date)).toEqual(dates.slice(0, 3));
+  expect(visible.scope.from).toBeNull();
+  await expect(
+    readHistory(token, 'records', { category: 'activities', to: '2026-12-17' }),
+  ).rejects.toMatchObject({ code: 'out_of_scope' });
+  await expect(readHistory(token, 'records', { category: 'health' })).rejects.toMatchObject({
+    code: 'forbidden',
+  });
+  let page = await readHistory(token, 'summary', { limit: 100 });
+  expect(page.query.from).toBe(dates[0]);
+  const months = [];
+  for (;;) {
+    months.push(...page.summaries!.filter((r) => r.category === 'activities'));
+    if (!page.nextCursor) break;
+    page = await readHistory(token, 'summary', {
+      ...page.query,
+      reviewToken: page.reviewToken,
+      cursor: page.nextCursor,
+    });
+  }
+  expect(months).toHaveLength(179);
+  expect(new Set(months.map((m) => m.periodStart)).size).toBe(months.length);
+  expect(months.filter((m) => m.count).map((m) => m.from)).toEqual([
+    '2012-02-29',
+    '2017-02-01',
+    '2026-12-01',
+  ]);
+  const context = await contextForToken(token);
+  expect(context.scope.to).toBeNull();
+  expect(context.context.activities.map((a) => a.localDate).sort()).toEqual(dates.slice(2));
+  const propose = (date: string) =>
+    submitProposal(token, {
+      summary: 'Distant workout',
+      contextDigest: context.contextDigest,
+      idempotencyKey: randomUUID(),
+      commands: [
+        {
+          action: 'workout.create',
+          values: {
+            title: 'Distant run',
+            sport: 'running',
+            schedule: { kind: 'independent', date },
+          },
+        },
+      ],
+    });
+  await expect(propose('2026-12-15')).rejects.toMatchObject({ code: 'out_of_scope' });
+  const submitted = await propose('2041-01-01');
+  const review = await reviewProposal({ id: submitted.id, digest: submitted.digest });
+  expect(review.applicability).toBe('ready');
+  expect((await contextForToken(token)).context.workouts).toHaveLength(0);
+  await applyProposal({
+    id: submitted.id,
+    digest: submitted.digest,
+    reviewedContextDigest: review.currentContextDigest!,
+    idempotencyKey: randomUUID(),
+  });
+  expect((await contextForToken(token)).context.workouts[0]?.schedule).toMatchObject({
+    date: '2041-01-01',
+  });
+});
+
 it('reviews, applies and undoes one annual proposal above 200 commands atomically', async () => {
   const { token, grant } = await createGrant({
     label: 'Annual',

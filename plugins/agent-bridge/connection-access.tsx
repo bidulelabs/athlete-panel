@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import {
   AGENT_GRANT_EXPIRY_HOURS,
+  agentDateLabel,
   assistantAccess,
   assistantProfiles,
   describeAgentAccess,
@@ -28,15 +29,8 @@ import {
   Input,
   NativeSelect,
 } from '@athlete-panel/ui';
-import {
-  eventTitlesById,
-  historyPresetRange,
-  includePerformedDate,
-  planningPresetRange,
-} from './connection-periods';
+import { eventTitlesById, includePerformedDate } from './connection-periods';
 
-const defaultHistoryPreset = '1';
-const defaultPlanningPreset = '12weeks';
 const categories = {
   activities: 'Recorded activities',
   health: 'Health measurements',
@@ -53,30 +47,22 @@ const expiryLabels: Record<number, string> = {
 type Category = keyof typeof categories;
 type Range = { from: string; to: string };
 
-function DateRange({
-  kind,
-  custom,
+function WorkoutDates({
   range,
   onRange,
+  day,
 }: {
-  kind: 'history' | 'planning';
-  custom: boolean;
   range: Range;
   onRange: (range: Range) => void;
+  day: string;
 }) {
-  const history = kind === 'history';
-  const names = history ? ['historyFrom', 'historyTo'] : ['from', 'to'];
-  if (!custom)
-    return (
-      <>
-        <input type="hidden" name={names[0]} value={range.from} />
-        <input type="hidden" name={names[1]} value={range.to} />
-      </>
-    );
-  const latest =
-    !history && dateSchema.safeParse(range.from).success
-      ? addCalendarYears(range.from, 1)
-      : undefined;
+  const expanded =
+    !range.from || !range.to || day < range.from || day > range.to
+      ? includePerformedDate(range, day)
+      : null;
+  const latest = dateSchema.safeParse(range.from).success
+    ? addCalendarYears(range.from, 1)
+    : undefined;
   const endError =
     latest && range.to && (range.to < range.from || range.to > latest)
       ? `Choose an end date from ${range.from} through ${latest}, inclusive.`
@@ -84,20 +70,18 @@ function DateRange({
   return (
     <>
       <div className="form-grid">
-        <Field label={history ? 'History from' : 'Proposals from'}>
+        <Field label="Proposals from">
           <Input
             required
             type="date"
-            name={names[0]}
             value={range.from}
             onChange={(event) => onRange({ ...range, from: event.target.value })}
           />
         </Field>
-        <Field label={history ? 'History through' : 'Proposals through'}>
+        <Field label="Proposals through">
           <Input
             required
             type="date"
-            name={names[1]}
             min={latest ? range.from : undefined}
             max={latest}
             value={range.to}
@@ -107,14 +91,24 @@ function DateRange({
       </div>
       <ErrorMessage error={endError} />
       <p className="form-footnote">
-        Both dates are included. Up to {history ? 'five calendar years' : 'one calendar year'};
-        future dates are allowed.
+        Both dates are included. Your assistant can read existing training and context on these
+        dates.
       </p>
+      {expanded && (
+        <div role="status">
+          <p>
+            This period excludes the requested workout. Including it sets the proposal period to{' '}
+            {agentDateLabel(expanded)}.
+          </p>
+          <Button type="button" variant="outline" onClick={() => onRange(expanded)}>
+            Include {dateLabel(day)}
+          </Button>
+        </div>
+      )}
     </>
   );
 }
 
-/** The receipt and submitted scopes use the same values; presets never couple the ranges. */
 export function ConnectionAccess({
   today,
   weekStartsOn,
@@ -130,11 +124,7 @@ export function ConnectionAccess({
   racesToPrepare: readonly TrainingEvent[];
   requestedLog?: RequestedWorkoutLog;
 }) {
-  const [historyPreset, setHistoryPreset] = useState(defaultHistoryPreset);
-  const [planningPreset, setPlanningPreset] = useState(
-    requestedLog ? 'custom' : defaultPlanningPreset,
-  );
-
+  const [shareHistory, setShareHistory] = useState(!requestedLog);
   const [special, setSpecial] = useState(!!requestedLog);
   const [profile, setProfile] = useState<AssistantProfile>(requestedLog ? 'Plan' : 'Full coaching');
   const [rights, setRights] = useState(() => recommendedPermissions(profile));
@@ -145,17 +135,12 @@ export function ConnectionAccess({
   const [allowNutritionChanges, setAllowNutritionChanges] = useState(false);
   const [allowRaceScenarios, setAllowRaceScenarios] = useState(false);
   const chosenRaces = racesToPrepare.filter((race) => raceIds.includes(race.id));
-  const [historyRange, setHistoryRange] = useState(() =>
-    historyPresetRange(today, defaultHistoryPreset),
-  );
-  const [planningRange, setPlanningRange] = useState(() =>
-    requestedLog
-      ? { from: requestedLog.performedDate, to: requestedLog.performedDate }
-      : planningPresetRange(today, defaultPlanningPreset),
+  const [logRange, setLogRange] = useState(
+    requestedLog ? { from: requestedLog.performedDate, to: requestedLog.performedDate } : null,
   );
   const [expiryHours, setExpiryHours] = useState(publicDemo ? 1 : AGENT_GRANT_EXPIRY_HOURS.week);
   const [selected, setSelected] = useState<Category[]>(Object.keys(categories) as Category[]);
-  const history = !special && historyPreset !== 'none';
+  const history = !special && (!planning || shareHistory);
   function clearRaceOptions() {
     setAllowRaceScenarios(false);
     setAllowNutritionChanges(false);
@@ -169,19 +154,13 @@ export function ConnectionAccess({
     setRaceIds([]);
     clearRaceOptions();
     setInjuries(undefined);
-    if (special) setHistoryPreset('none');
-    if (!special && (raceIds.length || historyPreset === 'none')) {
-      setHistoryPreset(defaultHistoryPreset);
-      setHistoryRange(historyPresetRange(today, defaultHistoryPreset));
-      setPlanningPreset(defaultPlanningPreset);
-      setPlanningRange(planningPresetRange(today, defaultPlanningPreset));
-    }
+    setShareHistory(!special);
   }
   const scope = assistantAccess({
     profile,
     rights,
-    history: history ? historyRange : null,
-    planning: planningRange,
+    history: history ? { from: null, to: today } : null,
+    planning: logRange ?? { from: today, to: null },
     categories: selected,
     weekStartsOn,
     today,
@@ -199,6 +178,7 @@ export function ConnectionAccess({
   });
   const p = scope.planning,
     h = scope.history;
+  const proposalDates = p && (p.to === null ? 'Today and all future dates' : agentDateLabel(p));
   const effective = effectiveProfile(scope);
   const customized = effective === 'Customized';
   function option(key: keyof typeof rights, label: string, disabled = false) {
@@ -221,16 +201,6 @@ export function ConnectionAccess({
       </label>
     );
   }
-  const day = requestedLog?.performedDate;
-  const missesDay =
-    day &&
-    (!planningRange.from ||
-      !planningRange.to ||
-      day < planningRange.from ||
-      day > planningRange.to);
-  const expanded = missesDay ? includePerformedDate(planningRange, day) : null;
-  const range = (value: Range) =>
-    `${value.from || 'Choose a start date'} through ${value.to || 'choose an end date'}`;
   return (
     <div className="connection-access">
       {requestedLog && (
@@ -275,89 +245,17 @@ export function ConnectionAccess({
           ))}
         </fieldset>
       )}
-      {!special && (
-        <div className="connection-scope">
-          <Field label="Training history">
-            <NativeSelect
-              value={historyPreset}
-              onChange={(event) => {
-                const value = event.target.value;
-                setHistoryPreset(value);
-                if (value === '4weeks' || value === '1' || value === '5')
-                  setHistoryRange(historyPresetRange(today, value));
-              }}
-            >
-              <option value="4weeks">Last 4 weeks</option>
-              <option value="1">Last year</option>
-              <option value="5">Last 5 years</option>
-              <option value="custom">Custom dates</option>
-              <option value="none">None</option>
-            </NativeSelect>
-          </Field>
-          {history && (
-            <>
-              <input type="hidden" name="allowHistory" value="on" />
-              <DateRange
-                kind="history"
-                custom={historyPreset === 'custom'}
-                range={historyRange}
-                onRange={setHistoryRange}
-              />
-            </>
-          )}
-          <ErrorMessage error={errors.history ?? null} />
-        </div>
+      {requestedLog && logRange && planning && (
+        <details className="connection-customize">
+          <summary>
+            <ChevronRight size={16} aria-hidden="true" />
+            Adjust workout dates
+          </summary>
+          <div className="connection-scope">
+            <WorkoutDates range={logRange} day={requestedLog.performedDate} onRange={setLogRange} />
+          </div>
+        </details>
       )}
-      <div className="connection-scope">
-        {planning && (
-          <>
-            <Field label="Planning period">
-              <NativeSelect
-                value={planningPreset}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setPlanningPreset(value);
-                  if (value === 'short' || value === '12weeks' || value === 'year')
-                    setPlanningRange(planningPresetRange(today, value));
-                }}
-              >
-                <option value="short">Next 2 weeks</option>
-                <option value="12weeks">Next 12 weeks</option>
-                <option value="year">Next year</option>
-                <option value="custom">Custom dates</option>
-              </NativeSelect>
-            </Field>
-            <DateRange
-              kind="planning"
-              custom={planningPreset === 'custom'}
-              range={planningRange}
-              onRange={setPlanningRange}
-            />
-            <p className="form-footnote">
-              Your assistant can also read existing training and context in this period.
-            </p>
-            <ErrorMessage error={errors.planning ?? null} />
-            {expanded && day && (
-              <div role="status">
-                <p>
-                  This period excludes the requested workout. Including it sets the proposal period
-                  to {range(expanded)}.
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setPlanningPreset('custom');
-                    setPlanningRange(expanded);
-                  }}
-                >
-                  Include {dateLabel(day)}
-                </Button>
-              </div>
-            )}
-          </>
-        )}
-      </div>
       {publicDemo ? (
         <input type="hidden" name="expiresInHours" value={expiryHours} />
       ) : (
@@ -404,18 +302,7 @@ export function ConnectionAccess({
                             ? [...raceIds, race.id]
                             : raceIds.filter((id) => id !== race.id);
                         setRaceIds(next);
-                        const lastRaceDate = racesToPrepare
-                          .filter((item) => next.includes(item.id))
-                          .map((item) => item.date)
-                          .at(-1);
-                        if (!lastRaceDate) {
-                          clearRaceOptions();
-                          setPlanningPreset(defaultPlanningPreset);
-                          setPlanningRange(planningPresetRange(today, defaultPlanningPreset));
-                          return;
-                        }
-                        setPlanningPreset('custom');
-                        setPlanningRange({ from: today, to: lastRaceDate });
+                        if (!next.length) clearRaceOptions();
                       }}
                     />
                     <span>
@@ -482,6 +369,15 @@ export function ConnectionAccess({
           </summary>
           <details>
             <summary>Shared data</summary>
+            {planning && (
+              <label className="checkbox-row">
+                <Checkbox
+                  checked={shareHistory}
+                  onCheckedChange={(v) => setShareHistory(v === true)}
+                />
+                Share training history
+              </label>
+            )}
             {history ? (
               <fieldset>
                 <legend>History data</legend>
@@ -510,8 +406,8 @@ export function ConnectionAccess({
             )}
             {planning && (
               <p>
-                The planning period shares training, profile, events, injuries, activities and
-                health.
+                Planning also shares training, profile, events, injuries, activities and health from
+                the first proposal date.
               </p>
             )}
           </details>
@@ -601,9 +497,9 @@ export function ConnectionAccess({
         {effective === 'Full coaching' && h && p ? (
           <>
             <p>
-              History · {range(h)}
+              All available history through today
               <br />
-              Planning · {range(p)}
+              Proposals · {proposalDates}
             </p>
             <p>
               Shares training, recorded loads and reps, health, injuries, progress, feedback,
@@ -611,20 +507,22 @@ export function ConnectionAccess({
               equipment and proposed updates.
             </p>
             <p>
-              You approve all changes, including saved decisions and injury deletion within the
-              history period. Each deletion requires confirmation.
+              You approve all changes, including saved decisions and injury changes for the past
+              year. Each deletion requires confirmation.
             </p>
           </>
         ) : (
           <>
             {h && (
               <p>
-                History · {range(h)} · {h.categories.join(', ') || 'Choose a category'}
+                All available history through today ·{' '}
+                {h.categories.join(', ') || 'Choose a category'}
               </p>
             )}
             {p ? (
               <p>
-                Planning · {range(p)} · Training, profile, health, activities, events and injuries.{' '}
+                Proposals · {proposalDates} · Training, profile, health, activities, events and
+                injuries.{' '}
                 {p.logOnly
                   ? p.allowWorkoutLogs
                     ? 'Workout logging only.'
@@ -656,13 +554,13 @@ export function ConnectionAccess({
             )}
             {(p?.includeFollowUp || h?.includeFollowUp) && (
               <p>
-                Shares injury progress and workout feedback within the selected periods and
+                Shares injury progress and workout feedback within the approved periods and
                 categories.
               </p>
             )}
             {p?.injuryManagement && (
               <p>
-                Injuries · {range(p.injuryManagement)} ·{' '}
+                Injuries · {agentDateLabel(p.injuryManagement)} ·{' '}
                 {(Object.keys(injuryActions) as (keyof typeof injuryActions)[])
                   .filter((key) => p.injuryManagement?.[key])
                   .map((key) => injuryActions[key])

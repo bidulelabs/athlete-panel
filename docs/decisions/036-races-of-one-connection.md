@@ -36,5 +36,7 @@ Evidence: [multi-race context tests](../../tests/unit/multi-race-context.test.ts
 
 ## Relationships
 
+- [ADR 044](044-open-agent-dates.md) supersedes the one-year race cutoff for new general approvals.
+
 - Extends: [ADR 023: Race plan as a Training record](023-race-plan-record.md).
 - Related requirements: [Agent training](../features/agent-training.md) and [Race preparation](../features/race-preparation.md).

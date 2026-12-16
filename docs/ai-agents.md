@@ -33,11 +33,13 @@ Agent access lasts up to one hour and ends sooner if you sign out or the demo re
 
 ## Propose training changes
 
-Enter the code, choose **Analyse** for history, **Plan** for training proposals or **Full coaching** for follow-up, and select **Connect assistant**. On a private instance, Full coaching starts with one year of history, twelve weeks of planning and one week of access. Open **Customize permissions** to change categories, workout logging, injury management dates or private notes. Notes are off for both periods by default. **Prepare a race** is optional. A specific logging request starts with that day and action.
+Enter the code, choose **Analyse** for history, **Plan** for training proposals or **Full coaching** for follow-up, and select **Connect assistant**. General connections share all available history through the approval day. Plan and Full coaching can read plans and propose changes from that day onward, with no end date. **Access duration** controls how long the agent can connect. It defaults to one week on a private instance. Earlier connections keep their approved dates. Reconnect to use the new permissions.
+
+Under **Customize permissions → Shared data**, choose history categories or turn off history entirely for a planning connection. You can also customize workout logging, injury management dates and private notes. Notes are off for both periods by default. **Prepare a race** is optional. A specific logging request starts with that day and action.
 
 After approval, the permission receipt shows what you shared and when access expires. When the command saves your credential, it prints **Connected.** in the AI conversation or terminal where you started. If the command timed out, run it again there. While access is active, you can reopen the receipt from the original approval link.
 
-For example, you can share the past four weeks and allow suggestions for the next two. The agent can review those weeks and suggest moving Tuesday’s run to Thursday. The calendar changes only when you review and apply the proposal in **Agent workspace**.
+For example, even with one hour of access, your agent can compare earlier seasons and suggest a plan for a race two years away. The calendar changes only when you review and apply the proposal in **Agent workspace**.
 
 You can then ask your agent for a change.
 
@@ -115,7 +117,7 @@ Give the proposal a short `title` (up to 100 characters). When explicitly revisi
 
 ## Prepare a race with an assistant
 
-Open **Races**, choose the race, and select **Open Agent workspace** on **Preparation**. The setup guide in **Connect your agent** names the race when it’s eligible. With suggestions allowed and Race analysis enabled, **Races to prepare** lets you check up to five races from today through one year ahead. The proposal dates default to today through the latest selected race. You can edit them.
+Open **Races**, choose the race, and select **Open Agent workspace** on **Preparation**. The setup guide in **Connect your agent** names the race when it’s eligible. With suggestions allowed and Race analysis enabled, **Races to prepare** lets you check up to five upcoming races, including races today. The agent can also propose recovery sessions after the last race.
 
 - **Selected races** share each plan, fueling rehearsals, a course summary and your nutrition profile. For races within the proposal dates the assistant can suggest briefing, pacing, start and cutoff times, aid stations and nutrition. It cannot set your target or write rehearsals. Your other approved dates and permissions still govern ordinary training proposals and history. [Race plan proposals](features/agent-training.md#race-plan-proposals)
 - **Share race scenarios** is off by default. It shares saved scenarios, effort, weather and the weather note for selected races. The assistant may propose new scenarios. It cannot change existing scenarios or apply a scenario for you. [Race scenarios](features/agent-training.md#race-scenarios)

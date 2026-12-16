@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addDays } from '../../plugins/training/dates';
+import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { annualId, seedAnnualReview } from '../fixtures/annual-review';
 const password = process.env.E2E_PASSWORD!;
 const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
@@ -14,7 +14,7 @@ test.beforeEach(async () => {
   await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
 });
 test.afterAll(() => sql.end());
-test('historical browser approval explains read-only access, validates dates and supports CLI review in both themes', async ({
+test('historical browser approval explains read-only access, shares all prior history and supports CLI review in both themes', async ({
   page,
   baseURL,
 }, info) => {
@@ -42,23 +42,11 @@ test('historical browser approval explains read-only access, validates dates and
       .fill(output.match(/Approval code: ([A-F0-9-]+)/)![1]!);
     await expect(page.getByRole('radio', { name: /Full coaching/ })).toBeChecked();
     await page.getByRole('radio', { name: /^Analyse/ }).check();
-    const historyPeriod = page.getByRole('combobox', {
-      name: 'Training history',
-      exact: true,
-    });
-    await historyPeriod.selectOption('1');
+    const today = demoProfileDate();
     await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-      await page.locator('input[name="historyFrom"]').inputValue(),
+      'All available history through today',
     );
-    await historyPeriod.selectOption('5');
-    await historyPeriod.selectOption('custom');
-    await page.getByLabel('History from', { exact: true }).fill('2021-10-31');
-    await page.getByLabel('History through', { exact: true }).fill('2026-11-01');
-    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
-    await expect(
-      page.getByText(/Choose an end date from 2021-10-31 through 2026-10-31/),
-    ).toBeVisible();
-    await page.getByLabel('History through', { exact: true }).fill('2026-10-31');
+    await expect(page.getByRole('combobox')).toHaveCount(1);
     await expect(page.getByText('Read only. No proposals.', { exact: false })).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 0));
     for (const theme of ['light', 'dark']) {
@@ -89,10 +77,14 @@ test('historical browser approval explains read-only access, validates dates and
     expect((await page.request.get('/api/agent/context', { headers })).status()).toBe(403);
     const history = await page.request.post('/api/agent/history-summary', {
       headers,
-      data: { from: '2021-10-31', to: '2026-10-31', period: 'month' },
+      data: { period: 'month' },
     });
     expect(history.ok(), await history.text()).toBe(true);
-    expect((await history.json()).scope.includeNotes).toBe(false);
+    expect((await history.json()).scope).toMatchObject({
+      from: null,
+      to: today,
+      includeNotes: false,
+    });
     const runCli = async (args: string[]) => {
       const child = spawn(process.execPath, ['--import', 'tsx', 'scripts/agent.ts', ...args], {
         env: { ...process.env, ATHLETE_PANEL_AGENT_CONFIG: config },
@@ -111,10 +103,6 @@ test('historical browser approval explains read-only access, validates dates and
       'records',
       '--category',
       'activities',
-      '--from',
-      '2026-10-01',
-      '--to',
-      '2026-10-31',
       '--out',
       join(directory, 'details.json'),
     ]);
@@ -123,7 +111,9 @@ test('historical browser approval explains read-only access, validates dates and
       savedReview.review.reviewToken,
     );
     const overview = JSON.parse(await readFile(join(directory, 'overview.json'), 'utf8'));
-    expect(overview.summaries.length).toBeGreaterThan(100);
+    expect(overview.summaries.length).toBeGreaterThan(0);
+    expect(overview.scope.from).toBeNull();
+    expect(overview.summaries.at(-1).to).toBe(today);
     expect(overview.nextCursor).toBeNull();
 
     const revoked = await page.request.post('/api/plugins/agent-bridge/revoke', {
@@ -326,46 +316,28 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
     await page.getByLabel('Agent name', { exact: true }).fill('Trail coach');
-    const history = page.getByRole('combobox', {
-      name: 'Training history',
-      exact: true,
-    });
     const planning = page.getByRole('radio', { name: /Full coaching/ });
-    const period = page.getByRole('combobox', { name: 'Planning period', exact: true });
     const receipt = page.getByRole('region', { name: 'Access summary' });
-    await expect(history.getByRole('option', { selected: true })).toHaveText('Last year');
     await expect(planning).toBeChecked();
-    await expect(period.getByRole('option', { selected: true })).toHaveText('Next 12 weeks');
-    // Presets submit exact independent bounds without exposing four unnecessary date inputs.
-    await expect(page.locator('input[type="date"]')).toHaveCount(0);
-    const today = await page.locator('input[name="historyTo"]').inputValue();
-    await history.selectOption('4weeks');
-    await expect(page.locator('input[name="historyFrom"]')).toHaveValue(addDays(today, -27));
-    await expect(page.locator('input[name="from"]')).toHaveValue(today);
-    await expect(page.locator('input[name="to"]')).toHaveValue(addDays(today, 83));
-    await period.selectOption('short');
-    await expect(receipt).toContainText(`${today} through ${addDays(today, 13)}`);
-    await history.selectOption('none');
-    await expect(receipt).not.toContainText('Each deletion requires confirmation');
+    const access = page.locator('.connection-access');
+    await expect(access.getByRole('combobox')).toHaveCount(1);
+    await expect(access.getByRole('combobox')).toHaveAccessibleName('Access duration');
+    await expect(access.locator('input[type="date"]')).toHaveCount(0);
+    const today = demoProfileDate();
+    await page.getByRole('radio', { name: /^Plan/ }).check();
+    await expect(receipt).toContainText('All available history through today');
+    await expect(receipt).toContainText('Today and all future dates');
     await page.getByRole('radio', { name: /^Analyse/ }).check();
-    await history.selectOption('none');
-    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
-    await expect(page.locator('.connection-access').getByRole('alert')).toContainText(
-      'Choose historical review',
-    );
+    await expect(receipt).toContainText('Read only. No proposals.');
+    await expect(receipt).not.toContainText('future dates');
     await planning.check();
-    await history.selectOption('5');
-    await period.selectOption('year');
     const viewport = page.viewportSize()!;
     await page.setViewportSize({ width: 320, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    const historyFrom = await page.locator('input[name="historyFrom"]').inputValue();
-    const planningFrom = await page.locator('input[name="from"]').inputValue();
-    const planningTo = await page.locator('input[name="to"]').inputValue();
-    await expect(receipt).toContainText(`${historyFrom} through ${today}`);
-    await expect(receipt).toContainText(`${planningFrom} through ${planningTo}`);
+    await expect(receipt).toContainText('All available history through today');
+    await expect(receipt).toContainText('Today and all future dates');
     const shared = receipt.locator('p').filter({ hasText: 'Shares training' });
     await expect(shared).toBeVisible();
     await expect(shared).toContainText('health, injuries, progress');
@@ -373,19 +345,6 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     await expect(shared).toContainText('recorded loads and reps');
     await expect(shared).toContainText('preferences');
     await expect(shared).toContainText('your last 10 visible coaching decisions');
-    await period.selectOption('custom');
-    await page.getByLabel('Proposals through', { exact: true }).fill(addDays(planningTo, 1));
-    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
-    await expect(page.locator('.connection-access').getByRole('alert')).toContainText(
-      `Choose an end date from ${planningFrom} through ${planningTo}`,
-    );
-    await page.getByLabel('Proposals through', { exact: true }).fill(planningTo);
-    // Analysis-only hides proposal fields without losing the deliberate custom dates.
-    await page.getByRole('radio', { name: /^Analyse/ }).check();
-    await expect(page.locator('input[name="from"]')).toHaveCount(0);
-    await planning.check();
-    await expect(period).toHaveValue('custom');
-    await expect(page.getByLabel('Proposals through', { exact: true })).toHaveValue(planningTo);
     await page.getByText('Customize permissions', { exact: true }).click();
     await page.getByText('Shared data', { exact: true }).click();
     await page.getByText('Private notes', { exact: true }).click();
@@ -402,8 +361,8 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     const submitted = (await approval).postDataJSON();
     expect(submitted).toMatchObject({
       version: 2,
-      history: { from: historyFrom, includeNotes: true },
-      planning: { from: planningFrom, to: planningTo, includeNotes: false },
+      history: { from: null, to: today, includeNotes: true },
+      planning: { from: today, to: null, includeNotes: false },
       expiresInHours: 4,
     });
     expect(submitted.history.categories).not.toContain('health');
@@ -416,12 +375,12 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     await expect(
       permissions.locator('details p').filter({ hasText: 'Historical review:' }),
     ).toContainText(
-      `${historyFrom} through ${today}; ${submitted.history.categories.join(', ')}; private notes included`,
+      `All history through ${today}; ${submitted.history.categories.join(', ')}; private notes included`,
     );
     await expect(
       permissions.locator('details p').filter({ hasText: 'Training proposals:' }),
     ).toContainText(
-      `${planningFrom} through ${planningTo}; profile, training, events, injuries, activities and health; private notes excluded`,
+      `From ${today} onward; profile, training, events, injuries, activities and health; private notes excluded`,
     );
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,

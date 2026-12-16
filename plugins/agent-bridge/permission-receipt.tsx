@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import {
+  agentDateLabel,
   describeAgentAccess,
   effectiveProfile,
   historicalScope,
@@ -36,8 +37,10 @@ const calendarDates = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC',
 });
 
-function periodLabel(period: { from: string; to: string } | null) {
+function periodLabel(period: { from: string | null; to: string | null } | null) {
   if (!period) return 'Off';
+  if (period.from === null || period.to === null)
+    return agentDateLabel(period, (date) => calendarDates.format(new Date(`${date}T00:00:00Z`)));
   return calendarDates.formatRange(
     new Date(`${period.from}T00:00:00Z`),
     new Date(`${period.to}T00:00:00Z`),

@@ -2,15 +2,17 @@ import { z } from 'zod';
 import { canonical, decrypt, encrypt, digest } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import type { Transaction } from '../../packages/host/src/db';
-import { historyVersions } from '../../instance/history-services';
+import { historicalAvailability, historyVersions } from '../../instance/history-services';
 import {
   grantScopeSchema,
   historicalScope,
   type HistoryQuery,
+  type HistoryScope,
   type HistoryResponse,
 } from '@athlete-panel/contracts';
 import { grantForToken } from './service';
-import { resolveHistoryQuery } from './history-query';
+import { historicalCategories } from './history-policy';
+import { resolveHistoryQuery, type ResolvedHistoryQuery } from './history-query';
 const reviewSchema = z
   .object({
     purpose: z.literal('history-review-v1'),
@@ -28,6 +30,7 @@ const cursorSchema = z
     queryHash: z.string(),
     after: z.object({ date: z.string(), id: z.string() }).optional(),
     key: z.string().optional(),
+    summaryFrom: z.string().optional(),
   })
   .strict();
 function decode<T>(value: string, schema: z.ZodType<T>): T {
@@ -36,6 +39,22 @@ function decode<T>(value: string, schema: z.ZodType<T>): T {
   } catch {
     throw new Error('Invalid historical cursor or review token. Restart with history discover.');
   }
+}
+
+// Discovery and open-ended summaries must use the same visible sources, including coverage.
+export async function permittedAvailability(
+  tx: Transaction,
+  q: ResolvedHistoryQuery,
+  scope: HistoryScope,
+) {
+  const categories = q.category ? [q.category] : historicalCategories(scope);
+  if (!q.category && scope.categories.some((c) => c === 'activities' || c === 'health'))
+    categories.push('coverage');
+  const rows = [];
+  for (const category of categories) {
+    rows.push(await historicalAvailability(tx, { category, from: q.from, to: q.to }, scope));
+  }
+  return rows;
 }
 
 export async function openHistorySession(
@@ -85,7 +104,18 @@ export async function openHistorySession(
     409,
   );
   const reviewToken = input.reviewToken ?? encrypt(canonical(review));
-  const query = { ...q, reviewToken: undefined, cursor: undefined };
+  // Resolve the first visible date inside this review, so later imports remain visible.
+  const openStart = scope.from === null && input.from === undefined;
+  if (openStart && operation === 'summary') {
+    const rows = await permittedAvailability(tx, q, scope);
+    q.from = rows.reduce((first, { from }) => (from && from < first ? from : first), q.to);
+  }
+  const query = {
+    ...q,
+    from: openStart && operation !== 'summary' ? undefined : q.from,
+    reviewToken: undefined,
+    cursor: undefined,
+  };
   const queryHash = digest(canonical({ operation, ...query }));
   let cursor: z.infer<typeof cursorSchema> | undefined;
   if (input.cursor) {
@@ -132,7 +162,7 @@ export async function validateHistorySession(
 }
 export function historyCursor(
   session: HistorySession,
-  position: { after: { date: string; id: string } } | { key: string },
+  position: { after: { date: string; id: string } } | { summaryFrom: string; key?: string },
 ) {
   return encrypt(
     canonical({
@@ -150,6 +180,7 @@ export function historySummaryCacheKey(session: HistorySession) {
       scopeHash: session.scopeHash,
       versions: session.versions,
       queryHash: session.queryHash,
+      summaryFrom: session.cursor?.summaryFrom ?? session.q.from,
     }),
   );
 }

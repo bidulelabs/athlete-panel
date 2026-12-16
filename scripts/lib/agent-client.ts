@@ -248,7 +248,7 @@ async function connect(
         if (
           !permitted ||
           requestedLog.performedDate < scope.from ||
-          requestedLog.performedDate > scope.to
+          (scope.to !== null && requestedLog.performedDate > scope.to)
         ) {
           console.log(
             `The approved access excludes the requested workout log for ${requestedLog.performedDate}. Explain this to the athlete and wait for direction before requesting another connection.`,

@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **Agent workspace** now shares all available history by default. Plan and Full coaching can propose changes from the approval day onward, even after a selected race. Only the connection lifetime needs a duration. Existing connections keep their dates. Reconnect for the new permissions. [Upgrade the app and CLI together](development.md#open-ended-agent-dates) and refresh the browser.
+
 - New Full coaching connections can use training locations, equipment and preferred gear, and propose changes for your approval. Previous connections keep their access. Reconnect to opt in or customize sharing. Rebuild and restart the app during the coordinated upgrade to refresh the downloadable coaching guides.
 
 - Pick a training location and equipment per exercise. Check available quantities and weights in the editor and proposal review, then log the equipment and total actually used. Incomplete weights leave the total editable. Known quantity shortages still appear when increments are unknown. Converting a workout to rest clears its saved location. Existing prescriptions remain readable.

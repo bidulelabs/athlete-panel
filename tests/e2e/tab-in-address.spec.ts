@@ -7,7 +7,17 @@ test('Races keeps the chosen tab in the address, through a reload', async ({ pag
   const tab = (name: string) => page.getByRole('tab', { name, exact: true });
 
   await page.goto(`/races?race=${raceId}&tab=nutrition`);
-  await expect(tab('Nutrition')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab('Preparation')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('details.race-fold[open] .race-nutrition')).toBeVisible();
+  await page.goto(`/races?race=${raceId}&tab=scenarios`);
+  await expect(tab('Preparation')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('details.race-fold[open] .race-scenarios')).toBeVisible();
+  await page.goto(`/races?race=${raceId}&tab=race-card`);
+  await expect(tab('Race day')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'No race card yet' })).toBeVisible();
+  await page.goto(`/races?race=${raceId}&tab=review`);
+  await expect(tab('Course')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab('Review')).toHaveCount(0);
 
   await tab('Preparation').click();
   await expect(page).toHaveURL(new RegExp(`race=${raceId}&tab=preparation$`));
@@ -28,8 +38,8 @@ test('Races opens the Course tab of the race picked in the selector', async ({ p
   const firstRaceId = await createRace(page, baseURL!);
   const secondRaceId = await createRace(page, baseURL!);
 
-  await page.goto(`/races?race=${firstRaceId}&tab=review`);
-  await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveAttribute(
+  await page.goto(`/races?race=${firstRaceId}&tab=race-day`);
+  await expect(page.getByRole('tab', { name: 'Race day', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
   );

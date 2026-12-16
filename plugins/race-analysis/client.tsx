@@ -33,13 +33,23 @@ import { useCoursePlayback } from './course-playback';
 import { UploadDialog } from './upload-dialog';
 import { ReferenceEfforts } from './reference-efforts';
 import { Preparation } from './preparation';
-import { Nutrition } from './nutrition-tab';
+import { PreparationSections } from './preparation-sections';
 import { RaceCard } from './race-card-tab';
 import { RaceDay } from './race-day-tab';
 import { RaceReviewTab } from './race-review-tab';
+import {
+  destinationOpening,
+  openingFromSearch,
+  raceTabs,
+  raceTabsWithoutReview,
+  renamedRaceTabs,
+  reviewTabIsOpen,
+  type PreparationSection,
+  type RaceDestination,
+  type RaceTab,
+} from './race-tabs';
 import { racesInSeasonBlock } from './race-season';
 import { SeasonBlock } from './season-block';
-import { Scenarios } from './scenario-list';
 import { useRaceAction, useRaceAnalysis } from './use-analysis';
 import { estimateCourse } from './estimate';
 import { SectionList } from './section-list';
@@ -420,15 +430,6 @@ function AnalysisView({
     </div>
   );
 }
-const raceTabs = [
-  'course',
-  'preparation',
-  'race-day',
-  'scenarios',
-  'nutrition',
-  'race-card',
-  'review',
-] as const;
 function SelectedRace({
   raceId,
   onDirty,
@@ -440,7 +441,27 @@ function SelectedRace({
   undoing: ReturnType<typeof useAction>;
 }) {
   const { value, error, loading, reload } = useRaceAnalysis(raceId, props.request);
-  const [tab, setTab] = useTabInAddress(raceTabs);
+  const reviewIsOpen = reviewTabIsOpen(
+    props.data.events.find((event) => event.id === raceId)!.date,
+    todayInTimeZone(props.data.profile?.timezone),
+    props.data.raceReviews.some((review) => review.eventId === raceId),
+  );
+  const tabs: readonly [RaceTab, ...RaceTab[]] = reviewIsOpen ? raceTabs : raceTabsWithoutReview;
+  const [chosenTab, setTab] = useTabInAddress(tabs, renamedRaceTabs);
+  const tab = tabs.includes(chosenTab) ? chosenTab : 'course';
+  const [opening] = useState(() =>
+    openingFromSearch(typeof window === 'undefined' ? '' : window.location.search),
+  );
+  const [preparationSection, setPreparationSection] = useState<PreparationSection | null>(
+    opening.section,
+  );
+  const [cardOpen, setCardOpen] = useState(opening.card);
+  const go = (destination: RaceDestination) => {
+    const target = destinationOpening(destination);
+    setTab(target.tab);
+    if (target.section) setPreparationSection(target.section);
+    setCardOpen(target.card);
+  };
   if (!value)
     return (
       <div className="race-analysis">
@@ -471,6 +492,7 @@ function SelectedRace({
       onValueChange={(next) => {
         undoing.setError(null);
         setTab(next as typeof tab);
+        setCardOpen(false);
       }}
     >
       <TabsList className="workspace-tabs race-tabs" aria-label="Race views">
@@ -480,21 +502,14 @@ function SelectedRace({
         <TabsTrigger value="preparation" disabled={undoing.busy}>
           Preparation
         </TabsTrigger>
-        <TabsTrigger value="race-day" disabled={undoing.busy}>
+        <TabsTrigger value="race-day" disabled={undoing.busy} onClick={() => setCardOpen(false)}>
           Race day
         </TabsTrigger>
-        <TabsTrigger value="scenarios" disabled={undoing.busy}>
-          Scenarios
-        </TabsTrigger>
-        <TabsTrigger value="nutrition" disabled={undoing.busy}>
-          Nutrition
-        </TabsTrigger>
-        <TabsTrigger value="race-card" disabled={undoing.busy}>
-          Race card
-        </TabsTrigger>
-        <TabsTrigger value="review" disabled={undoing.busy}>
-          Review
-        </TabsTrigger>
+        {reviewIsOpen && (
+          <TabsTrigger value="review" disabled={undoing.busy}>
+            Review
+          </TabsTrigger>
+        )}
       </TabsList>
       <TabsContent value={tab}>
         {tab === 'course' ? (
@@ -508,49 +523,30 @@ function SelectedRace({
             racePlan={racePlan}
           />
         ) : tab === 'race-day' ? (
-          <RaceDay
-            race={value.race}
-            course={value.course}
-            sections={value.sections}
-            estimate={estimateWithEffortAndWeather}
-            estimateReasons={value.estimateReasons}
-            data={props.data}
-            request={props.request}
-            onOpenCourse={() => setTab('course')}
-            onOpenNutrition={() => setTab('nutrition')}
-          />
-        ) : tab === 'scenarios' ? (
-          <Scenarios
-            race={value.race}
-            course={value.course}
-            sections={value.sections}
-            revision={value.revision}
-            estimate={value.estimate}
-            estimateReasons={value.estimateReasons}
-            data={props.data}
-            request={props.request}
-            reload={reload}
-            onOpenCourse={() => setTab('course')}
-            onOpenTab={setTab}
-          />
-        ) : tab === 'nutrition' ? (
-          <Nutrition
-            race={value.race}
-            course={value.course}
-            estimate={estimateWithEffortAndWeather}
-            data={props.data}
-            request={props.request}
-          />
-        ) : tab === 'race-card' ? (
-          <RaceCard
-            race={value.race}
-            course={value.course}
-            sections={value.sections}
-            estimate={estimateWithEffortAndWeather}
-            data={props.data}
-            request={props.request}
-            onOpenTab={setTab}
-          />
+          cardOpen ? (
+            <RaceCard
+              race={value.race}
+              course={value.course}
+              sections={value.sections}
+              estimate={estimateWithEffortAndWeather}
+              data={props.data}
+              request={props.request}
+              onOpenTab={go}
+            />
+          ) : (
+            <RaceDay
+              race={value.race}
+              course={value.course}
+              sections={value.sections}
+              estimate={estimateWithEffortAndWeather}
+              estimateReasons={value.estimateReasons}
+              data={props.data}
+              request={props.request}
+              onOpenCourse={() => go('course')}
+              onOpenNutrition={() => go('nutrition')}
+              onOpenCard={() => go('race-card')}
+            />
+          )
         ) : tab === 'review' ? (
           <RaceReviewTab
             race={value.race}
@@ -562,7 +558,7 @@ function SelectedRace({
             request={props.request}
             refresh={props.refresh}
             reloadAnalysis={reload}
-            onOpenTab={setTab}
+            onOpenTab={go}
           />
         ) : null}
         <div hidden={tab !== 'preparation'}>
@@ -575,6 +571,20 @@ function SelectedRace({
             reload={reload}
             undoing={undoing}
             visible={tab === 'preparation'}
+          />
+          <PreparationSections
+            analysis={value}
+            estimateWithEffortAndWeather={estimateWithEffortAndWeather}
+            data={props.data}
+            request={props.request}
+            reload={reload}
+            openSection={preparationSection}
+            onToggle={(section, open) =>
+              setPreparationSection((current) =>
+                open ? section : current === section ? null : current,
+              )
+            }
+            onOpen={go}
           />
         </div>
       </TabsContent>

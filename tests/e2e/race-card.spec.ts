@@ -5,6 +5,7 @@ import { syntheticGpx } from '../fixtures/race-analysis';
 import {
   addReferences,
   createRace,
+  openRaceCard,
   ownerCommand,
   setNutrition,
   signIn,
@@ -14,8 +15,6 @@ import {
 const stopTitles = (page: Page) => page.locator('.race-card-stop-head h3');
 const stopNamed = (page: Page, name: string) =>
   page.locator('.race-card-node').filter({ has: page.getByRole('heading', { name }) });
-const openRaceCard = (page: Page) =>
-  page.getByRole('tab', { name: 'Race card', exact: true }).click();
 const station = (name: string, distanceMeters: number, values = {}) => ({
   id: randomUUID(),
   name,
@@ -99,23 +98,16 @@ for (const theme of ['light', 'dark']) {
     await page.goto(`/races?race=${raceId}`);
 
     await page.getByRole('tab', { name: 'Course', exact: true }).focus();
-    for (const name of ['Preparation', 'Race day', 'Scenarios', 'Nutrition', 'Race card']) {
+    for (const name of ['Preparation', 'Race day']) {
       await page.keyboard.press('ArrowRight');
       await expect(page.getByRole('tab', { name, exact: true })).toHaveAttribute(
         'aria-selected',
         'true',
       );
     }
-    await expect(page.getByRole('tab', { name: 'Race card', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-    await page.keyboard.press('ArrowRight');
-    await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Print race card', exact: true }).focus();
+    await page.keyboard.press('Enter');
     const sheet = page.getByRole('article', { name: 'Race card', exact: true });
     await expect(sheet).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Your race card' })).toHaveCount(0);
@@ -270,10 +262,10 @@ for (const theme of ['light', 'dark']) {
         { exact: true },
       ),
     ).toBeVisible();
-    await page.getByRole('tab', { name: 'Nutrition', exact: true }).click();
+    await page.getByRole('tab', { name: 'Preparation', exact: true }).click();
     await expect(
       page.getByText(
-        'The course or your target changed after this plan was written. Check that the nutrition plan still holds.',
+        'The course or your target changed after this strategy was written. Check that it still holds.',
         { exact: true },
       ),
     ).toBeVisible();

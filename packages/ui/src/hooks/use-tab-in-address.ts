@@ -2,9 +2,19 @@
 
 import { useEffect, useState } from 'react';
 
-export function tabFromSearch<Tab extends string>(tabs: readonly [Tab, ...Tab[]], search: string) {
+export type TabRenames<Tab extends string> = Readonly<Record<string, Tab>>;
+
+export function tabFromSearch<Tab extends string>(
+  tabs: readonly [Tab, ...Tab[]],
+  search: string,
+  renamedTabs: TabRenames<Tab> = {},
+) {
   const requested = new URLSearchParams(search).get('tab');
-  return tabs.find((tab) => tab === requested) ?? tabs[0];
+  return (
+    tabs.find((tab) => tab === requested) ??
+    (requested !== null && Object.hasOwn(renamedTabs, requested) ? renamedTabs[requested] : null) ??
+    tabs[0]
+  );
 }
 
 export function addressWithTab<Tab extends string>(
@@ -18,15 +28,20 @@ export function addressWithTab<Tab extends string>(
   return url.pathname + url.search + url.hash;
 }
 
-export function useTabInAddress<Tab extends string>(tabs: readonly [Tab, ...Tab[]]) {
+export function useTabInAddress<Tab extends string>(
+  tabs: readonly [Tab, ...Tab[]],
+  renamedTabs?: TabRenames<Tab>,
+) {
   const [tab, setTab] = useState<Tab>(() =>
-    typeof window === 'undefined' ? tabs[0] : tabFromSearch(tabs, window.location.search),
+    typeof window === 'undefined'
+      ? tabs[0]
+      : tabFromSearch(tabs, window.location.search, renamedTabs),
   );
   useEffect(() => {
-    const sync = () => setTab(tabFromSearch(tabs, window.location.search));
+    const sync = () => setTab(tabFromSearch(tabs, window.location.search, renamedTabs));
     window.addEventListener('popstate', sync);
     return () => window.removeEventListener('popstate', sync);
-  }, [tabs]);
+  }, [tabs, renamedTabs]);
   const chooseTab = (next: Tab) => {
     setTab(next);
     // Preserve the current entry's router metadata. Replacing it with null also

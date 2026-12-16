@@ -42,7 +42,7 @@ import {
 import { clockTime } from './presentation';
 
 const longDate = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } as const;
-function useRaceDayRead(raceDate: string, enabled: boolean) {
+function useRaceDayRead(raceDate: string) {
   const [state, setState] = useState<{
     activities: Activity[];
     pendingProposals: number;
@@ -81,8 +81,8 @@ function useRaceDayRead(raceDate: string, enabled: boolean) {
     }
   }, [raceDate]);
   useEffect(() => {
-    if (enabled) void load();
-  }, [enabled, load]);
+    void load();
+  }, [load]);
   return { state, reload: load };
 }
 
@@ -237,14 +237,12 @@ export function RaceReviewTab({
 }: Pick<PluginPageProps, 'data' | 'request' | 'refresh'> &
   Pick<RaceAnalysis, 'race' | 'course' | 'sections' | 'estimate' | 'revision'> & {
     reloadAnalysis: () => Promise<unknown>;
-    onOpenTab: (tab: 'preparation' | 'race-day' | 'scenarios') => void;
+    onOpenTab: (tab: 'preparation') => void;
   }) {
-  const timezone = data.profile?.timezone;
-  const raceHasRun = race.date <= localDate(new Date(), timezone);
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const review = data.raceReviews.find((candidate) => candidate.eventId === race.id);
   const raceDate = review?.raceDate ?? race.date;
-  const activities = useRaceDayRead(raceDate, review !== undefined || raceHasRun);
+  const activities = useRaceDayRead(raceDate);
   const [editing, setEditing] = useState<false | 'result' | 'activity'>(false);
   const currentCourseId = course?.id ?? null;
   const header = (
@@ -300,17 +298,6 @@ export function RaceReviewTab({
       throw withAnalysisReload(error, reloadAnalysis);
     }
   };
-  if (!review && !raceHasRun)
-    return message(
-      'Review after race day',
-      `You can start the review from ${dateLabel(race.date, longDate)}. Until then, Race day and Scenarios are where the plan changes.`,
-      <div className="race-empty-actions">
-        <Button onClick={() => onOpenTab('race-day')}>Open Race day</Button>
-        <Button variant="outline" onClick={() => onOpenTab('scenarios')}>
-          Open Scenarios
-        </Button>
-      </div>,
-    );
   if (!review && racePlan && writtenForEarlierCourse(racePlan, currentCourseId))
     return message(
       'Plan written for an earlier course',

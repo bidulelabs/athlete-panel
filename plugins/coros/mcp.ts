@@ -398,3 +398,24 @@ export function parseTrainingLoad(text: string, accountId: string): ImportedHeal
     ];
   });
 }
+
+const NO_DATA = /^no\b.*\b(data|found)\b/i;
+
+/** What marks each reply as one this app reads, even on a day without values. */
+export const MCP_MARKERS = {
+  sleepOverview: /^\s*\d{4}-\d{2}-\d{2}\s*$/m,
+  dailyHealth: /---\s*\d{8}\s*---/,
+  fitness: /VO2max:|Threshold Pace:/,
+  recovery: /Recovery:/,
+  trainingLoad: /^\s*\d{4}-\d{2}-\d{2}\s*$/m,
+} as const;
+
+/**
+ * The MCP answers in prose: a reply that is neither in the shape this app reads nor a "no data"
+ * notice means COROS changed its wording, and must fail the import instead of passing as empty.
+ */
+export function readMcpReply<T>(text: string, records: T[], marker: RegExp, what: string): T[] {
+  const reply = text.trim();
+  if (records.length || !reply || NO_DATA.test(reply) || marker.test(reply)) return records;
+  throw new CorosError('invalid_payload', `COROS MCP returned ${what} this app cannot read.`);
+}

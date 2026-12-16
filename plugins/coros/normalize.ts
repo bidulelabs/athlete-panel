@@ -4,6 +4,7 @@ import {
   type Activity,
   type HealthRecord,
 } from '@athlete-panel/contracts';
+import { CorosError } from './transport';
 
 export type ImportedActivity = Omit<Activity, 'id' | 'revision'>;
 export type ImportedHealthRecord = Omit<HealthRecord, 'id' | 'revision'>;
@@ -178,4 +179,30 @@ export function normalizeAnalyseDay(input: unknown, accountId: string): Imported
           },
         ],
   );
+}
+
+// The API is undocumented: a reply this code cannot read must fail the import, never pass as
+// an empty one.
+const unreadable = (what: string) =>
+  new CorosError('invalid_payload', `COROS returned ${what} this app cannot read.`);
+
+/** One page of `/activity/query`; an empty period comes back as `{ count: 0 }`. */
+export function readActivityPage(input: unknown, accountId: string) {
+  const page = row(input);
+  if (page.count === 0 && page.dataList === undefined) return { activities: [], pages: 0 };
+  if (!Array.isArray(page.dataList)) throw unreadable('an activity list');
+  const activities = page.dataList.flatMap((item) => normalizeActivity(item, accountId) ?? []);
+  if (page.dataList.length && !activities.length) throw unreadable('activities');
+  const pages = typeof page.totalPage === 'number' ? page.totalPage : 1;
+  return { activities, pages };
+}
+
+/** Days of `/analyse/query`; t7dayList holds VO2max and threshold values dayList may leave empty. */
+export function readAnalyseDays(input: unknown) {
+  const data = row(input);
+  if (!Array.isArray(data.dayList)) throw unreadable('a health summary');
+  const days = [...data.dayList, ...(Array.isArray(data.t7dayList) ? data.t7dayList : [])];
+  if (days.length && !days.some((day) => corosDay(row(day).happenDay)))
+    throw unreadable('health days');
+  return days;
 }

@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { equipmentPreferencesSchema } from './equipment';
+import {
+  equipmentPreferencesSchema,
+  exerciseEquipmentListSchema,
+  totalEquipmentWeight,
+} from './equipment';
 import { validSportSelection, isRest } from './sports';
 
 export const sportSchema = z.string().min(1).max(100);
@@ -525,7 +529,8 @@ export const strengthExerciseSchema = z
       .max(255)
       .optional()
       .describe('Repetitions per set as free text, for example 8-10.'),
-    weightKg: nullableNumber.optional().describe('Load in kilograms.'),
+    equipment: exerciseEquipmentListSchema.optional(),
+    weightKg: nullableNumber.optional().describe('Total external load in kilograms.'),
     loadDescription: z
       .string()
       .max(1000)
@@ -534,9 +539,17 @@ export const strengthExerciseSchema = z
     restSeconds: nullableNumber.optional().describe('Rest between sets in seconds.'),
     instructions: privateNotes(notes).optional(),
   })
-  .strict();
+  .strict()
+  .refine((e) => {
+    const total = totalEquipmentWeight(e.equipment);
+    return total == null || e.weightKg == null || Math.abs(total - e.weightKg) < 0.00001;
+  }, 'The total external load must match the equipment weights.');
 export type StrengthExercise = z.infer<typeof strengthExerciseSchema>;
 const workoutFieldsWithoutDefaults = {
+  trainingLocationId: z
+    .union([idSchema, z.literal('bodyweight')])
+    .nullable()
+    .describe('Saved location ID, bodyweight for no equipment, or null if unspecified.'),
   title: text,
   kind: z
     .enum(['workout', 'rest'])
@@ -562,6 +575,7 @@ const workoutFieldsWithoutDefaults = {
   notes: privateNotes(narrativeSchema),
 };
 const workoutFields = {
+  trainingLocationId: workoutFieldsWithoutDefaults.trainingLocationId.optional(),
   title: workoutFieldsWithoutDefaults.title,
   kind: workoutFieldsWithoutDefaults.kind.optional(),
   sport: workoutFieldsWithoutDefaults.sport,
@@ -601,6 +615,7 @@ function validateWorkout(value: z.infer<typeof unrefinedWorkoutValues>, ctx: z.R
   }
   if (isRest(value)) {
     if (
+      value.trainingLocationId != null ||
       value.sport !== null ||
       value.sportSubgroup != null ||
       value.durationSeconds !== null ||

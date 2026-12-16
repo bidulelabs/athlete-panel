@@ -102,6 +102,9 @@ export function WorkoutReviewPanel({
               <WorkoutStatusBadge status={workout.status} />
             )}
           </div>
+          {workout.location && (
+            <p className="inspector-overview">Training location · {workout.location}</p>
+          )}
           {overview && <p className="inspector-overview">{overview}</p>}
         </>
       )}

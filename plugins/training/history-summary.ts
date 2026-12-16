@@ -21,6 +21,7 @@ const labels: Record<string, string> = {
   body: 'Note text',
   steps: 'Intervals',
   exercises: 'Strength exercises',
+  trainingLocationId: 'Training location',
   order: 'Position in day',
   sport: 'Sport group',
   sportSubgroup: 'Sport subgroup',

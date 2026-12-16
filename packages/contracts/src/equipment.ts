@@ -49,7 +49,11 @@ export const equipmentQuantitySchema = z.number().int().positive().max(1000);
 const kg = z.number().positive().max(10000);
 const fixed = z.object({ weightKg: kg, quantity: equipmentQuantitySchema.optional() }).strict();
 const item = { equipmentId: equipmentIdSchema, preference: preference.optional() };
-const quantity = equipmentQuantitySchema.optional();
+const quantity = equipmentQuantitySchema
+  .optional()
+  .describe(
+    'Number of individual items. Omit for an unknown inventory count or one prescribed item.',
+  );
 const distinct = (ids: string[]) => ids.length === new Set(ids).size;
 export const equipmentInventoryItemSchema = z
   .discriminatedUnion('type', [
@@ -148,3 +152,48 @@ export function equipmentPreference(
     'neutral'
   );
 }
+
+export const exerciseEquipmentSchema = z
+  .object({
+    equipmentId: equipmentIdSchema,
+    customName: name
+      .optional()
+      .describe('Snapshot of the custom item name, only for custom UUIDs.'),
+    quantity,
+    unitWeightKg: kg.optional().describe('Weight of one item in kg. Quantity defaults to one.'),
+  })
+  .strict()
+  .superRefine((entry, ctx) => {
+    const builtIn = equipmentCatalogue.find((d) => d.id === entry.equipmentId);
+    if (Boolean(builtIn) === Boolean(entry.customName))
+      ctx.addIssue({ code: 'custom', message: 'Only custom equipment needs a custom name.' });
+    if (builtIn && !builtIn.weighted && entry.unitWeightKg != null)
+      ctx.addIssue({ code: 'custom', message: 'This equipment does not take a weight.' });
+  });
+export type ExerciseEquipment = z.infer<typeof exerciseEquipmentSchema>;
+export const exerciseEquipmentListSchema = z
+  .array(exerciseEquipmentSchema)
+  .max(12)
+  .refine(
+    (rows) => distinct(rows.map((r) => r.equipmentId)),
+    'Use the quantity for identical equipment.',
+  );
+export function totalEquipmentWeight(rows: ExerciseEquipment[] = []): number | undefined {
+  let total: number | undefined;
+  for (const row of rows) {
+    if (row.unitWeightKg == null) {
+      // Only known supports can safely contribute zero. Custom snapshots omit the weight type.
+      const definition = equipmentCatalogue.find((d) => d.id === row.equipmentId);
+      if (definition?.weighted !== false) return undefined;
+      continue;
+    }
+    total = (total ?? 0) + row.unitWeightKg * (row.quantity ?? 1);
+  }
+  return total;
+}
+export type EquipmentCompatibility = {
+  equipmentId: string;
+  availability: 'available' | 'unknown' | 'unavailable';
+  reason?: 'missing' | 'quantity' | 'weight';
+  preference: EquipmentPreference;
+};

@@ -4,7 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- An assistant can now rename a plan, and change its description when it has notes access, even after you logged sessions in that plan. Moving the start date of such a plan is still refused, for the assistant and for you. No upgrade step is needed.
+- An assistant can now rename a plan, and change its description when it has notes access, even after you logged sessions in that plan and even when its access starts after them. Moving the start date of such a plan is still refused, for the assistant and for you. No upgrade step is needed.
 
 - The training assistant now follows general running principles and works with your own method or coach. It can also draw on optional reference values from a published running method, cited in the guides: session types, limits on hard sessions and the long run, season phases and builds for 10 km, half marathon and marathon races. It judges them against your history and goals and does not apply them by default. It sets paces only from a recent race or a completed session, restarts after a break at a lower volume without catching up and says which approach it chose. The final review of every training proposal now also checks that weekly totals, session counts and each prescribed session match the announced progression. Taper and recovery by race priority are unchanged. Use the updated skills from this checkout. No server upgrade is needed for this change.
 

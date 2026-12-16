@@ -14,9 +14,10 @@ import { loadWorkspace } from '../../instance/services';
 import { mutate } from '../../plugins/training/service';
 
 const url = isolatedDatabaseUrl();
-const range = { from: '2026-10-19', to: '2026-10-25' };
+const grantDates = { from: '2026-10-26', to: '2026-11-01' };
 const planId = randomUUID();
-const workoutId = randomUUID();
+const loggedWorkoutId = randomUUID();
+const pendingWorkoutId = randomUUID();
 beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = url;
@@ -39,15 +40,24 @@ beforeEach(async () => {
       {
         action: 'workout.create',
         values: {
-          id: workoutId,
+          id: loggedWorkoutId,
           title: 'Easy run',
           sport: 'running',
           schedule: { kind: 'plan', planId, day: 6 },
         },
       },
       {
+        action: 'workout.create',
+        values: {
+          id: pendingWorkoutId,
+          title: 'Long run',
+          sport: 'running',
+          schedule: { kind: 'plan', planId, day: 10 },
+        },
+      },
+      {
         action: 'workout.complete',
-        id: workoutId,
+        id: loggedWorkoutId,
         expectedRevision: 1,
         values: { status: 'completed', performedDate: '2026-10-24', durationSeconds: 3000 },
       },
@@ -62,7 +72,7 @@ async function proposePlanUpdate(includeNotes: boolean, values: Record<string, u
     label: 'Synthetic planning',
     version: 2,
     history: null,
-    planning: { ...range, includeNotes },
+    planning: { ...grantDates, includeNotes },
   });
   const { contextDigest } = await contextForToken(token);
   return submitProposal(token, {
@@ -73,7 +83,7 @@ async function proposePlanUpdate(includeNotes: boolean, values: Record<string, u
   });
 }
 
-it('lets an agent rename a plan that has a logged session', async () => {
+it('lets an agent rename a plan whose logged session is before the grant dates', async () => {
   const proposal = await proposePlanUpdate(false, { title: 'Build to April' });
   await applyProposal({
     id: proposal.id,
@@ -89,7 +99,9 @@ it('lets an agent rename a plan that has a logged session', async () => {
       startDate: '2026-10-19',
     },
   ]);
-  expect(workspace.workouts[0]?.completion).toMatchObject({ status: 'completed' });
+  expect(workspace.workouts.find((item) => item.id === loggedWorkoutId)?.completion).toMatchObject({
+    status: 'completed',
+  });
 });
 
 it('lets an agent with notes access change the description of a plan that has a logged session', async () => {
@@ -108,5 +120,12 @@ it('refuses an agent that moves the start date of a plan that has a logged sessi
   await expect(proposePlanUpdate(true, { startDate: '2026-10-20' })).rejects.toMatchObject({
     code: 'HISTORY_CONFLICT',
   });
+  expect(await connection()`select id from host.proposals`).toHaveLength(0);
+});
+
+it('refuses an agent that sends the start date of a plan that starts before the grant dates', async () => {
+  await expect(
+    proposePlanUpdate(false, { title: 'Build to April', startDate: '2026-10-19' }),
+  ).rejects.toMatchObject({ code: 'out_of_scope', status: 403 });
   expect(await connection()`select id from host.proposals`).toHaveLength(0);
 });

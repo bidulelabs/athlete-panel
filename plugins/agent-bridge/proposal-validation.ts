@@ -599,6 +599,20 @@ function assertRacePlanChange(change: EntityChange, after: WorkspaceState, scope
   );
 }
 
+function onlyChangesPlanText(change: EntityChange, commands: readonly (Command | AgentCommand)[]) {
+  const planCommands = commands.filter(
+    (command) => command.action.startsWith('plan.') && 'id' in command && command.id === change.id,
+  );
+  return (
+    change.before !== null &&
+    change.after !== null &&
+    planCommands.length > 0 &&
+    planCommands.every(
+      (command) => command.action === 'plan.update' && !('startDate' in command.values),
+    )
+  );
+}
+
 export function assertBounded(
   changes: EntityChange[],
   before: WorkspaceState,
@@ -675,6 +689,7 @@ export function assertBounded(
     );
     if (change.entity === 'note')
       assert(scope.includeNotes, 'forbidden', 'This grant does not include notes.', 403);
+    if (change.entity === 'plan' && onlyChangesPlanText(change, commands)) continue;
     for (const [value, state] of [
       [change.before, before],
       [change.after, after],

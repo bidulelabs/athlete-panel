@@ -2,15 +2,34 @@ import { describe, expect, it } from 'vitest';
 import {
   destinationOpening,
   openingFromSearch,
-  raceTabs,
+  raceTabsFor,
   renamedRaceTabs,
   reviewTabIsOpen,
+  tabOrFirst,
 } from '../../plugins/race-analysis/race-tabs';
 import { tabFromSearch } from '../../packages/ui/src/hooks/use-tab-in-address';
 
 describe('race tabs', () => {
-  it('keeps four tabs', () => {
-    expect(raceTabs).toEqual(['course', 'preparation', 'race-day', 'review']);
+  it('gives a race with no type, or a trail race, the four tabs', () => {
+    expect(raceTabsFor({}, true)).toEqual(['course', 'preparation', 'race-day', 'review']);
+    expect(raceTabsFor({ raceType: 'trail' }, false)).toEqual([
+      'course',
+      'preparation',
+      'race-day',
+    ]);
+  });
+
+  it('gives a road race Preparation, and Review once it is open', () => {
+    expect(raceTabsFor({ raceType: 'road' }, false)).toEqual(['preparation']);
+    expect(raceTabsFor({ raceType: 'road' }, true)).toEqual(['preparation', 'review']);
+  });
+
+  it('opens Preparation when a road race is sent to a tab it does not have', () => {
+    const roadTabs = raceTabsFor({ raceType: 'road' }, false);
+    for (const absent of ['course', 'race-day'] as const)
+      expect(tabOrFirst(roadTabs, absent)).toBe('preparation');
+    expect(tabOrFirst(raceTabsFor({ raceType: 'road' }, true), 'review')).toBe('review');
+    expect(tabOrFirst(raceTabsFor({}, false), 'review')).toBe('course');
   });
 
   it('opens the fold, the card or the tab each destination names', () => {
@@ -33,7 +52,9 @@ describe('race tabs', () => {
     for (const removed of ['scenarios', 'nutrition', 'race-card'] as const) {
       const opening = openingFromSearch(`?race=abc&tab=${removed}`);
       expect(opening.tab).toBe(renamedRaceTabs[removed]);
-      expect(tabFromSearch(raceTabs, `?tab=${removed}`, renamedRaceTabs)).toBe(opening.tab);
+      expect(tabFromSearch(raceTabsFor({}, true), `?tab=${removed}`, renamedRaceTabs)).toBe(
+        opening.tab,
+      );
     }
     expect(openingFromSearch('?tab=preparation')).toEqual({
       tab: 'course',

@@ -1,6 +1,24 @@
-export const raceTabs = ['course', 'preparation', 'race-day', 'review'] as const;
-export const raceTabsWithoutReview = ['course', 'preparation', 'race-day'] as const;
-export type RaceTab = (typeof raceTabs)[number];
+import type { RaceType } from '@athlete-panel/contracts';
+
+export type RaceTab = 'course' | 'preparation' | 'race-day' | 'review';
+
+const trailTabs = ['course', 'preparation', 'race-day'] as const;
+const trailTabsWithReview = ['course', 'preparation', 'race-day', 'review'] as const;
+const roadTabs = ['preparation'] as const;
+const roadTabsWithReview = ['preparation', 'review'] as const;
+
+export const isRoadRace = (race: { raceType?: RaceType }) => race.raceType === 'road';
+
+export function raceTabsFor(
+  race: { raceType?: RaceType },
+  reviewIsOpen: boolean,
+): readonly [RaceTab, ...RaceTab[]] {
+  if (isRoadRace(race)) return reviewIsOpen ? roadTabsWithReview : roadTabs;
+  return reviewIsOpen ? trailTabsWithReview : trailTabs;
+}
+
+export const tabOrFirst = (tabs: readonly RaceTab[], tab: RaceTab) =>
+  tabs.includes(tab) ? tab : tabs[0]!;
 
 export type RaceDestination = RaceTab | 'scenarios' | 'nutrition' | 'race-card';
 export type PreparationSection = 'scenarios' | 'nutrition';

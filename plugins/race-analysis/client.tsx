@@ -40,13 +40,13 @@ import { RaceReviewTab } from './race-review-tab';
 import {
   destinationOpening,
   openingFromSearch,
-  raceTabs,
-  raceTabsWithoutReview,
+  isRoadRace,
+  raceTabsFor,
   renamedRaceTabs,
   reviewTabIsOpen,
+  tabOrFirst,
   type PreparationSection,
   type RaceDestination,
-  type RaceTab,
 } from './race-tabs';
 import { racesInSeasonBlock } from './race-season';
 import { SeasonBlock } from './season-block';
@@ -441,14 +441,16 @@ function SelectedRace({
   undoing: ReturnType<typeof useAction>;
 }) {
   const { value, error, loading, reload } = useRaceAnalysis(raceId, props.request);
+  const selectedRace = props.data.events.find((event) => event.id === raceId)!;
+  const roadRace = isRoadRace(selectedRace);
   const reviewIsOpen = reviewTabIsOpen(
-    props.data.events.find((event) => event.id === raceId)!.date,
+    selectedRace.date,
     todayInTimeZone(props.data.profile?.timezone),
     props.data.raceReviews.some((review) => review.eventId === raceId),
   );
-  const tabs: readonly [RaceTab, ...RaceTab[]] = reviewIsOpen ? raceTabs : raceTabsWithoutReview;
+  const tabs = raceTabsFor(selectedRace, reviewIsOpen);
   const [chosenTab, setTab] = useTabInAddress(tabs, renamedRaceTabs);
-  const tab = tabs.includes(chosenTab) ? chosenTab : 'course';
+  const tab = tabOrFirst(tabs, chosenTab);
   const [opening] = useState(() =>
     openingFromSearch(typeof window === 'undefined' ? '' : window.location.search),
   );
@@ -458,7 +460,7 @@ function SelectedRace({
   const [cardOpen, setCardOpen] = useState(opening.card);
   const go = (destination: RaceDestination) => {
     const target = destinationOpening(destination);
-    setTab(target.tab);
+    setTab(tabOrFirst(tabs, target.tab));
     if (target.section) setPreparationSection(target.section);
     setCardOpen(target.card);
   };
@@ -496,15 +498,19 @@ function SelectedRace({
       }}
     >
       <TabsList className="workspace-tabs race-tabs" aria-label="Race views">
-        <TabsTrigger value="course" disabled={undoing.busy}>
-          Course
-        </TabsTrigger>
+        {!roadRace && (
+          <TabsTrigger value="course" disabled={undoing.busy}>
+            Course
+          </TabsTrigger>
+        )}
         <TabsTrigger value="preparation" disabled={undoing.busy}>
           Preparation
         </TabsTrigger>
-        <TabsTrigger value="race-day" disabled={undoing.busy} onClick={() => setCardOpen(false)}>
-          Race day
-        </TabsTrigger>
+        {!roadRace && (
+          <TabsTrigger value="race-day" disabled={undoing.busy} onClick={() => setCardOpen(false)}>
+            Race day
+          </TabsTrigger>
+        )}
         {reviewIsOpen && (
           <TabsTrigger value="review" disabled={undoing.busy}>
             Review
@@ -571,21 +577,24 @@ function SelectedRace({
             reload={reload}
             undoing={undoing}
             visible={tab === 'preparation'}
+            roadRace={roadRace}
           />
-          <PreparationSections
-            analysis={value}
-            estimateWithEffortAndWeather={estimateWithEffortAndWeather}
-            data={props.data}
-            request={props.request}
-            reload={reload}
-            openSection={preparationSection}
-            onToggle={(section, open) =>
-              setPreparationSection((current) =>
-                open ? section : current === section ? null : current,
-              )
-            }
-            onOpen={go}
-          />
+          {!roadRace && (
+            <PreparationSections
+              analysis={value}
+              estimateWithEffortAndWeather={estimateWithEffortAndWeather}
+              data={props.data}
+              request={props.request}
+              reload={reload}
+              openSection={preparationSection}
+              onToggle={(section, open) =>
+                setPreparationSection((current) =>
+                  open ? section : current === section ? null : current,
+                )
+              }
+              onOpen={go}
+            />
+          )}
         </div>
       </TabsContent>
     </Tabs>

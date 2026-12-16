@@ -45,12 +45,14 @@ export function Preparation({
   reload,
   undoing,
   visible,
+  roadRace,
   onDirty,
 }: Pick<PluginPageProps, 'data' | 'request'> &
   Pick<RaceAnalysis, 'race' | 'course'> & {
     reload: () => Promise<unknown>;
     undoing: ReturnType<typeof useAction>;
     visible: boolean;
+    roadRace: boolean;
     onDirty: (dirty: boolean) => void;
   }) {
   const visibleRef = useRef(visible);
@@ -259,9 +261,14 @@ export function Preparation({
             defaultValue={racePlan?.briefing ?? ''}
           />
         </Field>
+        {racePlan?.startTime && roadRace && (
+          <p className="race-hint">Start at {racePlan.startTime}.</p>
+        )}
         {rows.length === 0 ? (
           <p className="race-hint">
-            No pacing sections yet. Your agent writes them from the course.
+            {roadRace
+              ? 'No pace or passing times yet. Your agent writes them.'
+              : 'No pacing sections yet. Your agent writes them from the course.'}
           </p>
         ) : (
           <div className="race-folds">

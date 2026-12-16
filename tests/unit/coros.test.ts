@@ -266,17 +266,22 @@ Steps: 8,000 | Calories: 900 kcal
 });
 
 describe('COROS FIT import', () => {
+  type Message = Parameters<Encoder['onMesg']>[1];
   function fit(sessions: object[], offsetSeconds = 3600) {
     const start = new Date('2026-03-10T08:00:00Z');
     const encoder = new Encoder();
-    encoder.onMesg(Profile.MesgNum.FILE_ID, { type: 'activity', timeCreated: start });
+    encoder.onMesg(Profile.MesgNum.FILE_ID, { type: 'activity', timeCreated: start } as Message);
     for (const session of sessions)
-      encoder.onMesg(Profile.MesgNum.SESSION, { startTime: start, timestamp: start, ...session });
+      encoder.onMesg(Profile.MesgNum.SESSION, {
+        startTime: start,
+        timestamp: start,
+        ...session,
+      } as Message);
     encoder.onMesg(Profile.MesgNum.ACTIVITY, {
       timestamp: start,
       localTimestamp: Math.round(start.getTime() / 1000) - 631065600 + offsetSeconds,
       numSessions: sessions.length,
-    });
+    } as Message);
     return encoder.close();
   }
 

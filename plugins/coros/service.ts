@@ -299,12 +299,21 @@ export async function sleepAuthorize() {
 }
 
 /** OAuth redirect target. Returns the path to send the browser back to. */
+// The browser comes back from COROS without the SameSite=Strict session cookie, so the
+// one-time state, created by an owner operation, is what authorizes this request.
 export async function completeSleepAuthorization(params: URLSearchParams) {
-  const sleep = await getSleep();
-  const pending = sleep.pending;
   const state = params.get('state');
-  if (!pending || !state || state !== pending.state || Date.now() - pending.createdAt > 15 * 60_000)
-    return '/coros?sleep=expired';
+  const { sleep, pending } = await transaction(async (tx) => {
+    const current = await getSleep(tx);
+    const valid =
+      current.pending &&
+      state === current.pending.state &&
+      Date.now() - current.pending.createdAt <= 15 * 60_000;
+    if (!valid) return { sleep: current, pending: null };
+    await saveSetting(tx, 'corosSleep', { ...current, pending: null });
+    return { sleep: current, pending: current.pending };
+  });
+  if (!state || !pending) return '/coros?sleep=expired';
   const code = params.get('code');
   if (!code || !sleep.clientId || !sleep.redirectUri) return '/coros?sleep=denied';
   const endpoints = await discoverEndpoints();

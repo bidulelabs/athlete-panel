@@ -226,10 +226,22 @@ const SYNC_LABELS: Record<(typeof SYNC_STATES)[number], string> = {
   later: 'beyond 90 days',
 };
 
+/** Says what the click did: the push runs in the background, so nothing else changes at once. */
+function sendNotice(sync: CorosWorkoutSync) {
+  if (!sync.connected) return 'Connect the COROS account or the COROS MCP first.';
+  const entries = Object.values(sync.workouts);
+  const waiting = entries.filter((entry) => entry.state === 'pending').length;
+  const refused = entries.filter((entry) => entry.state === 'error').length;
+  if (waiting || refused)
+    return `Sending ${waiting + refused} workout(s) in the background; badges update in a minute.`;
+  return 'Everything is already on COROS.';
+}
+
 function WatchSection({ request }: { request: Request }) {
   const action = useAction();
   const [sync, setSync] = useState<CorosWorkoutSync | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     request('coros', 'workout-sync', {}).then(
@@ -283,12 +295,17 @@ function WatchSection({ request }: { request: Request }) {
           variant="outline"
           disabled={action.busy}
           onClick={() =>
-            void action.run(async () => setSync(await request('coros', 'push-workouts', {})))
+            void action.run(async () => {
+              const next = await request('coros', 'push-workouts', {});
+              setSync(next);
+              setNotice(sendNotice(next));
+            })
           }
         >
           <Send size={15} /> Send now
         </Button>
       </div>
+      {notice && <p role="status">{notice}</p>}
     </section>
   );
 }

@@ -21,7 +21,7 @@ Only with `allowCoachingDecision`, for substantive training programming, include
 
 ## Coaching preferences
 
-Read `profile.coachingPreferences` only when shared. A one-off instruction takes precedence for this program. Propose `coachingPreferences.update` only on an explicit request to remember a lasting change, with `allowCoachingPreferences`, the current profile revision and just the requested fields. Never claim a preference is saved until owner approval.
+Read `profile.coachingPreferences` only when shared. Training locations and equipment use their own permissions and permanence rules below. A one-off instruction takes precedence for this program. Propose `coachingPreferences.update` only on an explicit request to remember a lasting change, with `allowCoachingPreferences`, the current profile revision and just the requested fields. Never claim a preference is saved until owner approval.
 
 ## Injury updates and workout feedback
 
@@ -82,3 +82,11 @@ Finish by reporting the proposal identifier and explaining the intended changes 
 Keep the grant token in the CLI's protected local configuration (or its advanced stdin configuration path); do not include it in a proposal, prompt, example, checked-in file or ordinary logs. Read only the context needed for the task. The owner controls their external model service and which health/training context they share with it.
 
 Canonical source: this file. Claude discovery copies are generated from it.
+
+## Equipment and locations
+
+For strength planning and durable equipment statements use the [equipment guide](../../../.agents/skills/athlete-panel-training-coaching/references/equipment-selection.md). Read the current profile, selected workouts and approved history first. Only `includeEquipmentPreferences` exposes saved locations and `profile.equipmentPreferences`. Absence of permission means unknown. A readable profile without the field starts with `{"defaultLocationId":null,"locations":[],"custom":[],"preferences":{}}`. Keep existing IDs and allocate fresh UUIDs for new locations and custom definitions. Use the command schema for catalogue keys. Resolve synonyms and check for duplicates.
+
+A clear lasting equipment statement permits preparing `equipmentPreferences.update` for review with **both** `includeEquipmentPreferences` and `allowEquipmentPreferences`. Use the current profile revision and the full equipment object only, merging the stated change into the latest inventory. Preserve unrelated locations, weights and preferences. Archive in place. Put this command before dependent workouts in one atomic proposal. Read again and reconcile on revision conflict. For a temporary request change only the affected sessions. Never update equipment from logged performance or assume approval.
+
+Use `trainingLocationId` for a shared active location or `"bodyweight"` for no gear. Omit private locations without sharing. A planning connection can prescribe equipment without inventory access. For a bench and two dumbbells, include `"equipment":[{"equipmentId":"bench"},{"equipmentId":"dumbbells","quantity":2,"unitWeightKg":8}]` on the exercise. If given, exercise `weightKg` is the total, here 16. Use a custom UUID and its `customName` snapshot only for a custom item. Leave legacy text alone. Actual loads and reps still need an explicit report and the logging workflow. A logging-only connection never reads inventories.

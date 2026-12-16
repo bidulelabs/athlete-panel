@@ -433,12 +433,12 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.28.0",
+    "version": "2.29.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.28.0",
+      "version": "2.29.0",
       "hostApi": "^1.9.0",
       "dependencies": {
         "training": "^2.30.0",

@@ -179,8 +179,17 @@ export const exerciseEquipmentListSchema = z
     'Use the quantity for identical equipment.',
   );
 export function totalEquipmentWeight(rows: ExerciseEquipment[] = []): number | undefined {
-  if (!rows.some((r) => r.unitWeightKg != null)) return undefined;
-  return rows.reduce((total, row) => total + (row.unitWeightKg ?? 0) * (row.quantity ?? 1), 0);
+  let total: number | undefined;
+  for (const row of rows) {
+    if (row.unitWeightKg == null) {
+      // Only known supports can safely contribute zero. Custom snapshots omit the weight type.
+      const definition = equipmentCatalogue.find((d) => d.id === row.equipmentId);
+      if (definition?.weighted !== false) return undefined;
+      continue;
+    }
+    total = (total ?? 0) + row.unitWeightKg * (row.quantity ?? 1);
+  }
+  return total;
 }
 export type EquipmentCompatibility = {
   equipmentId: string;

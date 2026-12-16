@@ -74,6 +74,7 @@ export function equipmentCompatibility(
   if (!item)
     return location?.mode === 'complete' ? result('unavailable', 'missing') : result('unknown');
   let count: number | undefined;
+  let unknownWeight = weight != null && item.type === 'available';
   const epsilon = 0.00001;
   if (item.type === 'fixed') {
     if (weight != null) {
@@ -93,12 +94,11 @@ export function equipmentCompatibility(
         (step && Math.abs(offset - Math.round(offset / step) * step) > epsilon)
       )
         return result('unavailable', 'weight');
-      if (!step && offset > epsilon && weight < item.maxKg - epsilon) return result('unknown');
+      unknownWeight = !step && offset > epsilon && weight < item.maxKg - epsilon;
     }
   }
   if (count != null && (quantity ?? 1) > count) return result('unavailable', 'quantity');
-  if (((quantity ?? 1) > 1 && count == null) || (weight != null && item.type === 'available'))
-    return result('unknown');
+  if (unknownWeight || ((quantity ?? 1) > 1 && count == null)) return result('unknown');
   return result('available');
 }
 export function equipmentWarnings(

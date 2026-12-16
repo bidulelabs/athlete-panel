@@ -184,6 +184,14 @@ for (const theme of ['light', 'dark'])
       await form.getByLabel('Weight per item').fill('12');
       await expect(form.getByText('24 kg', { exact: true })).toBeVisible();
       await expect(form.getByText('Equipment availability')).toHaveCount(0);
+      await item.selectOption('plates');
+      await expect(form.getByText(/Total external weight/)).toHaveCount(0);
+      const manual = form.getByLabel('Weight · kg', { exact: true });
+      await expect(manual).toHaveValue('');
+      await manual.fill('30');
+      await form.getByRole('button', { name: 'Remove Weight plates' }).click();
+      await expect(manual).toHaveCount(0);
+      await expect(form.getByText('24 kg', { exact: true })).toBeVisible();
       await where.selectOption('bodyweight');
       await expect(form.getByText('Equipment availability')).toBeVisible();
       await where.selectOption(location);

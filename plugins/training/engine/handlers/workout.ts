@@ -103,6 +103,9 @@ export function handleWorkout(
           ? keepLoggedExerciseIds(workout, exercises)
           : undefined;
       Object.assign(workout, command.values, loggedExercises ? { exercises: loggedExercises } : {});
+      // A rest day cannot inherit a location that may be hidden from the proposing agent.
+      if (command.values.kind === 'rest' && command.values.trainingLocationId === undefined)
+        delete workout.trainingLocationId;
       if (oldBucket !== bucket(workout, state) || command.values.order !== undefined)
         ordering.place(workout, command.values.order ?? 10000);
       break;

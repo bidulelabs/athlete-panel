@@ -160,7 +160,7 @@ export async function status(tx: Sql = sql()): Promise<CorosStatus> {
       (select count(distinct data->>'localDate')::int from activity_records.records where kind='health' and not deleted and data->>'provider'='coros') as health_days`;
   const [job] = await tx<{ kind: string; status: string; progress: { label?: string } | null }[]>`
     select kind,status,progress from host.jobs where plugin_id=${PLUGIN}
-    and kind in ('coros-recent','coros-history') and status in ('queued','running','paused','failed') order by updated_at desc limit 1`;
+    and kind in ('coros-recent','coros-history') and status<>'cancelled' order by updated_at desc limit 1`;
   return corosStatusSchema.parse({
     connected: !!config,
     email: config?.email ?? null,

@@ -61,6 +61,7 @@ export function applyCommands(
   const context = createCommandContext(initial, state, options);
   for (const command of commands) {
     switch (command.action) {
+      case 'equipmentPreferences.update':
       case 'coachingPreferences.update':
       case 'profile.set':
         handleProfile(context, command);

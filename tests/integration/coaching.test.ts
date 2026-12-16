@@ -845,6 +845,83 @@ it('preserves equipment on duplication and archive, shares prescriptions without
   ).rejects.toMatchObject({ code: 'INVALID_LOCATION' });
 });
 
+async function workoutAtPrivateLocation() {
+  const id = randomUUID();
+  const location = randomUUID();
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [
+      { action: 'profile.set', expectedRevision: null, values: { goals: 'Strength' } },
+      {
+        action: 'equipmentPreferences.update',
+        expectedRevision: 1,
+        values: {
+          locations: [{ id: location, name: 'Private loft', mode: 'partial', items: [] }],
+          defaultLocationId: location,
+          preferences: {},
+          custom: [],
+        },
+      },
+      {
+        action: 'workout.create',
+        values: {
+          id,
+          title: 'Strength',
+          sport: 'fitness_equipment',
+          schedule: { kind: 'independent', date: range.from },
+          trainingLocationId: location,
+          exercises: [{ name: 'Press' }],
+        },
+      },
+    ],
+  });
+  const { token } = await connect();
+  expect((await contextForToken(token)).context.workouts[0]).not.toHaveProperty(
+    'trainingLocationId',
+  );
+  return { id, location, token };
+}
+
+it('rejects a private location UUID but accepts bodyweight without inventory access', async () => {
+  const { id, location, token } = await workoutAtPrivateLocation();
+  const propose = (trainingLocationId: string | null) =>
+    draft(token, [
+      {
+        action: 'workout.update',
+        id,
+        expectedRevision: 1,
+        values: { trainingLocationId },
+      },
+    ]);
+  for (const value of [location, null])
+    await expect(propose(value)).rejects.toMatchObject({
+      status: 403,
+      message: 'Training locations are private.',
+    });
+  await applyProposal(await propose('bodyweight'));
+  expect((await contextForToken(token)).context.workouts[0]?.trainingLocationId).toBe('bodyweight');
+});
+
+it('clears a hidden location on conversion to rest and restores it on undo', async () => {
+  const { id, location, token } = await workoutAtPrivateLocation();
+  const update = {
+    action: 'workout.update',
+    id,
+    expectedRevision: 1,
+    values: { kind: 'rest', sport: null, exercises: [], title: 'Rest' },
+  };
+  const proposal = await draft(token, [update]);
+  const applied = await applyProposal(proposal);
+  const workout = (await loadWorkspace()).workouts[0];
+  expect(workout).toMatchObject({ kind: 'rest', sport: null, exercises: [] });
+  expect(workout?.trainingLocationId).toBeUndefined();
+  await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).workouts[0]).toMatchObject({
+    trainingLocationId: location,
+    exercises: [{ name: 'Press' }],
+  });
+});
+
 it('blocks undo if a later workout still needs the location', async () => {
   const id = randomUUID();
   const run = (...commands: unknown[]) => mutate({ commands, idempotencyKey: randomUUID() });

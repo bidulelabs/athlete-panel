@@ -131,9 +131,11 @@ it('keeps per-item and total weights distinct and respects quantity, units and i
   const row = { equipmentId: 'dumbbells', quantity: 2, unitWeightKg: 12 };
   expect(totalEquipmentWeight([row, { equipmentId: 'bench' }])).toBe(24);
   expect(totalEquipmentWeight([{ equipmentId: 'rings' }])).toBeUndefined();
-  expect(
-    strengthExerciseSchema.safeParse({ name: 'Press', weightKg: 12, equipment: [row] }).success,
-  ).toBe(false);
+  const exercise = { name: 'Press', equipment: [row] };
+  expect(() => strengthExerciseSchema.parse({ ...exercise, weightKg: 12 })).toThrow(
+    'The total external load must match the equipment weights.',
+  );
+  expect(strengthExerciseSchema.parse({ ...exercise, weightKg: 24 }).weightKg).toBe(24);
   expect(equipmentCompatibility(row, settings, id)).toMatchObject({
     availability: 'available',
     preference: 'neutral',
@@ -147,6 +149,37 @@ it('keeps per-item and total weights distinct and respects quantity, units and i
     locations: [{ ...home, items: [{ equipmentId: 'dumbbells', type: 'available' as const }] }],
   };
   expect(equipmentCompatibility(row, inventory, id).availability).toBe('unknown');
+});
+it('keeps the total open until the weight of each loaded item is known', () => {
+  const bar = { equipmentId: 'barbell', unitWeightKg: 20 };
+  const plates = { equipmentId: 'plates', quantity: 2 };
+  expect(totalEquipmentWeight([bar, plates])).toBeUndefined();
+  expect(
+    totalEquipmentWeight([bar, { equipmentId: randomUUID(), customName: 'Chains' }]),
+  ).toBeUndefined();
+  expect(totalEquipmentWeight([bar, { ...plates, unitWeightKg: 5 }])).toBe(30);
+  const manual = { name: 'Press', equipment: [bar, plates], weightKg: 30 };
+  expect(strengthExerciseSchema.parse(manual)).toEqual(manual);
+});
+it('warns about too few adjustable dumbbells even when the weight step is unknown', () => {
+  const item = {
+    equipmentId: 'dumbbells',
+    type: 'adjustable' as const,
+    minKg: 5,
+    maxKg: 25,
+    quantity: 1,
+  };
+  const prefs = { ...settings, locations: [{ ...home, items: [item] }] };
+  const pair = { equipmentId: 'dumbbells', quantity: 2, unitWeightKg: 12 };
+  expect(equipmentCompatibility(pair, prefs, id)).toMatchObject({
+    availability: 'unavailable',
+    reason: 'quantity',
+  });
+  expect(equipmentWarnings([pair], prefs, id, false)[0]).toContain('Insufficient quantity');
+  expect(equipmentCompatibility({ ...pair, quantity: 1 }, prefs, id).availability).toBe('unknown');
+  expect(
+    equipmentCompatibility({ ...pair, quantity: 1, unitWeightKg: 5 }, prefs, id).availability,
+  ).toBe('available');
 });
 it('checks quantities at the requested fixed weight and shows options without substituting', () => {
   const item = {

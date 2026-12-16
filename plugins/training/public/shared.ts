@@ -1,6 +1,6 @@
 export * from '../dates';
 export { kilogramsPerPound } from '../strength-loads';
-export { unitFieldText } from '../unit-field';
+export { unitFieldText, unitFieldTextKeepingTyped } from '../unit-field';
 export * from '../equipment';
 export * from '../summary';
 export * from '../phase-targets';

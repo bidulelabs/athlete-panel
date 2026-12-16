@@ -221,6 +221,10 @@ export const operationContracts = {
       readOnly: true,
     },
     'push-workouts': operation(z.object({}).strict(), corosWorkoutSyncSchema),
+    'workout-settings': operation(
+      z.object({ enabled: z.boolean() }).strict(),
+      corosWorkoutSyncSchema,
+    ),
     'profile-suggestion': {
       ...operation(z.object({}).strict(), corosProfileSuggestionSchema),
       readOnly: true,

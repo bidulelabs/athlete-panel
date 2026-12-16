@@ -274,13 +274,31 @@ function WatchSection({ request }: { request: Request }) {
     <section className="coros-section" aria-labelledby="coros-watch">
       <h2 id="coros-watch">Workouts on the watch</h2>
       <p>
-        Planned running, cycling, trail, pool swimming and strength workouts of the next 90 days are
-        sent to the COROS calendar automatically, then to the watch at its next sync. Running and
-        cycling go through the official MCP; strength, swimming and trail runs on time go through
-        the Training Hub account, which also moves and deletes them. A green watch badge on a
-        calendar card means the workout is on COROS; red means it is still waiting or was refused.
+        When on, planned running, cycling, trail, pool swimming and strength workouts of the next 90
+        days are sent to the COROS calendar, then to the watch at its next sync. Running and cycling
+        go through the official MCP; strength, swimming and trail runs on time go through the
+        Training Hub account, which also moves and deletes the entries this app sent. A green watch
+        badge on a calendar card means the workout is on COROS; red means it is still waiting or was
+        refused.
       </p>
       {sync && (
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={sync.enabled}
+            disabled={action.busy}
+            onChange={(event) => {
+              const enabled = event.currentTarget.checked;
+              void action.run(async () => {
+                setSync(await request('coros', 'workout-settings', { enabled }));
+                setNotice(enabled ? 'Sending starts within a minute.' : 'Sending is off.');
+              });
+            }}
+          />
+          Send planned workouts to the watch (writes to your COROS calendar)
+        </label>
+      )}
+      {sync?.enabled && (
         <p>
           {counts.length
             ? counts.map(({ state, count }) => `${count} ${SYNC_LABELS[state]}`).join(' · ')
@@ -306,7 +324,7 @@ function WatchSection({ request }: { request: Request }) {
       <div className="coros-actions">
         <Button
           variant="outline"
-          disabled={action.busy}
+          disabled={action.busy || !sync?.enabled}
           onClick={() =>
             void action.run(async () => {
               const next = await request('coros', 'push-workouts', {});

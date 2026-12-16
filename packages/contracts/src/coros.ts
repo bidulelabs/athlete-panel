@@ -45,6 +45,8 @@ export type CorosWorkoutState = z.infer<typeof corosWorkoutStateSchema>;
 export const corosWorkoutSyncSchema = z
   .object({
     connected: z.boolean(),
+    /** Off until the owner asks: sending writes and deletes in the COROS calendar. */
+    enabled: z.boolean(),
     workouts: z.record(
       z.string(),
       z.object({ state: corosWorkoutStateSchema, message: z.string() }).strict(),

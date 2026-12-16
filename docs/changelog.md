@@ -8,6 +8,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 - The training assistant now follows general principles for trail, mountain and ultra training and works with your own method or coach. It can also draw on optional reference values from a published mountain and ultra running method, cited in the guides: zones from your own thresholds, climbing caps, long race volumes, ski touring counted by climbing time, the return to running after a ski season and muscular endurance sessions for steep terrain. It judges them against your history, goals and response to training, does not apply them by default, labels them as conventions and says which approach it chose and why. Taper and recovery by race priority are unchanged. Use the updated skills from this checkout, or rebuild and restart a self-hosted instance to refresh the agent setup files that connected assistants download. No database migration is needed.
 
+- With a [smart trainer](features/trainer-control.md) connected, **Start ride** sets the resistance and waits for the first reading above 0 W before starting the timer. You get the full first interval even if you take a moment to get on the bike.
+
 ## v0.14.0 (2026-12-15)
 
 You can now [connect an agent](https://github.com/bidulelabs/athlete-panel/blob/v0.14.0/docs/ai-agents.md#connect-an-agent) without cloning Athlete Panel. Your agent can use workout feedback, recorded strength results and decisions you approve to adapt future training.

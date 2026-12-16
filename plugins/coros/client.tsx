@@ -19,9 +19,21 @@ import {
   useAction,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import { HeartPulse, Moon, Pause, Play, RefreshCw, Send, Unplug, Upload } from 'lucide-react';
+import {
+  CircleCheck,
+  HeartPulse,
+  LoaderCircle,
+  Moon,
+  Pause,
+  Play,
+  RefreshCw,
+  Send,
+  Unplug,
+  Upload,
+} from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './page.css';
+import { syncActive, syncProgress } from './sync-progress';
 import { WatchSyncBadge } from './watch-badge';
 
 export const contributions = { 'watch-sync': WatchSyncBadge };
@@ -385,8 +397,14 @@ function SyncSection({
   zone?: string;
 }) {
   const action = useAction();
+  const [requestedAt, setRequestedAt] = useState<number | null>(null);
   const run = (operation: 'sync' | 'pause' | 'disconnect', body: object) =>
-    void action.run(async () => onStatus(await request('coros', operation, body as never)));
+    void action.run(async () => {
+      if (operation === 'sync') setRequestedAt(Date.now());
+      onStatus(await request('coros', operation, body as never));
+    });
+  const syncing = action.busy || syncActive(status);
+  const progress = syncProgress(status, requestedAt);
   return (
     <section className="coros-section" aria-labelledby="coros-sync">
       <h2 id="coros-sync">Connection and sync</h2>
@@ -426,16 +444,24 @@ function SyncSection({
         )}
       </dl>
       <ErrorMessage error={status.lastError ?? action.error} />
+      {progress.state !== 'idle' && (
+        <p className="coros-progress" role="status" data-state={progress.state}>
+          {progress.state === 'done' ? (
+            <CircleCheck size={15} />
+          ) : (
+            <LoaderCircle className="spin" size={15} />
+          )}
+          {progress.text}
+        </p>
+      )}
       <div className="coros-actions">
-        <Button
-          disabled={action.busy || status.paused}
-          onClick={() => run('sync', { mode: 'recent' })}
-        >
-          <RefreshCw size={15} /> Sync now
+        <Button disabled={syncing || status.paused} onClick={() => run('sync', { mode: 'recent' })}>
+          <RefreshCw className={syncing ? 'spin' : undefined} size={15} />
+          {syncing ? 'Syncing…' : 'Sync now'}
         </Button>
         <Button
           variant="outline"
-          disabled={action.busy || status.paused}
+          disabled={syncing || status.paused}
           onClick={() => run('sync', { mode: 'history' })}
         >
           Re-import history
@@ -465,6 +491,7 @@ export default function CorosPage({ data, request, refresh }: PluginPageProps) {
       : (sleepNotices[new URLSearchParams(window.location.search).get('sleep') ?? ''] ?? ''),
   );
   const zone = data.profile?.timezone;
+  const active = !!status && syncActive(status);
   const fetchStatus = useCallback(async () => {
     try {
       setStatus(await request('coros', 'status', {}));
@@ -478,11 +505,15 @@ export default function CorosPage({ data, request, refresh }: PluginPageProps) {
   }, [fetchStatus]);
   useEffect(() => {
     if (!status?.connected) return;
-    const timer = setInterval(() => {
-      if (!document.hidden) void fetchStatus();
-    }, 10000);
+    // Poll fast while a job runs so the Sync button follows it closely.
+    const timer = setInterval(
+      () => {
+        if (!document.hidden) void fetchStatus();
+      },
+      active ? 2000 : 10000,
+    );
     return () => clearInterval(timer);
-  }, [status?.connected, fetchStatus]);
+  }, [status?.connected, active, fetchStatus]);
   const lastActivities = useRef<number | null>(null);
   useEffect(() => {
     if (status && lastActivities.current !== null && lastActivities.current !== status.activities)

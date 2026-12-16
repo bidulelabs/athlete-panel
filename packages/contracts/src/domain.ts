@@ -1714,7 +1714,7 @@ const agentRaceScenarioCreateCommand = z
 const equipmentCommand = z
   .object({
     action: z.literal('equipmentPreferences.update'),
-    expectedRevision: revisionSchema,
+    expectedRevision: revisionSchema.describe('Current revision of the athlete profile.'),
     values: equipmentPreferencesSchema.describe(
       'Complete equipment settings only. Preserve unedited locations, items and preferences. Archive unwanted locations in place.',
     ),
@@ -1821,6 +1821,7 @@ const injuryCommands = [
 const agentCommandsWithoutScenarios = [
   ...injuryCommands,
   preferencesCommand,
+  equipmentCommand,
   planCreateCommand,
   planUpdateCommand,
   planDeleteCommand,
@@ -2083,6 +2084,8 @@ export const planningScopeSchema = z
     logOnly: requestedLogActionSchema.optional(),
     includeCoachingHistory: z.boolean().optional(),
     allowCoachingDecision: z.boolean().optional(),
+    includeEquipmentPreferences: z.boolean().optional(),
+    allowEquipmentPreferences: z.boolean().optional(),
     includeCoachingPreferences: z.boolean().optional(),
     allowCoachingPreferences: z.boolean().optional(),
     includeFollowUp: z.boolean().optional(),
@@ -2119,6 +2122,8 @@ export const planningScopeSchema = z
   .superRefine((scope, ctx) => {
     calendarRange(scope, 1, ctx);
     if (
+      (scope.allowEquipmentPreferences && !scope.includeEquipmentPreferences) ||
+      (scope.logOnly && scope.includeEquipmentPreferences) ||
       (scope.allowCoachingPreferences && !scope.includeCoachingPreferences) ||
       (scope.logOnly &&
         (scope.includeCoachingPreferences ||
@@ -2315,6 +2320,13 @@ export function describeAgentAccess(
             : []),
           ...(planning.allowCoachingDecision
             ? ['Propose a coaching decision to remember with a training plan.']
+            : []),
+          ...(planning.includeEquipmentPreferences
+            ? [
+                planning.allowEquipmentPreferences
+                  ? 'Share training locations, equipment and preferences and propose updates.'
+                  : 'Share training locations, equipment and preferences for reading only.',
+              ]
             : []),
           ...(planning.includeCoachingPreferences
             ? [

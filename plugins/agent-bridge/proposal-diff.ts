@@ -1,3 +1,4 @@
+import { equipmentRows } from './equipment-review';
 import {
   racePriorityLabels,
   type Profile,
@@ -101,6 +102,7 @@ const labels: Record<string, string> = {
 const listItemLabels: Record<string, string> = {
   progress: 'Progress update',
   exercises: 'Exercise',
+  equipment: 'Equipment',
   pacing: 'Section',
   assumptions: 'Assumption',
   openQuestions: 'Open question',
@@ -294,6 +296,16 @@ export function proposalRows(
   ) => {
     if (JSON.stringify(before) === JSON.stringify(after)) return;
     const key = path.at(-1) ?? '';
+    if (change.entity === 'profile' && path.length === 1 && key === 'equipmentPreferences') {
+      rows.push(
+        ...equipmentRows(
+          (change.before as Profile | null)?.equipmentPreferences,
+          (change.after as Profile | null)?.equipmentPreferences,
+          units === 'imperial',
+        ),
+      );
+      return;
+    }
     if (
       change.entity === 'workout' &&
       path.length === 2 &&

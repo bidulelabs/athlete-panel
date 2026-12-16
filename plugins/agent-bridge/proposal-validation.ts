@@ -131,8 +131,10 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
           reason: '',
           ...(completion.notes !== undefined ? { notes: '' } : {}),
         };
+      const { trainingLocationId, ...visibleWorkout } = w;
       return {
-        ...w,
+        ...visibleWorkout,
+        ...(trainingLocationId === 'bodyweight' ? { trainingLocationId } : {}),
         completion,
         ...(!scope.includeNotes ? { notes: '', steps: withoutStepNotes(w.steps) } : {}),
         ...(w.exercises
@@ -301,6 +303,12 @@ export function assertReadableSources(
   const within = (date: string | null | undefined) =>
     Boolean(date && date >= scope.from && date <= scope.to);
   for (const command of commands) {
+    if (
+      (command.action === 'workout.create' || command.action === 'workout.update') &&
+      command.values.trainingLocationId !== undefined &&
+      command.values.trainingLocationId !== 'bodyweight'
+    )
+      assert(false, 'forbidden', 'Training locations are private.', 403);
     if (scope.logOnly)
       assert(
         command.action === scope.logOnly || command.action === 'workout.logStrengthLoads',

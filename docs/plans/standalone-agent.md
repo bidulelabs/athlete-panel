@@ -53,3 +53,5 @@ The synthetic approval form shows the editable code and the permissions to revie
 The production build and `pnpm check` passed with 2,182 unit tests. One coaching test inherited the enrollment limit from another suite. After isolating its synthetic request counter, all 727 integration tests passed on a disposable PostgreSQL 17 instance.
 
 All 50 private and 26 demo Chromium scenarios passed on synthetic desktop and phone layouts in light and dark themes, including workout planning and logging. An additional WebKit run with an emulated iPhone found that closing the guide could lose focus. Focusing the opening button before showing the guide fixed the issue. All three targeted WebKit scenarios then passed. No deployment was performed.
+
+The [review of PR #403](https://github.com/bidulelabs/athlete-panel/pull/403#discussion_r4950524555) prompted [unit tests for the fragment parser](../../tests/unit/agent-approval-code.test.ts). Removing uppercase normalization made the lowercase case fail. Restoring it passed all ten cases, including extra text, encoded separators, duplicate markers and repeated codes.

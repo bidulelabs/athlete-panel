@@ -41,7 +41,10 @@ export function offlineSnapshot(
     expiresAt,
     units: data.profile?.units ?? 'metric',
     timezone: data.profile?.timezone,
-    workouts: workouts.map(({ workout, date }) => ({ ...reviewWorkout(workout), date })),
+    workouts: workouts.map(({ workout, date }) => ({
+      ...reviewWorkout(workout, data.profile?.equipmentPreferences),
+      date,
+    })),
   };
 }
 

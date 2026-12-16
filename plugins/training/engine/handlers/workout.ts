@@ -45,6 +45,20 @@ export function handleWorkout(
   >,
 ): void {
   const { state, createId, get, checkSchedule, pendingForAgent, ordering } = context;
+  if (command.action === 'workout.create' || command.action === 'workout.update') {
+    const location = command.values.trainingLocationId;
+    const current =
+      command.action === 'workout.update'
+        ? state.workouts.find((w) => w.id === command.id)
+        : undefined;
+    if (
+      location &&
+      location !== 'bodyweight' &&
+      location !== current?.trainingLocationId &&
+      !state.profile?.equipmentPreferences?.locations.some((l) => l.id === location && !l.archived)
+    )
+      fail('INVALID_LOCATION', 'Choose an active training location or leave it unspecified.');
+  }
   switch (command.action) {
     case 'workout.create': {
       checkSchedule(command.values.schedule);

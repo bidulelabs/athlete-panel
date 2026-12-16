@@ -284,3 +284,13 @@ The workout inspector names the plan of a plan session ("Part of <plan title>"),
 ## Athlete reports
 
 [Adaptive coaching](adaptive-coaching.md) specifies injury progress, optional feedback on manual and linked workouts, and the relationship between deletion and undo.
+
+## Equipment prescriptions
+
+New strength and fitness equipment workouts and workouts with structured exercises initially select the active default from [training equipment](adaptive-coaching.md#training-equipment). Store the selection on the workout. Unspecified and bodyweight only remain distinct. Changing the default leaves existing sessions alone. Archiving preserves names and references. Duplicating copies the prescription and location without a completion.
+
+Each exercise accepts up to twelve distinct equipment types, including combinations such as a bench and two dumbbells. Enter the weight of **one** item. An omitted prescription quantity counts as one. A numeric equipment prescription supplies the external total in kilograms. Leave unknown weights blank. Older free text and total loads remain valid and are never parsed into equipment.
+
+The editor and proposal review flag known shortages, impossible weight steps and avoid preferences. Partial omissions and missing weights are unknown. Bodyweight requires no gear, even in a complete list. Pull-up bars and rings require equipment. Athletes can save unchanged. No weight substitution is automatic.
+
+Calendar workout details show the location and prescribed equipment. Logging suggests available equipment, keeps a separate total weight, equipment description and repetitions, and leaves actuals empty until entered. The [database cases](../../tests/integration/coaching.test.ts) exercise archive, duplication, logging and access boundaries. [Browser cases](../../tests/e2e/equipment.spec.ts) cover editing, warnings and separate recorded loads.

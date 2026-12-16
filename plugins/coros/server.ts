@@ -16,7 +16,13 @@ import {
   sync,
 } from './service';
 import { applyProfile, profileSuggestion } from './profile-sync';
-import { pushWorkouts, runWorkoutJob, scheduleWorkoutPush, workoutSync } from './workout-sync';
+import {
+  pushWorkouts,
+  runWorkoutJob,
+  scheduleWorkoutPush,
+  workoutSettings,
+  workoutSync,
+} from './workout-sync';
 
 const ownerOperation =
   (handler: (body: unknown) => Promise<unknown>): ServerPlugin['operations'][string] =>
@@ -41,6 +47,7 @@ export default {
     'sleep-disconnect': ownerOperation(sleepDisconnect),
     'workout-sync': () => workoutSync(),
     'push-workouts': ownerOperation(pushWorkouts),
+    'workout-settings': ownerOperation(workoutSettings),
     'profile-suggestion': () => profileSuggestion(),
     'apply-profile': ownerOperation(applyProfile),
   },

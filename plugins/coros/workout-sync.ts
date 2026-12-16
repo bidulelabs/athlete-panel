@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   corosWorkoutSyncSchema,
+  operationContracts,
   dateSchema,
   type CorosWorkoutSync,
   type Workout,
@@ -38,7 +39,8 @@ const JOB = 'coros-workouts';
 /** COROS schedules from today through today + 90 days; one day of margin for time zones. */
 const WINDOW_DAYS = 89;
 const RETRY_MS = 60 * 60 * 1000;
-const PER_RUN = 25;
+// Each workout takes 3 to 5 paced calls: a run must end well inside the 3-minute job lease.
+const PER_RUN = 10;
 const CHECK_INTERVAL_MS = 2 * 60 * 1000;
 let lastCheck = 0;
 
@@ -54,13 +56,18 @@ const trackedSchema = z.object({
 });
 type Tracked = z.infer<typeof trackedSchema>;
 const storeSchema = z.object({
+  enabled: z.boolean().default(false),
   workouts: z.record(z.string(), trackedSchema),
   orphans: z.array(z.object({ date: dateSchema, title: z.string() })),
 });
 type Store = z.infer<typeof storeSchema>;
 
 const getStore = async (tx: Sql): Promise<Store> =>
-  (await setting(tx, 'corosWorkouts', storeSchema)) ?? { workouts: {}, orphans: [] };
+  (await setting(tx, 'corosWorkouts', storeSchema)) ?? {
+    enabled: false,
+    workouts: {},
+    orphans: [],
+  };
 
 type Payload = { channel: 'mcp'; course: CorosCourse } | { channel: 'hub'; program: HubProgram };
 type Ready = {
@@ -164,7 +171,7 @@ export async function workoutSync(tx: Sql = sql()): Promise<CorosWorkoutSync> {
     await hubConnected(tx),
   ];
   const workouts: CorosWorkoutSync['workouts'] = {};
-  for (const item of items) {
+  for (const item of store.enabled ? items : []) {
     if (item.state !== 'ready') {
       // Blocked workouts belong on the watch: they show as not there yet.
       const state = item.state === 'blocked' ? 'pending' : item.state;
@@ -179,6 +186,7 @@ export async function workoutSync(tx: Sql = sql()): Promise<CorosWorkoutSync> {
   }
   return corosWorkoutSyncSchema.parse({
     connected: mcp || hub,
+    enabled: store.enabled,
     workouts,
     orphans: store.orphans.filter((orphan) => orphan.date >= start),
   });
@@ -187,7 +195,18 @@ export async function workoutSync(tx: Sql = sql()): Promise<CorosWorkoutSync> {
 /** Owner request to send now instead of waiting for the next worker tick. */
 export async function pushWorkouts() {
   await transaction(async (tx) => {
-    if (await anyConnected(tx)) await enqueue(tx, PLUGIN, JOB, {}, 20);
+    if ((await getStore(tx)).enabled && (await anyConnected(tx)))
+      await enqueue(tx, PLUGIN, JOB, {}, 20);
+  });
+  return workoutSync();
+}
+
+/** Owner switch for sending planned workouts to the COROS calendar. */
+export async function workoutSettings(body: unknown) {
+  const { enabled } = operationContracts.coros['workout-settings'].input.parse(body);
+  await transaction(async (tx) => {
+    await saveSetting(tx, 'corosWorkouts', { ...(await getStore(tx)), enabled });
+    if (enabled && (await anyConnected(tx))) await enqueue(tx, PLUGIN, JOB, {}, 20);
   });
   return workoutSync();
 }
@@ -199,7 +218,9 @@ export async function scheduleWorkoutPush() {
   lastCheck = Date.now();
   const tx = sql();
   if (!(await anyConnected(tx))) return;
-  const [{ items }, store] = [await candidates(tx), await getStore(tx)];
+  const store = await getStore(tx);
+  if (!store.enabled) return;
+  const { items } = await candidates(tx);
   const waiting = items.some(
     (item) => item.state === 'ready' && due(item, store.workouts[item.workout.id]),
   );
@@ -249,12 +270,16 @@ const rejected = (error: unknown) =>
 
 type Connections = { token: string | null; hub: CorosReader | null };
 
+/** The job lease expired mid-run; the worker that took the job over carries on. */
+class LeaseLost extends Error {}
+
 export async function runWorkoutJob(job: Job) {
   let label = 'Nothing to send';
   let error: string | null = null;
   try {
     const connections = { token: await sleepAccessToken(), hub: await trainingHubClient() };
-    if (connections.token || connections.hub) label = await pushAll(connections);
+    if (!(await getStore(sql())).enabled) label = 'Sending to the watch is off';
+    else if (connections.token || connections.hub) label = await pushAll(job, connections);
   } catch (caught) {
     error = failureMessage(caught);
   }
@@ -293,10 +318,17 @@ const updatedInPlace = (tracked: Tracked, sent: Sent, date: string) =>
   tracked.date === date &&
   tracked.idInPlan === sent.idInPlan;
 
-async function pushAll(connections: Connections) {
+async function pushAll(job: Job, connections: Connections) {
   const { items, start, ids } = await candidates(sql());
   const store = await getStore(sql());
-  const save = () => transaction((tx) => saveSetting(tx, 'corosWorkouts', store));
+  const save = () =>
+    transaction(async (tx) => {
+      // Another worker took over an expired lease: it sends too, so this run must stop
+      // before sending anything twice.
+      if (!(await holdsLease(tx, job))) throw new LeaseLost();
+      const current = await getStore(tx);
+      await saveSetting(tx, 'corosWorkouts', { ...store, enabled: current.enabled });
+    });
   let sent = 0;
   for (const item of items) {
     if (sent >= PER_RUN) break;

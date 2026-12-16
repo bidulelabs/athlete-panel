@@ -452,6 +452,7 @@
   max-width: none;
   max-height: none;
   margin: 0;
+  touch-action: none;
 }
 .race-route-full figcaption {
   justify-content: center;

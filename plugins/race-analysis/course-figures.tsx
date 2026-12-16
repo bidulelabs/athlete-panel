@@ -109,7 +109,7 @@ export function CourseRoute({
     });
     onSelect(best);
   };
-  const drawRoute = (label: string) => (
+  const drawRoute = (label: string, inDialog = false) => (
     <svg
       viewBox="0 0 320 320"
       role="img"
@@ -120,7 +120,7 @@ export function CourseRoute({
       <title>
         {baseMap.enabled ? 'Course route over a base map' : 'Course route without a base map'}
       </title>
-      <BaseMapTiles baseMap={baseMap} />
+      <BaseMapTiles baseMap={baseMap} loadedOnly={inDialog} />
       {baseMap.mapShown ? <g className="race-route-casing">{segments}</g> : null}
       {stretchOutline}
       {segments}
@@ -159,6 +159,7 @@ export function CourseRoute({
     </svg>
   );
   const point = track.points[selected] ?? track.points[0]!;
+  const pointText = `${distance(point.distanceMeters, units)}, elevation ${elevationLabel(point.elevationMeters, units)}`;
   return (
     <figure className="race-route">
       <figcaption>
@@ -179,12 +180,23 @@ export function CourseRoute({
       >
         <figure className="race-route race-route-full">
           <div className="race-route-stage">
-            {drawRoute('Course route. Move over it to select a point.')}
+            {drawRoute('Course route. Move over it to select a point.', true)}
           </div>
-          <figcaption>
-            {distance(point.distanceMeters, units)}, elevation{' '}
-            {elevationLabel(point.elevationMeters, units)}
-          </figcaption>
+          <figcaption>{pointText}</figcaption>
+          <div className="race-position">
+            <label>
+              <span>Course position</span>
+              <input
+                aria-label="Course position"
+                aria-valuetext={pointText}
+                type="range"
+                min="0"
+                max={track.points.length - 1}
+                value={selected}
+                onChange={(event) => onSelect(Number(event.target.value))}
+              />
+            </label>
+          </div>
           <BaseMapCredit baseMap={baseMap} />
         </figure>
       </Modal>

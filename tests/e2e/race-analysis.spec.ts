@@ -263,6 +263,11 @@ for (const theme of ['light', 'dark']) {
     if (info.project.name === 'mobile') await route.tap({ position });
     else await route.click({ position });
     await expect(caption).not.toHaveText(captionBefore);
+    const captionAfterPointer = await caption.innerText();
+    const dialogSlider = dialog.getByRole('slider', { name: 'Course position' });
+    await dialogSlider.focus();
+    await dialogSlider.press('End');
+    await expect(caption).not.toHaveText(captionAfterPointer);
     await page.screenshot({
       path: `.runtime/race-analysis/full-screen-${info.project.name}-${theme}.png`,
     });

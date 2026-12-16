@@ -136,17 +136,21 @@ function description(workout: Workout) {
   return (notes || `${workout.title}, sent by athlete-panel.`).slice(0, 1000);
 }
 
+/** True when a step, or the whole workout without steps, ends on time. */
+export function endsOnTime(workout: Workout) {
+  return workout.steps.length
+    ? intervals(workout.steps).some((step) => step.durationSeconds !== null)
+    : workout.distanceMeters === null && workout.durationSeconds !== null;
+}
+
 /** Translates a planned workout to the course format of the COROS MCP scheduling tools. */
 export function toCorosCourse(workout: Workout, ftpWatts: number | null): CourseResult {
   if (workout.kind === 'rest') return { unsupported: 'Rest day' };
   let sport = sportType(workout);
   if (!sport)
     return { unsupported: 'COROS takes only running, cycling and trail running workouts' };
-  const timed = workout.steps.length
-    ? intervals(workout.steps).some((step) => step.durationSeconds !== null)
-    : workout.distanceMeters === null && workout.durationSeconds !== null;
-  // COROS trail workouts cannot end on time: such a workout goes as a run.
-  if (sport === 5 && timed) sport = 1;
+  // MCP trail workouts cannot end on time: without the Training Hub such a workout goes as a run.
+  if (sport === 5 && endsOnTime(workout)) sport = 1;
   return {
     course: {
       sportType: sport,

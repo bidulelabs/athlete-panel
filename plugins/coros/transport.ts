@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 
 /**
- * Read-only client for the COROS Training Hub web API (the one behind training.coros.com).
+ * Client for the COROS Training Hub web API (the one behind training.coros.com).
  * COROS does not document it: every response is validated and unknown shapes are rejected.
+ * The only writes allowed are the training calendar ones, used to send planned workouts.
  */
 export const COROS_REGIONS = {
   eu: 'https://teameuapi.coros.com',
@@ -44,6 +45,8 @@ const ALLOWED_PATHS = new Set([
   '/activity/query',
   '/activity/detail/download',
   '/analyse/query',
+  '/training/schedule/query',
+  '/training/schedule/update',
 ]);
 
 export type CorosQuery = Record<string, string | number>;
@@ -56,6 +59,8 @@ export type CorosTokenStore = {
 export type CorosReader = {
   get(path: string, query?: CorosQuery): Promise<unknown>;
   post(path: string, query?: CorosQuery): Promise<unknown>;
+  /** POST with a JSON body, for the training calendar writes. */
+  write(path: string, body: unknown): Promise<unknown>;
   userId(): Promise<string>;
 };
 export type CorosClientOptions = {
@@ -185,21 +190,20 @@ export function createCorosClient(options: CorosClientOptions): CorosReader {
     return session ?? login();
   }
 
-  function authorized(method: 'GET' | 'POST', path: string, query?: CorosQuery) {
+  function authorized(
+    method: 'GET' | 'POST',
+    path: string,
+    query?: CorosQuery,
+    body: unknown = method === 'POST' ? {} : undefined,
+  ) {
     if (!ALLOWED_PATHS.has(path))
       return Promise.reject(
         new CorosError('invalid_configuration', 'This COROS endpoint is not allowed.'),
       );
     const operation = queue.then(async () => {
-      let reply = await send(
-        method,
-        path,
-        query,
-        method === 'POST' ? {} : undefined,
-        await current(),
-      );
+      let reply = await send(method, path, query, body, await current());
       if (TOKEN_REJECTED.has(String(reply.result))) {
-        reply = await send(method, path, query, method === 'POST' ? {} : undefined, await login());
+        reply = await send(method, path, query, body, await login());
       }
       if (reply.result !== '0000')
         throw new CorosError(
@@ -218,6 +222,7 @@ export function createCorosClient(options: CorosClientOptions): CorosReader {
   return {
     get: (path, query) => authorized('GET', path, query),
     post: (path, query) => authorized('POST', path, query),
+    write: (path, body) => authorized('POST', path, undefined, body),
     userId: async () => (await current()).userId,
   };
 }

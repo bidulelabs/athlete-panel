@@ -57,6 +57,7 @@ function profileTitle(before: Profile | null, after: Profile | null) {
       jsonWithSortedKeys(before[field]) !== jsonWithSortedKeys(after[field]),
   );
   if (changed.length === 1) {
+    if (changed[0] === 'equipmentPreferences') return 'Equipment and training locations';
     if (changed[0] === 'nutrition') return 'Nutrition settings';
     if (changed[0] === 'coachingPreferences') return 'Coaching preferences';
   }

@@ -17,6 +17,7 @@ const routes: [RegExp, string[]][] = [
   [/injury/i, ['injury-management']],
   [/dose/i, ['progressive-overload']],
   [/strength/i, ['strength-training', 'exercise-selection']],
+  [/available equipment/i, ['equipment-selection']],
   [/endurance/i, ['endurance-training']],
   [/run types/i, ['running-intensities']],
   [/running race/i, ['race-distance-running']],

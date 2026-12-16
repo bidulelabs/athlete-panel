@@ -1,4 +1,6 @@
+import { locationLabel } from './equipment';
 import {
+  type EquipmentPreferences,
   isRest,
   sportSelectionLabel,
   type Completion,
@@ -12,18 +14,24 @@ export type WorkoutReview = Pick<
 > & {
   sportKey: Workout['sport'];
   sport: string;
+  location?: string;
   status: ReviewStatus;
   elevationMeters: Workout['plannedElevationGainMeters'];
   exercises: NonNullable<Workout['exercises']>;
 };
 
-export function reviewWorkout(workout: Workout): WorkoutReview {
+export function reviewWorkout(workout: Workout, settings?: EquipmentPreferences): WorkoutReview {
   return {
     id: workout.id,
     sportKey: workout.sport,
     sport: sportSelectionLabel(workout),
     status: isRest(workout) ? 'rest' : (workout.completion?.status ?? 'planned'),
     title: workout.title,
+    ...(workout.trainingLocationId && settings
+      ? { location: locationLabel(settings, workout.trainingLocationId) }
+      : workout.trainingLocationId === 'bodyweight'
+        ? { location: 'Bodyweight only' }
+        : {}),
     durationSeconds: workout.durationSeconds,
     distanceMeters: workout.distanceMeters,
     elevationMeters: workout.plannedElevationGainMeters,

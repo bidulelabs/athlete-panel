@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  equipmentPreferencesSchema,
+  exerciseEquipmentListSchema,
+  totalEquipmentWeight,
+} from './equipment';
 import { validSportSelection, isRest } from './sports';
 
 export const sportSchema = z.string().min(1).max(100);
@@ -230,6 +235,7 @@ export const profileValuesSchema = z
     restingHeartRateBpm: restingHeartRateBpm.optional(),
     maxHeartRateBpm: maxHeartRateBpm.optional(),
     coachingPreferences: coachingPreferencesSchema.optional(),
+    equipmentPreferences: equipmentPreferencesSchema.optional(),
     nutrition: nutritionProfileSchema.optional(),
   })
   .strict();
@@ -523,7 +529,8 @@ export const strengthExerciseSchema = z
       .max(255)
       .optional()
       .describe('Repetitions per set as free text, for example 8-10.'),
-    weightKg: nullableNumber.optional().describe('Load in kilograms.'),
+    equipment: exerciseEquipmentListSchema.optional(),
+    weightKg: nullableNumber.optional().describe('Total external load in kilograms.'),
     loadDescription: z
       .string()
       .max(1000)
@@ -532,9 +539,17 @@ export const strengthExerciseSchema = z
     restSeconds: nullableNumber.optional().describe('Rest between sets in seconds.'),
     instructions: privateNotes(notes).optional(),
   })
-  .strict();
+  .strict()
+  .refine((e) => {
+    const total = totalEquipmentWeight(e.equipment);
+    return total == null || e.weightKg == null || Math.abs(total - e.weightKg) < 0.00001;
+  }, 'The total external load must match the equipment weights.');
 export type StrengthExercise = z.infer<typeof strengthExerciseSchema>;
 const workoutFieldsWithoutDefaults = {
+  trainingLocationId: z
+    .union([idSchema, z.literal('bodyweight')])
+    .nullable()
+    .describe('Saved location ID, bodyweight for no equipment, or null if unspecified.'),
   title: text,
   kind: z
     .enum(['workout', 'rest'])
@@ -560,6 +575,7 @@ const workoutFieldsWithoutDefaults = {
   notes: privateNotes(narrativeSchema),
 };
 const workoutFields = {
+  trainingLocationId: workoutFieldsWithoutDefaults.trainingLocationId.optional(),
   title: workoutFieldsWithoutDefaults.title,
   kind: workoutFieldsWithoutDefaults.kind.optional(),
   sport: workoutFieldsWithoutDefaults.sport,
@@ -599,6 +615,7 @@ function validateWorkout(value: z.infer<typeof unrefinedWorkoutValues>, ctx: z.R
   }
   if (isRest(value)) {
     if (
+      value.trainingLocationId != null ||
       value.sport !== null ||
       value.sportSubgroup != null ||
       value.durationSeconds !== null ||
@@ -1653,6 +1670,15 @@ const agentRaceScenarioCreateCommand = z
       .strict(),
   })
   .strict();
+const equipmentCommand = z
+  .object({
+    action: z.literal('equipmentPreferences.update'),
+    expectedRevision: revisionSchema.describe('Current revision of the athlete profile.'),
+    values: equipmentPreferencesSchema.describe(
+      'Complete equipment settings only. Preserve unedited locations, items and preferences. Archive unwanted locations in place.',
+    ),
+  })
+  .strict();
 const preferencesCommand = z
   .object({
     action: z.literal('coachingPreferences.update'),
@@ -1754,6 +1780,7 @@ const injuryCommands = [
 const agentCommandsWithoutScenarios = [
   ...injuryCommands,
   preferencesCommand,
+  equipmentCommand,
   planCreateCommand,
   planUpdateCommand,
   planDeleteCommand,
@@ -1860,6 +1887,7 @@ export const commandSchema = z.discriminatedUnion('action', [
     })
     .strict(),
   preferencesCommand,
+  equipmentCommand,
   nutritionUpdateCommand,
   planCreateCommand,
   planUpdateCommand,
@@ -2013,6 +2041,8 @@ export const planningScopeSchema = z
     logOnly: requestedLogActionSchema.optional(),
     includeCoachingHistory: z.boolean().optional(),
     allowCoachingDecision: z.boolean().optional(),
+    includeEquipmentPreferences: z.boolean().optional(),
+    allowEquipmentPreferences: z.boolean().optional(),
     includeCoachingPreferences: z.boolean().optional(),
     allowCoachingPreferences: z.boolean().optional(),
     includeFollowUp: z.boolean().optional(),
@@ -2049,6 +2079,8 @@ export const planningScopeSchema = z
   .superRefine((scope, ctx) => {
     calendarRange(scope, 1, ctx);
     if (
+      (scope.allowEquipmentPreferences && !scope.includeEquipmentPreferences) ||
+      (scope.logOnly && scope.includeEquipmentPreferences) ||
       (scope.allowCoachingPreferences && !scope.includeCoachingPreferences) ||
       (scope.logOnly &&
         (scope.includeCoachingPreferences ||
@@ -2245,6 +2277,13 @@ export function describeAgentAccess(
             : []),
           ...(planning.allowCoachingDecision
             ? ['Propose a coaching decision to remember with a training plan.']
+            : []),
+          ...(planning.includeEquipmentPreferences
+            ? [
+                planning.allowEquipmentPreferences
+                  ? 'Share training locations, equipment and preferences and propose updates.'
+                  : 'Share training locations, equipment and preferences for reading only.',
+              ]
             : []),
           ...(planning.includeCoachingPreferences
             ? [

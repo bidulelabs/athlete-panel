@@ -1,4 +1,5 @@
 'use client';
+import { equipmentWarnings } from '../training/public/shared';
 import { useState } from 'react';
 import { ChevronRight, Flag, Target, NotebookPen, Layers, Circle } from 'lucide-react';
 import {
@@ -284,6 +285,16 @@ export function ReviewChange({
   const units = data.profile?.units ?? 'metric';
   const [expanded, setExpanded] = useState(false);
   const record = change.after ?? change.before;
+  const planned = change.entity === 'workout' && !context ? change.after : null;
+  const warnings =
+    planned?.exercises?.flatMap((e) =>
+      equipmentWarnings(
+        e.equipment,
+        namesById.equipment ?? data.profile?.equipmentPreferences,
+        planned.trainingLocationId,
+        units === 'imperial',
+      ).map((w) => e.name + ' · ' + w),
+    ) ?? [];
   const action = changeAction(change);
   const type = changeType(change);
   const date = calendarDate(change);
@@ -357,6 +368,11 @@ export function ReviewChange({
             <span className="proposal-diff-title">{changeTitle(change)}</span>
           </span>
           <span className="proposal-diff-facts">{summaryFacts.join(' · ')}</span>
+          {warnings.length > 0 && (
+            <span className="proposal-diff-facts">
+              <strong>Equipment availability</strong> · {warnings.join(' · ')}
+            </span>
+          )}
         </span>
         <Badge className={`badge proposal-action proposal-action-${action}`}>
           {context

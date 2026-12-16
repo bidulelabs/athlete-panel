@@ -61,6 +61,7 @@ import {
   UnlinkActivityDialog,
   WorkoutActivityDialogContext,
 } from './linked-activity';
+import { TrainingLocationField } from './equipment-fields';
 import { ExerciseEditor, ExerciseLoadFields } from './exercises';
 import { recordedExerciseResultsText, strengthLoadEdits, strengthSetEdits } from './strength-loads';
 import { storedFromUnitField, unitFieldText } from './unit-field';
@@ -382,6 +383,17 @@ export function WorkoutEditor({
   ]);
   const issues = feedback.flatMap((item) => item.issues);
   const rest = kind === 'rest';
+  const settings = data.profile?.equipmentPreferences;
+  const [pickedLocation, setLocation] = useState<string | undefined>(
+    workout ? (workout.trainingLocationId ?? '') : undefined,
+  );
+  const allowLocation =
+    !rest &&
+    (exercises.length > 0 ||
+      subgroup === 'strength_training' ||
+      sport === 'fitness_equipment' ||
+      Boolean(workout?.trainingLocationId));
+  const locationId = allowLocation ? (pickedLocation ?? settings?.defaultLocationId ?? '') : '';
   const [imperial] = useState(data.profile?.units === 'imperial');
   const [showStructure, setShowStructure] = useState(Boolean(workout?.steps.length));
   const [createId] = useState(requestId);
@@ -413,6 +425,9 @@ export function WorkoutEditor({
             metersPerElevationUnit,
           ),
       steps: rest ? [] : steps,
+      ...(locationId || workout?.trainingLocationId
+        ? { trainingLocationId: locationId || null }
+        : {}),
       exercises: rest ? [] : (editedExercises ?? workout?.exercises ?? []),
       notes: String(values.get('notes') ?? ''),
     };
@@ -577,7 +592,21 @@ export function WorkoutEditor({
               </p>
             ))}
             <IssueText issues={issues} path="exercises" />
-            <ExerciseEditor exercises={exercises} onChange={setExercises} imperial={imperial} />
+            {allowLocation && (
+              <TrainingLocationField
+                settings={settings}
+                locationId={locationId}
+                select={setLocation}
+                imperial={imperial}
+              />
+            )}
+            <ExerciseEditor
+              settings={settings}
+              locationId={locationId}
+              exercises={exercises}
+              onChange={setExercises}
+              imperial={imperial}
+            />
           </>
         )}
         <CheckedField
@@ -887,7 +916,11 @@ export function CompletionEditor({
               defaultValue={workout.completion?.rpe ?? ''}
             />
           </Field>
-          <ExerciseLoadFields workout={workout} imperial={imperial} />
+          <ExerciseLoadFields
+            settings={data.profile?.equipmentPreferences}
+            workout={workout}
+            imperial={imperial}
+          />
         </fieldset>
         <Field label={status === 'partial' ? 'Reason for partial completion' : 'Completion reason'}>
           <Textarea
@@ -1033,7 +1066,7 @@ export function WorkoutInspector({
   return (
     <>
       <WorkoutReviewPanel
-        workout={reviewWorkout(workout)}
+        workout={reviewWorkout(workout, data.profile?.equipmentPreferences)}
         date={date}
         units={data.profile?.units ?? 'metric'}
         activityLinked={!!linkedProvider}

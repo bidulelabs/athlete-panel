@@ -189,3 +189,9 @@ The generated workout-validator registry composes pure prescription checks into 
 Athlete owns global coaching preferences. Training projects recorded strength results by performed date, while Agent Bridge authorizes the historical section independently of prescription access.
 
 Agent Bridge owns the additive coaching decision table described in the [decision record](decisions/041-coaching-memory.md). A foreign key links the immutable summary to the existing proposal. A digest covers its contents. Application and undo remain authoritative in the proposal and audit tables. Visibility is separate owner state. Planning snapshots retain a fingerprint of eligible decisions to detect changes without copying their text into later proposals.
+
+Athlete stores the optional equipment inventory in the existing profile JSON. Training applies `equipmentPreferences.update` against the current profile revision in the audited transaction. Stable location IDs survive archiving. Historical profile exports omit this data. No address or coordinates are required.
+
+Training shares deterministic equipment checks with Agent Bridge through its public module. Calendar uses the shared prescription projection, which can include a location label without copying inventory into offline calendars. Exercise totals are derived from structured per-item weights. Actual results remain separate completion records.
+
+Agent Bridge projects saved locations and equipment into planning reads only with the explicit equipment scope. It validates proposed updates separately from coaching settings and nutrition. The owner reviews a human-readable inventory comparison and training warnings using the proposed profile. Apply and undo share the training transaction. The canonical coaching guide is also bundled in the standalone setup.

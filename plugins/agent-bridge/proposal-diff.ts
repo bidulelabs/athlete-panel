@@ -1,3 +1,4 @@
+import { equipmentRows } from './equipment-review';
 import {
   racePriorityLabels,
   type Profile,
@@ -5,7 +6,12 @@ import {
   type RacePriority,
   type Workout,
 } from '@athlete-panel/contracts';
-import { formatPace, strengthLoadChanges } from '../training/public/shared';
+import {
+  equipmentName,
+  locationLabel,
+  formatPace,
+  strengthLoadChanges,
+} from '../training/public/shared';
 import {
   isPerformedDateChange,
   noProposalNames,
@@ -41,6 +47,9 @@ const labels: Record<string, string> = {
   plannedElevationGainMeters: 'Planned elevation gain',
   elevationGainMeters: 'Elevation gain',
   exercises: 'Strength exercises',
+  trainingLocationId: 'Training location',
+  equipmentId: 'Equipment',
+  unitWeightKg: 'Weight per item',
   weightKg: 'Weight',
   kind: 'Type',
   times: 'Repetitions',
@@ -93,6 +102,7 @@ const labels: Record<string, string> = {
 const listItemLabels: Record<string, string> = {
   progress: 'Progress update',
   exercises: 'Exercise',
+  equipment: 'Equipment',
   pacing: 'Section',
   assumptions: 'Assumption',
   openQuestions: 'Open question',
@@ -200,6 +210,13 @@ function valueText(
   if (value === null) return key.toLowerCase().includes('date') ? 'Unscheduled' : 'Not set';
   if (value === '') return 'Empty';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (key === 'trainingLocationId' && typeof value === 'string')
+    return locationLabel(names.equipment, value);
+  if (key === 'equipmentId' && typeof value === 'string')
+    return equipmentName({
+      equipmentId: value,
+      customName: typeof parent.customName === 'string' ? parent.customName : undefined,
+    });
   if (['planId', 'eventId', 'workoutId'].includes(key) && typeof value === 'string')
     return names.records[value] ?? value;
   if (key === 'productId' && typeof value === 'string')
@@ -224,7 +241,7 @@ function valueText(
         .filter(Boolean)
         .join(' ');
     }
-    if (key === 'weightKg')
+    if (key === 'weightKg' || key === 'unitWeightKg')
       return `${Number((value * (units === 'imperial' ? 2.2046226218 : 1)).toPrecision(10))} ${units === 'imperial' ? 'lb' : 'kg'}`;
     if (/ElevationGainMeters$/i.test(key))
       return `${Number((value * (units === 'imperial' ? 3.28084 : 1)).toPrecision(10))} ${units === 'imperial' ? 'ft' : 'm'}`;
@@ -279,6 +296,16 @@ export function proposalRows(
   ) => {
     if (JSON.stringify(before) === JSON.stringify(after)) return;
     const key = path.at(-1) ?? '';
+    if (change.entity === 'profile' && path.length === 1 && key === 'equipmentPreferences') {
+      rows.push(
+        ...equipmentRows(
+          (change.before as Profile | null)?.equipmentPreferences,
+          (change.after as Profile | null)?.equipmentPreferences,
+          units === 'imperial',
+        ),
+      );
+      return;
+    }
     if (
       change.entity === 'workout' &&
       path.length === 2 &&

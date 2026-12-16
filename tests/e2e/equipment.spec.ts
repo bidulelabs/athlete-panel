@@ -62,6 +62,8 @@ for (const theme of ['light', 'dark'])
   test('Equipment checks and actual weights in ' + theme, async ({ page, baseURL }) => {
     await signIn(page, theme);
     const date = '2022-04-13';
+    const imperial = theme === 'dark';
+    const unit = imperial ? 'lb' : 'kg';
     const { state } = await (
       await page.request.get('/api/workspace?from=' + date + '&to=' + date)
     ).json();
@@ -71,6 +73,11 @@ for (const theme of ['light', 'dark'])
       data: {
         idempotencyKey: randomUUID(),
         commands: [
+          {
+            action: 'profile.set',
+            expectedRevision: state.profile.revision,
+            values: { units: imperial ? 'imperial' : 'metric' },
+          },
           {
             action: 'equipmentPreferences.update',
             expectedRevision: state.profile.revision,
@@ -89,7 +96,7 @@ for (const theme of ['light', 'dark'])
                     {
                       equipmentId: 'dumbbells',
                       type: 'fixed',
-                      weights: [{ quantity: 2, weightKg: 12 }],
+                      weights: [{ quantity: 2, weightKg: imperial ? 12 * 0.45359237 : 12 }],
                     },
                     { equipmentId: 'bench', type: 'available' },
                   ],
@@ -132,7 +139,7 @@ for (const theme of ['light', 'dark'])
       await form.getByLabel('Weight per item').fill('13');
       await expect(form.getByText(/Unavailable/)).toBeVisible();
       await form.getByLabel('Weight per item').fill('12');
-      await expect(form.getByText('24 kg', { exact: true })).toBeVisible();
+      await expect(form.getByText('24 ' + unit, { exact: true })).toBeVisible();
       await expect(form.getByText('Equipment availability')).toHaveCount(0);
       await where.selectOption('bodyweight');
       await expect(form.getByText('Equipment availability')).toBeVisible();
@@ -143,14 +150,16 @@ for (const theme of ['light', 'dark'])
       const panel = page.getByRole('complementary', { name: 'Workout details' });
       await expect(panel.getByText('Training location · Test loft')).toBeVisible();
       await panel.getByRole('button', { name: 'Log workout', exact: true }).click();
-      await expect(form.getByText(/2 × 12 kg/)).toBeVisible();
-      await expect(form.getByLabel('Weight used · kg')).toHaveValue('');
-      await form.getByLabel('Weight used · kg').fill('20');
-      await form.getByLabel('Equipment used').fill('Two 10 kg dumbbells');
+      await expect(form.getByText(new RegExp('2 × 12 ' + unit))).toBeVisible();
+      await expect(form.getByLabel('Weight used · ' + unit)).toHaveValue('');
+      await form.getByLabel('Weight used · ' + unit).fill('20');
+      await form.getByLabel('Equipment used').fill('Two 10 ' + unit + ' dumbbells');
       await form.getByLabel('Reps per set').fill('8,8,7');
       await submit('Save completion');
-      await expect(panel.getByText(/Two 10 kg dumbbells/).first()).toBeVisible();
-      await expect(panel.getByText(/2 × 12 kg/).first()).toBeVisible();
+      await expect(
+        panel.getByText(new RegExp('Two 10 ' + unit + ' dumbbells')).first(),
+      ).toBeVisible();
+      await expect(panel.getByText(new RegExp('2 × 12 ' + unit)).first()).toBeVisible();
     } finally {
       const response = await page.request.get('/api/workspace?from=' + date + '&to=' + date);
       const workout = ((await response.json()).state.workouts as Workout[]).find(
@@ -173,3 +182,128 @@ for (const theme of ['light', 'dark'])
       await undo(page, baseURL!, update);
     }
   });
+
+for (const theme of ['light', 'dark'])
+  test(
+    'Equipment proposal shows local weights and preferences before approval in ' + theme,
+    async ({ page, request, baseURL }) => {
+      await signIn(page, theme);
+      const date = '2022-05-04',
+        location = randomUUID(),
+        summary = 'Equipment review ' + randomUUID().slice(-8);
+      const owner = async (action: string, data: unknown) => {
+        const r = await page.request.post('/api/plugins/agent-bridge/' + action, {
+          headers: { Origin: baseURL! },
+          data,
+        });
+        expect(r.ok(), await r.text()).toBe(true);
+        return r.json();
+      };
+      const { token, grant } = await owner('grant', {
+        version: 2,
+        label: summary,
+        history: null,
+        planning: {
+          from: date,
+          to: date,
+          includeEquipmentPreferences: true,
+          allowEquipmentPreferences: true,
+        },
+      });
+      const headers = { Authorization: 'Bearer ' + token };
+      const read = async () => (await request.get('/api/agent/context', { headers })).json();
+      try {
+        const { contextDigest, context } = await read();
+        const profile = context.profile;
+        const equipmentPreferences = profile.equipmentPreferences;
+        const proposal = await request.post('/api/agent/propose', {
+          headers,
+          data: {
+            contextDigest,
+            summary,
+            idempotencyKey: randomUUID(),
+            commands: [
+              {
+                action: 'equipmentPreferences.update',
+                expectedRevision: profile.revision,
+                values: {
+                  defaultLocationId: location,
+                  custom: equipmentPreferences?.custom ?? [],
+                  preferences: { ...equipmentPreferences?.preferences, kettlebells: 'preferred' },
+                  locations: [
+                    ...(equipmentPreferences?.locations ?? []),
+                    {
+                      id: location,
+                      name: 'Hill studio',
+                      mode: 'complete',
+                      items: [
+                        {
+                          equipmentId: 'kettlebells',
+                          type: 'fixed',
+                          weights: [{ weightKg: 16 }, { weightKg: 24 }],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+              {
+                action: 'workout.create',
+                values: {
+                  title: 'Carry practice',
+                  sport: 'fitness_equipment',
+                  schedule: { kind: 'independent', date },
+                  trainingLocationId: location,
+                  exercises: [
+                    {
+                      name: 'Carry',
+                      equipment: [{ equipmentId: 'kettlebells', unitWeightKg: 20 }],
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        });
+        expect(proposal.ok(), await proposal.text()).toBe(true);
+        await page.goto('/agent');
+        await page
+          .locator('.proposal-row')
+          .filter({ hasText: summary })
+          .getByRole('button', { name: /^Review .+ · / })
+          .click();
+        const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
+        await expect(
+          dialog.getByText(/20 kg.*Unavailable.*Hill studio.*16 kg.*24 kg/),
+        ).toBeVisible();
+        const diff = dialog
+          .locator('.proposal-diff')
+          .filter({ hasText: 'Equipment and training locations' });
+        await diff.locator('summary').first().click();
+        await expect(diff.getByRole('row').filter({ hasText: 'General preference' })).toContainText(
+          'Preferred',
+        );
+        await expect(
+          diff.getByRole('row').filter({ hasText: 'Hill studio · Kettlebells' }),
+        ).toContainText('16 kg');
+        await expect(diff.getByRole('table')).not.toContainText(location);
+        expect((await read()).context.profile.equipmentPreferences).toEqual(equipmentPreferences);
+        await dialog.getByRole('checkbox').check();
+        const applying = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
+        await dialog.getByRole('button', { name: /^Apply all 2 change/ }).click();
+        const response = await applying;
+        expect(response.ok(), await response.text()).toBe(true);
+        const applied = await response.json();
+        try {
+          expect((await read()).context.profile.equipmentPreferences.defaultLocationId).toBe(
+            location,
+          );
+        } finally {
+          await owner('undo', { id: applied.id, idempotencyKey: randomUUID() });
+        }
+        expect((await read()).context.profile.equipmentPreferences).toEqual(equipmentPreferences);
+      } finally {
+        await owner('revoke', { id: grant.id });
+      }
+    },
+  );

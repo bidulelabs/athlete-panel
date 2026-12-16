@@ -12,7 +12,7 @@ Athletes record dated reports in Settings and review them in Calendar. The most 
 
 ### Coaching preferences and recorded strength
 
-Switching Settings tabs preserves unsaved selections. Proposal review labels changes confined to one section as **Coaching preferences** or **Nutrition settings**. Mixed and unrelated edits use **Profile**.
+Switching Settings tabs preserves unsaved selections. Proposal review labels changes confined to one section as **Coaching preferences**, **Equipment and training locations** or **Nutrition settings**. Mixed and unrelated edits use **Profile**.
 
 If the profile changes during an edit, **Reload saved data** refreshes the workspace and preserves the draft. **Load saved preferences** explicitly replaces it with the current values and revision. The athlete can then edit and save again.
 
@@ -25,6 +25,8 @@ All new profiles share actual strength results when training history is enabled.
 The owner approved location-specific inventories for strength and street workouts on 16 December 2026. **Settings → Coaching** saves equipment independently of ambition and variety. Built-in IDs and custom UUIDs identify equipment. A single optional default selects a location. Its local preferences override the general preferred, neutral or avoid choice. Liking equipment does not imply access. A partial list leaves absent items unknown. A complete list excludes unlisted items. Bodyweight only rules out equipment including pull-up bars.
 
 Quantities are optional. Fixed loads have quantities per weight. Adjustable loads have per-item bounds and an optional increment. Values are stored in kilograms and shown in profile units. Archive a location to retain its identity. Duplicating it creates an independent inventory. A stale revision must be reloaded before saving. Existing grants and historical profile exports exclude the new settings.
+
+New Full coaching approvals share locations and inventories and allow proposed changes. Separate read and propose controls are available under **Coaching preferences and memory**. An unambiguous change such as buying a pair of dumbbells for the home gym can trigger a proposal. A week away from home changes only its sessions. An actual load is never a lasting preference. Use the athlete's current instructions, actual availability and performance before local and general preferences. Keep useful benchmarks while varying accessories.
 
 [Inventory tests](../../tests/unit/equipment.test.ts) cover valid and invalid loads, preference precedence and archive integrity. [Browser cases](../../tests/e2e/equipment.spec.ts) cover draft retention, duplication and persistence. [Database tests](../../tests/integration/coaching.test.ts) verify isolation and undo. See the [equipment execution record](../plans/equipment.md).
 

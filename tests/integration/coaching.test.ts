@@ -872,3 +872,92 @@ it('blocks undo if a later workout still needs the location', async () => {
     code: 'undo_conflict',
   });
 });
+
+async function setupGearProposal() {
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [{ action: 'profile.set', expectedRevision: null, values: { goals: 'Strength' } }],
+  });
+  const location = randomUUID();
+  const workoutId = randomUUID();
+  const bench = { equipmentId: 'bench', type: 'available' };
+  const prefs = {
+    defaultLocationId: location,
+    locations: [{ id: location, name: 'Loft', items: [bench], mode: 'complete' }],
+    custom: [],
+    preferences: { bench: 'preferred' },
+  };
+  const update = { action: 'equipmentPreferences.update', expectedRevision: 1, values: prefs };
+  const workout = {
+    action: 'workout.create',
+    values: {
+      title: 'Press',
+      id: workoutId,
+      sport: 'fitness_equipment',
+      schedule: { kind: 'independent', date: range.from },
+      trainingLocationId: location,
+      exercises: [{ name: 'Press', equipment: [{ equipmentId: 'bench' }] }],
+    },
+  };
+  const full = await connect({
+    includeEquipmentPreferences: true,
+    allowEquipmentPreferences: true,
+  });
+  return { location, update, workout, token: full.token };
+}
+it('reviews inventory changes with dependent workouts, rejects, applies and undoes both atomically', async () => {
+  const { location, update, workout, token } = await setupGearProposal();
+  const denied = await draft(token, [update, workout]);
+  await rejectProposal({ id: denied.id });
+  expect((await loadWorkspace()).profile?.equipmentPreferences).toBeUndefined();
+  expect((await loadWorkspace()).workouts).toHaveLength(0);
+  const input = await draft(token, [update, workout]);
+  expect((await proposalDetails(input)).changes).toHaveLength(2);
+  expect((await loadWorkspace()).profile?.equipmentPreferences).toBeUndefined();
+  const applied = await applyProposal(input);
+  const read = await connect({ includeEquipmentPreferences: true });
+  const context = (await contextForToken(read.token)).context;
+  expect(context.profile).toMatchObject({ goals: 'Strength', equipmentPreferences: update.values });
+  expect(context.workouts[0]?.trainingLocationId).toBe(location);
+  const old = await connect({ includeCoachingPreferences: true, allowCoachingPreferences: true });
+  const legacy = (await contextForToken(old.token)).context;
+  expect(JSON.stringify(legacy)).not.toContain(location);
+  expect(legacy.profile).not.toHaveProperty('equipmentPreferences');
+  for (const grant of [old, read])
+    await expect(draft(grant.token, [{ ...update, expectedRevision: 2 }])).rejects.toMatchObject({
+      status: 403,
+    });
+  await expect(
+    draft(token, [
+      {
+        action: 'coachingPreferences.update',
+        expectedRevision: 2,
+        values: { variety: 'frequent' },
+      },
+    ]),
+  ).rejects.toMatchObject({ status: 403 });
+  await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).profile?.equipmentPreferences).toBeUndefined();
+  expect((await loadWorkspace()).workouts).toHaveLength(0);
+});
+it('refuses to overwrite a newer owner inventory or apply a dependent session alone', async () => {
+  const { update, workout, token } = await setupGearProposal();
+  const pending = await draft(token, [update, workout]);
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [{ ...update, values: { ...update.values, preferences: { bench: 'avoid' } } }],
+  });
+  await expect(applyProposal(pending)).rejects.toMatchObject({ status: 409 });
+  const state = await loadWorkspace();
+  expect(state.workouts).toHaveLength(0);
+  expect(state.profile?.equipmentPreferences?.preferences.bench).toBe('avoid');
+});
+it('lets planning connections prescribe equipment without granting access to the saved inventory', async () => {
+  const { workout, update } = await setupGearProposal();
+  const plan = await connect();
+  await expect(draft(plan.token, [update])).rejects.toMatchObject({ status: 403 });
+  await expect(draft(plan.token, [workout])).rejects.toMatchObject({ status: 403 });
+  const { trainingLocationId: _private, ...values } = workout.values;
+  await applyProposal(await draft(plan.token, [{ ...workout, values }]));
+  expect((await loadWorkspace()).workouts[0]?.exercises).toEqual(values.exercises);
+});

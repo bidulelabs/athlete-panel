@@ -46,8 +46,17 @@ const name = z.string().trim().min(1).max(80);
 const preference = z.enum(['neutral', 'preferred', 'avoid']);
 export type EquipmentPreference = z.infer<typeof preference>;
 export const equipmentQuantitySchema = z.number().int().positive().max(1000);
-const kg = z.number().positive().max(10000);
-const fixed = z.object({ weightKg: kg, quantity: equipmentQuantitySchema.optional() }).strict();
+const kg = z
+  .number()
+  .positive()
+  .max(10000)
+  .describe('Weight per item or adjustment increment in kilograms.');
+const fixed = z
+  .object({
+    weightKg: kg,
+    quantity: equipmentQuantitySchema.optional().describe('Number available at this weight.'),
+  })
+  .strict();
 const item = { equipmentId: equipmentIdSchema, preference: preference.optional() };
 const quantity = equipmentQuantitySchema
   .optional()

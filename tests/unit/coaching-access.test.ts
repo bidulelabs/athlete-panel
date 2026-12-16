@@ -306,3 +306,46 @@ it('separates reading decisions from proposing them and leaves existing connecti
     allowCoachingDecision: false,
   });
 });
+
+it('expands equipment rights only on new full approvals and allows read-only customization', () => {
+  const full = assistantAccess(options('Full coaching'));
+  const plan = assistantAccess(options('Plan'));
+  expect(full.planning).toMatchObject({
+    includeEquipmentPreferences: true,
+    allowEquipmentPreferences: true,
+  });
+  expect(plan.planning).toMatchObject({
+    includeEquipmentPreferences: false,
+    allowEquipmentPreferences: false,
+  });
+  const read = options('Full coaching');
+  read.rights.editEquipment = false;
+  const readScope = assistantAccess(read);
+  expect(readScope.planning).toMatchObject({
+    includeEquipmentPreferences: true,
+    allowEquipmentPreferences: false,
+  });
+  expect(effectiveProfile(readScope)).toBe('Customized');
+  const old = structuredClone(full);
+  delete old.planning!.includeEquipmentPreferences;
+  delete old.planning!.allowEquipmentPreferences;
+  const saved = agentAccessSchema.parse(old);
+  expect(effectiveProfile(saved)).toBe('Customized');
+  expect(saved.planning).not.toHaveProperty('includeEquipmentPreferences');
+  expect(
+    agentAccessSchema.safeParse({
+      ...plan,
+      planning: { ...plan.planning, allowEquipmentPreferences: true },
+    }).success,
+  ).toBe(false);
+  for (const logOnly of ['workout.complete', 'workout.logStrengthLoads'] as const) {
+    const log = assistantAccess({ ...options('Full coaching'), logOnly });
+    expect(log.planning).not.toHaveProperty('includeEquipmentPreferences');
+    expect(
+      agentAccessSchema.safeParse({
+        ...log,
+        planning: { ...log.planning, includeEquipmentPreferences: true },
+      }).success,
+    ).toBe(false);
+  }
+});

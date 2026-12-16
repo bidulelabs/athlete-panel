@@ -212,6 +212,7 @@ export function ConnectionAccess({
             setRights({
               ...rights,
               [key]: v === true,
+              ...(key === 'equipment' && !v ? { editEquipment: false } : {}),
               ...(key === 'logs' && v ? { loads: true } : {}),
             })
           }
@@ -574,6 +575,9 @@ export function ConnectionAccess({
               <summary>Coaching preferences and memory</summary>
               {option('memory', 'Share the last 10 visible coaching decisions')}
               {option('remember', 'Remember new decisions after approval')}
+              {option('equipment', 'Share training locations, equipment and preferences')}
+              {rights.equipment &&
+                option('editEquipment', 'Propose equipment and location updates')}
               {option('preferences', 'Share coaching preferences')}
               {rights.preferences && option('editPreferences', 'Propose preference updates')}
             </details>
@@ -603,7 +607,8 @@ export function ConnectionAccess({
             </p>
             <p>
               Shares training, recorded loads and reps, health, injuries, progress, feedback,
-              preferences and your last 10 visible coaching decisions.
+              preferences and your last 10 visible coaching decisions. Includes training locations,
+              equipment and proposed updates.
             </p>
             <p>
               You approve all changes, including saved decisions and injury deletion within the
@@ -635,6 +640,13 @@ export function ConnectionAccess({
             )}
             {p?.allowCoachingDecision && (
               <p>Remembers new decisions only when you apply the proposal.</p>
+            )}
+            {p?.includeEquipmentPreferences && (
+              <p>
+                Shares training locations, equipment and preferences
+                {p.allowEquipmentPreferences ? ' and allows proposed changes' : ' for reading only'}
+                .
+              </p>
             )}
             {p?.includeCoachingPreferences && (
               <p>

@@ -29,7 +29,7 @@ export const raceLinkContextSchema = z
   .strict();
 const revision = z.number().int().positive();
 const measurement = z.number().finite().nullable();
-const provider = z.enum(['garmin', 'apple-health', 'manual', 'trainer']);
+const provider = z.enum(['garmin', 'apple-health', 'coros', 'manual', 'trainer']);
 const source = z.enum(['garmin', 'apple-health', 'manual', 'course']);
 export function recordedRouteLabel(value: z.infer<typeof source> | null | undefined) {
   switch (value) {

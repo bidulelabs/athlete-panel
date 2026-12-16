@@ -21,6 +21,12 @@ export const restrictedDemoOperations: ReadonlySet<string> = new Set([
   'apple-health/issue-token',
   'apple-health/disconnect',
   'apple-health/set-source',
+  'coros/configure',
+  'coros/sync',
+  'coros/pause',
+  'coros/disconnect',
+  'coros/sleep-authorize',
+  'coros/sleep-disconnect',
   'agent-bridge/grant',
   'agent-bridge/decision-visibility',
 ]);
@@ -48,6 +54,13 @@ export function requireDemoOperationAllowed(plugin: string, operation: string) {
 }
 
 export function requireDemoUploadAllowed(plugin: string, operation: string) {
+  if (isPublicDemo() && plugin === 'coros' && operation === 'fit') {
+    throw new AppError(
+      'public_demo_restricted',
+      'FIT imports are disabled because everyone shares this public demo.',
+      403,
+    );
+  }
   if (isPublicDemo() && plugin === 'training')
     throw new AppError(
       'public_demo_restricted',

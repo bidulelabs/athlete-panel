@@ -32,6 +32,11 @@
       "version": "1.4.0"
     },
     {
+      "path": "plugins/coros",
+      "enabled": true,
+      "version": "1.0.0"
+    },
+    {
       "path": "plugins/health",
       "enabled": true,
       "version": "1.4.0"

@@ -12,6 +12,7 @@ import {
 } from './proposal-review';
 import { fileOperations, fileEditSchema } from './workout-files';
 import { z } from 'zod';
+import { corosRegionSchema, corosStatusSchema } from './coros';
 import {
   trainerRideSchema,
   trainerMatchSchema,
@@ -208,6 +209,34 @@ export const operationContracts = {
       z.object({ name: appleRecordingSourceSchema, excluded: z.boolean() }).strict(),
       appleHealthStatusSchema,
     ),
+  },
+  coros: {
+    status: { ...operation(z.object({}).strict(), corosStatusSchema), readOnly: true },
+    configure: operation(
+      z
+        .object({
+          email: z.email().max(320),
+          password: z.string().min(1).max(256),
+          region: corosRegionSchema,
+          earliestDate: dateSchema.optional(),
+        })
+        .strict(),
+      corosStatusSchema,
+    ),
+    sync: operation(
+      z
+        .object({
+          mode: z.enum(['recent', 'history']).default('recent'),
+          from: dateSchema.optional(),
+          to: dateSchema.optional(),
+        })
+        .strict(),
+      corosStatusSchema,
+    ),
+    pause: operation(z.object({ paused: z.boolean() }).strict(), corosStatusSchema),
+    disconnect: operation(z.object({}).strict(), corosStatusSchema),
+    'sleep-authorize': operation(z.object({}).strict(), z.object({ url: z.url() })),
+    'sleep-disconnect': operation(z.object({}).strict(), corosStatusSchema),
   },
   'activity-records': {
     'save-ride': operation(

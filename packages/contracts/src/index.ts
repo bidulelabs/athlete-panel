@@ -9,6 +9,7 @@ export * from './onboarding';
 export * from './activity-sources';
 export * from './garmin-connection';
 export * from './apple-health';
+export * from './coros';
 export * from './responses';
 export * from './application-version';
 export * from './operations';

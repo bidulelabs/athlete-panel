@@ -1,0 +1,333 @@
+'use client';
+
+import { corosFitImportSchema, responseError, type CorosStatus } from '@athlete-panel/contracts';
+import {
+  Button,
+  dateLabel,
+  dateTimeLabel,
+  ErrorMessage,
+  Field,
+  Input,
+  NativeSelect,
+  PageHeader,
+  useAction,
+  type PluginPageProps,
+} from '@athlete-panel/ui';
+import { Moon, Pause, Play, RefreshCw, Unplug, Upload } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import './page.css';
+
+export const contributions = {};
+
+type Request = PluginPageProps['request'];
+
+const sleepNotices: Record<string, string> = {
+  connected: 'Sleep data connected. The first import starts within a minute.',
+  denied: 'COROS did not authorize sleep data.',
+  expired: 'The authorization took too long or was opened twice. Try again.',
+  failed: 'COROS refused the authorization. Try again.',
+};
+
+function ConnectForm({ request, onSaved }: { request: Request; onSaved: (s: CorosStatus) => void }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [region, setRegion] = useState<'eu' | 'us' | 'cn'>('eu');
+  const action = useAction();
+  return (
+    <form
+      className="coros-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void action.run(async () => {
+          const next = await request('coros', 'configure', { email, password, region });
+          setPassword('');
+          onSaved(next);
+        });
+      }}
+    >
+      <Field label="COROS account email">
+        <Input
+          type="email"
+          autoComplete="username"
+          required
+          value={email}
+          disabled={action.busy}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+      </Field>
+      <Field label="COROS password">
+        <Input
+          type="password"
+          autoComplete="current-password"
+          required
+          value={password}
+          disabled={action.busy}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+      </Field>
+      <Field label="Account region" hint="Use the region of the COROS app where you created the account.">
+        <NativeSelect
+          value={region}
+          disabled={action.busy}
+          onChange={(event) => setRegion(event.target.value as typeof region)}
+        >
+          <option value="eu">Europe</option>
+          <option value="us">Americas and rest of world</option>
+          <option value="cn">China</option>
+        </NativeSelect>
+      </Field>
+      <p className="coros-note">
+        The password is checked with COROS, then only its hash is stored, encrypted, on your
+        instance. COROS has no official API for activities: this uses the Training Hub web API.
+      </p>
+      <ErrorMessage error={action.error} />
+      <Button type="submit" disabled={action.busy || !email || !password}>
+        Connect COROS
+      </Button>
+    </form>
+  );
+}
+
+async function uploadFit(file: File) {
+  const form = new FormData();
+  form.set('file', file);
+  form.set('metadata', '{}');
+  const response = await fetch('/api/plugins/coros/uploads/fit', {
+    method: 'POST',
+    body: form,
+    signal: AbortSignal.timeout(60000),
+  });
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(responseError(body, `${file.name} could not be imported.`));
+  return corosFitImportSchema.parse(body);
+}
+
+function FitImport({ onImported }: { onImported: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const action = useAction();
+  const [notice, setNotice] = useState('');
+  return (
+    <section className="coros-section" aria-labelledby="coros-fit">
+      <h2 id="coros-fit">Import FIT files</h2>
+      <p>
+        Export a .fit file from the COROS app or Training Hub. It replaces the summary imported from
+        the API for the same activity and adds the maximum heart rate.
+      </p>
+      <input
+        ref={input}
+        type="file"
+        accept=".fit"
+        multiple
+        hidden
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])];
+          event.target.value = '';
+          void action.run(async () => {
+            let created = 0;
+            for (const file of files) if ((await uploadFit(file)).created) created++;
+            setNotice(`${files.length} file(s) imported, ${created} new activit${created === 1 ? 'y' : 'ies'}.`);
+            onImported();
+          });
+        }}
+      />
+      <div>
+        <Button variant="outline" disabled={action.busy} onClick={() => input.current?.click()}>
+          <Upload size={15} /> Choose FIT files
+        </Button>
+      </div>
+      <ErrorMessage error={action.error} />
+      {notice && <p role="status">{notice}</p>}
+    </section>
+  );
+}
+
+function SleepSection({
+  status,
+  request,
+  onStatus,
+  zone,
+}: {
+  status: CorosStatus;
+  request: Request;
+  onStatus: (s: CorosStatus) => void;
+  zone?: string;
+}) {
+  const action = useAction();
+  return (
+    <section className="coros-section" aria-labelledby="coros-sleep">
+      <h2 id="coros-sleep">Sleep, steps and stress</h2>
+      <p>
+        These come from the official COROS assistant connection (MCP). Authorize it once with your
+        COROS account; the last 7 days are imported every hour.
+      </p>
+      {status.sleep.connected ? (
+        <p>
+          Connected
+          {status.sleep.lastSync && (
+            <> · last import {dateTimeLabel(status.sleep.lastSync, zone)}</>
+          )}
+        </p>
+      ) : null}
+      <ErrorMessage error={status.sleep.lastError ?? action.error} />
+      <div className="coros-actions">
+        <Button
+          variant={status.sleep.connected ? 'outline' : 'default'}
+          disabled={action.busy}
+          onClick={() =>
+            void action.run(async () => {
+              const { url } = await request('coros', 'sleep-authorize', {});
+              window.location.assign(url);
+            })
+          }
+        >
+          <Moon size={15} /> {status.sleep.connected ? 'Reconnect sleep data' : 'Connect sleep data'}
+        </Button>
+        {status.sleep.connected && (
+          <Button
+            variant="ghost"
+            disabled={action.busy}
+            onClick={() =>
+              void action.run(async () => onStatus(await request('coros', 'sleep-disconnect', {})))
+            }
+          >
+            Disconnect sleep data
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function SyncSection({
+  status,
+  request,
+  onStatus,
+  zone,
+}: {
+  status: CorosStatus;
+  request: Request;
+  onStatus: (s: CorosStatus) => void;
+  zone?: string;
+}) {
+  const action = useAction();
+  const run = (operation: 'sync' | 'pause' | 'disconnect', body: object) =>
+    void action.run(async () => onStatus(await request('coros', operation, body as never)));
+  return (
+    <section className="coros-section" aria-labelledby="coros-sync">
+      <h2 id="coros-sync">Connection and sync</h2>
+      <dl className="coros-summary">
+        <div>
+          <dt>Account</dt>
+          <dd>
+            {status.email} ({status.region?.toUpperCase()})
+          </dd>
+        </div>
+        <div>
+          <dt>Last sync</dt>
+          <dd>{status.lastSync ? dateTimeLabel(status.lastSync, zone) : 'Not yet'}</dd>
+        </div>
+        <div>
+          <dt>History</dt>
+          <dd>
+            {status.historyDone
+              ? `Imported since ${status.earliestDate ? dateLabel(status.earliestDate) : '—'}`
+              : 'Importing…'}
+          </dd>
+        </div>
+        <div>
+          <dt>Imported</dt>
+          <dd>
+            {status.activities} activities · {status.healthDays} health days
+          </dd>
+        </div>
+        {status.job && (
+          <div>
+            <dt>Current job</dt>
+            <dd>
+              {status.job.kind === 'coros-history' ? 'History' : 'Recent'} · {status.job.status}
+              {status.job.label && ` · ${status.job.label}`}
+            </dd>
+          </div>
+        )}
+      </dl>
+      <ErrorMessage error={status.lastError ?? action.error} />
+      <div className="coros-actions">
+        <Button disabled={action.busy || status.paused} onClick={() => run('sync', { mode: 'recent' })}>
+          <RefreshCw size={15} /> Sync now
+        </Button>
+        <Button
+          variant="outline"
+          disabled={action.busy || status.paused}
+          onClick={() => run('sync', { mode: 'history' })}
+        >
+          Re-import history
+        </Button>
+        <Button variant="outline" disabled={action.busy} onClick={() => run('pause', { paused: !status.paused })}>
+          {status.paused ? <Play size={15} /> : <Pause size={15} />} {status.paused ? 'Resume' : 'Pause'}
+        </Button>
+        <Button variant="ghost" disabled={action.busy} onClick={() => run('disconnect', {})}>
+          <Unplug size={15} /> Disconnect
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+export default function CorosPage({ data, request, refresh }: PluginPageProps) {
+  const [status, setStatus] = useState<CorosStatus | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [notice] = useState(() =>
+    typeof window === 'undefined'
+      ? ''
+      : (sleepNotices[new URLSearchParams(window.location.search).get('sleep') ?? ''] ?? ''),
+  );
+  const zone = data.profile?.timezone;
+  const fetchStatus = useCallback(async () => {
+    try {
+      setStatus(await request('coros', 'status', {}));
+      setLoadError(null);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Could not load COROS status.');
+    }
+  }, [request]);
+  useEffect(() => {
+    void fetchStatus();
+  }, [fetchStatus]);
+  useEffect(() => {
+    if (!status?.connected) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) void fetchStatus();
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [status?.connected, fetchStatus]);
+  const lastActivities = useRef<number | null>(null);
+  useEffect(() => {
+    if (status && lastActivities.current !== null && lastActivities.current !== status.activities)
+      void refresh();
+    lastActivities.current = status?.activities ?? null;
+  }, [status, refresh]);
+
+  return (
+    <div className="coros-page">
+      <PageHeader
+        title="COROS"
+        description="Import activities, resting heart rate, HRV and sleep from your COROS watch."
+      />
+      {notice && <p role="status">{notice}</p>}
+      <ErrorMessage error={loadError} />
+      {!status && !loadError && <p role="status">Loading COROS status…</p>}
+      {status && !status.connected && (
+        <section className="coros-section">
+          <ConnectForm request={request} onSaved={setStatus} />
+        </section>
+      )}
+      {status?.connected && (
+        <>
+          <SyncSection status={status} request={request} onStatus={setStatus} zone={zone} />
+          <SleepSection status={status} request={request} onStatus={setStatus} zone={zone} />
+        </>
+      )}
+      {status && <FitImport onImported={() => void Promise.all([fetchStatus(), refresh()])} />}
+    </div>
+  );
+}

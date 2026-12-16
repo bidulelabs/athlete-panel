@@ -425,7 +425,7 @@ export function SleepDetails({ night, onClose }: { night: SleepNight; onClose: (
           <p className="form-footnote">Stage data is incomplete. Percentages are unavailable.</p>
         ) : night.stageTotal === 0 ? (
           <p className="form-footnote">
-            Garmin reported zero stage durations. Percentages are unavailable.
+            The watch reported zero stage durations. Percentages are unavailable.
           </p>
         ) : (
           <p className="form-footnote">
@@ -434,11 +434,11 @@ export function SleepDetails({ night, onClose }: { night: SleepNight; onClose: (
           </p>
         )}
         <p className="form-footnote">
-          Total sleep is Garmin’s reported value and excludes awake time. Missing measurements stay
+          Total sleep is the watch’s reported value and excludes awake time. Missing measurements stay
           unavailable.
         </p>
       </section>
-      <p className="calendar-detail-source">Imported from Garmin · {dateLabel(night.date)}</p>
+      <p className="calendar-detail-source">Imported from your watch · {dateLabel(night.date)}</p>
       <CloseButton onClose={onClose} />
     </Detail>
   );

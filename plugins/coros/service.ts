@@ -30,6 +30,8 @@ import {
   parseRecovery,
   parseSleepOverview,
   parseTrainingLoad,
+  MCP_MARKERS,
+  readMcpReply,
   pkcePair,
   refreshTokens,
   registerClient,
@@ -37,8 +39,9 @@ import {
 } from './mcp';
 import {
   compactDay,
-  normalizeActivity,
   normalizeAnalyseDay,
+  readActivityPage,
+  readAnalyseDays,
   type ImportedActivity,
   type ImportedHealthRecord,
 } from './normalize';
@@ -53,6 +56,8 @@ import {
 const PLUGIN = 'coros';
 /** Activities uploaded late (watch synced days later) are caught by the hourly recent window. */
 const RECENT_DAYS = 30;
+// 5,000 activities: far more than any import window holds.
+const MAX_ACTIVITY_PAGES = 50;
 const HISTORY_WINDOW_DAYS = 28;
 const DEFAULT_HISTORY_DAYS = 365;
 const RECENT_INTERVAL_MS = 60 * 60 * 1000;
@@ -404,11 +409,36 @@ async function fetchSleep(accountId: string, endDate: string): Promise<ImportedH
   const recovery = await callTool(token, 'queryRecoveryStatus', {});
   const load = await callTool(token, 'queryTrainingLoadAssessment', { days: MCP_DAYS });
   return [
-    ...parseSleepOverview(overview, accountId),
-    ...parseDailyHealth(daily, accountId),
-    ...parseFitness(fitness, endDate, accountId),
-    ...parseRecovery(recovery, endDate, accountId),
-    ...parseTrainingLoad(load, accountId),
+    ...readMcpReply(
+      overview,
+      parseSleepOverview(overview, accountId),
+      MCP_MARKERS.sleepOverview,
+      'a sleep overview',
+    ),
+    ...readMcpReply(
+      daily,
+      parseDailyHealth(daily, accountId),
+      MCP_MARKERS.dailyHealth,
+      'daily health',
+    ),
+    ...readMcpReply(
+      fitness,
+      parseFitness(fitness, endDate, accountId),
+      MCP_MARKERS.fitness,
+      'a fitness assessment',
+    ),
+    ...readMcpReply(
+      recovery,
+      parseRecovery(recovery, endDate, accountId),
+      MCP_MARKERS.recovery,
+      'a recovery status',
+    ),
+    ...readMcpReply(
+      load,
+      parseTrainingLoad(load, accountId),
+      MCP_MARKERS.trainingLoad,
+      'a training load',
+    ),
   ];
 }
 
@@ -416,33 +446,28 @@ async function fetchSleep(accountId: string, endDate: string): Promise<ImportedH
 
 async function fetchActivities(client: CorosReader, accountId: string, from: string, to: string) {
   const activities: ImportedActivity[] = [];
-  for (let page = 1; page <= 50; page++) {
-    const data = (await client.get('/activity/query', {
+  for (let page = 1; page <= MAX_ACTIVITY_PAGES; page++) {
+    const data = await client.get('/activity/query', {
       pageNumber: page,
       size: 100,
       startDay: compactDay(from),
       endDay: compactDay(to),
-    })) as { dataList?: unknown; totalPage?: unknown } | null;
-    const list = Array.isArray(data?.dataList) ? data.dataList : [];
-    for (const item of list) {
-      const activity = normalizeActivity(item, accountId);
-      if (activity) activities.push(activity);
-    }
-    const pages = typeof data?.totalPage === 'number' ? data.totalPage : 1;
-    if (!list.length || page >= pages) break;
+    });
+    const { activities: found, pages } = readActivityPage(data, accountId);
+    activities.push(...found);
+    if (pages > MAX_ACTIVITY_PAGES)
+      throw new CorosError('invalid_payload', 'COROS lists more activities than one import takes.');
+    if (!found.length || page >= pages) return activities;
   }
   return activities;
 }
 
 async function fetchAnalyse(client: CorosReader, accountId: string, from: string, to: string) {
-  const data = (await client.get('/analyse/query', {
+  const data = await client.get('/analyse/query', {
     startDay: compactDay(from),
     endDay: compactDay(to),
-  })) as { dayList?: unknown; t7dayList?: unknown } | null;
-  // t7dayList holds VO2max and threshold values that dayList may leave empty.
-  const days = [data?.dayList, data?.t7dayList].flatMap((list) =>
-    Array.isArray(list) ? list : [],
-  );
+  });
+  const days = readAnalyseDays(data);
   const records = new Map<string, ImportedHealthRecord>();
   for (const record of days.flatMap((day) => normalizeAnalyseDay(day, accountId)))
     if (!records.has(record.externalId) && record.localDate >= from && record.localDate <= to)
@@ -454,15 +479,15 @@ async function fetchAnalyse(client: CorosReader, accountId: string, from: string
 
 export type ImportResult = { activityIds: string[]; created: string[] };
 
-/**
- * Upserts COROS facts. A FIT upload is the most detailed source for an activity, so the API
- * summary never overwrites an activity that came from a FIT file.
- */
 /** One record per day and metric: the MCP and the Training Hub both report some of them. */
 export function uniqueHealth(records: ImportedHealthRecord[]) {
   return [...new Map(records.map((record) => [record.externalId, record])).values()];
 }
 
+/**
+ * Upserts COROS facts. A FIT upload is the most detailed source for an activity, so the API
+ * summary never overwrites an activity that came from a FIT file.
+ */
 export async function persistImports(
   tx: Transaction,
   activities: ImportedActivity[],

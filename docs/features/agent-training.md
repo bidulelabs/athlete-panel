@@ -18,6 +18,14 @@ The [setup checks](../../tests/support/agent-cli.ts) verify the preview, copied 
 
 Each standalone command requires the target origin. Approving access stores the connection for that normalized origin, independent of any other instance and any checkout CLI configuration. Declining preserves the saved profile. Disconnecting through the downloaded CLI revokes the grant and blocks its pending proposals, even if the server has already removed the expired pairing request. The CLI removes that profile and its history review file after the server responds. An owner can also disconnect from the browser. The next CLI read then reports lost access.
 
+### Training locations and equipment proposals
+
+New Full coaching approvals expand to `includeEquipmentPreferences` and `allowEquipmentPreferences`. Both default to absent for older grants. Changing settings requires both flags. The planning scope rejects write-only access or inventory access on logging-only approvals. Analyse reads authorized history and Plan can propose prescribed equipment. Neither shares saved locations or inventory by default. Workout history and recorded strength remain separately scoped. Inventory and location references are excluded from unapproved context and historical exports. Bodyweight only is a public workout choice.
+
+The revision-checked `equipmentPreferences.update` command supplies the complete equipment section. Preserve other settings, archive existing locations in place and place this command before dependent workout edits. Review compares inventory and preference changes by stable IDs and checks workouts against the resulting inventory. Rejection, a stale profile or missing permissions leave both unchanged. Apply and undo use the existing audited transaction. A later workout can prevent undo of its location. See [training equipment](adaptive-coaching.md#training-equipment) and [workout prescriptions](training-workspace.md#equipment-prescriptions).
+
+The coaching and planning skills link to the [equipment guide](../../.agents/skills/athlete-panel-training-coaching/references/equipment-selection.md), distributed through the standalone setup. Browse the [execution record](../plans/equipment.md) for behavioral examples and checks.
+
 ### Approval and scope
 
 Specification status: approved. Authority: owner implementation request dated 2026-10-24, P6/R3–R4 and T6, preserved in the [execution record](../plans/mvp-execution.md).

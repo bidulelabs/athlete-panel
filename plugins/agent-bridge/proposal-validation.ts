@@ -77,14 +77,16 @@ function raceLessonsOf(state: WorkspaceState, grantedRaceIds: readonly string[])
     });
 }
 function sharedProfile(profile: Profile, scope: Scope): Profile {
-  const {
-    coachingPreferences,
-    equipmentPreferences: _equipment,
-    ...shared
-  } = scope.raceIds ? profile : withoutNutrition(profile);
-  return scope.includeCoachingPreferences
-    ? { ...shared, coachingPreferences: coachingPreferences ?? defaultCoachingPreferences }
-    : shared;
+  const { coachingPreferences, equipmentPreferences, ...shared } = scope.raceIds
+    ? profile
+    : withoutNutrition(profile);
+  return {
+    ...shared,
+    ...(scope.includeEquipmentPreferences && equipmentPreferences ? { equipmentPreferences } : {}),
+    ...(scope.includeCoachingPreferences
+      ? { coachingPreferences: coachingPreferences ?? defaultCoachingPreferences }
+      : {}),
+  };
 }
 export function boundedContext(state: WorkspaceState, scope: Scope) {
   const within = (date: string | null) => date !== null && date >= scope.from && date <= scope.to;
@@ -134,7 +136,9 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
       const { trainingLocationId, ...visibleWorkout } = w;
       return {
         ...visibleWorkout,
-        ...(trainingLocationId === 'bodyweight' ? { trainingLocationId } : {}),
+        ...(scope.includeEquipmentPreferences || trainingLocationId === 'bodyweight'
+          ? { trainingLocationId }
+          : {}),
         completion,
         ...(!scope.includeNotes ? { notes: '', steps: withoutStepNotes(w.steps) } : {}),
         ...(w.exercises
@@ -305,6 +309,7 @@ export function assertReadableSources(
   for (const command of commands) {
     if (
       (command.action === 'workout.create' || command.action === 'workout.update') &&
+      !scope.includeEquipmentPreferences &&
       command.values.trainingLocationId !== undefined &&
       command.values.trainingLocationId !== 'bodyweight'
     )
@@ -406,6 +411,13 @@ export function assertReadableSources(
         scope.raceIds?.includes(command.values.eventId) === true,
         'forbidden',
         'This grant does not allow race plan changes for this race. Approve a new connection with this race selected.',
+        403,
+      );
+    if (command.action === 'equipmentPreferences.update')
+      assert(
+        scope.allowEquipmentPreferences && scope.includeEquipmentPreferences,
+        'forbidden',
+        'Equipment updates require permission.',
         403,
       );
     if (command.action === 'coachingPreferences.update')
@@ -660,10 +672,20 @@ export function assertBounded(
     }
     if (change.entity === 'profile') {
       if (
-        !commands.some((c) => c.action === 'coachingPreferences.update') ||
+        !commands.some(
+          (c) =>
+            c.action === 'coachingPreferences.update' || c.action === 'equipmentPreferences.update',
+        ) ||
         commands.some((c) => c.action === 'nutrition.update')
       )
         assertNutritionChange(scope);
+      if (commands.some((c) => c.action === 'equipmentPreferences.update'))
+        assert(
+          scope.allowEquipmentPreferences && scope.includeEquipmentPreferences,
+          'forbidden',
+          'Equipment updates require permission.',
+          403,
+        );
       if (commands.some((c) => c.action === 'coachingPreferences.update'))
         assert(
           scope.allowCoachingPreferences,

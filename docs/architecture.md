@@ -193,3 +193,5 @@ Agent Bridge owns the additive coaching decision table described in the [decisio
 Athlete stores the optional equipment inventory in the existing profile JSON. Training applies `equipmentPreferences.update` against the current profile revision in the audited transaction. Stable location IDs survive archiving. Historical profile exports omit this data. No address or coordinates are required.
 
 Training shares deterministic equipment checks with Agent Bridge through its public module. Calendar uses the shared prescription projection, which can include a location label without copying inventory into offline calendars. Exercise totals are derived from structured per-item weights. Actual results remain separate completion records.
+
+Agent Bridge projects saved locations and equipment into planning reads only with the explicit equipment scope. It validates proposed updates separately from coaching settings and nutrition. The owner reviews a human-readable inventory comparison and training warnings using the proposed profile. Apply and undo share the training transaction. The canonical coaching guide is also bundled in the standalone setup.

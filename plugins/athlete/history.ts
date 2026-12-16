@@ -11,6 +11,7 @@ export async function historicalProfile(tx: Transaction) {
   const {
     nutrition: _nutrition,
     coachingPreferences: _preferences,
+    equipmentPreferences: _equipment,
     ...profile
   } = profileSchema.parse(rows[0].data);
   return profile;

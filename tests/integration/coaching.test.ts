@@ -725,3 +725,43 @@ it('rejects altered applied decisions in owner history and assistant context', a
   await expect(coachingHistory()).rejects.toMatchObject(mismatch);
   await expect(contextForToken(token)).rejects.toMatchObject(mismatch);
 });
+
+it('saves and undoes equipment without extending history or existing coaching access', async () => {
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [{ action: 'profile.set', expectedRevision: null, values: { goals: 'Trail' } }],
+  });
+  const { token } = await createGrant({
+    version: 2,
+    label: 'Existing',
+    planning: { ...range, includeCoachingPreferences: true, allowCoachingPreferences: true },
+    history: { ...history, weekStartsOn: 1, categories: ['context'] },
+  });
+  const location = randomUUID();
+  const values = {
+    defaultLocationId: location,
+    locations: [
+      {
+        id: location,
+        name: 'Private garage',
+        mode: 'complete',
+        items: [{ equipmentId: 'rings', type: 'available' }],
+      },
+    ],
+    preferences: { rings: 'preferred' },
+    custom: [],
+  };
+  const update = { action: 'equipmentPreferences.update', expectedRevision: 1, values };
+  const saved = await mutate({ idempotencyKey: randomUUID(), commands: [update] });
+  expect((await loadWorkspace()).profile).toMatchObject({
+    equipmentPreferences: values,
+    goals: 'Trail',
+  });
+  expect((await contextForToken(token)).context.profile).not.toHaveProperty('equipmentPreferences');
+  expect((await readHistory(token, 'context')).profile).not.toHaveProperty('equipmentPreferences');
+  await expect(mutate({ idempotencyKey: randomUUID(), commands: [update] })).rejects.toMatchObject({
+    status: 409,
+  });
+  await undoChange({ id: saved.id, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).profile).not.toHaveProperty('equipmentPreferences');
+});

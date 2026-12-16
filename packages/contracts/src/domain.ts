@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { equipmentPreferencesSchema } from './equipment';
 import { validSportSelection, isRest } from './sports';
 
 export const sportSchema = z.string().min(1).max(100);
@@ -230,6 +231,7 @@ export const profileValuesSchema = z
     restingHeartRateBpm: restingHeartRateBpm.optional(),
     maxHeartRateBpm: maxHeartRateBpm.optional(),
     coachingPreferences: coachingPreferencesSchema.optional(),
+    equipmentPreferences: equipmentPreferencesSchema.optional(),
     nutrition: nutritionProfileSchema.optional(),
   })
   .strict();
@@ -1694,6 +1696,15 @@ const agentRaceScenarioCreateCommand = z
       .strict(),
   })
   .strict();
+const equipmentCommand = z
+  .object({
+    action: z.literal('equipmentPreferences.update'),
+    expectedRevision: revisionSchema,
+    values: equipmentPreferencesSchema.describe(
+      'Complete equipment settings only. Preserve unedited locations, items and preferences. Archive unwanted locations in place.',
+    ),
+  })
+  .strict();
 const preferencesCommand = z
   .object({
     action: z.literal('coachingPreferences.update'),
@@ -1903,6 +1914,7 @@ export const commandSchema = z.discriminatedUnion('action', [
     })
     .strict(),
   preferencesCommand,
+  equipmentCommand,
   nutritionUpdateCommand,
   planCreateCommand,
   planUpdateCommand,

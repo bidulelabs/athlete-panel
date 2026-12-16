@@ -39,6 +39,7 @@ export function useBaseMap(points: RacePoint[]) {
     enabled,
     reliefEnabled,
     tiles: [...tiles, ...reliefTiles],
+    loadedTiles: [...tiles, ...reliefTiles].filter((tile) => tileStatus[tile.url] === 'loaded'),
     shown: statuses.includes('loaded'),
     reliefShown: reliefStatuses.includes('loaded'),
     mapShown: statuses.includes('loaded') || reliefStatuses.includes('loaded'),
@@ -62,10 +63,16 @@ export function useBaseMap(points: RacePoint[]) {
 }
 export type BaseMap = ReturnType<typeof useBaseMap>;
 
-export function BaseMapTiles({ baseMap }: { baseMap: BaseMap }) {
+export function BaseMapTiles({
+  baseMap,
+  loadedOnly = false,
+}: {
+  baseMap: BaseMap;
+  loadedOnly?: boolean;
+}) {
   return (
     <g>
-      {baseMap.tiles.map((tile) => (
+      {(loadedOnly ? baseMap.loadedTiles : baseMap.tiles).map((tile) => (
         <image
           key={tile.url}
           href={tile.url}
@@ -75,8 +82,8 @@ export function BaseMapTiles({ baseMap }: { baseMap: BaseMap }) {
           height={tile.size + tileOverlap}
           preserveAspectRatio="none"
           opacity={tile.opacity}
-          onLoad={() => baseMap.recordTileStatus(tile.url, 'loaded')}
-          onError={() => baseMap.recordTileStatus(tile.url, 'failed')}
+          onLoad={loadedOnly ? undefined : () => baseMap.recordTileStatus(tile.url, 'loaded')}
+          onError={loadedOnly ? undefined : () => baseMap.recordTileStatus(tile.url, 'failed')}
         />
       ))}
       {baseMap.mapShown ? (
@@ -90,10 +97,6 @@ export function BaseMapTiles({ baseMap }: { baseMap: BaseMap }) {
 
 export function BaseMapControl({ baseMap }: { baseMap: BaseMap }) {
   const privacyId = useId();
-  const shownLayerNames = [
-    baseMap.shown ? baseMapLayer.name : null,
-    baseMap.reliefShown ? reliefLayer.name : null,
-  ].filter((name) => name !== null);
   return (
     <div className="race-base-map">
       <label className="checkbox-row">
@@ -132,15 +135,23 @@ export function BaseMapControl({ baseMap }: { baseMap: BaseMap }) {
           No {reliefLayer.name} could be loaded from {baseMapHost} for this area.
         </p>
       ) : null}
-      {baseMap.mapShown ? (
-        <p className="race-hint">
-          Map {baseMapLayer.attribution}, {shownLayerNames.join(' with ')},{' '}
-          <a href={baseMapLayer.licenceUrl} target="_blank" rel="noreferrer">
-            {baseMapLayer.licenceName}
-          </a>
-          .
-        </p>
-      ) : null}
+      <BaseMapCredit baseMap={baseMap} />
     </div>
   );
+}
+
+export function BaseMapCredit({ baseMap }: { baseMap: BaseMap }) {
+  const shownLayerNames = [
+    baseMap.shown ? baseMapLayer.name : null,
+    baseMap.reliefShown ? reliefLayer.name : null,
+  ].filter((name) => name !== null);
+  return baseMap.mapShown ? (
+    <p className="race-hint">
+      Map {baseMapLayer.attribution}, {shownLayerNames.join(' with ')},{' '}
+      <a href={baseMapLayer.licenceUrl} target="_blank" rel="noreferrer">
+        {baseMapLayer.licenceName}
+      </a>
+      .
+    </p>
+  ) : null;
 }

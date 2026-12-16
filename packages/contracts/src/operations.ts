@@ -12,7 +12,12 @@ import {
 } from './proposal-review';
 import { fileOperations, fileEditSchema } from './workout-files';
 import { z } from 'zod';
-import { corosRegionSchema, corosStatusSchema, corosWorkoutSyncSchema } from './coros';
+import {
+  corosProfileSuggestionSchema,
+  corosRegionSchema,
+  corosStatusSchema,
+  corosWorkoutSyncSchema,
+} from './coros';
 import {
   trainerRideSchema,
   trainerMatchSchema,
@@ -242,6 +247,11 @@ export const operationContracts = {
       readOnly: true,
     },
     'push-workouts': operation(z.object({}).strict(), corosWorkoutSyncSchema),
+    'profile-suggestion': {
+      ...operation(z.object({}).strict(), corosProfileSuggestionSchema),
+      readOnly: true,
+    },
+    'apply-profile': operation(z.object({}).strict(), corosProfileSuggestionSchema),
   },
   'activity-records': {
     'save-ride': operation(

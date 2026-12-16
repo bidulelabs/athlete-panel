@@ -203,6 +203,19 @@ export async function checkRaceEfforts(
     'duplicate_command',
     'Remove each past effort once.',
   );
+  const chosenIds = creates.flatMap((command) => command.values.id ?? []);
+  assert(
+    new Set(chosenIds).size === chosenIds.length,
+    'duplicate_command',
+    'Each new past effort needs its own id.',
+  );
+  const takenIds =
+    await tx`select id from race_analysis.reference_efforts where id=any(${chosenIds}::uuid[])`;
+  assert(
+    takenIds.every(({ id }) => deletes.some((command) => command.id === id)),
+    'duplicate_command',
+    'A past effort with this id already exists. Leave the id out.',
+  );
   const additions = [];
   for (const command of creates) additions.push(await planCreate(command, scope, tx));
   const removals = [];

@@ -412,6 +412,28 @@ describe('refusals', () => {
       submit(token, [createEffort(second), createEffort(again, { title: 'Twice' })]),
     ).rejects.toMatchObject({ code: 'duplicate_reference' });
   });
+  it('refuses an id that another effort already has, or that two new efforts share', async () => {
+    const [existing] = await effortRows();
+    const first = await importActivity();
+    const second = await importActivity({ gpx: runGpx('other') });
+    const { token } = await grantWithRace();
+    await expect(submit(token, [createEffort(first, { id: existing!.id })])).rejects.toMatchObject({
+      code: 'duplicate_command',
+    });
+    const sharedId = randomUUID();
+    await expect(
+      submit(token, [
+        createEffort(first, { id: sharedId }),
+        createEffort(second, { id: sharedId }),
+      ]),
+    ).rejects.toMatchObject({ code: 'duplicate_command' });
+    const replaced = await submit(token, [
+      { action: 'raceEffort.delete', id: existing!.id },
+      createEffort(first, { id: existing!.id }),
+    ]);
+    await applyReviewed(replaced);
+    expect((await effortRows()).map((row) => row.id)).toContain(existing!.id);
+  });
   it('refuses a moving time faster than 2:00 per km', async () => {
     await refused((id) => [createEffort(id, { movingSeconds: 3600 })], 'invalid_reference_time');
   });

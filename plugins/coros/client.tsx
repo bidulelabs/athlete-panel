@@ -28,7 +28,13 @@ const sleepNotices: Record<string, string> = {
   failed: 'COROS refused the authorization. Try again.',
 };
 
-function ConnectForm({ request, onSaved }: { request: Request; onSaved: (s: CorosStatus) => void }) {
+function ConnectForm({
+  request,
+  onSaved,
+}: {
+  request: Request;
+  onSaved: (s: CorosStatus) => void;
+}) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [region, setRegion] = useState<'eu' | 'us' | 'cn'>('eu');
@@ -65,7 +71,10 @@ function ConnectForm({ request, onSaved }: { request: Request; onSaved: (s: Coro
           onChange={(event) => setPassword(event.target.value)}
         />
       </Field>
-      <Field label="Account region" hint="Use the region of the COROS app where you created the account.">
+      <Field
+        label="Account region"
+        hint="Use the region of the COROS app where you created the account."
+      >
         <NativeSelect
           value={region}
           disabled={action.busy}
@@ -125,7 +134,9 @@ function FitImport({ onImported }: { onImported: () => void }) {
           void action.run(async () => {
             let created = 0;
             for (const file of files) if ((await uploadFit(file)).created) created++;
-            setNotice(`${files.length} file(s) imported, ${created} new activit${created === 1 ? 'y' : 'ies'}.`);
+            setNotice(
+              `${files.length} file(s) imported, ${created} new activit${created === 1 ? 'y' : 'ies'}.`,
+            );
             onImported();
           });
         }}
@@ -180,7 +191,8 @@ function SleepSection({
             })
           }
         >
-          <Moon size={15} /> {status.sleep.connected ? 'Reconnect sleep data' : 'Connect sleep data'}
+          <Moon size={15} />{' '}
+          {status.sleep.connected ? 'Reconnect sleep data' : 'Connect sleep data'}
         </Button>
         {status.sleep.connected && (
           <Button
@@ -252,7 +264,10 @@ function SyncSection({
       </dl>
       <ErrorMessage error={status.lastError ?? action.error} />
       <div className="coros-actions">
-        <Button disabled={action.busy || status.paused} onClick={() => run('sync', { mode: 'recent' })}>
+        <Button
+          disabled={action.busy || status.paused}
+          onClick={() => run('sync', { mode: 'recent' })}
+        >
           <RefreshCw size={15} /> Sync now
         </Button>
         <Button
@@ -262,8 +277,13 @@ function SyncSection({
         >
           Re-import history
         </Button>
-        <Button variant="outline" disabled={action.busy} onClick={() => run('pause', { paused: !status.paused })}>
-          {status.paused ? <Play size={15} /> : <Pause size={15} />} {status.paused ? 'Resume' : 'Pause'}
+        <Button
+          variant="outline"
+          disabled={action.busy}
+          onClick={() => run('pause', { paused: !status.paused })}
+        >
+          {status.paused ? <Play size={15} /> : <Pause size={15} />}{' '}
+          {status.paused ? 'Resume' : 'Pause'}
         </Button>
         <Button variant="ghost" disabled={action.busy} onClick={() => run('disconnect', {})}>
           <Unplug size={15} /> Disconnect

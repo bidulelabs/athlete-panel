@@ -46,7 +46,7 @@ const FIT_SPORTS: Record<string, string> = {
   hiking: 'hiking',
   mountaineering: 'mountaineering',
   rowing: 'rowing_v2',
-  'crossCountrySkiing': 'cross_country_skiing_ws',
+  crossCountrySkiing: 'cross_country_skiing_ws',
   alpineSkiing: 'resort_skiing',
   snowboarding: 'resort_snowboarding',
   rockClimbing: 'rock_climbing',
@@ -57,8 +57,13 @@ function fitSport(sport: unknown, subSport: unknown) {
   const base = typeof sport === 'string' ? sport : '';
   const key = FIT_SPORTS[`${base}/${String(subSport)}`] ?? FIT_SPORTS[base];
   const group = key ? sportGroup(key)?.typeKey : undefined;
-  if (!key || !group) return { sport: 'other', sportSubgroup: null, sportResolution: 'unresolved' as const };
-  return { sport: group, sportSubgroup: group === key ? null : key, sportResolution: 'resolved' as const };
+  if (!key || !group)
+    return { sport: 'other', sportSubgroup: null, sportResolution: 'unresolved' as const };
+  return {
+    sport: group,
+    sportSubgroup: group === key ? null : key,
+    sportResolution: 'resolved' as const,
+  };
 }
 
 function amount(value: unknown, maximum: number): number | null {
@@ -108,8 +113,7 @@ export function parseFitActivity(
   const start = epochSeconds(session.startTime);
   assert(start, 'invalid_fit', 'This FIT file has no start time.');
   const activity = (messages.activityMesgs ?? [])[0] as
-    | { timestamp?: unknown; localTimestamp?: unknown }
-    | undefined;
+    { timestamp?: unknown; localTimestamp?: unknown } | undefined;
   const utc = epochSeconds(activity?.timestamp);
   const local = epochSeconds(activity?.localTimestamp);
   const offset = utc !== null && local !== null ? Math.round((local - utc) / 900) * 900 : null;
@@ -142,7 +146,8 @@ export function parseFitActivity(
     elevationMeters: total('totalAscent', 1e5),
     elevationLossMeters: total('totalDescent', 1e5),
     averageHeartRateBpm: sessions.length === 1 ? amount(session.avgHeartRate, 260) : null,
-    maxHeartRateBpm: Math.max(0, ...sessions.map((item) => amount(item.maxHeartRate, 260) ?? 0)) || null,
+    maxHeartRateBpm:
+      Math.max(0, ...sessions.map((item) => amount(item.maxHeartRate, 260) ?? 0)) || null,
     provenance: { sourceAccountId: accountId, source: 'fit' },
   };
 }

@@ -13,14 +13,18 @@ export async function GET(request: Request) {
     assert(isDeployedPluginEnabled('coros'), 'plugin_disabled', 'COROS import is disabled.', 404);
     await requireSession((await cookies()).get(SESSION_COOKIE)?.value);
     await checkSchema();
-    const { completeSleepAuthorization } = await import('../../../../../../plugins/coros/public/server');
+    const { completeSleepAuthorization } =
+      await import('../../../../../../plugins/coros/public/server');
     const params = new URL(request.url).searchParams;
     const origin = process.env.APP_ORIGIN ?? new URL(request.url).origin;
     let path: string;
     try {
       path = await completeSleepAuthorization(params);
     } catch (error) {
-      console.warn('COROS sleep authorization failed:', error instanceof Error ? error.message : error);
+      console.warn(
+        'COROS sleep authorization failed:',
+        error instanceof Error ? error.message : error,
+      );
       path = '/coros?sleep=failed';
     }
     return Response.redirect(new URL(path, origin), 303);

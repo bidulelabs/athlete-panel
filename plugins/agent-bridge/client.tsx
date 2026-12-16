@@ -73,7 +73,14 @@ export default function AgentBridgePage(_: PluginPageProps) {
         actions={
           <>
             <AgentHistory />
-            <Button variant="default" onClick={() => setConnectOpen(true)}>
+            <Button
+              variant="default"
+              onClick={(event) => {
+                // WebKit can leave the tapped button unfocused. Give Modal a return target.
+                event.currentTarget.focus({ preventScroll: true });
+                setConnectOpen(true);
+              }}
+            >
               <Plus size={16} aria-hidden="true" />
               Connect an agent
             </Button>

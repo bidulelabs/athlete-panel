@@ -184,9 +184,9 @@ async function connect(
       }),
     );
     token = started.token;
-    const approvalUrl = `${origin}/agent?connect=${encodeURIComponent(started.id)}`;
+    const approvalUrl = `${origin}/agent?connect=${encodeURIComponent(started.id)}#code=${started.code}`;
     console.log(
-      `\nApproval code: ${started.code}\nOpen: ${approvalUrl}\n\nType this code in your browser to approve. No token copying is needed.\nWaiting for approval (up to 10 minutes). Press Ctrl+C to cancel.`,
+      `\nApproval code: ${started.code}\nOpen: ${approvalUrl}\n\nCheck that the code in your browser matches before approving. If the field is empty, enter the code above.\nWaiting for approval (up to 10 minutes). Press Ctrl+C to cancel.`,
     );
     if (!noOpen) await openBrowser(approvalUrl);
     const deadline = Date.now() + 10 * 60 * 1000;

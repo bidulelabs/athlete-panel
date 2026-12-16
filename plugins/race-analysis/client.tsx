@@ -29,7 +29,6 @@ import { ContextEditor } from '../athlete/public/client';
 import { todayInTimeZone } from '../training/public/shared';
 import { CourseRoute, ElevationProfile } from './course-figures';
 import { stretchWithin, type Stretch } from './cursor-stats';
-import { useCoursePlayback } from './course-playback';
 import { UploadDialog } from './upload-dialog';
 import { ReferenceEfforts } from './reference-efforts';
 import { Preparation } from './preparation';
@@ -102,15 +101,6 @@ function AnalysisView({
   const chosen = Math.min(selected, lastPointIndex);
   const [stretch, setStretch] = useState<Stretch | null>(null);
   const stretchOnCourse = stretchWithin(stretch, lastPointIndex);
-  const playback = useCoursePlayback({
-    lastIndex: lastPointIndex,
-    selected: chosen,
-    onSelect: setSelected,
-  });
-  const selectByHand = (index: number) => {
-    playback.pause();
-    setSelected(index);
-  };
   const keepDraftAfterReferenceChange = (fromRevision: number, toRevision: number) =>
     setDraft((current) =>
       current?.revision === fromRevision ? { ...current, revision: toRevision } : current,
@@ -119,7 +109,7 @@ function AnalysisView({
     if (upload === 'course') {
       setDraft(null);
       setStretch(null);
-      selectByHand(0);
+      setSelected(0);
     }
     const saved = await reload();
     if (upload === 'reference') keepDraftAfterReferenceChange(fromRevision, toRevision);
@@ -246,7 +236,7 @@ function AnalysisView({
             <CourseRoute
               track={track}
               selected={chosen}
-              onSelect={selectByHand}
+              onSelect={setSelected}
               units={units}
               stretch={stretchOnCourse}
             />
@@ -261,9 +251,8 @@ function AnalysisView({
           <ElevationProfile
             track={track}
             selected={chosen}
-            onSelect={selectByHand}
+            onSelect={setSelected}
             units={units}
-            playback={playback}
             estimate={estimate}
             sections={sections}
             stretch={stretchOnCourse}
@@ -327,7 +316,7 @@ function AnalysisView({
                 units={units}
                 busy={busy}
                 onSelect={(section) =>
-                  selectByHand(
+                  setSelected(
                     Math.max(
                       0,
                       track.points.findIndex((p) => p.distanceMeters >= section.fromMeters),

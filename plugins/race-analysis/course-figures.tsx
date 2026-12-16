@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import {
   Area,
   AreaChart,
@@ -13,13 +13,12 @@ import {
   YAxis,
 } from 'recharts';
 import { ChartContainer } from '@athlete-panel/ui/components/chart';
-import { Pause, Play } from 'lucide-react';
-import { Button, Field, NativeSelect, distance, elevation } from '@athlete-panel/ui';
+import { Maximize2 } from 'lucide-react';
+import { Button, Modal, distance, elevation } from '@athlete-panel/ui';
 import type { CourseEstimate, CourseSection, TrackAnalysis } from '@athlete-panel/contracts';
-import { BaseMapControl, BaseMapTiles, useBaseMap } from './base-map-view';
+import { BaseMapControl, BaseMapCredit, BaseMapTiles, useBaseMap } from './base-map-view';
 import { CourseCursor } from './course-cursor';
 import { CourseStretch } from './course-stretch';
-import { playbackSpeeds, type CoursePlayback } from './course-playback';
 import {
   climbAtPoint,
   extendStretch,
@@ -47,8 +46,10 @@ export function CourseRoute({
   track,
   selected,
   onSelect,
+  units,
   stretch,
 }: FigureProps & { stretch: Stretch | null }) {
+  const [fullScreen, setFullScreen] = useState(false);
   const coordinates = useMemo(() => routeCoordinates(track.points), [track.points]);
   const baseMap = useBaseMap(track.points);
   const segments = useMemo(
@@ -108,59 +109,97 @@ export function CourseRoute({
     });
     onSelect(best);
   };
+  const drawRoute = (label: string, inDialog = false) => (
+    <svg
+      viewBox="0 0 320 320"
+      role="img"
+      aria-label={label}
+      onPointerMove={selectPoint}
+      onPointerDown={selectPoint}
+    >
+      <title>
+        {baseMap.enabled ? 'Course route over a base map' : 'Course route without a base map'}
+      </title>
+      <BaseMapTiles baseMap={baseMap} loadedOnly={inDialog} />
+      {baseMap.mapShown ? <g className="race-route-casing">{segments}</g> : null}
+      {stretchOutline}
+      {segments}
+      <circle
+        cx={first.x}
+        cy={first.y}
+        r="6"
+        fill="var(--surface)"
+        stroke="var(--text)"
+        strokeWidth="2"
+      />
+      <text x={first.x} y={first.y - 12} textAnchor="middle">
+        Start
+      </text>
+      <rect
+        x={last.x - 4}
+        y={last.y - 4}
+        width="8"
+        height="8"
+        fill="var(--text)"
+        stroke="var(--surface)"
+        strokeWidth="2"
+      />
+      <text x={last.x} y={last.y + 19} textAnchor="middle">
+        Finish
+      </text>
+      <circle
+        data-testid="route-selection"
+        cx={chosen.x}
+        cy={chosen.y}
+        r="7"
+        fill="var(--accent)"
+        stroke="var(--surface)"
+        strokeWidth="3"
+      />
+    </svg>
+  );
+  const point = track.points[selected] ?? track.points[0]!;
+  const pointText = `${distance(point.distanceMeters, units)}, elevation ${elevationLabel(point.elevationMeters, units)}`;
   return (
     <figure className="race-route">
       <figcaption>
         <span>Course route</span>
+        <Button variant="outline" className="race-route-expand" onClick={() => setFullScreen(true)}>
+          <Maximize2 aria-hidden="true" />
+          Full screen
+        </Button>
       </figcaption>
-      <svg
-        viewBox="0 0 320 320"
-        role="img"
-        aria-label="Course route. Use the course-position slider to select a point."
-        onPointerMove={selectPoint}
-        onPointerDown={selectPoint}
-      >
-        <title>
-          {baseMap.enabled ? 'Course route over a base map' : 'Course route without a base map'}
-        </title>
-        <BaseMapTiles baseMap={baseMap} />
-        {baseMap.mapShown ? <g className="race-route-casing">{segments}</g> : null}
-        {stretchOutline}
-        {segments}
-        <circle
-          cx={first.x}
-          cy={first.y}
-          r="6"
-          fill="var(--surface)"
-          stroke="var(--text)"
-          strokeWidth="2"
-        />
-        <text x={first.x} y={first.y - 12} textAnchor="middle">
-          Start
-        </text>
-        <rect
-          x={last.x - 4}
-          y={last.y - 4}
-          width="8"
-          height="8"
-          fill="var(--text)"
-          stroke="var(--surface)"
-          strokeWidth="2"
-        />
-        <text x={last.x} y={last.y + 19} textAnchor="middle">
-          Finish
-        </text>
-        <circle
-          data-testid="route-selection"
-          cx={chosen.x}
-          cy={chosen.y}
-          r="7"
-          fill="var(--accent)"
-          stroke="var(--surface)"
-          strokeWidth="3"
-        />
-      </svg>
+      {drawRoute('Course route. Use the course-position slider to select a point.')}
       <BaseMapControl baseMap={baseMap} />
+      <Modal
+        open={fullScreen}
+        onClose={() => setFullScreen(false)}
+        title="Course route"
+        className="race-route-fullscreen"
+        closeLabel="Close full screen"
+      >
+        <figure className="race-route race-route-full">
+          <div className="race-route-stage">
+            {drawRoute('Course route. Move over it to select a point.', true)}
+          </div>
+          <figcaption>{pointText}</figcaption>
+          <div className="race-position">
+            <label>
+              <span>Course position</span>
+              <input
+                aria-label="Course position"
+                aria-valuetext={pointText}
+                type="range"
+                min="0"
+                max={track.points.length - 1}
+                value={selected}
+                onChange={(event) => onSelect(Number(event.target.value))}
+              />
+            </label>
+          </div>
+          <BaseMapCredit baseMap={baseMap} />
+        </figure>
+      </Modal>
     </figure>
   );
 }
@@ -173,13 +212,11 @@ export function ElevationProfile({
   selected,
   onSelect,
   units,
-  playback,
   estimate,
   sections,
   stretch,
   onStretch,
 }: FigureProps & {
-  playback: CoursePlayback;
   estimate: CourseEstimate | null;
   sections: readonly CourseSection[];
   stretch: Stretch | null;
@@ -380,15 +417,6 @@ export function ElevationProfile({
         </div>
       )}
       <div className="race-position">
-        <Button
-          variant="outline"
-          className="race-play"
-          aria-label="Play along the course"
-          aria-pressed={playback.playing}
-          onClick={playback.toggle}
-        >
-          {playback.playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-        </Button>
         <label>
           <span>Course position</span>
           <input
@@ -402,18 +430,6 @@ export function ElevationProfile({
             onKeyDown={extendWithKeyboard}
           />
         </label>
-        <Field label="Speed" className="race-play-speed">
-          <NativeSelect
-            value={playback.courseSeconds}
-            onChange={(event) => playback.setCourseSeconds(Number(event.target.value))}
-          >
-            {playbackSpeeds.map((speed) => (
-              <option key={speed.courseSeconds} value={speed.courseSeconds}>
-                {speed.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
       </div>
       {stretchMeasured && (
         <CourseStretch figures={stretchMeasured} units={units} onClear={() => onStretch(null)} />

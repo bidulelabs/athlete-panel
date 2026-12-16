@@ -446,6 +446,11 @@ export type ImportResult = { activityIds: string[]; created: string[] };
  * Upserts COROS facts. A FIT upload is the most detailed source for an activity, so the API
  * summary never overwrites an activity that came from a FIT file.
  */
+/** One record per day and metric: the MCP and the Training Hub both report some of them. */
+export function uniqueHealth(records: ImportedHealthRecord[]) {
+  return [...new Map(records.map((record) => [record.externalId, record])).values()];
+}
+
 export async function persistImports(
   tx: Transaction,
   activities: ImportedActivity[],
@@ -573,7 +578,8 @@ export async function runCorosJob(job: Job) {
     }
     await transaction(async (tx) => {
       if (!(await holdsLease(tx, job))) return;
-      await persistImports(tx, activities, [...health, ...sleep]);
+      // Later wins: the MCP figure for today is fresher than the Training Hub's.
+      await persistImports(tx, activities, uniqueHealth([...health, ...sleep]));
       const current = await getConfiguration(tx);
       if (current?.generation !== config.generation) return;
       const historyStart = payload.from ?? config.earliestDate;
@@ -605,6 +611,15 @@ export async function runCorosJob(job: Job) {
     });
   } catch (error) {
     const known = error instanceof CorosError ? error : null;
+    if (!known)
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          event: 'coros_import_failed',
+          type: error instanceof Error ? error.name : 'Unknown',
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      );
     const message = known?.message ?? 'COROS import failed. Nothing from this window was saved.';
     const attempts = job.attempts + 1;
     const retry = (known?.retryable ?? !known) && attempts < MAX_JOB_ATTEMPTS;

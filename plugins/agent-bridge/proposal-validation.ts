@@ -77,7 +77,11 @@ function raceLessonsOf(state: WorkspaceState, grantedRaceIds: readonly string[])
     });
 }
 function sharedProfile(profile: Profile, scope: Scope): Profile {
-  const { coachingPreferences, ...shared } = scope.raceIds ? profile : withoutNutrition(profile);
+  const {
+    coachingPreferences,
+    equipmentPreferences: _equipment,
+    ...shared
+  } = scope.raceIds ? profile : withoutNutrition(profile);
   return scope.includeCoachingPreferences
     ? { ...shared, coachingPreferences: coachingPreferences ?? defaultCoachingPreferences }
     : shared;

@@ -3,6 +3,7 @@
 import {
   corosFitImportSchema,
   responseError,
+  type CorosProfileSuggestion,
   type CorosStatus,
   type CorosWorkoutSync,
 } from '@athlete-panel/contracts';
@@ -18,7 +19,7 @@ import {
   useAction,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import { Moon, Pause, Play, RefreshCw, Send, Unplug, Upload } from 'lucide-react';
+import { HeartPulse, Moon, Pause, Play, RefreshCw, Send, Unplug, Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './page.css';
 import { WatchSyncBadge } from './watch-badge';
@@ -310,6 +311,68 @@ function WatchSection({ request }: { request: Request }) {
   );
 }
 
+const bpm = (value: number | null) => (value === null ? 'unknown' : `${value} bpm`);
+const zones = (values: number[]) => (values.length ? values.join(', ') : 'none');
+
+function ProfileSection({ request, onApplied }: { request: Request; onApplied: () => void }) {
+  const action = useAction();
+  const [suggestion, setSuggestion] = useState<CorosProfileSuggestion | null>(null);
+  const [applied, setApplied] = useState(false);
+  useEffect(() => {
+    let live = true;
+    request('coros', 'profile-suggestion', {}).then(
+      (value) => live && setSuggestion(value),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [request]);
+  if (!suggestion) return null;
+  const { coros, profile } = suggestion;
+  const differs =
+    (coros.restingHeartRateBpm !== null &&
+      coros.restingHeartRateBpm !== profile.restingHeartRateBpm) ||
+    (coros.runningZones.length > 0 && zones(coros.runningZones) !== zones(profile.runningZones));
+  return (
+    <section className="coros-section" aria-labelledby="coros-profile">
+      <h2 id="coros-profile">Heart rate in the profile</h2>
+      <p>
+        Resting heart rate is the average of the last 7 days on COROS. Running zones follow the
+        COROS threshold heart rate ({bpm(suggestion.thresholdHeartRateBpm)}): zone 1 up to 90 %,
+        then 95 %, 102 % and 106 %. Cycling zones and maximum heart rate are not changed.
+      </p>
+      <dl className="coros-profile-values">
+        <dt>Resting heart rate</dt>
+        <dd>
+          COROS {bpm(coros.restingHeartRateBpm)} · profile {bpm(profile.restingHeartRateBpm)}
+        </dd>
+        <dt>Running zones (upper bounds, bpm)</dt>
+        <dd>
+          COROS {zones(coros.runningZones)} · profile {zones(profile.runningZones)}
+        </dd>
+      </dl>
+      <ErrorMessage error={action.error} />
+      {applied && !differs && <p role="status">The profile now uses the COROS values.</p>}
+      <div className="coros-actions">
+        <Button
+          variant="outline"
+          disabled={action.busy || !differs}
+          onClick={() =>
+            void action.run(async () => {
+              setSuggestion(await request('coros', 'apply-profile', {}));
+              setApplied(true);
+              onApplied();
+            })
+          }
+        >
+          <HeartPulse size={15} /> Use COROS values
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 function SyncSection({
   status,
   request,
@@ -445,7 +508,8 @@ export default function CorosPage({ data, request, refresh }: PluginPageProps) {
         <>
           <SyncSection status={status} request={request} onStatus={setStatus} zone={zone} />
           <SleepSection status={status} request={request} onStatus={setStatus} zone={zone} />
-          {status.sleep.connected && <WatchSection request={request} />}
+          <WatchSection request={request} />
+          <ProfileSection request={request} onApplied={() => void refresh()} />
         </>
       )}
       {status && <FitImport onImported={() => void Promise.all([fetchStatus(), refresh()])} />}

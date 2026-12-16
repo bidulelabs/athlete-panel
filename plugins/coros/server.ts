@@ -15,6 +15,7 @@ import {
   status,
   sync,
 } from './service';
+import { applyProfile, profileSuggestion } from './profile-sync';
 import { pushWorkouts, runWorkoutJob, scheduleWorkoutPush, workoutSync } from './workout-sync';
 
 const ownerOperation =
@@ -40,6 +41,8 @@ export default {
     'sleep-disconnect': ownerOperation(sleepDisconnect),
     'workout-sync': () => workoutSync(),
     'push-workouts': ownerOperation(pushWorkouts),
+    'profile-suggestion': () => profileSuggestion(),
+    'apply-profile': ownerOperation(applyProfile),
   },
   uploads: {
     fit: {

@@ -19,6 +19,7 @@ import {
   normalizeActivity,
   normalizeAnalyseDay,
 } from '../../plugins/coros/normalize';
+import { corosHeartRate, thresholdZones } from '../../plugins/coros/profile-sync';
 import { CorosError, createCorosClient, passwordDigest } from '../../plugins/coros/transport';
 
 const json = (body: unknown, status = 200) =>
@@ -379,5 +380,42 @@ describe('COROS FIT import', () => {
     expect(() => parseFitActivity(new Uint8Array([1, 2, 3]), 'UTC', '1')).toThrow(
       expect.objectContaining({ code: 'invalid_fit' }),
     );
+  });
+});
+
+describe('COROS heart rate for the profile', () => {
+  const day = (metric: string, localDate: string, value: number, provider = 'coros') =>
+    healthRecordSchema.parse({
+      id: crypto.randomUUID(),
+      revision: 1,
+      provider,
+      externalId: `${provider}:${metric}:${localDate}`,
+      metric,
+      localDate,
+      measuredAt: null,
+      value,
+    });
+
+  it('averages the last week of resting heart rate and keeps the latest threshold', () => {
+    const records = [
+      day('restingHeartRateBpm', '2026-12-01', 60),
+      day('restingHeartRateBpm', '2026-12-14', 44),
+      day('restingHeartRateBpm', '2026-12-16', 47),
+      day('restingHeartRateBpm', '2026-12-16', 70, 'garmin'),
+      day('thresholdHeartRateBpm', '2026-11-20', 170),
+      day('thresholdHeartRateBpm', '2026-12-10', 172),
+    ];
+    expect(corosHeartRate(records, '2026-12-16')).toEqual({
+      restingHeartRateBpm: 46,
+      thresholdHeartRateBpm: 172,
+    });
+    expect(corosHeartRate([], '2026-12-16')).toEqual({
+      restingHeartRateBpm: null,
+      thresholdHeartRateBpm: null,
+    });
+  });
+
+  it('sets running zones like COROS, from threshold heart rate', () => {
+    expect(thresholdZones(172)).toEqual([155, 163, 175, 182]);
   });
 });

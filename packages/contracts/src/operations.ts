@@ -4,7 +4,12 @@ import {
   proposalReviewSchema,
 } from './proposal-review';
 import { z } from 'zod';
-import { corosRegionSchema, corosStatusSchema, corosWorkoutSyncSchema } from './coros';
+import {
+  corosProfileSuggestionSchema,
+  corosRegionSchema,
+  corosStatusSchema,
+  corosWorkoutSyncSchema,
+} from './coros';
 import { importScopeSchema, importStreamSchema } from './import-recovery';
 import {
   decisionVisibilitySchema,
@@ -216,6 +221,11 @@ export const operationContracts = {
       readOnly: true,
     },
     'push-workouts': operation(z.object({}).strict(), corosWorkoutSyncSchema),
+    'profile-suggestion': {
+      ...operation(z.object({}).strict(), corosProfileSuggestionSchema),
+      readOnly: true,
+    },
+    'apply-profile': operation(z.object({}).strict(), corosProfileSuggestionSchema),
   },
   'activity-records': {
     'set-sport': operation(

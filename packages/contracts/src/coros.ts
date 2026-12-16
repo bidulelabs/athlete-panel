@@ -53,3 +53,19 @@ export const corosWorkoutSyncSchema = z
   })
   .strict();
 export type CorosWorkoutSync = z.infer<typeof corosWorkoutSyncSchema>;
+
+const corosHeartRateValuesSchema = z
+  .object({
+    restingHeartRateBpm: z.number().int().nullable(),
+    runningZones: z.array(z.number().int()),
+  })
+  .strict();
+/** What COROS knows of the athlete's heart rate, next to what the profile holds. */
+export const corosProfileSuggestionSchema = z
+  .object({
+    thresholdHeartRateBpm: z.number().int().nullable(),
+    coros: corosHeartRateValuesSchema,
+    profile: corosHeartRateValuesSchema,
+  })
+  .strict();
+export type CorosProfileSuggestion = z.infer<typeof corosProfileSuggestionSchema>;

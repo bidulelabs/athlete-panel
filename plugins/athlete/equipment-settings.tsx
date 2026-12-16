@@ -11,12 +11,17 @@ import {
   type TrainingLocation,
 } from '@athlete-panel/contracts';
 import { Button, Field, Input, NativeSelect, requestId } from '@athlete-panel/ui';
-import { inventoryDescription, kilogramsPerPound, unitFieldText } from '../training/public/shared';
+import {
+  inventoryDescription,
+  kilogramsPerPound,
+  unitFieldTextKeepingTyped,
+} from '../training/public/shared';
 import './equipment-settings.css';
 
 const modes = { partial: 'Partial list', complete: 'Complete list', bodyweight: 'Bodyweight only' };
 const choices = { preferred: 'Preferred', neutral: 'Neutral', avoid: 'Avoid' };
 type SettingsProps = {
+  original: EquipmentPreferences;
   value: EquipmentPreferences;
   onChange: (value: EquipmentPreferences) => void;
   imperial: boolean;
@@ -65,6 +70,7 @@ function Weight({
   optional?: boolean;
 }) {
   const factor = imperial ? kilogramsPerPound : 1;
+  const [typed, setTyped] = useState('');
   return (
     <Field label={title + (imperial ? ' · lb' : ' · kg')}>
       <Input
@@ -73,8 +79,11 @@ function Weight({
         min="0.0001"
         required={!optional}
         inputMode="decimal"
-        value={kg ? unitFieldText(kg, factor) : ''}
-        onChange={(e) => change(Number(e.target.value) * factor)}
+        value={unitFieldTextKeepingTyped(typed, kg ?? 0, factor)}
+        onChange={(e) => {
+          setTyped(e.target.value);
+          change(Number(e.target.value) * factor);
+        }}
       />
     </Field>
   );
@@ -360,7 +369,13 @@ function LocationEditor({
   );
 }
 
-export function EquipmentSettings({ value, onChange, imperial, disabled }: SettingsProps) {
+export function EquipmentSettings({
+  original,
+  value,
+  onChange,
+  imperial,
+  disabled,
+}: SettingsProps) {
   const [editing, setEditing] = useState<string>();
   const [filter, setFilter] = useState('');
   const locations = value.locations.filter((l) => !l.archived);
@@ -405,6 +420,8 @@ export function EquipmentSettings({ value, onChange, imperial, disabled }: Setti
             locations: value.locations.map((other) => (other.id === l.id ? next : other)),
           });
         const isDefault = l.id === value.defaultLocationId;
+        const stored = original.locations.find((other) => other.id === l.id);
+        const needsNewDefault = !!stored && isDefault && locations.length > 1;
         return (
           <section className="gear-location" key={l.id}>
             <div className="gear-actions">
@@ -454,25 +471,26 @@ export function EquipmentSettings({ value, onChange, imperial, disabled }: Setti
                   <Button
                     type="button"
                     variant="link"
-                    disabled={isDefault && locations.length > 1}
+                    disabled={needsNewDefault}
                     onClick={() => {
-                      const discard = !l.name.trim();
                       onChange({
                         ...value,
                         defaultLocationId: isDefault ? null : value.defaultLocationId,
-                        locations: discard
-                          ? value.locations.filter((o) => o.id !== l.id)
-                          : value.locations.map((o) =>
-                              o.id === l.id ? { ...l, archived: true } : o,
-                            ),
+                        locations: stored
+                          ? value.locations.map((o) =>
+                              o.id === l.id
+                                ? { ...l, name: l.name.trim() || stored.name, archived: true }
+                                : o,
+                            )
+                          : value.locations.filter((o) => o.id !== l.id),
                       });
                       setEditing(undefined);
                     }}
                   >
-                    {l.name.trim() ? 'Archive location' : 'Discard location'}
+                    {stored ? 'Archive location' : 'Discard location'}
                   </Button>
                 </div>
-                {isDefault && locations.length > 1 && (
+                {needsNewDefault && (
                   <p className="form-footnote">
                     Choose another default or “No default” before archiving this location.
                   </p>

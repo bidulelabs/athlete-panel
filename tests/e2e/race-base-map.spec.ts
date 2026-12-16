@@ -105,6 +105,88 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
+test('the full-screen route requests no tile while the base map is off', async ({
+  page,
+  baseURL,
+}) => {
+  const requests = await stubTileHost(page);
+  await openCourse(page, baseURL!, 'light');
+  await page.getByRole('button', { name: 'Full screen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Course route' });
+  await expect(dialog.getByRole('img', { name: /^Course route\./ })).toBeVisible();
+  await expect(dialog.locator('image')).toHaveCount(0);
+  await expect(dialog.getByRole('link', { name: 'Licence Ouverte' })).toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+  expect(requests).toEqual([]);
+});
+
+test('the full-screen route shows the same tiles with the credit line and no extra request', async ({
+  page,
+  baseURL,
+}) => {
+  const requests = await stubTileHost(page);
+  await openCourse(page, baseURL!, 'light');
+  await page.getByRole('checkbox', { name: checkboxName }).click();
+  const inlineTiles = await page.locator('.race-route image').count();
+  await expect.poll(() => requests.length).toBe(inlineTiles);
+  await expect(page.locator('.race-route svg .race-attribution')).toHaveText('© IGN');
+
+  await page.getByRole('button', { name: 'Full screen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Course route' });
+  await expect(dialog.locator('image')).toHaveCount(inlineTiles);
+  await expect(dialog.locator('svg .race-attribution')).toHaveText('© IGN');
+  await expect(dialog.getByRole('link', { name: 'Licence Ouverte' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(requests).toHaveLength(inlineTiles);
+  for (const { url } of requests) expect(url.origin).toBe('https://data.geopf.fr');
+});
+
+test('the full-screen route draws only the tiles that loaded and never asks again for one that failed', async ({
+  page,
+  baseURL,
+}) => {
+  const requests = await stubTileHost(page, (tile) => (columnOf(tile) % 2 ? 200 : 404));
+  await openCourse(page, baseURL!, 'light');
+  await page.getByRole('checkbox', { name: checkboxName }).click();
+  const inlineTiles = await page.locator('.race-route image').count();
+  await expect.poll(() => requests.length).toBe(inlineTiles);
+  const loadedTiles = requests.filter(({ url }) => columnOf(url) % 2).length;
+  expect(loadedTiles).toBeGreaterThan(0);
+  expect(loadedTiles).toBeLessThan(inlineTiles);
+  await expect(page.locator('.race-route svg .race-attribution')).toHaveText('© IGN');
+
+  const open = page.getByRole('button', { name: 'Full screen' });
+  const dialog = page.getByRole('dialog', { name: 'Course route' });
+  for (const attempt of [1, 2]) {
+    await open.click();
+    await expect(dialog).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    expect(requests, `after opening full screen ${attempt} time(s)`).toHaveLength(inlineTiles);
+    await expect(dialog.locator('image')).toHaveCount(loadedTiles);
+    await expect(dialog.locator('svg .race-attribution')).toHaveText('© IGN');
+    await expect(dialog.getByRole('link', { name: 'Licence Ouverte' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
+test('the full-screen route requests nothing when no tile loaded', async ({ page, baseURL }) => {
+  const requests = await stubTileHost(page, () => 404);
+  await openCourse(page, baseURL!, 'light');
+  await page.getByRole('checkbox', { name: checkboxName }).click();
+  const inlineTiles = await page.locator('.race-route image').count();
+  await expect.poll(() => requests.length).toBe(inlineTiles);
+  await expect(statusLine(page)).toContainText('No map could be loaded');
+
+  await page.getByRole('button', { name: 'Full screen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Course route' });
+  await expect(dialog.getByRole('img', { name: /^Course route\./ })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(requests).toHaveLength(inlineTiles);
+  await expect(dialog.locator('image')).toHaveCount(0);
+  await expect(dialog.getByRole('link', { name: 'Licence Ouverte' })).toHaveCount(0);
+});
+
 test('the checkbox is described by the sentence that says what leaves the browser', async ({
   page,
   baseURL,

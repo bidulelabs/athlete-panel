@@ -28204,6 +28204,150 @@
             }
           }
         }
+      },
+      "workout-sync": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "workouts": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "synced",
+                      "pending",
+                      "error",
+                      "unsupported",
+                      "later"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "orphans": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "date",
+                  "title"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "connected",
+            "workouts",
+            "orphans"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "push-workouts": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "workouts": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "synced",
+                      "pending",
+                      "error",
+                      "unsupported",
+                      "later"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "orphans": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "date",
+                  "title"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "connected",
+            "workouts",
+            "orphans"
+          ],
+          "additionalProperties": false
+        }
       }
     },
     "activity-records": {
@@ -80740,6 +80884,7 @@
                 "calendar-header",
                 "inspector",
                 "workout-actions",
+                "workout-badge",
                 "dashboard",
                 "workspace",
                 "onboarding",

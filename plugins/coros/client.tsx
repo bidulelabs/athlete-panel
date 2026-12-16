@@ -1,6 +1,11 @@
 'use client';
 
-import { corosFitImportSchema, responseError, type CorosStatus } from '@athlete-panel/contracts';
+import {
+  corosFitImportSchema,
+  responseError,
+  type CorosStatus,
+  type CorosWorkoutSync,
+} from '@athlete-panel/contracts';
 import {
   Button,
   dateLabel,
@@ -13,11 +18,12 @@ import {
   useAction,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import { Moon, Pause, Play, RefreshCw, Unplug, Upload } from 'lucide-react';
+import { Moon, Pause, Play, RefreshCw, Send, Unplug, Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './page.css';
+import { WatchSyncBadge } from './watch-badge';
 
-export const contributions = {};
+export const contributions = { 'watch-sync': WatchSyncBadge };
 
 type Request = PluginPageProps['request'];
 
@@ -169,7 +175,8 @@ function SleepSection({
       <h2 id="coros-sleep">Sleep, steps and stress</h2>
       <p>
         These come from the official COROS assistant connection (MCP). Authorize it once with your
-        COROS account; the last 7 days are imported every hour.
+        COROS account; the last 7 days are imported every hour. The same connection sends planned
+        workouts to the watch.
       </p>
       {status.sleep.connected ? (
         <p>
@@ -205,6 +212,80 @@ function SleepSection({
             Disconnect sleep data
           </Button>
         )}
+      </div>
+    </section>
+  );
+}
+
+const SYNC_STATES = ['synced', 'pending', 'error', 'unsupported', 'later'] as const;
+const SYNC_LABELS: Record<(typeof SYNC_STATES)[number], string> = {
+  synced: 'on the watch',
+  pending: 'waiting',
+  error: 'refused',
+  unsupported: 'not supported',
+  later: 'beyond 90 days',
+};
+
+function WatchSection({ request }: { request: Request }) {
+  const action = useAction();
+  const [sync, setSync] = useState<CorosWorkoutSync | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    request('coros', 'workout-sync', {}).then(
+      (value) => live && setSync(value),
+      (error: unknown) =>
+        live && setLoadError(error instanceof Error ? error.message : 'Could not load workouts.'),
+    );
+    return () => {
+      live = false;
+    };
+  }, [request]);
+  const counts = SYNC_STATES.map((state) => ({
+    state,
+    count: Object.values(sync?.workouts ?? {}).filter((entry) => entry.state === state).length,
+  })).filter(({ count }) => count > 0);
+  return (
+    <section className="coros-section" aria-labelledby="coros-watch">
+      <h2 id="coros-watch">Workouts on the watch</h2>
+      <p>
+        Planned running, cycling and trail workouts of the next 90 days are sent to the COROS
+        calendar automatically, then to the watch at its next sync. A green watch badge on a
+        calendar card means the workout is on COROS; red means it is still waiting or was refused.
+      </p>
+      {sync && (
+        <p>
+          {counts.length
+            ? counts.map(({ state, count }) => `${count} ${SYNC_LABELS[state]}`).join(' · ')
+            : 'No planned workout from today on.'}
+        </p>
+      )}
+      {!!sync?.orphans.length && (
+        <>
+          <p>
+            COROS cannot move or delete a workout through this connection. Delete these in the COROS
+            app:
+          </p>
+          <ul>
+            {sync.orphans.map((orphan) => (
+              <li key={`${orphan.date}:${orphan.title}`}>
+                {dateLabel(orphan.date)} · {orphan.title}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <ErrorMessage error={action.error ?? loadError} />
+      <div className="coros-actions">
+        <Button
+          variant="outline"
+          disabled={action.busy}
+          onClick={() =>
+            void action.run(async () => setSync(await request('coros', 'push-workouts', {})))
+          }
+        >
+          <Send size={15} /> Send now
+        </Button>
       </div>
     </section>
   );
@@ -345,6 +426,7 @@ export default function CorosPage({ data, request, refresh }: PluginPageProps) {
         <>
           <SyncSection status={status} request={request} onStatus={setStatus} zone={zone} />
           <SleepSection status={status} request={request} onStatus={setStatus} zone={zone} />
+          {status.sleep.connected && <WatchSection request={request} />}
         </>
       )}
       {status && <FitImport onImported={() => void Promise.all([fetchStatus(), refresh()])} />}

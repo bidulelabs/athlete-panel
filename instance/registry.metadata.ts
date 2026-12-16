@@ -343,7 +343,7 @@ export const registry = [
     "manifest": {
       "id": "coros",
       "name": "COROS import",
-      "description": "COROS Training Hub activities, FIT files, and sleep from the official COROS MCP",
+      "description": "COROS Training Hub activities, FIT files, sleep, and planned workouts sent to the watch through the official COROS MCP",
       "version": "1.0.0",
       "hostApi": "^1.7.0",
       "dependencies": {
@@ -365,7 +365,13 @@ export const registry = [
           "icon": "Plug"
         }
       ],
-      "slots": [],
+      "slots": [
+        {
+          "id": "watch-sync",
+          "kind": "workout-badge",
+          "title": "COROS watch sync"
+        }
+      ],
       "schema": "coros",
       "migrations": [
         "migrations/001-initial.sql"
@@ -373,7 +379,8 @@ export const registry = [
       "services": [],
       "jobs": [
         "coros-recent",
-        "coros-history"
+        "coros-history",
+        "coros-workouts"
       ],
       "capabilities": [
         "network:teameuapi.coros.com",

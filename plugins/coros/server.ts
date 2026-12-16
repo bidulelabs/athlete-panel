@@ -15,6 +15,7 @@ import {
   status,
   sync,
 } from './service';
+import { pushWorkouts, runWorkoutJob, scheduleWorkoutPush, workoutSync } from './workout-sync';
 
 const ownerOperation =
   (handler: (body: unknown) => Promise<unknown>): ServerPlugin['operations'][string] =>
@@ -37,6 +38,8 @@ export default {
     disconnect: ownerOperation(disconnect),
     'sleep-authorize': ownerOperation(sleepAuthorize),
     'sleep-disconnect': ownerOperation(sleepDisconnect),
+    'workout-sync': () => workoutSync(),
+    'push-workouts': ownerOperation(pushWorkouts),
   },
   uploads: {
     fit: {
@@ -62,6 +65,10 @@ export default {
   jobs: {
     'coros-recent': runCorosJob,
     'coros-history': runCorosJob,
+    'coros-workouts': runWorkoutJob,
   },
-  schedule: scheduleRecent,
+  schedule: async () => {
+    await scheduleRecent();
+    await scheduleWorkoutPush();
+  },
 } satisfies ServerPlugin;

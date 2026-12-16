@@ -102,6 +102,19 @@ export async function mutate(body: unknown) {
 }
 function checkUndoAgainstLaterChanges(state: WorkspaceState, changes: EntityChange[]) {
   const restoredState = stateWithChanges(state, changes);
+  const locations = new Set(
+    restoredState.profile?.equipmentPreferences?.locations.map((l) => l.id),
+  );
+  for (const workout of restoredState.workouts) {
+    const id = workout.trainingLocationId;
+    if (id && id !== 'bodyweight' && !locations.has(id))
+      assert(
+        false,
+        'undo_conflict',
+        'A workout still uses this training location. Update it first.',
+        409,
+      );
+  }
   const currentDates = new Map(
     [...state.workouts, ...state.notes].map((item) => [item.id, effectiveDate(item, state.plans)]),
   );

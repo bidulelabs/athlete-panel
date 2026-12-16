@@ -1,6 +1,13 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { defaultCoachingPreferences, type CoachingPreferences } from '@athlete-panel/contracts';
+import { EquipmentSettings } from './equipment-settings';
+import {
+  defaultCoachingPreferences,
+  emptyEquipmentPreferences,
+  equipmentPreferencesSchema,
+  type CommandInput,
+  type CoachingPreferences,
+} from '@athlete-panel/contracts';
 import {
   Alert,
   Button,
@@ -33,7 +40,14 @@ export function CoachingSettings({ onDirty }: { onDirty: (dirty: boolean) => voi
   const [values, setValues] = useState(initial);
   const [revision, setRevision] = useState(data.profile?.revision);
   const [saved, setSaved] = useState(false);
-  const dirty = values.ambition !== initial.ambition || values.variety !== initial.variety;
+  const [inventory, setInventory] = useState(
+    data.profile?.equipmentPreferences ?? emptyEquipmentPreferences,
+  );
+  const [original, setOriginal] = useState(inventory);
+  const inventoryChanged = JSON.stringify(inventory) !== JSON.stringify(original);
+  const coachingChanged =
+    values.ambition !== initial.ambition || values.variety !== initial.variety;
+  const dirty = inventoryChanged || coachingChanged;
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   useDraftNavigation(() => dirty, action.busy);
   if (!revision) return <p>Save your athlete profile before choosing coaching preferences.</p>;
@@ -43,17 +57,36 @@ export function CoachingSettings({ onDirty }: { onDirty: (dirty: boolean) => voi
       onSubmit={(e) => {
         e.preventDefault();
         if (stale) return;
-        void action.run(
-          () =>
-            mutate(request, [
-              { action: 'coachingPreferences.update', expectedRevision: revision, values },
-            ]),
-          () => {
-            setRevision(revision + 1);
-            setInitial(values);
-            setSaved(true);
-          },
-        );
+        const commands: CommandInput[] = [];
+        if (coachingChanged)
+          commands.push({
+            action: 'coachingPreferences.update',
+            expectedRevision: revision,
+            values,
+          });
+        if (inventoryChanged) {
+          const validated = equipmentPreferencesSchema.safeParse(inventory);
+          if (!validated.success) {
+            action.setError(validated.error.issues[0]?.message ?? 'Check your equipment.');
+            return;
+          }
+          commands.push({
+            action: 'equipmentPreferences.update',
+            expectedRevision: revision,
+            values: validated.data,
+          });
+        }
+        void action.run(async () => {
+          const { changes } = await mutate(request, commands);
+          const profile = changes.find((change) => change.entity === 'profile')?.after;
+          // A normalized edit may leave the saved profile and its revision unchanged.
+          const equipment = profile?.equipmentPreferences ?? original;
+          setRevision(profile?.revision ?? revision);
+          setInitial(values);
+          setInventory(equipment);
+          setOriginal(equipment);
+          setSaved(true);
+        });
       }}
     >
       <h2>Coaching preferences</h2>
@@ -70,6 +103,9 @@ export function CoachingSettings({ onDirty }: { onDirty: (dirty: boolean) => voi
             onClick={() => {
               const latest = data.profile?.coachingPreferences ?? defaultCoachingPreferences;
               setInitial(latest);
+              const equipment = data.profile?.equipmentPreferences ?? emptyEquipmentPreferences;
+              setInventory(equipment);
+              setOriginal(equipment);
               setValues(latest);
               setRevision(data.profile?.revision);
               setSaved(false);
@@ -104,6 +140,18 @@ export function CoachingSettings({ onDirty }: { onDirty: (dirty: boolean) => voi
           ))}
         </fieldset>
       ))}
+      <EquipmentSettings
+        key={revision}
+        value={inventory}
+        original={original}
+        imperial={data.profile?.units === 'imperial'}
+        disabled={action.busy}
+        onChange={(v) => {
+          setInventory(v);
+          setSaved(false);
+          action.setError(null);
+        }}
+      />
       <ErrorMessage error={action.error} />
       <Button type="submit" disabled={stale || !dirty || action.busy}>
         Save preferences

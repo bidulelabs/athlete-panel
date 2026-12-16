@@ -65,6 +65,12 @@ For trail and mountain races, give the coach the heart rate at your aerobic and 
 
 If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. Temporary answers stay in your conversation unless you request and approve a preference change. Moving a session unchanged skips this assessment.
 
+### Training equipment
+
+In **Settings → Coaching → Training equipment**, add a location such as Home. Use **Search equipment** to narrow the list or create a custom item. Enter weight per item, in your usual units. Leave quantities or weights blank if unknown. Use **Partial list** while building your inventory, **Complete list** when everything is listed or **Bodyweight only** for workouts without equipment. Choose general preferences and override them at a particular location if needed. Select **Save preferences**.
+
+Use **Training location** to override the default for one workout or select **Bodyweight only**. In each exercise, select the equipment, quantity and weight per item. If the editor flags unavailable equipment you can edit the exercise or save as planned. In **Log workout**, enter the actual total weight and equipment used separately. These entries do not change your inventory.
+
 ### Coaching history
 
 When you review a program, look for **Coaching decision**. It summarizes what the assistant proposes, why and what to reassess. Check it for private or medical information before applying. Reject a proposal if the summary contains something you do not want saved. The proposal keeps its summary even if you reject it.

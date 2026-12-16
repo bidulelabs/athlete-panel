@@ -219,6 +219,7 @@ export async function configure(body: unknown) {
     };
     await saveSetting(tx, 'coros', config);
     await tx`delete from host.settings where key='corosToken'`;
+    if (!old) await tx`delete from host.settings where key='corosWorkouts'`;
     await tx`update host.jobs set status='cancelled',lease_owner=null,lease_until=null
       where plugin_id=${PLUGIN} and status in ('queued','paused','failed')`;
     await enqueue(tx, PLUGIN, 'coros-recent', { generation: config.generation }, 30);
@@ -267,7 +268,9 @@ export async function pause(body: unknown) {
 /** Removes credentials and stops sync; imported history stays. */
 export async function disconnect() {
   return transaction(async (tx) => {
-    await tx`delete from host.settings where key in ('coros','corosToken','corosSleep')`;
+    // The sent-workout tracking points into this account's calendar: kept, it could make a
+    // later account delete entries it never received.
+    await tx`delete from host.settings where key in ('coros','corosToken','corosSleep','corosWorkouts')`;
     await tx`update host.jobs set status='cancelled',lease_owner=null,lease_until=null
       where plugin_id=${PLUGIN} and status in ('queued','running','paused','failed')`;
     return status(tx);
@@ -346,10 +349,19 @@ export async function completeSleepAuthorization(params: URLSearchParams) {
   return '/coros?sleep=connected';
 }
 
+/** Keeps only the Training Hub entries: the next MCP authorization may be another account. */
+async function forgetMcpWorkouts(tx: Sql) {
+  await tx`update host.settings set value=jsonb_set(value,'{workouts}',(
+      select coalesce(jsonb_object_agg(id,entry),'{}'::jsonb) from jsonb_each(value->'workouts') as w(id,entry)
+      where entry->>'channel'='hub'))
+    where key='corosWorkouts'`;
+}
+
 export async function sleepDisconnect() {
   return transaction(async (tx) => {
     const current = await getSleep(tx);
     await saveSetting(tx, 'corosSleep', { ...current, encryptedTokens: null, pending: null });
+    await forgetMcpWorkouts(tx);
     return status(tx);
   });
 }

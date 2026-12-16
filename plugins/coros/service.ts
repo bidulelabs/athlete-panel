@@ -141,6 +141,12 @@ function clientFor(config: Configuration): CorosReader {
   });
 }
 
+/** Training Hub client for sending workouts, or null when no account is connected. */
+export async function trainingHubClient(tx: Sql = sql()): Promise<CorosReader | null> {
+  const config = await getConfiguration(tx);
+  return config ? clientFor(config) : null;
+}
+
 // ---------- Status ----------
 
 export async function status(tx: Sql = sql()): Promise<CorosStatus> {

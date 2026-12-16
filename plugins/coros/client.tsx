@@ -249,8 +249,10 @@ function WatchSection({ request }: { request: Request }) {
     <section className="coros-section" aria-labelledby="coros-watch">
       <h2 id="coros-watch">Workouts on the watch</h2>
       <p>
-        Planned running, cycling and trail workouts of the next 90 days are sent to the COROS
-        calendar automatically, then to the watch at its next sync. A green watch badge on a
+        Planned running, cycling, trail, pool swimming and strength workouts of the next 90 days are
+        sent to the COROS calendar automatically, then to the watch at its next sync. Running and
+        cycling go through the official MCP; strength, swimming and trail runs on time go through
+        the Training Hub account, which also moves and deletes them. A green watch badge on a
         calendar card means the workout is on COROS; red means it is still waiting or was refused.
       </p>
       {sync && (
@@ -263,8 +265,8 @@ function WatchSection({ request }: { request: Request }) {
       {!!sync?.orphans.length && (
         <>
           <p>
-            COROS cannot move or delete a workout through this connection. Delete these in the COROS
-            app:
+            These could not be removed from the COROS calendar (the MCP cannot delete, and the
+            Training Hub account is not connected or failed). Delete them in the COROS app:
           </p>
           <ul>
             {sync.orphans.map((orphan) => (

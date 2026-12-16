@@ -11,17 +11,21 @@ import { enqueue, type Job } from '../../packages/host/src/jobs';
 import { effectiveDate } from '../training/public/server';
 import { callTool } from './mcp';
 import { compactDay } from './normalize';
+import { programFingerprint, toHubProgram, type HubProgram } from './hub-export';
+import { findScheduled, removeScheduled, scheduleProgram } from './hub-schedule';
 import {
   addDays,
+  getConfiguration,
   holdsLease,
   saveSetting,
   setting,
   sleepAccessToken,
   sql,
   today,
+  trainingHubClient,
   type Sql,
 } from './service';
-import { CorosError } from './transport';
+import { CorosError, type CorosReader } from './transport';
 import {
   courseFingerprint,
   parseIdInPlan,
@@ -39,7 +43,10 @@ const CHECK_INTERVAL_MS = 2 * 60 * 1000;
 let lastCheck = 0;
 
 const trackedSchema = z.object({
+  /** mcp: official MCP; hub: Training Hub web API, for what the MCP refuses. */
+  channel: z.enum(['mcp', 'hub']).default('mcp'),
   idInPlan: z.string().nullable(),
+  hub: z.object({ planId: z.string(), planProgramId: z.string() }).nullable().default(null),
   date: dateSchema.nullable(),
   fingerprint: z.string().nullable(),
   title: z.string(),
@@ -55,13 +62,47 @@ type Store = z.infer<typeof storeSchema>;
 const getStore = async (tx: Sql): Promise<Store> =>
   (await setting(tx, 'corosWorkouts', storeSchema)) ?? { workouts: {}, orphans: [] };
 
+type Payload = { channel: 'mcp'; course: CorosCourse } | { channel: 'hub'; program: HubProgram };
+type Ready = {
+  workout: Workout;
+  state: 'ready';
+  date: string;
+  payload: Payload;
+  fingerprint: string;
+};
 type Candidate =
-  | { workout: Workout; state: 'later' | 'unsupported'; message: string }
-  | { workout: Workout; state: 'ready'; date: string; course: CorosCourse; fingerprint: string };
+  { workout: Workout; state: 'later' | 'unsupported' | 'blocked'; message: string } | Ready;
+
+/** The Training Hub sends what the MCP refuses, or would change (a trail run on time). */
+function payload(
+  workout: Workout,
+  date: string,
+  ftpWatts: number | null,
+  hub: boolean,
+):
+  | { payload: Payload; fingerprint: string }
+  | { state: 'unsupported' | 'blocked'; message: string } {
+  const program = toHubProgram(workout, ftpWatts);
+  if (hub && 'program' in program)
+    return {
+      payload: { channel: 'hub', program: program.program },
+      fingerprint: programFingerprint(date, program.program),
+    };
+  const course = toCorosCourse(workout, ftpWatts);
+  if ('unsupported' in course)
+    return 'program' in program
+      ? { state: 'blocked', message: 'Connect the COROS account (Training Hub) to send it' }
+      : { state: 'unsupported', message: program.unsupported };
+  return {
+    payload: { channel: 'mcp', course: course.course },
+    fingerprint: courseFingerprint(date, course.course),
+  };
+}
 
 /** Planned workouts from today on, with what COROS can hold of each. */
 async function candidates(tx: Sql) {
   const [state, profile, start] = [await loadWorkspace(tx), await loadProfile(tx), await today(tx)];
+  const hub = !!(await getConfiguration(tx));
   const last = addDays(start, WINDOW_DAYS);
   const items: Candidate[] = [];
   for (const workout of state.workouts) {
@@ -76,18 +117,17 @@ async function candidates(tx: Sql) {
       });
       continue;
     }
-    const result = toCorosCourse(workout, profile?.ftpWatts ?? null);
-    if ('unsupported' in result) {
-      items.push({ workout, state: 'unsupported', message: result.unsupported });
+    const result = payload(workout, date, profile?.ftpWatts ?? null, hub);
+    if ('state' in result) {
+      items.push({ workout, ...result });
       continue;
     }
-    const fingerprint = courseFingerprint(date, result.course);
-    items.push({ workout, state: 'ready', date, course: result.course, fingerprint });
+    items.push({ workout, state: 'ready', date, ...result });
   }
   return { items, start, ids: new Set(state.workouts.map((workout) => workout.id)) };
 }
 
-function readyState(item: Extract<Candidate, { state: 'ready' }>, tracked: Tracked | undefined) {
+function readyState(item: Ready, tracked: Tracked | undefined) {
   if (tracked?.fingerprint === item.fingerprint)
     return { state: 'synced', message: 'On the watch' } as const;
   if (tracked?.failure?.fingerprint === item.fingerprint)
@@ -95,7 +135,7 @@ function readyState(item: Extract<Candidate, { state: 'ready' }>, tracked: Track
   return { state: 'pending', message: 'Waiting to be sent to COROS' } as const;
 }
 
-const due = (item: Extract<Candidate, { state: 'ready' }>, tracked: Tracked | undefined) => {
+const due = (item: Ready, tracked: Tracked | undefined) => {
   const state = readyState(item, tracked).state;
   return (
     state === 'pending' ||
@@ -112,27 +152,33 @@ async function mcpConnected(tx: Sql) {
   return !!sleep?.encryptedTokens;
 }
 
+const hubConnected = async (tx: Sql) => !!(await getConfiguration(tx));
+const anyConnected = async (tx: Sql) => (await mcpConnected(tx)) || (await hubConnected(tx));
+
 /** Per workout state shown by the calendar badge. */
 export async function workoutSync(tx: Sql = sql()): Promise<CorosWorkoutSync> {
-  const [{ items, start }, store, connected] = [
+  const [{ items, start }, store, mcp, hub] = [
     await candidates(tx),
     await getStore(tx),
     await mcpConnected(tx),
+    await hubConnected(tx),
   ];
   const workouts: CorosWorkoutSync['workouts'] = {};
   for (const item of items) {
     if (item.state !== 'ready') {
-      workouts[item.workout.id] = { state: item.state, message: item.message };
+      // Blocked workouts belong on the watch: they show as not there yet.
+      const state = item.state === 'blocked' ? 'pending' : item.state;
+      workouts[item.workout.id] = { state, message: item.message };
       continue;
     }
     const state = readyState(item, store.workouts[item.workout.id]);
     workouts[item.workout.id] =
-      !connected && state.state === 'pending'
+      !mcp && item.payload.channel === 'mcp' && state.state === 'pending'
         ? { state: 'pending', message: 'Connect the COROS MCP (sleep and workouts) to send it' }
         : state;
   }
   return corosWorkoutSyncSchema.parse({
-    connected,
+    connected: mcp || hub,
     workouts,
     orphans: store.orphans.filter((orphan) => orphan.date >= start),
   });
@@ -141,7 +187,7 @@ export async function workoutSync(tx: Sql = sql()): Promise<CorosWorkoutSync> {
 /** Owner request to send now instead of waiting for the next worker tick. */
 export async function pushWorkouts() {
   await transaction(async (tx) => {
-    if (await mcpConnected(tx)) await enqueue(tx, PLUGIN, JOB, {}, 20);
+    if (await anyConnected(tx)) await enqueue(tx, PLUGIN, JOB, {}, 20);
   });
   return workoutSync();
 }
@@ -152,7 +198,7 @@ export async function scheduleWorkoutPush() {
   if (Date.now() - lastCheck < CHECK_INTERVAL_MS) return;
   lastCheck = Date.now();
   const tx = sql();
-  if (!(await mcpConnected(tx))) return;
+  if (!(await anyConnected(tx))) return;
   const [{ items }, store] = [await candidates(tx), await getStore(tx)];
   const waiting = items.some(
     (item) => item.state === 'ready' && due(item, store.workouts[item.workout.id]),
@@ -160,36 +206,55 @@ export async function scheduleWorkoutPush() {
   if (waiting) await transaction((inner) => enqueue(inner, PLUGIN, JOB, {}, 20));
 }
 
-async function send(
-  token: string,
-  item: Extract<Candidate, { state: 'ready' }>,
-  tracked: Tracked | undefined,
-) {
+type Sent = Pick<Tracked, 'channel' | 'idInPlan' | 'hub'>;
+
+async function sendCourse(token: string, item: Ready, course: CorosCourse, tracked?: Tracked) {
   const date = compactDay(item.date);
-  if (tracked?.idInPlan && tracked.date === item.date) {
+  if (tracked?.channel === 'mcp' && tracked.idInPlan && tracked.date === item.date) {
     // The MCP asks for the current details before a full replacement.
     await callTool(token, 'queryScheduledWorkoutDetails', { date, idInPlan: tracked.idInPlan });
     const text = await callTool(token, 'updateScheduledWorkout', {
       date,
       idInPlan: tracked.idInPlan,
-      course: item.course,
+      course,
     });
     return parseIdInPlan(text) ?? tracked.idInPlan;
   }
-  return parseIdInPlan(
-    await callTool(token, 'createScheduledWorkout', { date, course: item.course }),
-  );
+  return parseIdInPlan(await callTool(token, 'createScheduledWorkout', { date, course }));
+}
+
+async function send(
+  connections: Connections,
+  item: Ready,
+  tracked: Tracked | undefined,
+): Promise<Sent | null> {
+  if (item.payload.channel === 'hub') {
+    if (!connections.hub) return null;
+    const ref = await scheduleProgram(connections.hub, item.date, item.payload.program);
+    return {
+      channel: 'hub',
+      idInPlan: ref.idInPlan,
+      hub: { planId: ref.planId, planProgramId: ref.planProgramId },
+    };
+  }
+  if (!connections.token) return null;
+  const idInPlan = await sendCourse(connections.token, item, item.payload.course, tracked);
+  return { channel: 'mcp', idInPlan, hub: null };
 }
 
 const failureMessage = (error: unknown) =>
   error instanceof CorosError ? error.message : 'COROS refused this workout.';
+const rejected = (error: unknown) =>
+  error instanceof CorosError && error.code === 'credentials_rejected';
+
+type Connections = { token: string | null; hub: CorosReader | null };
 
 export async function runWorkoutJob(job: Job) {
   let label = 'Nothing to send';
   let error: string | null = null;
   try {
-    const token = await sleepAccessToken();
-    if (token) label = await pushAll(token);
+    const connections = { token: await sleepAccessToken(), hub: await trainingHubClient() };
+    if (connections.token || connections.hub) label = await pushAll(connections);
   } catch (caught) {
     error = failureMessage(caught);
   }
@@ -200,7 +265,35 @@ export async function runWorkoutJob(job: Job) {
   });
 }
 
-async function pushAll(token: string) {
+/**
+ * Takes an entry this app sent off the COROS calendar. Only the Training Hub can delete:
+ * without it, or when it fails, the entry is listed for removal in the COROS app.
+ */
+async function retire(hub: CorosReader | null, tracked: Tracked, store: Store, start: string) {
+  if (!tracked.idInPlan || !tracked.date || tracked.date < start) return;
+  if (hub) {
+    try {
+      const ref = tracked.hub
+        ? { ...tracked.hub, idInPlan: tracked.idInPlan }
+        : await findScheduled(hub, tracked.date, tracked.idInPlan);
+      // An entry already gone from the calendar needs nothing more.
+      if (ref) await removeScheduled(hub, ref);
+      return;
+    } catch (caught) {
+      if (rejected(caught)) throw caught;
+    }
+  }
+  store.orphans.push({ date: tracked.date, title: tracked.title });
+}
+
+/** True when the new entry replaced the old one in place (an MCP update on the same day). */
+const updatedInPlace = (tracked: Tracked, sent: Sent, date: string) =>
+  tracked.channel === 'mcp' &&
+  sent.channel === 'mcp' &&
+  tracked.date === date &&
+  tracked.idInPlan === sent.idInPlan;
+
+async function pushAll(connections: Connections) {
   const { items, start, ids } = await candidates(sql());
   const store = await getStore(sql());
   const save = () => transaction((tx) => saveSetting(tx, 'corosWorkouts', store));
@@ -210,22 +303,27 @@ async function pushAll(token: string) {
     if (item.state !== 'ready') continue;
     const tracked = store.workouts[item.workout.id];
     if (!due(item, tracked)) continue;
-    sent += 1;
     try {
-      const idInPlan = await send(token, item, tracked);
-      if (tracked?.idInPlan && tracked.date && tracked.date !== item.date && tracked.date >= start)
-        store.orphans.push({ date: tracked.date, title: tracked.title });
+      const result = await send(connections, item, tracked);
+      if (!result) continue;
+      sent += 1;
+      // Sending first and removing after leaves a duplicate on failure, never a gap.
+      if (tracked && !updatedInPlace(tracked, result, item.date))
+        await retire(connections.hub, tracked, store, start);
       store.workouts[item.workout.id] = {
-        idInPlan,
+        ...result,
         date: item.date,
         fingerprint: item.fingerprint,
         title: item.workout.title,
         failure: null,
       };
     } catch (caught) {
-      if (caught instanceof CorosError && caught.code === 'credentials_rejected') throw caught;
+      if (rejected(caught)) throw caught;
+      sent += 1;
       store.workouts[item.workout.id] = {
+        channel: tracked?.channel ?? item.payload.channel,
         idInPlan: tracked?.idInPlan ?? null,
+        hub: tracked?.hub ?? null,
         date: tracked?.date ?? null,
         fingerprint: tracked?.fingerprint ?? null,
         title: item.workout.title,
@@ -234,11 +332,9 @@ async function pushAll(token: string) {
     }
     await save();
   }
-  // COROS cannot delete through the MCP: removed workouts are listed for the COROS app.
   for (const [id, tracked] of Object.entries(store.workouts)) {
     if (ids.has(id)) continue;
-    if (tracked.idInPlan && tracked.date && tracked.date >= start)
-      store.orphans.push({ date: tracked.date, title: tracked.title });
+    await retire(connections.hub, tracked, store, start);
     delete store.workouts[id];
   }
   store.orphans = store.orphans.filter((orphan) => orphan.date >= start);

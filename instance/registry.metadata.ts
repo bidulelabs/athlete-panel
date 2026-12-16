@@ -314,7 +314,7 @@ export const registry = [
     "manifest": {
       "id": "coros",
       "name": "COROS import",
-      "description": "COROS Training Hub activities, FIT files, sleep, and planned workouts sent to the watch through the official COROS MCP",
+      "description": "COROS Training Hub activities, FIT files, sleep, and planned workouts sent to the watch through the official COROS MCP and the Training Hub",
       "version": "1.0.0",
       "hostApi": "^1.7.0",
       "dependencies": {

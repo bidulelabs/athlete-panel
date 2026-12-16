@@ -308,6 +308,56 @@ export const registry = [
     }
   },
   {
+    "path": "plugins/coros",
+    "enabled": true,
+    "version": "1.0.0",
+    "manifest": {
+      "id": "coros",
+      "name": "COROS import",
+      "description": "COROS Training Hub activities, FIT files, and sleep from the official COROS MCP",
+      "version": "1.0.0",
+      "hostApi": "^1.7.0",
+      "dependencies": {
+        "activity-records": "^2.7.0",
+        "training": "^2.14.0"
+      },
+      "optionalDependencies": {},
+      "required": false,
+      "activation": "deployment",
+      "client": "client.tsx",
+      "server": "server.ts",
+      "public": {
+        "server": "public/server.ts"
+      },
+      "routes": [
+        {
+          "path": "/coros",
+          "title": "COROS import",
+          "icon": "Plug"
+        }
+      ],
+      "slots": [],
+      "schema": "coros",
+      "migrations": [
+        "migrations/001-initial.sql"
+      ],
+      "services": [],
+      "jobs": [
+        "coros-recent",
+        "coros-history"
+      ],
+      "capabilities": [
+        "network:teameuapi.coros.com",
+        "network:teamapi.coros.com",
+        "network:teamcnapi.coros.com",
+        "network:mcp.coros.com",
+        "network:mcpeu.coros.com",
+        "secret:coros-password"
+      ],
+      "configuration": {}
+    }
+  },
+  {
     "path": "plugins/health",
     "enabled": true,
     "version": "1.3.0",
@@ -595,4 +645,4 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="4b9323b99983bdba122c1808a82c45ec6fafae31c58db18adcaf69439230a027";
+export const schemaSignature="da3fd44bd4196244e53736cadf1a4b469d9edf32e3543a966883329d88ed2509";

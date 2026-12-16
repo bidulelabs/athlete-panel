@@ -39,6 +39,11 @@ const METRICS: Record<string, { label: string; unit: string; format?: (n: number
 
 export default function HealthPage({ data }: PluginPageProps) {
   const { navigate, envelope } = useWorkspace();
+  const importPage =
+    envelope.activitySources.selected.includes('coros') &&
+    !envelope.activitySources.selected.includes('garmin')
+      ? '/coros'
+      : '/garmin';
   const chartsEnabled = envelope.plugins.some((plugin) => plugin.id === 'charts' && plugin.enabled);
   const today = localDate(new Date(), data.profile?.timezone);
   const [days, setDays] = useState<HistoryPeriod>(30);
@@ -67,7 +72,7 @@ export default function HealthPage({ data }: PluginPageProps) {
         <PageHeader
           title="Health & sleep"
           actions={
-            <Button variant="outline" className="button" onClick={() => navigate('/garmin')}>
+            <Button variant="outline" className="button" onClick={() => navigate(importPage)}>
               Manage import <ArrowUpRight size={15} />
             </Button>
           }
@@ -96,7 +101,7 @@ export default function HealthPage({ data }: PluginPageProps) {
         </div>
       ) : !records.length ? (
         <EmptyState icon={<Moon size={26} />} title="No health records for these dates">
-          Choose another period or check your Garmin import. Missing measurements stay unknown.
+          Choose another period or check your watch import. Missing measurements stay unknown.
         </EmptyState>
       ) : (
         <>

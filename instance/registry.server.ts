@@ -4,16 +4,18 @@ import Server1 from '../plugins/athlete/server';
 import Server2 from '../plugins/activity-records/server';
 import Server3 from '../plugins/garmin/server';
 import Server4 from '../plugins/apple-health/server';
-import Server5 from '../plugins/race-analysis/server';
-import Server6 from '../plugins/charts/server';
-import Server7 from '../plugins/agent-bridge/server';
+import Server5 from '../plugins/coros/server';
+import Server6 from '../plugins/race-analysis/server';
+import Server7 from '../plugins/charts/server';
+import Server8 from '../plugins/agent-bridge/server';
 export const servers = {
 "training":Server0,
 "athlete":Server1,
 "activity-records":Server2,
 "garmin":Server3,
 "apple-health":Server4,
-"race-analysis":Server5,
-"charts":Server6,
-"agent-bridge":Server7
+"coros":Server5,
+"race-analysis":Server6,
+"charts":Server7,
+"agent-bridge":Server8
 };

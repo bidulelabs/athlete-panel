@@ -1,0 +1,37 @@
+{
+  "id": "coros",
+  "name": "COROS import",
+  "description": "COROS Training Hub activities, FIT files, and sleep from the official COROS MCP",
+  "version": "1.0.0",
+  "hostApi": "^1.7.0",
+  "dependencies": {
+    "activity-records": "^2.7.0",
+    "training": "^2.14.0"
+  },
+  "required": false,
+  "routes": [
+    {
+      "path": "/coros",
+      "title": "COROS import",
+      "icon": "Plug"
+    }
+  ],
+  "migrations": ["migrations/001-initial.sql"],
+  "services": [],
+  "jobs": ["coros-recent", "coros-history"],
+  "capabilities": [
+    "network:teameuapi.coros.com",
+    "network:teamapi.coros.com",
+    "network:teamcnapi.coros.com",
+    "network:mcp.coros.com",
+    "network:mcpeu.coros.com",
+    "secret:coros-password"
+  ],
+  "server": "server.ts",
+  "schema": "coros",
+  "client": "client.tsx",
+  "public": {
+    "server": "public/server.ts"
+  },
+  "slots": []
+}

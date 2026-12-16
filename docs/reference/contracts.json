@@ -1401,7 +1401,10 @@
                   },
                   "provider": {
                     "type": "string",
-                    "const": "garmin"
+                    "enum": [
+                      "garmin",
+                      "coros"
+                    ]
                   },
                   "externalId": {
                     "type": "string",
@@ -1548,7 +1551,7 @@
           "type": "object",
           "properties": {
             "selected": {
-              "maxItems": 2,
+              "maxItems": 3,
               "type": "array",
               "items": {
                 "$ref": "#/$defs/__schema165"
@@ -3827,7 +3830,8 @@
           "enum": [
             "manual",
             "garmin",
-            "apple-health"
+            "apple-health",
+            "coros"
           ]
         },
         "__schema107": {
@@ -4708,7 +4712,8 @@
           "type": "string",
           "enum": [
             "garmin",
-            "apple-health"
+            "apple-health",
+            "coros"
           ]
         },
         "__schema166": {
@@ -5400,7 +5405,7 @@
           "type": "object",
           "properties": {
             "selected": {
-              "maxItems": 2,
+              "maxItems": 3,
               "type": "array",
               "items": {
                 "$ref": "#/$defs/__schema3"
@@ -5552,7 +5557,8 @@
           "type": "string",
           "enum": [
             "garmin",
-            "apple-health"
+            "apple-health",
+            "coros"
           ]
         },
         "__schema4": {
@@ -5790,7 +5796,8 @@
               "type": "string",
               "enum": [
                 "garmin",
-                "apple-health"
+                "apple-health",
+                "coros"
               ]
             }
           },
@@ -5807,7 +5814,8 @@
               "type": "string",
               "enum": [
                 "garmin",
-                "apple-health"
+                "apple-health",
+                "coros"
               ]
             }
           },
@@ -13021,7 +13029,8 @@
               "enum": [
                 "manual",
                 "garmin",
-                "apple-health"
+                "apple-health",
+                "coros"
               ]
             },
             "__schema110": {
@@ -14687,7 +14696,8 @@
                   "type": "string",
                   "enum": [
                     "garmin",
-                    "apple-health"
+                    "apple-health",
+                    "coros"
                   ]
                 },
                 "externalId": {
@@ -14915,7 +14925,10 @@
                 },
                 "provider": {
                   "type": "string",
-                  "const": "garmin"
+                  "enum": [
+                    "garmin",
+                    "coros"
+                  ]
                 },
                 "externalId": {
                   "type": "string",
@@ -17376,7 +17389,8 @@
               "enum": [
                 "manual",
                 "garmin",
-                "apple-health"
+                "apple-health",
+                "coros"
               ]
             },
             "__schema110": {
@@ -19042,7 +19056,8 @@
                   "type": "string",
                   "enum": [
                     "garmin",
-                    "apple-health"
+                    "apple-health",
+                    "coros"
                   ]
                 },
                 "externalId": {
@@ -19270,7 +19285,10 @@
                 },
                 "provider": {
                   "type": "string",
-                  "const": "garmin"
+                  "enum": [
+                    "garmin",
+                    "coros"
+                  ]
                 },
                 "externalId": {
                   "type": "string",
@@ -21751,7 +21769,8 @@
               "enum": [
                 "manual",
                 "garmin",
-                "apple-health"
+                "apple-health",
+                "coros"
               ]
             },
             "__schema110": {
@@ -23417,7 +23436,8 @@
                   "type": "string",
                   "enum": [
                     "garmin",
-                    "apple-health"
+                    "apple-health",
+                    "coros"
                   ]
                 },
                 "externalId": {
@@ -23645,7 +23665,10 @@
                 },
                 "provider": {
                   "type": "string",
-                  "const": "garmin"
+                  "enum": [
+                    "garmin",
+                    "coros"
+                  ]
                 },
                 "externalId": {
                   "type": "string",
@@ -25309,6 +25332,990 @@
             "__schema3": {
               "type": "string",
               "maxLength": 400
+            }
+          }
+        }
+      }
+    },
+    "coros": {
+      "status": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "region": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "eu",
+                    "us",
+                    "cn"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "earliestDate": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lastSync": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "lastError": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "historyDone": {
+              "type": "boolean"
+            },
+            "sleep": {
+              "type": "object",
+              "properties": {
+                "connected": {
+                  "type": "boolean"
+                },
+                "lastSync": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "connected",
+                "lastSync",
+                "lastError"
+              ],
+              "additionalProperties": false
+            },
+            "activities": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "healthDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "job": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "status",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "connected",
+            "email",
+            "region",
+            "paused",
+            "earliestDate",
+            "lastSync",
+            "lastError",
+            "historyDone",
+            "sleep",
+            "activities",
+            "healthDays",
+            "job"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "configure": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "email": {
+              "type": "string",
+              "maxLength": 320,
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            },
+            "password": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "region": {
+              "type": "string",
+              "enum": [
+                "eu",
+                "us",
+                "cn"
+              ]
+            },
+            "earliestDate": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          "required": [
+            "email",
+            "password",
+            "region"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "region": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "eu",
+                    "us",
+                    "cn"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "earliestDate": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lastSync": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "lastError": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "historyDone": {
+              "type": "boolean"
+            },
+            "sleep": {
+              "type": "object",
+              "properties": {
+                "connected": {
+                  "type": "boolean"
+                },
+                "lastSync": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "connected",
+                "lastSync",
+                "lastError"
+              ],
+              "additionalProperties": false
+            },
+            "activities": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "healthDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "job": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "status",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "connected",
+            "email",
+            "region",
+            "paused",
+            "earliestDate",
+            "lastSync",
+            "lastError",
+            "historyDone",
+            "sleep",
+            "activities",
+            "healthDays",
+            "job"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "sync": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "default": "recent",
+              "type": "string",
+              "enum": [
+                "recent",
+                "history"
+              ]
+            },
+            "from": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "to": {
+              "$ref": "#/$defs/__schema0"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          }
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "region": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "eu",
+                    "us",
+                    "cn"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "earliestDate": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lastSync": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "lastError": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "historyDone": {
+              "type": "boolean"
+            },
+            "sleep": {
+              "type": "object",
+              "properties": {
+                "connected": {
+                  "type": "boolean"
+                },
+                "lastSync": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "connected",
+                "lastSync",
+                "lastError"
+              ],
+              "additionalProperties": false
+            },
+            "activities": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "healthDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "job": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "status",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "connected",
+            "email",
+            "region",
+            "paused",
+            "earliestDate",
+            "lastSync",
+            "lastError",
+            "historyDone",
+            "sleep",
+            "activities",
+            "healthDays",
+            "job"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "pause": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "paused": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "paused"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "region": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "eu",
+                    "us",
+                    "cn"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "earliestDate": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lastSync": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "lastError": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "historyDone": {
+              "type": "boolean"
+            },
+            "sleep": {
+              "type": "object",
+              "properties": {
+                "connected": {
+                  "type": "boolean"
+                },
+                "lastSync": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "connected",
+                "lastSync",
+                "lastError"
+              ],
+              "additionalProperties": false
+            },
+            "activities": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "healthDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "job": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "status",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "connected",
+            "email",
+            "region",
+            "paused",
+            "earliestDate",
+            "lastSync",
+            "lastError",
+            "historyDone",
+            "sleep",
+            "activities",
+            "healthDays",
+            "job"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "disconnect": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "region": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "eu",
+                    "us",
+                    "cn"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "earliestDate": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lastSync": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "lastError": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "historyDone": {
+              "type": "boolean"
+            },
+            "sleep": {
+              "type": "object",
+              "properties": {
+                "connected": {
+                  "type": "boolean"
+                },
+                "lastSync": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "connected",
+                "lastSync",
+                "lastError"
+              ],
+              "additionalProperties": false
+            },
+            "activities": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "healthDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "job": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "status",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "connected",
+            "email",
+            "region",
+            "paused",
+            "earliestDate",
+            "lastSync",
+            "lastError",
+            "historyDone",
+            "sleep",
+            "activities",
+            "healthDays",
+            "job"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "sleep-authorize": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "sleep-disconnect": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "region": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "eu",
+                    "us",
+                    "cn"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "earliestDate": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lastSync": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "lastError": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "historyDone": {
+              "type": "boolean"
+            },
+            "sleep": {
+              "type": "object",
+              "properties": {
+                "connected": {
+                  "type": "boolean"
+                },
+                "lastSync": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "connected",
+                "lastSync",
+                "lastError"
+              ],
+              "additionalProperties": false
+            },
+            "activities": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "healthDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "job": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "status",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "connected",
+            "email",
+            "region",
+            "paused",
+            "earliestDate",
+            "lastSync",
+            "lastError",
+            "historyDone",
+            "sleep",
+            "activities",
+            "healthDays",
+            "job"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           }
         }
@@ -28106,7 +29113,8 @@
               "enum": [
                 "manual",
                 "garmin",
-                "apple-health"
+                "apple-health",
+                "coros"
               ]
             },
             "__schema115": {
@@ -29772,7 +30780,8 @@
                   "type": "string",
                   "enum": [
                     "garmin",
-                    "apple-health"
+                    "apple-health",
+                    "coros"
                   ]
                 },
                 "externalId": {
@@ -30000,7 +31009,10 @@
                 },
                 "provider": {
                   "type": "string",
-                  "const": "garmin"
+                  "enum": [
+                    "garmin",
+                    "coros"
+                  ]
                 },
                 "externalId": {
                   "type": "string",
@@ -34386,7 +35398,8 @@
               "enum": [
                 "manual",
                 "garmin",
-                "apple-health"
+                "apple-health",
+                "coros"
               ]
             },
             "__schema110": {
@@ -36052,7 +37065,8 @@
                   "type": "string",
                   "enum": [
                     "garmin",
-                    "apple-health"
+                    "apple-health",
+                    "coros"
                   ]
                 },
                 "externalId": {
@@ -36280,7 +37294,10 @@
                 },
                 "provider": {
                   "type": "string",
-                  "const": "garmin"
+                  "enum": [
+                    "garmin",
+                    "coros"
+                  ]
                 },
                 "externalId": {
                   "type": "string",
@@ -38969,7 +39986,8 @@
               "enum": [
                 "manual",
                 "garmin",
-                "apple-health"
+                "apple-health",
+                "coros"
               ]
             },
             "__schema98": {
@@ -40635,7 +41653,8 @@
                   "type": "string",
                   "enum": [
                     "garmin",
-                    "apple-health"
+                    "apple-health",
+                    "coros"
                   ]
                 },
                 "externalId": {
@@ -40863,7 +41882,10 @@
                 },
                 "provider": {
                   "type": "string",
-                  "const": "garmin"
+                  "enum": [
+                    "garmin",
+                    "coros"
+                  ]
                 },
                 "externalId": {
                   "type": "string",
@@ -43448,7 +44470,8 @@
               "enum": [
                 "manual",
                 "garmin",
-                "apple-health"
+                "apple-health",
+                "coros"
               ]
             },
             "__schema110": {
@@ -45114,7 +46137,8 @@
                   "type": "string",
                   "enum": [
                     "garmin",
-                    "apple-health"
+                    "apple-health",
+                    "coros"
                   ]
                 },
                 "externalId": {
@@ -45342,7 +46366,10 @@
                 },
                 "provider": {
                   "type": "string",
-                  "const": "garmin"
+                  "enum": [
+                    "garmin",
+                    "coros"
+                  ]
                 },
                 "externalId": {
                   "type": "string",
@@ -51655,7 +52682,8 @@
               "enum": [
                 "manual",
                 "garmin",
-                "apple-health"
+                "apple-health",
+                "coros"
               ]
             },
             "__schema110": {
@@ -53321,7 +54349,8 @@
                   "type": "string",
                   "enum": [
                     "garmin",
-                    "apple-health"
+                    "apple-health",
+                    "coros"
                   ]
                 },
                 "externalId": {
@@ -53549,7 +54578,10 @@
                 },
                 "provider": {
                   "type": "string",
-                  "const": "garmin"
+                  "enum": [
+                    "garmin",
+                    "coros"
+                  ]
                 },
                 "externalId": {
                   "type": "string",
@@ -67446,7 +68478,8 @@
               "type": "string",
               "enum": [
                 "garmin",
-                "apple-health"
+                "apple-health",
+                "coros"
               ]
             },
             "externalId": {
@@ -67637,7 +68670,10 @@
             },
             "provider": {
               "type": "string",
-              "const": "garmin"
+              "enum": [
+                "garmin",
+                "coros"
+              ]
             },
             "externalId": {
               "type": "string",
@@ -68946,7 +69982,8 @@
         "enum": [
           "manual",
           "garmin",
-          "apple-health"
+          "apple-health",
+          "coros"
         ]
       },
       "__schema107": {

@@ -8,10 +8,15 @@ import { validSportSelection, isRest } from './sports';
 
 export const sportSchema = z.string().min(1).max(100);
 export type Sport = z.infer<typeof sportSchema>;
-export const activityProviderSchema = z.enum(['garmin', 'apple-health']);
+export const activityProviderSchema = z.enum(['garmin', 'apple-health', 'coros']);
 export type ActivityProvider = z.infer<typeof activityProviderSchema>;
+const activityProviderLabels: Record<ActivityProvider, string> = {
+  garmin: 'Garmin',
+  'apple-health': 'Apple Health',
+  coros: 'COROS',
+};
 export function activityProviderLabel(provider: ActivityProvider): string {
-  return provider === 'garmin' ? 'Garmin' : 'Apple Health';
+  return activityProviderLabels[provider];
 }
 export const idSchema = z.uuid();
 export const revisionSchema = z.number().int().positive();
@@ -1439,7 +1444,7 @@ export const healthMetricSchema = z.enum([
 export const healthRecordSchema = z
   .object({
     ...base,
-    provider: z.literal('garmin'),
+    provider: z.enum(['garmin', 'coros']),
     externalId: z.string().min(1).max(512),
     metric: healthMetricSchema,
     localDate: dateSchema,

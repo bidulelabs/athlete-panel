@@ -95,6 +95,7 @@ function withoutDefaultsStoredAsAbsent(values: Record<string, unknown>, stored: 
 const importPages = {
   garmin: { path: '/garmin', label: 'Open Garmin import' },
   'apple-health': { path: '/apple-health', label: 'Open Apple Health' },
+  coros: { path: '/coros', label: 'Open COROS import' },
 };
 
 const blankStep = (): Exclude<WorkoutStep, { kind: 'repeat' }> => ({

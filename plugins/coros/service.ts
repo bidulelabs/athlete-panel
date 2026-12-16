@@ -89,14 +89,14 @@ const emptySleep = (): SleepConfiguration => ({
   lastError: null,
 });
 
-type Sql = Transaction;
-const sql = () => connection() as unknown as Transaction;
+export type Sql = Transaction;
+export const sql = () => connection() as unknown as Transaction;
 
-async function setting<T>(tx: Sql, key: string, schema: z.ZodType<T>): Promise<T | null> {
+export async function setting<T>(tx: Sql, key: string, schema: z.ZodType<T>): Promise<T | null> {
   const [row] = await tx<{ value: unknown }[]>`select value from host.settings where key=${key}`;
   return row ? schema.parse(row.value) : null;
 }
-async function saveSetting(tx: Sql, key: string, value: unknown) {
+export async function saveSetting(tx: Sql, key: string, value: unknown) {
   await tx`insert into host.settings(key,value) values(${key},${tx.json(value as never)})
     on conflict(key) do update set value=excluded.value`;
 }
@@ -104,12 +104,12 @@ export const getConfiguration = (tx: Sql = sql()) => setting(tx, 'coros', config
 const getSleep = async (tx: Sql = sql()) =>
   (await setting(tx, 'corosSleep', sleepSchema)) ?? emptySleep();
 
-function addDays(date: string, days: number) {
+export function addDays(date: string, days: number) {
   const value = new Date(`${date}T12:00:00Z`);
   value.setUTCDate(value.getUTCDate() + days);
   return value.toISOString().slice(0, 10);
 }
-async function today(tx: Sql) {
+export async function today(tx: Sql) {
   const profile = await loadProfile(tx);
   return formatDateInTimeZone(new Date(), profile?.timezone ?? 'UTC');
 }
@@ -151,7 +151,7 @@ export async function status(tx: Sql = sql()): Promise<CorosStatus> {
       (select count(distinct data->>'localDate')::int from activity_records.records where kind='health' and not deleted and data->>'provider'='coros') as health_days`;
   const [job] = await tx<{ kind: string; status: string; progress: { label?: string } | null }[]>`
     select kind,status,progress from host.jobs where plugin_id=${PLUGIN}
-    and status in ('queued','running','paused','failed') order by updated_at desc limit 1`;
+    and kind in ('coros-recent','coros-history') and status in ('queued','running','paused','failed') order by updated_at desc limit 1`;
   return corosStatusSchema.parse({
     connected: !!config,
     email: config?.email ?? null,
@@ -345,7 +345,7 @@ export async function sleepDisconnect() {
   });
 }
 
-async function sleepAccessToken(): Promise<string | null> {
+export async function sleepAccessToken(): Promise<string | null> {
   const sleep = await getSleep();
   if (!sleep.encryptedTokens || !sleep.clientId) return null;
   const tokens = JSON.parse(decrypt(sleep.encryptedTokens)) as McpTokens;
@@ -497,7 +497,7 @@ const jobPayload = z.object({
 });
 
 /** Leaves the job untouched unless this worker still holds its lease. */
-async function holdsLease(tx: Transaction, job: Job) {
+export async function holdsLease(tx: Transaction, job: Job) {
   const [lease] = await tx<
     { status: string; lease_owner: string | null; lease_until: Date | null }[]
   >`

@@ -128,6 +128,9 @@ export function ReviewCard({
       <span className="calendar-session-sport">
         <SportIcon sport={workout.sportKey} size={16} />
         {workout.status === 'rest' ? 'Rest day' : workout.sport}
+        {!actual && workout.status === 'planned' && (
+          <ExtensionSlot kind="workout-badge" selection={{ kind: 'workout', id: workout.id }} />
+        )}
       </span>
       <strong>{workout.title}</strong>
       <span id={description} className="calendar-session-details">

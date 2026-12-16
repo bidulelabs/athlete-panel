@@ -6,7 +6,7 @@ import Page2 from '../plugins/activity-records/client';
 import Page3, { contributions as Contributions3 } from '../plugins/calendar/client';
 import Page4, { contributions as Contributions4 } from '../plugins/garmin/client';
 import Page5, { contributions as Contributions5 } from '../plugins/apple-health/client';
-import Page6 from '../plugins/coros/client';
+import Page6, { contributions as Contributions6 } from '../plugins/coros/client';
 import Page7 from '../plugins/health/client';
 import Page8, { contributions as Contributions8 } from '../plugins/race-analysis/client';
 import Page9, { contributions as Contributions9 } from '../plugins/charts/client';
@@ -37,6 +37,7 @@ export const slots = [
 {...{"id":"connection","kind":"onboarding","title":"Garmin connection"},kind:"onboarding" as const,pluginId:"garmin",component:Contributions4["connection"]},
 {...{"id":"connection","kind":"onboarding","title":"Apple Health connection"},kind:"onboarding" as const,pluginId:"apple-health",component:Contributions5["connection"]},
 {...{"id":"heart-rate-zones","kind":"activity-detail","title":"Apple Health heart-rate zones"},kind:"activity-detail" as const,pluginId:"apple-health",component:Contributions5["heart-rate-zones"]},
+{...{"id":"watch-sync","kind":"workout-badge","title":"COROS watch sync"},kind:"workout-badge" as const,pluginId:"coros",component:Contributions6["watch-sync"]},
 {...{"id":"race-course-link","kind":"inspector","title":"Course analysis"},kind:"inspector" as const,pluginId:"race-analysis",component:Contributions8["race-course-link"]},
 {...{"id":"year-recap","kind":"calendar-header","title":"Your year"},kind:"calendar-header" as const,pluginId:"charts",component:Contributions9["year-recap"]},
 {...{"id":"zwo-download","kind":"workout-actions","title":"Zwift workout"},kind:"workout-actions" as const,pluginId:"cycling-zwo-export",component:Contributions12["zwo-download"]},

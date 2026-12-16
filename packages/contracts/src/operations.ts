@@ -4,7 +4,7 @@ import {
   proposalReviewSchema,
 } from './proposal-review';
 import { z } from 'zod';
-import { corosRegionSchema, corosStatusSchema } from './coros';
+import { corosRegionSchema, corosStatusSchema, corosWorkoutSyncSchema } from './coros';
 import { importScopeSchema, importStreamSchema } from './import-recovery';
 import {
   decisionVisibilitySchema,
@@ -211,6 +211,11 @@ export const operationContracts = {
     disconnect: operation(z.object({}).strict(), corosStatusSchema),
     'sleep-authorize': operation(z.object({}).strict(), z.object({ url: z.url() })),
     'sleep-disconnect': operation(z.object({}).strict(), corosStatusSchema),
+    'workout-sync': {
+      ...operation(z.object({}).strict(), corosWorkoutSyncSchema),
+      readOnly: true,
+    },
+    'push-workouts': operation(z.object({}).strict(), corosWorkoutSyncSchema),
   },
   'activity-records': {
     'set-sport': operation(

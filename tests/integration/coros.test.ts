@@ -1,11 +1,19 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { randomUUID } from 'node:crypto';
 import { encrypt } from '../../packages/host/src/crypto';
 import type { Job } from '../../packages/host/src/jobs';
-import { disconnect, saveSetting, sleepDisconnect } from '../../plugins/coros/service';
+import { loadWorkspace } from '../../instance/services';
+import { normalizeActivity, type ImportedActivity } from '../../plugins/coros/normalize';
+import {
+  completeSleepAuthorization,
+  disconnect,
+  persistImports,
+  saveSetting,
+  sleepDisconnect,
+} from '../../plugins/coros/service';
 import {
   pushWorkouts,
   runWorkoutJob,
@@ -107,5 +115,119 @@ describe('Sending workouts to COROS', () => {
     const [row] = await connection()<{ value: { orphans: unknown[] } }[]>`
       select value from host.settings where key='corosWorkouts'`;
     expect(row?.value.orphans).toHaveLength(1);
+  });
+});
+
+const run = (source: 'fit' | 'activities', title: string, durationSeconds = 3600) => {
+  const activity = normalizeActivity(
+    { startTime: 1765900800, startTimezone: 4, sportType: 100, date: 20251216, name: title },
+    '1',
+  )!;
+  return {
+    ...activity,
+    durationSeconds,
+    provenance: { sourceAccountId: '1', source },
+  } as ImportedActivity;
+};
+const save = (activity: ImportedActivity) =>
+  transaction((tx) => persistImports(tx, [activity], []));
+const storedActivity = async () => {
+  const state = await transaction((tx) =>
+    loadWorkspace(tx, undefined, {
+      records: 'linked',
+      activityExternalIds: ['coros:1765900800'],
+      healthExternalIds: [],
+    }),
+  );
+  expect(state.activities).toHaveLength(1);
+  return state.activities[0]!;
+};
+
+describe('COROS imports of one activity from two sources', () => {
+  it('keeps the FIT file over a later API summary', async () => {
+    await save(run('fit', 'From the watch'));
+    await save(run('activities', 'From the API'));
+    expect(await storedActivity()).toMatchObject({ title: 'From the watch', revision: 1 });
+  });
+
+  it('replaces the API summary with a later FIT file', async () => {
+    await save(run('activities', 'From the API'));
+    await save(run('fit', 'From the watch'));
+    expect(await storedActivity()).toMatchObject({
+      title: 'From the watch',
+      revision: 2,
+      provenance: { source: 'fit' },
+    });
+  });
+
+  it('raises the revision only when the summary changes', async () => {
+    await save(run('activities', 'Run'));
+    await save(run('activities', 'Run'));
+    expect((await storedActivity()).revision).toBe(1);
+    await save(run('activities', 'Run', 3700));
+    expect(await storedActivity()).toMatchObject({ revision: 2, durationSeconds: 3700 });
+  });
+});
+
+const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+const tokenRequests = vi.fn();
+const corosServer = async (input: string | URL | Request) => {
+  const url = String(input instanceof Request ? input.url : input);
+  if (url.includes('oauth-protected-resource'))
+    return reply({ authorization_servers: ['https://auth.coros.com'] });
+  if (url.includes('oauth-authorization-server'))
+    return reply({
+      authorization_endpoint: 'https://auth.coros.com/authorize',
+      token_endpoint: 'https://auth.coros.com/token',
+      registration_endpoint: 'https://auth.coros.com/register',
+    });
+  tokenRequests();
+  return reply({ access_token: 'synthetic', refresh_token: 'synthetic', expires_in: 3600 });
+};
+const pendingSleep = (createdAt = Date.now()) =>
+  transaction((tx) =>
+    saveSetting(tx, 'corosSleep', {
+      clientId: 'client',
+      redirectUri: 'http://127.0.0.1:3000/api/coros/oauth',
+      encryptedTokens: null,
+      pending: { state: 'one-time', encryptedVerifier: encrypt('verifier'), createdAt },
+      lastSync: null,
+      lastError: null,
+    }),
+  );
+const callback = (query: string) => completeSleepAuthorization(new URLSearchParams(query));
+
+describe('COROS sleep authorization callback', () => {
+  beforeEach(() => {
+    tokenRequests.mockReset();
+    vi.stubGlobal('fetch', vi.fn(corosServer));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('accepts its state once', async () => {
+    await pendingSleep();
+    expect(await callback('state=one-time&code=c')).toBe('/coros?sleep=connected');
+    expect(await callback('state=one-time&code=c')).toBe('/coros?sleep=expired');
+    expect(tokenRequests).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a state older than 15 minutes', async () => {
+    await pendingSleep(Date.now() - 16 * 60_000);
+    expect(await callback('state=one-time&code=c')).toBe('/coros?sleep=expired');
+    expect(tokenRequests).not.toHaveBeenCalled();
+  });
+
+  it('refuses another state and keeps the pending one', async () => {
+    await pendingSleep();
+    expect(await callback('state=forged&code=c')).toBe('/coros?sleep=expired');
+    expect(await callback('code=c')).toBe('/coros?sleep=expired');
+    expect(await callback('state=one-time&code=c')).toBe('/coros?sleep=connected');
+  });
+
+  it('spends the state when COROS sends no code', async () => {
+    await pendingSleep();
+    expect(await callback('state=one-time&error=access_denied')).toBe('/coros?sleep=denied');
+    expect(await callback('state=one-time&code=c')).toBe('/coros?sleep=expired');
+    expect(tokenRequests).not.toHaveBeenCalled();
   });
 });

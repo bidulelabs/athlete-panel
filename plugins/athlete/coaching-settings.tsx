@@ -76,15 +76,17 @@ export function CoachingSettings({ onDirty }: { onDirty: (dirty: boolean) => voi
             values: validated.data,
           });
         }
-        void action.run(
-          () => mutate(request, commands),
-          () => {
-            setRevision(revision + 1);
-            setInitial(values);
-            setOriginal(inventory);
-            setSaved(true);
-          },
-        );
+        void action.run(async () => {
+          const { changes } = await mutate(request, commands);
+          const profile = changes.find((change) => change.entity === 'profile')?.after;
+          // A normalized edit may leave the saved profile and its revision unchanged.
+          const equipment = profile?.equipmentPreferences ?? original;
+          setRevision(profile?.revision ?? revision);
+          setInitial(values);
+          setInventory(equipment);
+          setOriginal(equipment);
+          setSaved(true);
+        });
       }}
     >
       <h2>Coaching preferences</h2>
@@ -141,6 +143,7 @@ export function CoachingSettings({ onDirty }: { onDirty: (dirty: boolean) => voi
       <EquipmentSettings
         key={revision}
         value={inventory}
+        original={original}
         imperial={data.profile?.units === 'imperial'}
         disabled={action.busy}
         onChange={(v) => {

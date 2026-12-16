@@ -686,6 +686,59 @@ test.describe('installed live smart trainer control', () => {
       .toBe(1);
   });
 
+  for (const phase of ['waiting for power', 'riding']) {
+    test(`Disconnect pauses the timer while ${phase} until the rider resumes`, async ({ page }) => {
+      await installMockKickr(page);
+      await login(page);
+      await setTrainerActivation(page, true);
+      await page.goto('/trainer');
+      const connect = page.getByRole('button', { name: 'Connect trainer' });
+      const connected = page.getByText('Connected · KICKR CORE 5B2A');
+      const timer = page.getByTestId('trainer-timer-value');
+      const waiting = page.getByText(/Pedal to start the timer/);
+      const resume = page.getByRole('button', { name: 'Resume' });
+      await connect.click();
+      await expect(connected).toBeVisible();
+
+      const start = Date.now();
+      await page.clock.setFixedTime(start);
+      await page.getByRole('button', { name: 'Start ride' }).click();
+      await expect(waiting).toBeVisible();
+      if (phase === 'riding') {
+        await emitTelemetry(page, 180, 90);
+        await expect(waiting).toHaveCount(0);
+      }
+      await page.clock.setFixedTime(start + 10000);
+      const elapsed = phase === 'riding' ? '00:10' : '00:00';
+      await expect(timer).toHaveText(elapsed);
+
+      await page.getByRole('button', { name: 'Disconnect' }).click();
+      await expect(page.getByText('Paused · timer stopped')).toBeVisible();
+      await expect(resume).toBeVisible();
+      await expect(waiting).toHaveCount(0);
+      await expect
+        .poll(async () => (await readMockLog(page)).writes.at(-1))
+        .toEqual([0x11, 0, 0, 0, 0, 40, 51]);
+
+      // Neither a minute offline nor fresh watts on reconnect count toward the ride.
+      await page.clock.setFixedTime(start + 70000);
+      await connect.click();
+      await expect(connected).toBeVisible();
+      await emitTelemetry(page, 135, 80);
+      await expect(page.getByTestId('trainer-power-value')).toHaveText('135W');
+      await expect(resume).toBeVisible();
+      await expect(timer).toHaveText(elapsed);
+      await resume.click();
+      if (phase === 'waiting for power') {
+        await expect(waiting).toBeVisible();
+        await emitTelemetry(page, 150, 85);
+      }
+      await expect(waiting).toHaveCount(0);
+      await page.clock.setFixedTime(start + 75000);
+      await expect(timer).toHaveText(phase === 'riding' ? '00:15' : '00:05');
+    });
+  }
+
   test('handles telemetry ticks, visibilitychange catch-up, pagehide release, and terminal reconnect-failed state', async ({
     page,
   }) => {
@@ -777,6 +830,9 @@ test.describe('installed live smart trainer control', () => {
       .poll(async () => (await readMockLog(page)).events.includes('gatt:disconnect'))
       .toBe(true);
     await expect(page.getByText('Not connected')).toBeVisible();
+    // pagehide bypasses the Disconnect button, so the transport event itself must pause the ride.
+    await expect(page.getByText('Paused · timer stopped')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
 
     // 4. Exhausting all 4 reconnect attempts exits Reconnecting cleanly and restores Connect trainer
     await page.getByRole('button', { name: 'Connect trainer' }).click();

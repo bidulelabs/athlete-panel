@@ -40,6 +40,8 @@ Approved for implementation under [Issue #273](https://github.com/bidulelabs/ath
 
 The owner requested that the workout timer start when pedaling produces power. With a trainer connected, **Start ride** prepares the initial resistance and prompts the rider to pedal. Elapsed time, the interval countdown, ramps and audio cues wait for the first new instantaneous reading above 0 W. The timestamp of that reading marks the start. Later zero readings leave the timer running.
 
+**Disconnect** pauses the timer and preserves elapsed time, including zero if the rider is still waiting for power. Reconnecting and pedaling leave the session paused until the rider selects **Resume**. A ride already underway resumes immediately. Before the first stroke, **Resume** waits for a new positive reading.
+
 ### FTMS protocol and safety behavior
 
 - Connects via `navigator.bluetooth.requestDevice({ filters: [{ services: [0x1826] }], optionalServices: [0x1818] })`.
@@ -63,6 +65,8 @@ The owner requested that the workout timer start when pedaling produces power. W
 | Connect FTMS trainer (KICKR CORE mock) | Enables `0x2AD9` indications before `0x00` Request Control and `0x07` Start/Resume; clamps target power to `0x2AD8` range; renders live 3 s power, cadence, and passive `0x2AD2` HR |
 | Start a connected ride with earlier watts on screen, then receive cadence alone or 0 W | The timer stays at the full first interval or zero elapsed until a new positive power sample arrives. Time spent waiting is excluded. |
 | Pause while waiting, then pedal | The ride stays paused and releases the load. Resume waits for a new positive reading. |
+| Select **Disconnect** while waiting or riding, then reconnect | The cockpit shows **Paused · timer stopped** while disconnected. Time spent offline is excluded. Power received before **Resume** cannot restart the ride. |
+| The browser fires `pagehide` during a ride | If the Bluetooth disconnect completes while the page is still mounted, the timer pauses even though the rider never clicked **Disconnect**. |
 | Live ride adjustments (`+5%` bias, Slope bailout, skip, pause, control lost, BLE drop) | Coalesced GATT writes update target accurately; `0xFF` offers **Reclaim control**; Pause releases load (`0x11` `0.0%`); BLE drop auto-pauses and attempts reconnect; zero `/api/` writes occur |
 | Quick ERG / Slope mode | Runs directly on `/trainer` without selecting a workout; `±10 W`, `±5 W`, and `±0.5%` update FTMS commands live |
 | Unsupported browser (`navigator.bluetooth` absent) | Shows Chromium browser guidance banner, disables **Connect trainer**, and keeps read-only workout preview usable |
@@ -72,7 +76,7 @@ The owner requested that the workout timer start when pedaling produces power. W
 
 The [personal plugin](../../personal-plugins/trainer-control) owns the FTMS binary codec (`ftms.ts`), self-contained workout timeline expander (`timeline.ts`), serialized Web Bluetooth transport (`transport.ts`), pure wall-clock session engine (`engine.ts`), Web Audio countdown synthesizer (`audio.ts`), and responsive light/dark cockpit + slots (`client.tsx`, `trainer.css`). It depends only on public workspace contracts (`@athlete-panel/contracts`), shared UI primitives (`@athlete-panel/ui`), and Training's public shared date helper (`effectiveDate`).
 
-The [session engine](../../personal-plugins/trainer-control/engine.ts) applies the same start rule to saved workouts, Quick ERG / Slope and restarts. A ride already underway resumes immediately after a pause. Without a connected trainer the timer still starts manually. The [transport](../../personal-plugins/trainer-control/transport.ts) distinguishes each new power sample from the values retained for display across partial notifications. Both Indoor Bike Data and the Cycling Power fallback can trigger the start.
+The [session engine](../../personal-plugins/trainer-control/engine.ts) applies the same start rule to saved workouts, Quick ERG / Slope and restarts. Without a connected trainer the timer still starts manually. The [transport](../../personal-plugins/trainer-control/transport.ts) distinguishes each new power sample from the values retained for display across partial notifications. Both Indoor Bike Data and the Cycling Power fallback can trigger the start.
 
 Verification distinguishes automated checks from live hardware checks:
 

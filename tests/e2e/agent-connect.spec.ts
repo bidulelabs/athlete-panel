@@ -141,6 +141,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     ).toBeChecked();
     await expect(page.getByRole('checkbox')).toHaveCount(0);
     await expect(summary).toContainText('Each deletion requires confirmation');
+    await expect(summary).toContainText(
+      'Includes training locations, equipment and proposed updates',
+    );
     await expect(summary).toContainText('Log workouts: permitted');
     await expect(summary).toContainText('Create races and goals: permitted');
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -161,6 +164,23 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+    const customize = page.getByText('Customize permissions', { exact: true });
+    await customize.click();
+    await page.getByText('Coaching preferences and memory', { exact: true }).click();
+    const updateEquipment = page.getByRole('checkbox', {
+      name: 'Propose equipment and location updates',
+    });
+    await expect(updateEquipment).toBeChecked();
+    await updateEquipment.click();
+    await expect(summary).toContainText('equipment and preferences for reading only');
+    await page
+      .getByRole('checkbox', { name: 'Share training locations, equipment and preferences' })
+      .click();
+    await expect(updateEquipment).toHaveCount(0);
+    await expect(summary).not.toContainText('training locations');
+    await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
+    await expect(updateEquipment).toBeChecked();
+    await customize.click();
     await expiry.selectOption({ label: '1 month (30 days)' });
     await expect(summary).toContainText('1 month (30 days) after approval');
     await codeField.fill(code === '0000-0000' ? '1111-1111' : '0000-0000');
@@ -203,6 +223,10 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(exported.scope.allowPhaseChanges).toBe(true);
     expect(exported.scope.allowStrengthLogs).toBe(true);
     expect(exported.scope.allowWorkoutLogs).toBe(true);
+    expect(exported.scope).toMatchObject({
+      includeEquipmentPreferences: true,
+      allowEquipmentPreferences: true,
+    });
     expect(process.output()).toContain('Log workouts: permitted');
     expect(process.output()).toContain(
       'Create races and goals: permitted within the proposal dates',

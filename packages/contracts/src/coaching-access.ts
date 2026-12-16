@@ -30,6 +30,8 @@ export function recommendedPermissions(profile: AssistantProfile) {
     remember: full,
     preferences: full,
     editPreferences: full,
+    equipment: full,
+    editEquipment: full,
     events: planning,
     phases: planning,
     logs: planning,
@@ -114,6 +116,8 @@ export function assistantAccess({
             ...planning,
             includeCoachingHistory: r.memory,
             allowCoachingDecision: r.remember,
+            includeEquipmentPreferences: r.equipment,
+            allowEquipmentPreferences: r.equipment && r.editEquipment,
             includeCoachingPreferences: r.preferences,
             allowCoachingPreferences: r.preferences && r.editPreferences,
             includeNotes: r.planningNotes,
@@ -158,6 +162,7 @@ export function effectiveProfile(scope: GrantScope) {
   if (
     !p.includeCoachingHistory &&
     !p.allowCoachingDecision &&
+    !p.includeEquipmentPreferences &&
     !p.includeCoachingPreferences &&
     !p.includeFollowUp &&
     !h.includeFollowUp
@@ -167,6 +172,8 @@ export function effectiveProfile(scope: GrantScope) {
   return p.includeCoachingHistory &&
     p.allowCoachingDecision &&
     p.includeCoachingPreferences &&
+    p.includeEquipmentPreferences &&
+    p.allowEquipmentPreferences &&
     p.allowCoachingPreferences &&
     h.includeFollowUp &&
     p.includeFollowUp &&

@@ -435,7 +435,7 @@ function SyncSection({
         </div>
         {status.job && (
           <div>
-            <dt>Current job</dt>
+            <dt>Last job</dt>
             <dd>
               {status.job.kind === 'coros-history' ? 'History' : 'Recent'} · {status.job.status}
               {status.job.label && ` · ${status.job.label}`}

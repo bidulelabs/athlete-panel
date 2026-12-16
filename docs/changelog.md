@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- New optional **COROS import** plugin. Import COROS activities from the Training Hub or from FIT files, and sleep, steps, stress, HRV, VO2max, threshold and training load from the official COROS MCP. Copy COROS's resting and threshold heart rate into your profile. Optionally send planned workouts to the watch. The Training Hub connection stores your COROS password, encrypted; see [ADR 044](decisions/044-coros-unofficial-api.md). Run `pnpm db:migrate` before restarting web and worker; disable the plugin in `instance/composition.json` if you do not use COROS. [COROS import](features/coros-import.md)
+
 - New Full coaching connections can use training locations, equipment and preferred gear, and propose changes for your approval. Previous connections keep their access. Reconnect to opt in or customize sharing. Rebuild and restart the app during the coordinated upgrade to refresh the downloadable coaching guides.
 
 - Pick a training location and equipment per exercise. Check available quantities and weights in the editor and proposal review, then log the equipment and total actually used. Incomplete weights leave the total editable. Known quantity shortages still appear when increments are unknown. Converting a workout to rest clears its saved location. Existing prescriptions remain readable.

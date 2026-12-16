@@ -1,0 +1,43 @@
+# Feature: COROS import
+
+## Purpose and scope
+
+Bring COROS watch activities, sleep and fitness metrics into the same calendar, history and charts as Garmin and Apple Health, and send planned workouts to the watch. The plugin is optional: it reads nothing until an account is connected or a file uploaded, and can be disabled in `instance/composition.json`. The channels it uses and why are recorded in [ADR 044](../decisions/044-coros-unofficial-api.md).
+
+## Intended behavior
+
+### Connect
+
+Open **COROS import** in the sidebar.
+
+- **Connection and sync**: enter the COROS account email, password and region (**Europe**, **Americas and rest of world** or **China**), and the earliest date to import (one year back by default). The password is encrypted with the instance key and removed on **Disconnect**, which also forgets the workouts sent to the watch and keeps imported history.
+- **Sleep, steps and stress**: **Connect** opens COROS's own sign-in (OAuth). The link is valid for 15 minutes and works once. **Disconnect** removes the tokens.
+- **Import FIT files**: upload FIT files exported from the watch or COROS app, up to 25 MiB each. No account is needed.
+
+### Sync
+
+The history is read in 28-day windows from the earliest date, then the last 30 days on each **Sync now** and after each connection. While a sync runs, the button turns and a line says whether it is queued, importing which window, retrying or finished, with the number of activities and health days. **Last job** shows the latest run, even when it was a different kind.
+
+An activity keeps one identity across sources: a FIT file replaces the API summary of the same start time, and a later API summary never overwrites a FIT file. Health metrics reported by both the MCP and the Training Hub are kept once, the MCP value winning.
+
+A reply COROS sends in a shape or wording this plugin cannot read fails the import with an error, and nothing from that window is saved. An empty period is not an error.
+
+### Health metrics
+
+Imported per day: resting heart rate, HRV, sleep score, time asleep and its phases, steps, stress, VO2max, threshold heart rate and pace, recovery, short and long-term load and their ratio. They appear in the health history and charts.
+
+**Heart rate in the profile** compares COROS's resting heart rate (7-day average) and threshold heart rate (latest in 90 days) with the profile. **Use COROS values** copies them and sets the running zones from the threshold (90, 95, 102 and 106 %). Cycling zones and maximum heart rate are left alone.
+
+### Workouts on the watch
+
+Off by default. Tick **Send planned workouts to the watch (writes to your COROS calendar)** to send the upcoming planned runs and rides, through the MCP when connected, otherwise through the Training Hub. Changing or removing a planned workout updates or deletes it on COROS. **Send now** is greyed out while sending is off. A job sends at most 10 workouts per run and stops saving if another worker took the job over.
+
+## Acceptance scenarios
+
+- Unit: [normalization and parsing](../../tests/unit/coros.test.ts), [unreadable replies](../../tests/unit/coros-replies.test.ts), [sync progress](../../tests/unit/coros-sync-progress.test.ts).
+- Integration: [disconnection, sending, FIT and API order, OAuth callback](../../tests/integration/coros.test.ts), [last job](../../tests/integration/coros-status.test.ts).
+
+## Known limits
+
+- The Training Hub API is undocumented and may change without notice.
+- Whether a FIT file's start time always equals the API's `startTime` for the same activity has not been checked on a real file yet; if not, the two would be kept as two activities.

@@ -20,6 +20,14 @@ Settings → Coaching applies across sports. Ambition starts at Ask me when need
 
 All new profiles share actual strength results when training history is enabled. Historical `performedExercises` is an independently authorized, paginated section keyed by workout and performed date. It preserves saved IDs, names, equipment, per-side flags, zero weight and unknown repetitions. Sets without a logged load show a null weight. A completion with no recorded sets or loads returns no performed exercises. Older connections missing these permissions appear as **Customized**. Scheduled exercise details remain prescriptions. A missing scope flag grants nothing.
 
+### Training equipment
+
+The owner approved location-specific inventories for strength and street workouts on 16 December 2026. **Settings → Coaching** saves equipment independently of ambition and variety. Built-in IDs and custom UUIDs identify equipment. A single optional default selects a location. Its local preferences override the general preferred, neutral or avoid choice. Liking equipment does not imply access. A partial list leaves absent items unknown. A complete list excludes unlisted items. Bodyweight only rules out equipment including pull-up bars.
+
+Quantities are optional. Fixed loads have quantities per weight. Adjustable loads have per-item bounds and an optional increment. Values are stored in kilograms and shown in profile units. Archive a location to retain its identity. Duplicating it creates an independent inventory. A stale revision must be reloaded before saving. Existing grants and historical profile exports exclude the new settings.
+
+[Inventory tests](../../tests/unit/equipment.test.ts) cover valid and invalid loads, preference precedence and archive integrity. [Browser cases](../../tests/e2e/equipment.spec.ts) cover draft retention, duplication and persistence. [Database tests](../../tests/integration/coaching.test.ts) verify isolation and undo. See the [equipment execution record](../plans/equipment.md).
+
 ### Decision memory
 
 A programming proposal can carry a short `coachingDecision` with objective, decision, rationale and optional reassessment and next progression. The author must omit sensitive information. Saving a decision requires explicit permission and at least one programming command. The contract rejects extra fields and checks that every supplied string contains 1 to 400 characters after trimming. It cannot detect all private content in free text. The athlete reviews the summary before application. There is no separate assistant write operation.

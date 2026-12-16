@@ -255,3 +255,7 @@ Use three labeled radio rows with a short description, a live summary and option
 Coaching preferences use one radio group per decision with the existing form spacing, a full text label and a visible save acknowledgement.
 
 Decision summaries use labeled text in proposal review and dated disclosures in Coaching history. Show visibility and undo state in words. Keep the link to the original proposal beside the visibility action.
+
+### Training equipment
+
+Use the Coaching form's save acknowledgement and draft guard. Each location has a text summary, a visible default label and an expandable editor. Keep quantity beside per-item weight where space allows. Label every weight with its unit and let fields wrap on a phone. Icons supplement text.

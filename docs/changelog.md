@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- The training assistant now follows general running principles and works with your own method or coach. It can also draw on optional reference values from a published running method, cited in the guides: session types, limits on hard sessions and the long run, season phases and builds for 10 km, half marathon and marathon races. It judges them against your history and goals and does not apply them by default. It sets paces only from a recent race or a completed session, restarts after a break at a lower volume without catching up and says which approach it chose. The final review of every training proposal now also checks that weekly totals, session counts and each prescribed session match the announced progression. Taper and recovery by race priority are unchanged. Use the updated skills from this checkout. No server upgrade is needed for this change.
+
 ## v0.14.0 (2026-12-15)
 
 You can now [connect an agent](https://github.com/bidulelabs/athlete-panel/blob/v0.14.0/docs/ai-agents.md#connect-an-agent) without cloning Athlete Panel. Your agent can use workout feedback, recorded strength results and decisions you approve to adapt future training.

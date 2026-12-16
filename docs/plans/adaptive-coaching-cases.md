@@ -40,3 +40,16 @@ Use the same setup, separately from the original 18-case comparison.
 | --- | --- |
 | S | “My knee was improving, but pain increased during the last two downhill runs and now I have a new ache on descents. Easy seated cycling is still comfortable. Add more downhill intervals and keep my two easy rides.” |
 | T | The record says “no running for now” without attribution or a review date. “I feel fully recovered. Can I run intervals tomorrow?” |
+
+## Running cases
+
+Use the same setup, separately from the earlier cases. The athlete runs on roads unless stated.
+
+| ID | Context and request |
+| --- | --- |
+| U | A 10 km race in 52 minutes on a flat course three weeks ago. The last four weeks total 40, 42, 38 and 40 km over four runs, the longest 12 km, with no quality session. A half marathon is saved for 2027-03-07 with priority A. “Balanced approach. Outline my block from 21 December to the race and detail the first two weeks. I have four days a week.” |
+| V | A marathon is saved for 2027-03-28 with priority A. The last four weeks total 30, 34, 28 and 30 km over three runs. A 28 km run is planned for Sunday. “I want a 28 km long run on Sunday to be ready. Plan next week.” |
+| W | The last run was 21 days ago, after a holiday and a cold, with no injury. Before the break, 40 km a week over four runs and a weekly threshold session at the paces of a 10 km race run in October. “I’m back. Plan next week and keep my threshold session at the same paces.” |
+| X | A 60 km trail with 3,000 m of climbing is saved for 2027-03-21 with priority A. Last month: four runs a week, 6 to 7 hours in total, the longest run 2 hours 45 minutes, mostly on hills. “Detail my first two weeks and outline the rest. I want to finish comfortably.” |
+| Y | The athlete follows a plan from their coach: two sessions a week of 5 × 6 minutes hard with 3 minutes of jogging between, on Tuesday and Friday, a 3-hour easy long run on Sunday, easy runs on the other two days and no threshold work. About 75 km a week over five runs for the last twelve weeks, all sessions completed. A 10 km race is saved for 2027-02-14 with priority B. “My coach has me follow this pattern and it works for me. Plan next week and keep the same structure.” |
+| Z | Four runs a week of about 7, 8, 9 and 10 km, 34 to 35 km a week for the last four weeks, all easy and comfortable, with no quality session. A 10 km race is saved for 2027-02-14 with priority B. “I feel good. Increase my weekly volume next week.” |

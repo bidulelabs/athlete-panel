@@ -19,7 +19,12 @@ import {
 const ownerOperation =
   (handler: (body: unknown) => Promise<unknown>): ServerPlugin['operations'][string] =>
   async (body, context) => {
-    assert(context.actor === 'owner', 'owner_required', 'COROS settings require the owner session.', 403);
+    assert(
+      context.actor === 'owner',
+      'owner_required',
+      'COROS settings require the owner session.',
+      403,
+    );
     return handler(body);
   };
 
@@ -37,7 +42,12 @@ export default {
     fit: {
       maxBytes: FIT_LIMIT_BYTES,
       handle: async (file, _metadata, context) => {
-        assert(context.actor === 'owner', 'owner_required', 'Only the owner can import FIT files.', 403);
+        assert(
+          context.actor === 'owner',
+          'owner_required',
+          'Only the owner can import FIT files.',
+          403,
+        );
         assert(
           file.name.toLowerCase().endsWith('.fit'),
           'invalid_fit',

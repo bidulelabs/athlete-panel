@@ -17,9 +17,13 @@ export type McpEndpoints = {
 export type McpTokens = { accessToken: string; refreshToken: string | null; expiresAt: number };
 
 function corosUrl(value: unknown): string {
-  if (typeof value !== 'string') throw new CorosError('invalid_payload', 'COROS MCP metadata is incomplete.');
+  if (typeof value !== 'string')
+    throw new CorosError('invalid_payload', 'COROS MCP metadata is incomplete.');
   const url = new URL(value);
-  if (url.protocol !== 'https:' || !(url.hostname === 'coros.com' || url.hostname.endsWith('.coros.com')))
+  if (
+    url.protocol !== 'https:' ||
+    !(url.hostname === 'coros.com' || url.hostname.endsWith('.coros.com'))
+  )
     throw new CorosError('invalid_payload', 'COROS MCP metadata points outside coros.com.');
   return url.toString();
 }
@@ -37,11 +41,23 @@ async function call(fetcher: typeof fetch, url: string, init: RequestInit = {}) 
     throw new CorosError('request_failed', 'COROS MCP could not be reached.', true);
   }
   if (response.status === 401 || response.status === 400)
-    throw new CorosError('credentials_rejected', 'COROS refused the sleep data authorization. Reconnect it.');
+    throw new CorosError(
+      'credentials_rejected',
+      'COROS refused the sleep data authorization. Reconnect it.',
+    );
   if (response.status === 429)
-    throw new CorosError('rate_limited', 'COROS MCP rate limit reached. Sync will retry later.', true, 60_000);
+    throw new CorosError(
+      'rate_limited',
+      'COROS MCP rate limit reached. Sync will retry later.',
+      true,
+      60_000,
+    );
   if (!response.ok)
-    throw new CorosError('upstream_error', `COROS MCP answered with HTTP ${response.status}.`, response.status >= 500);
+    throw new CorosError(
+      'upstream_error',
+      `COROS MCP answered with HTTP ${response.status}.`,
+      response.status >= 500,
+    );
   return response;
 }
 
@@ -54,7 +70,10 @@ async function jsonOf(response: Response): Promise<Record<string, unknown>> {
 
 export async function discoverEndpoints(fetcher: typeof fetch = fetch): Promise<McpEndpoints> {
   const resource = await jsonOf(
-    await call(fetcher, new URL('/.well-known/oauth-protected-resource', COROS_MCP_RESOURCE).toString()),
+    await call(
+      fetcher,
+      new URL('/.well-known/oauth-protected-resource', COROS_MCP_RESOURCE).toString(),
+    ),
   );
   const servers = resource.authorization_servers;
   const issuer = corosUrl(Array.isArray(servers) ? servers[0] : null);
@@ -131,7 +150,8 @@ async function tokenRequest(
   );
   if (typeof reply.access_token !== 'string' || !reply.access_token)
     throw new CorosError('credentials_rejected', 'COROS did not grant access to sleep data.');
-  const lifetime = typeof reply.expires_in === 'number' && reply.expires_in > 0 ? reply.expires_in : 3600;
+  const lifetime =
+    typeof reply.expires_in === 'number' && reply.expires_in > 0 ? reply.expires_in : 3600;
   return {
     accessToken: reply.access_token,
     refreshToken: typeof reply.refresh_token === 'string' ? reply.refresh_token : null,
@@ -216,7 +236,12 @@ export async function callTool(
     const response = await call(fetcher, COROS_MCP_RESOURCE, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ jsonrpc: '2.0', method, params, ...(notification ? {} : { id: requestId }) }),
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        method,
+        params,
+        ...(notification ? {} : { id: requestId }),
+      }),
     });
     sessionId = response.headers.get('mcp-session-id') ?? sessionId;
     const text = await response.text();
@@ -232,7 +257,8 @@ export async function callTool(
     content?: { type?: string; text?: string }[];
     isError?: boolean;
   } | null;
-  if (result?.isError) throw new CorosError('upstream_error', `COROS MCP could not run ${name}.`, true);
+  if (result?.isError)
+    throw new CorosError('upstream_error', `COROS MCP could not run ${name}.`, true);
   const text = (result?.content ?? [])
     .filter((part) => part.type === 'text' && typeof part.text === 'string')
     .map((part) => part.text)
@@ -289,7 +315,9 @@ export function parseDailyHealth(text: string, accountId: string): ImportedHealt
     const steps = /Steps:\s*([\d,]+)/.exec(body)?.[1];
     const stress = /Stress:\s*Avg\s*(\d+)/.exec(body)?.[1];
     const phase = (label: string) => {
-      const match = new RegExp(`${label}:\\s*([^|\\n]+)`).exec(body.split('Sleep Summary:')[1] ?? '');
+      const match = new RegExp(`${label}:\\s*([^|\\n]+)`).exec(
+        body.split('Sleep Summary:')[1] ?? '',
+      );
       return match ? durationSeconds(match[1]!) : null;
     };
     return [

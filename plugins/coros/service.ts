@@ -342,14 +342,20 @@ async function sleepAccessToken(): Promise<string | null> {
   const tokens = JSON.parse(decrypt(sleep.encryptedTokens)) as McpTokens;
   if (tokens.expiresAt - Date.now() > 5 * 60_000) return tokens.accessToken;
   if (!tokens.refreshToken)
-    throw new CorosError('credentials_rejected', 'COROS sleep authorization expired. Reconnect it.');
+    throw new CorosError(
+      'credentials_rejected',
+      'COROS sleep authorization expired. Reconnect it.',
+    );
   const renewed = await refreshTokens(await discoverEndpoints(), {
     clientId: sleep.clientId,
     refreshToken: tokens.refreshToken,
   });
   const next = { ...renewed, refreshToken: renewed.refreshToken ?? tokens.refreshToken };
   await transaction(async (tx) =>
-    saveSetting(tx, 'corosSleep', { ...(await getSleep(tx)), encryptedTokens: encrypt(JSON.stringify(next)) }),
+    saveSetting(tx, 'corosSleep', {
+      ...(await getSleep(tx)),
+      encryptedTokens: encrypt(JSON.stringify(next)),
+    }),
   );
   return next.accessToken;
 }
@@ -428,7 +434,11 @@ export async function persistImports(
       continue;
     }
     const next: Activity = preserveSportCorrection(
-      activitySchema.parse({ ...imported, id: old?.id ?? crypto.randomUUID(), revision: old?.revision ?? 1 }),
+      activitySchema.parse({
+        ...imported,
+        id: old?.id ?? crypto.randomUUID(),
+        revision: old?.revision ?? 1,
+      }),
       old,
     );
     activityIds.push(next.id);
@@ -439,7 +449,8 @@ export async function persistImports(
       createdDates.add(next.localDate);
     }
     changes.push({ entity: 'activity', id: next.id, before: old ?? null, after: next });
-    const linked = old && state.workouts.find((workout) => workout.completion?.activityId === next.id);
+    const linked =
+      old && state.workouts.find((workout) => workout.completion?.activityId === next.id);
     const correction = linked ? reconcileImportedCompletion(linked, next) : null;
     if (correction) changes.push(correction);
   }
@@ -478,7 +489,9 @@ const jobPayload = z.object({
 
 /** Leaves the job untouched unless this worker still holds its lease. */
 async function holdsLease(tx: Transaction, job: Job) {
-  const [lease] = await tx<{ status: string; lease_owner: string | null; lease_until: Date | null }[]>`
+  const [lease] = await tx<
+    { status: string; lease_owner: string | null; lease_until: Date | null }[]
+  >`
     select status,lease_owner,lease_until from host.jobs where id=${job.id} for update`;
   return (
     lease?.status === 'running' &&
@@ -508,7 +521,9 @@ export async function runCorosJob(job: Job) {
       to = end;
     } else {
       to = payload.to ?? end;
-      from = [addDays(to, -(HISTORY_WINDOW_DAYS - 1)), payload.from ?? config.earliestDate].sort().at(-1)!;
+      from = [addDays(to, -(HISTORY_WINDOW_DAYS - 1)), payload.from ?? config.earliestDate]
+        .sort()
+        .at(-1)!;
     }
     const activities = await fetchActivities(client, accountId, from, to);
     const health = await fetchAnalyse(client, accountId, from, to);
@@ -519,7 +534,8 @@ export async function runCorosJob(job: Job) {
         sleep = await fetchSleep(accountId, end);
       } catch (error) {
         // Sleep comes from a separate authorization; its failure must not block activities.
-        sleepError = error instanceof CorosError ? error.message : 'Sleep data could not be imported.';
+        sleepError =
+          error instanceof CorosError ? error.message : 'Sleep data could not be imported.';
       }
     }
     await transaction(async (tx) => {
@@ -567,7 +583,11 @@ export async function runCorosJob(job: Job) {
       const current = await getConfiguration(tx);
       if (!current) return;
       const rejected = known?.code === 'credentials_rejected';
-      await saveSetting(tx, 'coros', { ...current, lastError: message, paused: rejected || current.paused });
+      await saveSetting(tx, 'coros', {
+        ...current,
+        lastError: message,
+        paused: rejected || current.paused,
+      });
       if (rejected)
         await tx`update host.jobs set status='paused',lease_owner=null,lease_until=null
           where plugin_id=${PLUGIN} and status='queued'`;

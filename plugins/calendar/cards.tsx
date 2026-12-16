@@ -434,8 +434,8 @@ export function SleepDetails({ night, onClose }: { night: SleepNight; onClose: (
           </p>
         )}
         <p className="form-footnote">
-          Total sleep is the watch’s reported value and excludes awake time. Missing measurements stay
-          unavailable.
+          Total sleep is the watch’s reported value and excludes awake time. Missing measurements
+          stay unavailable.
         </p>
       </section>
       <p className="calendar-detail-source">Imported from your watch · {dateLabel(night.date)}</p>

@@ -82,7 +82,11 @@ function envelope(text: string): Envelope {
 
 export function createCorosClient(options: CorosClientOptions): CorosReader {
   const origin = COROS_REGIONS[options.credentials.region];
-  if (!origin || !options.credentials.email || !/^[0-9a-f]{32}$/.test(options.credentials.passwordMd5))
+  if (
+    !origin ||
+    !options.credentials.email ||
+    !/^[0-9a-f]{32}$/.test(options.credentials.passwordMd5)
+  )
     throw new CorosError('invalid_configuration', 'COROS credentials are incomplete.');
   const fetcher = options.fetch ?? globalThis.fetch;
   const interval = options.requestIntervalMs ?? 1000;
@@ -131,7 +135,12 @@ export function createCorosClient(options: CorosClientOptions): CorosReader {
       throw new CorosError('request_failed', 'COROS could not be reached.', true);
     }
     if (response.status === 429)
-      throw new CorosError('rate_limited', 'COROS rate limit reached. Sync will retry later.', true, 60_000);
+      throw new CorosError(
+        'rate_limited',
+        'COROS rate limit reached. Sync will retry later.',
+        true,
+        60_000,
+      );
     if (!response.ok)
       throw new CorosError(
         'upstream_error',
@@ -160,9 +169,7 @@ export function createCorosClient(options: CorosClientOptions): CorosReader {
         'COROS rejected the e-mail, password or region. Check them and reconnect.',
       );
     const userId =
-      typeof data.userId === 'string' || typeof data.userId === 'number'
-        ? String(data.userId)
-        : '';
+      typeof data.userId === 'string' || typeof data.userId === 'number' ? String(data.userId) : '';
     if (!/^\d+$/.test(userId))
       throw new CorosError('invalid_payload', 'COROS did not return an account identifier.');
     session = { accessToken: data.accessToken, userId };
@@ -179,8 +186,18 @@ export function createCorosClient(options: CorosClientOptions): CorosReader {
   }
 
   function authorized(method: 'GET' | 'POST', path: string, query?: CorosQuery) {
+    if (!ALLOWED_PATHS.has(path))
+      return Promise.reject(
+        new CorosError('invalid_configuration', 'This COROS endpoint is not allowed.'),
+      );
     const operation = queue.then(async () => {
-      let reply = await send(method, path, query, method === 'POST' ? {} : undefined, await current());
+      let reply = await send(
+        method,
+        path,
+        query,
+        method === 'POST' ? {} : undefined,
+        await current(),
+      );
       if (TOKEN_REJECTED.has(String(reply.result))) {
         reply = await send(method, path, query, method === 'POST' ? {} : undefined, await login());
       }

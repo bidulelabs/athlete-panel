@@ -1,4 +1,9 @@
-import { sportGroup, sportTypeLabel, type Activity, type HealthRecord } from '@athlete-panel/contracts';
+import {
+  sportGroup,
+  sportTypeLabel,
+  type Activity,
+  type HealthRecord,
+} from '@athlete-panel/contracts';
 
 export type ImportedActivity = Omit<Activity, 'id' | 'revision'>;
 export type ImportedHealthRecord = Omit<HealthRecord, 'id' | 'revision'>;

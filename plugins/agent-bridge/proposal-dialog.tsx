@@ -27,9 +27,16 @@ import {
 } from './proposal-weeks';
 import { ReviewChange } from './proposal-changes';
 import { ProposalBrowser } from './proposal-browser';
+import { RaceEffortOutcomes } from './proposal-race-efforts';
 import { RaceScenarioOutcomes } from './proposal-race-scenarios';
 import { changeAction, describeTypes } from './proposal-presentation';
-export type ProposalReceipt = { id: string; summary: string; from?: string; count: number };
+export type ProposalReceipt = {
+  id: string;
+  summary: string;
+  from?: string;
+  count: number;
+  undoable: boolean;
+};
 export function ProposalLoader({
   id,
   onClose,
@@ -153,6 +160,9 @@ export function ProposalDialog({
   }, [proposal.expiresAt, review?.expiresAt]);
   const [filtered, setFiltered] = useState(false);
   const pending = proposal.status === 'pending';
+  const raceEffortCount =
+    review?.raceEffortOutcomes?.reduce((total, outcome) => total + outcome.efforts.length, 0) ?? 0;
+  const changeCount = proposal.changes.length + raceEffortCount;
   const displayChanges = useMemo(() => {
     const ready = new Set(review?.readyForZwift);
     return withPlanScheduleDates(proposal.changes).map((change) =>
@@ -291,6 +301,9 @@ export function ProposalDialog({
         {!!review?.raceScenarioOutcomes?.length && (
           <RaceScenarioOutcomes outcomes={review.raceScenarioOutcomes} />
         )}
+        {!!review?.raceEffortOutcomes?.length && (
+          <RaceEffortOutcomes outcomes={review.raceEffortOutcomes} />
+        )}
         {pending &&
           deletions.map((i) => (
             <section className="callout" key={i.id}>
@@ -423,13 +436,13 @@ export function ProposalDialog({
             />
             {review?.applicability === 'review-required'
               ? 'I have reviewed the changed context and still want to apply these exact edits.'
-              : `I have reviewed all ${proposal.changes.length} change${proposal.changes.length === 1 ? '' : 's'} and want to apply ${proposal.changes.length === 1 ? 'it' : 'them'}.`}
+              : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
           </label>
         )}
         <ErrorMessage error={action.error} />
         {pending && !proposal.demoSample && filtered && (
           <p className="proposal-apply-scope">
-            Apply includes all {proposal.changes.length} changes, including those hidden by filters.
+            Apply includes all {changeCount} changes, including those hidden by filters.
           </p>
         )}
         <div className="dialog-actions">
@@ -470,9 +483,13 @@ export function ProposalDialog({
                       });
                       onApplied({
                         id: result.id,
-                        summary: describeTypes(proposal.changes),
+                        summary:
+                          raceEffortCount > 0
+                            ? `${raceEffortCount} past effort${raceEffortCount === 1 ? '' : 's'}`
+                            : describeTypes(proposal.changes),
                         from: overview.from,
-                        count: proposal.changes.length,
+                        count: changeCount,
+                        undoable: raceEffortCount === 0,
                       });
                       return result;
                     } catch (error) {
@@ -487,7 +504,7 @@ export function ProposalDialog({
                 <CheckCircle2 size={16} />
                 {action.busy
                   ? 'Applying…'
-                  : `Apply all ${proposal.changes.length} change${proposal.changes.length === 1 ? '' : 's'}`}
+                  : `Apply all ${changeCount} change${changeCount === 1 ? '' : 's'}`}
               </Button>
             </>
           ) : (

@@ -10,7 +10,6 @@ import {
   raceReviewStartSchema,
   raceMutationResultSchema,
   referenceLimit,
-  type RaceUploadInput,
 } from '@athlete-panel/contracts';
 import { connection, transaction, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
@@ -135,16 +134,11 @@ export async function upload(file: UploadedFile, body: unknown) {
           'This reference file is already included. Edit its moving time or terrain instead.',
         );
       }
-      const [usage] =
-        await tx`select coalesce(sum(octet_length(source)),0) as bytes from race_analysis.assets`;
-      assert(
-        Number(usage?.bytes ?? 0) + file.bytes.byteLength <= 512 * 1024 * 1024,
-        'storage_limit',
-        'Race-file storage has reached 512 MiB. Ask the instance operator to review retained files before importing more.',
+      const assetId = await storeAsset(
+        { raceId: input.raceId, file, format: parsed.format, fingerprint, track },
+        tx,
       );
-      const assetId = randomUUID(),
-        revision = current.revision + 1;
-      await tx`insert into race_analysis.assets(id,race_id,filename,format,source,sha256,analysis) values(${assetId},${input.raceId},${file.name},${parsed.format},${Buffer.from(file.bytes)},${fingerprint},${tx.json(track)})`;
+      const revision = current.revision + 1;
       const replacesCourse = input.purpose === 'course';
       const sectionEnds = replacesCourse
         ? track.sections.map(({ toMeters }) => ({ id: randomUUID(), toMeters }))
@@ -159,17 +153,44 @@ export async function upload(file: UploadedFile, body: unknown) {
     { filename: file.name, fingerprint },
   );
 }
-async function addReference(
-  input: Extract<RaceUploadInput, { purpose: 'reference' }>,
+export async function storeAsset(
+  asset: {
+    raceId: string;
+    file: UploadedFile;
+    format: string;
+    fingerprint: string;
+    track: ReturnType<typeof analyzeTrack>;
+  },
+  tx: Transaction,
+) {
+  const [usage] =
+    await tx`select coalesce(sum(octet_length(source)),0) as bytes from race_analysis.assets`;
+  assert(
+    Number(usage?.bytes ?? 0) + asset.file.bytes.byteLength <= 512 * 1024 * 1024,
+    'storage_limit',
+    'Race-file storage has reached 512 MiB. Ask the instance operator to review retained files before importing more.',
+  );
+  const assetId = randomUUID();
+  await tx`insert into race_analysis.assets(id,race_id,filename,format,source,sha256,analysis) values(${assetId},${asset.raceId},${asset.file.name},${asset.format},${Buffer.from(asset.file.bytes)},${asset.fingerprint},${tx.json(asset.track)})`;
+  return assetId;
+}
+export async function addReference(
+  reference: {
+    id?: string;
+    raceId: string;
+    title: string;
+    durationSeconds: number | null;
+    terrain: number;
+  },
   assetId: string,
   fileSeconds: number | null,
   tx: Transaction,
 ) {
-  const seconds = input.durationSeconds ?? fileSeconds;
+  const seconds = reference.durationSeconds ?? fileSeconds;
   const source =
-    input.durationSeconds !== null ? 'owner' : fileSeconds !== null ? 'file' : 'missing';
+    reference.durationSeconds !== null ? 'owner' : fileSeconds !== null ? 'file' : 'missing';
   await tx`insert into race_analysis.reference_efforts(id,race_id,asset_id,title,duration_seconds,duration_source,terrain)
-    values(${randomUUID()},${input.raceId},${assetId},${input.title},${seconds},${source},${input.terrain})`;
+    values(${reference.id ?? randomUUID()},${reference.raceId},${assetId},${reference.title},${seconds},${source},${reference.terrain})`;
 }
 export async function settings(body: unknown) {
   const input = raceSettingsInputSchema.parse(body);

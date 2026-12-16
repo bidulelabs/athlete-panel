@@ -397,6 +397,45 @@ Skills. The [planning skill](../../.agents/skills/athlete-panel-training-plannin
 | The proposal review in the browser | The card shows the assumption, the weather source, both columns and the reasons, in both themes and on a phone | [Browser flow](../../tests/e2e/agent-race-plans.spec.ts) |
 | An owner changes the weather or the weather note of a saved scenario / only its name, effort or stops / repeats the stored weather | The weather source is removed / kept / kept | [Race scenario tests](../../tests/unit/race-scenarios.test.ts), [Browser flow](../../tests/e2e/race-scenarios.spec.ts) |
 
+### Past efforts
+
+Specification status: draft. Requirement source: [issue #392](https://github.com/bidulelabs/athlete-panel/issues/392). The efforts themselves, and the estimate that uses them, are described in [Race course analysis](race-analysis.md).
+
+Permission. No new flag: a connection that holds `raceIds` can propose past efforts for those races, and nothing is written before the owner reviews the proposal.
+
+Context. With `raceIds` and Race analysis enabled, the context gains `routeActivities`: up to 50 running or hiking activities with a route inside the connection dates, newest first, each with `id`, `title`, `sport`, `localDate`, `distanceMeters`, `elevationMeters` and `durationSeconds`. The `references` of each `raceCourses` row now carry the `id` that `raceEffort.delete` needs. Neither is part of the context digest, apart from the reference `id` in the course summary of a connection that shares race scenarios (see the upgrade note in the changelog).
+
+Proposing. `raceEffort.create` names a race (`eventId`), an imported activity (`activityId`), a `title` (1 to 160 characters), `movingSeconds` (a whole number of seconds, or `null` to measure it from the route) and a `terrain` from 1 to 5. The server reads the route of the activity when the proposal is applied, as **Effort source** does for the owner, so the assistant never sends coordinates or a file. `raceEffort.delete` names the `id` of an effort read in `raceCourses`. A proposal holds at most five of each, at most 20 efforts stay on a race, and an effort is deleted once. A proposal with past efforts holds nothing else (`mixed_race_efforts`): the estimate changes, so a plan or a scenario is written afterwards from a new context, as for scenarios. A command is refused when:
+
+- the race is not in `raceIds` (`forbidden`), or the effort to delete is not one of that race's (`reference_missing`);
+- the activity is unknown or dated outside the connection dates (`activity_unavailable`, the same answer for both);
+- the activity is not a run or a hike (`wrong_sport`), has no route (`no_route`), or has a route without timestamps and no `movingSeconds` (`moving_time_missing`);
+- the time is faster than 2:00 per km (`invalid_reference_time`);
+- the race already uses that file (`duplicate_reference`), would pass 20 efforts (`reference_limit`), or the proposal passes five of one kind (`too_many_efforts`) or names the same effort twice (`duplicate_command`);
+- Race analysis is turned off (`race_analysis_unavailable`).
+
+Review. The proposal review shows, for each race, the efforts to add (activity title, date, distance, climb, moving time, terrain) and to remove, and the finish estimate now and after applying, or the reason there would be none. The numbers are worked out by the server from the stored files, never from the assistant's text. The review digest covers these outcomes: if an effort, a course or the estimate changes after the owner read the review, applying is refused with `stale_context` and the assistant sends a new proposal.
+
+Applying. The efforts are added and removed in one transaction with one course revision per race. The History entry has the actor `agent-race-efforts` and no Training change, so it cannot be undone from History or from the receipt: the owner removes an effort on the Course tab of the race.
+
+Skills. The [planning skill](../../.agents/skills/athlete-panel-training-planning/SKILL.md) gives the command fields, the errors and the rule to quote only the `raceEffortOutcomes` returned by `propose --check`, and says how to choose efforts: a distance, climb and terrain close to the race, recent, never an effort fitted to its own result.
+
+| Situation | Expected result | Verification |
+| --- | --- | --- |
+| Context for a grant with races / without races / Race analysis off | `routeActivities` and reference `id` / neither / neither | [Past efforts integration](../../tests/integration/agent-race-efforts.test.ts) |
+| Candidate activities | Running or hiking with a route, inside the dates, newest first, at most 50, with the minimal fields | [Past efforts tests](../../tests/unit/race-efforts.test.ts) |
+| Proposal adding efforts, previewed, then applied | Review shows each effort and the estimate before and after; apply adds the references with one course revision; the estimate moves | Past efforts integration |
+| Proposal deleting an effort / a race without a course | Effort removed / course row created with the added efforts | Past efforts integration |
+| Race outside `raceIds`, effort of another race | `forbidden` / `reference_missing` | Past efforts integration |
+| Activity with no route, wrong sport, outside the dates, unknown | `no_route` / `wrong_sport` / `activity_unavailable` with the same message for the last two | Past efforts integration |
+| Untimed route with and without `movingSeconds`, a time under 2:00 per km | `moving_time_missing` / accepted / `invalid_reference_time` | Past efforts integration |
+| Same file twice, a 21st effort, six creates, six deletes, a repeated command | `duplicate_reference`, `reference_limit`, `too_many_efforts`, `duplicate_command` | Past efforts integration |
+| Efforts and a workout or plan in one proposal | `mixed_race_efforts` | Past efforts integration |
+| Race analysis turned off / grant revoked / course or effort changed after submission | `race_analysis_unavailable` / refused / review blocked, then `stale_context` on apply | Past efforts integration |
+| Applied effort proposal in History and in the receipt | Not undoable; the receipt says to remove it on the Course tab | Past efforts integration, [Past efforts tests](../../tests/unit/race-efforts.test.ts) |
+| Inbox count of a proposal with efforts | Counts each `raceEffort.*` command | Past efforts integration |
+| Command fields, published schema, review rows | Strict, with the terrain described; one row per effort | Past efforts tests |
+
 ### Permission receipt
 
 After approval, the [permission receipt](../../plugins/agent-bridge/permission-receipt.tsx) names the assistant and shows the saved history period and categories, the separate proposal period, and access expiry in the athlete’s profile time zone. A missing capability reads **Off**. **Shared data details** shows the approved note permissions, week start and planning options. **View connected agents** opens the management tab.

@@ -34,6 +34,7 @@ export async function readRaceCourseSummary(raceId: string, tx: Transaction) {
     estimate,
     estimateReasons,
     references: references.map((reference) => ({
+      id: reference.id,
       distanceMeters: reference.distanceMeters,
       ascentMeters: reference.ascentMeters,
       durationSeconds: reference.durationSeconds,
@@ -76,3 +77,5 @@ export async function readRaceScenarioOutcomes(
   }
   return outcomes;
 }
+
+export { checkRaceEfforts, applyRaceEfforts } from '../agent-efforts';

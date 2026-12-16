@@ -24,6 +24,8 @@ import {
   proposalApplyInputSchema,
   proposalDetailsSchema,
   proposalExpiresAt,
+  raceEffortProposalActor,
+  storedAgentProposalCommandsSchema,
 } from '../../packages/contracts/src';
 import { connection, transaction, type Transaction } from '../../packages/host/src/db';
 import { canonical, digest, randomToken } from '../../packages/host/src/crypto';
@@ -36,10 +38,18 @@ import { recentHealthAndWeeklyAverages } from './health-weeks';
 import { assertInjuryPeriod, assertRacesUpToOneYearAhead } from './connections';
 import { proposalBaseline, rememberPlanningRead } from './planning-reads';
 import {
+  isRaceAnalysisEnabled,
   raceCourseBaselines,
   readRaceCourseIfEnabled,
   readRaceCoursesInDateOrder,
+  applyRaceEffortsOrRefuse,
+  readRaceEffortOutcomesOrRefuse,
 } from '../../instance/race-context';
+import {
+  raceEffortCommandsWithIds,
+  routeActivitiesOf,
+  splitRaceEffortCommands,
+} from './race-efforts';
 
 import {
   boundedContext,
@@ -119,6 +129,9 @@ export async function contextForToken(token: string) {
           todayInTimeZone(context.profile?.timezone),
         ),
         ...(raceCourses ? { raceCourses } : {}),
+        ...(raceCourses && isRaceAnalysisEnabled()
+          ? { routeActivities: routeActivitiesOf(state.activities, scope) }
+          : {}),
       },
       contextDigest: await rememberPlanningRead(
         tx,
@@ -184,6 +197,12 @@ async function simulateProposal(
 ) {
   const before = await loadWorkspace(tx, scope),
     { context } = await withMemory(tx, scope, boundedContext(before, scope));
+  const { trainingCommands, raceEffortCommands } = splitRaceEffortCommands(input.commands);
+  assert(
+    raceEffortCommands.length === 0 || trainingCommands.length === 0,
+    'mixed_race_efforts',
+    'A proposal with past efforts holds nothing else. Propose the efforts first, then read the context again and propose the rest.',
+  );
   if (input.coachingDecision) {
     assert(
       scope.allowCoachingDecision,
@@ -192,7 +211,7 @@ async function simulateProposal(
       403,
     );
     assert(
-      input.commands.some((c) =>
+      trainingCommands.some((c) =>
         /^(plan|workout|period|racePlan)\.(create|update|duplicate)$/.test(c.action),
       ),
       'invalid_decision',
@@ -213,7 +232,7 @@ async function simulateProposal(
         }
       : context,
   );
-  const submittedCommands = assignIds(input.commands);
+  const submittedCommands = assignIds(trainingCommands);
   assertReadableSources(submittedCommands, before, scope);
   const commands = await withStoredRaceScenarios(submittedCommands, before, tx);
   assertKnownProducts(commands, before);
@@ -236,10 +255,12 @@ async function simulateProposal(
       409,
     );
   }
-  const result = applyCommandsWithoutNamingOtherPhases(before, commands, {
-    actor: 'agent',
-    preserveUnreportedEquipment: scope.allowWorkoutLogs === true,
-  });
+  const result = commands.length
+    ? applyCommandsWithoutNamingOtherPhases(before, commands, {
+        actor: 'agent',
+        preserveUnreportedEquipment: scope.allowWorkoutLogs === true,
+      })
+    : { state: before, changes: [] };
   if (!scope.includeNotes)
     for (const command of commands) {
       assert(
@@ -304,7 +325,19 @@ async function simulateProposal(
     sql: tx,
   });
   const raceScenarioOutcomes = await readDraftedScenarioOutcomes(result.changes, result.state, tx);
-  return { result, snapshot, commands, raceScenarioOutcomes };
+  const raceEffortCommandsToStore = raceEffortCommandsWithIds(raceEffortCommands);
+  const raceEffortOutcomes = await readRaceEffortOutcomesOrRefuse(
+    raceEffortCommandsToStore,
+    scope,
+    tx,
+  );
+  return {
+    result,
+    snapshot,
+    commands: [...commands, ...raceEffortCommandsToStore],
+    raceScenarioOutcomes,
+    raceEffortOutcomes,
+  };
 }
 async function withProposal<T>(
   token: string,
@@ -340,11 +373,12 @@ async function withProposal<T>(
 export async function preflightProposal(token: string, body: unknown) {
   return withProposal(token, body, async (tx, grant, _scope, input, simulate) => {
     await revisionFor(tx, grant.id, input);
-    const { raceScenarioOutcomes } = await simulate();
+    const { raceScenarioOutcomes, raceEffortOutcomes } = await simulate();
     return {
       status: 'checked',
       readyForZwift: input.requirements?.zwiftWorkoutIds ?? [],
       ...(raceScenarioOutcomes.length > 0 ? { raceScenarioOutcomes } : {}),
+      ...(raceEffortOutcomes.length > 0 ? { raceEffortOutcomes } : {}),
     };
   });
 }
@@ -410,7 +444,9 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         409,
       );
       assert(
-        (review.applicability !== 'review-required' && review.raceScenarioOutcomes === undefined) ||
+        (review.applicability !== 'review-required' &&
+          review.raceScenarioOutcomes === undefined &&
+          review.raceEffortOutcomes === undefined) ||
           input.reviewedContextDigest === review.currentContextDigest,
         'stale_context',
         'Context changed. Review the latest context before applying.',
@@ -424,7 +460,21 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         'Confirm the deletion of each injury in the proposal.',
         400,
       );
-      const id = await persistAndAudit(tx, result.changes, proposal.summary, 'agent');
+      const { raceEffortCommands } = splitRaceEffortCommands(
+        storedAgentProposalCommandsSchema.parse(proposal.commands),
+      );
+      if (raceEffortCommands.length > 0)
+        await applyRaceEffortsOrRefuse(
+          raceEffortCommands,
+          planningScope(grantScopeSchema.parse(proposal.scope))!,
+          tx,
+        );
+      const id = await persistAndAudit(
+        tx,
+        result.changes,
+        proposal.summary,
+        raceEffortCommands.length > 0 ? raceEffortProposalActor : 'agent',
+      );
       await checkRetainedDemoWorkspace(tx);
       const output = { id, proposalId: proposal.id, changes: result.changes };
       await supersede(tx, proposal);

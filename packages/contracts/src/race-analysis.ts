@@ -1,17 +1,26 @@
 import { z } from 'zod';
 import {
   dateSchema,
+  terrainLevelSchema,
+  type Activity,
   ownerRacePlanCreateCommand,
   ownerRacePlanUpdateCommand,
   raceReviewCreateCommandSchema,
 } from './domain';
+import { sportGroup } from './sports';
 
+const referenceSports = ['running', 'hiking'];
+export const isRunningOrHiking = (activity: Activity) =>
+  referenceSports.includes(sportGroup(activity.sport)?.typeKey ?? activity.sport);
+export const hasRunningOrHikingRoute = (activity: Activity) =>
+  activity.appleHealth?.routeAvailable === true && isRunningOrHiking(activity);
 export const raceFileLimit = 10 * 1024 * 1024;
 export const referenceLimit = 20;
 export const raceCopyActor = 'race-copy';
+export const raceEffortProposalActor = 'agent-race-efforts';
+export const actorsWithoutUndo: readonly string[] = [raceCopyActor, raceEffortProposalActor];
 export const racePointLimit = 100000;
 export const courseWaypointLimit = 500;
-export const terrainLevelSchema = z.number().int().min(1).max(5);
 const meters = z.number().finite().nonnegative();
 const seconds = z
   .number()

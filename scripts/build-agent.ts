@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { z } from 'zod';
 import { registry } from '../instance/registry.metadata';
-import { agentCommandsSchema, proposalSubmissionSchema } from '../packages/contracts/src';
+import { agentProposalCommandsSchema, proposalSubmissionSchema } from '../packages/contracts/src';
 import { readPackageVersion } from './lib/release-data';
 
 const root = resolve(import.meta.dirname, '..');
@@ -82,7 +82,7 @@ async function generate() {
   const options = { reused: 'ref', unrepresentable: 'any' } as const;
   const contracts = {
     agentProposal: z.toJSONSchema(proposalSubmissionSchema, options),
-    agentCommands: z.toJSONSchema(agentCommandsSchema, options),
+    agentCommands: z.toJSONSchema(agentProposalCommandsSchema, options),
   };
   const coaching = await skill('coaching');
   const assets = {

@@ -32,7 +32,7 @@ export function AppliedProposal({
           <p>
             {undone
               ? 'All changes in this proposal were undone.'
-              : `Saved ${receipt.count} change${receipt.count === 1 ? '' : 's'}: ${receipt.summary}.`}
+              : `Saved ${receipt.count} change${receipt.count === 1 ? '' : 's'}: ${receipt.summary}.${receipt.undoable ? '' : ' Remove a past effort from the Course tab of its race.'}`}
           </p>
         </div>
         <Button
@@ -55,7 +55,7 @@ export function AppliedProposal({
           <CalendarDays size={16} />
           Open calendar
         </Button>
-        {!undone && (
+        {!undone && receipt.undoable && (
           <Button
             variant="ghost"
             disabled={action.busy}

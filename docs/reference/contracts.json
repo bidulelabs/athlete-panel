@@ -34497,6 +34497,124 @@
                 "additionalProperties": false
               }
             },
+            "raceEffortOutcomes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "eventId": {
+                    "$ref": "#/$defs/__schema8"
+                  },
+                  "raceTitle": {
+                    "type": "string"
+                  },
+                  "raceDate": {
+                    "$ref": "#/$defs/__schema19"
+                  },
+                  "efforts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "action": {
+                          "type": "string",
+                          "enum": [
+                            "add",
+                            "remove"
+                          ]
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "activityTitle": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "date": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/$defs/__schema19"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "distanceMeters": {
+                          "type": "number"
+                        },
+                        "ascentMeters": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "movingSeconds": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "terrain": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 5
+                        }
+                      },
+                      "required": [
+                        "action",
+                        "title",
+                        "activityTitle",
+                        "date",
+                        "distanceMeters",
+                        "ascentMeters",
+                        "movingSeconds",
+                        "terrain"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "estimateBefore": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema138"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "estimateAfter": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema138"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "estimateReason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "eventId",
+                  "raceTitle",
+                  "raceDate",
+                  "efforts",
+                  "estimateBefore",
+                  "estimateAfter",
+                  "estimateReason"
+                ],
+                "additionalProperties": false
+              }
+            },
             "conflicts": {
               "type": "array",
               "items": {
@@ -37735,6 +37853,26 @@
               },
               "required": [
                 "main"
+              ],
+              "additionalProperties": false
+            },
+            "__schema138": {
+              "type": "object",
+              "properties": {
+                "seconds": {
+                  "type": "number"
+                },
+                "lowSeconds": {
+                  "type": "number"
+                },
+                "highSeconds": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "seconds",
+                "lowSeconds",
+                "highSeconds"
               ],
               "additionalProperties": false
             }
@@ -55076,7 +55214,7 @@
         "maxItems": 20,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema161"
+          "$ref": "#/$defs/__schema162"
         }
       },
       "contextDigest": {
@@ -55097,7 +55235,7 @@
             "maxItems": 1500,
             "type": "array",
             "items": {
-              "$ref": "#/$defs/__schema162"
+              "$ref": "#/$defs/__schema163"
             }
           }
         },
@@ -56435,6 +56573,86 @@
             "required": [
               "action",
               "values"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "raceEffort.create"
+              },
+              "values": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Optional UUID for the new past effort.",
+                    "$ref": "#/$defs/__schema8"
+                  },
+                  "eventId": {
+                    "description": "Id of the race the effort is evidence for, one of scope.raceIds.",
+                    "$ref": "#/$defs/__schema8"
+                  },
+                  "activityId": {
+                    "description": "Id of a running or hiking activity listed in routeActivities. Athlete Panel reads its route; never send coordinates or files.",
+                    "$ref": "#/$defs/__schema8"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160,
+                    "description": "Name of the past effort, as the owner reads it on the Course tab."
+                  },
+                  "movingSeconds": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema161"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Moving time in seconds as the activity lists it, or null to measure it from the route."
+                  },
+                  "terrain": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5,
+                    "description": "Terrain of that effort: 1 Smooth, 2 Stony, 3 Mountain, 4 Rocky, 5 Scrambling."
+                  }
+                },
+                "required": [
+                  "eventId",
+                  "activityId",
+                  "title",
+                  "movingSeconds",
+                  "terrain"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "action",
+              "values"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "raceEffort.delete"
+              },
+              "id": {
+                "description": "Id of a past effort listed in the references of raceCourses.",
+                "$ref": "#/$defs/__schema8"
+              }
+            },
+            "required": [
+              "action",
+              "id"
             ],
             "additionalProperties": false
           }
@@ -57974,11 +58192,16 @@
         "additionalProperties": false
       },
       "__schema161": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 2592000
+      },
+      "__schema162": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "__schema162": {
+      "__schema163": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -59303,6 +59526,86 @@
             "required": [
               "action",
               "values"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "raceEffort.create"
+              },
+              "values": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Optional UUID for the new past effort.",
+                    "$ref": "#/$defs/__schema5"
+                  },
+                  "eventId": {
+                    "description": "Id of the race the effort is evidence for, one of scope.raceIds.",
+                    "$ref": "#/$defs/__schema5"
+                  },
+                  "activityId": {
+                    "description": "Id of a running or hiking activity listed in routeActivities. Athlete Panel reads its route; never send coordinates or files.",
+                    "$ref": "#/$defs/__schema5"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160,
+                    "description": "Name of the past effort, as the owner reads it on the Course tab."
+                  },
+                  "movingSeconds": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema158"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Moving time in seconds as the activity lists it, or null to measure it from the route."
+                  },
+                  "terrain": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5,
+                    "description": "Terrain of that effort: 1 Smooth, 2 Stony, 3 Mountain, 4 Rocky, 5 Scrambling."
+                  }
+                },
+                "required": [
+                  "eventId",
+                  "activityId",
+                  "title",
+                  "movingSeconds",
+                  "terrain"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "action",
+              "values"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "raceEffort.delete"
+              },
+              "id": {
+                "description": "Id of a past effort listed in the references of raceCourses.",
+                "$ref": "#/$defs/__schema5"
+              }
+            },
+            "required": [
+              "action",
+              "id"
             ],
             "additionalProperties": false
           }
@@ -60840,6 +61143,11 @@
           "stopSeconds"
         ],
         "additionalProperties": false
+      },
+      "__schema158": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 2592000
       }
     }
   },

@@ -1,4 +1,8 @@
-import { operationContracts, auditSummarySchema, raceCopyActor } from '@athlete-panel/contracts';
+import {
+  operationContracts,
+  auditSummarySchema,
+  actorsWithoutUndo,
+} from '@athlete-panel/contracts';
 import { connection, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { auditTitle } from './history-title';
@@ -48,7 +52,7 @@ export async function recentChanges(
       summary: row.summary,
       title: auditTitle(row.summary, row.subject ?? undefined, row.provider),
       undoneAt: row.undoneAt?.toISOString() ?? null,
-      ...(row.actor === raceCopyActor && { undoable: false }),
+      ...(actorsWithoutUndo.includes(row.actor) && { undoable: false }),
       affectedCount: row.affectedCount,
     }),
   );
@@ -65,7 +69,7 @@ export async function changeDetails(body: unknown) {
     createdAt: row.created_at.toISOString(),
     summary: row.summary,
     undoneAt: row.undone_at?.toISOString() ?? null,
-    ...(row.actor === raceCopyActor && { undoable: false }),
+    ...(actorsWithoutUndo.includes(row.actor) && { undoable: false }),
     changes: row.changes,
   });
 }

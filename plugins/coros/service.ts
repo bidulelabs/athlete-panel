@@ -26,7 +26,10 @@ import {
   discoverEndpoints,
   exchangeCode,
   parseDailyHealth,
+  parseFitness,
+  parseRecovery,
   parseSleepOverview,
+  parseTrainingLoad,
   pkcePair,
   refreshTokens,
   registerClient,
@@ -384,7 +387,17 @@ async function fetchSleep(accountId: string, endDate: string): Promise<ImportedH
     endDate: compactDay(endDate),
   });
   const daily = await callTool(token, 'queryDailyHealthData', { days: MCP_DAYS });
-  return [...parseSleepOverview(overview, accountId), ...parseDailyHealth(daily, accountId)];
+  // Fitness and recovery are today's values only: their history builds up one day at a time.
+  const fitness = await callTool(token, 'queryFitnessAssessmentOverview', {});
+  const recovery = await callTool(token, 'queryRecoveryStatus', {});
+  const load = await callTool(token, 'queryTrainingLoadAssessment', { days: MCP_DAYS });
+  return [
+    ...parseSleepOverview(overview, accountId),
+    ...parseDailyHealth(daily, accountId),
+    ...parseFitness(fitness, endDate, accountId),
+    ...parseRecovery(recovery, endDate, accountId),
+    ...parseTrainingLoad(load, accountId),
+  ];
 }
 
 // ---------- Fetching from the Training Hub ----------
@@ -413,11 +426,16 @@ async function fetchAnalyse(client: CorosReader, accountId: string, from: string
   const data = (await client.get('/analyse/query', {
     startDay: compactDay(from),
     endDay: compactDay(to),
-  })) as { dayList?: unknown } | null;
-  const days = Array.isArray(data?.dayList) ? data.dayList : [];
-  return days
-    .flatMap((day) => normalizeAnalyseDay(day, accountId))
-    .filter((record) => record.localDate >= from && record.localDate <= to);
+  })) as { dayList?: unknown; t7dayList?: unknown } | null;
+  // t7dayList holds VO2max and threshold values that dayList may leave empty.
+  const days = [data?.dayList, data?.t7dayList].flatMap((list) =>
+    Array.isArray(list) ? list : [],
+  );
+  const records = new Map<string, ImportedHealthRecord>();
+  for (const record of days.flatMap((day) => normalizeAnalyseDay(day, accountId)))
+    if (!records.has(record.externalId) && record.localDate >= from && record.localDate <= to)
+      records.set(record.externalId, record);
+  return [...records.values()];
 }
 
 // ---------- Persistence ----------

@@ -342,3 +342,59 @@ export function parseSleepOverview(text: string, accountId: string): ImportedHea
     ];
   });
 }
+
+const number = (text: string, pattern: RegExp) => {
+  const match = pattern.exec(text)?.[1];
+  return match === undefined ? null : Number(match);
+};
+
+/** `queryFitnessAssessmentOverview`: today's VO2max and threshold pace. */
+export function parseFitness(text: string, today: string, accountId: string) {
+  const pace = /Threshold Pace:\s*(\d+):(\d{2})\s*\/km/.exec(text);
+  return [
+    ...record('vo2max', today, number(text, /VO2max:\s*(\d+(?:\.\d+)?)/), accountId),
+    ...record(
+      'thresholdPaceSecondsPerKilometer',
+      today,
+      pace ? Number(pace[1]) * 60 + Number(pace[2]) : null,
+      accountId,
+    ),
+  ];
+}
+
+/** `queryRecoveryStatus`: today's recovery percentage. */
+export function parseRecovery(text: string, today: string, accountId: string) {
+  return record(
+    'recoveryPercent',
+    today,
+    number(text, /Recovery:\s*(\d+(?:\.\d+)?)\s*%/),
+    accountId,
+  );
+}
+
+/** `queryTrainingLoadAssessment`: short and long-term load and their ratio per day. */
+export function parseTrainingLoad(text: string, accountId: string): ImportedHealthRecord[] {
+  return blocks(text, /^(\d{4}-\d{2}-\d{2})$/).flatMap(({ date, body }) => {
+    const ratio = number(body, /Load Ratio:\s*(\d+(?:\.\d+)?)/);
+    return [
+      ...record(
+        'trainingLoadAcute',
+        date,
+        number(body, /Short-Term Load:\s*(\d+(?:\.\d+)?)/),
+        accountId,
+      ),
+      ...record(
+        'trainingLoadChronic',
+        date,
+        number(body, /Long-Term Load:\s*(\d+(?:\.\d+)?)/),
+        accountId,
+      ),
+      ...record(
+        'trainingLoadRatioPercent',
+        date,
+        ratio === null ? null : Math.round(ratio * 100),
+        accountId,
+      ),
+    ];
+  });
+}

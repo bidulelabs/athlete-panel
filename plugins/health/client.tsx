@@ -35,7 +35,19 @@ const METRICS: Record<string, { label: string; unit: string; format?: (n: number
   bodyBattery: { label: 'Body Battery', unit: '/ 100' },
   steps: { label: 'Daily steps', unit: 'steps' },
   stress: { label: 'Stress', unit: '/ 100' },
+  recoveryPercent: { label: 'Recovery', unit: '%' },
+  vo2max: { label: 'VO2max', unit: 'ml/kg/min' },
+  thresholdHeartRateBpm: { label: 'Threshold heart rate', unit: 'bpm' },
+  thresholdPaceSecondsPerKilometer: { label: 'Threshold pace', unit: '/km', format: pace },
+  trainingLoadAcute: { label: 'Short-term training load', unit: '' },
+  trainingLoadChronic: { label: 'Long-term training load', unit: '' },
+  trainingLoadRatioPercent: { label: 'Training load ratio', unit: '%' },
 };
+
+function pace(seconds: number) {
+  const rounded = Math.round(seconds);
+  return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, '0')} /km`;
+}
 
 export default function HealthPage({ data }: PluginPageProps) {
   const { navigate, envelope } = useWorkspace();

@@ -135,6 +135,7 @@ export type WorkspaceSlot = {
         | 'calendar-header'
         | 'inspector'
         | 'workout-actions'
+        | 'workout-badge'
         | 'dashboard'
         | 'workspace'
         | 'onboarding'
@@ -1016,7 +1017,8 @@ export function ExtensionSlot({
           kind === 'workspace' ||
           kind === 'calendar-header' ||
           kind === 'plugin-settings' ||
-          kind === 'workout-actions' ? (
+          kind === 'workout-actions' ||
+          kind === 'workout-badge' ? (
             <slot.component
               key={`${slot.pluginId}:${slot.id}`}
               selection={selection}

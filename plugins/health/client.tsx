@@ -35,10 +35,27 @@ const METRICS: Record<string, { label: string; unit: string; format?: (n: number
   bodyBattery: { label: 'Body Battery', unit: '/ 100' },
   steps: { label: 'Daily steps', unit: 'steps' },
   stress: { label: 'Stress', unit: '/ 100' },
+  recoveryPercent: { label: 'Recovery', unit: '%' },
+  vo2max: { label: 'VO2max', unit: 'ml/kg/min' },
+  thresholdHeartRateBpm: { label: 'Threshold heart rate', unit: 'bpm' },
+  thresholdPaceSecondsPerKilometer: { label: 'Threshold pace', unit: '/km', format: pace },
+  trainingLoadAcute: { label: 'Short-term training load', unit: '' },
+  trainingLoadChronic: { label: 'Long-term training load', unit: '' },
+  trainingLoadRatioPercent: { label: 'Training load ratio', unit: '%' },
 };
+
+function pace(seconds: number) {
+  const rounded = Math.round(seconds);
+  return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, '0')} /km`;
+}
 
 export default function HealthPage({ data }: PluginPageProps) {
   const { navigate, envelope } = useWorkspace();
+  const importPage =
+    envelope.activitySources.selected.includes('coros') &&
+    !envelope.activitySources.selected.includes('garmin')
+      ? '/coros'
+      : '/garmin';
   const chartsEnabled = envelope.plugins.some((plugin) => plugin.id === 'charts' && plugin.enabled);
   const today = localDate(new Date(), data.profile?.timezone);
   const [days, setDays] = useState<HistoryPeriod>(30);
@@ -67,7 +84,7 @@ export default function HealthPage({ data }: PluginPageProps) {
         <PageHeader
           title="Health & sleep"
           actions={
-            <Button variant="outline" className="button" onClick={() => navigate('/garmin')}>
+            <Button variant="outline" className="button" onClick={() => navigate(importPage)}>
               Manage import <ArrowUpRight size={15} />
             </Button>
           }
@@ -96,7 +113,7 @@ export default function HealthPage({ data }: PluginPageProps) {
         </div>
       ) : !records.length ? (
         <EmptyState icon={<Moon size={26} />} title="No health records for these dates">
-          Choose another period or check your Garmin import. Missing measurements stay unknown.
+          Choose another period or check your watch import. Missing measurements stay unknown.
         </EmptyState>
       ) : (
         <>

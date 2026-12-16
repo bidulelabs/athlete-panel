@@ -308,6 +308,63 @@ export const registry = [
     }
   },
   {
+    "path": "plugins/coros",
+    "enabled": true,
+    "version": "1.0.0",
+    "manifest": {
+      "id": "coros",
+      "name": "COROS import",
+      "description": "COROS Training Hub activities, FIT files, sleep, and planned workouts sent to the watch through the official COROS MCP and the Training Hub",
+      "version": "1.0.0",
+      "hostApi": "^1.7.0",
+      "dependencies": {
+        "activity-records": "^2.7.0",
+        "training": "^2.14.0"
+      },
+      "optionalDependencies": {},
+      "required": false,
+      "activation": "deployment",
+      "client": "client.tsx",
+      "server": "server.ts",
+      "public": {
+        "server": "public/server.ts"
+      },
+      "routes": [
+        {
+          "path": "/coros",
+          "title": "COROS import",
+          "icon": "Plug"
+        }
+      ],
+      "slots": [
+        {
+          "id": "watch-sync",
+          "kind": "workout-badge",
+          "title": "COROS watch sync"
+        }
+      ],
+      "schema": "coros",
+      "migrations": [
+        "migrations/001-initial.sql"
+      ],
+      "services": [],
+      "jobs": [
+        "coros-recent",
+        "coros-history",
+        "coros-workouts"
+      ],
+      "capabilities": [
+        "network:teameuapi.coros.com",
+        "network:teamapi.coros.com",
+        "network:teamcnapi.coros.com",
+        "network:mcp.coros.com",
+        "network:mcpeu.coros.com",
+        "secret:coros-password"
+      ],
+      "configuration": {}
+    }
+  },
+  {
     "path": "plugins/health",
     "enabled": true,
     "version": "1.3.0",
@@ -595,4 +652,4 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="4b9323b99983bdba122c1808a82c45ec6fafae31c58db18adcaf69439230a027";
+export const schemaSignature="7396730b3d2de80f8fc4bc17309ad7885fde5fd68ca9d90d16e267ddce9f4502";

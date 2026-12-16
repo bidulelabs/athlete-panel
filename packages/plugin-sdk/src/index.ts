@@ -50,6 +50,7 @@ export const manifestSchema = z
             'calendar-header',
             'inspector',
             'workout-actions',
+            'workout-badge',
             'dashboard',
             'workspace',
             'onboarding',

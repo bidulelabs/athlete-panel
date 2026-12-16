@@ -6,13 +6,14 @@ import Page2 from '../plugins/activity-records/client';
 import Page3, { contributions as Contributions3 } from '../plugins/calendar/client';
 import Page4, { contributions as Contributions4 } from '../plugins/garmin/client';
 import Page5, { contributions as Contributions5 } from '../plugins/apple-health/client';
-import Page6 from '../plugins/health/client';
-import Page7, { contributions as Contributions7 } from '../plugins/race-analysis/client';
-import Page8, { contributions as Contributions8 } from '../plugins/charts/client';
-import Page9 from '../plugins/agent-bridge/client';
-import Page10 from '../personal-plugins/printable-training-week/client';
-import { contributions as Contributions11 } from '../personal-plugins/cycling-zwo-export/client';
-import Page12, { contributions as Contributions12 } from '../personal-plugins/trainer-control/client';
+import Page6, { contributions as Contributions6 } from '../plugins/coros/client';
+import Page7 from '../plugins/health/client';
+import Page8, { contributions as Contributions8 } from '../plugins/race-analysis/client';
+import Page9, { contributions as Contributions9 } from '../plugins/charts/client';
+import Page10 from '../plugins/agent-bridge/client';
+import Page11 from '../personal-plugins/printable-training-week/client';
+import { contributions as Contributions12 } from '../personal-plugins/cycling-zwo-export/client';
+import Page13, { contributions as Contributions13 } from '../personal-plugins/trainer-control/client';
 export const pages = [
 {...{"path":"/plans","title":"Training plans","icon":"Layers"},pluginId:"training",component:Page0},
 {...{"path":"/settings","title":"Settings","icon":"Settings"},pluginId:"athlete",component:Page1},
@@ -20,12 +21,13 @@ export const pages = [
 {...{"path":"/calendar","title":"Calendar","icon":"CalendarDays"},pluginId:"calendar",component:Page3},
 {...{"path":"/garmin","title":"Garmin import","icon":"Plug"},pluginId:"garmin",component:Page4},
 {...{"path":"/apple-health","title":"Apple Health","icon":"HeartPulse"},pluginId:"apple-health",component:Page5},
-{...{"path":"/health","title":"Health","icon":"HeartPulse"},pluginId:"health",component:Page6},
-{...{"path":"/races","title":"Races","icon":"Flag"},pluginId:"race-analysis",component:Page7},
-{...{"path":"/charts","title":"Charts","icon":"ChartColumn"},pluginId:"charts",component:Page8},
-{...{"path":"/agent","title":"Agent workspace","icon":"Sparkles"},pluginId:"agent-bridge",component:Page9},
-{...{"path":"/printable-training-week","title":"Printable week","icon":"CalendarDays"},pluginId:"printable-training-week",component:Page10},
-{...{"path":"/trainer","title":"Trainer","icon":"Bike"},pluginId:"trainer-control",component:Page12}
+{...{"path":"/coros","title":"COROS import","icon":"Plug"},pluginId:"coros",component:Page6},
+{...{"path":"/health","title":"Health","icon":"HeartPulse"},pluginId:"health",component:Page7},
+{...{"path":"/races","title":"Races","icon":"Flag"},pluginId:"race-analysis",component:Page8},
+{...{"path":"/charts","title":"Charts","icon":"ChartColumn"},pluginId:"charts",component:Page9},
+{...{"path":"/agent","title":"Agent workspace","icon":"Sparkles"},pluginId:"agent-bridge",component:Page10},
+{...{"path":"/printable-training-week","title":"Printable week","icon":"CalendarDays"},pluginId:"printable-training-week",component:Page11},
+{...{"path":"/trainer","title":"Trainer","icon":"Bike"},pluginId:"trainer-control",component:Page13}
 ];
 export const slots = [
 {...{"id":"welcome","kind":"workspace","title":"Welcome setup"},kind:"workspace" as const,pluginId:"athlete",component:Contributions1["welcome"]},
@@ -35,10 +37,11 @@ export const slots = [
 {...{"id":"connection","kind":"onboarding","title":"Garmin connection"},kind:"onboarding" as const,pluginId:"garmin",component:Contributions4["connection"]},
 {...{"id":"connection","kind":"onboarding","title":"Apple Health connection"},kind:"onboarding" as const,pluginId:"apple-health",component:Contributions5["connection"]},
 {...{"id":"heart-rate-zones","kind":"activity-detail","title":"Apple Health heart-rate zones"},kind:"activity-detail" as const,pluginId:"apple-health",component:Contributions5["heart-rate-zones"]},
-{...{"id":"race-course-link","kind":"inspector","title":"Course analysis"},kind:"inspector" as const,pluginId:"race-analysis",component:Contributions7["race-course-link"]},
-{...{"id":"year-recap","kind":"calendar-header","title":"Your year"},kind:"calendar-header" as const,pluginId:"charts",component:Contributions8["year-recap"]},
-{...{"id":"zwo-download","kind":"workout-actions","title":"Zwift workout"},kind:"workout-actions" as const,pluginId:"cycling-zwo-export",component:Contributions11["zwo-download"]},
-{...{"id":"zwo-guide","kind":"plugin-settings","title":"Zwift export guide"},kind:"plugin-settings" as const,pluginId:"cycling-zwo-export",component:Contributions11["zwo-guide"]},
-{...{"id":"trainer-launch","kind":"workout-actions","title":"Smart trainer"},kind:"workout-actions" as const,pluginId:"trainer-control",component:Contributions12["trainer-launch"]},
-{...{"id":"trainer-guide","kind":"plugin-settings","title":"Smart trainer guide"},kind:"plugin-settings" as const,pluginId:"trainer-control",component:Contributions12["trainer-guide"]}
+{...{"id":"watch-sync","kind":"workout-badge","title":"COROS watch sync"},kind:"workout-badge" as const,pluginId:"coros",component:Contributions6["watch-sync"]},
+{...{"id":"race-course-link","kind":"inspector","title":"Course analysis"},kind:"inspector" as const,pluginId:"race-analysis",component:Contributions8["race-course-link"]},
+{...{"id":"year-recap","kind":"calendar-header","title":"Your year"},kind:"calendar-header" as const,pluginId:"charts",component:Contributions9["year-recap"]},
+{...{"id":"zwo-download","kind":"workout-actions","title":"Zwift workout"},kind:"workout-actions" as const,pluginId:"cycling-zwo-export",component:Contributions12["zwo-download"]},
+{...{"id":"zwo-guide","kind":"plugin-settings","title":"Zwift export guide"},kind:"plugin-settings" as const,pluginId:"cycling-zwo-export",component:Contributions12["zwo-guide"]},
+{...{"id":"trainer-launch","kind":"workout-actions","title":"Smart trainer"},kind:"workout-actions" as const,pluginId:"trainer-control",component:Contributions13["trainer-launch"]},
+{...{"id":"trainer-guide","kind":"plugin-settings","title":"Smart trainer guide"},kind:"plugin-settings" as const,pluginId:"trainer-control",component:Contributions13["trainer-guide"]}
 ];

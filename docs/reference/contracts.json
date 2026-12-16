@@ -28376,6 +28376,146 @@
           ],
           "additionalProperties": false
         }
+      },
+      "profile-suggestion": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "thresholdHeartRateBpm": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "coros": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "profile": {
+              "$ref": "#/$defs/__schema0"
+            }
+          },
+          "required": [
+            "thresholdHeartRateBpm",
+            "coros",
+            "profile"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": "object",
+              "properties": {
+                "restingHeartRateBpm": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "runningZones": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                }
+              },
+              "required": [
+                "restingHeartRateBpm",
+                "runningZones"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      },
+      "apply-profile": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "thresholdHeartRateBpm": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "coros": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "profile": {
+              "$ref": "#/$defs/__schema0"
+            }
+          },
+          "required": [
+            "thresholdHeartRateBpm",
+            "coros",
+            "profile"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": "object",
+              "properties": {
+                "restingHeartRateBpm": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "runningZones": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                }
+              },
+              "required": [
+                "restingHeartRateBpm",
+                "runningZones"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
       }
     },
     "activity-records": {

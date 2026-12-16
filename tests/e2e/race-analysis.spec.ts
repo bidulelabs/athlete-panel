@@ -220,60 +220,65 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
-test('play moves the cursor along the course and any move by hand pauses it', async ({
-  page,
-  baseURL,
-}, info) => {
-  await signIn(page, 'light');
-  const raceId = await createRace(page, baseURL!);
-  await page.goto(`/races?race=${raceId}`);
-  await uploadCourse(page, syntheticGpx());
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  const slider = page.getByRole('slider', { name: 'Course position' });
-  const play = page.getByRole('button', { name: 'Play along the course' });
-  const fact = (name: string) =>
-    page
-      .getByRole('group', { name: 'At the cursor' })
-      .locator('dt', { hasText: name })
-      .locator('xpath=following-sibling::dd');
-  await page.getByRole('combobox', { name: 'Speed', exact: true }).selectOption({ label: 'Fast' });
-  await expect(play).toHaveAttribute('aria-pressed', 'false');
-  await play.click();
-  await expect(play).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(100);
-  await expect(play).toHaveAttribute('aria-pressed', 'true');
-  await play.click();
-  await expect(play).toHaveAttribute('aria-pressed', 'false');
-  const pausedAt = await slider.inputValue();
-  const slopeMark = page.locator('.race-slope-strip i');
-  const pausedMark = await slopeMark.getAttribute('style');
-  await expect(slopeMark).not.toHaveAttribute('style', 'left: 0%;');
-  await page.waitForTimeout(400);
-  expect(await slider.inputValue()).toBe(pausedAt);
-  expect(await slopeMark.getAttribute('style')).toBe(pausedMark);
-  await play.click();
-  await expect
-    .poll(async () => Number(await slider.inputValue()))
-    .toBeGreaterThan(Number(pausedAt));
-  await slider.press('ArrowLeft');
-  await expect(play).toHaveAttribute('aria-pressed', 'false');
-  const route = page.getByRole('img', { name: /^Course route\. Use/ });
-  const box = (await route.boundingBox())!;
-  await play.click();
-  await expect(play).toHaveAttribute('aria-pressed', 'true');
-  const position = { x: box.width / 2, y: box.height * 0.85 };
-  if (info.project.name === 'mobile') await route.tap({ position });
-  else await route.click({ position });
-  await expect(play).toHaveAttribute('aria-pressed', 'false');
-  await slider.press('End');
-  await expect(fact('To finish')).toHaveText('0.0 km +0 m');
-  await play.click();
-  await expect.poll(async () => Number(await slider.inputValue())).toBeLessThan(100);
-  await expect(play).toHaveAttribute('aria-pressed', 'true');
-  await expect(play).toHaveAttribute('aria-pressed', 'false', { timeout: 20000 });
-  await expect(slopeMark).toHaveAttribute('style', 'left: 100%;');
-  await expect(fact('To finish')).toHaveText('0.0 km +0 m');
-});
+for (const theme of ['light', 'dark']) {
+  test(`the route opens full screen, closes with Escape or the close button and gives focus back (${theme})`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    await signIn(page, theme);
+    const raceId = await createRace(page, baseURL!);
+    await page.goto(`/races?race=${raceId}`);
+    await uploadCourse(page, syntheticGpx());
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const open = page.getByRole('button', { name: 'Full screen' });
+    const inlineRoute = page.getByRole('img', { name: /^Course route\. Use/ });
+    const inlineWidth = (await inlineRoute.boundingBox())!.width;
+    expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect((await open.locator('svg').boundingBox())!.width).toBeLessThanOrEqual(24);
+
+    await open.click();
+    const dialog = page.getByRole('dialog', { name: 'Course route' });
+    await expect(dialog).toBeVisible();
+    const close = dialog.getByRole('button', { name: 'Close full screen' });
+    const closeBox = (await close.boundingBox())!;
+    expect(closeBox.width).toBeGreaterThanOrEqual(44);
+    expect(closeBox.height).toBeGreaterThanOrEqual(44);
+    const route = dialog.getByRole('img', { name: /^Course route\. Move over/ });
+    const routeBox = (await route.boundingBox())!;
+    const strokes = await route
+      .locator('line')
+      .evaluateAll((lines) => lines.map((line) => getComputedStyle(line).stroke));
+    expect(strokes.length).toBeGreaterThan(0);
+    expect(strokes).not.toContain('none');
+    const viewport = page.viewportSize()!;
+    expect(routeBox.width).toBeGreaterThan(inlineWidth);
+    expect(routeBox.width).toBeLessThanOrEqual(viewport.width);
+    expect(routeBox.y + routeBox.height).toBeLessThanOrEqual(viewport.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    const caption = dialog.locator('figcaption');
+    const captionBefore = await caption.innerText();
+    const position = { x: routeBox.width * 0.9, y: routeBox.height * 0.1 };
+    if (info.project.name === 'mobile') await route.tap({ position });
+    else await route.click({ position });
+    await expect(caption).not.toHaveText(captionBefore);
+    await page.screenshot({
+      path: `.runtime/race-analysis/full-screen-${info.project.name}-${theme}.png`,
+    });
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(open).toBeFocused();
+
+    await open.click();
+    await expect(dialog).toBeVisible();
+    await close.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(open).toBeFocused();
+    await expect(page.getByTestId('route-selection')).toBeVisible();
+  });
+}
 
 test('a stretch measured with Shift and the arrow keys, or by dragging, shows its figures until cleared', async ({
   page,

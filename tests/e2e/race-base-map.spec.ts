@@ -105,6 +105,42 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
+test('the full-screen route requests no tile while the base map is off', async ({
+  page,
+  baseURL,
+}) => {
+  const requests = await stubTileHost(page);
+  await openCourse(page, baseURL!, 'light');
+  await page.getByRole('button', { name: 'Full screen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Course route' });
+  await expect(dialog.getByRole('img', { name: /^Course route\./ })).toBeVisible();
+  await expect(dialog.locator('image')).toHaveCount(0);
+  await expect(dialog.getByRole('link', { name: 'Licence Ouverte' })).toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+  expect(requests).toEqual([]);
+});
+
+test('the full-screen route shows the same tiles with the credit line and no extra request', async ({
+  page,
+  baseURL,
+}) => {
+  const requests = await stubTileHost(page);
+  await openCourse(page, baseURL!, 'light');
+  await page.getByRole('checkbox', { name: checkboxName }).click();
+  const inlineTiles = await page.locator('.race-route image').count();
+  await expect.poll(() => requests.length).toBe(inlineTiles);
+  await expect(page.locator('.race-route svg .race-attribution')).toHaveText('© IGN');
+
+  await page.getByRole('button', { name: 'Full screen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Course route' });
+  await expect(dialog.locator('image')).toHaveCount(inlineTiles);
+  await expect(dialog.locator('svg .race-attribution')).toHaveText('© IGN');
+  await expect(dialog.getByRole('link', { name: 'Licence Ouverte' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(requests).toHaveLength(inlineTiles);
+  for (const { url } of requests) expect(url.origin).toBe('https://data.geopf.fr');
+});
+
 test('the checkbox is described by the sentence that says what leaves the browser', async ({
   page,
   baseURL,

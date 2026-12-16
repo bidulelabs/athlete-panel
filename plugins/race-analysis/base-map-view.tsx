@@ -90,10 +90,6 @@ export function BaseMapTiles({ baseMap }: { baseMap: BaseMap }) {
 
 export function BaseMapControl({ baseMap }: { baseMap: BaseMap }) {
   const privacyId = useId();
-  const shownLayerNames = [
-    baseMap.shown ? baseMapLayer.name : null,
-    baseMap.reliefShown ? reliefLayer.name : null,
-  ].filter((name) => name !== null);
   return (
     <div className="race-base-map">
       <label className="checkbox-row">
@@ -132,15 +128,23 @@ export function BaseMapControl({ baseMap }: { baseMap: BaseMap }) {
           No {reliefLayer.name} could be loaded from {baseMapHost} for this area.
         </p>
       ) : null}
-      {baseMap.mapShown ? (
-        <p className="race-hint">
-          Map {baseMapLayer.attribution}, {shownLayerNames.join(' with ')},{' '}
-          <a href={baseMapLayer.licenceUrl} target="_blank" rel="noreferrer">
-            {baseMapLayer.licenceName}
-          </a>
-          .
-        </p>
-      ) : null}
+      <BaseMapCredit baseMap={baseMap} />
     </div>
   );
+}
+
+export function BaseMapCredit({ baseMap }: { baseMap: BaseMap }) {
+  const shownLayerNames = [
+    baseMap.shown ? baseMapLayer.name : null,
+    baseMap.reliefShown ? reliefLayer.name : null,
+  ].filter((name) => name !== null);
+  return baseMap.mapShown ? (
+    <p className="race-hint">
+      Map {baseMapLayer.attribution}, {shownLayerNames.join(' with ')},{' '}
+      <a href={baseMapLayer.licenceUrl} target="_blank" rel="noreferrer">
+        {baseMapLayer.licenceName}
+      </a>
+      .
+    </p>
+  ) : null;
 }

@@ -16,6 +16,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 - The training assistant now follows general principles for trail, mountain and ultra training and works with your own method or coach. It can also draw on optional reference values from a published mountain and ultra running method, cited in the guides: zones from your own thresholds, climbing caps, long race volumes, ski touring counted by climbing time, the return to running after a ski season and muscular endurance sessions for steep terrain. It judges them against your history, goals and response to training, does not apply them by default, labels them as conventions and says which approach it chose and why. Taper and recovery by race priority are unchanged. Use the updated skills from this checkout, or rebuild and restart a self-hosted instance to refresh the agent setup files that connected assistants download. No database migration is needed.
 
+- An assistant can now rename a plan, and change its description when it has notes access, even after you logged sessions in that plan and even when its access starts after them. Moving the start date of such a plan is still refused, for the assistant and for you. No upgrade step is needed.
+
 ## v0.14.0 (2026-12-15)
 
 You can now [connect an agent](https://github.com/bidulelabs/athlete-panel/blob/v0.14.0/docs/ai-agents.md#connect-an-agent) without cloning Athlete Panel. Your agent can use workout feedback, recorded strength results and decisions you approve to adapt future training.

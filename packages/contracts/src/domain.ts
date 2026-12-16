@@ -1523,6 +1523,13 @@ export const healthMetricSchema = z.enum([
   'bodyBattery',
   'steps',
   'stress',
+  'recoveryPercent',
+  'vo2max',
+  'thresholdHeartRateBpm',
+  'thresholdPaceSecondsPerKilometer',
+  'trainingLoadAcute',
+  'trainingLoadChronic',
+  'trainingLoadRatioPercent',
 ]);
 export const healthRecordSchema = z
   .object({

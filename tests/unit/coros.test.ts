@@ -7,7 +7,10 @@ import {
   callTool,
   durationSeconds,
   parseDailyHealth,
+  parseFitness,
+  parseRecovery,
   parseSleepOverview,
+  parseTrainingLoad,
   pkcePair,
 } from '../../plugins/coros/mcp';
 import {
@@ -143,6 +146,61 @@ describe('COROS normalization', () => {
       ['hrvMilliseconds', 61],
     ]);
     for (const record of records)
+      expect(() =>
+        healthRecordSchema.parse({ ...record, id: crypto.randomUUID(), revision: 1 }),
+      ).not.toThrow();
+  });
+
+  it('maps fitness and training load days', () => {
+    const records = normalizeAnalyseDay(
+      {
+        happenDay: 20260310,
+        vo2max: 62,
+        lthr: 172,
+        ltsp: 228,
+        ati: 123,
+        cti: 139,
+        trainingLoadRatio: 0.88,
+      },
+      '1',
+    );
+    expect(records.map((record) => [record.metric, record.value])).toEqual([
+      ['vo2max', 62],
+      ['thresholdHeartRateBpm', 172],
+      ['thresholdPaceSecondsPerKilometer', 228],
+      ['trainingLoadAcute', 123],
+      ['trainingLoadChronic', 139],
+      ['trainingLoadRatioPercent', 88],
+    ]);
+  });
+});
+
+describe('COROS MCP fitness parsers', () => {
+  it('reads VO2max, threshold pace, recovery and daily load', () => {
+    const fitness = parseFitness(
+      'Fitness Assessment Overview\n====\n\nVO2max: 62\nRunning Level: 94\nThreshold Pace: 3:48 /km\n5 km Prediction: 18:07',
+      '2026-12-16',
+      '1',
+    );
+    expect(fitness.map((record) => [record.metric, record.localDate, record.value])).toEqual([
+      ['vo2max', '2026-12-16', 62],
+      ['thresholdPaceSecondsPerKilometer', '2026-12-16', 228],
+    ]);
+    const recovery = parseRecovery('Recovery: 94%\nLevel: Fresh', '2026-12-16', '1');
+    expect(recovery.map((record) => record.value)).toEqual([94]);
+    const load = parseTrainingLoad(
+      'Training Load Assessment\n====\n\n2026-12-16\nComment: Maintaining\nShort-Term Load: 123\nLong-Term Load: 139\nLoad Ratio: 0.88\n\n2026-12-15\nShort-Term Load: 126\nLong-Term Load: 140\nLoad Ratio: 0.90',
+      '1',
+    );
+    expect(load.map((record) => [record.localDate, record.metric, record.value])).toEqual([
+      ['2026-12-16', 'trainingLoadAcute', 123],
+      ['2026-12-16', 'trainingLoadChronic', 139],
+      ['2026-12-16', 'trainingLoadRatioPercent', 88],
+      ['2026-12-15', 'trainingLoadAcute', 126],
+      ['2026-12-15', 'trainingLoadChronic', 140],
+      ['2026-12-15', 'trainingLoadRatioPercent', 90],
+    ]);
+    for (const record of [...fitness, ...recovery, ...load])
       expect(() =>
         healthRecordSchema.parse({ ...record, id: crypto.randomUUID(), revision: 1 }),
       ).not.toThrow();

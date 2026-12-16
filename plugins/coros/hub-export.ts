@@ -197,7 +197,7 @@ function intervalExercises(workout: Workout, sport: HubSport, ftpWatts: number |
       sets: step.times,
       targetType: 0,
     });
-    rows[rows.length - 1].originId = groupId;
+    rows.at(-1)!.originId = groupId;
     for (const inner of step.steps) add(intervalExercise(inner, sport, ftpWatts), groupId);
   }
   return rows;

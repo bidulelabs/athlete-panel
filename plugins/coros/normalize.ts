@@ -147,14 +147,21 @@ export function normalizeActivity(input: unknown, accountId: string): ImportedAc
   };
 }
 
-/** One entry of `analyse/query` dayList: resting heart rate and overnight HRV. */
+/** One entry of `analyse/query` dayList: resting heart rate, overnight HRV, fitness and load. */
 export function normalizeAnalyseDay(input: unknown, accountId: string): ImportedHealthRecord[] {
   const day = row(input);
   const localDate = corosDay(day.happenDay);
   if (!localDate) return [];
+  const ratio = positive(day.trainingLoadRatio, 10);
   const metrics = [
     ['restingHeartRateBpm', positive(day.rhr, 250)],
     ['hrvMilliseconds', positive(day.avgSleepHrv, 500)],
+    ['vo2max', positive(day.vo2max, 100)],
+    ['thresholdHeartRateBpm', positive(day.lthr, 250)],
+    ['thresholdPaceSecondsPerKilometer', positive(day.ltsp, 1200)],
+    ['trainingLoadAcute', positive(day.ati, 2000)],
+    ['trainingLoadChronic', positive(day.cti, 2000)],
+    ['trainingLoadRatioPercent', ratio === null ? null : Math.round(ratio * 100)],
   ] as const;
   return metrics.flatMap(([metric, value]) =>
     value === null

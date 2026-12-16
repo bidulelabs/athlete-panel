@@ -51,3 +51,5 @@ In these examples saved information eliminates four equipment questions. The ear
 ### Verification of the assistant integration
 
 Generation and Claude synchronization, 2,179 unit tests, documentation checks, 725 PostgreSQL tests and the production build passed. Playwright passed 22 private cases and 8 public demo cases. Separate reruns exercised the standalone download and permission customization in 4 cases and metric and imperial workout entry in 4 cases. These reruns overlap the private scenarios. Browser checks included keyboard operation, control labels and mobile layouts in light and dark. No private instance was deployed.
+
+Review follow-up for #390 exercises the permission checks on submitted commands and simulated profile changes independently. Each requires both read and proposal access. The browser test for an incomplete load now checks manual entry and recalculation in both profile units. The combined branches passed generation, checks (2,182 unit tests), 727 PostgreSQL tests, the isolated production build, 24 private browser cases including standalone pairing, and 8 public demo cases.

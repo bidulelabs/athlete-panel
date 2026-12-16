@@ -1575,7 +1575,14 @@
                       "hrvMilliseconds",
                       "bodyBattery",
                       "steps",
-                      "stress"
+                      "stress",
+                      "recoveryPercent",
+                      "vo2max",
+                      "thresholdHeartRateBpm",
+                      "thresholdPaceSecondsPerKilometer",
+                      "trainingLoadAcute",
+                      "trainingLoadChronic",
+                      "trainingLoadRatioPercent"
                     ]
                   },
                   "localDate": {
@@ -16226,7 +16233,14 @@
                     "hrvMilliseconds",
                     "bodyBattery",
                     "steps",
-                    "stress"
+                    "stress",
+                    "recoveryPercent",
+                    "vo2max",
+                    "thresholdHeartRateBpm",
+                    "thresholdPaceSecondsPerKilometer",
+                    "trainingLoadAcute",
+                    "trainingLoadChronic",
+                    "trainingLoadRatioPercent"
                   ]
                 },
                 "localDate": {
@@ -20885,7 +20899,14 @@
                     "hrvMilliseconds",
                     "bodyBattery",
                     "steps",
-                    "stress"
+                    "stress",
+                    "recoveryPercent",
+                    "vo2max",
+                    "thresholdHeartRateBpm",
+                    "thresholdPaceSecondsPerKilometer",
+                    "trainingLoadAcute",
+                    "trainingLoadChronic",
+                    "trainingLoadRatioPercent"
                   ]
                 },
                 "localDate": {
@@ -25572,7 +25593,14 @@
                     "hrvMilliseconds",
                     "bodyBattery",
                     "steps",
-                    "stress"
+                    "stress",
+                    "recoveryPercent",
+                    "vo2max",
+                    "thresholdHeartRateBpm",
+                    "thresholdPaceSecondsPerKilometer",
+                    "trainingLoadAcute",
+                    "trainingLoadChronic",
+                    "trainingLoadRatioPercent"
                   ]
                 },
                 "localDate": {
@@ -34293,7 +34321,14 @@
                     "hrvMilliseconds",
                     "bodyBattery",
                     "steps",
-                    "stress"
+                    "stress",
+                    "recoveryPercent",
+                    "vo2max",
+                    "thresholdHeartRateBpm",
+                    "thresholdPaceSecondsPerKilometer",
+                    "trainingLoadAcute",
+                    "trainingLoadChronic",
+                    "trainingLoadRatioPercent"
                   ]
                 },
                 "localDate": {
@@ -41492,7 +41527,14 @@
                     "hrvMilliseconds",
                     "bodyBattery",
                     "steps",
-                    "stress"
+                    "stress",
+                    "recoveryPercent",
+                    "vo2max",
+                    "thresholdHeartRateBpm",
+                    "thresholdPaceSecondsPerKilometer",
+                    "trainingLoadAcute",
+                    "trainingLoadChronic",
+                    "trainingLoadRatioPercent"
                   ]
                 },
                 "localDate": {
@@ -46651,7 +46693,14 @@
                     "hrvMilliseconds",
                     "bodyBattery",
                     "steps",
-                    "stress"
+                    "stress",
+                    "recoveryPercent",
+                    "vo2max",
+                    "thresholdHeartRateBpm",
+                    "thresholdPaceSecondsPerKilometer",
+                    "trainingLoadAcute",
+                    "trainingLoadChronic",
+                    "trainingLoadRatioPercent"
                   ]
                 },
                 "localDate": {
@@ -51538,7 +51587,14 @@
                     "hrvMilliseconds",
                     "bodyBattery",
                     "steps",
-                    "stress"
+                    "stress",
+                    "recoveryPercent",
+                    "vo2max",
+                    "thresholdHeartRateBpm",
+                    "thresholdPaceSecondsPerKilometer",
+                    "trainingLoadAcute",
+                    "trainingLoadChronic",
+                    "trainingLoadRatioPercent"
                   ]
                 },
                 "localDate": {
@@ -62087,7 +62143,14 @@
                     "hrvMilliseconds",
                     "bodyBattery",
                     "steps",
-                    "stress"
+                    "stress",
+                    "recoveryPercent",
+                    "vo2max",
+                    "thresholdHeartRateBpm",
+                    "thresholdPaceSecondsPerKilometer",
+                    "trainingLoadAcute",
+                    "trainingLoadChronic",
+                    "trainingLoadRatioPercent"
                   ]
                 },
                 "localDate": {
@@ -78368,7 +78431,14 @@
                 "hrvMilliseconds",
                 "bodyBattery",
                 "steps",
-                "stress"
+                "stress",
+                "recoveryPercent",
+                "vo2max",
+                "thresholdHeartRateBpm",
+                "thresholdPaceSecondsPerKilometer",
+                "trainingLoadAcute",
+                "trainingLoadChronic",
+                "trainingLoadRatioPercent"
               ]
             },
             "localDate": {
@@ -81560,7 +81630,14 @@
             "hrvMilliseconds",
             "bodyBattery",
             "steps",
-            "stress"
+            "stress",
+            "recoveryPercent",
+            "vo2max",
+            "thresholdHeartRateBpm",
+            "thresholdPaceSecondsPerKilometer",
+            "trainingLoadAcute",
+            "trainingLoadChronic",
+            "trainingLoadRatioPercent"
           ]
         },
         "period": {
@@ -82298,7 +82375,14 @@
             "hrvMilliseconds",
             "bodyBattery",
             "steps",
-            "stress"
+            "stress",
+            "recoveryPercent",
+            "vo2max",
+            "thresholdHeartRateBpm",
+            "thresholdPaceSecondsPerKilometer",
+            "trainingLoadAcute",
+            "trainingLoadChronic",
+            "trainingLoadRatioPercent"
           ]
         },
         "__schema25": {

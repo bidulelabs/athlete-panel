@@ -12,7 +12,7 @@ export function handlePlan(
     { action: 'plan.create' | 'plan.update' | 'plan.delete' | 'plan.duplicate' }
   >,
 ): void {
-  const { state, options, createId, get, ordering } = context;
+  const { state, createId, get, ordering } = context;
   switch (command.action) {
     case 'plan.create': {
       state.plans.push(
@@ -22,11 +22,10 @@ export function handlePlan(
     }
     case 'plan.update': {
       const plan = get(state.plans, command.id, command.expectedRevision);
-      const hasHistory = historyInPlan(state, plan.id);
       if (
-        hasHistory &&
-        (options.actor === 'agent' ||
-          (command.values.startDate !== undefined && command.values.startDate !== plan.startDate))
+        command.values.startDate !== undefined &&
+        command.values.startDate !== plan.startDate &&
+        historyInPlan(state, plan.id)
       ) {
         fail(
           'HISTORY_CONFLICT',

@@ -212,6 +212,7 @@ One save sends a `workout.duplicate` command for each workout of the week, place
 | Resting and maximum heart rate | Saved alone without changing other fields; out-of-range or decimal value, or resting at or above maximum (also against a saved maximum) rejected | [Domain tests](../../tests/unit/domain.test.ts), [browser test](../../tests/e2e/heart-rate-profile.spec.ts) |
 | Two stale simultaneous moves | One commits; other conflicts without lost siblings | Database/domain tests |
 | Shift a plan with completion | Explicit history conflict; duplication remains available | Domain tests |
+| Rename a plan or change its description when it has a completion | Saved, for the owner and for an agent; only a new start date is refused | Domain tests |
 | Link/unlink/manual/imported mixed data | Single linked count, no resurrected manual values | [Summary tests](../../tests/unit/summary.test.ts) |
 | Recent changes button, details and confirmation | Readable on-demand history, focus return, no viewing/cancel writes, visible conflict and successful Undone state; both themes and 320px phone | [Plan browser tests](../../tests/e2e/plans.spec.ts) |
 | Change a race plan, a phase or the profile, then rename or delete the race | Recent changes reads **Updated race plan: <race title>**, **Created phase: <phase name>** and **Updated your profile**; a deleted race leaves the plain **race plan** | [History title tests](../../tests/integration/history-titles.test.ts) |

@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- New Full coaching connections can use training locations, equipment and preferred gear, and propose changes for your approval. Previous connections keep their access. Reconnect to opt in or customize sharing. Rebuild and restart the app during the coordinated upgrade to refresh the downloadable coaching guides.
+
 - Pick a training location and equipment per exercise. Check available quantities and weights in the editor and proposal review, then log the equipment and total actually used. Incomplete weights leave the total editable. Known quantity shortages still appear when increments are unknown. Converting a workout to rest clears its saved location. Existing prescriptions remain readable.
 
 - Set up training locations, available weights and equipment preferences under Settings → Coaching. You can type fractional weight increments and safely rename or archive saved locations. Existing profiles need no data rewrite. During a [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh the plugin composition before restarting web and worker. Retain the matching backup for rollback after saving new fields.

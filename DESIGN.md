@@ -261,3 +261,5 @@ Decision summaries use labeled text in proposal review and dated disclosures in 
 Use the Coaching form's save acknowledgement and draft guard. Each location has a text summary, a visible default label and an expandable editor. Keep quantity beside per-item weight where space allows. Label every weight with its unit and let fields wrap on a phone. Icons supplement text.
 
 In workout forms, show the selected location above Exercises. Put per-item input beside quantity and expose the calculated external total as text. Display actionable availability messages beside the exercise and in the proposal summary. Keep save and apply available for an intentional exception. Logging separates prescriptions from editable results.
+
+Keep equipment sharing and update rights inside the collapsed Coaching preferences and memory group. Turning off sharing clears the update permission. The summary describes the effective scope. Show location names, item quantities and general or local preferences in the review, with availability warnings visible before expansion.

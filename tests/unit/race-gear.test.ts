@@ -52,8 +52,6 @@ const agentGearItem = (number: number, values: Record<string, unknown> = {}) => 
 const agentStrategy = {
   briefing: '',
   pacing: [],
-  assumptions: [],
-  openQuestions: [],
   courseId: null,
 };
 const gearOf = (state: WorkspaceState) => state.racePlans[0]!.gear;

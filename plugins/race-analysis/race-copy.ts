@@ -23,10 +23,7 @@ export type PastEffortsOffer =
   | { kind: 'over-limit'; toCopy: number; room: number }
   | { kind: 'available'; toCopy: number; skipped: number };
 
-const briefingFields = ['briefing', 'assumptions', 'openQuestions'] as const;
-
-export const briefingIsWritten = (racePlan: RacePlan) =>
-  racePlan.briefing !== '' || racePlan.assumptions.length > 0 || racePlan.openQuestions.length > 0;
+export const briefingIsWritten = (racePlan: RacePlan) => racePlan.briefing !== '';
 
 export const count = (amount: number, noun: string) =>
   `${amount} ${noun}${amount === 1 ? '' : 's'}`;
@@ -103,11 +100,7 @@ export function copyFromRaceCommand(
 ): RacePlanCopyCommand | null {
   const copied = {
     ...(parts.foodPlan && { nutrition: source.nutrition }),
-    ...(parts.briefing && {
-      briefing: source.briefing,
-      assumptions: source.assumptions,
-      openQuestions: source.openQuestions,
-    }),
+    ...(parts.briefing && { briefing: source.briefing }),
   };
   if (Object.keys(copied).length === 0) return null;
   if (!racePlan)
@@ -132,7 +125,7 @@ export function partsInCommand(command: CommandInput | null): RaceCopyParts {
     return { foodPlan: false, briefing: false };
   return {
     foodPlan: 'nutrition' in command.values,
-    briefing: briefingFields.some((field) => field in command.values),
+    briefing: 'briefing' in command.values,
   };
 }
 

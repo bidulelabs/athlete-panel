@@ -147,8 +147,6 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
                   effort: 'Easy, walk the steep ramps',
                   ...(index === 0 && { name: 'Opening stretch' }),
                 })),
-              assumptions: ['Dry trail'],
-              openQuestions: ['Poles allowed?'],
               courseId: context.raceCourses[0].courseId,
               startTime: '07:00',
               stations: [
@@ -210,7 +208,6 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     await expect(racePlanRow.locator('summary')).toContainText('Race plan');
     await expect(racePlanRow.locator('summary')).toContainText(raceTitle);
     await expect(racePlanRow.locator('summary')).toContainText('2 sections');
-    await expect(racePlanRow.locator('summary')).toContainText('1 open question');
     await expect(racePlanRow.locator('summary')).toContainText('1 aid station');
     await racePlanRow.locator('summary').first().click();
     const rowOf = (field: string) => racePlanRow.getByRole('row').filter({ hasText: field });
@@ -219,7 +216,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     await expect(firstSection).toContainText('Opening stretch');
     await expect(rowOf('Pacing · Section 2')).toHaveCount(1);
     await expect(racePlanRow).not.toContainText('Pacing · Section 1 · Effort');
-    await expect(racePlanRow).toContainText('Open questions · Open question 1');
+    await expect(racePlanRow).not.toContainText('Open question');
     const station = rowOf('Aid stations · Aid station 1');
     await expect(station).toHaveCount(1);
     await expect(station).toContainText('Synthetic hut, 4 km');

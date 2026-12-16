@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { emptyRaceNutrition, type CourseSection, type RacePlan } from '@athlete-panel/contracts';
+import { emptyRaceNutrition, type RacePlan } from '@athlete-panel/contracts';
 import {
   dropBagFromForm,
-  pacingRows,
   nutritionScheduleFromForm,
   nutritionTargetsFromForm,
   raceDayCommand,
@@ -18,15 +17,6 @@ const raceId = '00000000-0000-4000-8000-000000000001';
 const racePlanId = '00000000-0000-4000-8000-000000000010';
 const courseId = '00000000-0000-4000-8000-000000000020';
 const replacedCourseId = '00000000-0000-4000-8000-000000000021';
-const section = (index: number): CourseSection => ({
-  id: `00000000-0000-4000-8000-00000000030${index}`,
-  index,
-  fromMeters: index * 5000,
-  toMeters: (index + 1) * 5000,
-  ascentMeters: 300,
-  descentMeters: 100,
-});
-const courseSections = [section(0), section(1), section(2)];
 const racePlan = (values: Partial<RacePlan> = {}): RacePlan => ({
   id: racePlanId,
   revision: 3,
@@ -34,7 +24,7 @@ const racePlan = (values: Partial<RacePlan> = {}): RacePlan => ({
   target: 'Finish comfortably',
   briefing: 'Start easy.',
   pacing: [{ fromMeters: 0, toMeters: 5000, effort: 'Easy' }],
-  assumptions: ['Dry trail'],
+  assumptions: [],
   openQuestions: [],
   startTime: null,
   finishCutoff: null,
@@ -60,52 +50,20 @@ const existingStation: RacePlan['stations'][number] = {
   source: 'race guide',
   verified: true,
 };
-const unwritten = { briefing: '', pacing: [], assumptions: [], openQuestions: [] };
+const unwritten = { briefing: '', pacing: [] };
 const filledForm = (fields: Record<string, string>, efforts: string[]) => {
   const form = new FormData();
   for (const [name, text] of Object.entries({
     target: '',
     briefing: '',
-    assumptions: '',
-    openQuestions: '',
     ...fields,
   }))
     form.set(name, text);
   for (const effort of efforts) form.append('effort', effort);
   return form;
 };
-const savedForm = (fields: Record<string, string> = {}, efforts = ['Easy', '', '']) =>
-  filledForm(
-    { target: 'Finish comfortably', briefing: 'Start easy.', assumptions: 'Dry trail', ...fields },
-    efforts,
-  );
-
-describe('pacing rows', () => {
-  it('offers one blank row per course section when nothing is planned', () => {
-    expect(pacingRows([], courseSections)).toEqual([
-      { fromMeters: 0, toMeters: 5000, effort: '' },
-      { fromMeters: 5000, toMeters: 10000, effort: '' },
-      { fromMeters: 10000, toMeters: 15000, effort: '' },
-    ]);
-  });
-
-  it('keeps a planned section and hides the course sections it covers', () => {
-    const climb = { fromMeters: 4000, toMeters: 9000, effort: 'Steady climb' };
-    expect(pacingRows([climb], courseSections)).toEqual([
-      climb,
-      { fromMeters: 10000, toMeters: 15000, effort: '' },
-    ]);
-  });
-
-  it('keeps a section that only touches a planned one', () => {
-    const first = { fromMeters: 0, toMeters: 5000, effort: 'Easy' };
-    expect(pacingRows([first], courseSections)).toHaveLength(3);
-  });
-
-  it('shows the planned sections alone when the race has no course', () => {
-    expect(pacingRows(racePlan().pacing, [])).toEqual(racePlan().pacing);
-  });
-});
+const savedForm = (fields: Record<string, string> = {}, efforts = ['Easy']) =>
+  filledForm({ target: 'Finish comfortably', briefing: 'Start easy.', ...fields }, efforts);
 
 describe('strategy needs review', () => {
   it.each([
@@ -115,10 +73,10 @@ describe('strategy needs review', () => {
     ['nothing changed', racePlan(), courseId, false],
     ['nothing is written yet', racePlan(unwritten), replacedCourseId, false],
     [
-      'only an open question is written',
-      racePlan({ ...unwritten, openQuestions: ['Poles?'] }),
+      'only an assumption and an open question are stored',
+      racePlan({ ...unwritten, assumptions: ['Dry trail'], openQuestions: ['Poles?'] }),
       replacedCourseId,
-      true,
+      false,
     ],
     [
       'only stations are written and the course was replaced',
@@ -194,14 +152,13 @@ describe('strategy needs review', () => {
 });
 
 describe('race plan command', () => {
-  const rows = pacingRows(racePlan().pacing, courseSections);
+  const rows = racePlan().pacing;
 
   it('creates a plan from the target alone', () => {
-    const blankRows = pacingRows([], courseSections);
     expect(
       racePlanCommand(
-        filledForm({ target: ' Finish comfortably ' }, ['', '', '']),
-        blankRows,
+        filledForm({ target: ' Finish comfortably ' }, []),
+        [],
         undefined,
         raceId,
         null,
@@ -216,20 +173,14 @@ describe('race plan command', () => {
     const named = racePlan({
       pacing: [{ fromMeters: 0, toMeters: 5000, effort: 'Easy', name: 'Long climb' }],
     });
-    const namedRows = pacingRows(named.pacing, courseSections);
     expect(
-      racePlanCommand(savedForm({}, ['Easy', '', '']), namedRows, named, raceId, courseId),
+      racePlanCommand(savedForm({}, ['Easy']), named.pacing, named, raceId, courseId),
     ).toBeNull();
     expect(
-      racePlanCommand(savedForm({}, ['Steady', '', '']), namedRows, named, raceId, courseId),
+      racePlanCommand(savedForm({}, ['Steady']), named.pacing, named, raceId, courseId),
     ).toMatchObject({
       values: { pacing: [{ fromMeters: 0, toMeters: 5000, effort: 'Steady', name: 'Long climb' }] },
     });
-  });
-
-  it('gives a course section without a planned section no name', () => {
-    const [unplanned] = pacingRows([], courseSections);
-    expect(unplanned).not.toHaveProperty('name');
   });
 
   it('sends nothing when the form matches the saved plan', () => {
@@ -248,29 +199,54 @@ describe('race plan command', () => {
   });
 
   it('sends the changed strategy fields with the course they were written for', () => {
+    const twoSections = racePlan({
+      pacing: [
+        { fromMeters: 0, toMeters: 5000, effort: 'Easy' },
+        { fromMeters: 5000, toMeters: 10000, effort: 'Steady' },
+      ],
+    });
     const command = racePlanCommand(
-      savedForm({ openQuestions: ' Poles allowed? \n\n  Drop bag?' }, ['Easy', ' Steady ', '']),
-      rows,
-      racePlan(),
+      savedForm({ briefing: 'Hold back early.' }, ['Easy', ' Steady on the climb ']),
+      twoSections.pacing,
+      twoSections,
       raceId,
       replacedCourseId,
     );
     expect(command).toMatchObject({
       action: 'racePlan.update',
       values: {
+        briefing: 'Hold back early.',
         pacing: [
           { fromMeters: 0, toMeters: 5000, effort: 'Easy' },
-          { fromMeters: 5000, toMeters: 10000, effort: 'Steady' },
+          { fromMeters: 5000, toMeters: 10000, effort: 'Steady on the climb' },
         ],
-        openQuestions: ['Poles allowed?', 'Drop bag?'],
         courseId: replacedCourseId,
       },
     });
     expect(Object.keys((command as { values: object }).values).sort()).toEqual([
+      'briefing',
       'courseId',
-      'openQuestions',
       'pacing',
     ]);
+  });
+
+  it('never sends assumptions or open questions and leaves stored ones as they are', () => {
+    const stored = racePlan({ assumptions: ['Dry trail'], openQuestions: ['Poles?'] });
+    expect(racePlanCommand(savedForm(), stored.pacing, stored, raceId, courseId)).toBeNull();
+    const command = racePlanCommand(
+      savedForm({ briefing: 'Hold back early.' }),
+      stored.pacing,
+      stored,
+      raceId,
+      courseId,
+    );
+    expect(Object.keys((command as { values: object }).values).sort()).toEqual([
+      'briefing',
+      'courseId',
+    ]);
+    expect(
+      racePlanCommand(filledForm({ target: 'Finish' }, []), [], undefined, raceId, null),
+    ).not.toHaveProperty('values.assumptions');
   });
 
   it('leaves the start time, finish cutoff and aid stations out of the update', () => {
@@ -308,9 +284,9 @@ describe('race plan command', () => {
   });
 
   it('removes a planned section whose effort was cleared', () => {
-    expect(
-      racePlanCommand(savedForm({}, ['', '', '']), rows, racePlan(), raceId, courseId),
-    ).toMatchObject({ values: { pacing: [], courseId } });
+    expect(racePlanCommand(savedForm({}, ['']), rows, racePlan(), raceId, courseId)).toMatchObject({
+      values: { pacing: [], courseId },
+    });
   });
 });
 

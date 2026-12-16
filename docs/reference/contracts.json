@@ -532,20 +532,22 @@
                     "description": "Pacing by course section, in course order."
                   },
                   "assumptions": {
+                    "default": [],
                     "maxItems": 20,
                     "type": "array",
                     "items": {
                       "$ref": "#/$defs/__schema92"
                     },
-                    "description": "What the strategy takes for granted."
+                    "description": "Written before this release. No longer shown."
                   },
                   "openQuestions": {
+                    "default": [],
                     "maxItems": 20,
                     "type": "array",
                     "items": {
                       "$ref": "#/$defs/__schema92"
                     },
-                    "description": "What the athlete still has to answer for the strategy to hold."
+                    "description": "Written before this release. No longer shown."
                   },
                   "startTime": {
                     "default": null,
@@ -8749,7 +8751,7 @@
               "items": {
                 "$ref": "#/$defs/__schema142"
               },
-              "description": "What the strategy takes for granted."
+              "description": "Written before this release. No longer shown."
             },
             "__schema142": {
               "type": "string",
@@ -8762,7 +8764,7 @@
               "items": {
                 "$ref": "#/$defs/__schema142"
               },
-              "description": "What the athlete still has to answer for the strategy to hold."
+              "description": "Written before this release. No longer shown."
             },
             "__schema144": {
               "anyOf": [
@@ -12088,20 +12090,22 @@
                   "description": "Pacing by course section, in course order."
                 },
                 "assumptions": {
+                  "default": [],
                   "maxItems": 20,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema99"
                   },
-                  "description": "What the strategy takes for granted."
+                  "description": "Written before this release. No longer shown."
                 },
                 "openQuestions": {
+                  "default": [],
                   "maxItems": 20,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema99"
                   },
-                  "description": "What the athlete still has to answer for the strategy to hold."
+                  "description": "Written before this release. No longer shown."
                 },
                 "startTime": {
                   "default": null,
@@ -16042,20 +16046,22 @@
                   "description": "Pacing by course section, in course order."
                 },
                 "assumptions": {
+                  "default": [],
                   "maxItems": 20,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema99"
                   },
-                  "description": "What the strategy takes for granted."
+                  "description": "Written before this release. No longer shown."
                 },
                 "openQuestions": {
+                  "default": [],
                   "maxItems": 20,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema99"
                   },
-                  "description": "What the athlete still has to answer for the strategy to hold."
+                  "description": "Written before this release. No longer shown."
                 },
                 "startTime": {
                   "default": null,
@@ -20016,20 +20022,22 @@
                   "description": "Pacing by course section, in course order."
                 },
                 "assumptions": {
+                  "default": [],
                   "maxItems": 20,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema99"
                   },
-                  "description": "What the strategy takes for granted."
+                  "description": "Written before this release. No longer shown."
                 },
                 "openQuestions": {
+                  "default": [],
                   "maxItems": 20,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema99"
                   },
-                  "description": "What the athlete still has to answer for the strategy to hold."
+                  "description": "Written before this release. No longer shown."
                 },
                 "startTime": {
                   "default": null,
@@ -25970,20 +25978,22 @@
                   "description": "Pacing by course section, in course order."
                 },
                 "assumptions": {
+                  "default": [],
                   "maxItems": 20,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema104"
                   },
-                  "description": "What the strategy takes for granted."
+                  "description": "Written before this release. No longer shown."
                 },
                 "openQuestions": {
+                  "default": [],
                   "maxItems": 20,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema104"
                   },
-                  "description": "What the athlete still has to answer for the strategy to hold."
+                  "description": "Written before this release. No longer shown."
                 },
                 "startTime": {
                   "default": null,
@@ -31813,20 +31823,22 @@
                   "description": "Pacing by course section, in course order."
                 },
                 "assumptions": {
+                  "default": [],
                   "maxItems": 20,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema99"
                   },
-                  "description": "What the strategy takes for granted."
+                  "description": "Written before this release. No longer shown."
                 },
                 "openQuestions": {
+                  "default": [],
                   "maxItems": 20,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema99"
                   },
-                  "description": "What the athlete still has to answer for the strategy to hold."
+                  "description": "Written before this release. No longer shown."
                 },
                 "startTime": {
                   "default": null,
@@ -35998,20 +36010,22 @@
                   "description": "Pacing by course section, in course order."
                 },
                 "assumptions": {
+                  "default": [],
                   "maxItems": 20,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema88"
                   },
-                  "description": "What the strategy takes for granted."
+                  "description": "Written before this release. No longer shown."
                 },
                 "openQuestions": {
+                  "default": [],
                   "maxItems": 20,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema88"
                   },
-                  "description": "What the athlete still has to answer for the strategy to hold."
+                  "description": "Written before this release. No longer shown."
                 },
                 "startTime": {
                   "default": null,
@@ -40076,20 +40090,22 @@
                   "description": "Pacing by course section, in course order."
                 },
                 "assumptions": {
+                  "default": [],
                   "maxItems": 20,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema99"
                   },
-                  "description": "What the strategy takes for granted."
+                  "description": "Written before this release. No longer shown."
                 },
                 "openQuestions": {
+                  "default": [],
                   "maxItems": 20,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema99"
                   },
-                  "description": "What the athlete still has to answer for the strategy to hold."
+                  "description": "Written before this release. No longer shown."
                 },
                 "startTime": {
                   "default": null,
@@ -47834,20 +47850,22 @@
                   "description": "Pacing by course section, in course order."
                 },
                 "assumptions": {
+                  "default": [],
                   "maxItems": 20,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema99"
                   },
-                  "description": "What the strategy takes for granted."
+                  "description": "Written before this release. No longer shown."
                 },
                 "openQuestions": {
+                  "default": [],
                   "maxItems": 20,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema99"
                   },
-                  "description": "What the athlete still has to answer for the strategy to hold."
+                  "description": "Written before this release. No longer shown."
                 },
                 "startTime": {
                   "default": null,
@@ -49838,7 +49856,7 @@
               "items": {
                 "$ref": "#/$defs/__schema8"
               },
-              "description": "What the strategy takes for granted."
+              "description": "Written before this release. No longer shown."
             },
             "__schema8": {
               "type": "string",
@@ -49851,7 +49869,7 @@
               "items": {
                 "$ref": "#/$defs/__schema8"
               },
-              "description": "What the athlete still has to answer for the strategy to hold."
+              "description": "Written before this release. No longer shown."
             },
             "__schema10": {
               "anyOf": [
@@ -53978,7 +53996,7 @@
         "items": {
           "$ref": "#/$defs/__schema142"
         },
-        "description": "What the strategy takes for granted."
+        "description": "Written before this release. No longer shown."
       },
       "__schema142": {
         "type": "string",
@@ -53991,7 +54009,7 @@
         "items": {
           "$ref": "#/$defs/__schema142"
         },
-        "description": "What the athlete still has to answer for the strategy to hold."
+        "description": "Written before this release. No longer shown."
       },
       "__schema144": {
         "anyOf": [
@@ -55076,7 +55094,7 @@
         "maxItems": 20,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema161"
+          "$ref": "#/$defs/__schema158"
         }
       },
       "contextDigest": {
@@ -55097,7 +55115,7 @@
             "maxItems": 1500,
             "type": "array",
             "items": {
-              "$ref": "#/$defs/__schema162"
+              "$ref": "#/$defs/__schema159"
             }
           }
         },
@@ -56187,6 +56205,46 @@
             "properties": {
               "action": {
                 "type": "string",
+                "const": "nutrition.update"
+              },
+              "expectedRevision": {
+                "description": "Revision of the athlete profile when it was read (profile.revision). The command is refused if the profile changed since.",
+                "$ref": "#/$defs/__schema11"
+              },
+              "values": {
+                "type": "object",
+                "properties": {
+                  "products": {
+                    "$ref": "#/$defs/__schema119"
+                  },
+                  "carryCapacityMillilitres": {
+                    "$ref": "#/$defs/__schema125"
+                  },
+                  "preferences": {
+                    "$ref": "#/$defs/__schema127"
+                  },
+                  "usualPerHour": {
+                    "$ref": "#/$defs/__schema128"
+                  },
+                  "goalPerHour": {
+                    "$ref": "#/$defs/__schema133"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "action",
+              "expectedRevision",
+              "values"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
                 "const": "racePlan.create"
               },
               "values": {
@@ -56200,42 +56258,34 @@
                     "$ref": "#/$defs/__schema8"
                   },
                   "briefing": {
-                    "$ref": "#/$defs/__schema119"
+                    "$ref": "#/$defs/__schema134"
                   },
                   "pacing": {
-                    "$ref": "#/$defs/__schema120"
-                  },
-                  "assumptions": {
-                    "$ref": "#/$defs/__schema122"
-                  },
-                  "openQuestions": {
-                    "$ref": "#/$defs/__schema124"
+                    "$ref": "#/$defs/__schema135"
                   },
                   "startTime": {
-                    "$ref": "#/$defs/__schema125"
+                    "$ref": "#/$defs/__schema137"
                   },
                   "finishCutoff": {
-                    "$ref": "#/$defs/__schema127"
+                    "$ref": "#/$defs/__schema139"
                   },
                   "stations": {
-                    "$ref": "#/$defs/__schema129"
+                    "$ref": "#/$defs/__schema141"
                   },
                   "nutrition": {
-                    "$ref": "#/$defs/__schema133"
+                    "$ref": "#/$defs/__schema145"
                   },
                   "gear": {
-                    "$ref": "#/$defs/__schema142"
+                    "$ref": "#/$defs/__schema154"
                   },
                   "courseId": {
-                    "$ref": "#/$defs/__schema144"
+                    "$ref": "#/$defs/__schema156"
                   }
                 },
                 "required": [
                   "eventId",
                   "briefing",
                   "pacing",
-                  "assumptions",
-                  "openQuestions",
                   "courseId"
                 ],
                 "additionalProperties": false
@@ -56264,34 +56314,28 @@
                 "type": "object",
                 "properties": {
                   "briefing": {
-                    "$ref": "#/$defs/__schema119"
+                    "$ref": "#/$defs/__schema134"
                   },
                   "pacing": {
-                    "$ref": "#/$defs/__schema120"
-                  },
-                  "assumptions": {
-                    "$ref": "#/$defs/__schema122"
-                  },
-                  "openQuestions": {
-                    "$ref": "#/$defs/__schema124"
+                    "$ref": "#/$defs/__schema135"
                   },
                   "startTime": {
-                    "$ref": "#/$defs/__schema125"
+                    "$ref": "#/$defs/__schema137"
                   },
                   "finishCutoff": {
-                    "$ref": "#/$defs/__schema127"
+                    "$ref": "#/$defs/__schema139"
                   },
                   "stations": {
-                    "$ref": "#/$defs/__schema129"
+                    "$ref": "#/$defs/__schema141"
                   },
                   "nutrition": {
-                    "$ref": "#/$defs/__schema133"
+                    "$ref": "#/$defs/__schema145"
                   },
                   "gear": {
-                    "$ref": "#/$defs/__schema142"
+                    "$ref": "#/$defs/__schema154"
                   },
                   "courseId": {
-                    "$ref": "#/$defs/__schema144"
+                    "$ref": "#/$defs/__schema156"
                   }
                 },
                 "required": [
@@ -56303,46 +56347,6 @@
             "required": [
               "action",
               "id",
-              "expectedRevision",
-              "values"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "action": {
-                "type": "string",
-                "const": "nutrition.update"
-              },
-              "expectedRevision": {
-                "description": "Revision of the athlete profile when it was read (profile.revision). The command is refused if the profile changed since.",
-                "$ref": "#/$defs/__schema11"
-              },
-              "values": {
-                "type": "object",
-                "properties": {
-                  "products": {
-                    "$ref": "#/$defs/__schema145"
-                  },
-                  "carryCapacityMillilitres": {
-                    "$ref": "#/$defs/__schema151"
-                  },
-                  "preferences": {
-                    "$ref": "#/$defs/__schema153"
-                  },
-                  "usualPerHour": {
-                    "$ref": "#/$defs/__schema154"
-                  },
-                  "goalPerHour": {
-                    "$ref": "#/$defs/__schema159"
-                  }
-                },
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "action",
               "expectedRevision",
               "values"
             ],
@@ -56366,7 +56370,7 @@
                     "$ref": "#/$defs/__schema8"
                   },
                   "courseId": {
-                    "$ref": "#/$defs/__schema144"
+                    "$ref": "#/$defs/__schema156"
                   },
                   "name": {
                     "type": "string",
@@ -56415,7 +56419,7 @@
                     "maxItems": 60,
                     "type": "array",
                     "items": {
-                      "$ref": "#/$defs/__schema160"
+                      "$ref": "#/$defs/__schema157"
                     },
                     "description": "Only the aid stations whose stop differs from the race plan. Every other station keeps the stop of the plan."
                   }
@@ -57358,409 +57362,15 @@
         "$ref": "#/$defs/__schema105"
       },
       "__schema119": {
-        "description": "Race briefing in plain text.",
-        "$ref": "#/$defs/__schema5"
-      },
-      "__schema120": {
-        "maxItems": 200,
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/__schema121"
-        },
-        "description": "Pacing by course section, in course order."
-      },
-      "__schema121": {
-        "type": "object",
-        "properties": {
-          "fromMeters": {
-            "description": "Section start, in meters from the start line.",
-            "$ref": "#/$defs/__schema36"
-          },
-          "toMeters": {
-            "description": "Section end, in meters from the start line.",
-            "$ref": "#/$defs/__schema36"
-          },
-          "effort": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 120,
-            "description": "Effort or run and walk guidance for this section."
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 60,
-            "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
-          }
-        },
-        "required": [
-          "fromMeters",
-          "toMeters",
-          "effort"
-        ],
-        "additionalProperties": false
-      },
-      "__schema122": {
-        "maxItems": 20,
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/__schema123"
-        },
-        "description": "What the strategy takes for granted."
-      },
-      "__schema123": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 300
-      },
-      "__schema124": {
-        "maxItems": 20,
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/__schema123"
-        },
-        "description": "What the athlete still has to answer for the strategy to hold."
-      },
-      "__schema125": {
-        "anyOf": [
-          {
-            "$ref": "#/$defs/__schema126"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "__schema126": {
-        "type": "string",
-        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
-        "description": "Wall-clock time in the profile timezone, HH:MM."
-      },
-      "__schema127": {
-        "$ref": "#/$defs/__schema128"
-      },
-      "__schema128": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "dayOffset": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 6,
-                "description": "Days after the race date."
-              },
-              "time": {
-                "$ref": "#/$defs/__schema126"
-              }
-            },
-            "required": [
-              "dayOffset",
-              "time"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "__schema129": {
-        "maxItems": 60,
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/__schema130"
-        },
-        "description": "Aid stations in course order."
-      },
-      "__schema130": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "description": "Id of an existing aid station, as read. Leave out for a new one.",
-            "$ref": "#/$defs/__schema8"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80
-          },
-          "distanceMeters": {
-            "description": "Distance from the start line, in meters.",
-            "$ref": "#/$defs/__schema36"
-          },
-          "cutoff": {
-            "$ref": "#/$defs/__schema128"
-          },
-          "stopSeconds": {
-            "$ref": "#/$defs/__schema131"
-          },
-          "water": {
-            "type": "boolean"
-          },
-          "food": {
-            "type": "string",
-            "maxLength": 200
-          },
-          "dropBag": {
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/__schema132"
-            }
-          },
-          "action": {
-            "type": "string",
-            "maxLength": 300
-          }
-        },
-        "required": [
-          "name",
-          "distanceMeters",
-          "cutoff",
-          "stopSeconds",
-          "water",
-          "food",
-          "dropBag",
-          "action"
-        ],
-        "additionalProperties": false
-      },
-      "__schema131": {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 86400,
-        "description": "Planned stop at this station, in seconds."
-      },
-      "__schema132": {
-        "type": "object",
-        "properties": {
-          "productId": {
-            "$ref": "#/$defs/__schema8"
-          },
-          "servings": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100,
-            "description": "Whole servings of the product left in the drop bag."
-          }
-        },
-        "required": [
-          "productId",
-          "servings"
-        ],
-        "additionalProperties": false
-      },
-      "__schema133": {
-        "type": "object",
-        "properties": {
-          "targets": {
-            "$ref": "#/$defs/__schema134"
-          },
-          "schedule": {
-            "$ref": "#/$defs/__schema138"
-          },
-          "cues": {
-            "$ref": "#/$defs/__schema140"
-          },
-          "daysBefore": {
-            "$ref": "#/$defs/__schema5"
-          },
-          "breakfast": {
-            "$ref": "#/$defs/__schema5"
-          },
-          "recovery": {
-            "$ref": "#/$defs/__schema5"
-          }
-        },
-        "required": [
-          "targets",
-          "schedule",
-          "cues",
-          "daysBefore",
-          "breakfast",
-          "recovery"
-        ],
-        "additionalProperties": false,
-        "description": "What to eat and drink before, during and after the race."
-      },
-      "__schema134": {
-        "type": "object",
-        "properties": {
-          "carbohydrateGramsPerHour": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/__schema135"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Target in grams of carbohydrate per hour. Null when unknown."
-          },
-          "fluidMillilitresPerHour": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/__schema136"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Target in millilitres of fluid per hour. Null when unknown."
-          },
-          "sodiumMilligramsPerHour": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/__schema137"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Target in milligrams of sodium per hour. Null when unknown."
-          }
-        },
-        "required": [
-          "carbohydrateGramsPerHour",
-          "fluidMillilitresPerHour",
-          "sodiumMilligramsPerHour"
-        ],
-        "additionalProperties": false
-      },
-      "__schema135": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 500
-      },
-      "__schema136": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 5000
-      },
-      "__schema137": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 10000
-      },
-      "__schema138": {
-        "maxItems": 30,
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/__schema139"
-        }
-      },
-      "__schema139": {
-        "type": "object",
-        "properties": {
-          "productId": {
-            "$ref": "#/$defs/__schema8"
-          },
-          "servings": {
-            "type": "number",
-            "exclusiveMinimum": 0,
-            "maximum": 100,
-            "description": "Servings of the product at each intake."
-          },
-          "everyMinutes": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1440,
-            "description": "Minutes between two intakes of the product."
-          }
-        },
-        "required": [
-          "productId",
-          "servings",
-          "everyMinutes"
-        ],
-        "additionalProperties": false
-      },
-      "__schema140": {
-        "maxItems": 20,
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/__schema141"
-        }
-      },
-      "__schema141": {
-        "type": "object",
-        "properties": {
-          "when": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 300
-          }
-        },
-        "required": [
-          "when",
-          "text"
-        ],
-        "additionalProperties": false
-      },
-      "__schema142": {
-        "maxItems": 60,
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/__schema143"
-        },
-        "description": "Gear checklist, in the order the owner reads it."
-      },
-      "__schema143": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "description": "Id of an existing gear item, as read. Leave out for a new one.",
-            "$ref": "#/$defs/__schema8"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80
-          },
-          "where": {
-            "type": "string",
-            "maxLength": 60,
-            "description": "Where the item goes, such as \"On me\", \"Bag\" or \"Drop bag\". Empty when not decided."
-          },
-          "mandatory": {
-            "type": "boolean",
-            "description": "Whether the race requires it."
-          }
-        },
-        "required": [
-          "name",
-          "where",
-          "mandatory"
-        ],
-        "additionalProperties": false
-      },
-      "__schema144": {
-        "anyOf": [
-          {
-            "$ref": "#/$defs/__schema8"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "description": "Id of the course the strategy was written for. Null when the race has no course."
-      },
-      "__schema145": {
         "minItems": 1,
         "maxItems": 50,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema146"
+          "$ref": "#/$defs/__schema120"
         },
         "description": "Products to add or replace, matched by id. Send each whole product. A product with a new id is added, and a product left out stays as it is. Products cannot be removed."
       },
-      "__schema146": {
+      "__schema120": {
         "type": "object",
         "properties": {
           "id": {
@@ -57781,7 +57391,7 @@
           "carbohydrateGrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema147"
+                "$ref": "#/$defs/__schema121"
               },
               {
                 "type": "null"
@@ -57792,7 +57402,7 @@
           "fluidMillilitres": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema148"
+                "$ref": "#/$defs/__schema122"
               },
               {
                 "type": "null"
@@ -57803,7 +57413,7 @@
           "sodiumMilligrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema149"
+                "$ref": "#/$defs/__schema123"
               },
               {
                 "type": "null"
@@ -57814,7 +57424,7 @@
           "caffeineMilligrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema150"
+                "$ref": "#/$defs/__schema124"
               },
               {
                 "type": "null"
@@ -57852,6 +57462,362 @@
         ],
         "additionalProperties": false
       },
+      "__schema121": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 500
+      },
+      "__schema122": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 5000
+      },
+      "__schema123": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 10000
+      },
+      "__schema124": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1000
+      },
+      "__schema125": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/__schema126"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Fluid the athlete can carry, in millilitres. null when unknown."
+      },
+      "__schema126": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 20000
+      },
+      "__schema127": {
+        "type": "string",
+        "maxLength": 2000
+      },
+      "__schema128": {
+        "$ref": "#/$defs/__schema129"
+      },
+      "__schema129": {
+        "type": "object",
+        "properties": {
+          "carbohydrateGrams": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/__schema130"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Carbohydrate per hour, in grams. null when unknown."
+          },
+          "fluidMillilitres": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/__schema131"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fluid per hour, in millilitres. null when unknown."
+          },
+          "sodiumMilligrams": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/__schema132"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sodium per hour, in milligrams. null when unknown."
+          }
+        },
+        "required": [
+          "carbohydrateGrams",
+          "fluidMillilitres",
+          "sodiumMilligrams"
+        ],
+        "additionalProperties": false
+      },
+      "__schema130": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 500
+      },
+      "__schema131": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 5000
+      },
+      "__schema132": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 10000
+      },
+      "__schema133": {
+        "$ref": "#/$defs/__schema129"
+      },
+      "__schema134": {
+        "type": "string",
+        "maxLength": 1500,
+        "description": "Short race briefing in plain text, at most 1500 characters. Only what the other tabs do not already show."
+      },
+      "__schema135": {
+        "maxItems": 200,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/__schema136"
+        },
+        "description": "Pacing by course section, in course order."
+      },
+      "__schema136": {
+        "type": "object",
+        "properties": {
+          "fromMeters": {
+            "description": "Section start, in meters from the start line.",
+            "$ref": "#/$defs/__schema36"
+          },
+          "toMeters": {
+            "description": "Section end, in meters from the start line.",
+            "$ref": "#/$defs/__schema36"
+          },
+          "effort": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Effort or run and walk guidance for this section."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
+          }
+        },
+        "required": [
+          "fromMeters",
+          "toMeters",
+          "effort"
+        ],
+        "additionalProperties": false
+      },
+      "__schema137": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/__schema138"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "__schema138": {
+        "type": "string",
+        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+        "description": "Wall-clock time in the profile timezone, HH:MM."
+      },
+      "__schema139": {
+        "$ref": "#/$defs/__schema140"
+      },
+      "__schema140": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "dayOffset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6,
+                "description": "Days after the race date."
+              },
+              "time": {
+                "$ref": "#/$defs/__schema138"
+              }
+            },
+            "required": [
+              "dayOffset",
+              "time"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "__schema141": {
+        "maxItems": 60,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/__schema142"
+        },
+        "description": "Aid stations in course order."
+      },
+      "__schema142": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "Id of an existing aid station, as read. Leave out for a new one.",
+            "$ref": "#/$defs/__schema8"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "distanceMeters": {
+            "description": "Distance from the start line, in meters.",
+            "$ref": "#/$defs/__schema36"
+          },
+          "cutoff": {
+            "$ref": "#/$defs/__schema140"
+          },
+          "stopSeconds": {
+            "$ref": "#/$defs/__schema143"
+          },
+          "water": {
+            "type": "boolean"
+          },
+          "food": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "dropBag": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema144"
+            }
+          },
+          "action": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "name",
+          "distanceMeters",
+          "cutoff",
+          "stopSeconds",
+          "water",
+          "food",
+          "dropBag",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "__schema143": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 86400,
+        "description": "Planned stop at this station, in seconds."
+      },
+      "__schema144": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "$ref": "#/$defs/__schema8"
+          },
+          "servings": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Whole servings of the product left in the drop bag."
+          }
+        },
+        "required": [
+          "productId",
+          "servings"
+        ],
+        "additionalProperties": false
+      },
+      "__schema145": {
+        "type": "object",
+        "properties": {
+          "targets": {
+            "$ref": "#/$defs/__schema146"
+          },
+          "schedule": {
+            "$ref": "#/$defs/__schema150"
+          },
+          "cues": {
+            "$ref": "#/$defs/__schema152"
+          },
+          "daysBefore": {
+            "$ref": "#/$defs/__schema5"
+          },
+          "breakfast": {
+            "$ref": "#/$defs/__schema5"
+          },
+          "recovery": {
+            "$ref": "#/$defs/__schema5"
+          }
+        },
+        "required": [
+          "targets",
+          "schedule",
+          "cues",
+          "daysBefore",
+          "breakfast",
+          "recovery"
+        ],
+        "additionalProperties": false,
+        "description": "What to eat and drink before, during and after the race."
+      },
+      "__schema146": {
+        "type": "object",
+        "properties": {
+          "carbohydrateGramsPerHour": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/__schema147"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Target in grams of carbohydrate per hour. Null when unknown."
+          },
+          "fluidMillilitresPerHour": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/__schema148"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Target in millilitres of fluid per hour. Null when unknown."
+          },
+          "sodiumMilligramsPerHour": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/__schema149"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Target in milligrams of sodium per hour. Null when unknown."
+          }
+        },
+        "required": [
+          "carbohydrateGramsPerHour",
+          "fluidMillilitresPerHour",
+          "sodiumMilligramsPerHour"
+        ],
+        "additionalProperties": false
+      },
       "__schema147": {
         "type": "number",
         "minimum": 0,
@@ -57868,103 +57834,121 @@
         "maximum": 10000
       },
       "__schema150": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 1000
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/__schema151"
+        }
       },
       "__schema151": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "$ref": "#/$defs/__schema8"
+          },
+          "servings": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 100,
+            "description": "Servings of the product at each intake."
+          },
+          "everyMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "description": "Minutes between two intakes of the product."
+          }
+        },
+        "required": [
+          "productId",
+          "servings",
+          "everyMinutes"
+        ],
+        "additionalProperties": false
+      },
+      "__schema152": {
+        "maxItems": 20,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/__schema153"
+        }
+      },
+      "__schema153": {
+        "type": "object",
+        "properties": {
+          "when": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "when",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "__schema154": {
+        "maxItems": 60,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/__schema155"
+        },
+        "description": "Gear checklist, in the order the owner reads it."
+      },
+      "__schema155": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "Id of an existing gear item, as read. Leave out for a new one.",
+            "$ref": "#/$defs/__schema8"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "where": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Where the item goes, such as \"On me\", \"Bag\" or \"Drop bag\". Empty when not decided."
+          },
+          "mandatory": {
+            "type": "boolean",
+            "description": "Whether the race requires it."
+          }
+        },
+        "required": [
+          "name",
+          "where",
+          "mandatory"
+        ],
+        "additionalProperties": false
+      },
+      "__schema156": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema152"
+            "$ref": "#/$defs/__schema8"
           },
           {
             "type": "null"
           }
         ],
-        "description": "Fluid the athlete can carry, in millilitres. null when unknown."
-      },
-      "__schema152": {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 20000
-      },
-      "__schema153": {
-        "type": "string",
-        "maxLength": 2000
-      },
-      "__schema154": {
-        "$ref": "#/$defs/__schema155"
-      },
-      "__schema155": {
-        "type": "object",
-        "properties": {
-          "carbohydrateGrams": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/__schema156"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Carbohydrate per hour, in grams. null when unknown."
-          },
-          "fluidMillilitres": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/__schema157"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Fluid per hour, in millilitres. null when unknown."
-          },
-          "sodiumMilligrams": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/__schema158"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Sodium per hour, in milligrams. null when unknown."
-          }
-        },
-        "required": [
-          "carbohydrateGrams",
-          "fluidMillilitres",
-          "sodiumMilligrams"
-        ],
-        "additionalProperties": false
-      },
-      "__schema156": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 500
+        "description": "Id of the course the strategy was written for. Null when the race has no course."
       },
       "__schema157": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 5000
-      },
-      "__schema158": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 10000
-      },
-      "__schema159": {
-        "$ref": "#/$defs/__schema155"
-      },
-      "__schema160": {
         "type": "object",
         "properties": {
           "stationId": {
             "$ref": "#/$defs/__schema8"
           },
           "stopSeconds": {
-            "$ref": "#/$defs/__schema131"
+            "$ref": "#/$defs/__schema143"
           }
         },
         "required": [
@@ -57973,12 +57957,12 @@
         ],
         "additionalProperties": false
       },
-      "__schema161": {
+      "__schema158": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "__schema162": {
+      "__schema159": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -59055,6 +59039,46 @@
             "properties": {
               "action": {
                 "type": "string",
+                "const": "nutrition.update"
+              },
+              "expectedRevision": {
+                "description": "Revision of the athlete profile when it was read (profile.revision). The command is refused if the profile changed since.",
+                "$ref": "#/$defs/__schema8"
+              },
+              "values": {
+                "type": "object",
+                "properties": {
+                  "products": {
+                    "$ref": "#/$defs/__schema116"
+                  },
+                  "carryCapacityMillilitres": {
+                    "$ref": "#/$defs/__schema122"
+                  },
+                  "preferences": {
+                    "$ref": "#/$defs/__schema124"
+                  },
+                  "usualPerHour": {
+                    "$ref": "#/$defs/__schema125"
+                  },
+                  "goalPerHour": {
+                    "$ref": "#/$defs/__schema130"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "action",
+              "expectedRevision",
+              "values"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
                 "const": "racePlan.create"
               },
               "values": {
@@ -59068,42 +59092,34 @@
                     "$ref": "#/$defs/__schema5"
                   },
                   "briefing": {
-                    "$ref": "#/$defs/__schema116"
+                    "$ref": "#/$defs/__schema131"
                   },
                   "pacing": {
-                    "$ref": "#/$defs/__schema117"
-                  },
-                  "assumptions": {
-                    "$ref": "#/$defs/__schema119"
-                  },
-                  "openQuestions": {
-                    "$ref": "#/$defs/__schema121"
+                    "$ref": "#/$defs/__schema132"
                   },
                   "startTime": {
-                    "$ref": "#/$defs/__schema122"
+                    "$ref": "#/$defs/__schema134"
                   },
                   "finishCutoff": {
-                    "$ref": "#/$defs/__schema124"
+                    "$ref": "#/$defs/__schema136"
                   },
                   "stations": {
-                    "$ref": "#/$defs/__schema126"
+                    "$ref": "#/$defs/__schema138"
                   },
                   "nutrition": {
-                    "$ref": "#/$defs/__schema130"
+                    "$ref": "#/$defs/__schema142"
                   },
                   "gear": {
-                    "$ref": "#/$defs/__schema139"
+                    "$ref": "#/$defs/__schema151"
                   },
                   "courseId": {
-                    "$ref": "#/$defs/__schema141"
+                    "$ref": "#/$defs/__schema153"
                   }
                 },
                 "required": [
                   "eventId",
                   "briefing",
                   "pacing",
-                  "assumptions",
-                  "openQuestions",
                   "courseId"
                 ],
                 "additionalProperties": false
@@ -59132,34 +59148,28 @@
                 "type": "object",
                 "properties": {
                   "briefing": {
-                    "$ref": "#/$defs/__schema116"
+                    "$ref": "#/$defs/__schema131"
                   },
                   "pacing": {
-                    "$ref": "#/$defs/__schema117"
-                  },
-                  "assumptions": {
-                    "$ref": "#/$defs/__schema119"
-                  },
-                  "openQuestions": {
-                    "$ref": "#/$defs/__schema121"
+                    "$ref": "#/$defs/__schema132"
                   },
                   "startTime": {
-                    "$ref": "#/$defs/__schema122"
+                    "$ref": "#/$defs/__schema134"
                   },
                   "finishCutoff": {
-                    "$ref": "#/$defs/__schema124"
+                    "$ref": "#/$defs/__schema136"
                   },
                   "stations": {
-                    "$ref": "#/$defs/__schema126"
+                    "$ref": "#/$defs/__schema138"
                   },
                   "nutrition": {
-                    "$ref": "#/$defs/__schema130"
+                    "$ref": "#/$defs/__schema142"
                   },
                   "gear": {
-                    "$ref": "#/$defs/__schema139"
+                    "$ref": "#/$defs/__schema151"
                   },
                   "courseId": {
-                    "$ref": "#/$defs/__schema141"
+                    "$ref": "#/$defs/__schema153"
                   }
                 },
                 "required": [
@@ -59171,46 +59181,6 @@
             "required": [
               "action",
               "id",
-              "expectedRevision",
-              "values"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "action": {
-                "type": "string",
-                "const": "nutrition.update"
-              },
-              "expectedRevision": {
-                "description": "Revision of the athlete profile when it was read (profile.revision). The command is refused if the profile changed since.",
-                "$ref": "#/$defs/__schema8"
-              },
-              "values": {
-                "type": "object",
-                "properties": {
-                  "products": {
-                    "$ref": "#/$defs/__schema142"
-                  },
-                  "carryCapacityMillilitres": {
-                    "$ref": "#/$defs/__schema148"
-                  },
-                  "preferences": {
-                    "$ref": "#/$defs/__schema150"
-                  },
-                  "usualPerHour": {
-                    "$ref": "#/$defs/__schema151"
-                  },
-                  "goalPerHour": {
-                    "$ref": "#/$defs/__schema156"
-                  }
-                },
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "action",
               "expectedRevision",
               "values"
             ],
@@ -59234,7 +59204,7 @@
                     "$ref": "#/$defs/__schema5"
                   },
                   "courseId": {
-                    "$ref": "#/$defs/__schema141"
+                    "$ref": "#/$defs/__schema153"
                   },
                   "name": {
                     "type": "string",
@@ -59283,7 +59253,7 @@
                     "maxItems": 60,
                     "type": "array",
                     "items": {
-                      "$ref": "#/$defs/__schema157"
+                      "$ref": "#/$defs/__schema154"
                     },
                     "description": "Only the aid stations whose stop differs from the race plan. Every other station keeps the stop of the plan."
                   }
@@ -60226,409 +60196,15 @@
         "$ref": "#/$defs/__schema102"
       },
       "__schema116": {
-        "description": "Race briefing in plain text.",
-        "$ref": "#/$defs/__schema2"
-      },
-      "__schema117": {
-        "maxItems": 200,
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/__schema118"
-        },
-        "description": "Pacing by course section, in course order."
-      },
-      "__schema118": {
-        "type": "object",
-        "properties": {
-          "fromMeters": {
-            "description": "Section start, in meters from the start line.",
-            "$ref": "#/$defs/__schema33"
-          },
-          "toMeters": {
-            "description": "Section end, in meters from the start line.",
-            "$ref": "#/$defs/__schema33"
-          },
-          "effort": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 120,
-            "description": "Effort or run and walk guidance for this section."
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 60,
-            "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
-          }
-        },
-        "required": [
-          "fromMeters",
-          "toMeters",
-          "effort"
-        ],
-        "additionalProperties": false
-      },
-      "__schema119": {
-        "maxItems": 20,
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/__schema120"
-        },
-        "description": "What the strategy takes for granted."
-      },
-      "__schema120": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 300
-      },
-      "__schema121": {
-        "maxItems": 20,
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/__schema120"
-        },
-        "description": "What the athlete still has to answer for the strategy to hold."
-      },
-      "__schema122": {
-        "anyOf": [
-          {
-            "$ref": "#/$defs/__schema123"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "__schema123": {
-        "type": "string",
-        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
-        "description": "Wall-clock time in the profile timezone, HH:MM."
-      },
-      "__schema124": {
-        "$ref": "#/$defs/__schema125"
-      },
-      "__schema125": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "dayOffset": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 6,
-                "description": "Days after the race date."
-              },
-              "time": {
-                "$ref": "#/$defs/__schema123"
-              }
-            },
-            "required": [
-              "dayOffset",
-              "time"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "__schema126": {
-        "maxItems": 60,
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/__schema127"
-        },
-        "description": "Aid stations in course order."
-      },
-      "__schema127": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "description": "Id of an existing aid station, as read. Leave out for a new one.",
-            "$ref": "#/$defs/__schema5"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80
-          },
-          "distanceMeters": {
-            "description": "Distance from the start line, in meters.",
-            "$ref": "#/$defs/__schema33"
-          },
-          "cutoff": {
-            "$ref": "#/$defs/__schema125"
-          },
-          "stopSeconds": {
-            "$ref": "#/$defs/__schema128"
-          },
-          "water": {
-            "type": "boolean"
-          },
-          "food": {
-            "type": "string",
-            "maxLength": 200
-          },
-          "dropBag": {
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/__schema129"
-            }
-          },
-          "action": {
-            "type": "string",
-            "maxLength": 300
-          }
-        },
-        "required": [
-          "name",
-          "distanceMeters",
-          "cutoff",
-          "stopSeconds",
-          "water",
-          "food",
-          "dropBag",
-          "action"
-        ],
-        "additionalProperties": false
-      },
-      "__schema128": {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 86400,
-        "description": "Planned stop at this station, in seconds."
-      },
-      "__schema129": {
-        "type": "object",
-        "properties": {
-          "productId": {
-            "$ref": "#/$defs/__schema5"
-          },
-          "servings": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100,
-            "description": "Whole servings of the product left in the drop bag."
-          }
-        },
-        "required": [
-          "productId",
-          "servings"
-        ],
-        "additionalProperties": false
-      },
-      "__schema130": {
-        "type": "object",
-        "properties": {
-          "targets": {
-            "$ref": "#/$defs/__schema131"
-          },
-          "schedule": {
-            "$ref": "#/$defs/__schema135"
-          },
-          "cues": {
-            "$ref": "#/$defs/__schema137"
-          },
-          "daysBefore": {
-            "$ref": "#/$defs/__schema2"
-          },
-          "breakfast": {
-            "$ref": "#/$defs/__schema2"
-          },
-          "recovery": {
-            "$ref": "#/$defs/__schema2"
-          }
-        },
-        "required": [
-          "targets",
-          "schedule",
-          "cues",
-          "daysBefore",
-          "breakfast",
-          "recovery"
-        ],
-        "additionalProperties": false,
-        "description": "What to eat and drink before, during and after the race."
-      },
-      "__schema131": {
-        "type": "object",
-        "properties": {
-          "carbohydrateGramsPerHour": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/__schema132"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Target in grams of carbohydrate per hour. Null when unknown."
-          },
-          "fluidMillilitresPerHour": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/__schema133"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Target in millilitres of fluid per hour. Null when unknown."
-          },
-          "sodiumMilligramsPerHour": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/__schema134"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Target in milligrams of sodium per hour. Null when unknown."
-          }
-        },
-        "required": [
-          "carbohydrateGramsPerHour",
-          "fluidMillilitresPerHour",
-          "sodiumMilligramsPerHour"
-        ],
-        "additionalProperties": false
-      },
-      "__schema132": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 500
-      },
-      "__schema133": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 5000
-      },
-      "__schema134": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 10000
-      },
-      "__schema135": {
-        "maxItems": 30,
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/__schema136"
-        }
-      },
-      "__schema136": {
-        "type": "object",
-        "properties": {
-          "productId": {
-            "$ref": "#/$defs/__schema5"
-          },
-          "servings": {
-            "type": "number",
-            "exclusiveMinimum": 0,
-            "maximum": 100,
-            "description": "Servings of the product at each intake."
-          },
-          "everyMinutes": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1440,
-            "description": "Minutes between two intakes of the product."
-          }
-        },
-        "required": [
-          "productId",
-          "servings",
-          "everyMinutes"
-        ],
-        "additionalProperties": false
-      },
-      "__schema137": {
-        "maxItems": 20,
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/__schema138"
-        }
-      },
-      "__schema138": {
-        "type": "object",
-        "properties": {
-          "when": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 300
-          }
-        },
-        "required": [
-          "when",
-          "text"
-        ],
-        "additionalProperties": false
-      },
-      "__schema139": {
-        "maxItems": 60,
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/__schema140"
-        },
-        "description": "Gear checklist, in the order the owner reads it."
-      },
-      "__schema140": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "description": "Id of an existing gear item, as read. Leave out for a new one.",
-            "$ref": "#/$defs/__schema5"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80
-          },
-          "where": {
-            "type": "string",
-            "maxLength": 60,
-            "description": "Where the item goes, such as \"On me\", \"Bag\" or \"Drop bag\". Empty when not decided."
-          },
-          "mandatory": {
-            "type": "boolean",
-            "description": "Whether the race requires it."
-          }
-        },
-        "required": [
-          "name",
-          "where",
-          "mandatory"
-        ],
-        "additionalProperties": false
-      },
-      "__schema141": {
-        "anyOf": [
-          {
-            "$ref": "#/$defs/__schema5"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "description": "Id of the course the strategy was written for. Null when the race has no course."
-      },
-      "__schema142": {
         "minItems": 1,
         "maxItems": 50,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema143"
+          "$ref": "#/$defs/__schema117"
         },
         "description": "Products to add or replace, matched by id. Send each whole product. A product with a new id is added, and a product left out stays as it is. Products cannot be removed."
       },
-      "__schema143": {
+      "__schema117": {
         "type": "object",
         "properties": {
           "id": {
@@ -60649,7 +60225,7 @@
           "carbohydrateGrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema144"
+                "$ref": "#/$defs/__schema118"
               },
               {
                 "type": "null"
@@ -60660,7 +60236,7 @@
           "fluidMillilitres": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema145"
+                "$ref": "#/$defs/__schema119"
               },
               {
                 "type": "null"
@@ -60671,7 +60247,7 @@
           "sodiumMilligrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema146"
+                "$ref": "#/$defs/__schema120"
               },
               {
                 "type": "null"
@@ -60682,7 +60258,7 @@
           "caffeineMilligrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema147"
+                "$ref": "#/$defs/__schema121"
               },
               {
                 "type": "null"
@@ -60720,6 +60296,362 @@
         ],
         "additionalProperties": false
       },
+      "__schema118": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 500
+      },
+      "__schema119": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 5000
+      },
+      "__schema120": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 10000
+      },
+      "__schema121": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1000
+      },
+      "__schema122": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/__schema123"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Fluid the athlete can carry, in millilitres. null when unknown."
+      },
+      "__schema123": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 20000
+      },
+      "__schema124": {
+        "type": "string",
+        "maxLength": 2000
+      },
+      "__schema125": {
+        "$ref": "#/$defs/__schema126"
+      },
+      "__schema126": {
+        "type": "object",
+        "properties": {
+          "carbohydrateGrams": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/__schema127"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Carbohydrate per hour, in grams. null when unknown."
+          },
+          "fluidMillilitres": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/__schema128"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fluid per hour, in millilitres. null when unknown."
+          },
+          "sodiumMilligrams": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/__schema129"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sodium per hour, in milligrams. null when unknown."
+          }
+        },
+        "required": [
+          "carbohydrateGrams",
+          "fluidMillilitres",
+          "sodiumMilligrams"
+        ],
+        "additionalProperties": false
+      },
+      "__schema127": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 500
+      },
+      "__schema128": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 5000
+      },
+      "__schema129": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 10000
+      },
+      "__schema130": {
+        "$ref": "#/$defs/__schema126"
+      },
+      "__schema131": {
+        "type": "string",
+        "maxLength": 1500,
+        "description": "Short race briefing in plain text, at most 1500 characters. Only what the other tabs do not already show."
+      },
+      "__schema132": {
+        "maxItems": 200,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/__schema133"
+        },
+        "description": "Pacing by course section, in course order."
+      },
+      "__schema133": {
+        "type": "object",
+        "properties": {
+          "fromMeters": {
+            "description": "Section start, in meters from the start line.",
+            "$ref": "#/$defs/__schema33"
+          },
+          "toMeters": {
+            "description": "Section end, in meters from the start line.",
+            "$ref": "#/$defs/__schema33"
+          },
+          "effort": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Effort or run and walk guidance for this section."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Short name for this section, such as \"Long climb to the pass\". Optional."
+          }
+        },
+        "required": [
+          "fromMeters",
+          "toMeters",
+          "effort"
+        ],
+        "additionalProperties": false
+      },
+      "__schema134": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/__schema135"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "__schema135": {
+        "type": "string",
+        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+        "description": "Wall-clock time in the profile timezone, HH:MM."
+      },
+      "__schema136": {
+        "$ref": "#/$defs/__schema137"
+      },
+      "__schema137": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "dayOffset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6,
+                "description": "Days after the race date."
+              },
+              "time": {
+                "$ref": "#/$defs/__schema135"
+              }
+            },
+            "required": [
+              "dayOffset",
+              "time"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "__schema138": {
+        "maxItems": 60,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/__schema139"
+        },
+        "description": "Aid stations in course order."
+      },
+      "__schema139": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "Id of an existing aid station, as read. Leave out for a new one.",
+            "$ref": "#/$defs/__schema5"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "distanceMeters": {
+            "description": "Distance from the start line, in meters.",
+            "$ref": "#/$defs/__schema33"
+          },
+          "cutoff": {
+            "$ref": "#/$defs/__schema137"
+          },
+          "stopSeconds": {
+            "$ref": "#/$defs/__schema140"
+          },
+          "water": {
+            "type": "boolean"
+          },
+          "food": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "dropBag": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema141"
+            }
+          },
+          "action": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "name",
+          "distanceMeters",
+          "cutoff",
+          "stopSeconds",
+          "water",
+          "food",
+          "dropBag",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "__schema140": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 86400,
+        "description": "Planned stop at this station, in seconds."
+      },
+      "__schema141": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "$ref": "#/$defs/__schema5"
+          },
+          "servings": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Whole servings of the product left in the drop bag."
+          }
+        },
+        "required": [
+          "productId",
+          "servings"
+        ],
+        "additionalProperties": false
+      },
+      "__schema142": {
+        "type": "object",
+        "properties": {
+          "targets": {
+            "$ref": "#/$defs/__schema143"
+          },
+          "schedule": {
+            "$ref": "#/$defs/__schema147"
+          },
+          "cues": {
+            "$ref": "#/$defs/__schema149"
+          },
+          "daysBefore": {
+            "$ref": "#/$defs/__schema2"
+          },
+          "breakfast": {
+            "$ref": "#/$defs/__schema2"
+          },
+          "recovery": {
+            "$ref": "#/$defs/__schema2"
+          }
+        },
+        "required": [
+          "targets",
+          "schedule",
+          "cues",
+          "daysBefore",
+          "breakfast",
+          "recovery"
+        ],
+        "additionalProperties": false,
+        "description": "What to eat and drink before, during and after the race."
+      },
+      "__schema143": {
+        "type": "object",
+        "properties": {
+          "carbohydrateGramsPerHour": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/__schema144"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Target in grams of carbohydrate per hour. Null when unknown."
+          },
+          "fluidMillilitresPerHour": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/__schema145"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Target in millilitres of fluid per hour. Null when unknown."
+          },
+          "sodiumMilligramsPerHour": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/__schema146"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Target in milligrams of sodium per hour. Null when unknown."
+          }
+        },
+        "required": [
+          "carbohydrateGramsPerHour",
+          "fluidMillilitresPerHour",
+          "sodiumMilligramsPerHour"
+        ],
+        "additionalProperties": false
+      },
       "__schema144": {
         "type": "number",
         "minimum": 0,
@@ -60736,103 +60668,121 @@
         "maximum": 10000
       },
       "__schema147": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 1000
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/__schema148"
+        }
       },
       "__schema148": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "$ref": "#/$defs/__schema5"
+          },
+          "servings": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 100,
+            "description": "Servings of the product at each intake."
+          },
+          "everyMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "description": "Minutes between two intakes of the product."
+          }
+        },
+        "required": [
+          "productId",
+          "servings",
+          "everyMinutes"
+        ],
+        "additionalProperties": false
+      },
+      "__schema149": {
+        "maxItems": 20,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/__schema150"
+        }
+      },
+      "__schema150": {
+        "type": "object",
+        "properties": {
+          "when": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "when",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "__schema151": {
+        "maxItems": 60,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/__schema152"
+        },
+        "description": "Gear checklist, in the order the owner reads it."
+      },
+      "__schema152": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "Id of an existing gear item, as read. Leave out for a new one.",
+            "$ref": "#/$defs/__schema5"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "where": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Where the item goes, such as \"On me\", \"Bag\" or \"Drop bag\". Empty when not decided."
+          },
+          "mandatory": {
+            "type": "boolean",
+            "description": "Whether the race requires it."
+          }
+        },
+        "required": [
+          "name",
+          "where",
+          "mandatory"
+        ],
+        "additionalProperties": false
+      },
+      "__schema153": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema149"
+            "$ref": "#/$defs/__schema5"
           },
           {
             "type": "null"
           }
         ],
-        "description": "Fluid the athlete can carry, in millilitres. null when unknown."
-      },
-      "__schema149": {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 20000
-      },
-      "__schema150": {
-        "type": "string",
-        "maxLength": 2000
-      },
-      "__schema151": {
-        "$ref": "#/$defs/__schema152"
-      },
-      "__schema152": {
-        "type": "object",
-        "properties": {
-          "carbohydrateGrams": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/__schema153"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Carbohydrate per hour, in grams. null when unknown."
-          },
-          "fluidMillilitres": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/__schema154"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Fluid per hour, in millilitres. null when unknown."
-          },
-          "sodiumMilligrams": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/__schema155"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Sodium per hour, in milligrams. null when unknown."
-          }
-        },
-        "required": [
-          "carbohydrateGrams",
-          "fluidMillilitres",
-          "sodiumMilligrams"
-        ],
-        "additionalProperties": false
-      },
-      "__schema153": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 500
+        "description": "Id of the course the strategy was written for. Null when the race has no course."
       },
       "__schema154": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 5000
-      },
-      "__schema155": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 10000
-      },
-      "__schema156": {
-        "$ref": "#/$defs/__schema152"
-      },
-      "__schema157": {
         "type": "object",
         "properties": {
           "stationId": {
             "$ref": "#/$defs/__schema5"
           },
           "stopSeconds": {
-            "$ref": "#/$defs/__schema128"
+            "$ref": "#/$defs/__schema140"
           }
         },
         "required": [
@@ -61354,20 +61304,22 @@
               "description": "Pacing by course section, in course order."
             },
             "assumptions": {
+              "default": [],
               "maxItems": 20,
               "type": "array",
               "items": {
                 "$ref": "#/$defs/__schema92"
               },
-              "description": "What the strategy takes for granted."
+              "description": "Written before this release. No longer shown."
             },
             "openQuestions": {
+              "default": [],
               "maxItems": 20,
               "type": "array",
               "items": {
                 "$ref": "#/$defs/__schema92"
               },
-              "description": "What the athlete still has to answer for the strategy to hold."
+              "description": "Written before this release. No longer shown."
             },
             "startTime": {
               "default": null,

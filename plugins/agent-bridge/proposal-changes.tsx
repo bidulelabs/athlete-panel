@@ -311,8 +311,6 @@ export function ReviewChange({
       ? [
           data.events.find((event) => event.id === record.eventId)?.title,
           pluralCountLabel(record.pacing.length, 'section'),
-          pluralCountLabel(record.assumptions.length, 'assumption'),
-          pluralCountLabel(record.openQuestions.length, 'open question'),
           pluralCountLabel(record.stations.length, 'aid station'),
           pluralCountLabel(record.nutrition.schedule.length, 'scheduled product'),
         ]

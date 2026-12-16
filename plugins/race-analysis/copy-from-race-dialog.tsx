@@ -66,16 +66,6 @@ function foodPlanSummary({
     .join(' · ');
 }
 
-function briefingSummary({ briefing, assumptions, openQuestions }: RacePlan) {
-  return [
-    briefing && 'briefing',
-    assumptions.length > 0 && count(assumptions.length, 'assumption'),
-    openQuestions.length > 0 && count(openQuestions.length, 'open question'),
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
-
 function PartRow({
   title,
   summary,
@@ -193,11 +183,11 @@ function CopyChoices({
           onChange={(foodPlan) => onWantedChange({ foodPlan })}
         />
         <PartRow
-          title="Briefing, assumptions and open questions"
+          title="Briefing"
           summary={
             briefing
-              ? `${briefingSummary(briefing)}. Race text: copy it only if it still fits this race.`
-              : 'This race has no briefing, assumption or open question.'
+              ? 'Race text: copy it only if it still fits this race.'
+              : 'This race has no briefing.'
           }
           checked={parts.briefing}
           disabled={busy || !briefing}

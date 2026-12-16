@@ -20,6 +20,7 @@ import {
   normalizeAnalyseDay,
 } from '../../plugins/coros/normalize';
 import { corosHeartRate, thresholdZones } from '../../plugins/coros/profile-sync';
+import { uniqueHealth } from '../../plugins/coros/service';
 import { CorosError, createCorosClient, passwordDigest } from '../../plugins/coros/transport';
 
 const json = (body: unknown, status = 200) =>
@@ -417,5 +418,19 @@ describe('COROS heart rate for the profile', () => {
 
   it('sets running zones like COROS, from threshold heart rate', () => {
     expect(thresholdZones(172)).toEqual([155, 163, 175, 182]);
+  });
+});
+
+describe('COROS health import', () => {
+  it('keeps one record when the MCP and the Training Hub report the same day', () => {
+    const record = (value: number) => ({
+      provider: 'coros' as const,
+      externalId: 'coros:vo2max:2026-12-16',
+      metric: 'vo2max' as const,
+      localDate: '2026-12-16',
+      measuredAt: null,
+      value,
+    });
+    expect(uniqueHealth([record(61), record(62)])).toEqual([record(62)]);
   });
 });

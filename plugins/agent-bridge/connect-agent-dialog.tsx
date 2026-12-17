@@ -34,7 +34,7 @@ const instructions = {
   Approve: {
     title: 'Approve access',
     description:
-      'Open the link from your agent and enter the code. Review what to share, the dates and when access expires before you approve.',
+      'Open the link and check that the code matches the one from your agent. Review what to share, the dates and when access expires before you approve.',
   },
   Terminal: {
     title: 'Use a terminal',
@@ -243,8 +243,8 @@ function TerminalSetup({
         </p>
       )}
       <p>
-        Open the link and enter the code to review access. If you don’t have <code>shasum</code>,
-        see the{' '}
+        Open the link and check that the code matches your terminal. If you don’t have{' '}
+        <code>shasum</code>, see the{' '}
         <a href={guide} target="_blank" rel="noreferrer">
           setup guide
         </a>

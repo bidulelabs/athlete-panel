@@ -32,9 +32,9 @@ test('standalone agent submits, keeps its profile after a decline and disconnect
     await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
     await page.getByLabel('Password', { exact: true }).fill(password!);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await page
-      .getByLabel('Approval code', { exact: true })
-      .fill(pairing.output().match(/Approval code: ([A-F0-9-]+)/)![1]);
+    await expect(page.getByLabel('Approval code', { exact: true })).toHaveValue(
+      pairing.output().match(/Approval code: ([A-F0-9-]+)/)![1],
+    );
     await expect(page.getByLabel('Access duration')).toHaveValue('168');
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     expect(await pairing.done).toBe(0);
@@ -104,20 +104,23 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect.poll(process.output).toContain('Approval code:');
     const code = process.output().match(/Approval code: ([A-F0-9-]+)/)![1];
     const link = process.output().match(/Open: (http[^\s]+)/)![1];
+    const requestUrl = link.split('#')[0];
+    expect(requestUrl).toMatch(/\/agent\?connect=[a-f0-9-]{36}$/);
+    expect(link).toBe(`${requestUrl}#code=${code}`);
     await page.goto(link);
-    await expect(page).toHaveURL(/\/login\?next=/);
+    await expect(page).toHaveURL(
+      `/login?next=${encodeURIComponent(requestUrl.slice(baseURL!.length))}`,
+    );
     await page.getByLabel('Password', { exact: true }).fill(password!);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(
       page.getByRole('heading', { name: 'Connect your training assistant' }),
     ).toBeVisible();
-    await expect(
-      page.getByText('Match the code in your AI conversation or terminal.', { exact: false }),
-    ).toBeVisible();
-    await expect(page.getByText(code)).toHaveCount(0);
+    await expect(page).toHaveURL(requestUrl);
+    await expect(page.getByText('Check that this code matches', { exact: false })).toBeVisible();
     const approve = page.getByRole('button', { name: 'Connect assistant', exact: true });
     const codeField = page.getByLabel('Approval code', { exact: true });
-    await codeField.fill(code.toLowerCase());
+    await expect(codeField).toHaveValue(code);
     const expiry = page.getByLabel('Access duration');
     const summary = page.getByRole('region', { name: 'Access summary' });
     const today = demoProfileDate();
@@ -147,7 +150,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary).toContainText('Log workouts: permitted');
     await expect(summary).toContainText('Create races and goals: permitted');
     await page.evaluate(() => window.scrollTo(0, 0));
-    const approvalFields = await page.locator('.connection-access').boundingBox();
+    const approvalFields = await page.locator('form').filter({ has: codeField }).boundingBox();
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;
@@ -377,9 +380,9 @@ for (const includeDay of [true, false]) {
       await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
         `${bounds.from} through ${bounds.to}`,
       );
-      await page
-        .getByLabel('Approval code', { exact: true })
-        .fill(process.output().match(/Approval code: ([A-F0-9-]+)/)![1]!);
+      await expect(page.getByLabel('Approval code', { exact: true })).toHaveValue(
+        process.output().match(/Approval code: ([A-F0-9-]+)/)![1]!,
+      );
       const approving = page.waitForResponse((r) => r.url().endsWith('/approve-connection'));
       await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
       const approval = await (await approving).json();
@@ -449,7 +452,9 @@ for (const analysisOnly of [false, true]) {
           'Change plan phases: not permitted',
         );
       }
-      await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
+      const codeField = page.getByLabel('Approval code', { exact: true });
+      await expect(codeField).toHaveValue('');
+      await codeField.fill(pending.code);
       const response = page.waitForResponse((r) =>
         r.url().endsWith('/agent-bridge/approve-connection'),
       );
@@ -642,6 +647,45 @@ test('declining preserves an existing local credential and never issues agent ac
       await process.done;
     }
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('a malformed code is cleared and opening a complete link grants no access', async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const started = await request.post('/api/agent/connect', {
+    data: { label: 'Synthetic link check' },
+  });
+  expect(started.ok()).toBe(true);
+  const pending = await started.json();
+  const headers = { Authorization: `Bearer ${pending.token}` };
+  const url = `/agent?connect=${pending.id}`;
+  const codeField = page.getByLabel('Approval code', { exact: true });
+  try {
+    const login = await page.request.post('/api/auth/login', {
+      headers: { Origin: baseURL! },
+      data: { password },
+    });
+    expect(login.ok()).toBe(true);
+    await page.goto(`${url}#code=${pending.code}&code=AAAA-AAAA`);
+    await expect(codeField).toHaveValue('');
+    await expect(page).toHaveURL(url);
+    await expect(
+      page.getByText('Enter the code from your AI conversation or terminal.'),
+    ).toBeVisible();
+
+    await page.goto('/agent');
+    await page.goto(`${url}#code=${pending.code}`);
+    await expect(codeField).toHaveValue(pending.code);
+    await expect(page).toHaveURL(url);
+    const status = await request.get('/api/agent/connect', { headers });
+    expect(await status.json()).toMatchObject({ status: 'pending', grant: null });
+    await page.reload();
+    await expect(codeField).toHaveValue('');
+  } finally {
+    await request.post('/api/agent/connect-cancel', { headers, data: {} });
   }
 });
 

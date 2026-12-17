@@ -18,7 +18,7 @@ Run the following command and keep it running while the athlete approves.
 node athlete-panel.mjs --url ORIGIN connect --no-open
 ```
 
-For a single completed workout, add `--log-workout YYYY-MM-DD` with its performed date. Share only the approval link and pairing code from the command. The athlete enters the code, reviews the data shared and chooses permissions and expiry, then approves or declines in the browser. Never sign in or approve on their behalf. Never ask for a password or pasted token. Wait for **Connected.** before reading data. A declined or expired request ends setup.
+For a single completed workout, add `--log-workout YYYY-MM-DD` with its performed date. Share only the complete approval link (including `#code=…`) and the pairing code shown alongside it. Ask the athlete to check that the prefilled code matches, or enter it if the field is empty. The athlete reviews the data shared and chooses permissions and expiry, then approves or declines in the browser. Never sign in or approve on their behalf. Never ask for a password or pasted token. Wait for **Connected.** before reading data. A declined or expired request ends setup.
 
 The CLI stores each instance's credential privately on this machine. Reuse an existing connection for the same instance while its grant is valid. For the shared demo, use fictional data only, stay in the approving browser session, and expect at most one hour of access. Applied edits are visible to other visitors.
 

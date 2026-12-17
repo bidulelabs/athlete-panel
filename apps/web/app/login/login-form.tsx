@@ -7,10 +7,12 @@ import { Activity, ArrowRight, ShieldCheck } from 'lucide-react';
 import { ErrorMessage, Field, SubmitButton } from '@athlete-panel/ui';
 import { clearOfflineCalendar } from '../../../../plugins/calendar/offline/storage';
 import { readOwnerStatus } from '@athlete-panel/ui/owner-status';
+import { useAgentApprovalCode } from '@athlete-panel/ui/hooks/use-agent-approval-code';
 
 const unreachableMessage = 'Unable to reach this instance. Please refresh and try again.';
 
 export default function LoginForm({ demoPassword }: { demoPassword: string | null }) {
+  const approvalCode = useAgentApprovalCode();
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -47,9 +49,12 @@ export default function LoginForm({ demoPassword }: { demoPassword: string | nul
               : (value.error?.message ?? 'Unable to sign in. Check your password.'),
         );
       const next = new URLSearchParams(window.location.search).get('next');
-      window.location.assign(
-        next && /^\/agent(?:\?connect=[a-f0-9-]{36})?$/i.test(next) ? next : '/calendar',
-      );
+      if (next && /^\/agent\?connect=[a-f0-9-]{36}$/i.test(next)) {
+        // Keep the pairing code out of the server-visible next parameter.
+        window.location.replace(approvalCode ? `${next}#code=${approvalCode}` : next);
+      } else {
+        window.location.assign(next && /^\/agent$/i.test(next) ? next : '/calendar');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');
     } finally {

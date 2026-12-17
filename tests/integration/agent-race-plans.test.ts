@@ -1493,17 +1493,18 @@ describe('race scenarios in the context', () => {
     },
   );
 
-  it('refuses a grant that shares scenarios for a race outside the next year, and creates nothing', async () => {
+  it('allows distant races but refuses past or missing races when sharing scenarios', async () => {
     const farRaceId = randomUUID();
     await owner([race(farRaceId, 'Synthetic far race', '2028-01-15')]);
-    for (const raceIds of [[pastRaceId], [farRaceId], [raceId, pastRaceId], [randomUUID()]])
+    for (const raceIds of [[pastRaceId], [raceId, pastRaceId], [randomUUID()]])
       await expect(grantWithRace({ raceIds, allowRaceScenarios: true })).rejects.toMatchObject({
         code: 'invalid_race',
       });
     expect(await connection()`select id from host.grants`).toHaveLength(0);
     await grantWithRace({ raceIds: [raceId, otherRaceId], allowRaceScenarios: true });
     await grantWithRace({ raceIds: [pastRaceId] });
-    expect(await connection()`select id from host.grants`).toHaveLength(2);
+    await grantWithRace({ raceIds: [farRaceId], allowRaceScenarios: true });
+    expect(await connection()`select id from host.grants`).toHaveLength(3);
   });
 
   it('refuses a proposal written before a scenario was added', async () => {

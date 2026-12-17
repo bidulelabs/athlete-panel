@@ -4,21 +4,21 @@ import { courseRace, syntheticGpx } from '../fixtures/race-analysis';
 import {
   addReferences,
   createRace,
+  openPreparationSection,
   ownerCommand,
   setNutrition,
   signIn,
   uploadCourse,
 } from './race-helpers';
 
-const openNutrition = (page: Page) =>
-  page.getByRole('tab', { name: 'Nutrition', exact: true }).click();
+const openNutrition = (page: Page) => openPreparationSection(page, 'Nutrition');
 const targetFact = (page: Page, label: string) =>
   page
     .locator('.race-nutrition-targets > div')
     .filter({ has: page.getByText(label, { exact: true }) });
 const reviewNotice = (page: Page) =>
   page.getByText(
-    'The course or your target changed after this plan was written. Check that the nutrition plan still holds.',
+    'The course or your target changed after this strategy was written. Check that it still holds.',
     { exact: true },
   );
 
@@ -32,12 +32,13 @@ for (const theme of ['light', 'dark']) {
     const raceId = await createRace(page, baseURL!);
     await page.goto(`/races?race=${raceId}`);
     await uploadCourse(page, syntheticGpx());
-    await page.getByRole('tab', { name: 'Scenarios', exact: true }).focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(page.getByRole('tab', { name: 'Nutrition', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    await page.getByRole('tab', { name: 'Preparation', exact: true }).click();
+    await page
+      .locator('summary')
+      .filter({ has: page.locator('.race-fold-title', { hasText: /^Nutrition$/ }) })
+      .focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('details.race-fold[open] .race-nutrition')).toBeVisible();
     await expect(page.getByText('Your plan, not a prescription')).toHaveCount(0);
     await expect(
       page.getByText('Targets and quantities are what you agreed and tested.'),
@@ -48,7 +49,9 @@ for (const theme of ['light', 'dark']) {
     );
     await expect(page.getByText('No hourly targets yet', { exact: true })).toBeVisible();
     await expect(page.locator('.race-nutrition-targets')).toHaveCount(0);
-    await expect(page.locator('summary:visible')).toContainText('From Settings · Vegetarian.');
+    await expect(page.locator('.race-nutrition summary:visible')).toContainText(
+      'From Settings · Vegetarian.',
+    );
 
     await page.getByRole('button', { name: 'Set targets', exact: true }).focus();
     await page.keyboard.press('Enter');
@@ -92,7 +95,7 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByText('04:00 · oats and a banana.', { exact: true })).toBeVisible();
 
     await uploadCourse(page, syntheticGpx({ km: 30, salt: 'replacement' }), true);
-    await openNutrition(page);
+    await page.getByRole('tab', { name: 'Preparation', exact: true }).click();
     await expect(reviewNotice(page)).toBeVisible();
     await page.getByRole('button', { name: 'Mark as reviewed', exact: true }).click();
     await expect(reviewNotice(page)).toHaveCount(0);

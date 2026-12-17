@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { courseRace } from '../fixtures/race-analysis';
-import { createRace, ownerCommand, signIn } from './race-helpers';
+import { createRace, openRaceCard, ownerCommand, signIn } from './race-helpers';
 
 for (const theme of ['light', 'dark']) {
   test(`Add a race from Races opens the event window on Race and selects the new race (${theme})`, async ({
@@ -26,7 +26,7 @@ for (const theme of ['light', 'dark']) {
       const selector = page.getByRole('combobox', { name: 'Race', exact: true });
       await expect(selector.locator('option:checked')).toContainText(title);
       await expect(page).toHaveURL(/\/races\?race=/);
-      await page.getByRole('tab', { name: 'Race card', exact: true }).click();
+      await openRaceCard(page);
       await expect(page.getByRole('heading', { name: title, exact: true }).first()).toBeVisible();
     } finally {
       for (const day of [date, courseRace().date]) {
@@ -71,7 +71,7 @@ test('Add a race selects the race it just saved, not one added at the same time 
     const selector = page.getByRole('combobox', { name: 'Race', exact: true });
     await expect(selector).toContainText(elsewhereTitle);
     await expect(selector.locator('option:checked')).toContainText(savedTitle);
-    await page.getByRole('tab', { name: 'Race card', exact: true }).click();
+    await openRaceCard(page);
     await expect(
       page.getByRole('heading', { name: savedTitle, exact: true }).first(),
     ).toBeVisible();

@@ -8,6 +8,14 @@ describe('tab in the page address', () => {
     expect(tabFromSearch(tabs, '?race=abc&tab=review')).toBe('review');
   });
 
+  it('opens the tab that replaced a renamed one', () => {
+    const renamedTabs = { nutrition: 'preparation' } as const;
+    expect(tabFromSearch(tabs, '?race=abc&tab=nutrition', renamedTabs)).toBe('preparation');
+    expect(tabFromSearch(tabs, '?tab=review', renamedTabs)).toBe('review');
+    expect(tabFromSearch(tabs, '?tab=unknown', renamedTabs)).toBe('course');
+    expect(tabFromSearch(tabs, '?tab=constructor', renamedTabs)).toBe('course');
+  });
+
   it('opens the first tab when the address names no tab or an unknown one', () => {
     expect(tabFromSearch(tabs, '')).toBe('course');
     expect(tabFromSearch(tabs, '?tab=nutrition')).toBe('course');

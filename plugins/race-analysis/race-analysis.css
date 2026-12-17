@@ -1643,7 +1643,11 @@
 }
 .race-folds {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+}
+.race-preparation-sections {
+  margin-top: 12px;
 }
 .race-fold {
   border: 1px solid var(--line);
@@ -1681,8 +1685,13 @@
 }
 .race-fold-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   padding: 4px 18px 20px;
+}
+.race-fold-body > .race-analysis {
+  margin: 0;
+  max-width: none;
 }
 .race-fold-body .race-hint {
   margin: 0;

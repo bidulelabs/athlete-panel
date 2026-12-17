@@ -60,6 +60,7 @@ export function Preparation({
   const [draft, setDraft] = useState<{
     racePlan: RacePlan | undefined;
     rows: RacePlan['pacing'];
+    courseId: string | null;
   } | null>(null);
   useLayoutEffect(() => {
     onDirty(draft !== null);
@@ -77,6 +78,7 @@ export function Preparation({
   const racePlan = draft ? draft.racePlan : savedPlan;
   const courseId = course?.id ?? null;
   const rows = draft ? draft.rows : (racePlan?.pacing ?? []);
+  const courseChanged = draft !== null && draft.courseId !== courseId;
   const [pacingOpen, setPacingOpen] = useState(false);
   const units = data.profile?.units ?? 'metric';
   const { envelope, weekStartsOn } = useWorkspace();
@@ -218,7 +220,7 @@ export function Preparation({
         className="race-form race-preparation-form"
         onChange={() => {
           setSaved(false);
-          if (!draft) setDraft({ racePlan: savedPlan, rows });
+          if (!draft) setDraft({ racePlan: savedPlan, rows, courseId });
         }}
         onSubmit={(event) => {
           event.preventDefault();
@@ -261,7 +263,8 @@ export function Preparation({
         </Field>
         {rows.length === 0 ? (
           <p className="race-hint">
-            No pacing sections yet. Your agent writes them from the course.
+            No pacing sections yet.
+            {agentBridgeEnabled && ' Your agent writes them from the course.'}
           </p>
         ) : (
           <div className="race-folds">
@@ -293,11 +296,12 @@ export function Preparation({
         <ErrorMessage error={action.error} />
         <div className="race-save-bar">
           <span role="status">{saved ? 'Preparation saved.' : ''}</span>
-          {draft && draft.racePlan?.revision !== savedPlan?.revision && (
+          {draft && (draft.racePlan?.revision !== savedPlan?.revision || courseChanged) && (
             <>
               <span>
-                The saved plan has changed. Your draft is retained; choose Use saved plan to start
-                again from the latest values.
+                {draft.racePlan?.revision !== savedPlan?.revision
+                  ? 'The saved plan has changed. Your draft is retained; choose Use saved plan to start again from the latest values.'
+                  : 'The course changed. Your draft is retained; choose Use saved plan to start again from the saved plan.'}
               </span>
               <Button
                 type="button"
@@ -313,7 +317,7 @@ export function Preparation({
               </Button>
             </>
           )}
-          <SubmitButton busy={action.busy} disabled={undoing.busy}>
+          <SubmitButton busy={action.busy} disabled={undoing.busy || courseChanged}>
             Save preparation
           </SubmitButton>
         </div>

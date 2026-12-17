@@ -12,7 +12,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { Button, localDate, Modal, useAction, useWorkspace } from '@athlete-panel/ui';
-import { racesUpToOneYearAhead } from './connection-periods';
+import { upcomingRaces } from './connection-periods';
 import { planningStyles } from './planning-styles';
 import { SetupIllustration } from './setup-illustration';
 import './connect-agent-dialog.css';
@@ -266,7 +266,7 @@ function RaceReminder({ raceId }: { raceId: string }) {
   if (!envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled))
     return null;
   const today = localDate(new Date(), data.profile?.timezone ?? 'Europe/Paris');
-  const race = racesUpToOneYearAhead(data.events, today).find((event) => event.id === raceId);
+  const race = upcomingRaces(data.events, today).find((event) => event.id === raceId);
   return race ? (
     <p>
       To prepare <strong>{race.title}</strong>, choose it under Races to prepare.

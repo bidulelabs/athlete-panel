@@ -8,6 +8,7 @@ import type {
   RaceScenario,
   WorkspaceState,
 } from '../../packages/contracts/src';
+import { includesAgentDate } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import {
@@ -142,7 +143,7 @@ export function assertRaceScenarioChange(
 ) {
   const race = after.events.find((event) => event.id === (change.after as RaceScenario).eventId)!;
   assert(
-    race.date >= scope.from && race.date <= scope.to,
+    includesAgentDate(scope, race.date),
     'out_of_scope',
     'The race must be within the proposal dates.',
     403,

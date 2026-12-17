@@ -2058,12 +2058,17 @@ export function addCalendarYears(date: string, years: number): string {
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   return `${String(year).padStart(4, '0')}-${monthDay === '02-29' && !leap ? '02-28' : monthDay}`;
 }
+// Invert a forward anniversary limit. February 28 in the previous year would exclude leap day.
+export function yearBeforeInclusive(end: string) {
+  const start = addCalendarYears(end, -1);
+  return addCalendarYears(start, 1) < end ? `${start.slice(0, 4)}-03-01` : start;
+}
 const boundedAgentDates = (scope: { from: string; to: string }) =>
   scope.from <= scope.to && (Date.parse(scope.to) - Date.parse(scope.from)) / 86400000 <= 120;
 export const agentScopeSchema = z.object(agentScopeFields).refine(boundedAgentDates, {
   path: ['to'],
   message:
-    'Legacy context ranges allow at most 121 inclusive days. Approve a new connection for annual planning.',
+    'Legacy context ranges allow at most 121 inclusive days. Approve a new connection to plan further ahead.',
 });
 function calendarRange(scope: { from: string; to: string }, years: number, ctx: z.RefinementCtx) {
   if (!dateSchema.safeParse(scope.from).success || !dateSchema.safeParse(scope.to).success) return;
@@ -2075,11 +2080,34 @@ function calendarRange(scope: { from: string; to: string }, years: number, ctx: 
       message: `Choose an end date from ${scope.from} through ${latest}, inclusive (at most ${years} calendar ${years === 1 ? 'year' : 'years'}).`,
     });
 }
+type AgentDates = { from: string | null; to: string | null };
+export function agentDateLabel({ from, to }: AgentDates, format = (date: string) => date) {
+  if (from === null) return to === null ? 'All dates' : `All history through ${format(to)}`;
+  if (to === null) return `From ${format(from)} onward`;
+  return `${format(from)} through ${format(to)}`;
+}
+
+export function includesAgentDate(range: AgentDates, date: string | null | undefined) {
+  return (
+    !!date && (range.from === null || date >= range.from) && (range.to === null || date <= range.to)
+  );
+}
+
+function orderedDates({ from, to }: AgentDates, ctx: z.RefinementCtx) {
+  if (from !== null && to !== null && from > to)
+    ctx.addIssue({
+      code: 'custom',
+      path: ['to'],
+      message: 'The end date must be on or after the start date.',
+    });
+}
+
 export const MAX_RACES_PER_CONNECTION = 5;
 const requestedLogActionSchema = z.enum(['workout.complete', 'workout.logStrengthLoads']);
 export const planningScopeSchema = z
   .object({
     ...agentScopeFields,
+    to: dateSchema.nullable().describe('Inclusive last proposal date, or null for no end date.'),
     // Absence must remain absent in saved scopes; old grants never gain permission.
     logOnly: requestedLogActionSchema.optional(),
     includeCoachingHistory: z.boolean().optional(),
@@ -2120,7 +2148,16 @@ export const planningScopeSchema = z
   })
   .strict()
   .superRefine((scope, ctx) => {
-    calendarRange(scope, 1, ctx);
+    orderedDates(scope, ctx);
+    if (scope.logOnly) {
+      if (scope.to === null)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['to'],
+          message: 'Choose the workout dates for a logging connection.',
+        });
+      else calendarRange({ from: scope.from, to: scope.to }, 1, ctx);
+    }
     if (
       (scope.allowEquipmentPreferences && !scope.includeEquipmentPreferences) ||
       (scope.logOnly && scope.includeEquipmentPreferences) ||
@@ -2182,6 +2219,9 @@ export const historyScopeSchema = z
     includePerformedExercises: z.boolean().optional(),
     includeFollowUp: z.boolean().optional(),
     ...agentScopeFields,
+    from: dateSchema
+      .nullable()
+      .describe('Inclusive first history date, or null for all prior history.'),
     categories: z
       .array(historyCategorySchema)
       .min(1)
@@ -2190,7 +2230,7 @@ export const historyScopeSchema = z
     weekStartsOn: z.union([z.literal(0), z.literal(1)]),
   })
   .strict()
-  .superRefine((scope, ctx) => calendarRange(scope, 5, ctx));
+  .superRefine(orderedDates);
 const accessFields = {
   version: z.literal(2),
   history: historyScopeSchema.nullable(),
@@ -2310,7 +2350,7 @@ export function describeAgentAccess(
           ...(history.includeFollowUp
             ? ['Share historical injury progress and workout feedback within selected categories.']
             : []),
-          `Historical review: ${history.from} through ${history.to}; ${history.categories.join(', ')}; ${history.includeNotes ? 'private notes included' : 'private notes excluded'}; weeks start ${history.weekStartsOn === 0 ? 'Sunday' : 'Monday'}.`,
+          `Historical review: ${agentDateLabel(history)}; ${history.categories.join(', ')}; ${history.includeNotes ? 'private notes included' : 'private notes excluded'}; weeks start ${history.weekStartsOn === 0 ? 'Sunday' : 'Monday'}.`,
         ]
       : []),
     ...(planning
@@ -2348,7 +2388,7 @@ export function describeAgentAccess(
               ]
             : []),
           ...(planning.logOnly ? ['Only requested workout logging actions can be proposed.'] : []),
-          `Training proposals: ${planning.from} through ${planning.to}; profile, training, events, injuries, activities and health; ${planning.includeNotes ? 'private notes included' : 'private notes excluded'}.`,
+          `Training proposals: ${agentDateLabel(planning)}; profile, training, events, injuries, activities and health; ${planning.includeNotes ? 'private notes included' : 'private notes excluded'}.`,
           `Create races and goals: ${planning.allowEventCreation === true ? 'permitted within the proposal dates' : 'not permitted'}.`,
           `Change plan phases: ${planning.allowPhaseChanges === true ? 'permitted for phases within the proposal dates' : 'not permitted'}.`,
           planning.allowWorkoutLogs

@@ -15,6 +15,7 @@ import {
   useWorkspace,
 } from '@athlete-panel/ui';
 import {
+  agentDateLabel,
   describeAgentAccess,
   effectiveProfile,
   historicalScope,
@@ -65,12 +66,15 @@ function ConnectionRow({
       <p className="agent-row-meta">
         {history && (
           <span>
-            History · {history.from} – {history.to}
+            {history.from === null
+              ? agentDateLabel(history)
+              : `History · ${history.from} – ${history.to}`}
           </span>
         )}
         {planning && (
           <span>
-            Planning · {planning.from} – {planning.to}
+            Planning ·{' '}
+            {planning.to === null ? agentDateLabel(planning) : `${planning.from} – ${planning.to}`}
           </span>
         )}
         <span>

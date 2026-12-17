@@ -298,6 +298,7 @@ describe('approval of a connection for several races', () => {
 
   it.each([
     ['a race today', () => [todayRaceId!]],
+    ['a race more than a year ahead', () => [farRaceId!]],
     ['a race on the last day of the year', () => [lastDayRaceId!]],
   ])('approves %s', async (_name, raceIds) => {
     const { result } = await approve(raceIds());
@@ -308,7 +309,6 @@ describe('approval of a connection for several races', () => {
     ['an id that matches no event', () => [randomUUID()]],
     ['a goal', () => [goalId!]],
     ['a race that took place', () => [pastRaceId!]],
-    ['a race more than a year ahead', () => [farRaceId!]],
     ['a valid race with an invalid one', () => [firstRace!, goalId!]],
   ])('refuses %s and creates no grant', async (_name, raceIds) => {
     const { result } = await approve(raceIds());

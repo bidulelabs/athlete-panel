@@ -1,4 +1,5 @@
 import {
+  includesAgentDate,
   defaultCoachingPreferences,
   canLinkSport,
   strengthExerciseId,
@@ -89,7 +90,7 @@ function sharedProfile(profile: Profile, scope: Scope): Profile {
   };
 }
 export function boundedContext(state: WorkspaceState, scope: Scope) {
-  const within = (date: string | null) => date !== null && date >= scope.from && date <= scope.to;
+  const within = (date: string | null) => includesAgentDate(scope, date);
   const workouts = state.workouts.filter(
     (w) =>
       within(effectiveDate(w, state.plans)) || (w.completion && within(w.completion.performedDate)),
@@ -158,7 +159,9 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
     events: state.events
       .filter((e) => within(e.date))
       .map((e) => (scope.includeNotes ? e : { ...e, notes: '' })),
-    periods: state.periods.filter((p) => p.startDate <= scope.to && p.endDate >= scope.from),
+    periods: state.periods.filter(
+      (p) => (scope.to === null || p.startDate <= scope.to) && p.endDate >= scope.from,
+    ),
     ...(scope.raceIds
       ? {
           racePlans: state.racePlans
@@ -190,7 +193,7 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
     injuries: state.injuries
       .filter((i) =>
         [scope, scope.injuryManagement].some(
-          (r) => r && i.startDate <= r.to && (!i.endDate || i.endDate >= r.from),
+          (r) => r && (r.to === null || i.startDate <= r.to) && (!i.endDate || i.endDate >= r.from),
         ),
       )
       .map(({ progress, progressEntryOrder: _entryOrder, ...i }) => {
@@ -200,7 +203,12 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
               const inRange =
                 within(point.date) ||
                 !!(range && point.date >= range.from && point.date <= range.to);
-              if (!inRange && (i.endDate || index !== progress.length - 1 || point.date > scope.to))
+              if (
+                !inRange &&
+                (i.endDate ||
+                  index !== progress.length - 1 ||
+                  (scope.to !== null && point.date > scope.to))
+              )
                 return [];
               const { notes: _notes, ...shared } = point;
               return [scope.includeNotes && inRange ? point : shared];
@@ -304,8 +312,7 @@ export function assertReadableSources(
   const created = new Set<string>();
   const createdInjuries = new Set<string>();
   const performed = new Map<string, string>();
-  const within = (date: string | null | undefined) =>
-    Boolean(date && date >= scope.from && date <= scope.to);
+  const within = (date: string | null | undefined) => includesAgentDate(scope, date);
   for (const command of commands) {
     if (
       (command.action === 'workout.create' || command.action === 'workout.update') &&
@@ -561,7 +568,7 @@ function assertEventCreation(change: EntityChange, after: WorkspaceState, scope:
     403,
   );
   assert(
-    event.date >= scope.from && event.date <= scope.to,
+    includesAgentDate(scope, event.date),
     'out_of_scope',
     'Event dates must stay within the proposal dates.',
     403,
@@ -596,7 +603,8 @@ function assertPeriodChange(change: EntityChange, scope: Scope) {
   );
   for (const period of [change.before, change.after] as (Period | null)[])
     assert(
-      !period || (period.startDate >= scope.from && period.endDate <= scope.to),
+      !period ||
+        (includesAgentDate(scope, period.startDate) && includesAgentDate(scope, period.endDate)),
       'out_of_scope',
       'Phases must stay within the proposal dates.',
       403,
@@ -616,7 +624,7 @@ function assertRacePlanChange(change: EntityChange, after: WorkspaceState, scope
   const racePlan = change.after as RacePlan;
   const race = after.events.find((event) => event.id === racePlan.eventId)!;
   assert(
-    race.date >= scope.from && race.date <= scope.to,
+    includesAgentDate(scope, race.date),
     'out_of_scope',
     'The race must be within the proposal dates.',
     403,
@@ -732,7 +740,7 @@ export function assertBounded(
       if (change.entity === 'plan') {
         const plan = value as WorkspaceState['plans'][number];
         assert(
-          plan.startDate !== null && plan.startDate >= scope.from && plan.startDate <= scope.to,
+          includesAgentDate(scope, plan.startDate),
           'out_of_scope',
           'Plan dates must stay within the grant bounds.',
           403,
@@ -743,7 +751,7 @@ export function assertBounded(
         )) {
           const date = effectiveDate(item, state.plans);
           assert(
-            date && date >= scope.from && date <= scope.to,
+            includesAgentDate(scope, date),
             'out_of_scope',
             'This plan includes records outside the grant bounds.',
             403,
@@ -754,7 +762,7 @@ export function assertBounded(
         const date =
           value === change.before ? change.beforeEffectiveDate : change.afterEffectiveDate;
         assert(
-          date && date >= scope.from && date <= scope.to,
+          includesAgentDate(scope, date),
           'out_of_scope',
           'All affected records must remain within the grant dates.',
           403,

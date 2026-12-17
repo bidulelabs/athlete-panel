@@ -1,4 +1,5 @@
 import {
+  addCalendarYears,
   healthMetricSchema,
   type HistorySummarySelection,
   type HistoryRecordOf,
@@ -17,16 +18,30 @@ type Period = {
 };
 const days = (from: string, to: string) =>
   Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+function periodStart(date: string, period: 'month' | 'week', weekStartsOn: number) {
+  return period === 'month'
+    ? `${date.slice(0, 7)}-01`
+    : addDays(date, -((new Date(`${date}T12:00:00Z`).getUTCDay() - weekStartsOn + 7) % 7));
+}
+/** Bound work per request without splitting a calendar week or month between scans. */
+export function summaryWindow(
+  from: string,
+  to: string,
+  period: 'month' | 'week',
+  weekStartsOn: number,
+) {
+  const anniversary = addCalendarYears(from, 5);
+  if (anniversary.length !== 10 || anniversary >= to) return { from, to, next: null };
+  const next = periodStart(anniversary, period, weekStartsOn);
+  return { from, to: addDays(next, -1), next };
+}
 export function historyPeriods(
   from: string,
   to: string,
   period: 'month' | 'week',
   weekStartsOn: number,
 ): Period[] {
-  let start =
-    period === 'month'
-      ? `${from.slice(0, 7)}-01`
-      : addDays(from, -((new Date(`${from}T12:00:00Z`).getUTCDay() - weekStartsOn + 7) % 7));
+  let start = periodStart(from, period, weekStartsOn);
   const periods: Period[] = [];
   while (start <= to) {
     const next =

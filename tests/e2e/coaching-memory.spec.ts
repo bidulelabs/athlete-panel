@@ -50,7 +50,7 @@ for (const theme of ['light', 'dark'])
                   id,
                   title: objective,
                   sport: 'running',
-                  schedule: { kind: 'independent', date: grant.planning.to },
+                  schedule: { kind: 'independent', date: grant.planning.from },
                 },
               },
               { action: 'injury.delete', id: injuryId, expectedRevision: 1 },

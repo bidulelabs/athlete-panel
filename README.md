@@ -51,7 +51,7 @@ In **Agent workspace**, inspect a read-only sample or [connect your own agent](d
 - **Connect a watch.** Optional read-only imports support [Garmin Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api/) and Apple Health through [Sync for Health](https://apps.apple.com/app/sync-for-health/id6819742018) on iOS 26+ over HTTPS. [Import guide](docs/integrations.md)
 - **Prepare for race day.** Combine a GPX course with past GPX or FIT efforts to estimate moving time, compare pacing scenarios and print a race card.
 - **Ride indoors.** Enable optional plugins to export Zwift `.zwo` workouts or control a Bluetooth FTMS trainer from a compatible Chromium browser.
-- **Review suggestions.** Connect an [external AI assistant](docs/ai-agents.md#connect-an-agent) without cloning this repository. Choose which dates and categories to share. Inspect each proposed change before you apply it.
+- **Review suggestions.** Connect an [external AI assistant](docs/ai-agents.md#connect-an-agent) without cloning this repository. Choose what to share and how long the connection lasts. Inspect each proposed change before you apply it.
 
 <table>
   <tr>

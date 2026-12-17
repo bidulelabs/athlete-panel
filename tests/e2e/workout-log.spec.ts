@@ -131,6 +131,10 @@ for (const theme of ['light', 'dark']) {
         await expect(started).toBeOK();
         const pending = await started.json();
         await page.goto('/agent?connect=' + pending.id);
+        await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
+          `${date} through ${date}`,
+        );
+        await page.getByText('Adjust workout dates', { exact: true }).click();
         await expect(page.getByLabel('Proposals from', { exact: true })).toHaveValue(date);
         await expect(page.getByLabel('Proposals through', { exact: true })).toHaveValue(date);
         if (planMoved || kind === 'new unplanned') {

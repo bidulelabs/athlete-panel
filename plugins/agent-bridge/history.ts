@@ -1,10 +1,6 @@
 import { connection, readTransaction, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
-import {
-  historicalRecords,
-  historicalProfile,
-  historicalAvailability,
-} from '../../instance/history-services';
+import { historicalRecords, historicalProfile } from '../../instance/history-services';
 import { grantForToken } from './service';
 import {
   historyQuerySchema,
@@ -16,10 +12,11 @@ import {
   type HistorySelection,
   type HistorySummary,
 } from '@athlete-panel/contracts';
-import { historySummaryAccumulator, summaryKey } from './history-summary';
+import { historySummaryAccumulator, summaryKey, summaryWindow } from './history-summary';
 import { historicalCategories, sanitizeHistoryRecord } from './history-policy';
 import {
   openHistorySession,
+  permittedAvailability,
   validateHistorySession,
   historyCursor,
   historySummaryCacheKey,
@@ -75,7 +72,7 @@ export async function readHistory(
     const selection = historyReadSelection(q, { take: 1000, facts: true });
     if (operation === 'discover') {
       response.categories = scope.categories;
-      response.availability = [];
+      response.availability = await permittedAvailability(tx, q, scope);
       response.supportedFilters = {
         sportCategories: permitted.filter((c) => c === 'activities' || c === 'workouts'),
         healthMetrics: scope.categories.includes('health') ? healthMetricSchema.options : [],
@@ -85,16 +82,6 @@ export async function readHistory(
           : {}),
         prescriptionSections: scope.categories.includes('training') ? ['steps', 'exercises'] : [],
       };
-      for (const category of [
-        ...permitted,
-        ...(scope.categories.some((c) => c === 'activities' || c === 'health')
-          ? ['coverage' as const]
-          : []),
-      ]) {
-        response.availability.push(
-          await historicalAvailability(tx, { category, from: q.from, to: q.to }, scope),
-        );
-      }
     } else if (operation === 'context') {
       response.profile = await historicalProfile(tx);
       response.profileMeaning = 'Current profile; not historical settings.';
@@ -122,9 +109,19 @@ export async function readHistory(
       response.records = page.items;
       response.nextCursor = page.nextCursor;
     } else {
+      const window = summaryWindow(
+        cursor?.summaryFrom ?? q.from,
+        q.to,
+        q.period,
+        scope.weekStartsOn,
+      );
       let summaries = historySummaryCache.get(historySummaryCacheKey(session));
       if (!summaries) {
-        const aggregate = historySummaryAccumulator(scope, q);
+        const aggregate = historySummaryAccumulator(scope, {
+          ...q,
+          from: window.from,
+          to: window.to,
+        });
         const kinds = q.category
           ? [q.category]
           : permitted.filter((c) => ['activities', 'health', 'workouts'].includes(c));
@@ -135,6 +132,8 @@ export async function readHistory(
             tx,
             {
               ...selection,
+              from: window.from,
+              to: window.to,
               category,
               sport: ['activities', 'workouts'].includes(category) ? q.sport : undefined,
               subgroup: ['activities', 'workouts'].includes(category) ? q.subgroup : undefined,
@@ -150,6 +149,7 @@ export async function readHistory(
       // before sizing the page, without mutating results reused by another review.
       const rows = summaries
         .filter((row) => !cursor?.key || summaryKey(row) > cursor.key)
+        .slice(0, q.limit + 1)
         .map((row) => ({
           ...row,
           reference: { ...row.reference, reviewToken },
@@ -162,7 +162,7 @@ export async function readHistory(
         rows,
         response,
         q.limit,
-        (last) => historyCursor(session, { key: summaryKey(last) }),
+        (last) => historyCursor(session, { summaryFrom: window.from, key: summaryKey(last) }),
         {
           code: 'summary_too_large',
           message:
@@ -170,7 +170,9 @@ export async function readHistory(
         },
       );
       response.summaries = page.items;
-      response.nextCursor = page.nextCursor;
+      response.nextCursor =
+        page.nextCursor ??
+        (window.next ? historyCursor(session, { summaryFrom: window.next }) : null);
     }
     // READ COMMITTED makes these fresh checks see edits/revocations committed while queries ran.
     await validateHistorySession(tx, token, session);

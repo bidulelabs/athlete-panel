@@ -25,6 +25,7 @@ import {
 import { transaction, type Transaction } from '../../packages/host/src/db';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import { assert, AppError } from '../../packages/host/src/errors';
+import { planningSelection } from './connection-periods';
 import { loadWorkspace } from '../../instance/services';
 import { applyCommands, DomainError } from '../training/public/server';
 import {
@@ -160,7 +161,7 @@ export async function evaluateProposal(
     403,
   );
   verifyContent({ ...proposal, context });
-  const before = await loadWorkspace(tx, context.scope);
+  const before = await loadWorkspace(tx, planningSelection(context.scope));
   const { context: current } = await withMemory(
     tx,
     context.scope,

@@ -34,8 +34,9 @@ import { loadWorkspace } from '../../instance/services';
 import { applyCommands, checkRetainedDemoWorkspace, DomainError } from '../training/public/server';
 import { idempotent, undoChange } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
+import { planningSelection } from './connection-periods';
 import { recentHealthAndWeeklyAverages } from './health-weeks';
-import { assertInjuryPeriod, assertRacesUpToOneYearAhead } from './connections';
+import { assertInjuryPeriod, assertUpcomingRaces } from './connections';
 import { proposalBaseline, rememberPlanningRead } from './planning-reads';
 import {
   isRaceAnalysisEnabled,
@@ -71,7 +72,7 @@ export async function createGrant(body: unknown) {
   const planning = planningScope(scope);
   await transaction(async (tx) => {
     await assertInjuryPeriod(planning, tx);
-    if (planning?.allowRaceScenarios) await assertRacesUpToOneYearAhead(planning.raceIds!, tx);
+    if (planning?.allowRaceScenarios) await assertUpcomingRaces(planning.raceIds!, tx);
     await tx`insert into host.grants(id,token_hash,label,scope,expires_at) values(${id},${digest(token)},${input.label},${tx.json(scope)},${expiresAt})`;
   });
   return { grant: { id, label: input.label, ...scope, expiresAt, revoked: false }, token };
@@ -110,7 +111,7 @@ export async function contextForToken(token: string) {
       'This agent grant is expired or revoked.',
       401,
     );
-    const state = await loadWorkspace(tx, scope);
+    const state = await loadWorkspace(tx, planningSelection(scope));
     const base = boundedContext(state, scope);
     const { context, shared } = await withMemory(tx, scope, base);
     const raceCourses = scope.raceIds
@@ -125,7 +126,7 @@ export async function contextForToken(token: string) {
         ...shared,
         ...recentHealthAndWeeklyAverages(
           context,
-          scope,
+          planningSelection(scope),
           todayInTimeZone(context.profile?.timezone),
         ),
         ...(raceCourses ? { raceCourses } : {}),
@@ -195,7 +196,7 @@ async function simulateProposal(
   scope: NonNullable<ReturnType<typeof planningScope>>,
   input: Submission,
 ) {
-  const before = await loadWorkspace(tx, scope),
+  const before = await loadWorkspace(tx, planningSelection(scope)),
     { context } = await withMemory(tx, scope, boundedContext(before, scope));
   const { trainingCommands, raceEffortCommands } = splitRaceEffortCommands(input.commands);
   assert(

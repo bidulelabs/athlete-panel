@@ -1,11 +1,14 @@
-import type {
-  HistoryQuery,
-  HistoryScope,
-  HistoryResponse,
-  HistorySelection,
+import {
+  agentDateLabel,
+  type HistoryQuery,
+  type HistoryScope,
+  type HistoryResponse,
+  type HistorySelection,
 } from '@athlete-panel/contracts';
 import { assert } from '../../packages/host/src/errors';
 import { historicalCategories } from './history-policy';
+// PostgreSQL coverage uses DATE. Only the repository selection needs a finite lower edge.
+export const FIRST_HISTORY_DATE = '0001-01-01';
 export type ResolvedHistoryQuery = HistoryQuery & { from: string; to: string };
 export function historyReadSelection(
   q: ResolvedHistoryQuery,
@@ -28,11 +31,15 @@ export function resolveHistoryQuery(
   scope: HistoryScope,
   operation: HistoryResponse['operation'],
 ): ResolvedHistoryQuery {
-  const q = { ...input, from: input.from ?? scope.from, to: input.to ?? scope.to };
+  const q = {
+    ...input,
+    from: input.from ?? scope.from ?? FIRST_HISTORY_DATE,
+    to: input.to ?? scope.to,
+  };
   assert(
-    q.from >= scope.from && q.to <= scope.to && q.from <= q.to,
+    (scope.from === null || q.from >= scope.from) && q.to <= scope.to && q.from <= q.to,
     'out_of_scope',
-    `Choose dates from ${scope.from} through ${scope.to}, inclusive.`,
+    `Choose dates within the approved history (${agentDateLabel(scope)}).`,
     403,
   );
   const permitted = historicalCategories(scope);

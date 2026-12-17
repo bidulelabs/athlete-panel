@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **Agent workspace** now shares all available history by default. Plan and Full coaching can propose changes from the approval day onward, even after a selected race. Only the connection lifetime needs a duration. When you broaden a workout request and select a race, the summary warns if the workout falls before the proposal period. Existing connections keep their dates. Reconnect for the new permissions. [Upgrade the app and CLI together](development.md#open-ended-agent-dates) and refresh the browser.
+
 - [Agent connection links](ai-agents.md#connect-an-agent) now fill in the approval code, even when you need to sign in. Check it against your conversation or terminal before approving. Older links still accept manual entry. Closing the setup guide returns focus to **Connect an agent** on touch screens. Rebuild and restart the web app, then download the updated CLI if you use a saved copy. No database migration is needed for this change.
 
 - New Full coaching connections can use training locations, equipment and preferred gear, and propose changes for your approval. Previous connections keep their access. Reconnect to opt in or customize sharing. Rebuild and restart the app during the coordinated upgrade to refresh the downloadable coaching guides.

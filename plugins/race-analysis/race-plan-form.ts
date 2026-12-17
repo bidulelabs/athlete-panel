@@ -27,6 +27,8 @@ export const nutritionIsWritten = (nutrition: RacePlan['nutrition']) =>
 export const strategyNeedsReview = (racePlan: RacePlan, courseId: string | null) =>
   (racePlan.briefing !== '' ||
     racePlan.pacing.length > 0 ||
+    racePlan.assumptions.length > 0 ||
+    racePlan.openQuestions.length > 0 ||
     racePlan.stations.length > 0 ||
     nutritionIsWritten(racePlan.nutrition)) &&
   (racePlan.writtenFor.courseId !== courseId ||

@@ -12,7 +12,7 @@ Visitors share one synthetic athlete and each sign-in creates a distinct session
 
 ## Decision and rationale
 
-Keep the shared athlete. Bind the approved grant to the session that entered the pairing code. Use that session to filter lists and individual reads, and check every target before a decision or replay. The seeded grant is explicitly identified for shared read-only inspection. Direct manual grants remain blocked. An agent has at most one hour of access and needs its approving session to remain active.
+Keep the shared athlete. Bind the approved grant to the session that submitted the matching pairing code. Use that session to filter lists and individual reads, and check every target before a decision or replay. The seeded grant is explicitly identified for shared read-only inspection. Direct manual grants remain blocked. An agent has at most one hour of access and needs its approving session to remain active.
 
 ## Consequences
 

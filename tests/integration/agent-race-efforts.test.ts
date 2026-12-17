@@ -711,6 +711,33 @@ describe('after submission', () => {
     expect(await effortRows()).toHaveLength(2);
   });
 
+  it('needs each route to stay with its own activity when two activities swap routes', async () => {
+    const firstGpx = runGpx('first');
+    const secondGpx = runGpx('second');
+    const first = await importActivity({ title: 'First run', gpx: firstGpx });
+    const second = await importActivity({ title: 'Second run', gpx: secondGpx });
+    const proposal = await submit((await grantWithRace()).token, [
+      createEffort(first),
+      createEffort(second, { title: 'Second effort' }),
+    ]);
+    const before = await reviewProposal(proposal);
+    await transaction(async (tx) => {
+      await saveActivityRoute(tx, first, secondGpx);
+      await saveActivityRoute(tx, second, firstGpx);
+    });
+    const after = await reviewProposal(proposal);
+    expect(after.raceEffortOutcomes).toEqual(before.raceEffortOutcomes);
+    expect(after.currentContextDigest).not.toBe(before.currentContextDigest);
+    await expect(
+      applyProposal({
+        ...proposal,
+        reviewedContextDigest: before.currentContextDigest!,
+        idempotencyKey: randomUUID(),
+      }),
+    ).rejects.toMatchObject({ code: 'stale_context' });
+    expect(await effortRows()).toHaveLength(2);
+  });
+
   it('refuses an apply for a race the connection no longer covers', async () => {
     const activityId = await importActivity();
     const { token } = await grantWithRace();

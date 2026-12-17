@@ -235,7 +235,7 @@ export async function checkRaceEfforts(
   const reviewedSources: {
     eventId: string;
     courseRevision: number;
-    routeFingerprints: string[];
+    sourceRoutes: { activityId: string; fingerprint: string }[];
   }[] = [];
   for (const race of [...races.values()].sort((a, b) => a.date.localeCompare(b.date))) {
     const removedIds = new Set(
@@ -246,7 +246,9 @@ export async function checkRaceEfforts(
     reviewedSources.push({
       eventId: race.id,
       courseRevision: (await readCourse(race.id, tx)).revision,
-      routeFingerprints: raceAdditions.map(({ fingerprint }) => fingerprint).sort(),
+      sourceRoutes: raceAdditions
+        .map(({ facts, fingerprint }) => ({ activityId: facts.assetId, fingerprint }))
+        .sort((first, second) => first.activityId.localeCompare(second.activityId)),
     });
   }
   return { additions, removals, outcomes, reviewedSources };

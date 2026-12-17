@@ -39,7 +39,7 @@ The packaged worker enables Docker's init process as PID 1 to forward signals an
 | Activity imports   | Normalized facts and private GPX, Garmin Personal API, Apple Health uploads                     | [Records](../plugins/activity-records), [Garmin](../plugins/garmin), [Apple Health](../plugins/apple-health) |
 | Calendar/health  | Workspace and factual daily projections                                                    | [Calendar](../plugins/calendar), [health](../plugins/health)                  |
 | Charts           | Volume and climbing, load and recovery charts over Calendar week totals                                   | [Charts](../plugins/charts)                                                   |
-| Race analysis    | GPX/FIT course analysis, moving-time estimates, optional Plan IGN v2 map and 7-tab race preparation UI    | [Race analysis](../plugins/race-analysis)                                     |
+| Race analysis    | GPX/FIT course analysis, moving-time estimates, optional Plan IGN v2 map and tabbed race preparation UI    | [Race analysis](../plugins/race-analysis)                                     |
 | Agent bridge     | Browser-approved CLI pairing, scoped exports, immutable proposal review, atomic apply/undo                | [Bridge](../plugins/agent-bridge/service.ts)                                  |
 | Owner extensions | Optional live-activated personal plugins (disabled by default): printable week, Zwift ZWO export and Web Bluetooth FTMS trainer control | [Printable week](../personal-plugins/printable-training-week), [Cycling ZWO export](../personal-plugins/cycling-zwo-export), [Smart trainer control](../personal-plugins/trainer-control) |
 

@@ -3,6 +3,8 @@
 import {
   racePriorities,
   racePriorityLabels,
+  raceTypeLabels,
+  raceTypes,
   type CommandInput,
   type Schedule,
 } from '@athlete-panel/contracts';
@@ -70,6 +72,10 @@ export function ContextEditor({
               notes: value('notes'),
               ...(value('kind') === 'race'
                 ? { priority: value('priority') || (record ? null : undefined) }
+                : {}),
+              ...(value('kind') === 'race' &&
+              (!record || value('raceType') !== (record.raceType ?? 'trail'))
+                ? { raceType: value('raceType') }
                 : {}),
             }
           : {
@@ -156,6 +162,20 @@ export function ContextEditor({
                 </NativeSelect>
               </Field>
             </div>
+            {eventKind === 'race' && (
+              <Field
+                label="Race type"
+                hint="Trail has a course, aid stations and nutrition. Road has a target and a short plan."
+              >
+                <NativeSelect name="raceType" defaultValue={record?.raceType ?? 'trail'}>
+                  {raceTypes.map((raceType) => (
+                    <option key={raceType} value={raceType}>
+                      {raceTypeLabels[raceType]}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+            )}
             {eventKind === 'race' && (
               <Field
                 label="Priority"

@@ -53,7 +53,7 @@ export function Scenarios({
   > & {
     reload: () => Promise<RaceAnalysis | null>;
     onOpenCourse: () => void;
-    onOpenTab: (tab: 'preparation' | 'race-day') => void;
+    onOpenTab: (tab: 'race-day') => void;
   }) {
   const action = useAction();
   const confirm = useConfirm();
@@ -136,14 +136,12 @@ export function Scenarios({
             title="Save a race plan first"
             action={
               <div className="race-empty-actions">
-                <Button onClick={() => onOpenTab('preparation')}>Open Preparation</Button>
-                <Button variant="outline" onClick={() => onOpenTab('race-day')}>
-                  Open Race day
-                </Button>
+                <Button onClick={() => onOpenTab('race-day')}>Open Race day</Button>
               </div>
             }
           >
-            Scenarios start from the race plan. Save one in Preparation or Race day, then come back.
+            Scenarios start from the race plan. Save one in Preparation above or on Race day, then
+            come back.
           </EmptyState>
         ) : (
           <>

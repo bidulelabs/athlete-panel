@@ -674,6 +674,23 @@ export const racePrioritySchema = z
   .describe(
     'How much the race matters: A main goal (full taper and rest), B important race (short taper, then recover), C training race (train through it).',
   );
+export const raceTypes = ['trail', 'road'] as const;
+export type RaceType = (typeof raceTypes)[number];
+export const raceTypeLabels: Record<RaceType, string> = {
+  trail: 'Trail',
+  road: 'Road',
+};
+export const raceTypeSchema = z
+  .enum(raceTypes)
+  .describe(
+    'Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race.',
+  );
+const onlyRaceHasRaceType = (event: { kind: string; raceType?: RaceType }) =>
+  event.raceType === undefined || event.kind === 'race';
+const onlyRaceHasRaceTypeIssue = {
+  path: ['raceType'],
+  message: 'Only a race has a race type.',
+};
 const onlyRaceHasPriority = (event: { kind: string; priority?: RacePriority }) =>
   event.priority === undefined || event.kind === 'race';
 const onlyRaceHasPriorityIssue = {
@@ -687,9 +704,11 @@ export const eventValuesSchema = z
     kind: z.enum(['race', 'goal', 'other']).default('goal'),
     notes: notes.default(''),
     priority: racePrioritySchema.optional(),
+    raceType: raceTypeSchema.optional(),
   })
   .strict()
-  .refine(onlyRaceHasPriority, onlyRaceHasPriorityIssue);
+  .refine(onlyRaceHasPriority, onlyRaceHasPriorityIssue)
+  .refine(onlyRaceHasRaceType, onlyRaceHasRaceTypeIssue);
 export const eventSchema = eventValuesSchema.safeExtend(base);
 export type TrainingEvent = z.infer<typeof eventSchema>;
 const racePlanLine = z.string().trim().min(1).max(300);
@@ -698,7 +717,7 @@ const racePlanTarget = z
   .trim()
   .max(120)
   .describe('What the athlete wants from this race. Only the owner sets it.');
-const racePlanAgentFields = {
+const racePlanStrategyFields = {
   briefing: notes.describe('Race briefing in plain text.'),
   pacing: z
     .array(
@@ -733,12 +752,18 @@ const racePlanAgentFields = {
       'Pacing sections run from start to finish without overlap.',
     )
     .describe('Pacing by course section, in course order.'),
-  assumptions: z.array(racePlanLine).max(20).describe('What the strategy takes for granted.'),
+};
+const racePlanStoredLineFields = {
+  assumptions: z
+    .array(racePlanLine)
+    .max(20)
+    .describe('Written before this release. No longer shown.'),
   openQuestions: z
     .array(racePlanLine)
     .max(20)
-    .describe('What the athlete still has to answer for the strategy to hold.'),
+    .describe('Written before this release. No longer shown.'),
 };
+const racePlanAgentFields = { ...racePlanStrategyFields, ...racePlanStoredLineFields };
 const racePlanCourseId = idSchema
   .nullable()
   .describe('Id of the course the strategy was written for. Null when the race has no course.');
@@ -963,7 +988,9 @@ export const racePlanSchema = z
   .object({
     eventId: idSchema.describe('Id of the race this plan prepares.'),
     target: racePlanTarget,
-    ...racePlanAgentFields,
+    ...racePlanStrategyFields,
+    assumptions: racePlanStoredLineFields.assumptions.default([]),
+    openQuestions: racePlanStoredLineFields.openQuestions.default([]),
     startTime: racePlanDayFields.startTime.default(null),
     finishCutoff: racePlanDayFields.finishCutoff.default(null),
     stations: racePlanDayFields.stations.default([]),
@@ -1529,6 +1556,7 @@ const eventPatchSchema = nonemptyPatch(
       kind: z.enum(['race', 'goal', 'other']),
       notes,
       priority: racePrioritySchema.nullable(),
+      raceType: raceTypeSchema,
     })
     .strict(),
 );
@@ -1611,6 +1639,13 @@ const periodUpdateCommand = z
   .object({ action: z.literal('period.update'), ...existing, values: periodPatchSchema })
   .strict();
 const periodDeleteCommand = z.object({ action: z.literal('period.delete'), ...existing }).strict();
+export const AGENT_RACE_BRIEFING_CHARACTERS = 1500;
+const agentRaceBriefing = z
+  .string()
+  .max(AGENT_RACE_BRIEFING_CHARACTERS)
+  .describe(
+    `Short race briefing in plain text, at most ${AGENT_RACE_BRIEFING_CHARACTERS} characters. Only what the other tabs do not already show.`,
+  );
 const agentRacePlanCreateCommand = z
   .object({
     action: z.literal('racePlan.create'),
@@ -1618,7 +1653,8 @@ const agentRacePlanCreateCommand = z
       .object({
         ...createId,
         eventId: racePlanSchema.shape.eventId,
-        ...racePlanAgentFields,
+        ...racePlanStrategyFields,
+        briefing: agentRaceBriefing,
         ...racePlanAgentDayFields,
         courseId: racePlanCourseId,
       })
@@ -1630,10 +1666,35 @@ const agentRacePlanUpdateCommand = z
     action: z.literal('racePlan.update'),
     ...existing,
     values: z
-      .object(racePlanAgentFields)
+      .object({ ...racePlanStrategyFields, briefing: agentRaceBriefing })
       .strict()
       .partial()
       .extend({ ...racePlanAgentDayFields, courseId: racePlanCourseId }),
+  })
+  .strict();
+const storedRacePlanLineFields = {
+  assumptions: racePlanStoredLineFields.assumptions.optional(),
+  openQuestions: racePlanStoredLineFields.openQuestions.optional(),
+};
+const storedRacePlanCreateFields = {
+  ...storedRacePlanLineFields,
+  briefing: racePlanStrategyFields.briefing,
+};
+const storedRacePlanUpdateFields = {
+  ...storedRacePlanLineFields,
+  briefing: racePlanStrategyFields.briefing.optional(),
+};
+const storedAgentRacePlanCreateCommand = z
+  .object({
+    action: z.literal('racePlan.create'),
+    values: agentRacePlanCreateCommand.shape.values.extend(storedRacePlanCreateFields),
+  })
+  .strict();
+const storedAgentRacePlanUpdateCommand = z
+  .object({
+    action: z.literal('racePlan.update'),
+    ...existing,
+    values: agentRacePlanUpdateCommand.shape.values.extend(storedRacePlanUpdateFields),
   })
   .strict();
 const raceScenarioCreateCommand = z
@@ -1799,16 +1860,65 @@ const agentCommandsWithoutScenarios = [
   periodCreateCommand,
   periodUpdateCommand,
   periodDeleteCommand,
-  agentRacePlanCreateCommand,
-  agentRacePlanUpdateCommand,
   nutritionUpdateCommand,
 ] as const;
+export const terrainLevelSchema = z.number().int().min(1).max(5);
+export const RACE_EFFORT_CREATES_PER_PROPOSAL = 5;
+export const RACE_EFFORT_DELETES_PER_PROPOSAL = 5;
+const raceEffortCreateCommand = z
+  .object({
+    action: z.literal('raceEffort.create'),
+    values: z
+      .object({
+        id: idSchema.optional().describe('Optional UUID for the new past effort.'),
+        eventId: idSchema.describe(
+          'Id of the race the effort is evidence for, one of scope.raceIds.',
+        ),
+        activityId: idSchema.describe(
+          'Id of a running or hiking activity listed in routeActivities. Athlete Panel reads its route; never send coordinates or files.',
+        ),
+        title: z
+          .string()
+          .trim()
+          .min(1)
+          .max(160)
+          .describe('Name of the past effort, as the owner reads it on the Course tab.'),
+        movingSeconds: z
+          .number()
+          .int()
+          .positive()
+          .max(30 * 86400)
+          .nullable()
+          .describe(
+            'Moving time in seconds as the activity lists it, or null to measure it from the route.',
+          ),
+        terrain: terrainLevelSchema.describe(
+          'Terrain of that effort: 1 Smooth, 2 Stony, 3 Mountain, 4 Rocky, 5 Scrambling.',
+        ),
+      })
+      .strict(),
+  })
+  .strict();
+const raceEffortDeleteCommand = z
+  .object({
+    action: z.literal('raceEffort.delete'),
+    id: idSchema.describe('Id of a past effort listed in the references of raceCourses.'),
+  })
+  .strict();
+export const raceEffortCommandSchema = z.discriminatedUnion('action', [
+  raceEffortCreateCommand,
+  raceEffortDeleteCommand,
+]);
 export const agentCommandSchema = z.discriminatedUnion('action', [
   ...agentCommandsWithoutScenarios,
+  agentRacePlanCreateCommand,
+  agentRacePlanUpdateCommand,
   agentRaceScenarioCreateCommand,
 ]);
 export const storedAgentCommandSchema = z.discriminatedUnion('action', [
   ...agentCommandsWithoutScenarios,
+  storedAgentRacePlanCreateCommand,
+  storedAgentRacePlanUpdateCommand,
   raceScenarioCreateCommand,
 ]);
 export const AGENT_COMMAND_LIMIT = 1500;
@@ -1822,6 +1932,27 @@ export const agentCommandsSchema = z
   );
 export const storedAgentCommandsSchema = z
   .array(storedAgentCommandSchema)
+  .min(1)
+  .max(AGENT_COMMAND_LIMIT);
+export const agentProposalCommandsSchema = z
+  .array(
+    z.discriminatedUnion('action', [
+      ...agentCommandSchema.options,
+      ...raceEffortCommandSchema.options,
+    ]),
+  )
+  .min(1)
+  .max(
+    AGENT_COMMAND_LIMIT,
+    'A proposal supports at most 1,500 commands. Reduce its size without silently shortening the requested program.',
+  );
+export const storedAgentProposalCommandsSchema = z
+  .array(
+    z.discriminatedUnion('action', [
+      ...storedAgentCommandSchema.options,
+      ...raceEffortCommandSchema.options,
+    ]),
+  )
   .min(1)
   .max(AGENT_COMMAND_LIMIT);
 export const raceReviewCreateCommandSchema = z
@@ -1960,6 +2091,7 @@ export const commandSchema = z.discriminatedUnion('action', [
 ]);
 export type AgentCommand = z.infer<typeof agentCommandSchema>;
 export type StoredAgentCommand = z.infer<typeof storedAgentCommandSchema>;
+export type RaceEffortCommand = z.infer<typeof raceEffortCommandSchema>;
 export type Command = z.infer<typeof commandSchema>;
 export type CommandInput = z.input<typeof commandSchema>;
 export const commandsSchema = z.array(commandSchema).min(1).max(200);

@@ -105,7 +105,7 @@ for (const theme of ['light', 'dark']) {
 
     await sources.selectOption(farId);
     const food = dialog.getByRole('checkbox', { name: /^Food plan/ });
-    const briefing = dialog.getByRole('checkbox', { name: /^Briefing, assumptions/ });
+    const briefing = dialog.getByRole('checkbox', { name: /^Briefing/ });
     await expect(food).toBeDisabled();
     await expect(food).not.toBeChecked();
     await expect(dialog.getByText('This race has no food plan.', { exact: true })).toBeVisible();
@@ -179,7 +179,7 @@ for (const theme of ['light', 'dark']) {
     await expect(
       dialog.getByText('Copying replaces what is written there. Undo brings it back.'),
     ).toBeVisible();
-    await dialog.getByRole('checkbox', { name: /^Briefing, assumptions/ }).click();
+    await dialog.getByRole('checkbox', { name: /^Briefing/ }).click();
     await expect(
       dialog.getByText(`${raceTitle} already has a food plan and a briefing`, { exact: true }),
     ).toBeVisible();
@@ -196,14 +196,14 @@ for (const theme of ['light', 'dark']) {
     expect(copied.nutrition).toEqual(foodPlan('Oats and banana', 70));
     expect([copied.briefing, copied.assumptions, copied.openQuestions, copied.target]).toEqual([
       sourceBriefing.briefing,
-      sourceBriefing.assumptions,
-      sourceBriefing.openQuestions,
+      [],
+      [],
       'Finish comfortably',
     ]);
 
     const again = await openCopyDialog(page, raceTitle);
     await again.getByRole('combobox').selectOption(sourceId);
-    await again.getByRole('checkbox', { name: /^Briefing, assumptions/ }).click();
+    await again.getByRole('checkbox', { name: /^Briefing/ }).click();
     await expect(
       again.getByText(`${raceTitle} already has what you chose to copy.`, { exact: true }),
     ).toBeVisible();
@@ -367,7 +367,7 @@ async function copyBriefingIntoPlanWrittenForAnotherCourse(page: Page, baseURL: 
 
   const dialog = await openCopyDialog(page, raceTitle);
   await dialog.getByRole('combobox').selectOption(sourceId);
-  await dialog.getByRole('checkbox', { name: /^Briefing, assumptions/ }).click();
+  await dialog.getByRole('checkbox', { name: /^Briefing/ }).click();
   await copyButton(page).click();
   await expect(
     page.getByText(`Copied the briefing from ${sourceTitle}.`, { exact: true }),
@@ -402,7 +402,7 @@ test('Mark as reviewed, the other tabs and the race selector wait while Undo run
   });
   const markAsReviewed = page.getByRole('button', { name: 'Mark as reviewed', exact: true });
   await expect(markAsReviewed).toBeEnabled();
-  const otherTabs = ['Nutrition', 'Race day', 'Race card'].map((name) =>
+  const otherTabs = ['Course', 'Race day'].map((name) =>
     page.getByRole('tab', { name, exact: true }),
   );
   const raceSelector = page.getByRole('combobox', { name: 'Race', exact: true });
@@ -424,7 +424,7 @@ test('Mark as reviewed, the other tabs and the race selector wait while Undo run
   for (const tab of otherTabs) await expect(tab).toBeEnabled();
   await expect(raceSelector).toBeEnabled();
   await expect(addRace).toBeEnabled();
-  await otherTabs[0]!.click();
+  await otherTabs[1]!.click();
   await expect(
     page.getByRole('status').getByText('This plan needs review', { exact: true }),
   ).toBeVisible();

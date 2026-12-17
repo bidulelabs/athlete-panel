@@ -1,7 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   Button,
   ErrorMessage,
@@ -27,60 +26,33 @@ import type {
 import { mutate } from '../training/public/client';
 import { todayInTimeZone } from '../training/public/shared';
 import { CopyFromRaceDialog } from './copy-from-race-dialog';
+import { Fold } from './fold';
 import { LastRaceLessons } from './last-race-lessons';
 import { racesOnTheWay, weeksUntilRace } from './preparation-weeks';
 import { NeedsReviewNotice } from './needs-review-notice';
-import { pacingRows, racePlanCommand } from './race-plan-form';
+import { racePlanCommand } from './race-plan-form';
 import { copyNoticeText, partsInCommand, racesToCopyFrom, type RaceToCopyFrom } from './race-copy';
 import { withAnalysisReload } from './use-analysis';
 import { RaceCountdown } from './race-countdown';
-
-function Fold({
-  title,
-  meta,
-  open,
-  onToggle,
-  children,
-}: {
-  title: string;
-  meta: string;
-  open: boolean;
-  onToggle: (open: boolean) => void;
-  children: ReactNode;
-}) {
-  return (
-    <details
-      className="race-fold"
-      open={open}
-      onToggle={(event) => onToggle(event.currentTarget.open)}
-    >
-      <summary>
-        <span className="race-fold-title">{title}</span>
-        <span className="race-fold-meta">{meta}</span>
-        <ChevronDown aria-hidden="true" size={16} />
-      </summary>
-      <div className="race-fold-body">{children}</div>
-    </details>
-  );
-}
 
 type CopyUndo = { changeId: string } | { raceId: string; copyIdempotencyKey: string };
 
 export function Preparation({
   race,
   course,
-  sections,
   data,
   request,
   reload,
   undoing,
   visible,
+  roadRace,
   onDirty,
 }: Pick<PluginPageProps, 'data' | 'request'> &
-  Pick<RaceAnalysis, 'race' | 'course' | 'sections'> & {
+  Pick<RaceAnalysis, 'race' | 'course'> & {
     reload: () => Promise<unknown>;
     undoing: ReturnType<typeof useAction>;
     visible: boolean;
+    roadRace: boolean;
     onDirty: (dirty: boolean) => void;
   }) {
   const visibleRef = useRef(visible);
@@ -90,7 +62,7 @@ export function Preparation({
   const [draft, setDraft] = useState<{
     racePlan: RacePlan | undefined;
     rows: RacePlan['pacing'];
-    courseSections: string;
+    courseId: string | null;
   } | null>(null);
   useLayoutEffect(() => {
     onDirty(draft !== null);
@@ -107,14 +79,9 @@ export function Preparation({
   const savedPlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const racePlan = draft ? draft.racePlan : savedPlan;
   const courseId = course?.id ?? null;
-  const currentRows = pacingRows(racePlan?.pacing ?? [], sections);
-  const rows = draft ? draft.rows : currentRows;
-  const courseSections = `${courseId}:${sections.map((section) => `${section.fromMeters}-${section.toMeters}`).join(',')}`;
-  const courseSectionsChanged = draft !== null && draft.courseSections !== courseSections;
-  const [openFolds, setOpenFolds] = useState({ pacing: rows.length === 0, notes: false });
-  const writtenEfforts = rows.filter((row) => row.effort).length;
-  const assumptionCount = racePlan?.assumptions.length ?? 0;
-  const openQuestionCount = racePlan?.openQuestions.length ?? 0;
+  const rows = draft ? draft.rows : (racePlan?.pacing ?? []);
+  const courseChanged = draft !== null && draft.courseId !== courseId;
+  const [pacingOpen, setPacingOpen] = useState(false);
   const units = data.profile?.units ?? 'metric';
   const { envelope, weekStartsOn } = useWorkspace();
   const today = todayInTimeZone(data.profile?.timezone);
@@ -255,7 +222,7 @@ export function Preparation({
         className="race-form race-preparation-form"
         onChange={() => {
           setSaved(false);
-          if (!draft) setDraft({ racePlan: savedPlan, rows, courseSections });
+          if (!draft) setDraft({ racePlan: savedPlan, rows, courseId });
         }}
         onSubmit={(event) => {
           event.preventDefault();
@@ -296,22 +263,23 @@ export function Preparation({
             defaultValue={racePlan?.briefing ?? ''}
           />
         </Field>
-        <div className="race-folds">
-          <Fold
-            title="Pacing by section"
-            meta={
-              rows.length === 0
-                ? 'No course yet'
-                : `${rows.length} section${rows.length === 1 ? '' : 's'} · ${writtenEfforts === rows.length ? 'all written' : writtenEfforts === 0 ? 'none written' : `${writtenEfforts} written`}`
-            }
-            open={openFolds.pacing}
-            onToggle={(open) => setOpenFolds((folds) => ({ ...folds, pacing: open }))}
-          >
-            {rows.length === 0 ? (
-              <p className="race-hint">
-                Upload the course GPX in the Course tab to plan your effort section by section.
-              </p>
-            ) : (
+        {racePlan?.startTime && roadRace && (
+          <p className="race-hint">Start at {racePlan.startTime}.</p>
+        )}
+        {rows.length === 0 ? (
+          <p className="race-hint">
+            {roadRace ? 'No pace or passing times yet.' : 'No pacing sections yet.'}
+            {agentBridgeEnabled &&
+              (roadRace ? ' Your agent writes them.' : ' Your agent writes them from the course.')}
+          </p>
+        ) : (
+          <div className="race-folds">
+            <Fold
+              title="Pacing by section"
+              meta={`${rows.length} section${rows.length === 1 ? '' : 's'}`}
+              open={pacingOpen}
+              onToggle={setPacingOpen}
+            >
               <fieldset className="race-pacing">
                 <legend className="sr-only">Effort for each section</legend>
                 {rows.map((row) => (
@@ -328,45 +296,18 @@ export function Preparation({
                   </Field>
                 ))}
               </fieldset>
-            )}
-          </Fold>
-          <Fold
-            title="Assumptions and open questions"
-            meta={
-              assumptionCount + openQuestionCount === 0
-                ? 'Nothing written'
-                : `${assumptionCount} assumption${assumptionCount === 1 ? '' : 's'} · ${openQuestionCount} open question${openQuestionCount === 1 ? '' : 's'}`
-            }
-            open={openFolds.notes}
-            onToggle={(open) => setOpenFolds((folds) => ({ ...folds, notes: open }))}
-          >
-            <Field label="Assumptions" hint="One per line.">
-              <Textarea
-                name="assumptions"
-                readOnly={busy}
-                rows={3}
-                defaultValue={racePlan?.assumptions.join('\n') ?? ''}
-              />
-            </Field>
-            <Field label="Open questions" hint="One per line.">
-              <Textarea
-                name="openQuestions"
-                readOnly={busy}
-                rows={3}
-                defaultValue={racePlan?.openQuestions.join('\n') ?? ''}
-              />
-            </Field>
-          </Fold>
-        </div>
+            </Fold>
+          </div>
+        )}
         <ErrorMessage error={action.error} />
         <div className="race-save-bar">
           <span role="status">{saved ? 'Preparation saved.' : ''}</span>
-          {draft && (draft.racePlan?.revision !== savedPlan?.revision || courseSectionsChanged) && (
+          {draft && (draft.racePlan?.revision !== savedPlan?.revision || courseChanged) && (
             <>
               <span>
                 {draft.racePlan?.revision !== savedPlan?.revision
                   ? 'The saved plan has changed. Your draft is retained; choose Use saved plan to start again from the latest values.'
-                  : 'The course sections changed. Your draft is retained; choose Use saved plan to start again from the saved plan.'}
+                  : 'The course changed. Your draft is retained; choose Use saved plan to start again from the saved plan.'}
               </span>
               <Button
                 type="button"
@@ -382,7 +323,7 @@ export function Preparation({
               </Button>
             </>
           )}
-          <SubmitButton busy={action.busy} disabled={undoing.busy || courseSectionsChanged}>
+          <SubmitButton busy={action.busy} disabled={undoing.busy || courseChanged}>
             Save preparation
           </SubmitButton>
         </div>

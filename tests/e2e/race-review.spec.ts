@@ -300,9 +300,9 @@ for (const theme of ['light', 'dark']) {
   test(`shows each state before a review can start (${theme})`, async ({ page, baseURL }) => {
     await signIn(page, theme);
     const futureRaceId = await createRace(page, baseURL!);
-    await openReview(page, futureRaceId);
-    await expect(page.getByRole('heading', { name: 'Review after race day' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Start the review' })).toHaveCount(0);
+    await page.goto(`/races?race=${futureRaceId}`);
+    await expect(page.getByRole('tab', { name: 'Race day', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveCount(0);
 
     const planlessRaceId = await pastRace(page, baseURL!);
     await openReview(page, planlessRaceId);
@@ -331,6 +331,45 @@ for (const theme of ['light', 'dark']) {
     );
   });
 }
+
+test('a plan that holds only assumptions and open questions is marked as reviewed after a course change, then its race can be reviewed', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await pastRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  const analysis = await page.request.post('/api/plugins/race-analysis/analysis', {
+    headers: { Origin: baseURL! },
+    data: { raceId },
+  });
+  const { course } = (await analysis.json()) as { course: { id: string } };
+  await ownerCommand(page, baseURL!, {
+    action: 'racePlan.create',
+    values: {
+      eventId: raceId,
+      courseId: course.id,
+      assumptions: ['Dry trail'],
+      openQuestions: ['Poles allowed?'],
+    },
+  });
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx({ km: 30, salt: 'new-route' }), true);
+  await page.getByRole('tab', { name: 'Review', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Plan written for an earlier course' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Open Preparation', exact: true }).click();
+  await expect(page.getByText('This plan needs review', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Mark as reviewed', exact: true }).click();
+  await expect(page.getByText('This plan needs review', { exact: true })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Review', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toBeVisible();
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
+  expect(await savedReviews(page, raceId)).toHaveLength(1);
+});
 
 test('shows a cutoff margin as unknown when the clocks show a time twice, and exact otherwise', async ({
   page,
@@ -1089,7 +1128,7 @@ test('the review works by keyboard on a 320 px screen without overflow', async (
   const raceId = await plannedPastRace(page, baseURL!);
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto(`/races?race=${raceId}`);
-  await page.getByRole('tab', { name: 'Race card', exact: true }).focus();
+  await page.getByRole('tab', { name: 'Race day', exact: true }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveAttribute(
     'aria-selected',

@@ -1,19 +1,14 @@
 import { useEffect, useState } from 'react';
-import { sportGroup, workspaceEnvelopeSchema, type Activity } from '@athlete-panel/contracts';
+import {
+  hasRunningOrHikingRoute,
+  workspaceEnvelopeSchema,
+  type Activity,
+} from '@athlete-panel/contracts';
 import { addDays, localDate } from '@athlete-panel/ui';
 
 const readWindowDays = 121;
 const readWindowCount = 3;
 const listedActivityLimit = 50;
-const referenceSports = ['running', 'hiking'];
-
-export function hasRunningOrHikingRoute(activity: Activity) {
-  return (
-    activity.appleHealth?.routeAvailable === true &&
-    referenceSports.includes(sportGroup(activity.sport)?.typeKey ?? activity.sport)
-  );
-}
-
 async function readActivities(from: string, to: string) {
   const response = await fetch(`/api/workspace?from=${from}&to=${to}`, {
     cache: 'no-store',

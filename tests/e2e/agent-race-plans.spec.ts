@@ -4,7 +4,7 @@ import postgres from 'postgres';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { courseReferences, syntheticGpx } from '../fixtures/race-analysis';
 import { isolatedDatabaseUrl } from '../support/test-database';
-import { raceToPrepareBox, signIn } from './race-helpers';
+import { openPreparationSection, raceToPrepareBox, signIn } from './race-helpers';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Synthetic E2E_PASSWORD required.');
@@ -147,8 +147,6 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
                   effort: 'Easy, walk the steep ramps',
                   ...(index === 0 && { name: 'Opening stretch' }),
                 })),
-              assumptions: ['Dry trail'],
-              openQuestions: ['Poles allowed?'],
               courseId: context.raceCourses[0].courseId,
               startTime: '07:00',
               stations: [
@@ -210,7 +208,6 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     await expect(racePlanRow.locator('summary')).toContainText('Race plan');
     await expect(racePlanRow.locator('summary')).toContainText(raceTitle);
     await expect(racePlanRow.locator('summary')).toContainText('2 sections');
-    await expect(racePlanRow.locator('summary')).toContainText('1 open question');
     await expect(racePlanRow.locator('summary')).toContainText('1 aid station');
     await racePlanRow.locator('summary').first().click();
     const rowOf = (field: string) => racePlanRow.getByRole('row').filter({ hasText: field });
@@ -219,7 +216,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     await expect(firstSection).toContainText('Opening stretch');
     await expect(rowOf('Pacing · Section 2')).toHaveCount(1);
     await expect(racePlanRow).not.toContainText('Pacing · Section 1 · Effort');
-    await expect(racePlanRow).toContainText('Open questions · Open question 1');
+    await expect(racePlanRow).not.toContainText('Open question');
     const station = rowOf('Aid stations · Aid station 1');
     await expect(station).toHaveCount(1);
     await expect(station).toContainText('Synthetic hut, 4 km');
@@ -425,7 +422,7 @@ test('review a drafted race scenario next to the plan, apply it and undo it', as
     auditId = (await applied.json()).id;
 
     await page.goto(`/races?race=${raceId}`);
-    await page.getByRole('tab', { name: 'Scenarios', exact: true }).click();
+    await openPreparationSection(page, 'Scenarios');
     await expect(page.getByText('Hot afternoon, longer stops')).not.toHaveCount(0);
     await owner('agent-bridge/undo', { id: auditId, idempotencyKey: randomUUID() });
     auditId = undefined;

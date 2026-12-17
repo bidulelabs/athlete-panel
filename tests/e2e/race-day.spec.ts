@@ -4,6 +4,7 @@ import { syntheticGpx } from '../fixtures/race-analysis';
 import {
   addReferences,
   createRace,
+  openRaceCard,
   ownerCommand,
   setNutrition,
   signIn,
@@ -203,7 +204,7 @@ for (const theme of ['light', 'dark']) {
     await expect(page.locator('.race-day-headline')).toHaveText(
       `Finish ${courseFinish} after the start`,
     );
-    await page.getByRole('tab', { name: 'Race card', exact: true }).click();
+    await openRaceCard(page);
     await expect(page.locator('.race-card-finish')).toHaveText(courseFinish);
     await expect(page.getByText(/your assumption/i)).toHaveCount(0);
     await openRaceDay(page);
@@ -238,7 +239,7 @@ for (const theme of ['light', 'dark']) {
     expect(adjustedMinutes).toBeLessThanOrEqual(Math.ceil(minutesOf(courseFinish) * 1.32) + 1);
     await expect(page.locator('.race-day-moving')).toHaveText(/ moving, 0m stops$/);
 
-    await page.getByRole('tab', { name: 'Race card', exact: true }).click();
+    await openRaceCard(page);
     expect(minutesOf(await page.locator('.race-card-finish').innerText())).toBe(adjustedMinutes);
     await expect(page.locator('.race-card-chip')).toHaveText(['Weather +10 %', 'Effort +20 %']);
     await expect(page.locator('.race-card-assumption')).toContainText(

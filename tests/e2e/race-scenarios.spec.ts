@@ -4,6 +4,7 @@ import { syntheticGpx } from '../fixtures/race-analysis';
 import {
   addReferences,
   createRace,
+  openPreparationSection,
   ownerCommand,
   setNutrition,
   signIn,
@@ -23,14 +24,7 @@ const rowOf = (page: Page, label: string) =>
   page
     .locator('.race-scenario-table tbody tr')
     .filter({ has: page.getByRole('rowheader', { name: label }) });
-const openScenarios = async (page: Page) => {
-  await page.getByRole('tab', { name: 'Race day', exact: true }).focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('tab', { name: 'Scenarios', exact: true })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-};
+const openScenarios = (page: Page) => openPreparationSection(page, 'Scenarios');
 const station = (name: string, distanceMeters: number, values = {}) => ({
   id: randomUUID(),
   name,
@@ -231,7 +225,7 @@ test('shows one scenario at a time on a phone, with the plan value under each ro
   await expect(picker.locator('option')).toHaveCount(2);
   await expect(rowOf(page, 'Moving · stopped')).toContainText('plan: ');
   await expect(rowOf(page, 'Moving · stopped')).toContainText('· 20m');
-  const why = page.locator('details', { hasText: 'Why it changes' });
+  const why = page.locator('.race-scenarios details', { hasText: 'Why it changes' });
   await expect(why).not.toHaveAttribute('open', '');
   await why.getByText('Why it changes').click();
   await expect(why).toContainText('Stops +10 min: Grand Col 15 min');
@@ -981,7 +975,7 @@ for (const theme of ['light', 'dark']) {
       .getByRole('button', { name: 'Undo change', exact: true })
       .click();
     await expect(sheet.getByText('Undone').first()).toBeVisible();
-    expect((await readRacePlan(page, raceId)).effortPercent).toBe(0);
+    await expect.poll(async () => (await readRacePlan(page, raceId)).effortPercent).toBe(0);
     await page.goto(`/races?race=${raceId}`);
     await openScenarios(page);
     await expect(applyOption(page, 'Ambitious')).toBeEnabled();

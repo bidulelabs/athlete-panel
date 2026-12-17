@@ -2,12 +2,14 @@ import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { visibleGrant } from './demo';
 import { withMemory } from './coaching-memory';
 import { readDraftedScenarioOutcomes } from './race-scenario-drafts';
+import { splitRaceEffortCommands } from './race-efforts';
+import { readRaceEffortOutcomesOrRefuse } from '../../instance/race-context';
 import { validateZwiftRequirements } from './zwift-requirements';
 import { plannedLoadOfProposal } from './proposal-week-load';
 import {
   grantScopeSchema,
   planningScope,
-  storedAgentCommandsSchema,
+  storedAgentProposalCommandsSchema,
   entityChangeSchema,
   contextChangeSchema,
   proposalContextSchema,
@@ -15,6 +17,7 @@ import {
   proposalReviewSchema,
   proposalExpiresAt,
   type EntityChange,
+  type MutationResult,
   type RaceLesson,
   type WorkspaceState,
   type ProposalReview,
@@ -125,7 +128,7 @@ export async function evaluateProposal(
     contextChanges: [],
     conflicts: [],
   };
-  let result: ReturnType<typeof applyCommands> | undefined;
+  let result: MutationResult | undefined;
   const blocked = (
     state: ProposalReview['applicability'],
     code: string,
@@ -147,7 +150,9 @@ export async function evaluateProposal(
       'This proposal expired after seven days. Request a replacement.',
     );
   const context = proposalContextSchema.parse(proposal.context);
-  const commands = storedAgentCommandsSchema.parse(proposal.commands);
+  const { trainingCommands: commands, raceEffortCommands } = splitRaceEffortCommands(
+    storedAgentProposalCommandsSchema.parse(proposal.commands),
+  );
   const changes = entityChangeSchema.array().parse(proposal.changes);
   assert(
     canonical(context.scope) === canonical(planningScope(grantScopeSchema.parse(proposal.scope))),
@@ -199,11 +204,13 @@ export async function evaluateProposal(
   }
   try {
     assertReadableSources(commands, before, context.scope);
-    result = applyCommands(before, commands, {
-      actor: 'agent',
-      preserveUnreportedEquipment:
-        'allowWorkoutLogs' in context.scope && context.scope.allowWorkoutLogs === true,
-    });
+    result = commands.length
+      ? applyCommands(before, commands, {
+          actor: 'agent',
+          preserveUnreportedEquipment:
+            'allowWorkoutLogs' in context.scope && context.scope.allowWorkoutLogs === true,
+        })
+      : { state: before, changes: [] };
     assertBounded(result.changes, before, result.state, context.scope, commands);
     assert(
       canonical(result.changes) === canonical(changes),
@@ -246,6 +253,27 @@ export async function evaluateProposal(
   } catch (error) {
     if (!(error instanceof AppError)) throw error;
     return blocked('conflict', error.code, error.message, error.status);
+  }
+  try {
+    const { outcomes: raceEffortOutcomes, reviewedSources } = await readRaceEffortOutcomesOrRefuse(
+      raceEffortCommands,
+      context.scope,
+      tx,
+    );
+    if (raceEffortOutcomes.length > 0) {
+      review.raceEffortOutcomes = raceEffortOutcomes;
+      review.currentContextDigest = digest(
+        canonical({ context: current, raceEffortOutcomes, reviewedSources }),
+      );
+    }
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    return blocked(
+      'conflict',
+      error.code,
+      `${error.message} Request a replacement proposal.`,
+      error.status,
+    );
   }
   if (changed && !('snapshot' in context))
     return blocked(

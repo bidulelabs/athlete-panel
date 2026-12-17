@@ -25,3 +25,5 @@ Reproduced both examples from [PR 404](https://github.com/bidulelabs/athlete-pan
 - Renamed the anniversary helper to `yearBeforeInclusive`. Added [unit tests](../../tests/unit/history.test.ts) for the logging limit around leap day and for old workout dates, feedback and injury progress with private notes excluded.
 
 The corrected build passed `pnpm check` (2,191 unit tests, 419 lint warnings and no errors), all 733 integration tests and `pnpm build`. Playwright passed all 54 desktop and phone cases in the connection, history, race plan and workout logging suites on a fresh synthetic database.
+
+After incorporating [approval code prefill](https://github.com/bidulelabs/athlete-panel/pull/403) from main, local verification passed again with 2,204 unit tests, 733 integration tests, the production build and 64 Playwright cases including the public demo. The [CI dependency check](https://github.com/bidulelabs/athlete-panel/actions/runs/49993349450/job/154102030655) flagged Vite 8.3.5 in the Vitest dependency tree. The lockfile now resolves Vite 8.3.7 and its required dependencies. Direct dependencies and CI rules are unchanged.

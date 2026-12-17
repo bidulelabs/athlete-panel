@@ -12,6 +12,7 @@ import {
   applyRaceEfforts,
   checkRaceEfforts,
   readRaceCourseSummary,
+  readRaceReferencesWithoutCourse,
   readRaceScenarioOutcomes,
 } from '../plugins/race-analysis/public/server';
 
@@ -44,7 +45,13 @@ export const readRaceCoursesInDateOrder = (
       .sort((first, second) => first.date.localeCompare(second.date))
       .map(async (race) => {
         const course = await readRaceCourseIfEnabled(race.id, tx);
-        return course ? { eventId: race.id, ...course } : { eventId: race.id, course: null };
+        if (course) return { eventId: race.id, ...course };
+        const references = isRaceAnalysisEnabled()
+          ? await readRaceReferencesWithoutCourse(race.id, tx)
+          : [];
+        return references.length > 0
+          ? { eventId: race.id, course: null, references }
+          : { eventId: race.id, course: null };
       }),
   );
 
@@ -69,9 +76,10 @@ export const readRaceEffortOutcomesOrRefuse = async (
   scope: Pick<PlanningScope, 'raceIds' | 'from' | 'to'>,
   tx: Transaction,
 ) => {
-  if (commands.length === 0) return [];
+  if (commands.length === 0) return { outcomes: [], reviewedSources: [] };
   assertRaceAnalysisEnabled();
-  return (await checkRaceEfforts(commands, scope, tx)).outcomes;
+  const { outcomes, reviewedSources } = await checkRaceEfforts(commands, scope, tx);
+  return { outcomes, reviewedSources };
 };
 
 export const applyRaceEffortsOrRefuse = async (

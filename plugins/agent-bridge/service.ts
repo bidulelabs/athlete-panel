@@ -326,7 +326,7 @@ async function simulateProposal(
   });
   const raceScenarioOutcomes = await readDraftedScenarioOutcomes(result.changes, result.state, tx);
   const raceEffortCommandsToStore = raceEffortCommandsWithIds(raceEffortCommands);
-  const raceEffortOutcomes = await readRaceEffortOutcomesOrRefuse(
+  const { outcomes: raceEffortOutcomes } = await readRaceEffortOutcomesOrRefuse(
     raceEffortCommandsToStore,
     scope,
     tx,

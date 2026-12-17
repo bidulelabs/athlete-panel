@@ -254,14 +254,16 @@ export async function evaluateProposal(
     return blocked('conflict', error.code, error.message, error.status);
   }
   try {
-    const raceEffortOutcomes = await readRaceEffortOutcomesOrRefuse(
+    const { outcomes: raceEffortOutcomes, reviewedSources } = await readRaceEffortOutcomesOrRefuse(
       raceEffortCommands,
       context.scope,
       tx,
     );
     if (raceEffortOutcomes.length > 0) {
       review.raceEffortOutcomes = raceEffortOutcomes;
-      review.currentContextDigest = digest(canonical({ context: current, raceEffortOutcomes }));
+      review.currentContextDigest = digest(
+        canonical({ context: current, raceEffortOutcomes, reviewedSources }),
+      );
     }
   } catch (error) {
     if (!(error instanceof AppError)) throw error;

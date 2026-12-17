@@ -45,6 +45,20 @@ export async function readRaceCourseSummary(raceId: string, tx: Transaction) {
   };
 }
 
+export async function readRaceReferencesWithoutCourse(raceId: string, tx: Transaction) {
+  const references = await readReferences(raceId, tx);
+  return references.map(
+    ({ id, distanceMeters, ascentMeters, durationSeconds, terrain, hasGaps }) => ({
+      id,
+      distanceMeters,
+      ascentMeters,
+      durationSeconds,
+      terrain,
+      hasGaps,
+    }),
+  );
+}
+
 export async function readRaceScenarioOutcomes(
   scenarios: readonly RaceScenario[],
   state: WorkspaceState,

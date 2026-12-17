@@ -23,6 +23,13 @@ type EffortScope = Pick<PlanningScope, 'raceIds' | 'from' | 'to'>;
 type CreateCommand = Extract<RaceEffortCommand, { action: 'raceEffort.create' }>;
 type DeleteCommand = Extract<RaceEffortCommand, { action: 'raceEffort.delete' }>;
 
+const withLowercaseId = (command: RaceEffortCommand): RaceEffortCommand =>
+  command.action === 'raceEffort.delete'
+    ? { ...command, id: command.id.toLowerCase() }
+    : command.values.id
+      ? { ...command, values: { ...command.values, id: command.values.id.toLowerCase() } }
+      : command;
+
 async function planCreate(command: CreateCommand, scope: EffortScope, tx: Transaction) {
   const { eventId, activityId, title, movingSeconds, terrain } = command.values;
   const id = command.values.id ?? randomUUID();
@@ -186,10 +193,11 @@ async function raceEffortOutcome(
 }
 
 export async function checkRaceEfforts(
-  commands: readonly RaceEffortCommand[],
+  submittedCommands: readonly RaceEffortCommand[],
   scope: EffortScope,
   tx: Transaction,
 ) {
+  const commands = submittedCommands.map(withLowercaseId);
   const creates = commands.filter((command) => command.action === 'raceEffort.create');
   const deletes = commands.filter((command) => command.action === 'raceEffort.delete');
   assert(
@@ -222,20 +230,24 @@ export async function checkRaceEfforts(
   for (const command of deletes) removals.push(await planDelete(command, scope, tx));
   const races = new Map([...additions, ...removals].map(({ race }) => [race.id, race]));
   const outcomes: RaceEffortOutcome[] = [];
+  const reviewedSources: {
+    eventId: string;
+    courseRevision: number;
+    routeFingerprints: string[];
+  }[] = [];
   for (const race of [...races.values()].sort((a, b) => a.date.localeCompare(b.date))) {
     const removedIds = new Set(
       removals.filter((removal) => removal.race.id === race.id).map(({ id }) => id),
     );
-    outcomes.push(
-      await raceEffortOutcome(
-        race,
-        additions.filter((addition) => addition.race.id === race.id),
-        removedIds,
-        tx,
-      ),
-    );
+    const raceAdditions = additions.filter((addition) => addition.race.id === race.id);
+    outcomes.push(await raceEffortOutcome(race, raceAdditions, removedIds, tx));
+    reviewedSources.push({
+      eventId: race.id,
+      courseRevision: (await readCourse(race.id, tx)).revision,
+      routeFingerprints: raceAdditions.map(({ fingerprint }) => fingerprint).sort(),
+    });
   }
-  return { additions, removals, outcomes };
+  return { additions, removals, outcomes, reviewedSources };
 }
 
 export async function applyRaceEfforts(

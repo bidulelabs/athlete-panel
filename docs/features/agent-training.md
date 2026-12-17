@@ -415,7 +415,7 @@ Specification status: draft. Requirement source: [issue #392](https://github.com
 
 Permission. No new flag: a connection that holds `raceIds` can propose past efforts for those races, and nothing is written before the owner reviews the proposal.
 
-Context. With `raceIds` and Race analysis enabled, the context gains `routeActivities`: up to 50 running or hiking activities with a route inside the connection dates, newest first, each with `id`, `title`, `sport`, `localDate`, `distanceMeters`, `elevationMeters` and `durationSeconds`. The `references` of each `raceCourses` row now carry the `id` that `raceEffort.delete` needs. Neither is part of the context digest, apart from the reference `id` in the course summary of a connection that shares race scenarios (see the upgrade note in the changelog).
+Context. With `raceIds` and Race analysis enabled, the context gains `routeActivities`: up to 50 running or hiking activities with a route inside the connection dates, newest first, each with `id`, `title`, `sport`, `localDate`, `distanceMeters`, `elevationMeters` and `durationSeconds`. The `references` of each `raceCourses` row now carry the `id` that `raceEffort.delete` needs, and a race with efforts but no course lists them too (`{ eventId, course: null, references }`). Neither is part of the context digest, apart from the reference `id` in the course summary of a connection that shares race scenarios (see the upgrade note in the changelog).
 
 Proposing. `raceEffort.create` names a race (`eventId`), an imported activity (`activityId`), a `title` (1 to 160 characters), `movingSeconds` (a whole number of seconds, or `null` to measure it from the route) and a `terrain` from 1 to 5. The server reads the route of the activity when the proposal is applied, as **Effort source** does for the owner, so the assistant never sends coordinates or a file. `raceEffort.delete` names the `id` of an effort read in `raceCourses`. A proposal holds at most five of each, at most 20 efforts stay on a race, and an effort is deleted once. A proposal with past efforts holds nothing else (`mixed_race_efforts`): the estimate changes, so a plan or a scenario is written afterwards from a new context, as for scenarios. A command is refused when:
 
@@ -426,15 +426,20 @@ Proposing. `raceEffort.create` names a race (`eventId`), an imported activity (`
 - the race already uses that file (`duplicate_reference`), would pass 20 efforts (`reference_limit`), or the proposal passes five of one kind (`too_many_efforts`) or names the same effort twice (`duplicate_command`);
 - Race analysis is turned off (`race_analysis_unavailable`).
 
-Review. The proposal review shows, for each race, the efforts to add (activity title, date, distance, climb, moving time, terrain) and to remove, and the finish estimate now and after applying, or the reason there would be none. The numbers are worked out by the server from the stored files, never from the assistant's text. The review digest covers these outcomes: if an effort, a course or the estimate changes after the owner read the review, applying is refused with `stale_context` and the assistant sends a new proposal.
+Review. The proposal review shows, for each race, the efforts to add (activity title, date, distance, climb, moving time, terrain) and to remove, and the finish estimate now and after applying, or the reason there would be none. The numbers are worked out by the server from the stored files, never from the assistant's text. The review digest covers these outcomes, the course revision of each race and the SHA-256 of each source route (never the file), so a replaced course or route is caught even when the numbers shown are the same: applying is refused with `stale_context` and the assistant sends a new proposal.
 
 Applying. The efforts are added and removed in one transaction with one course revision per race. The History entry has the actor `agent-race-efforts` and no Training change, so it cannot be undone from History or from the receipt: the owner removes an effort on the Course tab of the race.
+
+Upgrade. No new SQL migration: a [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) runs `pnpm db:migrate`, which records the new plugin versions in the stored composition before web and worker restart. [Agent past efforts upgrade](../development.md#agent-past-efforts-upgrade).
 
 Skills. The [planning skill](../../.agents/skills/athlete-panel-training-planning/SKILL.md) gives the command fields, the errors and the rule to quote only the `raceEffortOutcomes` returned by `propose --check`, and says how to choose efforts: a distance, climb and terrain close to the race, recent, never an effort fitted to its own result.
 
 | Situation | Expected result | Verification |
 | --- | --- | --- |
 | Context for a grant with races / without races / Race analysis off | `routeActivities` and reference `id` / neither / neither | [Past efforts integration](../../tests/integration/agent-race-efforts.test.ts) |
+| Race with efforts but no course | Listed in the context as `{ eventId, course: null, references }`, with ids, so an agent can remove them | Past efforts integration |
+| Course replaced, or route replaced with the same measurements, after the review | `stale_context` on apply, although the numbers shown are the same | Past efforts integration |
+| Deletion id written in capitals | Same effort: shown as a removal in the review, counted for duplicates, estimate without it | Past efforts integration |
 | Candidate activities | Running or hiking with a route, inside the dates, newest first, at most 50, with the minimal fields | [Past efforts tests](../../tests/unit/race-efforts.test.ts) |
 | Proposal adding efforts, previewed, then applied | Review shows each effort and the estimate before and after; apply adds the references with one course revision; the estimate moves | Past efforts integration |
 | Proposal deleting an effort / a race without a course | Effort removed / course row created with the added efforts | Past efforts integration |

@@ -198,7 +198,7 @@ describe('context', () => {
     });
     const firstCourse = context.raceCourses?.[0];
     const references = firstCourse && 'references' in firstCourse ? firstCourse.references : [];
-    expect(references.map((reference) => reference.id).sort()).toEqual(
+    expect(references?.map((reference) => reference.id).sort()).toEqual(
       (await effortRows()).map(({ id }) => id).sort(),
     );
     expect(JSON.stringify(context)).not.toMatch(/latitude|<gpx|Crêtes/);
@@ -292,6 +292,54 @@ describe('proposing a past effort', () => {
     expect(await connection()`select id from race_analysis.assets`).toHaveLength(
       assetsBefore.length,
     );
+  });
+
+  it('shows the removal and the estimate without the effort when the id is in capitals', async () => {
+    await upload(gpxFile(courseReferences[2]!), {
+      raceId,
+      expectedRevision: await revisionOf(raceId),
+      idempotencyKey: randomUUID(),
+      purpose: 'reference',
+      title: 'Third owner effort',
+      durationSeconds: null,
+      terrain: 3,
+    });
+    const [removed] = await effortRows();
+    const { token } = await grantWithRace();
+    const proposal = await submit(token, [
+      { action: 'raceEffort.delete', id: removed!.id.toUpperCase() },
+    ]);
+    const outcome = (await reviewProposal(proposal)).raceEffortOutcomes![0]!;
+    expect(outcome.efforts).toEqual([
+      expect.objectContaining({ action: 'remove', title: removed!.title }),
+    ]);
+    expect(outcome.estimateBefore).not.toBeNull();
+    expect(outcome.estimateAfter).toBeNull();
+    await applyReviewed(proposal);
+    expect((await effortRows()).map((row) => row.id)).not.toContain(removed!.id);
+  });
+
+  it('lists the efforts of a race that has no course, so an agent can remove them', async () => {
+    await upload(gpxFile(courseReferences[0]!), {
+      raceId: otherRaceId,
+      expectedRevision: await revisionOf(otherRaceId),
+      idempotencyKey: randomUUID(),
+      purpose: 'reference',
+      title: 'Effort without a course',
+      durationSeconds: null,
+      terrain: 3,
+    });
+    const { token } = await grantWithRace({ raceIds: [raceId, otherRaceId] });
+    const { context } = await contextForToken(token);
+    const entry = context.raceCourses?.find((course) => course.eventId === otherRaceId);
+    const [stored] = await effortRows(otherRaceId);
+    expect(entry).toMatchObject({
+      course: null,
+      references: [expect.objectContaining({ id: stored!.id })],
+    });
+    expect(JSON.stringify(entry)).not.toMatch(/latitude|<gpx|Effort without a course/);
+    await applyReviewed(await submit(token, [{ action: 'raceEffort.delete', id: stored!.id }]));
+    expect(await effortRows(otherRaceId)).toHaveLength(0);
   });
 
   it('creates the course row of a race that has none', async () => {
@@ -433,6 +481,20 @@ describe('refusals', () => {
     ]);
     await applyReviewed(replaced);
     expect((await effortRows()).map((row) => row.id)).toContain(existing!.id);
+  });
+  it('treats an id in capitals as the same id', async () => {
+    const [existing] = await effortRows();
+    const activityId = await importActivity();
+    const { token } = await grantWithRace();
+    await expect(
+      submit(token, [createEffort(activityId, { id: existing!.id.toUpperCase() })]),
+    ).rejects.toMatchObject({ code: 'duplicate_command' });
+    await expect(
+      submit(token, [
+        { action: 'raceEffort.delete', id: existing!.id },
+        { action: 'raceEffort.delete', id: existing!.id.toUpperCase() },
+      ]),
+    ).rejects.toMatchObject({ code: 'duplicate_command' });
   });
   it('refuses a moving time faster than 2:00 per km', async () => {
     await refused((id) => [createEffort(id, { movingSeconds: 3600 })], 'invalid_reference_time');
@@ -589,6 +651,52 @@ describe('after submission', () => {
     expect(await effortRows()).toHaveLength(3);
     await applyReviewed(proposal);
     expect(await effortRows()).toHaveLength(4);
+  });
+
+  it('needs the course the owner reviewed even when no estimate can be worked out', async () => {
+    await upload(gpxFile({}, 'course.gpx'), {
+      raceId: otherRaceId,
+      expectedRevision: await revisionOf(otherRaceId),
+      idempotencyKey: randomUUID(),
+      purpose: 'course',
+    });
+    const activityId = await importActivity();
+    const proposal = await submit((await grantWithRace({ raceIds: [otherRaceId] })).token, [
+      createEffort(activityId, {}, otherRaceId),
+    ]);
+    const before = await reviewProposal(proposal);
+    await upload(gpxFile({ km: 30, ascent: 1500 }, 'other-course.gpx'), {
+      raceId: otherRaceId,
+      expectedRevision: await revisionOf(otherRaceId),
+      idempotencyKey: randomUUID(),
+      purpose: 'course',
+    });
+    const after = await reviewProposal(proposal);
+    expect(after.raceEffortOutcomes).toEqual(before.raceEffortOutcomes);
+    expect(after.currentContextDigest).not.toBe(before.currentContextDigest);
+    await expect(
+      applyProposal({
+        ...proposal,
+        reviewedContextDigest: before.currentContextDigest!,
+        idempotencyKey: randomUUID(),
+      }),
+    ).rejects.toMatchObject({ code: 'stale_context' });
+    expect(await effortRows(otherRaceId)).toHaveLength(0);
+  });
+
+  it('needs the route the owner reviewed even when its measurements are the same', async () => {
+    const activityId = await importActivity();
+    const proposal = await submit((await grantWithRace()).token, [createEffort(activityId)]);
+    const reviewed = (await reviewProposal(proposal)).currentContextDigest;
+    await transaction((tx) => saveActivityRoute(tx, activityId, runGpx('replaced')));
+    await expect(
+      applyProposal({
+        ...proposal,
+        reviewedContextDigest: reviewed!,
+        idempotencyKey: randomUUID(),
+      }),
+    ).rejects.toMatchObject({ code: 'stale_context' });
+    expect(await effortRows()).toHaveLength(2);
   });
 
   it('refuses an apply for a race the connection no longer covers', async () => {

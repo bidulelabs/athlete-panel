@@ -6,7 +6,7 @@ Athlete Panel separates **training assistance** from **application development**
 
 1. Open **Agent workspace → Connect an agent**. Choose **Preview message** to see what you’ll send, then **Copy & continue**. If your browser blocks copying, select and copy the displayed message and choose **I’ve copied it**.
 2. Paste the message into your AI chat, send it and choose **I’ve sent it** in Athlete Panel. Check the instance address and release before your agent runs the downloaded CLI. Use only a server you trust. Your agent needs a terminal with Node.js 22.13 or later and network access to the instance. A local address such as `127.0.0.1` works only on the same machine.
-3. Open the link your agent gives you, sign in and enter the matching code. Review the dates, data and expiry, then approve or decline. Keep passwords and tokens out of the conversation.
+3. Open the link from your agent and sign in if prompted. Check that the prefilled code matches the one in your conversation. If the field is empty, enter that code. Review the dates, data and expiry, then approve or decline. Keep passwords and tokens out of the conversation.
 4. Wait for **Connected.** in the original conversation. Your agent can now use the approved data and the training instructions supplied by your instance. You review every proposed change.
 
 The message points directly to `/agent-setup/start.md` on your instance. The guide links to the matching CLI, planning and coaching skills, and command schemas. No repository checkout, Git, pnpm or package installation is needed for this flow.
@@ -33,7 +33,7 @@ Agent access lasts up to one hour and ends sooner if you sign out or the demo re
 
 ## Propose training changes
 
-Enter the code, choose **Analyse** for history, **Plan** for training proposals or **Full coaching** for follow-up, and select **Connect assistant**. On a private instance, Full coaching starts with one year of history, twelve weeks of planning and one week of access. Open **Customize permissions** to change categories, workout logging, injury management dates or private notes. Notes are off for both periods by default. **Prepare a race** is optional. A specific logging request starts with that day and action.
+On the approval page, choose **Analyse** for history, **Plan** for training proposals or **Full coaching** for follow-up, and select **Connect assistant**. On a private instance, Full coaching starts with one year of history, twelve weeks of planning and one week of access. Open **Customize permissions** to change categories, workout logging, injury management dates or private notes. Notes are off for both periods by default. **Prepare a race** is optional. A specific logging request starts with that day and action.
 
 After approval, the permission receipt shows what you shared and when access expires. When the command saves your credential, it prints **Connected.** in the AI conversation or terminal where you started. If the command timed out, run it again there. While access is active, you can reopen the receipt from the original approval link.
 

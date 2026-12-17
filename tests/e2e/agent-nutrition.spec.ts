@@ -27,8 +27,6 @@ const racePlanNaming = (raceId: string, productId: string) => ({
     eventId: raceId,
     briefing: 'Eat early.',
     pacing: [],
-    assumptions: [],
-    openQuestions: [],
     courseId: null,
     nutrition: {
       targets: {

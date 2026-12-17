@@ -105,8 +105,6 @@ const racePlanNaming = (productId: string) => ({
     courseId: null,
     briefing: '',
     pacing: [],
-    assumptions: [],
-    openQuestions: [],
     nutrition: {
       ...emptyRaceNutrition,
       schedule: [{ productId, servings: 1, everyMinutes: 30 }],

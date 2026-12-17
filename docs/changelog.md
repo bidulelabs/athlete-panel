@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **Races, Preparation** is shorter. The assistant now writes a short briefing scaled to the race (a few lines for a race under about 6 hours, at most 1,500 characters) that does not repeat the aid stations, times or gear shown on other tabs. Pacing by section lists only the sections the plan holds, written by the assistant, instead of every section of the course as an empty row, and the list is left out until there is one. Assumptions and open questions are gone from Preparation, the copy window and the proposal summary, and an assistant proposal that carries them or a longer briefing is refused. Plans and proposals already stored with them keep working and are applied unchanged. Use the updated skills from this checkout, or rebuild and restart a self-hosted instance to refresh the agent setup files that connected assistants download. No database migration is needed.
+
 - Vite, used by the build and the tests, moves from 8.3.5 to 8.3.7 to close CVE-2026-140097 (critical, remote code execution). Rebuild the app to pick it up. No database migration is needed.
 
 - **Agent workspace** now shares all available history by default. Plan and Full coaching can propose changes from the approval day onward, even after a selected race. Only the connection lifetime needs a duration. When you broaden a workout request and select a race, the summary warns if the workout falls before the proposal period. Existing connections keep their dates. Reconnect for the new permissions. [Upgrade the app and CLI together](development.md#open-ended-agent-dates) and refresh the browser.

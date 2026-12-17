@@ -429,6 +429,18 @@ describe('refusals', () => {
       code: 'no_route',
     });
   });
+  it('accepts an activity after the last date of the connection only when it has no end date', async () => {
+    const lateActivity = await importActivity({ localDate: '2027-09-01' });
+    await expect(
+      submit((await grantWithRace()).token, [createEffort(lateActivity)]),
+    ).rejects.toMatchObject({ code: 'activity_unavailable' });
+    const { token } = await grantWithRace({ raceIds: [raceId], to: null });
+    expect((await contextForToken(token)).context.routeActivities?.map(({ id }) => id)).toEqual([
+      lateActivity,
+    ]);
+    await applyReviewed(await submit(token, [createEffort(lateActivity)]));
+    expect(await effortRows()).toHaveLength(3);
+  });
   it('refuses an activity of another sport', async () => {
     const ride = await importActivity({ sport: 'cycling' });
     const { token } = await grantWithRace();

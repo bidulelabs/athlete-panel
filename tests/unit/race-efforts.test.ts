@@ -187,6 +187,18 @@ describe('activities a past effort can come from', () => {
     ).toEqual(['2026-12-31', '2026-11-01']);
   });
 
+  it('has no last date when the connection has no end date', () => {
+    const activities = [
+      activity({ localDate: '2031-01-01', startedAt: '2031-01-01T07:00:00Z' }),
+      activity({ localDate: '2026-10-31', startedAt: '2026-10-31T07:00:00Z' }),
+    ];
+    expect(
+      routeActivitiesOf(activities, { from: '2026-11-01', to: null }).map(
+        (listed) => listed.localDate,
+      ),
+    ).toEqual(['2031-01-01']);
+  });
+
   it('lists the 50 newest and nothing but the facts an agent needs', () => {
     const activities = Array.from({ length: 52 }, (_, index) =>
       activity({

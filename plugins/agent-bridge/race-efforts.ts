@@ -36,7 +36,7 @@ export const routeActivitiesOf = (
     .filter(
       (activity) =>
         activity.localDate >= scope.from &&
-        activity.localDate <= scope.to &&
+        (scope.to === null || activity.localDate <= scope.to) &&
         hasRunningOrHikingRoute(activity),
     )
     .sort((first, second) => second.startedAt.localeCompare(first.startedAt))

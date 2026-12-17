@@ -42,7 +42,9 @@ async function planCreate(command: CreateCommand, scope: EffortScope, tx: Transa
   const race = await requireRace(eventId, tx);
   const route = await readActivityRoute(tx, activityId);
   assert(
-    route && route.activity.localDate >= scope.from && route.activity.localDate <= scope.to,
+    route &&
+      route.activity.localDate >= scope.from &&
+      (scope.to === null || route.activity.localDate <= scope.to),
     'activity_unavailable',
     'This activity is not available to this connection.',
     404,

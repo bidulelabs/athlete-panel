@@ -21,3 +21,7 @@ A credential can be used for longer, including by anyone who obtains it before e
 Longer-lived grants can accumulate more planning snapshots. Each distinct planning digest read under a grant adds one bounded, redacted snapshot. Repeated identical reads reuse it. A draft in progress can cite an older digest even before any proposal references it. Keep those snapshots until revocation or the first worker cleanup after expiry. Submitted proposals keep their own copies. [Planning-read decision](019-planning-read-baseline.md)
 
 Reconsider earlier pruning if measured storage growth warrants a shorter draft lifetime. That policy would need to specify when an assistant must reread the context before submitting. [Storage measurement](../plans/mvp-execution.md#agent-access-review)
+
+## Relationships
+
+- [ADR 044](044-open-agent-dates.md) supersedes the browser date defaults for new general approvals.

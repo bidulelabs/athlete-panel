@@ -241,3 +241,89 @@ test('a road race gets the Review tab once its date has come, and only then', as
     await deleteEvent(page, baseURL!, pastId, pastDate);
   }
 });
+
+test('the Calendar names its race link after Preparation for a road race and after the course for a trail race', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const date = '2031-07-12';
+  const suffix = randomUUID().slice(0, 8);
+  const races = [
+    {
+      id: randomUUID(),
+      title: `Quay 10K ${suffix}`,
+      raceType: 'road',
+      link: 'Open race preparation',
+    },
+    {
+      id: randomUUID(),
+      title: `Ridge 30K ${suffix}`,
+      raceType: 'trail',
+      link: 'Open course analysis',
+    },
+  ];
+  const dialog = page.getByRole('dialog').last();
+  try {
+    for (const { id, title, raceType } of races)
+      await ownerCommand(page, baseURL!, {
+        action: 'event.create',
+        values: { id, title, date, kind: 'race', raceType },
+      });
+    await page.goto(`/calendar?date=${date}`);
+    for (const { id, title, link } of races) {
+      await page.getByRole('button', { name: `Open event ${title}`, exact: true }).click();
+      await expect(dialog.getByRole('link', { name: link, exact: true })).toHaveAttribute(
+        'href',
+        `/races?race=${id}`,
+      );
+      await expect(
+        dialog.getByRole('link', { name: /^Open (race preparation|course analysis)$/ }),
+      ).toHaveCount(1);
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+  } finally {
+    for (const { id } of races) await deleteEvent(page, baseURL!, id, date);
+  }
+});
+
+test('a road race names the agent in its empty pacing line only while Agent Bridge is enabled', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const title = `Pier 5K ${randomUUID().slice(0, 8)}`;
+  const date = '2031-08-09';
+  const id = randomUUID();
+  try {
+    await ownerCommand(page, baseURL!, {
+      action: 'event.create',
+      values: { id, title, date, kind: 'race', raceType: 'road' },
+    });
+    await page.goto(`/races?race=${id}`);
+    await expect(
+      page.getByText('No pace or passing times yet. Your agent writes them.'),
+    ).toBeVisible();
+
+    await page.route('**/api/workspace?*', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      await route.fulfill({
+        response,
+        json: {
+          ...body,
+          plugins: body.plugins.map((plugin: { id: string }) =>
+            plugin.id === 'agent-bridge' ? { ...plugin, enabled: false } : plugin,
+          ),
+        },
+      });
+    });
+    await page.goto(`/races?race=${id}`);
+    await expect(page.getByText('No pace or passing times yet.', { exact: true })).toBeVisible();
+    await expect(page.getByText(/Your agent writes them/)).toHaveCount(0);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  } finally {
+    await deleteEvent(page, baseURL!, id, date);
+  }
+});

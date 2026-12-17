@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
+import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { courseReferences, syntheticGpx } from '../fixtures/race-analysis';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { openPreparationSection, raceToPrepareBox, signIn } from './race-helpers';
@@ -79,10 +80,9 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     await page.reload();
 
     await page.getByText('Prepare a race', { exact: true }).click();
-    await expect(raceToPrepareBox(page, raceBeyondAYearTitle)).toHaveCount(0);
+    await expect(raceToPrepareBox(page, raceBeyondAYearTitle)).toBeEnabled();
     await raceToPrepareBox(page, raceTitle).check();
     await page.getByText('Advanced race options', { exact: true }).click();
-    await expect(page.locator('input[name="to"]')).toHaveValue(raceDate);
     await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
       `Race preparation · ${raceTitle}`,
     );
@@ -113,7 +113,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
       includeRehearsals: true,
       includeRaceLessons: true,
       allowRaceScenarios: true,
-      to: raceDate,
+      to: null,
     });
 
     const headers = { Authorization: `Bearer ${pending.token}` };
@@ -437,14 +437,18 @@ test('review a drafted race scenario next to the plan, apply it and undo it', as
   }
 });
 
-test('a race connection approved without the lessons box shares no lessons', async ({
+test('broadening a workout request covers the selected race without sharing lessons', async ({
   page,
   request,
   baseURL,
 }, info) => {
   const raceId = randomUUID();
+  const performedDate = daysFromToday(-7);
   const started = await request.post('/api/agent/connect', {
-    data: { label: 'Synthetic race preparation' },
+    data: {
+      label: 'Synthetic race preparation',
+      requestedLog: { action: 'workout.complete', performedDate },
+    },
   });
   const pending = await started.json();
   await signIn(page, 'light');
@@ -470,14 +474,25 @@ test('a race connection approved without the lessons box shares no lessons', asy
     });
     expect(created.ok(), await created.text()).toBe(true);
     await page.reload();
+    await page.getByRole('button', { name: 'Choose broader access' }).click();
+    const summary = page.getByRole('region', { name: 'Access summary' });
+    const logDates = `${performedDate} through ${performedDate}`;
+    await expect(summary).toContainText(logDates);
     await expect(
       page.getByRole('checkbox', { name: 'Lessons from past race reviews' }),
     ).toHaveCount(0);
     await page.getByText('Prepare a race', { exact: true }).click();
-    await raceToPrepareBox(
+    const race = raceToPrepareBox(
       page,
       `Synthetic lessons race ${info.project.name} ${raceId.slice(0, 8)}`,
-    ).check();
+    );
+    await race.check();
+    await expect(summary).toContainText('Today and all future dates');
+    await expect(summary).toContainText('excludes the requested workout');
+    await expect(page.getByText('Adjust workout dates')).toHaveCount(0);
+    await race.uncheck();
+    await expect(summary).toContainText(logDates);
+    await race.check();
     await page.getByText('Advanced race options', { exact: true }).click();
     await expect(
       page.getByRole('checkbox', { name: 'Lessons from past race reviews' }),
@@ -489,13 +504,20 @@ test('a race connection approved without the lessons box shares no lessons', asy
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     const approved = await (await approval).json();
     grantId = approved.grant.id;
-    expect(approved.grant.planning).toMatchObject({ raceIds: [raceId], includeRehearsals: true });
+    expect(approved.grant.history).toBeNull();
+    expect(approved.grant.planning).toMatchObject({
+      from: demoProfileDate(),
+      to: null,
+      raceIds: [raceId],
+      includeRehearsals: true,
+    });
     expect(approved.grant.planning).not.toHaveProperty('includeRaceLessons');
     expect(approved.grant.planning).not.toHaveProperty('allowRaceScenarios');
     const read = await request.get('/api/agent/context', {
       headers: { Authorization: `Bearer ${pending.token}` },
     });
     const { context } = await read.json();
+    expect(context.events).toContainEqual(expect.objectContaining({ id: raceId }));
     expect(context).not.toHaveProperty('raceLessons');
     expect(context).not.toHaveProperty('raceScenarios');
   } finally {
@@ -508,13 +530,13 @@ test('a race connection approved without the lessons box shares no lessons', asy
   }
 });
 
-test('connect an agent to several races, at most five, with the dates running to the last one', async ({
+test('connect an agent to several races, at most five, without shortening the proposal period', async ({
   page,
   request,
   baseURL,
 }, info) => {
   const suffix = `${info.project.name} ${randomUUID().slice(0, 8)}`;
-  const races = [20, 50, 80, 110, 140, 170].map((days, index) => ({
+  const races = [20, 50, 80, 110, 740, 900].map((days, index) => ({
     id: randomUUID(),
     title: `Synthetic season race ${index + 1} ${suffix}`,
     date: daysFromToday(days),
@@ -543,14 +565,10 @@ test('connect an agent to several races, at most five, with the dates running to
     const box = (index: number) => raceToPrepareBox(page, races[index]!.title);
     await expect(box(1)).toHaveAccessibleName(/B · Important race/);
     await box(2).check();
-    await expect(page.locator('input[name="to"]')).toHaveValue(races[2]!.date);
     await box(1).check();
-    await expect(page.locator('input[name="to"]')).toHaveValue(races[2]!.date);
     await box(2).uncheck();
-    await expect(page.locator('input[name="to"]')).toHaveValue(races[1]!.date);
     await box(2).check();
     for (const index of [0, 3, 4]) await box(index).check();
-    await expect(page.locator('input[name="to"]')).toHaveValue(races[4]!.date);
     await expect(box(5)).toBeDisabled();
     await box(0).uncheck();
     await expect(box(5)).toBeEnabled();
@@ -568,6 +586,7 @@ test('connect an agent to several races, at most five, with the dates running to
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     const approved = await (await approval).json();
     grantId = approved.grant.id;
+    expect(approved.grant.planning.to).toBeNull();
     expect(approved.grant.planning.raceIds).toEqual(races.slice(0, 5).map((race) => race.id));
     await expect(page.getByRole('heading', { name: /^Access approved for/ })).toBeVisible();
     await page.getByText('Shared data details').click();

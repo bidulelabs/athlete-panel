@@ -33,6 +33,41 @@ test('Races keeps the chosen tab in the address, through a reload', async ({ pag
   await expect(tab('Course')).toHaveAttribute('aria-selected', 'true');
 });
 
+test('Races follows an older address of a Preparation fold or the race card through browser history', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+  const addressOf = (search: string) => `/races?race=${raceId}${search}`;
+
+  await page.goto(addressOf('&tab=nutrition'));
+  await expect(page.locator('details.race-fold[open] .race-nutrition')).toBeVisible();
+  await tab('Course').click();
+  await expect(page).toHaveURL(new RegExp(`/races\\?race=${raceId}$`));
+  await page.evaluate(
+    (address) => history.pushState(history.state, '', address),
+    addressOf('&tab=scenarios'),
+  );
+  await page.goBack();
+  await expect(tab('Course')).toHaveAttribute('aria-selected', 'true');
+  await page.goForward();
+  await expect(tab('Preparation')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('details.race-fold[open] .race-scenarios')).toBeVisible();
+  await expect(page.locator('details.race-fold[open] .race-nutrition')).toHaveCount(0);
+
+  await page.evaluate(
+    (address) => history.pushState(history.state, '', address),
+    addressOf('&tab=race-card'),
+  );
+  await page.goBack();
+  await expect(tab('Preparation')).toHaveAttribute('aria-selected', 'true');
+  await page.goForward();
+  await expect(tab('Race day')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'No race card yet' })).toBeVisible();
+});
+
 test('Races opens the Course tab of the race picked in the selector', async ({ page, baseURL }) => {
   await signIn(page, 'dark');
   const firstRaceId = await createRace(page, baseURL!);

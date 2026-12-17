@@ -73,9 +73,15 @@ describe('strategy needs review', () => {
     ['nothing changed', racePlan(), courseId, false],
     ['nothing is written yet', racePlan(unwritten), replacedCourseId, false],
     [
-      'only an assumption and an open question are stored',
+      'only an assumption and an open question are stored and the course was replaced',
       racePlan({ ...unwritten, assumptions: ['Dry trail'], openQuestions: ['Poles?'] }),
       replacedCourseId,
+      true,
+    ],
+    [
+      'only an assumption and an open question are stored and nothing changed',
+      racePlan({ ...unwritten, assumptions: ['Dry trail'], openQuestions: ['Poles?'] }),
+      courseId,
       false,
     ],
     [

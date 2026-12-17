@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Flag, Upload } from 'lucide-react';
 import {
   Button,
@@ -447,6 +447,15 @@ function SelectedRace({
     opening.section,
   );
   const [cardOpen, setCardOpen] = useState(opening.card);
+  useEffect(() => {
+    const followAddress = () => {
+      const requested = openingFromSearch(window.location.search);
+      if (requested.section) setPreparationSection(requested.section);
+      setCardOpen(requested.card);
+    };
+    window.addEventListener('popstate', followAddress);
+    return () => window.removeEventListener('popstate', followAddress);
+  }, []);
   const go = (destination: RaceDestination) => {
     const target = destinationOpening(destination);
     setTab(tabOrFirst(tabs, target.tab));
@@ -718,7 +727,9 @@ function RaceCourseLink({ data, selection }: PluginPageProps & { selection?: Ext
       : undefined;
   return race ? (
     <Button asChild variant="outline">
-      <a href={`/races?race=${race.id}`}>Open course analysis</a>
+      <a href={`/races?race=${race.id}`}>
+        {race.raceType === 'road' ? 'Open race preparation' : 'Open course analysis'}
+      </a>
     </Button>
   ) : null;
 }

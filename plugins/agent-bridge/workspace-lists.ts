@@ -119,7 +119,7 @@ function proposalRows(sql: ISql, selected: Fragment) {
     ProposalRow[]
   >`select p.id, ${sampleFlag(sql, sql`p.grant_id`)} as sample, case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,
     p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at as "decidedAt",p.digest, p.created_at as "createdAt", applied_change.undone_at as "undoneAt", p.summary, s."pageCount",
-    jsonb_array_length(p.changes) as "affectedCount",
+    jsonb_array_length(p.changes) + (select count(*) from jsonb_array_elements(p.commands) c where c->>'action' like 'raceEffort.%')::int as "affectedCount",
     (select jsonb_build_object('from', min(d.date), 'to', max(d.date))
       from jsonb_array_elements(p.changes) c
       cross join lateral (values

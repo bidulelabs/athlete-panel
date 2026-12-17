@@ -34,6 +34,7 @@ export async function readRaceCourseSummary(raceId: string, tx: Transaction) {
     estimate,
     estimateReasons,
     references: references.map((reference) => ({
+      id: reference.id,
       distanceMeters: reference.distanceMeters,
       ascentMeters: reference.ascentMeters,
       durationSeconds: reference.durationSeconds,
@@ -42,6 +43,20 @@ export async function readRaceCourseSummary(raceId: string, tx: Transaction) {
       predictedSeconds: reference.predictedSeconds,
     })),
   };
+}
+
+export async function readRaceReferencesWithoutCourse(raceId: string, tx: Transaction) {
+  const references = await readReferences(raceId, tx);
+  return references.map(
+    ({ id, distanceMeters, ascentMeters, durationSeconds, terrain, hasGaps }) => ({
+      id,
+      distanceMeters,
+      ascentMeters,
+      durationSeconds,
+      terrain,
+      hasGaps,
+    }),
+  );
 }
 
 export async function readRaceScenarioOutcomes(
@@ -76,3 +91,5 @@ export async function readRaceScenarioOutcomes(
   }
   return outcomes;
 }
+
+export { checkRaceEfforts, applyRaceEfforts } from '../agent-efforts';

@@ -39,3 +39,10 @@ export async function saveActivityRoute(tx: Transaction, id: string, gpx: string
 export async function removeActivityRoutes(tx: Transaction, ids: string[]) {
   if (ids.length) await tx`delete from activity_records.routes where activity_id=any(${ids})`;
 }
+
+export async function readActivityRoute(tx: Transaction, id: string) {
+  const [row] = await tx<{ data: unknown; gpx: string | null }[]>`
+    select data,(select gpx from activity_records.routes where activity_id=${id}) as gpx
+    from activity_records.records where kind='activity' and id=${id} and not deleted`;
+  return row ? { activity: activitySchema.parse(row.data), gpx: row.gpx } : null;
+}

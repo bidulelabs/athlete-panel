@@ -1,13 +1,14 @@
 import { z } from 'zod';
 import {
   coachingDecisionSchema,
-  agentCommandsSchema,
+  agentProposalCommandsSchema,
   agentScopeSchema,
   dateSchema,
   idSchema,
   planningScopeSchema,
   raceLessonSchema,
   sharedInjurySchema,
+  terrainLevelSchema,
   sharedWorkoutSchema,
   workspaceStateSchema,
 } from './domain';
@@ -51,7 +52,7 @@ export type ProposalRequirements = z.infer<typeof proposalRequirementsSchema>;
 export const proposalSubmissionSchema = z
   .object({
     coachingDecision: coachingDecisionSchema.optional(),
-    commands: agentCommandsSchema,
+    commands: agentProposalCommandsSchema,
     summary: z.string().min(1).max(500),
     title: z.string().trim().min(1).max(100).optional(),
     replaces: z
@@ -134,6 +135,34 @@ export const raceScenarioOutcomeSchema = z.object({
   outdatedReasons: z.array(z.string()),
 });
 export type RaceScenarioOutcome = z.infer<typeof raceScenarioOutcomeSchema>;
+const finishEstimateSchema = z
+  .object({ seconds: z.number(), lowSeconds: z.number(), highSeconds: z.number() })
+  .strict();
+export const raceEffortOutcomeSchema = z
+  .object({
+    eventId: idSchema,
+    raceTitle: z.string(),
+    raceDate: dateSchema,
+    efforts: z.array(
+      z
+        .object({
+          action: z.enum(['add', 'remove']),
+          title: z.string(),
+          activityTitle: z.string().nullable(),
+          date: dateSchema.nullable(),
+          distanceMeters: z.number(),
+          ascentMeters: z.number().nullable(),
+          movingSeconds: z.number().nullable(),
+          terrain: terrainLevelSchema,
+        })
+        .strict(),
+    ),
+    estimateBefore: finishEstimateSchema.nullable(),
+    estimateAfter: finishEstimateSchema.nullable(),
+    estimateReason: z.string().nullable(),
+  })
+  .strict();
+export type RaceEffortOutcome = z.infer<typeof raceEffortOutcomeSchema>;
 const metricTotalSchema = z.object({
   value: z.number().nullable(),
   knownCount: z.number().int().nonnegative(),
@@ -178,6 +207,7 @@ export const proposalReviewSchema = z.object({
   coachingHistoryChanged: z.boolean().optional(),
   changedLessonRaces: z.array(z.object({ eventId: z.string(), raceTitle: z.string() })).optional(),
   raceScenarioOutcomes: z.array(raceScenarioOutcomeSchema).optional(),
+  raceEffortOutcomes: z.array(raceEffortOutcomeSchema).optional(),
   conflicts: z.array(z.object({ code: z.string(), message: z.string(), status: z.number().int() })),
 });
 export type ProposalReview = z.infer<typeof proposalReviewSchema>;

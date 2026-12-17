@@ -1862,6 +1862,53 @@ const agentCommandsWithoutScenarios = [
   periodDeleteCommand,
   nutritionUpdateCommand,
 ] as const;
+export const terrainLevelSchema = z.number().int().min(1).max(5);
+export const RACE_EFFORT_CREATES_PER_PROPOSAL = 5;
+export const RACE_EFFORT_DELETES_PER_PROPOSAL = 5;
+const raceEffortCreateCommand = z
+  .object({
+    action: z.literal('raceEffort.create'),
+    values: z
+      .object({
+        id: idSchema.optional().describe('Optional UUID for the new past effort.'),
+        eventId: idSchema.describe(
+          'Id of the race the effort is evidence for, one of scope.raceIds.',
+        ),
+        activityId: idSchema.describe(
+          'Id of a running or hiking activity listed in routeActivities. Athlete Panel reads its route; never send coordinates or files.',
+        ),
+        title: z
+          .string()
+          .trim()
+          .min(1)
+          .max(160)
+          .describe('Name of the past effort, as the owner reads it on the Course tab.'),
+        movingSeconds: z
+          .number()
+          .int()
+          .positive()
+          .max(30 * 86400)
+          .nullable()
+          .describe(
+            'Moving time in seconds as the activity lists it, or null to measure it from the route.',
+          ),
+        terrain: terrainLevelSchema.describe(
+          'Terrain of that effort: 1 Smooth, 2 Stony, 3 Mountain, 4 Rocky, 5 Scrambling.',
+        ),
+      })
+      .strict(),
+  })
+  .strict();
+const raceEffortDeleteCommand = z
+  .object({
+    action: z.literal('raceEffort.delete'),
+    id: idSchema.describe('Id of a past effort listed in the references of raceCourses.'),
+  })
+  .strict();
+export const raceEffortCommandSchema = z.discriminatedUnion('action', [
+  raceEffortCreateCommand,
+  raceEffortDeleteCommand,
+]);
 export const agentCommandSchema = z.discriminatedUnion('action', [
   ...agentCommandsWithoutScenarios,
   agentRacePlanCreateCommand,
@@ -1885,6 +1932,27 @@ export const agentCommandsSchema = z
   );
 export const storedAgentCommandsSchema = z
   .array(storedAgentCommandSchema)
+  .min(1)
+  .max(AGENT_COMMAND_LIMIT);
+export const agentProposalCommandsSchema = z
+  .array(
+    z.discriminatedUnion('action', [
+      ...agentCommandSchema.options,
+      ...raceEffortCommandSchema.options,
+    ]),
+  )
+  .min(1)
+  .max(
+    AGENT_COMMAND_LIMIT,
+    'A proposal supports at most 1,500 commands. Reduce its size without silently shortening the requested program.',
+  );
+export const storedAgentProposalCommandsSchema = z
+  .array(
+    z.discriminatedUnion('action', [
+      ...storedAgentCommandSchema.options,
+      ...raceEffortCommandSchema.options,
+    ]),
+  )
   .min(1)
   .max(AGENT_COMMAND_LIMIT);
 export const raceReviewCreateCommandSchema = z
@@ -2023,6 +2091,7 @@ export const commandSchema = z.discriminatedUnion('action', [
 ]);
 export type AgentCommand = z.infer<typeof agentCommandSchema>;
 export type StoredAgentCommand = z.infer<typeof storedAgentCommandSchema>;
+export type RaceEffortCommand = z.infer<typeof raceEffortCommandSchema>;
 export type Command = z.infer<typeof commandSchema>;
 export type CommandInput = z.input<typeof commandSchema>;
 export const commandsSchema = z.array(commandSchema).min(1).max(200);

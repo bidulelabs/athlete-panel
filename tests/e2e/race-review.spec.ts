@@ -366,7 +366,9 @@ test('a plan that holds only assumptions and open questions is marked as reviewe
   await expect(page.getByText('This plan needs review', { exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Review', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Review this race' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Start the review' })).toBeVisible();
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
+  expect(await savedReviews(page, raceId)).toHaveLength(1);
 });
 
 test('shows a cutoff margin as unknown when the clocks show a time twice, and exact otherwise', async ({

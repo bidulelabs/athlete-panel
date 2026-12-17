@@ -46,6 +46,21 @@ it.each(['Analyse', 'Plan', 'Full coaching'] as const)(
     expect(!!scope.planning).toBe(profile !== 'Analyse');
   },
 );
+it('keeps the usual injury management dates when the entire history is shared', () => {
+  const day = '2024-02-29';
+  const access = agentAccessSchema.parse(
+    assistantAccess({
+      ...options('Full coaching'),
+      today: day,
+      history: { from: null, to: day },
+      planning: { from: day, to: null },
+    }),
+  );
+  expect(effectiveProfile(access)).toBe('Full coaching');
+  expect(access.planning?.injuryManagement).toMatchObject({ from: '2023-03-01', to: day });
+  expect(access.history?.from).toBeNull();
+  expect(access.planning?.to).toBeNull();
+});
 it('caps management and removes dependent rights', () => {
   const full = options('Full coaching');
   expect(assistantAccess({ ...full, history: planning }).planning?.injuryManagement?.to).toBe(

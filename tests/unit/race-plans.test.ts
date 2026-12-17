@@ -8,6 +8,7 @@ import {
   grantScopeSchema,
   planningScopeSchema,
   racePlanSchema,
+  storedAgentCommandSchema,
   type CommandInput,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
@@ -46,9 +47,11 @@ const agentWrites = {
     { fromMeters: 0, toMeters: 5000, effort: 'Easy, walk the steep ramps' },
     { fromMeters: 5000, toMeters: 12000, effort: 'Steady' },
   ],
+  courseId,
+};
+const writtenBeforeRemoval = {
   assumptions: ['Dry trail'],
   openQuestions: ['Poles allowed?'],
-  courseId,
 };
 
 describe('race plan commands', () => {
@@ -248,6 +251,10 @@ describe('race plan field limits', () => {
   const accepts = (values: Record<string, unknown>) =>
     agentCommandSchema.safeParse(createRacePlan({ ...agentWrites, ...values })).success;
 
+  it('accepts a briefing of 1500 characters', () => {
+    expect(accepts({ briefing: 'a'.repeat(1500) })).toBe(true);
+  });
+
   it('accepts sections that touch', () => {
     expect(accepts({ pacing: [section(0, 5000), section(5000, 9000)] })).toBe(true);
   });
@@ -278,10 +285,9 @@ describe('race plan field limits', () => {
       '201 sections',
       { pacing: Array.from({ length: 201 }, (_unused, index) => section(index, index + 1)) },
     ],
-    ['a briefing of 4001 characters', { briefing: 'a'.repeat(4001) }],
-    ['an assumption of 301 characters', { assumptions: ['a'.repeat(301)] }],
-    ['21 open questions', { openQuestions: Array.from({ length: 21 }, () => 'Why?') }],
-    ['a blank open question', { openQuestions: [' '] }],
+    ['a briefing of 1501 characters', { briefing: 'a'.repeat(1501) }],
+    ['assumptions', { assumptions: ['Dry trail'] }],
+    ['open questions', { openQuestions: ['Poles allowed?'] }],
     ['a course id that is not a uuid', { courseId: 'course' }],
   ])('refuses %s', (_label, values) => {
     expect(accepts(values)).toBe(false);
@@ -883,8 +889,85 @@ describe('race plan scope', () => {
   });
 });
 
+describe('race plan assumptions and open questions written before they were removed', () => {
+  const longBriefing = 'a'.repeat(4000);
+  const agentValues = (values: Record<string, unknown>) => ({
+    action: 'racePlan.update',
+    id: racePlanId,
+    expectedRevision: 1,
+    values,
+  });
+  const withLegacyLines = { ...agentWrites, ...writtenBeforeRemoval, briefing: longBriefing };
+
+  it('refuses them from an assistant, on create and on update', () => {
+    for (const lines of [{ assumptions: ['Dry trail'] }, { openQuestions: ['Poles allowed?'] }]) {
+      expect(
+        agentCommandSchema.safeParse({
+          action: 'racePlan.create',
+          values: { eventId: raceId, ...agentWrites, ...lines },
+        }).success,
+      ).toBe(false);
+      expect(agentCommandSchema.safeParse(agentValues({ ...lines })).success).toBe(false);
+    }
+  });
+
+  it('lets a stored proposal that holds them, and a long briefing, be read and applied', () => {
+    const update = agentValues(withLegacyLines);
+    expect(storedAgentCommandSchema.safeParse(update).success).toBe(true);
+    expect(
+      storedAgentCommandSchema.safeParse({
+        action: 'racePlan.create',
+        values: { eventId: raceId, ...withLegacyLines },
+      }).success,
+    ).toBe(true);
+    const created = run(workspaceWithRaces(), [createRacePlan(withLegacyLines)], 'agent').state;
+    expect(created.racePlans[0]).toMatchObject({ ...writtenBeforeRemoval, briefing: longBriefing });
+    const updated = run(
+      run(workspaceWithRaces(), [createRacePlan()]).state,
+      [updateRacePlan(withLegacyLines)],
+      'agent',
+    ).state;
+    expect(updated.racePlans[0]).toMatchObject({ ...writtenBeforeRemoval, briefing: longBriefing });
+  });
+
+  it('keeps them stored when the owner saves something else', () => {
+    const stored = run(workspaceWithRaces(), [createRacePlan(writtenBeforeRemoval)]).state;
+    const saved = run(stored, [updateRacePlan({ briefing: 'Start easy.' })]).state;
+    expect(saved.racePlans[0]).toMatchObject(writtenBeforeRemoval);
+  });
+
+  it('reads a plan stored with them, and a plan created without them', () => {
+    const [created] = run(workspaceWithRaces(), [createRacePlan()]).state.racePlans;
+    expect(created).toMatchObject({ assumptions: [], openQuestions: [] });
+    const { assumptions: _assumptions, openQuestions: _openQuestions, ...withoutLines } = created!;
+    expect(racePlanSchema.parse(withoutLines)).toMatchObject({
+      assumptions: [],
+      openQuestions: [],
+    });
+    expect(racePlanSchema.parse({ ...created, ...writtenBeforeRemoval })).toMatchObject(
+      writtenBeforeRemoval,
+    );
+  });
+
+  it('still names them in the review of a proposal that holds them', () => {
+    const owned = run(workspaceWithRaces(), [createRacePlan({ target: 'Finish' })]);
+    const [change] = run(
+      owned.state,
+      [updateRacePlan({ ...writtenBeforeRemoval, courseId })],
+      'agent',
+    ).changes;
+    const fields = proposalRows(change!, 'metric').map((row) => `${row.field}: ${row.after}`);
+    expect(fields).toEqual(
+      expect.arrayContaining([
+        'Assumptions · Assumption 1: Dry trail',
+        'Open questions · Open question 1: Poles allowed?',
+      ]),
+    );
+  });
+});
+
 describe('race plan review rows', () => {
-  it('names sections, assumptions and open questions, with distances in profile units', () => {
+  it('names sections with distances in profile units', () => {
     const owned = run(workspaceWithRaces(), [createRacePlan({ target: 'Finish' })]);
     const [change] = run(owned.state, [updateRacePlan(agentWrites)], 'agent').changes;
     const rows = proposalRows(change!, 'metric');
@@ -893,8 +976,6 @@ describe('race plan review rows', () => {
       expect.arrayContaining([
         'Pacing · Section 1: 0 km to 5 km',
         'Pacing · Section 2: 5 km to 12 km',
-        'Assumptions · Assumption 1: Dry trail',
-        'Open questions · Open question 1: Poles allowed?',
         `Written for · Course: ${courseId}`,
       ]),
     );

@@ -387,15 +387,6 @@ export function buildDemoRacePlanCommand({
         toMeters: section.toMeters,
         ...pacingGuidanceForSection(section, index, sections.length),
       })),
-      assumptions: [
-        'Dry trail surface with firm footing along the upper ridge',
-        'Cool 11°C morning start warming to 18°C in the valley by midday',
-        'Poles allowed after the first 3 km valley warm-up',
-      ],
-      openQuestions: [
-        'Confirm mandatory windproof jacket weight check at bib pickup',
-        'Check whether warm broth is ready at Alpage du Torrent before 10:30',
-      ],
       startTime: '08:00',
       finishCutoff: { dayOffset: 0, time: '15:30' },
       stations: buildDemoRaceStations(totalMeters),

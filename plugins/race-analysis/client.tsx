@@ -559,7 +559,6 @@ function SelectedRace({
             onDirty={onDirty}
             race={value.race}
             course={value.course}
-            sections={value.sections}
             data={props.data}
             request={props.request}
             reload={reload}

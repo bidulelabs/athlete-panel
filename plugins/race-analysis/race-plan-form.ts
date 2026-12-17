@@ -1,5 +1,5 @@
 import { numeric } from '@athlete-panel/ui';
-import type { CommandInput, CourseSection, RacePlan } from '@athlete-panel/contracts';
+import type { CommandInput, RacePlan } from '@athlete-panel/contracts';
 
 type Pacing = RacePlan['pacing'];
 type Station = RacePlan['stations'][number];
@@ -18,19 +18,6 @@ type RaceDayValues = Partial<
 >;
 type EffortAndWeather = Pick<RacePlan, 'effortPercent' | 'weatherPercent' | 'weatherNote'>;
 
-export function pacingRows(pacing: Pacing, sections: readonly CourseSection[]): Pacing {
-  const unplannedSections = sections.filter(
-    (section) =>
-      !pacing.some(
-        (planned) => planned.fromMeters < section.toMeters && section.fromMeters < planned.toMeters,
-      ),
-  );
-  return [
-    ...pacing,
-    ...unplannedSections.map(({ fromMeters, toMeters }) => ({ fromMeters, toMeters, effort: '' })),
-  ].sort((a, b) => a.fromMeters - b.fromMeters);
-}
-
 export const nutritionIsWritten = (nutrition: RacePlan['nutrition']) =>
   Object.values(nutrition.targets).some((target) => target !== null) ||
   nutrition.schedule.length > 0 ||
@@ -47,12 +34,6 @@ export const strategyNeedsReview = (racePlan: RacePlan, courseId: string | null)
   (racePlan.writtenFor.courseId !== courseId ||
     (racePlan.writtenFor.target !== '' && racePlan.writtenFor.target !== racePlan.target));
 
-const lines = (text: string) =>
-  text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
-
 export function racePlanCommand(
   form: FormData,
   rows: Pacing,
@@ -67,8 +48,6 @@ export function racePlanCommand(
     pacing: rows
       .map((row, index) => ({ ...row, effort: efforts[index]! }))
       .filter((row) => row.effort),
-    assumptions: lines(String(form.get('assumptions'))),
-    openQuestions: lines(String(form.get('openQuestions'))),
   };
   if (!racePlan)
     return {

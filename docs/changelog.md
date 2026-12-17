@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- [Agent connection links](ai-agents.md#connect-an-agent) now fill in the approval code, even when you need to sign in. Check it against your conversation or terminal before approving. Older links still accept manual entry. Closing the setup guide returns focus to **Connect an agent** on touch screens. Rebuild and restart the web app, then download the updated CLI if you use a saved copy. No database migration is needed for this change.
+
 - New Full coaching connections can use training locations, equipment and preferred gear, and propose changes for your approval. Previous connections keep their access. Reconnect to opt in or customize sharing. Rebuild and restart the app during the coordinated upgrade to refresh the downloadable coaching guides.
 
 - Pick a training location and equipment per exercise. Check available quantities and weights in the editor and proposal review, then log the equipment and total actually used. Incomplete weights leave the total editable. Known quantity shortages still appear when increments are unknown. Converting a workout to rest clears its saved location. Existing prescriptions remain readable.
@@ -17,6 +19,10 @@ Use the documentation link for the version you installed. Each release page incl
 - The training assistant now follows general running principles and works with your own method or coach. It can also draw on optional reference values from a published running method, cited in the guides: session types, limits on hard sessions and the long run, season phases and builds for 10 km, half marathon and marathon races. It judges them against your history and goals and does not apply them by default. It sets paces only from a recent race or a completed session, restarts after a break at a lower volume without catching up and says which approach it chose. The final review of every training proposal now also checks that weekly totals, session counts and each prescribed session match the announced progression. Taper and recovery by race priority are unchanged. Use the updated skills from this checkout. No server upgrade is needed for this change.
 
 - The training assistant now follows general principles for trail, mountain and ultra training and works with your own method or coach. It can also draw on optional reference values from a published mountain and ultra running method, cited in the guides: zones from your own thresholds, climbing caps, long race volumes, ski touring counted by climbing time, the return to running after a ski season and muscular endurance sessions for steep terrain. It judges them against your history, goals and response to training, does not apply them by default, labels them as conventions and says which approach it chose and why. Taper and recovery by race priority are unchanged. Use the updated skills from this checkout, or rebuild and restart a self-hosted instance to refresh the agent setup files that connected assistants download. No database migration is needed.
+
+- With a [smart trainer](features/trainer-control.md) connected, **Start ride** sets the resistance and waits for the first reading above 0 W before starting the timer. You get the full first interval even if you take a moment to get on the bike.
+
+- An assistant can now rename a plan, and change its description when it has notes access, even after you logged sessions in that plan and even when its access starts after them. Moving the start date of such a plan is still refused, for the assistant and for you. No upgrade step is needed.
 
 ## v0.14.0 (2026-12-15)
 

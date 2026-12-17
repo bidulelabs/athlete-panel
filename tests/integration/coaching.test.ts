@@ -303,6 +303,7 @@ it('separates historical and planning follow-up, private notes and changes to ex
 });
 
 it('checks the injury period at both pairing and direct grant creation', async () => {
+  await connection()`delete from host.request_budgets where namespace='agent-enrollment'`;
   const request = await startConnection({ label: 'Synthetic terminal' });
   const today = todayInTimeZone();
   const access = (to: string) => ({

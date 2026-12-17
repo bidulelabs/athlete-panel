@@ -93,7 +93,8 @@ export type TrainerTransportEvent =
   | { type: 'reconnected'; device: TrainerDeviceInfo }
   | { type: 'reconnect-failed'; attempts: number; reason: string }
   | { type: 'disconnected'; intentional: boolean; reason?: string }
-  | { type: 'telemetry'; data: TrainerTelemetry }
+  // The merged display data may retain watts from an earlier notification.
+  | { type: 'telemetry'; data: TrainerTelemetry; powerSampleWatts: number | null }
   | { type: 'control-lost' }
   | { type: 'error'; message: string };
 
@@ -327,7 +328,11 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
       heartRateBpm: parsed.heartRateBpm ?? this.latestTelemetry.heartRateBpm,
       timestampMs: Date.now(),
     };
-    this.emit({ type: 'telemetry', data: { ...this.latestTelemetry } });
+    this.emit({
+      type: 'telemetry',
+      data: { ...this.latestTelemetry },
+      powerSampleWatts: parsed.powerWatts,
+    });
   };
 
   private readonly handleStatusEvent = (event: Event) => {
@@ -359,8 +364,9 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
       this.lastCrankSample = next;
     }
     if (this.ftmsSawPower && this.ftmsSawCadence) return;
+    const powerSampleWatts = this.ftmsSawPower ? null : parsed.powerWatts;
     this.latestTelemetry = {
-      powerWatts: this.ftmsSawPower ? this.latestTelemetry.powerWatts : parsed.powerWatts,
+      powerWatts: powerSampleWatts ?? this.latestTelemetry.powerWatts,
       cadenceRpm: this.ftmsSawCadence
         ? this.latestTelemetry.cadenceRpm
         : (derivedCadence ?? this.latestTelemetry.cadenceRpm),
@@ -368,7 +374,7 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
       heartRateBpm: this.latestTelemetry.heartRateBpm,
       timestampMs: Date.now(),
     };
-    this.emit({ type: 'telemetry', data: { ...this.latestTelemetry } });
+    this.emit({ type: 'telemetry', data: { ...this.latestTelemetry }, powerSampleWatts });
   };
 
   private readonly handleDisconnectedEvent = () => {

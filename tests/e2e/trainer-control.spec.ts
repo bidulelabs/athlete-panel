@@ -221,16 +221,16 @@ async function installMockKickr(page: Page, options: { targetFeatures?: number }
 
     (window as unknown as Record<string, unknown>).__mockKickr = {
       log: (): MockBluetoothLog => ({ events: [...events], writes: writes.map((w) => [...w]) }),
-      emitTelemetry(powerWatts: number, cadenceRpm: number, heartRateBpm?: number) {
+      emitTelemetry(powerWatts: number | null, cadenceRpm: number, heartRateBpm?: number) {
         const hasHr = typeof heartRateBpm === 'number';
-        const flags = 0x0044 | (hasHr ? 0x0200 : 0);
-        const bytes = new Uint8Array(hasHr ? 9 : 8);
+        const flags = 0x0004 | (powerWatts !== null ? 0x0040 : 0) | (hasHr ? 0x0200 : 0);
+        const bytes = new Uint8Array(6 + (powerWatts !== null ? 2 : 0) + (hasHr ? 1 : 0));
         const dv = new DataView(bytes.buffer);
         dv.setUint16(0, flags, true);
         dv.setUint16(2, 3100, true); // 31.0 km/h
         dv.setUint16(4, Math.round(cadenceRpm * 2), true);
-        dv.setInt16(6, powerWatts, true);
-        if (hasHr) dv.setUint8(8, heartRateBpm);
+        if (powerWatts !== null) dv.setInt16(6, powerWatts, true);
+        if (hasHr) dv.setUint8(bytes.length - 1, heartRateBpm);
         emitChar(0x2ad2, Array.from(bytes));
       },
       emitControlLost() {
@@ -258,6 +258,20 @@ async function installMockKickr(page: Page, options: { targetFeatures?: number }
 async function readMockLog(page: Page): Promise<MockBluetoothLog> {
   return page.evaluate(() =>
     (window as unknown as { __mockKickr: { log(): MockBluetoothLog } }).__mockKickr.log(),
+  );
+}
+
+async function emitTelemetry(page: Page, power: number | null, cadence: number, hr?: number) {
+  await page.evaluate(
+    ({ power, cadence, hr }) => {
+      const mock = (
+        window as unknown as {
+          __mockKickr: { emitTelemetry(p: number | null, c: number, hr?: number): void };
+        }
+      ).__mockKickr;
+      mock.emitTelemetry(power, cadence, hr);
+    },
+    { power, cadence, hr },
   );
 }
 
@@ -360,6 +374,14 @@ test.describe('installed live smart trainer control', () => {
       // Start ride on Segment 1 (watt range 180-220 W -> ERG-first midpoint 200 W, Zwift Cog ready)
       await page.getByRole('button', { name: 'Start ride' }).click();
       await expect(page.getByTestId('trainer-target-value')).toHaveText('200W');
+      await expect(page.getByText(/Pedal to start the timer/)).toBeVisible();
+      await expect(page.getByTestId('trainer-timer-value')).toHaveText('05:00');
+      const cockpit = page.getByRole('region', { name: 'Live trainer cockpit' });
+      await cockpit.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await cockpit.screenshot({
+        path: `.runtime/trainer-control-review/waiting-${info.project.name}-${theme}.png`,
+        animations: 'disabled',
+      });
       await expect
         .poll(async () => (await readMockLog(page)).writes)
         .toContainEqual([0x05, 200, 0]);
@@ -388,17 +410,13 @@ test.describe('installed live smart trainer control', () => {
       await expect(page.getByTestId('trainer-target-value')).toHaveText('200W');
 
       // Emit synthetic FTMS telemetry (power + cadence + passive HR)
-      await page.evaluate(() => {
-        (
-          window as unknown as {
-            __mockKickr: { emitTelemetry(p: number, c: number, hr?: number): void };
-          }
-        ).__mockKickr.emitTelemetry(198, 91, 144);
-      });
+      await emitTelemetry(page, 198, 91, 144);
+      await expect(page.getByText(/Pedal to start the timer/)).toHaveCount(0);
       await expect(page.getByTestId('trainer-power-value')).toHaveText('198W');
       await expect(page.getByTestId('trainer-cadence-value')).toHaveText('91rpm');
       await expect(page.getByText('HR 144 bpm (trainer)')).toBeVisible();
       await expect(page.getByText(/-2 W · On target/)).toBeVisible();
+      await expect(page.getByTestId('trainer-timer-value')).toHaveText(/^04:5\d$/);
 
       // Skip to Segment 2 (240 W ERG), apply +5% bias -> 252 W
       await page.getByRole('button', { name: 'Next interval' }).click();
@@ -505,6 +523,16 @@ test.describe('installed live smart trainer control', () => {
     const initialWatts = Number(initialTarget?.replace(/\D/g, ''));
     expect(initialWatts).toBeGreaterThanOrEqual(60);
 
+    // Pausing before the first stroke releases the load and ignores watts until Resume.
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await expect(page.getByText('Paused · flywheel load released')).toBeVisible();
+    await emitTelemetry(page, 80, 65);
+    await expect(page.getByTestId('trainer-power-value')).toHaveText('80W');
+    await page.getByRole('button', { name: 'Resume' }).click();
+    await expect(page.getByText(/Pedal to start the timer/)).toBeVisible();
+    await emitTelemetry(page, 100, 75);
+    await expect(page.getByText(/Pedal to start the timer/)).toHaveCount(0);
+
     await page.getByRole('button', { name: '+10 W' }).click();
     const nextWatts = initialWatts + 10;
     await expect(page.getByTestId('trainer-target-value')).toHaveText(`${nextWatts}W`);
@@ -566,6 +594,8 @@ test.describe('installed live smart trainer control', () => {
       .poll(async () => (await readMockLog(page)).writes.some((w) => w[0] === 0x05))
       .toBe(true);
 
+    await emitTelemetry(page, 120, 80);
+    await expect(page.getByText(/Pedal to start the timer/)).toHaveCount(0);
     // Switch directly to the unloadable workout while running
     await page.getByLabel('Session').selectOption(brokenId);
     await expect(
@@ -656,6 +686,59 @@ test.describe('installed live smart trainer control', () => {
       .toBe(1);
   });
 
+  for (const phase of ['waiting for power', 'riding']) {
+    test(`Disconnect pauses the timer while ${phase} until the rider resumes`, async ({ page }) => {
+      await installMockKickr(page);
+      await login(page);
+      await setTrainerActivation(page, true);
+      await page.goto('/trainer');
+      const connect = page.getByRole('button', { name: 'Connect trainer' });
+      const connected = page.getByText('Connected · KICKR CORE 5B2A');
+      const timer = page.getByTestId('trainer-timer-value');
+      const waiting = page.getByText(/Pedal to start the timer/);
+      const resume = page.getByRole('button', { name: 'Resume' });
+      await connect.click();
+      await expect(connected).toBeVisible();
+
+      const start = Date.now();
+      await page.clock.setFixedTime(start);
+      await page.getByRole('button', { name: 'Start ride' }).click();
+      await expect(waiting).toBeVisible();
+      if (phase === 'riding') {
+        await emitTelemetry(page, 180, 90);
+        await expect(waiting).toHaveCount(0);
+      }
+      await page.clock.setFixedTime(start + 10000);
+      const elapsed = phase === 'riding' ? '00:10' : '00:00';
+      await expect(timer).toHaveText(elapsed);
+
+      await page.getByRole('button', { name: 'Disconnect' }).click();
+      await expect(page.getByText('Paused · timer stopped')).toBeVisible();
+      await expect(resume).toBeVisible();
+      await expect(waiting).toHaveCount(0);
+      await expect
+        .poll(async () => (await readMockLog(page)).writes.at(-1))
+        .toEqual([0x11, 0, 0, 0, 0, 40, 51]);
+
+      // Neither a minute offline nor fresh watts on reconnect count toward the ride.
+      await page.clock.setFixedTime(start + 70000);
+      await connect.click();
+      await expect(connected).toBeVisible();
+      await emitTelemetry(page, 135, 80);
+      await expect(page.getByTestId('trainer-power-value')).toHaveText('135W');
+      await expect(resume).toBeVisible();
+      await expect(timer).toHaveText(elapsed);
+      await resume.click();
+      if (phase === 'waiting for power') {
+        await expect(waiting).toBeVisible();
+        await emitTelemetry(page, 150, 85);
+      }
+      await expect(waiting).toHaveCount(0);
+      await page.clock.setFixedTime(start + 75000);
+      await expect(timer).toHaveText(phase === 'riding' ? '00:15' : '00:05');
+    });
+  }
+
   test('handles telemetry ticks, visibilitychange catch-up, pagehide release, and terminal reconnect-failed state', async ({
     page,
   }) => {
@@ -692,18 +775,35 @@ test.describe('installed live smart trainer control', () => {
     await page.getByRole('button', { name: 'Connect trainer' }).click();
     await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
 
+    // Neither pre-start watts, a cadence-only packet carrying cached watts, nor 0 W start the clock.
+    await emitTelemetry(page, 150, 80);
     await page.getByRole('button', { name: 'Start ride' }).click();
+    const waiting = page.getByText(/Pedal to start the timer/);
+    await expect(waiting).toBeVisible();
+    await page.evaluate(() => {
+      (window as unknown as { __clockMock: { advance(ms: number): void } }).__clockMock.advance(
+        60000,
+      );
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await emitTelemetry(page, null, 65);
+    await expect(page.getByTestId('trainer-cadence-value')).toHaveText('65rpm');
+    await expect(waiting).toBeVisible();
+    await emitTelemetry(page, 0, 0);
+    await expect(page.getByTestId('trainer-power-value')).toHaveText('0W');
+    await expect(waiting).toBeVisible();
+    await expect(page.getByTestId('trainer-timer-value')).toHaveText('00:00');
+    await emitTelemetry(page, 185, 88);
+    await expect(waiting).toHaveCount(0);
     await expect(page.getByTestId('trainer-timer-value')).toHaveText('00:00');
 
-    // 1. Live telemetry notification advances wall-clock session even when setInterval is throttled
+    // 1. Coasting still advances the clock even when setInterval is throttled.
     await page.evaluate(() => {
       (window as unknown as { __clockMock: { advance(ms: number): void } }).__clockMock.advance(
         4000,
       );
-      (
-        window as unknown as { __mockKickr: { emitTelemetry(p: number, c: number): void } }
-      ).__mockKickr.emitTelemetry(185, 88);
     });
+    await emitTelemetry(page, 0, 0);
     await expect(page.getByTestId('trainer-timer-value')).toHaveText('00:04');
 
     // 2. visibilitychange catch-up advances elapsed time immediately when returning to the tab
@@ -730,6 +830,9 @@ test.describe('installed live smart trainer control', () => {
       .poll(async () => (await readMockLog(page)).events.includes('gatt:disconnect'))
       .toBe(true);
     await expect(page.getByText('Not connected')).toBeVisible();
+    // pagehide bypasses the Disconnect button, so the transport event itself must pause the ride.
+    await expect(page.getByText('Paused · timer stopped')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
 
     // 4. Exhausting all 4 reconnect attempts exits Reconnecting cleanly and restores Connect trainer
     await page.getByRole('button', { name: 'Connect trainer' }).click();

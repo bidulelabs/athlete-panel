@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { WorkoutPrescription } from '@athlete-panel/contracts';
 import {
+  CPS_MEASUREMENT_UUID,
+  CPS_SERVICE_UUID,
   FTMS_CONTROL_POINT_UUID,
   FTMS_FEATURE_UUID,
   FTMS_INDOOR_BIKE_DATA_UUID,
@@ -46,6 +48,7 @@ import {
   pauseSession,
   previousSegment,
   resetBias,
+  resetSession,
   resolveActiveCommand,
   selectResistanceMode,
   setBailout,
@@ -53,6 +56,7 @@ import {
   setQuickMode,
   setSlope,
   startSession,
+  tickFromTelemetry,
   tickSession,
   toggleBailout,
   toggleBandErg,
@@ -420,7 +424,9 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
           log.push('gatt:disconnect');
         },
         async getPrimaryService(uuid: number | string) {
-          if (uuid !== FTMS_SERVICE_UUID) throw new Error('Optional service absent');
+          if (uuid !== FTMS_SERVICE_UUID && uuid !== CPS_SERVICE_UUID) {
+            throw new Error('Optional service absent');
+          }
           return {
             async getCharacteristic(charUuid: number | string) {
               const found = chars.get(Number(charUuid));
@@ -677,6 +683,23 @@ describe('GATT write queue & WebBluetoothTrainerTransport (transport.ts)', () =>
       [0x04, 0x00, 0x00],
     ]);
     await resTransport.disconnect();
+  });
+
+  it('distinguishes fresh power from merged watts on either telemetry service', async () => {
+    const mock = createMockFtmsDevice();
+    mock.chars.set(CPS_MEASUREMENT_UUID, mock.makeChar(CPS_MEASUREMENT_UUID));
+    const transport = new WebBluetoothTrainerTransport(() => mock.bluetooth);
+    const samples: Array<number | null> = [];
+    transport.subscribe((event) => {
+      if (event.type === 'telemetry') samples.push(event.powerSampleWatts);
+    });
+    await transport.connect();
+    mock.emitChar(CPS_MEASUREMENT_UUID, new Uint8Array([0, 0, 120, 0]));
+    mock.emitChar(FTMS_INDOOR_BIKE_DATA_UUID, new Uint8Array([0, 0, 0, 0])); // speed only
+    mock.emitChar(FTMS_INDOOR_BIKE_DATA_UUID, new Uint8Array([0x40, 0, 0, 0, 135, 0]));
+    mock.emitChar(CPS_MEASUREMENT_UUID, new Uint8Array([0, 0, 140, 0])); // FTMS now owns watts
+    expect(samples).toEqual([120, null, 135, null]);
+    await transport.disconnect();
   });
 
   it('clears cached telemetry across disconnect/reconnect while preserving packet merging within a session', async () => {
@@ -1257,6 +1280,62 @@ describe('Workout timeline expansion (timeline.ts)', () => {
 });
 
 describe('Trainer session engine (engine.ts)', () => {
+  it('holds the initial ramp and countdown until the first positive sample, including on restart', () => {
+    const built = buildTrainerPlan(
+      makeCyclingWorkout([
+        {
+          kind: 'warmup',
+          durationSeconds: 61,
+          distanceMeters: null,
+          notes: '',
+          target: { kind: 'powerRampPercentFtp', startPercent: 50, endPercent: 100 },
+        },
+      ]),
+      280,
+    );
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+
+    const waiting = startSession(createSessionState(built.plan), 1000, 'onPower');
+    expect(waiting.status).toBe('waitingForPower');
+    expect(resolveActiveCommand(waiting)).toEqual({ mode: 'erg', watts: 140 });
+    expect(tickSession(waiting, 120000)).toEqual({ state: waiting, cues: [] });
+    for (const watts of [null, 0, -1]) {
+      expect(tickFromTelemetry(waiting, 120000, watts)).toEqual({ state: waiting, cues: [] });
+    }
+
+    const start = tickFromTelemetry(waiting, 121000, 1);
+    expect(start.cues).toEqual([]);
+    expect(start.state).toMatchObject({
+      status: 'running',
+      totalElapsedMs: 0,
+      segmentElapsedMs: 0,
+      lastTickMs: 121000,
+    });
+    const coasting = tickFromTelemetry(start.state, 151000, 0).state;
+    expect(coasting.totalElapsedMs).toBe(30000);
+    expect(resolveActiveCommand(coasting)).toEqual({ mode: 'erg', watts: 210 });
+    expect(tickSession(coasting, 179000).cues).toEqual(['3']);
+    const finished = tickSession(coasting, 182000).state;
+    expect(finished.status).toBe('completed');
+    expect(startSession(finished, 190000, 'onPower')).toEqual(waiting);
+  });
+
+  it('cancels the power wait on pause or reset and resumes a ride already underway immediately', () => {
+    const idle = createSessionState(createQuickErgPlan(160, 'erg'));
+    const waiting = startSession(idle, 0, 'onPower');
+    const paused = pauseSession(waiting, 5000);
+    expect(paused.status).toBe('paused');
+    expect(resolveActiveCommand(paused)).toBeNull();
+    expect(tickFromTelemetry(paused, 6000, 100).state).toBe(paused);
+    expect(tickFromTelemetry(resetSession(waiting), 6000, 100).state).toEqual(idle);
+    const resumed = startSession(paused, 7000, 'onPower');
+    expect(resumed).toEqual(waiting);
+    const riding = tickFromTelemetry(resumed, 8000, 100).state;
+    const afterBreak = startSession(pauseSession(riding, 9000), 15000, 'onPower');
+    expect(tickSession(afterBreak, 16000).state.totalElapsedMs).toBe(2000);
+  });
+
   it('advances wall-clock timers, emits 3-2-1 cues, releases load on pause, and handles bias/bailout/skip', () => {
     const workout = makeCyclingWorkout([
       {

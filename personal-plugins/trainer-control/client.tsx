@@ -50,6 +50,7 @@ import {
   adjustSlope,
   createSessionState,
   currentSegment,
+  isSessionActive,
   jumpToSegment,
   nextSegment,
   nextUpcomingSegment,
@@ -59,11 +60,12 @@ import {
   resetBias,
   resetSession,
   resolveActiveCommand,
-  resumeSession,
   selectResistanceMode,
   setBandUseErg,
   setQuickMode,
   setSlope,
+  startSession,
+  tickFromTelemetry,
   tickSession,
   toggleBailout,
   toggleBandErg,
@@ -456,8 +458,8 @@ export default function TrainerPage({ data }: PluginPageProps) {
           speedKph: null,
           heartRateBpm: null,
         }));
+        setSession((prev) => pauseSession(prev, Date.now()));
         if (!event.intentional) {
-          setSession((prev) => pauseSession(prev, Date.now()));
           setNotice({
             tone: 'warning',
             text: event.reason
@@ -469,21 +471,14 @@ export default function TrainerPage({ data }: PluginPageProps) {
           setReconnectInfo(null);
         }
       } else if (event.type === 'telemetry') {
+        const now = event.data.timestampMs;
         const nextPower3s =
-          event.data.powerWatts !== null
-            ? powerSmootherRef.current.push(event.data.powerWatts, event.data.timestampMs)
-            : powerSmootherRef.current.average(event.data.timestampMs);
+          event.powerSampleWatts !== null
+            ? powerSmootherRef.current.push(event.powerSampleWatts, now)
+            : powerSmootherRef.current.average(now);
         setTelemetry({ ...event.data, power3sWatts: nextPower3s });
-        // Live ~1 Hz BLE notifications also advance wall-clock timers if a hidden tab throttles setInterval.
-        const now = Date.now();
         setSession((prev) => {
-          if (
-            prev.status !== 'running' ||
-            (prev.lastTickMs !== null && now - prev.lastTickMs < 200)
-          ) {
-            return prev;
-          }
-          const { state: next, cues } = tickSession(prev, now);
+          const { state: next, cues } = tickFromTelemetry(prev, now, event.powerSampleWatts);
           if (cues.length > 0) {
             const audio = getAudio();
             for (const cue of cues) audio.play(cue);
@@ -575,7 +570,8 @@ export default function TrainerPage({ data }: PluginPageProps) {
     pushCommandToTrainer,
   ]);
 
-  // Screen Wake Lock while actively riding.
+  // Keep the screen awake from Start ride, including while waiting for the first watts.
+  const sessionActive = isSessionActive(session);
   useEffect(() => {
     const wakeLockApi = (
       navigator as unknown as {
@@ -628,7 +624,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
       }
     };
 
-    if (session.status === 'running') {
+    if (sessionActive) {
       void acquire();
       const onVisibility = () => {
         if (document.visibilityState === 'visible') void acquire();
@@ -644,12 +640,11 @@ export default function TrainerPage({ data }: PluginPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [session.status]);
+  }, [sessionActive]);
 
   // Guard against accidental tab close while riding.
   useEffect(() => {
-    const activeRide =
-      session.status === 'running' || (session.totalElapsedMs > 0 && session.status === 'paused');
+    const activeRide = sessionActive || (session.totalElapsedMs > 0 && session.status === 'paused');
     if (!activeRide) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
@@ -657,7 +652,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [session.status, session.totalElapsedMs]);
+  }, [sessionActive, session.status, session.totalElapsedMs]);
 
   const handleSelectWorkout = useCallback((nextId: string) => {
     setSelectionId(nextId);
@@ -727,9 +722,11 @@ export default function TrainerPage({ data }: PluginPageProps) {
     getAudio().unlock();
     const now = Date.now();
     setSession((prev) =>
-      prev.status === 'running' ? pauseSession(prev, now) : resumeSession(prev, now),
+      isSessionActive(prev)
+        ? pauseSession(prev, now)
+        : startSession(prev, now, connectionState === 'connected' ? 'onPower' : 'immediate'),
     );
-  }, [getAudio]);
+  }, [connectionState, getAudio]);
 
   const handleToggleMute = useCallback(() => {
     setMuted((prev) => {
@@ -1293,7 +1290,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
             <div className="trainer-controls">
               <div className="trainer-control-group">
                 <Button type="button" className="trainer-primary-btn" onClick={handleTogglePlay}>
-                  {session.status === 'running' ? (
+                  {sessionActive ? (
                     <>
                       <Pause size={18} />
                       Pause

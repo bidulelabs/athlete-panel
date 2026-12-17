@@ -36,6 +36,12 @@ Approved for implementation under [Issue #273](https://github.com/bidulelabs/ath
 - **Quick ERG / Slope:** Always available on `/trainer` without selecting a saved workout; defaults to **ERG · Auto-Watts** at 65% of saved FTP (or `150 W` when FTP is unset) with `±5 W` / `±10 W` ERG steppers, or **Slope · Virtual Grade** with `±0.5%` / `±1%` steppers and 1-tap virtual resistance presets.
 - **Mode-First Split Cockpit & grounded profile:** Displays an explicit **ERG · Auto-Watts** vs. **Slope · Virtual Grade** switcher with a plain-language live rider cue, an inline **How ERG & Slope work** guide, a horizontal **Power-vs-Target** gauge bar, and a grounded SVG workout profile (Y-axis watt ticks, faint base columns beneath watt-range target bands, ERG midpoint lock line, and native hover tooltips).
 
+### Starting the ride
+
+The owner requested that the workout timer start when pedaling produces power. With a trainer connected, **Start ride** prepares the initial resistance and prompts the rider to pedal. Elapsed time, the interval countdown, ramps and audio cues wait for the first new instantaneous reading above 0 W. The timestamp of that reading marks the start. Later zero readings leave the timer running.
+
+**Disconnect** pauses the timer and preserves elapsed time, including zero if the rider is still waiting for power. Reconnecting and pedaling leave the session paused until the rider selects **Resume**. A ride already underway resumes immediately. Before the first stroke, **Resume** waits for a new positive reading.
+
 ### FTMS protocol and safety behavior
 
 - Connects via `navigator.bluetooth.requestDevice({ filters: [{ services: [0x1826] }], optionalServices: [0x1818] })`.
@@ -57,6 +63,10 @@ Approved for implementation under [Issue #273](https://github.com/bidulelabs/ath
 | Cycling workout with `180–220 W` band and `240 W` fixed block, no FTP set | Loads without FTP; band starts **ERG-first** at `200 W` midpoint (`0x05`) with a 1-tap switch to **Slope · Virtual Grade** (`+0.5%`, `0x11`, plus `±0.5%`/`±1%` and virtual resistance presets) and persisted **Zwift Cog / ERG-first** toggle |
 | `% FTP` or ramp workout with profile FTP missing | Displays actionable issue linking to **Settings → Profile & zones** and offers **Switch to Quick ERG / Slope** |
 | Connect FTMS trainer (KICKR CORE mock) | Enables `0x2AD9` indications before `0x00` Request Control and `0x07` Start/Resume; clamps target power to `0x2AD8` range; renders live 3 s power, cadence, and passive `0x2AD2` HR |
+| Start a connected ride with earlier watts on screen, then receive cadence alone or 0 W | The timer stays at the full first interval or zero elapsed until a new positive power sample arrives. Time spent waiting is excluded. |
+| Pause while waiting, then pedal | The ride stays paused and releases the load. Resume waits for a new positive reading. |
+| Select **Disconnect** while waiting or riding, then reconnect | The cockpit shows **Paused · timer stopped** while disconnected. Time spent offline is excluded. Power received before **Resume** cannot restart the ride. |
+| The browser fires `pagehide` during a ride | If the Bluetooth disconnect completes while the page is still mounted, the timer pauses even though the rider never clicked **Disconnect**. |
 | Live ride adjustments (`+5%` bias, Slope bailout, skip, pause, control lost, BLE drop) | Coalesced GATT writes update target accurately; `0xFF` offers **Reclaim control**; Pause releases load (`0x11` `0.0%`); BLE drop auto-pauses and attempts reconnect; zero `/api/` writes occur |
 | Quick ERG / Slope mode | Runs directly on `/trainer` without selecting a workout; `±10 W`, `±5 W`, and `±0.5%` update FTMS commands live |
 | Unsupported browser (`navigator.bluetooth` absent) | Shows Chromium browser guidance banner, disables **Connect trainer**, and keeps read-only workout preview usable |
@@ -65,6 +75,8 @@ Approved for implementation under [Issue #273](https://github.com/bidulelabs/ath
 ## Observed implementation
 
 The [personal plugin](../../personal-plugins/trainer-control) owns the FTMS binary codec (`ftms.ts`), self-contained workout timeline expander (`timeline.ts`), serialized Web Bluetooth transport (`transport.ts`), pure wall-clock session engine (`engine.ts`), Web Audio countdown synthesizer (`audio.ts`), and responsive light/dark cockpit + slots (`client.tsx`, `trainer.css`). It depends only on public workspace contracts (`@athlete-panel/contracts`), shared UI primitives (`@athlete-panel/ui`), and Training's public shared date helper (`effectiveDate`).
+
+The [session engine](../../personal-plugins/trainer-control/engine.ts) applies the same start rule to saved workouts, Quick ERG / Slope and restarts. Without a connected trainer the timer still starts manually. The [transport](../../personal-plugins/trainer-control/transport.ts) distinguishes each new power sample from the values retained for display across partial notifications. Both Indoor Bike Data and the Cycling Power fallback can trigger the start.
 
 Verification distinguishes automated checks from live hardware checks:
 

@@ -132,7 +132,8 @@ for (const theme of ['light', 'dark']) {
       await expect.poll(command.output).toContain('Approval code:');
       const code = command.output().match(/Approval code: ([A-F0-9-]+)/)![1];
       await page.goto(command.output().match(/Open: (http[^\s]+)/)![1]);
-      await page.getByLabel('Approval code', { exact: true }).fill(code);
+      await expect(page.getByLabel('Approval code', { exact: true })).toHaveValue(code);
+      await expect(page).toHaveURL(/\/agent\?connect=[a-f0-9-]{36}$/);
       await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
         '1 hour after approval',
       );

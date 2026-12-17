@@ -237,6 +237,51 @@ describe('pure training engine', () => {
       ]).state.workouts[1].schedule,
     ).toEqual({ kind: 'independent', date: '2026-10-25' });
   });
+  describe('a plan with a logged session', () => {
+    const planWithLoggedSession = () =>
+      run(training(), [
+        {
+          action: 'workout.complete',
+          id: id(2),
+          expectedRevision: 1,
+          values: { status: 'completed', performedDate: '2026-10-24', durationSeconds: 3600 },
+        },
+      ]).state;
+    const updatePlan = (actor: 'owner' | 'agent', values: Record<string, unknown>) =>
+      applyCommands(
+        planWithLoggedSession(),
+        [{ action: 'plan.update', id: id(1), expectedRevision: 1, values }] as CommandInput[],
+        { actor },
+      );
+    it.each(['owner', 'agent'] as const)(
+      'lets the %s change its title and description',
+      (actor) => {
+        expect(
+          updatePlan(actor, { title: 'Build to April', description: 'Now ends in April' }).state
+            .plans[0],
+        ).toMatchObject({
+          title: 'Build to April',
+          description: 'Now ends in April',
+          startDate: '2026-10-19',
+          revision: 2,
+        });
+      },
+    );
+    it.each(['owner', 'agent'] as const)('refuses a new start date from the %s', (actor) => {
+      for (const startDate of ['2026-10-20', null])
+        expect(() => updatePlan(actor, { startDate })).toThrow(
+          expect.objectContaining({ code: 'HISTORY_CONFLICT' }),
+        );
+    });
+    it.each(['owner', 'agent'] as const)(
+      'accepts the start date it already has from the %s',
+      (actor) => {
+        expect(
+          updatePlan(actor, { title: 'Build to April', startDate: '2026-10-19' }).state.plans[0],
+        ).toMatchObject({ title: 'Build to April', startDate: '2026-10-19' });
+      },
+    );
+  });
   it('duplicates plans with deterministic child IDs and clears every completion/link', () => {
     const state = training();
     state.activities.push(activity());

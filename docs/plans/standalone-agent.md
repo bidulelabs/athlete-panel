@@ -43,3 +43,15 @@ The production build and `pnpm check` passed with 2,144 unit tests. All 704 inte
 The merge with `main` at `47e2f496` retains Analyse, Plan and Full coaching in the approval form. The demo keeps the one-hour maximum and session-specific proposal controls. Applied coaching decisions join the shared read-only history and count toward the [demo storage limits](../features/public-demo.md#agent-connections). The standalone download includes the eight coaching references linked by the updated skill.
 
 The merged production build passed. After renumbering the [demo decision](../decisions/043-demo-agent-access.md) to avoid a duplicate identifier, `pnpm check` passed with 2,170 unit tests. All 719 integration tests passed on isolated PostgreSQL 17. On synthetic instances, 20 focused private and 26 demo Chromium checks passed across desktop and phone in both themes.
+
+## Prefilled approval codes
+
+On 2026-12-16 the owner asked for approval links that prefill the code. The [pairing decision](../decisions/003-reviewed-proposals.md#amendment) preserves explicit approval. The [browser checks](../../tests/e2e/agent-connect.spec.ts) cover sign-in, an existing session, matching and malformed fragments, manual entry and a reload after the code is removed from the address bar.
+
+The synthetic approval form shows the editable code and the permissions to review on [desktop in light mode](../images/standalone-agent/prefilled-desktop-light.png) and [a phone in dark mode](../images/standalone-agent/prefilled-mobile-dark.png).
+
+The production build and `pnpm check` passed with 2,182 unit tests. One coaching test inherited the enrollment limit from another suite. After isolating its synthetic request counter, all 727 integration tests passed on a disposable PostgreSQL 17 instance.
+
+All 50 private and 26 demo Chromium scenarios passed on synthetic desktop and phone layouts in light and dark themes, including workout planning and logging. An additional WebKit run with an emulated iPhone found that closing the guide could lose focus. Focusing the opening button before showing the guide fixed the issue. All three targeted WebKit scenarios then passed. No deployment was performed.
+
+The [review of PR #403](https://github.com/bidulelabs/athlete-panel/pull/403#discussion_r4950524555) prompted [unit tests for the fragment parser](../../tests/unit/agent-approval-code.test.ts). Removing uppercase normalization made the lowercase case fail. Restoring it passed all ten cases, including extra text, encoded separators, duplicate markers and repeated codes.

@@ -6,6 +6,7 @@ export { LATE_UPLOAD_DAYS, enqueueLateUploadCheckOncePerDay } from '../late-uplo
 export { preserveSportCorrection } from '../sport-correction';
 export { activeImportedActivitiesByField, importedActivitiesById };
 export {
+  readActivityRoute,
   saveActivityRoute,
   removeActivityRoutes,
   type StoredImportedActivity,

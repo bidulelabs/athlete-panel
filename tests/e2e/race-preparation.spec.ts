@@ -68,7 +68,10 @@ for (const theme of ['light', 'dark']) {
       'aria-selected',
       'true',
     );
-    await expect(page.getByText(/Upload the course GPX in the Course tab/)).toBeVisible();
+    await expect(
+      page.getByText('No pacing sections yet. Your agent writes them from the course.'),
+    ).toBeVisible();
+    await expect(page.getByText(/assumption|open question/i)).toHaveCount(0);
     await expect(page.locator('.race-countdown-amount')).toHaveText(/^\d+ (weeks|days) to go$/);
     await expect(page.getByText('No training phase covers these weeks yet.')).toBeVisible();
     await expect(page.getByRole('img', { name: /weeks up to race week/ })).toHaveCount(0);
@@ -96,23 +99,19 @@ for (const theme of ['light', 'dark']) {
     await openPreparation(page);
     await expect(page.getByLabel('Target', { exact: true })).toHaveValue('Finish comfortably');
     await expect(needsReview(page)).toHaveCount(0);
-    const firstSection = page.locator('.race-pacing input').first();
-    await openFold(page, 'Pacing by section');
-    await firstSection.fill('Easy, walk the steep ramps');
+    await expect(page.locator('.race-pacing input')).toHaveCount(0);
+    await expect(page.getByText('Pacing by section', { exact: true })).toHaveCount(0);
     await page.getByLabel(/^Briefing/).fill('Start easy, keep the climb steady.');
-    await openFold(page, 'Assumptions and open questions');
-    await page.getByLabel(/^Open questions/).fill('Poles allowed?\nDrop bag?');
     await save(page);
     await expect(page.getByText('Preparation saved.')).toBeVisible();
     await expect(needsReview(page)).toHaveCount(0);
-    await expect(page.getByText(/^\d+ sections · 1 written$/)).toBeVisible();
-    await expect(page.getByText('0 assumptions · 2 open questions')).toBeVisible();
-    await expect(firstSection).toBeVisible();
+    await expect(
+      page.getByText('No pacing sections yet. Your agent writes them from the course.'),
+    ).toBeVisible();
 
     await page.reload();
     await openPreparation(page);
-    await expect(firstSection).toHaveValue('Easy, walk the steep ramps');
-    await expect(page.getByLabel(/^Open questions/)).toHaveValue('Poles allowed?\nDrop bag?');
+    await expect(page.getByLabel(/^Briefing/)).toHaveValue('Start easy, keep the climb steady.');
     if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -396,7 +395,84 @@ test('does not open the copy window over another tab when its answer comes late'
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
-test('holds a draft back when the course sections changed on Course, until it is reset', async ({
+test('shows only the pacing sections the plan holds, whatever the course sections do', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await ownerCommand(page, baseURL!, {
+    action: 'racePlan.create',
+    values: {
+      eventId: raceId,
+      pacing: [{ fromMeters: 0, toMeters: 4000, effort: 'Easy', name: 'Opening climb' }],
+    },
+  });
+  await page.goto(`/races?race=${raceId}`);
+  await uploadCourse(page, syntheticGpx());
+  await openPreparation(page);
+  await expect(page.getByText('1 section', { exact: true })).toBeVisible();
+  await openFold(page, 'Pacing by section');
+  const efforts = page.locator('.race-pacing input');
+  await expect(efforts).toHaveCount(1);
+  await expect(efforts).toHaveValue('Easy');
+  await expect(page.locator('.race-pacing label')).toContainText('Opening climb');
+
+  await efforts.fill('Easy, walk the steep ramps');
+  const saveButton = page.getByRole('button', { name: 'Save preparation', exact: true });
+  await page.getByRole('tab', { name: 'Course', exact: true }).click();
+  await page.getByText('Section by section', { exact: true }).click();
+  await page.getByRole('button', { name: 'Merge section 1 with the next', exact: true }).click();
+  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
+  await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
+  await openPreparation(page);
+  await expect(efforts).toHaveCount(1);
+  await expect(efforts).toHaveValue('Easy, walk the steep ramps');
+  await expect(saveButton).toBeEnabled();
+  await save(page);
+  await expect(page.getByText('Preparation saved.', { exact: true })).toBeVisible();
+  await page.reload();
+  await openPreparation(page);
+  await openFold(page, 'Pacing by section');
+  await expect(efforts).toHaveValue('Easy, walk the steep ramps');
+});
+
+test('names the agent in the empty pacing text only while Agent Bridge is enabled', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await openPreparation(page);
+  await expect(
+    page.getByText('No pacing sections yet. Your agent writes them from the course.'),
+  ).toBeVisible();
+
+  await page.route('**/api/workspace?*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...body,
+        plugins: body.plugins.map((plugin: { id: string }) =>
+          plugin.id === 'agent-bridge' ? { ...plugin, enabled: false } : plugin,
+        ),
+      },
+    });
+  });
+  await page.goto(`/races?race=${raceId}`);
+  await openPreparation(page);
+  await expect(page.getByText('No pacing sections yet.', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Your agent writes them/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Open Agent workspace', exact: true })).toHaveCount(
+    0,
+  );
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('holds a draft back when the course is replaced on Course, until it is reset', async ({
   page,
   baseURL,
 }) => {
@@ -405,97 +481,30 @@ test('holds a draft back when the course sections changed on Course, until it is
   await page.goto(`/races?race=${raceId}`);
   await uploadCourse(page, syntheticGpx());
   await openPreparation(page);
-  await openFold(page, 'Pacing by section');
-  const firstSection = page.locator('.race-pacing input').first();
-  await firstSection.fill('Easy, walk the steep ramps');
-  await page.getByLabel(/^Briefing/).fill('My draft');
+  const briefing = page.getByLabel(/^Briefing/);
+  await briefing.fill('My draft');
   const saveButton = page.getByRole('button', { name: 'Save preparation', exact: true });
-  const sectionsChanged = page.getByText(/The course sections changed/);
+  const courseChanged = page.getByText(/The course changed/);
 
   await page.getByRole('tab', { name: 'Course', exact: true }).click();
   await openPreparation(page);
-  await expect(firstSection).toHaveValue('Easy, walk the steep ramps');
-  await expect(sectionsChanged).toHaveCount(0);
+  await expect(courseChanged).toHaveCount(0);
   await expect(saveButton).toBeEnabled();
 
   await uploadCourse(page, syntheticGpx({ km: 30, salt: 'replacement' }), true);
   await openPreparation(page);
-  await expect(sectionsChanged).toBeVisible();
+  await expect(courseChanged).toBeVisible();
   await expect(saveButton).toBeDisabled();
-  await expect(page.getByLabel(/^Briefing/)).toHaveValue('My draft');
+  await expect(briefing).toHaveValue('My draft');
 
   await page.getByRole('button', { name: 'Use saved plan', exact: true }).click();
-  await expect(sectionsChanged).toHaveCount(0);
-  await expect(firstSection).toHaveValue('');
-  await expect(page.getByLabel(/^Briefing/)).toHaveValue('');
+  await expect(courseChanged).toHaveCount(0);
+  await expect(briefing).toHaveValue('');
   await expect(saveButton).toBeEnabled();
-});
-
-test('keeps a pacing effort typed on a later section when the sections are merged on Course', async ({
-  page,
-  baseURL,
-}) => {
-  await signIn(page, 'light');
-  const raceId = await createRace(page, baseURL!);
-  await page.goto(`/races?race=${raceId}`);
-  await uploadCourse(page, syntheticGpx());
-  await openPreparation(page);
-  await openFold(page, 'Pacing by section');
-  const secondSection = page.locator('.race-pacing input').nth(1);
-  const secondSectionLabel = await page.locator('.race-pacing label').nth(1).textContent();
-  await secondSection.fill('Hold back on the climb');
-  const sectionsChanged = page.getByText(/The course sections changed/);
-  const saveButton = page.getByRole('button', { name: 'Save preparation', exact: true });
-
-  await page.getByRole('tab', { name: 'Course', exact: true }).click();
-  await page.getByText('Section by section', { exact: true }).click();
-  await page.getByRole('button', { name: 'Merge section 1 with the next', exact: true }).click();
-  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
-  await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
-  await openPreparation(page);
-  await expect(sectionsChanged).toBeVisible();
-  await expect(saveButton).toBeDisabled();
-  await expect(page.locator('.race-pacing input').nth(1)).toHaveValue('Hold back on the climb');
-  await expect(page.locator('.race-pacing label').nth(1)).toHaveText(secondSectionLabel!);
-
-  await page.getByRole('tab', { name: 'Course', exact: true }).click();
-  await page.getByText('Section by section', { exact: true }).click();
-  await page.getByRole('button', { name: 'Suggested sections', exact: true }).click();
-  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
-  await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
-  await openPreparation(page);
-  await expect(sectionsChanged).toHaveCount(0);
-  await expect(saveButton).toBeEnabled();
-  await expect(page.locator('.race-pacing input').nth(1)).toHaveValue('Hold back on the climb');
-});
-
-test('holds a draft back when sections that already have a saved effort are merged on Course', async ({
-  page,
-  baseURL,
-}) => {
-  await signIn(page, 'light');
-  const raceId = await createRace(page, baseURL!);
-  await page.goto(`/races?race=${raceId}`);
-  await uploadCourse(page, syntheticGpx());
-  await openPreparation(page);
-  await openFold(page, 'Pacing by section');
-  const efforts = page.locator('.race-pacing input');
-  await efforts.nth(0).fill('Easy');
-  await efforts.nth(1).fill('Steady');
+  await briefing.fill('Written for the new course');
   await save(page);
   await expect(page.getByText('Preparation saved.', { exact: true })).toBeVisible();
-  await efforts.nth(0).fill('Easier');
-  const saveButton = page.getByRole('button', { name: 'Save preparation', exact: true });
-
-  await page.getByRole('tab', { name: 'Course', exact: true }).click();
-  await page.getByText('Section by section', { exact: true }).click();
-  await page.getByRole('button', { name: 'Merge section 1 with the next', exact: true }).click();
-  await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
-  await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
-  await openPreparation(page);
-  await expect(page.getByText(/The course sections changed/)).toBeVisible();
-  await expect(saveButton).toBeDisabled();
-  await expect(efforts.nth(0)).toHaveValue('Easier');
+  await expect(needsReview(page)).toHaveCount(0);
 });
 
 test('keeps the fields read-only until a slow save has finished', async ({ page, baseURL }) => {

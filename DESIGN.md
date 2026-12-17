@@ -233,7 +233,7 @@ Markdown that cannot be processed safely falls back to the source in the same ty
 
 ### Assistant access and proposal review
 
-Assistant approval uses one linear setup: a history-period question, then whether suggestions are allowed and their separate period. Presets keep exact date inputs hidden until Custom dates is selected; every approved date remains visible in the summary. One disclosure groups history categories and independent note permissions. Avoid presenting overlapping read/proposal capabilities as competing modes. A flat, always-visible definition list summarizes actual access before approval; avoid repeated warning panels or nested cards. Notes remain visibly excluded unless selected. Shared controls, paired theme tokens and 44px disclosure targets carry the existing notebook style.
+Assistant approval starts with the access profile. Access duration is the only time selector for a general connection. Show all history through the approval day and proposals from that day onward in the summary. Keep specific workout dates under **Adjust workout dates** for logging requests. One disclosure groups history categories and independent note permissions. Avoid presenting overlapping read/proposal capabilities as competing modes. A flat, always-visible definition list summarizes actual access before approval; avoid repeated warning panels or nested cards. Notes remain visibly excluded unless selected. Shared controls, paired theme tokens and 44px disclosure targets carry the existing notebook style.
 
 After approval, the receipt leads with the saved assistant name and moves keyboard focus to the confirmation heading. History, proposal dates and access expiry have separate rows. Expiry uses a named month and the athlete’s time zone. Place the instruction to return to the original AI conversation or terminal beside the permissions on desktop and before them on a phone. When pairing closes, update that instruction in place so the owner can check whether the command saved the credential. Keep shared data details expandable and link directly to **Connected agents**.
 
@@ -255,3 +255,11 @@ Use three labeled radio rows with a short description, a live summary and option
 Coaching preferences use one radio group per decision with the existing form spacing, a full text label and a visible save acknowledgement.
 
 Decision summaries use labeled text in proposal review and dated disclosures in Coaching history. Show visibility and undo state in words. Keep the link to the original proposal beside the visibility action.
+
+### Training equipment
+
+Use the Coaching form's save acknowledgement and draft guard. Each location has a text summary, a visible default label and an expandable editor. Keep quantity beside per-item weight where space allows. Label every weight with its unit and let fields wrap on a phone. Icons supplement text.
+
+In workout forms, show the selected location above Exercises. Put per-item input beside quantity and expose the calculated external total as text. Display actionable availability messages beside the exercise and in the proposal summary. Keep save and apply available for an intentional exception. Logging separates prescriptions from editable results.
+
+Keep equipment sharing and update rights inside the collapsed Coaching preferences and memory group. Turning off sharing clears the update permission. The summary describes the effective scope. Show location names, item quantities and general or local preferences in the review, with availability warnings visible before expansion.

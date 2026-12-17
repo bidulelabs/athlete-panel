@@ -115,6 +115,7 @@ export function planTitlesById(
 }
 
 export interface ProposalNames {
+  equipment?: Profile['equipmentPreferences'];
   records: Record<string, string>;
   productsBefore: Record<string, string>;
   productsAfter: Record<string, string>;
@@ -148,6 +149,7 @@ export function namesById(
   }
   return {
     records: titles,
+    ...(profileAfter?.equipmentPreferences ? { equipment: profileAfter.equipmentPreferences } : {}),
     productsBefore: productNamesById(profileBefore?.nutrition?.products ?? []),
     productsAfter: productNamesById(profileAfter?.nutrition?.products ?? []),
   };

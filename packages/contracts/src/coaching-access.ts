@@ -1,4 +1,5 @@
 import {
+  yearBeforeInclusive,
   historicalScope,
   planningScope,
   type GrantScope,
@@ -30,6 +31,8 @@ export function recommendedPermissions(profile: AssistantProfile) {
     remember: full,
     preferences: full,
     editPreferences: full,
+    equipment: full,
+    editEquipment: full,
     events: planning,
     phases: planning,
     logs: planning,
@@ -49,10 +52,10 @@ type Range = { from: string; to: string };
 export type AccessOptions = {
   profile: AssistantProfile;
   rights: ReturnType<typeof recommendedPermissions>;
-  history: Range | null;
+  history: Pick<HistoryScope, 'from' | 'to'> | null;
   categories: HistoryScope['categories'];
   weekStartsOn: 0 | 1;
-  planning: Range;
+  planning: Pick<PlanningScope, 'from' | 'to'>;
   today: string;
   injuries?: Range;
   logOnly?: RequestedWorkoutLog['action'];
@@ -65,6 +68,10 @@ export type AccessOptions = {
     | 'allowNutritionChanges'
   >;
 };
+// Reading all history must not extend past injury edit permissions.
+function injuryStart(history: Pick<HistoryScope, 'from' | 'to'>) {
+  return history.from ?? yearBeforeInclusive(history.to);
+}
 export function assistantAccess({
   profile,
   rights: r,
@@ -89,10 +96,11 @@ export function assistantAccess({
         allowStrengthLogs: true,
       },
     };
+  const start = history && injuryStart(history);
   const range =
     injuries ??
-    (history && history.from <= today
-      ? { from: history.from, to: history.to > today ? today : history.to }
+    (history && start && start <= today
+      ? { from: start, to: history.to > today ? today : history.to }
       : null);
   return {
     version: 2,
@@ -114,6 +122,8 @@ export function assistantAccess({
             ...planning,
             includeCoachingHistory: r.memory,
             allowCoachingDecision: r.remember,
+            includeEquipmentPreferences: r.equipment,
+            allowEquipmentPreferences: r.equipment && r.editEquipment,
             includeCoachingPreferences: r.preferences,
             allowCoachingPreferences: r.preferences && r.editPreferences,
             includeNotes: r.planningNotes,
@@ -158,6 +168,7 @@ export function effectiveProfile(scope: GrantScope) {
   if (
     !p.includeCoachingHistory &&
     !p.allowCoachingDecision &&
+    !p.includeEquipmentPreferences &&
     !p.includeCoachingPreferences &&
     !p.includeFollowUp &&
     !h.includeFollowUp
@@ -167,12 +178,14 @@ export function effectiveProfile(scope: GrantScope) {
   return p.includeCoachingHistory &&
     p.allowCoachingDecision &&
     p.includeCoachingPreferences &&
+    p.includeEquipmentPreferences &&
+    p.allowEquipmentPreferences &&
     p.allowCoachingPreferences &&
     h.includeFollowUp &&
     p.includeFollowUp &&
     p.allowFeedback &&
     range &&
-    range.from === h.from &&
+    range.from === injuryStart(h) &&
     range.to === h.to &&
     Object.keys(injuryActions).every((key) => range[key as keyof typeof injuryActions])
     ? 'Full coaching'

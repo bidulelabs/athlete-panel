@@ -269,6 +269,14 @@ export function PowerTargetGauge({
   biasPercent: number;
   livePower: number | null;
 }) {
+  if (status === 'waitingForPower') {
+    return (
+      <div className="trainer-gauge-meta" role="status">
+        <strong>Pedal to start the timer</strong>
+        <span>Waiting for power above 0 W</span>
+      </div>
+    );
+  }
   if (status === 'paused') {
     const note = !connected
       ? 'Session paused · connect a trainer to control resistance'

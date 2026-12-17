@@ -6,19 +6,29 @@ The athlete requested a simpler approval workflow and continuity across conversa
 
 ## Intended behavior
 
-Choose **Analyse** for historical review, **Plan** to add proposals including phases, goals and logs, or **Full coaching** to add follow-up. New general approvals start with Full coaching, one year of history, twelve weeks for planning and seven days of access. No private notes or race data are selected. **Prepare a race** adds selected plans, course summaries, rehearsals and nutrition and adjusts planning to the last race. Other race options need separate consent. **Customize permissions** exposes the individual switches, dependent controls and reset. One-day logging starts with the requested action, weights and day. Broader access requires a deliberate choice.
+Choose **Analyse** for historical review, **Plan** to add proposals including phases, goals and logs, or **Full coaching** to add follow-up. New general approvals start with Full coaching, all history through today, proposals from today onward and seven days of access. No private notes or race data are selected. **Prepare a race** adds selected plans, course summaries, rehearsals and nutrition. Planning stays open after the race. Other race options need separate consent. **Customize permissions** exposes the individual switches, dependent controls and reset. One-day logging starts with the requested action, weights and day. Broader access requires a deliberate choice.
 
 Athletes record dated reports in Settings and review them in Calendar. The most recent report sets the current state. Corrections can reorder the history. Equal dates keep entry order, including after a backdated report is corrected. The owner record keeps the original order when it differs from date order. This metadata stays out of assistant reads. Resolution requires a reported date. Each injury supports up to 200 progress updates, including resolution. At the limit an existing update can still be corrected. A proposal that reopens a resolved injury needs correction rights covering the original resolution date as well as permission for the command. The management window ends no later than today in the athlete’s time zone, with UTC as the fallback when there is no profile. A workout may carry optional feeling, discomfort and an injury reference or free area. Missing answers stay unknown. Linking a supported activity retains annotations.
 
 ### Coaching preferences and recorded strength
 
-Switching Settings tabs preserves unsaved selections. Proposal review labels changes confined to one section as **Coaching preferences** or **Nutrition settings**. Mixed and unrelated edits use **Profile**.
+Switching Settings tabs preserves unsaved selections. Proposal review labels changes confined to one section as **Coaching preferences**, **Equipment and training locations** or **Nutrition settings**. Mixed and unrelated edits use **Profile**.
 
 If the profile changes during an edit, **Reload saved data** refreshes the workspace and preserves the draft. **Load saved preferences** explicitly replaces it with the current values and revision. The athlete can then edit and save again.
 
 Settings → Coaching applies across sports. Ambition starts at Ask me when needed and variety at balanced, retaining benchmarks while varying accessories. The current request takes precedence for one program. Saving a lasting preference requires explicit intent and owner approval of a revision-checked `coachingPreferences.update`. Only Full coaching shares and proposes preference changes by default.
 
 All new profiles share actual strength results when training history is enabled. Historical `performedExercises` is an independently authorized, paginated section keyed by workout and performed date. It preserves saved IDs, names, equipment, per-side flags, zero weight and unknown repetitions. Sets without a logged load show a null weight. A completion with no recorded sets or loads returns no performed exercises. Older connections missing these permissions appear as **Customized**. Scheduled exercise details remain prescriptions. A missing scope flag grants nothing.
+
+### Training equipment
+
+The owner approved location-specific inventories for strength and street workouts on 16 December 2026. **Settings → Coaching** saves equipment independently of ambition and variety. Built-in IDs and custom UUIDs identify equipment. A single optional default selects a location. Its local preferences override the general preferred, neutral or avoid choice. Liking equipment does not imply access. A partial list leaves absent items unknown. A complete list excludes unlisted items. Bodyweight only rules out equipment including pull-up bars.
+
+Quantities are optional. Fixed loads have quantities per weight. Adjustable loads have per-item bounds and an optional increment. Values are stored in kilograms and shown in profile units. Only an unsaved location can be discarded. Archiving retains the saved ID and falls back to the saved name if the draft name is blank. Saving a normalized, unchanged name keeps the server revision. Duplicating it creates an independent inventory. A stale revision must be reloaded before saving. Existing grants and historical profile exports exclude the new settings.
+
+New Full coaching approvals share locations and inventories and allow proposed changes. Separate read and propose controls are available under **Coaching preferences and memory**. An unambiguous change such as buying a pair of dumbbells for the home gym can trigger a proposal. A week away from home changes only its sessions. An actual load is never a lasting preference. Use the athlete's current instructions, actual availability and performance before local and general preferences. Keep useful benchmarks while varying accessories.
+
+[Inventory tests](../../tests/unit/equipment.test.ts) cover valid and invalid loads, preference precedence and archive integrity. [Browser cases](../../tests/e2e/equipment.spec.ts) cover draft retention, duplication and persistence. [Database tests](../../tests/integration/coaching.test.ts) verify isolation and undo. See the [equipment execution record](../plans/equipment.md).
 
 ### Decision memory
 
@@ -47,7 +57,7 @@ The approval form expands the profile to explicit version 2 fields. Missing fiel
 
 ## Contracts and constraints
 
-Injury management follows history through today or uses an independent interval ending no later than today. With neither interval, writes are off. The bridge checks the original and new progress dates and the entire record for deletion. Each deletion requires the injury ID in the owner's apply request. It preserves the reported area and the dormant link on the completion, so undo restores associations. The agent can propose creation, dated updates, corrections, resolution and explicit whole-record deletion. Original-record edits remain owner-only.
+Full coaching keeps the previous calendar year through the approval day for injury management when all history is shared. With a dated history it follows those dates through today. A separate injury interval can cover up to five years and must end no later than today. With neither interval, writes are off. The bridge checks the original and new progress dates and the entire record for deletion. Each deletion requires the injury ID in the owner's apply request. It preserves the reported area and the dormant link on the completion, so undo restores associations. The agent can propose creation, dated updates, corrections, resolution and explicit whole-record deletion. Original-record edits remain owner-only.
 
 Follow-up reads need explicit permission. Future planning may include the latest dated state of an open injury. Creating an injury with private notes requires the planning notes grant. Private comments require the corresponding notes grant. Historical workout feedback uses performed dates. No automatic diagnosis, recovery or direct assistant writes.
 

@@ -105,3 +105,17 @@ export async function setNutrition(
     },
   });
 }
+
+export async function openPreparationSection(page: Page, name: 'Scenarios' | 'Nutrition') {
+  await page.getByRole('tab', { name: 'Preparation', exact: true }).click();
+  const fold = page
+    .locator('details.race-fold')
+    .filter({ has: page.locator('.race-fold-title', { hasText: new RegExp(`^${name}$`) }) });
+  if (!(await fold.evaluate((details: HTMLDetailsElement) => details.open)))
+    await fold.locator('summary').click();
+  await expect(fold).toHaveJSProperty('open', true);
+}
+export async function openRaceCard(page: Page) {
+  await page.getByRole('tab', { name: 'Race day', exact: true }).click();
+  await page.getByRole('button', { name: 'Print race card', exact: true }).click();
+}

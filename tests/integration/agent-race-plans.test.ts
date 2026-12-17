@@ -92,8 +92,6 @@ async function uploadCourse(
 const agentWrites = (writtenForCourseId: string | null = courseId) => ({
   briefing: 'Start easy, keep the long climb steady.',
   pacing: [{ fromMeters: 0, toMeters: 5000, effort: 'Easy' }],
-  assumptions: ['Dry trail'],
-  openQuestions: ['Poles allowed?'],
   courseId: writtenForCourseId,
 });
 const createRacePlan = (eventId = raceId) => ({
@@ -318,6 +316,24 @@ it('refuses a pacing section name that is blank or longer than 60 characters', a
       ]),
     ).rejects.toThrow();
   expect((await loadWorkspace()).racePlans).toHaveLength(0);
+});
+it('refuses assumptions, open questions and a briefing over 1500 characters', async () => {
+  const { token } = await grantWithRace();
+  for (const extra of [
+    { assumptions: ['Dry trail'] },
+    { openQuestions: ['Poles allowed?'] },
+    { briefing: 'a'.repeat(1501) },
+  ])
+    await expect(
+      submit(token, [{ ...createRacePlan(), values: { ...createRacePlan().values, ...extra } }]),
+    ).rejects.toThrow();
+  expect((await loadWorkspace()).racePlans).toHaveLength(0);
+  await submit(token, [
+    {
+      ...createRacePlan(),
+      values: { ...createRacePlan().values, briefing: 'a'.repeat(1500) },
+    },
+  ]);
 });
 it('gives a proposal with only a race plan no date bounds', async () => {
   const { token } = await grantWithRace();
@@ -1493,17 +1509,18 @@ describe('race scenarios in the context', () => {
     },
   );
 
-  it('refuses a grant that shares scenarios for a race outside the next year, and creates nothing', async () => {
+  it('allows distant races but refuses past or missing races when sharing scenarios', async () => {
     const farRaceId = randomUUID();
     await owner([race(farRaceId, 'Synthetic far race', '2028-01-15')]);
-    for (const raceIds of [[pastRaceId], [farRaceId], [raceId, pastRaceId], [randomUUID()]])
+    for (const raceIds of [[pastRaceId], [raceId, pastRaceId], [randomUUID()]])
       await expect(grantWithRace({ raceIds, allowRaceScenarios: true })).rejects.toMatchObject({
         code: 'invalid_race',
       });
     expect(await connection()`select id from host.grants`).toHaveLength(0);
     await grantWithRace({ raceIds: [raceId, otherRaceId], allowRaceScenarios: true });
     await grantWithRace({ raceIds: [pastRaceId] });
-    expect(await connection()`select id from host.grants`).toHaveLength(2);
+    await grantWithRace({ raceIds: [farRaceId], allowRaceScenarios: true });
+    expect(await connection()`select id from host.grants`).toHaveLength(3);
   });
 
   it('refuses a proposal written before a scenario was added', async () => {

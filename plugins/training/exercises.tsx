@@ -1,6 +1,15 @@
 'use client';
 
-import { strengthExerciseId, type Completion, type Workout } from '@athlete-panel/contracts';
+import { PrescriptionFields } from './equipment-fields';
+import { prescriptionEquipment, trainingLocation } from './equipment';
+import {
+  equipmentDefinitions,
+  totalEquipmentWeight,
+  type EquipmentPreferences,
+  strengthExerciseId,
+  type Completion,
+  type Workout,
+} from '@athlete-panel/contracts';
 import { Button, Checkbox, Field, Input, requestId, Textarea } from '@athlete-panel/ui';
 import { ArrowUp, Trash2 } from 'lucide-react';
 import {
@@ -15,9 +24,13 @@ type Exercise = NonNullable<Workout['exercises']>[number];
 export function ExerciseEditor({
   exercises,
   onChange,
+  settings,
+  locationId,
   imperial,
 }: {
   exercises: Exercise[];
+  settings?: EquipmentPreferences;
+  locationId?: string;
   onChange: (value: Exercise[]) => void;
   imperial: boolean;
 }) {
@@ -48,6 +61,21 @@ export function ExerciseEditor({
               onChange={(event) => change(index, { name: event.target.value })}
             />
           </Field>
+          <PrescriptionFields
+            settings={settings}
+            locationId={locationId}
+            imperial={imperial}
+            rows={exercise.equipment}
+            change={(equipment) => {
+              const total = totalEquipmentWeight(equipment);
+              change(index, {
+                equipment: equipment.length ? equipment : undefined,
+                ...(total != null || totalEquipmentWeight(exercise.equipment) != null
+                  ? { weightKg: total ?? null }
+                  : {}),
+              });
+            }}
+          />
           <div className="form-grid three">
             <Field label="Sets">
               <Input
@@ -66,26 +94,28 @@ export function ExerciseEditor({
                 onChange={(event) => change(index, { repetitions: event.target.value })}
               />
             </Field>
-            <Field label={`Weight · ${imperial ? 'lb' : 'kg'}`}>
-              <Input
-                type="number"
-                min="0"
-                step="any"
-                value={
-                  exercise.weightKg == null
-                    ? ''
-                    : Number((exercise.weightKg * (imperial ? 2.2046226218 : 1)).toFixed(4))
-                }
-                onChange={(event) =>
-                  change(index, {
-                    weightKg:
-                      event.target.value === ''
-                        ? null
-                        : Number(event.target.value) / (imperial ? 2.2046226218 : 1),
-                  })
-                }
-              />
-            </Field>
+            {totalEquipmentWeight(exercise.equipment) == null && (
+              <Field label={`Weight · ${imperial ? 'lb' : 'kg'}`}>
+                <Input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={
+                    exercise.weightKg == null
+                      ? ''
+                      : Number((exercise.weightKg * (imperial ? 2.2046226218 : 1)).toFixed(4))
+                  }
+                  onChange={(event) =>
+                    change(index, {
+                      weightKg:
+                        event.target.value === ''
+                          ? null
+                          : Number(event.target.value) / (imperial ? 2.2046226218 : 1),
+                    })
+                  }
+                />
+              </Field>
+            )}
             <Field label="Load description">
               <Input
                 maxLength={1000}
@@ -142,19 +172,45 @@ export function ExerciseEditor({
 }
 
 function plannedLoad(exercise: Exercise, imperial: boolean) {
+  const total = totalEquipmentWeight(exercise.equipment) ?? exercise.weightKg;
   const weight =
-    exercise.weightKg == null
+    total == null
       ? null
-      : `${Number((exercise.weightKg / (imperial ? kilogramsPerPound : 1)).toFixed(2))} ${imperial ? 'lb' : 'kg'} ${exercise.weightKg === 0 ? 'added' : 'total'}`;
-  return [weight, exercise.loadDescription].filter(Boolean).join(' · ');
+      : `${Number((total / (imperial ? kilogramsPerPound : 1)).toFixed(2))} ${imperial ? 'lb' : 'kg'} ${total === 0 ? 'added' : 'total'}`;
+  return [
+    ...(exercise.equipment ?? []).map((row) => prescriptionEquipment(row, imperial)),
+    weight,
+    exercise.loadDescription,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
-export function ExerciseLoadFields({ workout, imperial }: { workout: Workout; imperial: boolean }) {
+export function ExerciseLoadFields({
+  workout,
+  imperial,
+  settings,
+}: {
+  workout: Workout;
+  imperial: boolean;
+  settings?: EquipmentPreferences;
+}) {
+  const location = trainingLocation(settings, workout.trainingLocationId);
+  const suggestions = equipmentDefinitions(settings).filter(
+    (d) =>
+      d.id === 'bodyweight' ||
+      (location?.mode !== 'bodyweight' && location?.items.some((i) => i.equipmentId === d.id)),
+  );
   const rows = strengthLogRows(workout);
   if (!rows.length) return null;
   return (
     <section aria-label="Weights and reps">
       <h3>Weights and reps</h3>
+      <datalist id="equipment-used-options">
+        {suggestions.map((d) => (
+          <option key={d.id} value={d.name} />
+        ))}
+      </datalist>
       <p className="form-footnote">
         Enter the total added weight. Use 0 for bodyweight or leave it blank if unknown.
       </p>
@@ -190,6 +246,7 @@ export function ExerciseLoadFields({ workout, imperial }: { workout: Workout; im
               </Field>
               <Field label="Equipment used">
                 <Input
+                  list="equipment-used-options"
                   name={`equipment-${id}`}
                   maxLength={255}
                   defaultValue={load?.equipment ?? ''}

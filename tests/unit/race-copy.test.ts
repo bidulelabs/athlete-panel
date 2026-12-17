@@ -50,16 +50,17 @@ const foodPlan: RacePlan['nutrition'] = {
   cues: [{ when: 'Long climbs', text: 'Eat on the gentler approach' }],
   breakfast: 'Oats and banana',
 };
-const briefing = {
-  briefing: 'Start easy, push after the pass.',
-  assumptions: ['Dry trail'],
-  openQuestions: ['Poles?'],
-};
+const briefing = { briefing: 'Start easy, push after the pass.' };
+const writtenBeforeRemoval = { assumptions: ['Dry trail'], openQuestions: ['Poles?'] };
 
 const thisRace = event('01', '2027-04-04');
 const thisRaceId = thisRace.id;
 const sourceRace = event('02', '2027-03-07');
-const source = racePlanOf(sourceRace.id, { nutrition: foodPlan, ...briefing });
+const source = racePlanOf(sourceRace.id, {
+  nutrition: foodPlan,
+  ...briefing,
+  ...writtenBeforeRemoval,
+});
 const bothParts = { foodPlan: true, briefing: true };
 
 describe('races to copy from', () => {
@@ -72,7 +73,7 @@ describe('races to copy from', () => {
       racePlanOf(farAway.id, { nutrition: foodPlan }),
       source,
       racePlanOf(nearAfter.id, { briefing: 'Short course' }),
-      racePlanOf(farBefore.id, { openQuestions: ['Poles?'] }),
+      racePlanOf(farBefore.id, { briefing: 'Long climb first' }),
     ];
     expect(racesToCopyFrom(events, plans, [], thisRace).map(({ race }) => race.title)).toEqual([
       'Race 04',
@@ -80,6 +81,12 @@ describe('races to copy from', () => {
       'Race 05',
       'Race 03',
     ]);
+  });
+
+  it('leaves out a race whose plan holds only assumptions and open questions', () => {
+    const textLinesOnly = event('03', '2027-04-10');
+    const plans = [racePlanOf(textLinesOnly.id, writtenBeforeRemoval)];
+    expect(racesToCopyFrom([thisRace, textLinesOnly], plans, [], thisRace)).toEqual([]);
   });
 
   it('leaves out the race itself, a goal, a race without a plan and a plan with only a target', () => {
@@ -140,7 +147,7 @@ describe('copy from another race command', () => {
       thisRaceId,
       courseId,
     ) as Extract<CommandInput, { action: 'racePlan.update' }>;
-    expect(Object.keys(command.values)).toEqual(['briefing', 'assumptions', 'openQuestions']);
+    expect(Object.keys(command.values)).toEqual(['briefing']);
   });
 
   it('sends nothing when no part is chosen, with or without a saved plan', () => {

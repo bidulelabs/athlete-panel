@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  equipmentPreferencesSchema,
+  exerciseEquipmentListSchema,
+  totalEquipmentWeight,
+} from './equipment';
 import { validSportSelection, isRest } from './sports';
 
 export const sportSchema = z.string().min(1).max(100);
@@ -230,6 +235,7 @@ export const profileValuesSchema = z
     restingHeartRateBpm: restingHeartRateBpm.optional(),
     maxHeartRateBpm: maxHeartRateBpm.optional(),
     coachingPreferences: coachingPreferencesSchema.optional(),
+    equipmentPreferences: equipmentPreferencesSchema.optional(),
     nutrition: nutritionProfileSchema.optional(),
   })
   .strict();
@@ -523,7 +529,8 @@ export const strengthExerciseSchema = z
       .max(255)
       .optional()
       .describe('Repetitions per set as free text, for example 8-10.'),
-    weightKg: nullableNumber.optional().describe('Load in kilograms.'),
+    equipment: exerciseEquipmentListSchema.optional(),
+    weightKg: nullableNumber.optional().describe('Total external load in kilograms.'),
     loadDescription: z
       .string()
       .max(1000)
@@ -532,9 +539,17 @@ export const strengthExerciseSchema = z
     restSeconds: nullableNumber.optional().describe('Rest between sets in seconds.'),
     instructions: privateNotes(notes).optional(),
   })
-  .strict();
+  .strict()
+  .refine((e) => {
+    const total = totalEquipmentWeight(e.equipment);
+    return total == null || e.weightKg == null || Math.abs(total - e.weightKg) < 0.00001;
+  }, 'The total external load must match the equipment weights.');
 export type StrengthExercise = z.infer<typeof strengthExerciseSchema>;
 const workoutFieldsWithoutDefaults = {
+  trainingLocationId: z
+    .union([idSchema, z.literal('bodyweight')])
+    .nullable()
+    .describe('Saved location ID, bodyweight for no equipment, or null if unspecified.'),
   title: text,
   kind: z
     .enum(['workout', 'rest'])
@@ -560,6 +575,7 @@ const workoutFieldsWithoutDefaults = {
   notes: privateNotes(narrativeSchema),
 };
 const workoutFields = {
+  trainingLocationId: workoutFieldsWithoutDefaults.trainingLocationId.optional(),
   title: workoutFieldsWithoutDefaults.title,
   kind: workoutFieldsWithoutDefaults.kind.optional(),
   sport: workoutFieldsWithoutDefaults.sport,
@@ -599,6 +615,7 @@ function validateWorkout(value: z.infer<typeof unrefinedWorkoutValues>, ctx: z.R
   }
   if (isRest(value)) {
     if (
+      value.trainingLocationId != null ||
       value.sport !== null ||
       value.sportSubgroup != null ||
       value.durationSeconds !== null ||
@@ -657,6 +674,23 @@ export const racePrioritySchema = z
   .describe(
     'How much the race matters: A main goal (full taper and rest), B important race (short taper, then recover), C training race (train through it).',
   );
+export const raceTypes = ['trail', 'road'] as const;
+export type RaceType = (typeof raceTypes)[number];
+export const raceTypeLabels: Record<RaceType, string> = {
+  trail: 'Trail',
+  road: 'Road',
+};
+export const raceTypeSchema = z
+  .enum(raceTypes)
+  .describe(
+    'Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race.',
+  );
+const onlyRaceHasRaceType = (event: { kind: string; raceType?: RaceType }) =>
+  event.raceType === undefined || event.kind === 'race';
+const onlyRaceHasRaceTypeIssue = {
+  path: ['raceType'],
+  message: 'Only a race has a race type.',
+};
 const onlyRaceHasPriority = (event: { kind: string; priority?: RacePriority }) =>
   event.priority === undefined || event.kind === 'race';
 const onlyRaceHasPriorityIssue = {
@@ -670,9 +704,11 @@ export const eventValuesSchema = z
     kind: z.enum(['race', 'goal', 'other']).default('goal'),
     notes: notes.default(''),
     priority: racePrioritySchema.optional(),
+    raceType: raceTypeSchema.optional(),
   })
   .strict()
-  .refine(onlyRaceHasPriority, onlyRaceHasPriorityIssue);
+  .refine(onlyRaceHasPriority, onlyRaceHasPriorityIssue)
+  .refine(onlyRaceHasRaceType, onlyRaceHasRaceTypeIssue);
 export const eventSchema = eventValuesSchema.safeExtend(base);
 export type TrainingEvent = z.infer<typeof eventSchema>;
 const racePlanLine = z.string().trim().min(1).max(300);
@@ -681,7 +717,7 @@ const racePlanTarget = z
   .trim()
   .max(120)
   .describe('What the athlete wants from this race. Only the owner sets it.');
-const racePlanAgentFields = {
+const racePlanStrategyFields = {
   briefing: notes.describe('Race briefing in plain text.'),
   pacing: z
     .array(
@@ -716,12 +752,18 @@ const racePlanAgentFields = {
       'Pacing sections run from start to finish without overlap.',
     )
     .describe('Pacing by course section, in course order.'),
-  assumptions: z.array(racePlanLine).max(20).describe('What the strategy takes for granted.'),
+};
+const racePlanStoredLineFields = {
+  assumptions: z
+    .array(racePlanLine)
+    .max(20)
+    .describe('Written before this release. No longer shown.'),
   openQuestions: z
     .array(racePlanLine)
     .max(20)
-    .describe('What the athlete still has to answer for the strategy to hold.'),
+    .describe('Written before this release. No longer shown.'),
 };
+const racePlanAgentFields = { ...racePlanStrategyFields, ...racePlanStoredLineFields };
 const racePlanCourseId = idSchema
   .nullable()
   .describe('Id of the course the strategy was written for. Null when the race has no course.');
@@ -946,7 +988,9 @@ export const racePlanSchema = z
   .object({
     eventId: idSchema.describe('Id of the race this plan prepares.'),
     target: racePlanTarget,
-    ...racePlanAgentFields,
+    ...racePlanStrategyFields,
+    assumptions: racePlanStoredLineFields.assumptions.default([]),
+    openQuestions: racePlanStoredLineFields.openQuestions.default([]),
     startTime: racePlanDayFields.startTime.default(null),
     finishCutoff: racePlanDayFields.finishCutoff.default(null),
     stations: racePlanDayFields.stations.default([]),
@@ -1512,6 +1556,7 @@ const eventPatchSchema = nonemptyPatch(
       kind: z.enum(['race', 'goal', 'other']),
       notes,
       priority: racePrioritySchema.nullable(),
+      raceType: raceTypeSchema,
     })
     .strict(),
 );
@@ -1594,6 +1639,13 @@ const periodUpdateCommand = z
   .object({ action: z.literal('period.update'), ...existing, values: periodPatchSchema })
   .strict();
 const periodDeleteCommand = z.object({ action: z.literal('period.delete'), ...existing }).strict();
+export const AGENT_RACE_BRIEFING_CHARACTERS = 1500;
+const agentRaceBriefing = z
+  .string()
+  .max(AGENT_RACE_BRIEFING_CHARACTERS)
+  .describe(
+    `Short race briefing in plain text, at most ${AGENT_RACE_BRIEFING_CHARACTERS} characters. Only what the other tabs do not already show.`,
+  );
 const agentRacePlanCreateCommand = z
   .object({
     action: z.literal('racePlan.create'),
@@ -1601,7 +1653,8 @@ const agentRacePlanCreateCommand = z
       .object({
         ...createId,
         eventId: racePlanSchema.shape.eventId,
-        ...racePlanAgentFields,
+        ...racePlanStrategyFields,
+        briefing: agentRaceBriefing,
         ...racePlanAgentDayFields,
         courseId: racePlanCourseId,
       })
@@ -1613,10 +1666,35 @@ const agentRacePlanUpdateCommand = z
     action: z.literal('racePlan.update'),
     ...existing,
     values: z
-      .object(racePlanAgentFields)
+      .object({ ...racePlanStrategyFields, briefing: agentRaceBriefing })
       .strict()
       .partial()
       .extend({ ...racePlanAgentDayFields, courseId: racePlanCourseId }),
+  })
+  .strict();
+const storedRacePlanLineFields = {
+  assumptions: racePlanStoredLineFields.assumptions.optional(),
+  openQuestions: racePlanStoredLineFields.openQuestions.optional(),
+};
+const storedRacePlanCreateFields = {
+  ...storedRacePlanLineFields,
+  briefing: racePlanStrategyFields.briefing,
+};
+const storedRacePlanUpdateFields = {
+  ...storedRacePlanLineFields,
+  briefing: racePlanStrategyFields.briefing.optional(),
+};
+const storedAgentRacePlanCreateCommand = z
+  .object({
+    action: z.literal('racePlan.create'),
+    values: agentRacePlanCreateCommand.shape.values.extend(storedRacePlanCreateFields),
+  })
+  .strict();
+const storedAgentRacePlanUpdateCommand = z
+  .object({
+    action: z.literal('racePlan.update'),
+    ...existing,
+    values: agentRacePlanUpdateCommand.shape.values.extend(storedRacePlanUpdateFields),
   })
   .strict();
 const raceScenarioCreateCommand = z
@@ -1651,6 +1729,15 @@ const agentRaceScenarioCreateCommand = z
         ),
       })
       .strict(),
+  })
+  .strict();
+const equipmentCommand = z
+  .object({
+    action: z.literal('equipmentPreferences.update'),
+    expectedRevision: revisionSchema.describe('Current revision of the athlete profile.'),
+    values: equipmentPreferencesSchema.describe(
+      'Complete equipment settings only. Preserve unedited locations, items and preferences. Archive unwanted locations in place.',
+    ),
   })
   .strict();
 const preferencesCommand = z
@@ -1754,6 +1841,7 @@ const injuryCommands = [
 const agentCommandsWithoutScenarios = [
   ...injuryCommands,
   preferencesCommand,
+  equipmentCommand,
   planCreateCommand,
   planUpdateCommand,
   planDeleteCommand,
@@ -1772,16 +1860,65 @@ const agentCommandsWithoutScenarios = [
   periodCreateCommand,
   periodUpdateCommand,
   periodDeleteCommand,
-  agentRacePlanCreateCommand,
-  agentRacePlanUpdateCommand,
   nutritionUpdateCommand,
 ] as const;
+export const terrainLevelSchema = z.number().int().min(1).max(5);
+export const RACE_EFFORT_CREATES_PER_PROPOSAL = 5;
+export const RACE_EFFORT_DELETES_PER_PROPOSAL = 5;
+const raceEffortCreateCommand = z
+  .object({
+    action: z.literal('raceEffort.create'),
+    values: z
+      .object({
+        id: idSchema.optional().describe('Optional UUID for the new past effort.'),
+        eventId: idSchema.describe(
+          'Id of the race the effort is evidence for, one of scope.raceIds.',
+        ),
+        activityId: idSchema.describe(
+          'Id of a running or hiking activity listed in routeActivities. Athlete Panel reads its route; never send coordinates or files.',
+        ),
+        title: z
+          .string()
+          .trim()
+          .min(1)
+          .max(160)
+          .describe('Name of the past effort, as the owner reads it on the Course tab.'),
+        movingSeconds: z
+          .number()
+          .int()
+          .positive()
+          .max(30 * 86400)
+          .nullable()
+          .describe(
+            'Moving time in seconds as the activity lists it, or null to measure it from the route.',
+          ),
+        terrain: terrainLevelSchema.describe(
+          'Terrain of that effort: 1 Smooth, 2 Stony, 3 Mountain, 4 Rocky, 5 Scrambling.',
+        ),
+      })
+      .strict(),
+  })
+  .strict();
+const raceEffortDeleteCommand = z
+  .object({
+    action: z.literal('raceEffort.delete'),
+    id: idSchema.describe('Id of a past effort listed in the references of raceCourses.'),
+  })
+  .strict();
+export const raceEffortCommandSchema = z.discriminatedUnion('action', [
+  raceEffortCreateCommand,
+  raceEffortDeleteCommand,
+]);
 export const agentCommandSchema = z.discriminatedUnion('action', [
   ...agentCommandsWithoutScenarios,
+  agentRacePlanCreateCommand,
+  agentRacePlanUpdateCommand,
   agentRaceScenarioCreateCommand,
 ]);
 export const storedAgentCommandSchema = z.discriminatedUnion('action', [
   ...agentCommandsWithoutScenarios,
+  storedAgentRacePlanCreateCommand,
+  storedAgentRacePlanUpdateCommand,
   raceScenarioCreateCommand,
 ]);
 export const AGENT_COMMAND_LIMIT = 1500;
@@ -1795,6 +1932,27 @@ export const agentCommandsSchema = z
   );
 export const storedAgentCommandsSchema = z
   .array(storedAgentCommandSchema)
+  .min(1)
+  .max(AGENT_COMMAND_LIMIT);
+export const agentProposalCommandsSchema = z
+  .array(
+    z.discriminatedUnion('action', [
+      ...agentCommandSchema.options,
+      ...raceEffortCommandSchema.options,
+    ]),
+  )
+  .min(1)
+  .max(
+    AGENT_COMMAND_LIMIT,
+    'A proposal supports at most 1,500 commands. Reduce its size without silently shortening the requested program.',
+  );
+export const storedAgentProposalCommandsSchema = z
+  .array(
+    z.discriminatedUnion('action', [
+      ...storedAgentCommandSchema.options,
+      ...raceEffortCommandSchema.options,
+    ]),
+  )
   .min(1)
   .max(AGENT_COMMAND_LIMIT);
 export const raceReviewCreateCommandSchema = z
@@ -1860,6 +2018,7 @@ export const commandSchema = z.discriminatedUnion('action', [
     })
     .strict(),
   preferencesCommand,
+  equipmentCommand,
   nutritionUpdateCommand,
   planCreateCommand,
   planUpdateCommand,
@@ -1932,6 +2091,7 @@ export const commandSchema = z.discriminatedUnion('action', [
 ]);
 export type AgentCommand = z.infer<typeof agentCommandSchema>;
 export type StoredAgentCommand = z.infer<typeof storedAgentCommandSchema>;
+export type RaceEffortCommand = z.infer<typeof raceEffortCommandSchema>;
 export type Command = z.infer<typeof commandSchema>;
 export type CommandInput = z.input<typeof commandSchema>;
 export const commandsSchema = z.array(commandSchema).min(1).max(200);
@@ -1987,12 +2147,17 @@ export function addCalendarYears(date: string, years: number): string {
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   return `${String(year).padStart(4, '0')}-${monthDay === '02-29' && !leap ? '02-28' : monthDay}`;
 }
+// Invert a forward anniversary limit. February 28 in the previous year would exclude leap day.
+export function yearBeforeInclusive(end: string) {
+  const start = addCalendarYears(end, -1);
+  return addCalendarYears(start, 1) < end ? `${start.slice(0, 4)}-03-01` : start;
+}
 const boundedAgentDates = (scope: { from: string; to: string }) =>
   scope.from <= scope.to && (Date.parse(scope.to) - Date.parse(scope.from)) / 86400000 <= 120;
 export const agentScopeSchema = z.object(agentScopeFields).refine(boundedAgentDates, {
   path: ['to'],
   message:
-    'Legacy context ranges allow at most 121 inclusive days. Approve a new connection for annual planning.',
+    'Legacy context ranges allow at most 121 inclusive days. Approve a new connection to plan further ahead.',
 });
 function calendarRange(scope: { from: string; to: string }, years: number, ctx: z.RefinementCtx) {
   if (!dateSchema.safeParse(scope.from).success || !dateSchema.safeParse(scope.to).success) return;
@@ -2004,15 +2169,40 @@ function calendarRange(scope: { from: string; to: string }, years: number, ctx: 
       message: `Choose an end date from ${scope.from} through ${latest}, inclusive (at most ${years} calendar ${years === 1 ? 'year' : 'years'}).`,
     });
 }
+type AgentDates = { from: string | null; to: string | null };
+export function agentDateLabel({ from, to }: AgentDates, format = (date: string) => date) {
+  if (from === null) return to === null ? 'All dates' : `All history through ${format(to)}`;
+  if (to === null) return `From ${format(from)} onward`;
+  return `${format(from)} through ${format(to)}`;
+}
+
+export function includesAgentDate(range: AgentDates, date: string | null | undefined) {
+  return (
+    !!date && (range.from === null || date >= range.from) && (range.to === null || date <= range.to)
+  );
+}
+
+function orderedDates({ from, to }: AgentDates, ctx: z.RefinementCtx) {
+  if (from !== null && to !== null && from > to)
+    ctx.addIssue({
+      code: 'custom',
+      path: ['to'],
+      message: 'The end date must be on or after the start date.',
+    });
+}
+
 export const MAX_RACES_PER_CONNECTION = 5;
 const requestedLogActionSchema = z.enum(['workout.complete', 'workout.logStrengthLoads']);
 export const planningScopeSchema = z
   .object({
     ...agentScopeFields,
+    to: dateSchema.nullable().describe('Inclusive last proposal date, or null for no end date.'),
     // Absence must remain absent in saved scopes; old grants never gain permission.
     logOnly: requestedLogActionSchema.optional(),
     includeCoachingHistory: z.boolean().optional(),
     allowCoachingDecision: z.boolean().optional(),
+    includeEquipmentPreferences: z.boolean().optional(),
+    allowEquipmentPreferences: z.boolean().optional(),
     includeCoachingPreferences: z.boolean().optional(),
     allowCoachingPreferences: z.boolean().optional(),
     includeFollowUp: z.boolean().optional(),
@@ -2047,8 +2237,19 @@ export const planningScopeSchema = z
   })
   .strict()
   .superRefine((scope, ctx) => {
-    calendarRange(scope, 1, ctx);
+    orderedDates(scope, ctx);
+    if (scope.logOnly) {
+      if (scope.to === null)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['to'],
+          message: 'Choose the workout dates for a logging connection.',
+        });
+      else calendarRange({ from: scope.from, to: scope.to }, 1, ctx);
+    }
     if (
+      (scope.allowEquipmentPreferences && !scope.includeEquipmentPreferences) ||
+      (scope.logOnly && scope.includeEquipmentPreferences) ||
       (scope.allowCoachingPreferences && !scope.includeCoachingPreferences) ||
       (scope.logOnly &&
         (scope.includeCoachingPreferences ||
@@ -2107,6 +2308,9 @@ export const historyScopeSchema = z
     includePerformedExercises: z.boolean().optional(),
     includeFollowUp: z.boolean().optional(),
     ...agentScopeFields,
+    from: dateSchema
+      .nullable()
+      .describe('Inclusive first history date, or null for all prior history.'),
     categories: z
       .array(historyCategorySchema)
       .min(1)
@@ -2115,7 +2319,7 @@ export const historyScopeSchema = z
     weekStartsOn: z.union([z.literal(0), z.literal(1)]),
   })
   .strict()
-  .superRefine((scope, ctx) => calendarRange(scope, 5, ctx));
+  .superRefine(orderedDates);
 const accessFields = {
   version: z.literal(2),
   history: historyScopeSchema.nullable(),
@@ -2235,7 +2439,7 @@ export function describeAgentAccess(
           ...(history.includeFollowUp
             ? ['Share historical injury progress and workout feedback within selected categories.']
             : []),
-          `Historical review: ${history.from} through ${history.to}; ${history.categories.join(', ')}; ${history.includeNotes ? 'private notes included' : 'private notes excluded'}; weeks start ${history.weekStartsOn === 0 ? 'Sunday' : 'Monday'}.`,
+          `Historical review: ${agentDateLabel(history)}; ${history.categories.join(', ')}; ${history.includeNotes ? 'private notes included' : 'private notes excluded'}; weeks start ${history.weekStartsOn === 0 ? 'Sunday' : 'Monday'}.`,
         ]
       : []),
     ...(planning
@@ -2245,6 +2449,13 @@ export function describeAgentAccess(
             : []),
           ...(planning.allowCoachingDecision
             ? ['Propose a coaching decision to remember with a training plan.']
+            : []),
+          ...(planning.includeEquipmentPreferences
+            ? [
+                planning.allowEquipmentPreferences
+                  ? 'Share training locations, equipment and preferences and propose updates.'
+                  : 'Share training locations, equipment and preferences for reading only.',
+              ]
             : []),
           ...(planning.includeCoachingPreferences
             ? [
@@ -2266,7 +2477,7 @@ export function describeAgentAccess(
               ]
             : []),
           ...(planning.logOnly ? ['Only requested workout logging actions can be proposed.'] : []),
-          `Training proposals: ${planning.from} through ${planning.to}; profile, training, events, injuries, activities and health; ${planning.includeNotes ? 'private notes included' : 'private notes excluded'}.`,
+          `Training proposals: ${agentDateLabel(planning)}; profile, training, events, injuries, activities and health; ${planning.includeNotes ? 'private notes included' : 'private notes excluded'}.`,
           `Create races and goals: ${planning.allowEventCreation === true ? 'permitted within the proposal dates' : 'not permitted'}.`,
           `Change plan phases: ${planning.allowPhaseChanges === true ? 'permitted for phases within the proposal dates' : 'not permitted'}.`,
           planning.allowWorkoutLogs

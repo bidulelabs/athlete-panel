@@ -17,7 +17,12 @@ const routes: [RegExp, string[]][] = [
   [/injury/i, ['injury-management']],
   [/dose/i, ['progressive-overload']],
   [/strength/i, ['strength-training', 'exercise-selection']],
+  [/available equipment/i, ['equipment-selection']],
   [/endurance/i, ['endurance-training']],
+  [/run types/i, ['running-intensities']],
+  [/running race/i, ['race-distance-running']],
+  [/ski touring/i, ['mountain-endurance']],
+  [/steep climbs/i, ['uphill-strength']],
   [/block/i, ['periodization']],
   [/before technical validation/i, ['program-review']],
 ];
@@ -81,5 +86,20 @@ describe('adaptive coaching references', () => {
         expect(await checkLocalLinks(file, text)).toEqual([]);
       }
     }
+  });
+
+  it('cites the source of the running reference values and keeps them from being the default', async () => {
+    for (const name of ['running-intensities', 'race-distance-running']) {
+      const guide = await readFile(resolve(references, `${name}.md`), 'utf8');
+      expect(guide, name).toContain('ISBN 9781718203662');
+      expect(guide, name).toContain('not make these');
+      expect(guide, name).not.toContain('starting points and upper bounds');
+    }
+  });
+
+  it('checks totals and prescriptions against the announced progression in the final review', async () => {
+    const review = await readFile(resolve(references, 'program-review.md'), 'utf8');
+    expect(review).toContain('The weekly total equals the sum of its sessions');
+    expect(review).toContain('holds no more than half');
   });
 });

@@ -3,6 +3,7 @@
 import { Alert, Button, Input } from '@athlete-panel/ui';
 import { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
+import { useAgentApprovalCode } from '@athlete-panel/ui/hooks/use-agent-approval-code';
 import { agentAccessSchema, type AgentConnectionStatus } from '@athlete-panel/contracts';
 import {
   ErrorMessage,
@@ -15,7 +16,7 @@ import {
 } from '@athlete-panel/ui';
 
 import { ConnectionAccess } from './connection-access';
-import { racesUpToOneYearAhead } from './connection-periods';
+import { upcomingRaces } from './connection-periods';
 import { PermissionReceipt } from './permission-receipt';
 
 function useDeadlinePassed(expiresAt?: string) {
@@ -35,6 +36,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
   const { request, data, weekStartsOn, envelope, publicDemo } = useWorkspace();
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [connection, setConnection] = useState<AgentConnectionStatus | null>(null);
+  const approvalCode = useAgentApprovalCode();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [focusReceipt, setFocusReceipt] = useState(false);
   const action = useAction();
@@ -70,17 +72,13 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
   const today = pending ? localDate(new Date(), timeZone) : '';
   const racesToPrepare =
     pending && envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled)
-      ? racesUpToOneYearAhead(data.events, today)
+      ? upcomingRaces(data.events, today)
       : [];
   return (
     <>
       <PageHeader
         title="Connect your training assistant"
-        description={
-          pending
-            ? 'Only approve a connection you requested. Match the code in your AI conversation or terminal.'
-            : undefined
-        }
+        description={pending ? 'Only approve a connection you requested.' : undefined}
       />
       <section className="section-block" style={{ maxWidth: 680 }}>
         <ErrorMessage error={loadError} />
@@ -123,11 +121,16 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
             )}
             <Field
               label="Approval code"
-              hint="Enter the code from your AI conversation or terminal."
+              hint={
+                approvalCode
+                  ? 'Check that this code matches the one in your AI conversation or terminal.'
+                  : 'Enter the code from your AI conversation or terminal.'
+              }
             >
               <Input
                 required
                 name="code"
+                defaultValue={approvalCode}
                 autoComplete="off"
                 spellCheck={false}
                 placeholder="XXXX-XXXX"

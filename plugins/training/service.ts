@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   commandsSchema,
   raceCopyActor,
+  raceEffortProposalActor,
   racePlanSchema,
   type Command,
   type EntityChange,
@@ -101,6 +102,19 @@ export async function mutate(body: unknown) {
 }
 function checkUndoAgainstLaterChanges(state: WorkspaceState, changes: EntityChange[]) {
   const restoredState = stateWithChanges(state, changes);
+  const locations = new Set(
+    restoredState.profile?.equipmentPreferences?.locations.map((l) => l.id),
+  );
+  for (const workout of restoredState.workouts) {
+    const id = workout.trainingLocationId;
+    if (id && id !== 'bodyweight' && !locations.has(id))
+      assert(
+        false,
+        'undo_conflict',
+        'A workout still uses this training location. Update it first.',
+        409,
+      );
+  }
   const currentDates = new Map(
     [...state.workouts, ...state.notes].map((item) => [item.id, effectiveDate(item, state.plans)]),
   );
@@ -157,6 +171,12 @@ export async function undoChange(body: unknown) {
         entry?.actor !== raceCopyActor,
         'undo_unavailable',
         'This change belongs to a copy from another race and cannot be undone on its own.',
+        409,
+      );
+      assert(
+        entry?.actor !== raceEffortProposalActor,
+        'undo_unavailable',
+        'Past efforts added from a proposal cannot be undone here. Remove them on the Course tab of the race.',
         409,
       );
       return undoChangeInTransaction(tx, input.id);

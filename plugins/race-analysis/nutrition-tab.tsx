@@ -6,7 +6,6 @@ import {
   Button,
   EmptyState,
   ErrorMessage,
-  PageHeader,
   Tabs,
   TabsContent,
   TabsList,
@@ -25,7 +24,6 @@ import { mutate } from '../training/public/client';
 import { hourlyIntake, nutrients, plannedText, profileAmountsText } from './nutrition';
 import { PhaseTextDialog, SchedulePlanDialog, TargetsDialog } from './nutrition-dialogs';
 import { DuringRaceCard } from './nutrition-schedule';
-import { NeedsReviewNotice } from './needs-review-notice';
 import { RehearsalsCard } from './rehearsal-list';
 import { raceDayCommand } from './race-plan-form';
 
@@ -230,11 +228,6 @@ export function Nutrition({
     ]);
   return (
     <div className="race-analysis race-nutrition" aria-busy={action.busy}>
-      <PageHeader title="Nutrition" />
-      <NeedsReviewNotice racePlan={racePlan} courseId={courseId} request={request}>
-        The course or your target changed after this plan was written. Check that the nutrition plan
-        still holds.
-      </NeedsReviewNotice>
       <ErrorMessage error={action.error} />
       <Tabs defaultValue="race">
         <TabsList className="race-nutrition-phases" aria-label="Nutrition phase">

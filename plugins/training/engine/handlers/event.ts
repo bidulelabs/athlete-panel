@@ -23,6 +23,7 @@ export function handleEvent(
       if (priority === null || (priority === undefined && event.kind !== 'race'))
         delete event.priority;
       else if (priority !== undefined) event.priority = priority;
+      if (event.kind !== 'race' && otherValues.raceType === undefined) delete event.raceType;
       break;
     }
     case 'event.delete': {

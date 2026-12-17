@@ -212,6 +212,7 @@ One save sends a `workout.duplicate` command for each workout of the week, place
 | Resting and maximum heart rate | Saved alone without changing other fields; out-of-range or decimal value, or resting at or above maximum (also against a saved maximum) rejected | [Domain tests](../../tests/unit/domain.test.ts), [browser test](../../tests/e2e/heart-rate-profile.spec.ts) |
 | Two stale simultaneous moves | One commits; other conflicts without lost siblings | Database/domain tests |
 | Shift a plan with completion | Explicit history conflict; duplication remains available | Domain tests |
+| Rename a plan or change its description when it has a completion | Saved, for the owner and for an agent; only a new start date is refused | Domain tests |
 | Link/unlink/manual/imported mixed data | Single linked count, no resurrected manual values | [Summary tests](../../tests/unit/summary.test.ts) |
 | Recent changes button, details and confirmation | Readable on-demand history, focus return, no viewing/cancel writes, visible conflict and successful Undone state; both themes and 320px phone | [Plan browser tests](../../tests/e2e/plans.spec.ts) |
 | Change a race plan, a phase or the profile, then rename or delete the race | Recent changes reads **Updated race plan: <race title>**, **Created phase: <phase name>** and **Updated your profile**; a deleted race leaves the plain **race plan** | [History title tests](../../tests/integration/history-titles.test.ts) |
@@ -284,3 +285,13 @@ The workout inspector names the plan of a plan session ("Part of <plan title>"),
 ## Athlete reports
 
 [Adaptive coaching](adaptive-coaching.md) specifies injury progress, optional feedback on manual and linked workouts, and the relationship between deletion and undo.
+
+## Equipment prescriptions
+
+New strength and fitness equipment workouts and workouts with structured exercises initially select the active default from [training equipment](adaptive-coaching.md#training-equipment). Store the selection on the workout. Unspecified and bodyweight only remain distinct. Changing the default leaves existing sessions alone. Archiving preserves names and references. Duplicating copies the prescription and location without a completion. Converting to rest clears the inherited location even when it is hidden from the assistant. An explicit location on a rest day remains invalid.
+
+Each exercise accepts up to twelve distinct equipment types, including combinations such as a bench and two dumbbells. Enter the weight of **one** item. An omitted prescription quantity counts as one. The calculated external total in kilograms requires weights for all loaded items. Unweighted catalogue entries such as a bench contribute no load. A missing weight on a weighted or unidentified custom item leaves the total editable. An explicit total must agree with a calculable total. Older free text and total loads remain valid and are never parsed into equipment.
+
+The editor and proposal review flag known shortages, impossible weight steps and avoid preferences. Partial omissions and missing weights are unknown. A known quantity shortage still triggers a warning when the weight increment is unknown. Bodyweight requires no gear, even in a complete list. Pull-up bars and rings require equipment. Athletes can save unchanged. No weight substitution is automatic.
+
+Calendar workout details show the location and prescribed equipment. Logging suggests available equipment, keeps a separate total weight, equipment description and repetitions, and leaves actuals empty until entered. The [database cases](../../tests/integration/coaching.test.ts) exercise archive, duplication, logging and access boundaries. [Browser cases](../../tests/e2e/equipment.spec.ts) cover editing, warnings and separate recorded loads.

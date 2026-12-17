@@ -6,7 +6,7 @@ Athlete Panel separates **training assistance** from **application development**
 
 1. Open **Agent workspace → Connect an agent**. Choose **Preview message** to see what you’ll send, then **Copy & continue**. If your browser blocks copying, select and copy the displayed message and choose **I’ve copied it**.
 2. Paste the message into your AI chat, send it and choose **I’ve sent it** in Athlete Panel. Check the instance address and release before your agent runs the downloaded CLI. Use only a server you trust. Your agent needs a terminal with Node.js 22.13 or later and network access to the instance. A local address such as `127.0.0.1` works only on the same machine.
-3. Open the link your agent gives you, sign in and enter the matching code. Review the dates, data and expiry, then approve or decline. Keep passwords and tokens out of the conversation.
+3. Open the link from your agent and sign in if prompted. Check that the prefilled code matches the one in your conversation. If the field is empty, enter that code. Review the dates, data and expiry, then approve or decline. Keep passwords and tokens out of the conversation.
 4. Wait for **Connected.** in the original conversation. Your agent can now use the approved data and the training instructions supplied by your instance. You review every proposed change.
 
 The message points directly to `/agent-setup/start.md` on your instance. The guide links to the matching CLI, planning and coaching skills, and command schemas. No repository checkout, Git, pnpm or package installation is needed for this flow.
@@ -33,11 +33,13 @@ Agent access lasts up to one hour and ends sooner if you sign out or the demo re
 
 ## Propose training changes
 
-Enter the code, choose **Analyse** for history, **Plan** for training proposals or **Full coaching** for follow-up, and select **Connect assistant**. On a private instance, Full coaching starts with one year of history, twelve weeks of planning and one week of access. Open **Customize permissions** to change categories, workout logging, injury management dates or private notes. Notes are off for both periods by default. **Prepare a race** is optional. A specific logging request starts with that day and action.
+On the approval page, choose **Analyse** for history, **Plan** for training proposals or **Full coaching** for follow-up, and select **Connect assistant**. General connections share all available history through the approval day. Plan and Full coaching can read plans and propose changes from that day onward, with no end date. **Access duration** controls how long the agent can connect. It defaults to one week on a private instance. Earlier connections keep their approved dates. Reconnect to use the new permissions.
+
+Under **Customize permissions → Shared data**, choose history categories or turn off history entirely for a planning connection. You can also customize workout logging, injury management dates and private notes. Notes are off for both periods by default. **Prepare a race** is optional. A specific logging request starts with that day and action.
 
 After approval, the permission receipt shows what you shared and when access expires. When the command saves your credential, it prints **Connected.** in the AI conversation or terminal where you started. If the command timed out, run it again there. While access is active, you can reopen the receipt from the original approval link.
 
-For example, you can share the past four weeks and allow suggestions for the next two. The agent can review those weeks and suggest moving Tuesday’s run to Thursday. The calendar changes only when you review and apply the proposal in **Agent workspace**.
+For example, even with one hour of access, your agent can compare earlier seasons and suggest a plan for a race two years away. The calendar changes only when you review and apply the proposal in **Agent workspace**.
 
 You can then ask your agent for a change.
 
@@ -55,7 +57,25 @@ An open injury entry alone won't keep you on the same exercises. Completing a wo
 
 Set ambition and exercise variety in **Settings → Coaching**. Full coaching can read them and suggest changes. “Take it easy this week” applies once. “Remember that I prefer a cautious progression” asks for a lasting change that you can review before saving.
 
+For running, give the coach your latest race result or a recent hard session, and your race date. If you follow another method or have a coach, say so and the coach works with it. It sets paces from your result, keeps most runs easy and tells you which values it used and why. It can also draw on optional reference values from a published running method to limit quality sessions and the long run by your weekly volume, and it weighs them against your history and goals instead of applying them by default. With no recent result it uses effort rather than paces. After a break of more than a few days, say how long it lasted: the coach restarts at a lower volume and slower paces and does not try to catch up. For example, you could say
+
+> I ran a 10 km in 52 minutes three weeks ago. Outline my half marathon block for 7 March and detail the next two weeks. I can run four days a week.
+
+For trail and mountain races, give the coach the heart rate at your aerobic and lactate thresholds if you measured them, your recent weekly time and climbing, and the race distance and climbing. If you follow another method or have a coach, say so and the coach works with it. It can also draw on optional reference values from a published mountain and ultra running method, such as the gap between the two heart rates, capped steps in climbing and the weekly peaks of 50 km, 100 km and 100 miles builds, and it weighs them against your history, goals and response to training instead of applying them by default. Ski touring days count by their climbing time, and after a ski season the coach brings running back gradually. If your legs fail on descents, it checks general strength before adding steep hill work. It tells you which approach it chose and why. For example, you could say
+
+> My legs fail on descents after two hours of running. I have a 50 km trail on 28 February. What should my next two weeks look like?
+
 If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. Temporary answers stay in your conversation unless you request and approve a preference change. Moving a session unchanged skips this assessment.
+
+### Training equipment
+
+In **Settings → Coaching → Training equipment**, add a location such as Home. Use **Search equipment** to narrow the list or create a custom item. Enter weight per item, in your usual units. Leave quantities or weights blank if unknown. Use **Partial list** while building your inventory, **Complete list** when everything is listed or **Bodyweight only** for workouts without equipment. Choose general preferences and override them at a particular location if needed. Select **Save preferences**.
+
+Use **Training location** to override the default for one workout or select **Bodyweight only**. In each exercise, select the equipment, quantity and weight per item. If the editor flags unavailable equipment you can edit the exercise or save as planned. In **Log workout**, enter the actual total weight and equipment used separately. These entries do not change your inventory.
+
+New **Full coaching** connections can read the saved inventory and propose edits. To share it read-only, open **Customize permissions → Coaching preferences and memory** and turn off **Propose equipment and location updates**. To keep it private, turn off **Share training locations, equipment and preferences**. Existing connections keep their approved access. Reconnect if you want to add these rights.
+
+Try “I bought two 16 kg dumbbells for home. Adapt my next strength workout.” Check both changes before applying. “This week I’m away. Make both sessions bodyweight only” applies to those workouts alone. An equipment preference is separate from availability and lifting ability.
 
 ### Coaching history
 
@@ -97,7 +117,7 @@ Give the proposal a short `title` (up to 100 characters). When explicitly revisi
 
 ## Prepare a race with an assistant
 
-Open **Races**, choose the race, and select **Open Agent workspace** on **Preparation**. The setup guide in **Connect your agent** names the race when it’s eligible. With suggestions allowed and Race analysis enabled, **Races to prepare** lets you check up to five races from today through one year ahead. The proposal dates default to today through the latest selected race. You can edit them.
+Open **Races**, choose the race, and select **Open Agent workspace** on **Preparation**. The setup guide in **Connect your agent** names the race when it’s eligible. With suggestions allowed and Race analysis enabled, **Races to prepare** lets you check up to five upcoming races, including races today. The agent can also propose recovery sessions after the last race.
 
 - **Selected races** share each plan, fueling rehearsals, a course summary and your nutrition profile. For races within the proposal dates the assistant can suggest briefing, pacing, start and cutoff times, aid stations and nutrition. It cannot set your target or write rehearsals. Your other approved dates and permissions still govern ordinary training proposals and history. [Race plan proposals](features/agent-training.md#race-plan-proposals)
 - **Share race scenarios** is off by default. It shares saved scenarios, effort, weather and the weather note for selected races. The assistant may propose new scenarios. It cannot change existing scenarios or apply a scenario for you. [Race scenarios](features/agent-training.md#race-scenarios)

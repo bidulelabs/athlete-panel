@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { addDays } from '../../plugins/training/dates';
-import { historyAnniversaryStart } from '../../plugins/agent-bridge/connection-periods';
+import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { checkSetupDialog, cli, standaloneAgent } from '../support/agent-cli';
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -32,9 +32,9 @@ test('standalone agent submits, keeps its profile after a decline and disconnect
     await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
     await page.getByLabel('Password', { exact: true }).fill(password!);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await page
-      .getByLabel('Approval code', { exact: true })
-      .fill(pairing.output().match(/Approval code: ([A-F0-9-]+)/)![1]);
+    await expect(page.getByLabel('Approval code', { exact: true })).toHaveValue(
+      pairing.output().match(/Approval code: ([A-F0-9-]+)/)![1],
+    );
     await expect(page.getByLabel('Access duration')).toHaveValue('168');
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     expect(await pairing.done).toBe(0);
@@ -104,27 +104,30 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect.poll(process.output).toContain('Approval code:');
     const code = process.output().match(/Approval code: ([A-F0-9-]+)/)![1];
     const link = process.output().match(/Open: (http[^\s]+)/)![1];
+    const requestUrl = link.split('#')[0];
+    expect(requestUrl).toMatch(/\/agent\?connect=[a-f0-9-]{36}$/);
+    expect(link).toBe(`${requestUrl}#code=${code}`);
     await page.goto(link);
-    await expect(page).toHaveURL(/\/login\?next=/);
+    await expect(page).toHaveURL(
+      `/login?next=${encodeURIComponent(requestUrl.slice(baseURL!.length))}`,
+    );
     await page.getByLabel('Password', { exact: true }).fill(password!);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(
       page.getByRole('heading', { name: 'Connect your training assistant' }),
     ).toBeVisible();
-    await expect(
-      page.getByText('Match the code in your AI conversation or terminal.', { exact: false }),
-    ).toBeVisible();
-    await expect(page.getByText(code)).toHaveCount(0);
+    await expect(page).toHaveURL(requestUrl);
+    await expect(page.getByText('Check that this code matches', { exact: false })).toBeVisible();
     const approve = page.getByRole('button', { name: 'Connect assistant', exact: true });
     const codeField = page.getByLabel('Approval code', { exact: true });
-    await codeField.fill(code.toLowerCase());
+    await expect(codeField).toHaveValue(code);
     const expiry = page.getByLabel('Access duration');
     const summary = page.getByRole('region', { name: 'Access summary' });
-    const today = await page.locator('input[name="historyTo"]').inputValue();
-    const historyFrom = historyAnniversaryStart(today, 1);
-    const planningTo = addDays(today, 83);
-    await expect(summary).toContainText(`${historyFrom} through ${today}`);
-    await expect(summary).toContainText(`${today} through ${planningTo}`);
+    const today = demoProfileDate();
+    await expect(
+      summary.getByText('All available history through today', { exact: false }),
+    ).toBeVisible();
+    await expect(summary.getByText('Today and all future dates', { exact: false })).toBeVisible();
     await expect(expiry).toHaveValue('168');
     await expect(summary).toContainText('1 week after approval');
     await expect(expiry.getByRole('option')).toHaveText([
@@ -141,10 +144,13 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     ).toBeChecked();
     await expect(page.getByRole('checkbox')).toHaveCount(0);
     await expect(summary).toContainText('Each deletion requires confirmation');
+    await expect(summary).toContainText(
+      'Includes training locations, equipment and proposed updates',
+    );
     await expect(summary).toContainText('Log workouts: permitted');
     await expect(summary).toContainText('Create races and goals: permitted');
     await page.evaluate(() => window.scrollTo(0, 0));
-    const approvalFields = await page.locator('.connection-access').boundingBox();
+    const approvalFields = await page.locator('form').filter({ has: codeField }).boundingBox();
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;
@@ -161,6 +167,23 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+    const customize = page.getByText('Customize permissions', { exact: true });
+    await customize.click();
+    await page.getByText('Coaching preferences and memory', { exact: true }).click();
+    const updateEquipment = page.getByRole('checkbox', {
+      name: 'Propose equipment and location updates',
+    });
+    await expect(updateEquipment).toBeChecked();
+    await updateEquipment.click();
+    await expect(summary).toContainText('equipment and preferences for reading only');
+    await page
+      .getByRole('checkbox', { name: 'Share training locations, equipment and preferences' })
+      .click();
+    await expect(updateEquipment).toHaveCount(0);
+    await expect(summary).not.toContainText('training locations');
+    await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
+    await expect(updateEquipment).toBeChecked();
+    await customize.click();
     await expiry.selectOption({ label: '1 month (30 days)' });
     await expect(summary).toContainText('1 month (30 days) after approval');
     await codeField.fill(code === '0000-0000' ? '1111-1111' : '0000-0000');
@@ -203,6 +226,10 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(exported.scope.allowPhaseChanges).toBe(true);
     expect(exported.scope.allowStrengthLogs).toBe(true);
     expect(exported.scope.allowWorkoutLogs).toBe(true);
+    expect(exported.scope).toMatchObject({
+      includeEquipmentPreferences: true,
+      allowEquipmentPreferences: true,
+    });
     expect(process.output()).toContain('Log workouts: permitted');
     expect(process.output()).toContain(
       'Create races and goals: permitted within the proposal dates',
@@ -214,8 +241,10 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     const discovery = await page.request.post('/api/agent/history-discover', { headers, data: {} });
     expect(discovery.ok()).toBe(true);
     const readScope = (await discovery.json()).scope;
-    expect(readScope).toMatchObject({ from: historyFrom, to: today });
-    expect(exported.scope).toMatchObject({ from: today, to: planningTo });
+    expect(readScope).toMatchObject({ from: null, to: today });
+    expect(exported.scope).toMatchObject({ from: today, to: null });
+    expect(process.output()).toContain(`All history through ${today}`);
+    expect(process.output()).toContain(`From ${today} onward`);
     // Reading yesterday must not authorize a proposal for yesterday.
     const outOfScope = await page.request.post('/api/agent/propose', {
       headers,
@@ -242,6 +271,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(connectedTab).toHaveAttribute('aria-selected', 'true');
     await expect(connectedTab).toBeFocused();
     const row = page.locator('.agent-connection-row').filter({ hasText: label });
+    await expect(row).toContainText(`All history through ${today}`);
+    await expect(row).toContainText(`From ${today} onward`);
     await row.getByRole('button', { name: 'Access details' }).click();
     await expect(row).toContainText('Create races and goals: permitted within the proposal dates');
     await row.getByRole('button', { name: 'Disconnect', exact: true }).click();
@@ -326,6 +357,7 @@ for (const includeDay of [true, false]) {
       await expect(page.getByText('Your assistant wants to', { exact: false })).toContainText(
         includeDay ? 'log weights' : 'log the workout',
       );
+      await page.getByText('Adjust workout dates', { exact: true }).click();
       const from = page.getByLabel('Proposals from', { exact: true }),
         to = page.getByLabel('Proposals through', { exact: true });
       await expect(from).toHaveValue(day);
@@ -348,9 +380,9 @@ for (const includeDay of [true, false]) {
       await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
         `${bounds.from} through ${bounds.to}`,
       );
-      await page
-        .getByLabel('Approval code', { exact: true })
-        .fill(process.output().match(/Approval code: ([A-F0-9-]+)/)![1]!);
+      await expect(page.getByLabel('Approval code', { exact: true })).toHaveValue(
+        process.output().match(/Approval code: ([A-F0-9-]+)/)![1]!,
+      );
       const approving = page.waitForResponse((r) => r.url().endsWith('/approve-connection'));
       await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
       const approval = await (await approving).json();
@@ -407,8 +439,9 @@ for (const analysisOnly of [false, true]) {
         await expect(checkbox).toHaveCount(0);
         await expect(outlineCheckbox).toHaveCount(0);
       } else {
-        await page.getByLabel('Training history').selectOption('none');
         await page.getByText('Customize permissions', { exact: true }).click();
+        await page.getByText('Shared data', { exact: true }).click();
+        await page.getByRole('checkbox', { name: 'Share training history' }).uncheck();
         await page.getByText('Training and workout permissions', { exact: true }).click();
         await checkbox.uncheck();
         await outlineCheckbox.uncheck();
@@ -419,7 +452,9 @@ for (const analysisOnly of [false, true]) {
           'Change plan phases: not permitted',
         );
       }
-      await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
+      const codeField = page.getByLabel('Approval code', { exact: true });
+      await expect(codeField).toHaveValue('');
+      await codeField.fill(pending.code);
       const response = page.waitForResponse((r) =>
         r.url().endsWith('/agent-bridge/approve-connection'),
       );
@@ -612,6 +647,45 @@ test('declining preserves an existing local credential and never issues agent ac
       await process.done;
     }
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('a malformed code is cleared and opening a complete link grants no access', async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const started = await request.post('/api/agent/connect', {
+    data: { label: 'Synthetic link check' },
+  });
+  expect(started.ok()).toBe(true);
+  const pending = await started.json();
+  const headers = { Authorization: `Bearer ${pending.token}` };
+  const url = `/agent?connect=${pending.id}`;
+  const codeField = page.getByLabel('Approval code', { exact: true });
+  try {
+    const login = await page.request.post('/api/auth/login', {
+      headers: { Origin: baseURL! },
+      data: { password },
+    });
+    expect(login.ok()).toBe(true);
+    await page.goto(`${url}#code=${pending.code}&code=AAAA-AAAA`);
+    await expect(codeField).toHaveValue('');
+    await expect(page).toHaveURL(url);
+    await expect(
+      page.getByText('Enter the code from your AI conversation or terminal.'),
+    ).toBeVisible();
+
+    await page.goto('/agent');
+    await page.goto(`${url}#code=${pending.code}`);
+    await expect(codeField).toHaveValue(pending.code);
+    await expect(page).toHaveURL(url);
+    const status = await request.get('/api/agent/connect', { headers });
+    expect(await status.json()).toMatchObject({ status: 'pending', grant: null });
+    await page.reload();
+    await expect(codeField).toHaveValue('');
+  } finally {
+    await request.post('/api/agent/connect-cancel', { headers, data: {} });
   }
 });
 

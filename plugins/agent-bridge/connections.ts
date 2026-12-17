@@ -20,7 +20,6 @@ import { consumeRequestBudget } from '../../packages/host/src/request-budget';
 import { loadProfile } from '../../instance/services';
 import { findRaceEvent } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
-import { isUpToOneYearAhead } from './connection-periods';
 import { demoGrantFilter } from './demo';
 
 type ConnectionRow = {
@@ -116,13 +115,13 @@ export async function inspectConnection(body: unknown, context?: OperationContex
   });
 }
 
-export async function assertRacesUpToOneYearAhead(raceIds: readonly string[], tx: Transaction) {
+export async function assertUpcomingRaces(raceIds: readonly string[], tx: Transaction) {
   const today = todayInTimeZone((await loadProfile(tx))?.timezone);
   const races = await Promise.all(raceIds.map((raceId) => findRaceEvent(raceId, tx)));
   assert(
-    races.every((race) => race && isUpToOneYearAhead(race.date, today)),
+    races.every((race) => race && race.date >= today),
     'invalid_race',
-    'Choose races that take place between today and one year from today.',
+    'Choose races that take place today or later.',
     400,
   );
 }
@@ -178,7 +177,7 @@ export async function approveConnection(body: unknown, context?: OperationContex
       id = randomUUID();
     await assertInjuryPeriod(planningScope(scope), tx);
     const raceIds = planningScope(scope)?.raceIds;
-    if (raceIds) await assertRacesUpToOneYearAhead(raceIds, tx);
+    if (raceIds) await assertUpcomingRaces(raceIds, tx);
     const expiresAt = new Date(Date.now() + approval.expiresInHours * 3600000).toISOString();
     await tx`insert into host.grants(id,token_hash,label,scope,expires_at) values(${id},${row.token_hash},${input.label},${tx.json(scope)},${expiresAt})`;
     await tx`update agent_bridge.connections set status='approved',grant_id=${id},approval=${tx.json(approval)} where id=${row.id}`;

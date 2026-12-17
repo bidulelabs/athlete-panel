@@ -8,7 +8,7 @@ import {
   type TrainerTargetCommand,
 } from './timeline';
 
-export type SessionStatus = 'idle' | 'running' | 'paused' | 'completed';
+export type SessionStatus = 'idle' | 'waitingForPower' | 'running' | 'paused' | 'completed';
 export type AudioCue = '3' | '2' | '1' | 'change' | 'complete';
 
 export type TrainerSessionState = {
@@ -80,27 +80,28 @@ export function nextUpcomingSegment(state: TrainerSessionState): TrainerSegment 
   return state.plan.segments[state.segmentIndex + 1] ?? null;
 }
 
-export function startSession(state: TrainerSessionState, nowMs: number): TrainerSessionState {
-  if (!state.plan.segments.length) return state;
-  if (state.status === 'completed') {
-    return {
-      ...state,
-      status: 'running',
-      segmentIndex: 0,
-      segmentElapsedMs: 0,
-      totalElapsedMs: 0,
-      lastTickMs: nowMs,
-      lastCountdownSecond: null,
-    };
-  }
+export function isSessionActive(state: TrainerSessionState): boolean {
+  return state.status === 'waitingForPower' || state.status === 'running';
+}
+
+export function startSession(
+  state: TrainerSessionState,
+  nowMs: number,
+  timing: 'immediate' | 'onPower' = 'immediate',
+): TrainerSessionState {
+  if (!state.plan.segments.length || isSessionActive(state)) return state;
+  const ready = state.status === 'completed' ? resetSession(state) : state;
+  // Pausing before the first pedal stroke must not bypass the wait on Resume.
+  const waitForPower = timing === 'onPower' && ready.totalElapsedMs === 0;
   return {
-    ...state,
-    status: 'running',
-    lastTickMs: nowMs,
+    ...ready,
+    status: waitForPower ? 'waitingForPower' : 'running',
+    lastTickMs: waitForPower ? null : nowMs,
   };
 }
 
 export function pauseSession(state: TrainerSessionState, nowMs: number): TrainerSessionState {
+  if (state.status === 'waitingForPower') return { ...state, status: 'paused' };
   if (state.status !== 'running') return state;
   const { state: advanced } = tickSession(state, nowMs);
   if (advanced.status !== 'running') return advanced;
@@ -109,11 +110,6 @@ export function pauseSession(state: TrainerSessionState, nowMs: number): Trainer
     status: 'paused',
     lastTickMs: null,
   };
-}
-
-export function resumeSession(state: TrainerSessionState, nowMs: number): TrainerSessionState {
-  if (state.status === 'running') return state;
-  return startSession(state, nowMs);
 }
 
 export function resetSession(state: TrainerSessionState): TrainerSessionState {
@@ -126,6 +122,21 @@ export function resetSession(state: TrainerSessionState): TrainerSessionState {
     lastTickMs: null,
     lastCountdownSecond: null,
   };
+}
+
+/** A new power sample can start the clock. Later notifications supplement the foreground timer. */
+export function tickFromTelemetry(
+  state: TrainerSessionState,
+  nowMs: number,
+  powerSampleWatts: number | null,
+): { state: TrainerSessionState; cues: AudioCue[] } {
+  if (state.status === 'waitingForPower' && powerSampleWatts !== null && powerSampleWatts > 0) {
+    return { state: { ...state, status: 'running', lastTickMs: nowMs }, cues: [] };
+  }
+  if (state.lastTickMs !== null && nowMs - state.lastTickMs < 200) {
+    return { state, cues: [] };
+  }
+  return tickSession(state, nowMs);
 }
 
 /**
@@ -363,10 +374,11 @@ export function adjustQuickWatts(
 
 /**
  * Resolve the active FTMS command for the current session state.
+ * Apply the initial load while waiting for power so paused trainers can resume reporting.
  * Returns null when idle, paused, or completed so the caller releases flywheel load.
  */
 export function resolveActiveCommand(state: TrainerSessionState): TrainerTargetCommand | null {
-  if (state.status !== 'running') return null;
+  if (!isSessionActive(state)) return null;
   const seg = currentSegment(state);
   if (!seg) return null;
   if (state.plan.kind === 'quick') {

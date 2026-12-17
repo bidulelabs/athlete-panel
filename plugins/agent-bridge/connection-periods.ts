@@ -1,6 +1,6 @@
 import {
   addCalendarYears,
-  calendarYearStart,
+  yearBeforeInclusive,
   dateSchema,
   type TrainingEvent,
 } from '@athlete-panel/contracts';
@@ -18,7 +18,7 @@ export function includePerformedDate(range: { from: string; to: string }, day: s
     const latest = addCalendarYears(day, 1);
     return { from: day, to: range.to < latest ? range.to : latest };
   }
-  const earliest = calendarYearStart(day);
+  const earliest = yearBeforeInclusive(day);
   return { from: range.from > earliest ? range.from : earliest, to: day };
 }
 

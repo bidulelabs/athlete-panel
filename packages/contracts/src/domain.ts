@@ -2016,7 +2016,7 @@ export function addCalendarYears(date: string, years: number): string {
   return `${String(year).padStart(4, '0')}-${monthDay === '02-29' && !leap ? '02-28' : monthDay}`;
 }
 // Invert a forward anniversary limit. February 28 in the previous year would exclude leap day.
-export function calendarYearStart(end: string) {
+export function yearBeforeInclusive(end: string) {
   const start = addCalendarYears(end, -1);
   return addCalendarYears(start, 1) < end ? `${start.slice(0, 4)}-03-01` : start;
 }

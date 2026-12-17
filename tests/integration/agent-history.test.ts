@@ -396,6 +396,10 @@ it('reads old imports through today, pages across years and reviews a distant pr
   const empty = await readHistory(token, 'summary');
   expect(empty.query.from).toBe('2026-12-16');
   expect(empty.nextCursor).toBeNull();
+  const earliest = '0001-01-01';
+  const emptyRange = await readHistory(token, 'summary', { from: earliest });
+  expect(emptyRange.query.from).toBe('2026-12-16');
+  expect(emptyRange.nextCursor).toBeNull();
   const dates = ['2012-02-29', '2017-02-01', '2026-12-16', '2033-05-04'];
   for (const [index, date] of dates.entries()) {
     const item = syntheticDay(date, index).activities[0]!;
@@ -410,7 +414,10 @@ it('reads old imports through today, pages across years and reviews a distant pr
   await expect(readHistory(token, 'records', { category: 'health' })).rejects.toMatchObject({
     code: 'forbidden',
   });
-  let page = await readHistory(token, 'summary', { limit: 100 });
+  const gap = { from: '2016-05-01', to: '2016-06-30' };
+  expect((await readHistory(token, 'summary', gap)).query).toMatchObject(gap);
+  expect((await readHistory(token, 'summary')).query.from).toBe(dates[0]);
+  let page = await readHistory(token, 'summary', { from: earliest, limit: 100 });
   expect(page.query.from).toBe(dates[0]);
   const months = [];
   for (;;) {

@@ -1,5 +1,5 @@
 import {
-  calendarYearStart,
+  yearBeforeInclusive,
   historicalScope,
   planningScope,
   type GrantScope,
@@ -70,7 +70,7 @@ export type AccessOptions = {
 };
 // Reading all history must not extend past injury edit permissions.
 function injuryStart(history: Pick<HistoryScope, 'from' | 'to'>) {
-  return history.from ?? calendarYearStart(history.to);
+  return history.from ?? yearBeforeInclusive(history.to);
 }
 export function assistantAccess({
   profile,

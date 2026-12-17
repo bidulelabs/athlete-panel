@@ -9,6 +9,7 @@ import {
   assistantProfiles,
   describeAgentAccess,
   effectiveProfile,
+  includesAgentDate,
   injuryActions,
   recommendedPermissions,
   type AssistantProfile,
@@ -141,6 +142,8 @@ export function ConnectionAccess({
   const [expiryHours, setExpiryHours] = useState(publicDemo ? 1 : AGENT_GRANT_EXPIRY_HOURS.week);
   const [selected, setSelected] = useState<Category[]>(Object.keys(categories) as Category[]);
   const history = !special && (!planning || shareHistory);
+  // Race preparation needs future dates. Keep the workout selection for when races are cleared.
+  const workoutDates = raceIds.length ? null : logRange;
   function clearRaceOptions() {
     setAllowRaceScenarios(false);
     setAllowNutritionChanges(false);
@@ -160,7 +163,7 @@ export function ConnectionAccess({
     profile,
     rights,
     history: history ? { from: null, to: today } : null,
-    planning: logRange ?? { from: today, to: null },
+    planning: workoutDates ?? { from: today, to: null },
     categories: selected,
     weekStartsOn,
     today,
@@ -245,14 +248,18 @@ export function ConnectionAccess({
           ))}
         </fieldset>
       )}
-      {requestedLog && logRange && planning && (
+      {requestedLog && workoutDates && planning && (
         <details className="connection-customize">
           <summary>
             <ChevronRight size={16} aria-hidden="true" />
             Adjust workout dates
           </summary>
           <div className="connection-scope">
-            <WorkoutDates range={logRange} day={requestedLog.performedDate} onRange={setLogRange} />
+            <WorkoutDates
+              range={workoutDates}
+              day={requestedLog.performedDate}
+              onRange={setLogRange}
+            />
           </div>
         </details>
       )}
@@ -566,6 +573,12 @@ export function ConnectionAccess({
                   .map((key) => injuryActions[key])
                   .join(', ') || 'Read only'}
                 . {p.injuryManagement.delete && 'Each deletion requires confirmation.'}
+              </p>
+            )}
+            {p?.raceIds && requestedLog && !includesAgentDate(p, requestedLog.performedDate) && (
+              <p>
+                Race preparation starts today and excludes the requested workout. Deselect all races
+                to restore the workout dates.
               </p>
             )}
             {p?.raceIds && (

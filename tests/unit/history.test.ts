@@ -94,6 +94,15 @@ it('accepts explicit open ends and long periods while keeping legacy grants boun
   expect(addCalendarYears('2024-02-29', 1)).toBe('2025-02-28');
 });
 it.each([
+  ['2024-03-01', '2025-03-01', '2025-03-02'],
+  ['2024-02-29', '2025-02-28', '2025-03-01'],
+  ['2023-02-28', '2024-02-28', '2024-02-29'],
+])('limits logging from %s to its inclusive anniversary %s', (from, last, outside) => {
+  const log = { from, logOnly: 'workout.logStrengthLoads', allowStrengthLogs: true };
+  expect(planningScopeSchema.safeParse({ ...log, to: last }).success).toBe(true);
+  expect(planningScopeSchema.safeParse({ ...log, to: outside }).success).toBe(false);
+});
+it.each([
   ['month', 1],
   ['week', 0],
   ['week', 1],
@@ -305,6 +314,47 @@ it('retains source-stream distinctions within an account and exposes unsupported
     to: '2024-01-31',
   });
   expect(unsupported.detailReferences![0]!.metric).toBeUndefined();
+});
+
+it('keeps older workout dates, feedback and injury progress in open history without private notes', () => {
+  const shared: HistoryScope = {
+    ...scope,
+    from: null,
+    categories: ['training', 'context'],
+    includeFollowUp: true,
+  };
+  const scheduledDate = '2012-02-28';
+  const performedDate = '2012-02-29';
+  const feedback = { discomfort: 'mild' };
+  const workout = historicalRecord('workouts', 'w', performedDate, {
+    scheduledDate,
+    performedDate,
+    feedback,
+    notes: 'Private plan',
+    completionNotes: 'Private log',
+  });
+  const visible = sanitizeHistoryRecord(workout, shared).data;
+  expect(visible).toMatchObject({ scheduledDate, performedDate, feedback });
+  expect(visible).not.toHaveProperty('notes');
+  expect(visible).not.toHaveProperty('completionNotes');
+
+  const point = {
+    id: '00000000-0000-4000-8000-000000000001',
+    date: performedDate,
+    status: 'improving',
+  };
+  const injury = historicalRecord('injuries', 'i', scheduledDate, {
+    from: scheduledDate,
+    to: '2024-02-01',
+    notes: 'Private injury',
+    progress: [
+      { ...point, notes: 'Private progress' },
+      { ...point, id: '00000000-0000-4000-8000-000000000002', date: '2024-02-01' },
+    ],
+  });
+  const result = sanitizeHistoryRecord(injury, shared).data;
+  expect(result).toHaveProperty('progress', [point]);
+  expect(result).not.toHaveProperty('notes');
 });
 
 it('filters progress by date and checks notes and follow-up separately', () => {

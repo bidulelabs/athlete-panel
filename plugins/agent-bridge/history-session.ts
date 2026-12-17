@@ -12,7 +12,11 @@ import {
 } from '@athlete-panel/contracts';
 import { grantForToken } from './service';
 import { historicalCategories } from './history-policy';
-import { resolveHistoryQuery, type ResolvedHistoryQuery } from './history-query';
+import {
+  FIRST_HISTORY_DATE,
+  resolveHistoryQuery,
+  type ResolvedHistoryQuery,
+} from './history-query';
 const reviewSchema = z
   .object({
     purpose: z.literal('history-review-v1'),
@@ -104,11 +108,12 @@ export async function openHistorySession(
     409,
   );
   const reviewToken = input.reviewToken ?? encrypt(canonical(review));
-  // Resolve the first visible date inside this review, so later imports remain visible.
   const openStart = scope.from === null && input.from === undefined;
-  if (openStart && operation === 'summary') {
-    const rows = await permittedAvailability(tx, q, scope);
-    q.from = rows.reduce((first, { from }) => (from && from < first ? from : first), q.to);
+  if (scope.from === null && operation === 'summary') {
+    // Look before the requested start so a gap within recorded history stays visible.
+    const rows = await permittedAvailability(tx, { ...q, from: FIRST_HISTORY_DATE }, scope);
+    const first = rows.reduce((date, { from }) => (from && from < date ? from : date), q.to);
+    if (q.from < first) q.from = first;
   }
   const query = {
     ...q,

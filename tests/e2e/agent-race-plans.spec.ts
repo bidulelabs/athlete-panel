@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
+import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { courseReferences, syntheticGpx } from '../fixtures/race-analysis';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { raceToPrepareBox, signIn } from './race-helpers';
@@ -439,14 +440,18 @@ test('review a drafted race scenario next to the plan, apply it and undo it', as
   }
 });
 
-test('a race connection approved without the lessons box shares no lessons', async ({
+test('broadening a workout request covers the selected race without sharing lessons', async ({
   page,
   request,
   baseURL,
 }, info) => {
   const raceId = randomUUID();
+  const performedDate = daysFromToday(-7);
   const started = await request.post('/api/agent/connect', {
-    data: { label: 'Synthetic race preparation' },
+    data: {
+      label: 'Synthetic race preparation',
+      requestedLog: { action: 'workout.complete', performedDate },
+    },
   });
   const pending = await started.json();
   await signIn(page, 'light');
@@ -472,14 +477,25 @@ test('a race connection approved without the lessons box shares no lessons', asy
     });
     expect(created.ok(), await created.text()).toBe(true);
     await page.reload();
+    await page.getByRole('button', { name: 'Choose broader access' }).click();
+    const summary = page.getByRole('region', { name: 'Access summary' });
+    const logDates = `${performedDate} through ${performedDate}`;
+    await expect(summary).toContainText(logDates);
     await expect(
       page.getByRole('checkbox', { name: 'Lessons from past race reviews' }),
     ).toHaveCount(0);
     await page.getByText('Prepare a race', { exact: true }).click();
-    await raceToPrepareBox(
+    const race = raceToPrepareBox(
       page,
       `Synthetic lessons race ${info.project.name} ${raceId.slice(0, 8)}`,
-    ).check();
+    );
+    await race.check();
+    await expect(summary).toContainText('Today and all future dates');
+    await expect(summary).toContainText('excludes the requested workout');
+    await expect(page.getByText('Adjust workout dates')).toHaveCount(0);
+    await race.uncheck();
+    await expect(summary).toContainText(logDates);
+    await race.check();
     await page.getByText('Advanced race options', { exact: true }).click();
     await expect(
       page.getByRole('checkbox', { name: 'Lessons from past race reviews' }),
@@ -491,13 +507,20 @@ test('a race connection approved without the lessons box shares no lessons', asy
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     const approved = await (await approval).json();
     grantId = approved.grant.id;
-    expect(approved.grant.planning).toMatchObject({ raceIds: [raceId], includeRehearsals: true });
+    expect(approved.grant.history).toBeNull();
+    expect(approved.grant.planning).toMatchObject({
+      from: demoProfileDate(),
+      to: null,
+      raceIds: [raceId],
+      includeRehearsals: true,
+    });
     expect(approved.grant.planning).not.toHaveProperty('includeRaceLessons');
     expect(approved.grant.planning).not.toHaveProperty('allowRaceScenarios');
     const read = await request.get('/api/agent/context', {
       headers: { Authorization: `Bearer ${pending.token}` },
     });
     const { context } = await read.json();
+    expect(context.events).toContainEqual(expect.objectContaining({ id: raceId }));
     expect(context).not.toHaveProperty('raceLessons');
     expect(context).not.toHaveProperty('raceScenarios');
   } finally {

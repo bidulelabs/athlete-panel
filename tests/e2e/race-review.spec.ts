@@ -300,9 +300,9 @@ for (const theme of ['light', 'dark']) {
   test(`shows each state before a review can start (${theme})`, async ({ page, baseURL }) => {
     await signIn(page, theme);
     const futureRaceId = await createRace(page, baseURL!);
-    await openReview(page, futureRaceId);
-    await expect(page.getByRole('heading', { name: 'Review after race day' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Start the review' })).toHaveCount(0);
+    await page.goto(`/races?race=${futureRaceId}`);
+    await expect(page.getByRole('tab', { name: 'Race day', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveCount(0);
 
     const planlessRaceId = await pastRace(page, baseURL!);
     await openReview(page, planlessRaceId);
@@ -1128,7 +1128,7 @@ test('the review works by keyboard on a 320 px screen without overflow', async (
   const raceId = await plannedPastRace(page, baseURL!);
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto(`/races?race=${raceId}`);
-  await page.getByRole('tab', { name: 'Race card', exact: true }).focus();
+  await page.getByRole('tab', { name: 'Race day', exact: true }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveAttribute(
     'aria-selected',

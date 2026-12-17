@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Download, Flag, Printer } from 'lucide-react';
+import { ArrowLeft, Download, Flag, Printer } from 'lucide-react';
 import { Button, EmptyState, PageHeader, dateLabel, type PluginPageProps } from '@athlete-panel/ui';
 import type { RaceAnalysis } from '@athlete-panel/contracts';
 import { carryPlan } from './carry';
@@ -204,6 +204,10 @@ export function RaceCard({
     <div className="race-analysis race-card">
       {header(
         <>
+          <Button variant="ghost" onClick={() => onOpenTab('race-day')}>
+            <ArrowLeft size={15} />
+            Back to Race day
+          </Button>
           <Button variant="outline" onClick={download}>
             <Download size={15} />
             Download offline copy

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Flag, Plus } from 'lucide-react';
+import { Flag, Plus, Printer } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -273,10 +273,12 @@ export function RaceDay({
   request,
   onOpenCourse,
   onOpenNutrition,
+  onOpenCard,
 }: Pick<PluginPageProps, 'data' | 'request'> &
   Pick<RaceAnalysis, 'race' | 'course' | 'sections' | 'estimate' | 'estimateReasons'> & {
     onOpenCourse: () => void;
     onOpenNutrition: () => void;
+    onOpenCard: () => void;
   }) {
   const action = useAction();
   const confirm = useConfirm();
@@ -329,7 +331,15 @@ export function RaceDay({
     );
   return (
     <div className="race-analysis race-day" aria-busy={action.busy}>
-      <PageHeader title="Race day" />
+      <PageHeader
+        title="Race day"
+        actions={
+          <Button variant="outline" onClick={onOpenCard}>
+            <Printer size={15} />
+            Print race card
+          </Button>
+        }
+      />
       <NeedsReviewNotice racePlan={racePlan} courseId={courseId} request={request}>
         The course or your target changed after this plan was written. Check that the stations still
         hold.

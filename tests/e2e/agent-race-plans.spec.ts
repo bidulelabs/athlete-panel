@@ -4,7 +4,7 @@ import postgres from 'postgres';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { courseReferences, syntheticGpx } from '../fixtures/race-analysis';
 import { isolatedDatabaseUrl } from '../support/test-database';
-import { raceToPrepareBox, signIn } from './race-helpers';
+import { openPreparationSection, raceToPrepareBox, signIn } from './race-helpers';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Synthetic E2E_PASSWORD required.');
@@ -422,7 +422,7 @@ test('review a drafted race scenario next to the plan, apply it and undo it', as
     auditId = (await applied.json()).id;
 
     await page.goto(`/races?race=${raceId}`);
-    await page.getByRole('tab', { name: 'Scenarios', exact: true }).click();
+    await openPreparationSection(page, 'Scenarios');
     await expect(page.getByText('Hot afternoon, longer stops')).not.toHaveCount(0);
     await owner('agent-bridge/undo', { id: auditId, idempotencyKey: randomUUID() });
     auditId = undefined;

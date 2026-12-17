@@ -1,12 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from '@playwright/test';
-import { createRace, ownerCommand, signIn } from './race-helpers';
+import { createRace, openRaceCard, ownerCommand, signIn } from './race-helpers';
 
 const openRaceDay = (page: Page) =>
   page.getByRole('tab', { name: 'Race day', exact: true }).click();
-const openRaceCard = (page: Page) =>
-  page.getByRole('tab', { name: 'Race card', exact: true }).click();
 const gearItem = (name: string, values = {}) => ({
   id: randomUUID(),
   name,

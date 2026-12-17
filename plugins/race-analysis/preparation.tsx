@@ -1,7 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   Button,
   ErrorMessage,
@@ -27,6 +26,7 @@ import type {
 import { mutate } from '../training/public/client';
 import { todayInTimeZone } from '../training/public/shared';
 import { CopyFromRaceDialog } from './copy-from-race-dialog';
+import { Fold } from './fold';
 import { LastRaceLessons } from './last-race-lessons';
 import { racesOnTheWay, weeksUntilRace } from './preparation-weeks';
 import { NeedsReviewNotice } from './needs-review-notice';
@@ -34,35 +34,6 @@ import { racePlanCommand } from './race-plan-form';
 import { copyNoticeText, partsInCommand, racesToCopyFrom, type RaceToCopyFrom } from './race-copy';
 import { withAnalysisReload } from './use-analysis';
 import { RaceCountdown } from './race-countdown';
-
-function Fold({
-  title,
-  meta,
-  open,
-  onToggle,
-  children,
-}: {
-  title: string;
-  meta: string;
-  open: boolean;
-  onToggle: (open: boolean) => void;
-  children: ReactNode;
-}) {
-  return (
-    <details
-      className="race-fold"
-      open={open}
-      onToggle={(event) => onToggle(event.currentTarget.open)}
-    >
-      <summary>
-        <span className="race-fold-title">{title}</span>
-        <span className="race-fold-meta">{meta}</span>
-        <ChevronDown aria-hidden="true" size={16} />
-      </summary>
-      <div className="race-fold-body">{children}</div>
-    </details>
-  );
-}
 
 type CopyUndo = { changeId: string } | { raceId: string; copyIdempotencyKey: string };
 

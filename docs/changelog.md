@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- Vite, used by the build and the tests, moves from 8.3.5 to 8.3.7 to close CVE-2026-140097 (critical, remote code execution). Rebuild the app to pick it up. No database migration is needed.
+
 - **Agent workspace** now shares all available history by default. Plan and Full coaching can propose changes from the approval day onward, even after a selected race. Only the connection lifetime needs a duration. When you broaden a workout request and select a race, the summary warns if the workout falls before the proposal period. Existing connections keep their dates. Reconnect for the new permissions. [Upgrade the app and CLI together](development.md#open-ended-agent-dates) and refresh the browser.
 
 - [Agent connection links](ai-agents.md#connect-an-agent) now fill in the approval code, even when you need to sign in. Check it against your conversation or terminal before approving. Older links still accept manual entry. Closing the setup guide returns focus to **Connect an agent** on touch screens. Rebuild and restart the web app, then download the updated CLI if you use a saved copy. No database migration is needed for this change.

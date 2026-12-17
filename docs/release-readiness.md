@@ -16,7 +16,9 @@ The [latest published verification report](https://github.com/bidulelabs/athlete
 
 **Continue current distribution.** On 2026-12-13 the project owner chose to keep the current FIT SDK packaging. [ADR 039](decisions/039-garmin-fit-distribution.md) records the scope and remaining uncertainty about Docker redistribution.
 
-- [ ] Compare the [pin](../package.json) and lockfile with the installed `@garmin/fitsdk@21.221.0`. Check the runtime image for its October 12, 2022 agreement in `node_modules/@garmin/fitsdk/LICENSE.txt` and the [notices](../THIRD_PARTY_NOTICES.md).
+For 21.223.0, the npm archive matched the lockfile integrity hash. Its license is byte-for-byte identical to 21.221.0, including sections 1, 2(a), 2(c) and 2(d). Keep the existing source, runtime image and bundle packaging under ADR 039.
+
+- [ ] Compare the [pin](../package.json) and lockfile with the installed `@garmin/fitsdk@21.223.0`. Check the runtime image for its October 12, 2022 agreement in `node_modules/@garmin/fitsdk/LICENSE.txt` and the [notices](../THIRD_PARTY_NOTICES.md).
 - [ ] Confirm Git still contains only the dependency reference, the GHCR image retains the SDK and its notices, and the deployment bundle references that image by digest.
 - [ ] Cite ADR 039 in the release record for unchanged packaging. If the SDK, terms or distribution path changes, review sections 1, 2(a), 2(c) and 2(d) and record the decision for affected artifacts.
 

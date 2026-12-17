@@ -59,7 +59,7 @@ This Git repository does not vendor `node_modules`; users and build pipelines in
 
 The summary below records notable license terms and notices observed in installed dependency files and build outputs (`pnpm-lock.yaml` / `node_modules`):
 
-### `@garmin/fitsdk@21.221.0` (proprietary — Garmin FIT Protocol License Agreement)
+### `@garmin/fitsdk@21.223.0` (proprietary — Garmin FIT Protocol License Agreement)
 
 - **Role:** Direct production dependency used to decode `.fit` activity files in [plugins/race-analysis/parse.ts](plugins/race-analysis/parse.ts) (and encode synthetic fixtures in FIT unit tests).
 - **Author / upstream:** Garmin International, Inc. ([`garmin/fit-javascript-sdk`](https://github.com/garmin/fit-javascript-sdk)).

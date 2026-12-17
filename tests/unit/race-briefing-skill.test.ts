@@ -29,4 +29,12 @@ describe('race plan skills', () => {
       'do not send `assumptions` or `openQuestions`, they are refused',
     );
   });
+
+  it('asks for the race type when a race is created and a short plan for a road race', async () => {
+    const skill = await readFile(planningSkillPath, 'utf8');
+    expect(skill).toContain('Always set it when you create a race');
+    expect(skill).toContain('never from a GPX file');
+    expect(skill).toContain("A road race (`raceType: 'road'`) shows only Preparation and Review");
+    expect(skill).toContain('Write no aid stations, gear or detailed nutrition for it');
+  });
 });

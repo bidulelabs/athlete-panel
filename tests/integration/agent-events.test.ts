@@ -189,6 +189,37 @@ it('reviews, applies and undoes a race created with a priority, and shows it to 
   expect((await loadWorkspace()).events).toHaveLength(0);
 });
 
+it('reviews, applies and undoes a race created as a road race, and shows the type to the assistant', async () => {
+  const { token } = await access();
+  const { submitted } = await draft(token, [event({ raceType: 'road' })]);
+  expect((await proposalDetails({ id: submitted.id })).changes[0]?.after).toMatchObject({
+    raceType: 'road',
+  });
+  const applied = await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).events[0]).toMatchObject({ kind: 'race', raceType: 'road' });
+  expect((await contextForToken(token)).context.events[0]?.raceType).toBe('road');
+  await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).events).toHaveLength(0);
+});
+
+it('stores no race type for a race created without one, which reads as a trail race', async () => {
+  const { token } = await access();
+  const { submitted } = await draft(token, [event()]);
+  await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).events[0]).not.toHaveProperty('raceType');
+  expect((await contextForToken(token)).context.events[0]).not.toHaveProperty('raceType');
+});
+
+it('rejects a race type on a goal, and a type change on an existing race, before storing a proposal', async () => {
+  const { token } = await access();
+  for (const command of [
+    event({ kind: 'goal', raceType: 'road' }),
+    { action: 'event.update', id: randomUUID(), expectedRevision: 1, values: { raceType: 'road' } },
+  ])
+    await expect(draft(token, [command])).rejects.toThrow();
+  expect(await connection()`select id from host.proposals`).toHaveLength(0);
+});
+
 it('stores and shows no priority for a race created without one', async () => {
   const { token } = await access();
   const { submitted } = await draft(token, [event()]);

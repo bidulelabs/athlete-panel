@@ -674,6 +674,23 @@ export const racePrioritySchema = z
   .describe(
     'How much the race matters: A main goal (full taper and rest), B important race (short taper, then recover), C training race (train through it).',
   );
+export const raceTypes = ['trail', 'road'] as const;
+export type RaceType = (typeof raceTypes)[number];
+export const raceTypeLabels: Record<RaceType, string> = {
+  trail: 'Trail',
+  road: 'Road',
+};
+export const raceTypeSchema = z
+  .enum(raceTypes)
+  .describe(
+    'Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race.',
+  );
+const onlyRaceHasRaceType = (event: { kind: string; raceType?: RaceType }) =>
+  event.raceType === undefined || event.kind === 'race';
+const onlyRaceHasRaceTypeIssue = {
+  path: ['raceType'],
+  message: 'Only a race has a race type.',
+};
 const onlyRaceHasPriority = (event: { kind: string; priority?: RacePriority }) =>
   event.priority === undefined || event.kind === 'race';
 const onlyRaceHasPriorityIssue = {
@@ -687,9 +704,11 @@ export const eventValuesSchema = z
     kind: z.enum(['race', 'goal', 'other']).default('goal'),
     notes: notes.default(''),
     priority: racePrioritySchema.optional(),
+    raceType: raceTypeSchema.optional(),
   })
   .strict()
-  .refine(onlyRaceHasPriority, onlyRaceHasPriorityIssue);
+  .refine(onlyRaceHasPriority, onlyRaceHasPriorityIssue)
+  .refine(onlyRaceHasRaceType, onlyRaceHasRaceTypeIssue);
 export const eventSchema = eventValuesSchema.safeExtend(base);
 export type TrainingEvent = z.infer<typeof eventSchema>;
 const racePlanLine = z.string().trim().min(1).max(300);
@@ -1537,6 +1556,7 @@ const eventPatchSchema = nonemptyPatch(
       kind: z.enum(['race', 'goal', 'other']),
       notes,
       priority: racePrioritySchema.nullable(),
+      raceType: raceTypeSchema,
     })
     .strict(),
 );

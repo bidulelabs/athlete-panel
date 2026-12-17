@@ -1,9 +1,11 @@
 import { equipmentRows } from './equipment-review';
 import {
   racePriorityLabels,
+  raceTypeLabels,
   type Profile,
   type RacePlan,
   type RacePriority,
+  type RaceType,
   type Workout,
 } from '@athlete-panel/contracts';
 import {
@@ -27,6 +29,7 @@ export interface ReviewRow {
   fieldsSide?: 'before' | 'after';
 }
 const labels: Record<string, string> = {
+  raceType: 'Race type',
   coachingPreferences: 'Coaching preferences',
   ambition: 'Training ambition',
   variety: 'Exercise variety',
@@ -257,6 +260,7 @@ function valueText(
   }
   if (Array.isArray(value)) return value.length ? String(value) : 'None';
   if (key === 'priority') return racePriorityLabels[value as RacePriority] ?? String(value);
+  if (key === 'raceType') return raceTypeLabels[value as RaceType] ?? String(value);
   return key === 'kind' || key === 'role' ? (words[String(value)] ?? String(value)) : String(value);
 }
 

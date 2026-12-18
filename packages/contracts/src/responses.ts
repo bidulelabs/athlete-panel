@@ -168,6 +168,7 @@ export const agentArchivePageInfoSchema = z.object({
 });
 export type AgentArchivePageInfo = z.infer<typeof agentArchivePageInfoSchema>;
 export const auditEntrySchema = z.object({
+  workoutFileChanges: z.array(z.uuid()).optional(),
   id: z.uuid(),
   createdAt: z.iso.datetime(),
   summary: z.string(),
@@ -176,10 +177,12 @@ export const auditEntrySchema = z.object({
   changes: z.array(entityChangeSchema),
 });
 export type AuditEntry = z.infer<typeof auditEntrySchema>;
-export const auditSummarySchema = auditEntrySchema.omit({ changes: true }).extend({
-  title: z.string(),
-  affectedCount: z.number().int().nonnegative(),
-});
+export const auditSummarySchema = auditEntrySchema
+  .omit({ changes: true, workoutFileChanges: true })
+  .extend({
+    title: z.string(),
+    affectedCount: z.number().int().nonnegative(),
+  });
 export type AuditSummary = z.infer<typeof auditSummarySchema>;
 export const jobSummarySchema = z.object({
   id: z.uuid(),

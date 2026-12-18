@@ -1,3 +1,4 @@
+import { isPluginWrite } from '../support/plugin-write';
 import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { markdownFixture, markdownSource } from '../fixtures/markdown';
@@ -22,7 +23,7 @@ async function preview(page: Page) {
   let writes = 0;
   const external: string[] = [];
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/api/plugins/')) writes++;
+    if (isPluginWrite(request)) writes++;
     if (request.url().startsWith('https://example.com')) external.push(request.url());
   });
   await page.route('https://example.com/**', (route) => route.abort());

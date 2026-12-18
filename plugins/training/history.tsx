@@ -123,6 +123,13 @@ function HistoryEntry({
                 · {!record.before ? 'Added' : !record.after ? 'Deleted' : 'Updated'}
               </p>
               <dl>
+                {record.entity === 'workout' &&
+                  details?.workoutFileChanges?.includes(record.id) && (
+                    <div>
+                      <dt>File attachments</dt>
+                      <dd>Updated</dd>
+                    </div>
+                  )}
                 {historyFields(record, units, plans).map((field) => (
                   <div key={field.label}>
                     <dt>{field.label}</dt>

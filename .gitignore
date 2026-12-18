@@ -8,6 +8,7 @@ test-results/
 .runtime/
 /apps/web/public/offline-calendar.html
 /apps/web/public/sw.js
+/apps/web/public/workout-pdf-worker.mjs
 /apps/web/public/agent-setup/
 /apps/web/next-env.d.ts
 .env*

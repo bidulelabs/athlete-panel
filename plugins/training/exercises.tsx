@@ -1,4 +1,8 @@
 'use client';
+import type { ReactNode } from 'react';
+import type { Attachment } from '@athlete-panel/contracts';
+import { AttachedFiles } from './file-viewer';
+type FileFieldRenderer = (id: string, index: number) => ReactNode;
 
 import { PrescriptionFields } from './equipment-fields';
 import { prescriptionEquipment, trainingLocation } from './equipment';
@@ -22,6 +26,7 @@ import { unitFieldText } from './unit-field';
 
 type Exercise = NonNullable<Workout['exercises']>[number];
 export function ExerciseEditor({
+  fileField,
   exercises,
   onChange,
   settings,
@@ -29,6 +34,7 @@ export function ExerciseEditor({
   imperial,
 }: {
   exercises: Exercise[];
+  fileField?: FileFieldRenderer;
   settings?: EquipmentPreferences;
   locationId?: string;
   onChange: (value: Exercise[]) => void;
@@ -142,6 +148,7 @@ export function ExerciseEditor({
               onChange={(event) => change(index, { instructions: event.target.value })}
             />
           </Field>
+          {fileField?.(strengthExerciseId(exercise, index), index)}
           <div className="filter-row">
             <Button
               variant="ghost"
@@ -187,12 +194,14 @@ function plannedLoad(exercise: Exercise, imperial: boolean) {
 }
 
 export function ExerciseLoadFields({
+  fileField,
   workout,
   imperial,
   settings,
 }: {
   workout: Workout;
   imperial: boolean;
+  fileField?: FileFieldRenderer;
   settings?: EquipmentPreferences;
 }) {
   const location = trainingLocation(settings, workout.trainingLocationId);
@@ -214,7 +223,7 @@ export function ExerciseLoadFields({
       <p className="form-footnote">
         Enter the total added weight. Use 0 for bodyweight or leave it blank if unknown.
       </p>
-      {rows.map(({ id, label, load, sets, exercise }) => {
+      {rows.map(({ id, label, load, sets, exercise }, index) => {
         return (
           <fieldset className="exercise-editor" key={id}>
             <legend>{label}</legend>
@@ -268,6 +277,7 @@ export function ExerciseLoadFields({
                 Reps counted per side
               </label>
             </div>
+            {exercise && fileField?.(id, index)}
           </fieldset>
         );
       })}
@@ -299,16 +309,25 @@ function ExerciseTarget({ exercise, imperial }: { exercise: Exercise; imperial: 
 }
 
 export function ExercisePrescription({
+  attachments = [],
   exercises,
   imperial,
   completion,
 }: {
   exercises: Exercise[];
   imperial: boolean;
+  attachments?: Attachment[];
   completion?: Completion | null;
 }) {
   const rows = strengthLogRows({ exercises, completion: completion ?? null });
-  if (!rows.length) return null;
+  const missing = new Map(
+    attachments.flatMap((l) =>
+      l.exerciseId && !rows.some((r) => r.id === l.exerciseId)
+        ? [[l.exerciseId, l.exerciseName] as const]
+        : [],
+    ),
+  );
+  if (!rows.length && !missing.size) return null;
   const recorded = completion && completion.status !== 'skipped';
   return (
     <section className="inspector-section prescription" aria-label="Strength prescription">
@@ -336,6 +355,14 @@ export function ExercisePrescription({
                 )}
               </dl>
             )}
+            <AttachedFiles links={attachments.filter((l) => l.exerciseId === id)} />
+          </li>
+        ))}
+        {Array.from(missing, ([id, name]) => (
+          <li key={id} className="prescription-step">
+            <strong>{name}</strong>
+            <p>No longer prescribed</p>
+            <AttachedFiles links={attachments.filter((l) => l.exerciseId === id)} />
           </li>
         ))}
       </ol>

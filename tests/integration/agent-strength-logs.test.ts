@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { activitySchema, type CommandInput, type StrengthLoadEdit } from '@athlete-panel/contracts';
+import { libraryUpload, libraryOperations } from '../../plugins/training/file-library';
+import {
+  libraryFileSchema,
+  activitySchema,
+  type CommandInput,
+  type StrengthLoadEdit,
+} from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
@@ -658,4 +664,72 @@ it('uses imported measurements and preserves weights and sets through a provider
     strengthSets: { 'slot-1': recordedSets.sets },
     strengthLoads: { 'slot-1': carry.load, 'slot-2': step.load },
   });
+});
+
+it('keeps log files private through automatic and manual matching and detaches them on unlink', async () => {
+  const file = libraryFileSchema.parse(
+    await libraryUpload.handle(
+      {
+        name: 'private-strength-log.gif',
+        bytes: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+      },
+      { idempotencyKey: randomUUID() },
+      { actor: 'owner' },
+    ),
+  );
+  const links = () =>
+    libraryOperations['workout-files'](
+      { workoutIds: [workoutId], preparationOnly: false },
+      { actor: 'owner' },
+    );
+  const attach = (expectedRevision: number) =>
+    mutate({
+      idempotencyKey: randomUUID(),
+      commands: [
+        {
+          action: 'workout.complete',
+          id: workoutId,
+          expectedRevision,
+          values: { performedDate: performed, status: 'completed' },
+        },
+      ],
+      fileEdits: [
+        { workoutId, fileId: file.id, exerciseId: 'slot-1', usage: 'log', remove: false },
+      ],
+    });
+  await attach(1);
+  const context = JSON.stringify(await contextForToken((await grant(true)).token));
+  for (const privateValue of [file.name, file.id]) {
+    expect(context).not.toContain(privateValue);
+    expect(JSON.stringify(await loadWorkspace())).not.toContain(privateValue);
+  }
+  const activity = activitySchema.parse({
+    id: randomUUID(),
+    revision: 1,
+    provider: 'garmin',
+    externalId: 'synthetic-log-files',
+    sport: 'fitness_equipment',
+    title: 'Gym',
+    startedAt: performed + 'T07:00:00Z',
+    localDate: performed,
+    dateSource: 'provider',
+    durationSeconds: 1800,
+    distanceMeters: null,
+    elevationMeters: null,
+    averageHeartRateBpm: 100,
+  });
+  await transaction(async (tx) => {
+    await recordsRepository.save('activity', activity, tx);
+    expect(await autoLinkImportedActivities(tx, performed, [activity.id])).toBe(1);
+  });
+  expect(await links()).toHaveLength(1);
+  await owner([{ action: 'workout.unlink', id: workoutId, expectedRevision: 3 }]);
+  expect(await links()).toHaveLength(0);
+  await attach(4);
+  await owner([
+    { action: 'workout.link', id: workoutId, expectedRevision: 5, activityId: activity.id },
+  ]);
+  expect(await links()).toHaveLength(1);
+  await owner([{ action: 'workout.unlink', id: workoutId, expectedRevision: 6 }]);
+  expect(await links()).toHaveLength(0);
 });

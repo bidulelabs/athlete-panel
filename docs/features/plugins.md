@@ -70,6 +70,8 @@ The integration owner coordinates SDK changes, shared DTO exports, migration ord
 
 ## Development flow and release details
 
+Host API 1.10 adds optional named `downloads` handlers. The [binary adapter](../../apps/web/app/api/plugins/[id]/downloads/[operation]/route.ts) checks the session, private instance and deployed registration before calling the handler with an ID and owner context. The handler validates its ID and returns bytes and a media type. Training uses this for private originals and thumbnails. The host sets attachment disposition, disables sniffing and disallows caching.
+
 Host API 1.4 additionally supports optional named `uploads` handlers with a declared byte limit. The generic owner-only multipart adapter authenticates and checks origin/enabled registration before reading, bounds the streamed body before parsing, and dispatches one file plus plugin-validated metadata. It does not add agent upload access or change ordinary JSON operation limits. [Race analysis](race-analysis.md) is the first consumer; the coordinated SDK/contract/migration decision is [ADR 022](../decisions/022-race-course-analysis.md).
 
 Host API 1.5 adds the `activity-detail` client contribution for the Calendar and Activities popups. A contribution receives the selected activity, the authenticated requester and the workspace data. It renders its own heading when it has content. The registry omits disabled contributions. Activity Records 2.4 hosts this slot and exports the shared zone bars. Apple Health 1.3 supplies the chart and owns its requests, settings link and retry state. [Activity details](activity-summary.md#activity-details)

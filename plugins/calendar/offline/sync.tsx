@@ -2,13 +2,20 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import { useWorkspace, type PluginPageProps } from '@athlete-panel/ui';
+import { downloadWorkoutFile } from '../../training/public/client';
 import { OfflineCalendarDetails } from './details';
 import { prepareOfflineReader } from './prepare-reader';
-import { offlineRange, offlineSnapshot, type OfflineCalendarInfo } from './snapshot';
+import {
+  offlineRange,
+  offlineSnapshot,
+  type OfflineCalendar,
+  type OfflineCalendarInfo,
+} from './snapshot';
 import {
   clearOfflineCalendar,
   readOfflineCalendar,
   saveOfflineCalendar,
+  storeOfflineFile,
   subscribeToCalendarRemoval,
 } from './storage';
 
@@ -32,11 +39,96 @@ function subscribe(listener: () => void) {
 }
 const removed = () => publish({ emptyMessage: 'Offline data removed' });
 
-function publishSaved({ from, to, savedAt, expiresAt }: OfflineCalendarInfo, warning?: string) {
-  publish({ saved: { from, to, savedAt, expiresAt }, warning });
+function publishSaved(
+  { from, to, savedAt, expiresAt, files, ready, filesUnknown }: OfflineCalendarInfo,
+  warning?: string,
+) {
+  publish({ saved: { from, to, savedAt, expiresAt, files, ready, filesUnknown }, warning });
 }
 
-export function OfflineCalendarSync({ data, refresh }: PluginPageProps) {
+// Only the public Training operation knows how to select preparation links.
+async function saveWithFiles(
+  copy: OfflineCalendar,
+  startedAt: number,
+  request: PluginPageProps['request'],
+  lifetime: AbortSignal,
+) {
+  const canSave = () => !lifetime.aborted && Date.now() < copy.expiresAt;
+  if (!copy.publicDemo) {
+    const ids = copy.workouts.map((w) => w.id);
+    copy.files = [];
+    for (let i = 0; i < ids.length; i += 200) {
+      try {
+        const links = await request('training', 'workout-files', {
+          workoutIds: ids.slice(i, i + 200),
+          preparationOnly: true,
+        });
+        copy.files.push(...links.filter((link) => link.usage === 'preparation'));
+      } catch {
+        copy.filesUnknown = true;
+      }
+      if (!canSave()) return;
+    }
+  }
+  // A temporary manifest outage must not evict already downloaded instructions.
+  if (copy.filesUnknown) {
+    const previous = await readOfflineCalendar();
+    if (!canSave()) return;
+    if (previous?.files?.length) {
+      publishSaved(
+        previous,
+        'Workout files could not refresh. Your previous copy is still available.',
+      );
+      return;
+    }
+  }
+  const saved = await saveOfflineCalendar(copy, startedAt);
+  if (!canSave()) return;
+  if (!saved) {
+    removed();
+    return;
+  }
+  publishSaved(saved);
+  await downloadMissingFiles(saved, startedAt, lifetime);
+}
+
+async function downloadMissingFiles(
+  saved: OfflineCalendar,
+  startedAt: number,
+  lifetime: AbortSignal,
+) {
+  const canSave = () => !lifetime.aborted && Date.now() < saved.expiresAt;
+  const files = new Map(saved.files?.map((l) => [l.file.id, l.file]));
+  for (const file of files.values()) {
+    if (saved.ready?.includes(file.id)) continue;
+    if (!canSave()) return;
+    try {
+      const signal = AbortSignal.any([lifetime, AbortSignal.timeout(60000)]);
+      const original = await downloadWorkoutFile(file, false, signal);
+      const thumbnail =
+        file.type === 'application/pdf' ? undefined : await downloadWorkoutFile(file, true, signal);
+      const updated = await storeOfflineFile(file, original, thumbnail, startedAt, signal);
+      if (!canSave() || !updated) return;
+      saved = updated;
+      publishSaved(saved);
+    } catch {
+      // Keep the text and all completed downloads. The next refresh retries missing IDs.
+    }
+  }
+  if (!canSave()) return;
+  const latest = await readOfflineCalendar();
+  if (!latest || !canSave()) return;
+  const missing = latest.files?.find((l) => !latest.ready?.includes(l.file.id));
+  publishSaved(
+    latest,
+    missing
+      ? 'Unavailable offline · ' + missing.file.name + '. Refresh online to retry.'
+      : latest.filesUnknown
+        ? 'Workout files could not refresh. Try again online.'
+        : undefined,
+  );
+}
+export function OfflineCalendarSync({ data, refresh, request }: PluginPageProps) {
   const { envelope, read, readRange, publicDemo } = useWorkspace();
   useEffect(() => {
     const controller = new AbortController();
@@ -64,7 +156,7 @@ export function OfflineCalendarSync({ data, refresh }: PluginPageProps) {
           : await readRange(range.from, range.to, controller.signal);
         if (!canSave()) return;
         const deadline = Math.min(read.expiresAt, source.read.expiresAt);
-        const copy = offlineSnapshot(
+        const copy: OfflineCalendar = offlineSnapshot(
           source.envelope.state,
           new Date(source.read.receivedAt),
           locale,
@@ -79,11 +171,7 @@ export function OfflineCalendarSync({ data, refresh }: PluginPageProps) {
           copy.to !== range.to
         )
           throw new Error('The saved range needs a fresh authenticated read.');
-        const saved = await saveOfflineCalendar(copy, read.startedAt);
-        if (canSave()) {
-          if (saved) publishSaved(saved);
-          else removed();
-        }
+        await saveWithFiles(copy, read.startedAt, request, controller.signal);
       } catch {
         if (!canSave()) return;
         const previous = await readOfflineCalendar().catch(() => null);
@@ -104,7 +192,7 @@ export function OfflineCalendarSync({ data, refresh }: PluginPageProps) {
     return () => {
       controller.abort();
     };
-  }, [data.profile, envelope, read, readRange, publicDemo]);
+  }, [data.profile, envelope, read, readRange, publicDemo, request]);
 
   useEffect(() => {
     const check = () => {

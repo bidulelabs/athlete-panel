@@ -645,6 +645,7 @@ export default function RacePage(props: PluginPageProps) {
       {seasonRaces.length > 0 && (
         <SeasonBlock
           races={seasonRaces}
+          plans={props.data.plans}
           racePlans={props.data.racePlans}
           phases={props.data.periods}
           today={today}

@@ -11,7 +11,7 @@ import {
   gapBeforeRace,
   racesInSeasonBlock,
   seasonHeadline,
-  seasonTimeline,
+  seasonLastDay,
   taperAndRecoveryDays,
   taperAndRecoveryLine,
 } from '../../plugins/race-analysis/race-season';
@@ -54,8 +54,8 @@ describe('which races the Season block lists', () => {
     expect(seasonOf()).toEqual([]);
   });
 
-  it('lists nothing for a single race, and everything from the second one', () => {
-    expect(seasonOf(race(1, '2030-04-07'))).toEqual([]);
+  it('lists a single race, and several by date', () => {
+    expect(seasonOf(race(1, '2030-04-07')).map((event) => event.id)).toEqual([id(1)]);
     expect(seasonOf(race(2, '2030-05-05'), race(1, '2030-04-07')).map((event) => event.id)).toEqual(
       [id(1), id(2)],
     );
@@ -88,9 +88,17 @@ describe('which races the Season block lists', () => {
     );
   });
 
-  it('lists nothing when the other race falls outside the year', () => {
-    expect(seasonOf(race(1, '2030-04-07'), race(2, '2031-03-02'))).toEqual([]);
-    expect(seasonOf(race(1, '2030-04-07'), race(2, '2030-02-28'))).toEqual([]);
+  it('lists only the race inside the year when the other falls outside it', () => {
+    expect(seasonOf(race(1, '2030-04-07'), race(2, '2031-03-02')).map((event) => event.id)).toEqual(
+      [id(1)],
+    );
+    expect(seasonOf(race(1, '2030-04-07'), race(2, '2030-02-28')).map((event) => event.id)).toEqual(
+      [id(1)],
+    );
+  });
+
+  it('lists nothing when every race is outside the year', () => {
+    expect(seasonOf(race(1, '2031-03-02'), race(2, '2030-02-28'))).toEqual([]);
   });
 });
 
@@ -271,6 +279,12 @@ describe('the line under the Season title', () => {
     );
   });
 
+  it('writes one race in the singular', () => {
+    expect(seasonHeadline(races(race(1, '2030-04-07', 'A')), today)).toBe(
+      'Main goal: Synthetic race 1 on 7 Apr · 1 race in the next 6 weeks',
+    );
+  });
+
   it('writes one week in the singular', () => {
     expect(
       seasonHeadline(races(race(1, '2030-03-02', 'A'), race(2, '2030-03-05', 'C')), today),
@@ -294,54 +308,23 @@ describe('the words around a race card', () => {
   });
 });
 
-describe('the season timeline', () => {
+describe('the last day of the Season timeline', () => {
   const races = seasonOf(race(1, '2030-03-11', 'C'), race(2, '2030-03-21', 'A'));
 
-  it('runs from today to the end of the recovery after the last race', () => {
+  it('is the end of the recovery after the last race', () => {
     const phases = phasesOf(phase(1, 'recovery', '2030-03-22', '2030-03-26'));
-    const timeline = seasonTimeline(races, phases, today);
-    expect(timeline).toMatchObject({ firstDay: today, lastDay: '2030-03-26' });
+    expect(seasonLastDay(races, phases)).toBe('2030-03-26');
   });
 
-  it('ends after the recovery that follows the last race when a recovery of the race day alone comes first', () => {
+  it('is the end of the recovery that follows the last race when a recovery of the race day alone comes first', () => {
     const phases = phasesOf(
       phase(1, 'recovery', '2030-03-21', '2030-03-21'),
       phase(2, 'recovery', '2030-03-22', '2030-03-26'),
     );
-    expect(seasonTimeline(races, phases, today).lastDay).toBe('2030-03-26');
+    expect(seasonLastDay(races, phases)).toBe('2030-03-26');
   });
 
-  it('ends on the last race when no recovery follows it', () => {
-    expect(seasonTimeline(races, [], today).lastDay).toBe('2030-03-21');
-  });
-
-  it('places a race by its day and gives each mark its priority', () => {
-    const { raceMarks } = seasonTimeline(races, [], today);
-    expect(raceMarks.map(({ id: raceId, priority }) => [raceId, priority])).toEqual([
-      [id(1), 'C'],
-      [id(2), 'A'],
-    ]);
-    expect(raceMarks[0]!.left).toBeCloseTo((10.5 / 21) * 100);
-    expect(raceMarks[1]!.left).toBeCloseTo((20.5 / 21) * 100);
-  });
-
-  it('cuts a phase that started before today and one that goes past the last day', () => {
-    const phases = phasesOf(
-      phase(1, 'build', '2030-02-01', '2030-03-10'),
-      phase(2, 'taper', '2030-03-11', '2030-03-30'),
-    );
-    const { phaseBands } = seasonTimeline(races, phases, today);
-    expect(phaseBands.map(({ role, left, width }) => ({ role, left, width }))).toEqual([
-      { role: 'build', left: 0, width: (10 / 21) * 100 },
-      { role: 'taper', left: (10 / 21) * 100, width: (11 / 21) * 100 },
-    ]);
-  });
-
-  it('leaves out phases that ended before today or start after the last day', () => {
-    const phases = phasesOf(
-      phase(1, 'build', '2030-01-01', '2030-02-28'),
-      phase(2, 'build', '2030-04-01', '2030-04-30'),
-    );
-    expect(seasonTimeline(races, phases, today).phaseBands).toEqual([]);
+  it('is the last race when no recovery follows it', () => {
+    expect(seasonLastDay(races, [])).toBe('2030-03-21');
   });
 });

@@ -976,9 +976,14 @@ test.describe('installed live smart trainer control', () => {
     await expect(page.getByText('Pedal to start the timer')).toBeVisible();
     const targets = async () => (await readMockLog(page)).writes.filter((w) => w[0] === 5);
     await expect.poll(targets).toEqual([[5, 100, 0]]);
+    const elapsed = page.getByTestId('trainer-timer-value');
+    // HR+ samples once per rendered ride second. Let each tick land before advancing time.
     for (let second = 0; second <= 21; second++) {
       await page.clock.setFixedTime(start + second * 1000);
       await emitTelemetry(page, 100, 80, 115);
+      if (second === 0)
+        await expect(page.getByTestId('trainer-heart-rate')).toContainText('115bpm');
+      await expect(elapsed).toHaveText('00:' + String(second).padStart(2, '0'));
     }
     await expect.poll(targets).toEqual([
       [5, 100, 0],
@@ -989,6 +994,8 @@ test.describe('installed live smart trainer control', () => {
     await expect(page.getByText(/Holding power/)).toBeVisible();
     await page.clock.setFixedTime(start + 57000);
     await emitTelemetry(page, 105, 82);
+    await expect(elapsed).toHaveText('00:57');
+    await expect(page.getByText(/Holding power/)).toBeVisible();
     expect(await targets()).toHaveLength(2);
     await btn('ERG · Auto-Watts').click();
     await expect.poll(async () => (await targets()).length).toBe(3);

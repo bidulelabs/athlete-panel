@@ -53,3 +53,5 @@ All four cases passed with both reconciliation calls in place. In a temporary co
 ### Verification with workout files and the Activities log
 
 The combined build passed the quality checks, 2,304 unit tests and 793 integration tests. A mobile [Trainer test](../../tests/e2e/trainer-control.spec.ts) shortened the five-second cadence expiry to 25 ms while simulating Bluetooth reconnection. The test now accelerates only the reconnect delays after the telemetry checks. Eight consecutive runs on each of desktop and mobile Chromium passed. The device timers are unchanged.
+
+The HR+ test waits for each simulated second to appear before sending the next sample. Ten runs on each layout verified a single adjustment from 100 W to 106 W and a steady target when heart rate dropped out. All 68 selected browser checks passed together, including Trainer, [Activities](../../tests/e2e/activities-log-complete.spec.ts), planning and logging in both themes.

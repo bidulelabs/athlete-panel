@@ -22,7 +22,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Upgrade steps
 
-- Follow the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation) or [local update](development.md#updating-a-local-checkout) with a verified backup. For source installations, rebuild and run `pnpm db:migrate` to apply Training migration 004 and Activity Records migration 007. This also records the updated plugin composition, including Training 2.37.0 and Race analysis 1.28.0, which the web and worker processes check at startup. Restart both together and reload open tabs. Trainer remains optional.
+- Follow the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation) or [local update](development.md#updating-a-local-checkout) with a verified backup. For source installations, rebuild and run `pnpm db:migrate` to apply Training migration 004 and Activity Records migration 007. This also records the updated plugin composition, including Training 2.37.0 and Race analysis 1.29.0, which the web and worker processes check at startup. Restart both together and reload open tabs. Trainer remains optional.
 
 ### Activities
 

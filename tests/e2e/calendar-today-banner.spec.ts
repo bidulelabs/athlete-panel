@@ -141,6 +141,13 @@ test('the banner is hidden on another week and back on the week of today', async
   await signIn(page, 'light');
   await planForToday(page, baseURL!, title, { sport: 'running', durationSeconds: 3000 });
   await expect(sessionRow(page, title)).toBeVisible();
+  await page.getByRole('button', { name: 'Previous week', exact: true }).click();
+  await expect(
+    page
+      .locator(`[data-date="${await dateToday(page)}"]`)
+      .getByRole('button', { name: `Open ${title}`, exact: true }),
+  ).toBeVisible();
+  await expect(banner(page)).toHaveCount(0);
   await goToCalendarDate(page, longAgo);
   await expect(banner(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Today', exact: true }).click();

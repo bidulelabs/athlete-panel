@@ -1,13 +1,13 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { goToCalendarDate } from './calendar-picker';
 import { ownerCommand, signIn } from './race-helpers';
 
-const pastDay = '2017-04-12';
-const futureDay = '2099-04-15';
+const randomDay = (year: number) =>
+  `${year}-${String(randomInt(1, 13)).padStart(2, '0')}-${String(randomInt(1, 29)).padStart(2, '0')}`;
 const day = (page: Page, date: string) => page.locator(`[data-date="${date}"]`);
-const markButton = (page: Page, title: string) =>
-  page.getByRole('button', { name: `Mark completed: ${title}`, exact: true });
+const markButton = (page: Page, date: string) =>
+  day(page, date).getByRole('button', { name: 'Mark completed', exact: true });
 
 async function createWorkout(
   page: Page,
@@ -27,6 +27,7 @@ test('a past run is marked completed from its calendar card and the change can b
   baseURL,
 }) => {
   const title = `Steady run ${randomUUID().slice(0, 8)}`;
+  const pastDay = randomDay(randomInt(1990, 2015));
   await signIn(page, 'light');
   await createWorkout(page, baseURL!, title, pastDay, {
     sport: 'running',
@@ -36,8 +37,8 @@ test('a past run is marked completed from its calendar card and the change can b
   await goToCalendarDate(page, pastDay);
   const card = day(page, pastDay).getByRole('button', { name: `Open ${title}`, exact: true });
   await expect(card).toContainText('Planned 45m');
-  await markButton(page, title).click();
-  await expect(markButton(page, title)).toHaveCount(0);
+  await markButton(page, pastDay).click();
+  await expect(markButton(page, pastDay)).toHaveCount(0);
   await expect(card.locator('.workout-status')).toHaveText('Completed');
   await expect(card).toContainText('Recorded');
   await expect(card).toContainText('45m');
@@ -59,7 +60,7 @@ test('a past run is marked completed from its calendar card and the change can b
   await page.goto('/calendar');
   await goToCalendarDate(page, pastDay);
   await expect(card.locator('.workout-status')).toHaveCount(0);
-  await expect(markButton(page, title)).toBeVisible();
+  await expect(markButton(page, pastDay)).toBeVisible();
 });
 
 test('a past strength session is marked completed from the workout inspector', async ({
@@ -67,6 +68,7 @@ test('a past strength session is marked completed from the workout inspector', a
   baseURL,
 }) => {
   const title = `Gym day ${randomUUID().slice(0, 8)}`;
+  const pastDay = randomDay(randomInt(1990, 2015));
   await signIn(page, 'dark');
   await createWorkout(page, baseURL!, title, pastDay, {
     sport: 'fitness_equipment',
@@ -80,18 +82,20 @@ test('a past strength session is marked completed from the workout inspector', a
   const inspector = page
     .getByRole('complementary', { name: 'Workout details' })
     .or(page.getByRole('dialog', { name: 'Workout details' }));
-  await inspector.getByRole('button', { name: `Mark completed: ${title}`, exact: true }).click();
+  await inspector.getByRole('button', { name: 'Mark completed', exact: true }).click();
   await expect(inspector.getByRole('status')).toHaveText('Saved · Completed · 1h · Manual');
   await expect(inspector.getByText('Logged manually', { exact: true })).toBeVisible();
   await expect(
     inspector.getByRole('button', { name: 'Edit completion', exact: true }),
   ).toBeVisible();
-  await expect(markButton(page, title)).toHaveCount(0);
+  await expect(markButton(page, pastDay)).toHaveCount(0);
 });
 
 test('a rest day and a future workout have no Mark completed button', async ({ page, baseURL }) => {
   const rest = `Easy day ${randomUUID().slice(0, 8)}`;
   const future = `Future run ${randomUUID().slice(0, 8)}`;
+  const pastDay = randomDay(randomInt(1990, 2015));
+  const futureDay = randomDay(randomInt(2090, 2099));
   await signIn(page, 'light');
   await createWorkout(page, baseURL!, rest, pastDay, { kind: 'rest', sport: null });
   await createWorkout(page, baseURL!, future, futureDay, {
@@ -100,8 +104,8 @@ test('a rest day and a future workout have no Mark completed button', async ({ p
   });
   await goToCalendarDate(page, pastDay);
   await expect(page.getByRole('button', { name: `Open ${rest}`, exact: true })).toBeVisible();
-  await expect(markButton(page, rest)).toHaveCount(0);
+  await expect(markButton(page, pastDay)).toHaveCount(0);
   await goToCalendarDate(page, futureDay);
   await expect(page.getByRole('button', { name: `Open ${future}`, exact: true })).toBeVisible();
-  await expect(markButton(page, future)).toHaveCount(0);
+  await expect(markButton(page, futureDay)).toHaveCount(0);
 });

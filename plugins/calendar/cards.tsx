@@ -68,9 +68,11 @@ export function WorkoutCard({
   dropEdge?: 'before' | 'after';
   linkTarget?: boolean;
 }) {
+  const cardId = useId();
   return (
     <>
       <ReviewCard
+        id={cardId}
         workout={reviewWorkout(workout)}
         completion={workout.completion}
         onDragStart={onPickup ? (event) => onPickup(event, workout) : undefined}
@@ -88,6 +90,7 @@ export function WorkoutCard({
 }
 
 export function ReviewCard({
+  id,
   workout,
   completion,
   plannedDate,
@@ -99,6 +102,7 @@ export function ReviewCard({
   dropEdge,
   linkTarget,
 }: {
+  id?: string;
   workout: WorkoutReview;
   completion?: Workout['completion'];
   plannedDate: string;
@@ -116,6 +120,7 @@ export function ReviewCard({
   const crossDate = recorded && completion.performedDate !== plannedDate;
   return (
     <Button
+      id={id}
       variant="unstyled"
       className={`calendar-session ${selected ? 'selected' : ''}`}
       data-status={workout.status}

@@ -11,10 +11,12 @@ export function MarkCompletedButton({
   workout,
   onMarked,
   className,
+  describedBy,
 }: {
   workout: Workout;
   onMarked?: (marked: Workout) => void;
   className?: string;
+  describedBy?: string;
 }) {
   const { data, request, disconnected } = useWorkspace();
   const action = useAction();
@@ -29,7 +31,7 @@ export function MarkCompletedButton({
       <Button
         variant="outline"
         className={className}
-        aria-label={`Mark completed: ${workout.title}`}
+        aria-describedby={describedBy}
         disabled={action.busy || disconnected}
         onClick={() =>
           action.run(async () => {

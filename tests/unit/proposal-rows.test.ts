@@ -911,6 +911,14 @@ describe('review rows of a changed race', () => {
     ).toEqual({ field: 'Race type', before: 'Not present', after: 'Road' });
   });
 
+  it('shows a goal that becomes a race with no type before', () => {
+    expect(
+      rowsOfChange(savedRace({ kind: 'goal' }), { kind: 'race', raceType: 'road' }).filter(
+        (row) => row.field === 'Race type',
+      ),
+    ).toEqual([{ field: 'Race type', before: 'Not present', after: 'Road' }]);
+  });
+
   it('shows the priority and the type a race loses when it becomes a goal', () => {
     expect(rowsOfChange(savedRace({ priority: 'A', raceType: 'road' }), { kind: 'goal' })).toEqual([
       { field: 'Type', before: 'Race', after: 'Goal' },

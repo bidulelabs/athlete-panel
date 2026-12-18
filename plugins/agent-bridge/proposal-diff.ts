@@ -401,6 +401,7 @@ export function proposalRows(
       path.length === 1 &&
       key === 'raceType' &&
       change.before !== null &&
+      beforeParent.kind === 'race' &&
       before === undefined;
     rows.push({
       field: fieldLabel(path),

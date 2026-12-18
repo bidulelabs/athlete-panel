@@ -1,4 +1,4 @@
-import type { WorkspaceState } from '@athlete-panel/contracts';
+import type { Attachment, WorkspaceState } from '@athlete-panel/contracts';
 import {
   addDays,
   localDate,
@@ -48,5 +48,12 @@ export function offlineSnapshot(
   };
 }
 
-export type OfflineCalendar = ReturnType<typeof offlineSnapshot>;
-export type OfflineCalendarInfo = Pick<OfflineCalendar, 'from' | 'to' | 'savedAt' | 'expiresAt'>;
+export type OfflineCalendar = ReturnType<typeof offlineSnapshot> & {
+  files?: Attachment[];
+  ready?: string[];
+  filesUnknown?: boolean;
+};
+export type OfflineCalendarInfo = Pick<
+  OfflineCalendar,
+  'from' | 'to' | 'savedAt' | 'expiresAt' | 'ready' | 'files' | 'filesUnknown'
+>;

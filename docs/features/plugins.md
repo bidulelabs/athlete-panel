@@ -16,6 +16,8 @@ New or changed plugin code requires a build and restart. Under [issue #184](http
 
 Personal plugins live outside upstream-owned feature directories and remain pinned during core upgrades. Upgrades check contracts/dependencies, migrations and tests before activation. Removing runtime code/composition must preserve every applied migration file at its recorded path with version provenance; immutable migration artifacts are required for matched backup and future verification. Code rollback is safe only against a compatible schema; otherwise restore the matching pre-upgrade backup. The [development guide](../development.md) owns those procedures.
 
+The [Trainer recording upgrade](trainer-control.md#upgrading-trainer) includes Activity Records migration 007. The source installation's `pnpm db:migrate` step applies the migration and refreshes plugin composition before web and worker restart. The live Trainer switch remains optional.
+
 ## Acceptance scenarios
 
 | Situation | Expected observable result | Verification |
@@ -29,7 +31,7 @@ Personal plugins live outside upstream-owned feature directories and remain pinn
 | Existing non-generated Claude skill conflicts | Synchronization refuses overwrite | Adapter test |
 | Printable week example is disabled/enabled | One installed build switches the page and its navigation together. A build that omits the plugin rejects activation | [Feature specification](printable-training-week.md), [registry test](../../tests/unit/registry-contributions.test.ts), browser checks |
 | Cycling ZWO export is disabled/enabled live | One installed build toggles inspector actions, Plugins row guidance, editor validation and Agent Bridge Zwift checks together; disabling blocks pending Zwift-marked proposals cleanly with a link to Plugins | [Feature specification](cycling-zwo-export.md), [proposal integration checks](../../tests/integration/proposal-review.test.ts), [browser checks](../../tests/e2e/cycling-zwo-export.spec.ts) |
-| Smart trainer control is disabled/enabled live | One installed build toggles the `/trainer` route, sidebar item, **Ride on trainer** inspector action and Plugins row guidance together with zero backend writes | [Feature specification](trainer-control.md), [unit tests](../../tests/unit/trainer-control.test.ts), [browser checks](../../tests/e2e/trainer-control.spec.ts) |
+| Smart trainer control is disabled/enabled live | One installed build toggles the `/trainer` route, sidebar item, **Ride on trainer** inspector action and Plugins row guidance together. Recording a new ride requires an enabled Trainer. Saved activities remain visible when it is off | [Feature specification](trainer-control.md), [unit tests](../../tests/unit/trainer-control.test.ts), [browser checks](../../tests/e2e/trainer-control.spec.ts) |
 | Deployment-based plugin change is requested | Row shows current state, requested state, `Request saved. Waiting for the server operator to deploy it.`, and **Withdraw request** | [Browser checks](../../tests/e2e/printable-week.spec.ts) |
 | Owner switches a live page on another device | Open tabs in the same browser receive the change. A workspace on another device checks the saved choice when it returns to the foreground | [Browser checks](../../tests/e2e/printable-week.spec.ts) |
 | Plugin is disabled or an upgrade fails | Data remains recoverable; incompatible source/schema combination is not served | Host lifecycle/operations release checks |

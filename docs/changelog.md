@@ -14,9 +14,15 @@ Use the documentation link for the version you installed. Each release page incl
 - The **Season** block on **Races** now shows from your first race, not the second. Its timeline starts on the first phase of your active plan (or today without one), marks the current week and shows a race's date when you hover or focus its mark. It also shows on a phone.
 - **Plans** starts with the same timeline for your active plan: its phases, your races and today in one line.
 
+### Trainer
+
+- [Trainer](features/trainer-control.md) shows target and actual power, time left, upcoming intervals and a colour-coded profile. Pair a Bluetooth heart-rate strap or watch, or ride without one. Finished rides save automatically, including partial workouts. Review matching watch imports in the ride summary or Activities.
+- On the [Trainer ride screen](features/trainer-control.md#changing-the-ride), tap ∞ to extend an interval, edit an upcoming effort for this ride, follow live graph traces or use full screen. Compatible trainers also offer manual resistance and heart-rate-guided ERG (HR+).
+- Editing or deleting a workout in another tab leaves an ongoing ride intact. Review watch matches across midnight. Calendar follows corrected watch distances, and a recording reclassified to another sport appears separately.
+
 ### Upgrade steps
 
-1. Follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation) or [local update](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#updating-a-local-checkout). Its `pnpm db:migrate` step records Training 2.36.0 and Race analysis 1.28.0 in the stored composition, which web readiness and worker startup compare with the build. No SQL migration is added.
+- Follow the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation) or [local update](development.md#updating-a-local-checkout) with a verified backup. For source installations, rebuild and run `pnpm db:migrate` to apply Training migration 004 and Activity Records migration 007. This also records the updated plugin composition, including Training 2.37.0 and Race analysis 1.28.0, which the web and worker processes check at startup. Restart both together and reload open tabs. Trainer remains optional.
 
 ### Activities
 

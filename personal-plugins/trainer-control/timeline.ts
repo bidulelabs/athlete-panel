@@ -51,7 +51,23 @@ export type TrainerEffort =
       label: string;
     };
 
+export type RideMode = 'erg' | 'slope' | 'resistance' | 'hr';
+export type IntervalSettings = {
+  mode: RideMode;
+  watts: number;
+  endWatts?: number;
+  scale: number;
+  grade: number;
+  load: number;
+  bpm: number;
+  low: number;
+  high: number;
+  hold: boolean;
+};
+
 export type TrainerSegment = {
+  settings?: IntervalSettings;
+  repetitions?: number;
   id: string;
   path: string;
   occurrence: number;
@@ -389,6 +405,7 @@ export function buildTrainerPlan(
             id: `${block.path}#${occurrence}`,
             path: block.path,
             occurrence,
+            repetitions: times,
             stepKind: block.stepKind,
             stepLabel: block.stepLabel,
             startSeconds: boundary,
@@ -405,6 +422,7 @@ export function buildTrainerPlan(
             id: `${block.path}#${occurrence}`,
             path: block.path,
             occurrence,
+            repetitions: times,
             stepKind: block.stepKind,
             stepLabel: block.stepLabel,
             startSeconds: boundary,

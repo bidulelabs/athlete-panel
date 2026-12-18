@@ -8,10 +8,11 @@ import { validSportSelection, isRest } from './sports';
 
 export const sportSchema = z.string().min(1).max(100);
 export type Sport = z.infer<typeof sportSchema>;
-export const activityProviderSchema = z.enum(['garmin', 'apple-health']);
+export const importProviderSchema = z.enum(['garmin', 'apple-health']);
+export const activityProviderSchema = z.enum([...importProviderSchema.options, 'trainer']);
 export type ActivityProvider = z.infer<typeof activityProviderSchema>;
 export function activityProviderLabel(provider: ActivityProvider): string {
-  return provider === 'garmin' ? 'Garmin' : 'Apple Health';
+  return provider === 'trainer' ? 'Trainer' : provider === 'garmin' ? 'Garmin' : 'Apple Health';
 }
 export const idSchema = z.uuid();
 export const revisionSchema = z.number().int().positive();
@@ -91,6 +92,13 @@ const weeklyAvailability = z
 const heartRateZones = z
   .object({ cycling: heartRateZoneBoundsSchema, running: heartRateZoneBoundsSchema })
   .strict();
+export const powerZoneBoundsSchema = z
+  .array(z.number().int().min(1).max(500))
+  .length(6)
+  .refine(
+    (values) => values.every((v, i) => v > (values[i - 1] ?? 0)),
+    'Enter six increasing upper bounds in % FTP.',
+  );
 const ftpWatts = z.number().int().min(1).max(3000).nullable();
 const restingHeartRateBpm = z.number().int().min(25).max(120).nullable();
 const maxHeartRateBpm = z.number().int().min(100).max(240).nullable();
@@ -232,6 +240,7 @@ export const profileValuesSchema = z
     }),
     heartRateZones: heartRateZones.default({ cycling: [], running: [] }),
     ftpWatts: ftpWatts.default(null),
+    powerZonePercentFtp: powerZoneBoundsSchema.optional(),
     restingHeartRateBpm: restingHeartRateBpm.optional(),
     maxHeartRateBpm: maxHeartRateBpm.optional(),
     coachingPreferences: coachingPreferencesSchema.optional(),
@@ -1433,6 +1442,8 @@ export const activitySchema = z
       })
       .strict()
       .optional(),
+    averagePowerWatts: nullableNumber.optional(),
+    trainerPartial: z.boolean().optional(),
     trainingStressScore: nullableNumber.optional(),
     intensityFactor: nullableNumber.optional(),
     normalizedPowerWatts: nullableNumber.optional(),
@@ -1542,6 +1553,7 @@ const profilePatchSchema = z
     weeklyAvailability,
     heartRateZones,
     ftpWatts,
+    powerZonePercentFtp: powerZoneBoundsSchema,
     restingHeartRateBpm,
     maxHeartRateBpm,
     nutrition: nutritionProfileSchema,

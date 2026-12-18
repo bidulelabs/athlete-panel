@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ownerCommand, signIn } from './race-helpers';
 
 const dayFromToday = (days: number) => {
@@ -11,6 +11,14 @@ const shortDate = (days: number) =>
   new Date(`${dayFromToday(days)}T12:00:00Z`).toLocaleDateString('en-GB', {
     day: 'numeric',
     month: 'short',
+    timeZone: 'UTC',
+  });
+
+const fullDate = (days: number) =>
+  new Date(`${dayFromToday(days)}T12:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
     timeZone: 'UTC',
   });
 
@@ -48,13 +56,19 @@ async function createSeason(page: Page, baseURL: string, races: Race[], phases: 
     });
 }
 
-async function deleteSeason(page: Page, baseURL: string, races: Race[], phases: Phase[]) {
+async function deleteSeason(
+  page: Page,
+  baseURL: string,
+  races: Race[],
+  phases: Phase[],
+  planIds: string[] = [],
+) {
   const windowDays = 120;
   for (const firstDay of [-30, 90, 210, 330]) {
     const response = await page.request.get(
       `/api/workspace?from=${dayFromToday(firstDay)}&to=${dayFromToday(firstDay + windowDays - 1)}`,
     );
-    const { events, periods } = (await response.json()).state;
+    const { events, periods, plans } = (await response.json()).state;
     for (const { id, revision } of events.filter((event: { id: string }) =>
       races.some((candidate) => candidate.id === event.id),
     ))
@@ -67,6 +81,10 @@ async function deleteSeason(page: Page, baseURL: string, races: Race[], phases: 
         id,
         expectedRevision: revision,
       });
+    for (const { id, revision } of plans.filter((plan: { id: string }) =>
+      planIds.includes(plan.id),
+    ))
+      await ownerCommand(page, baseURL, { action: 'plan.delete', id, expectedRevision: revision });
   }
 }
 
@@ -141,10 +159,13 @@ for (const theme of ['light', 'dark']) {
       );
 
       const phone = info.project.name === 'mobile';
-      await expect(page.locator('.race-season-rail')).toBeVisible({ visible: !phone });
+      await expect(page.locator('.season-timeline')).toBeVisible();
       await expect(card(page, 'Ridge Sky 25').getByText('4 weeks later')).toBeVisible({
         visible: phone,
       });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
 
       const seasonBox = (await page.locator('.race-season').boundingBox())!;
       const selectorBox = (await page.locator('.race-selector').boundingBox())!;
@@ -177,6 +198,95 @@ for (const theme of ['light', 'dark']) {
     }
   });
 }
+
+const pseudoOpacity = (mark: Locator) =>
+  mark.evaluate((element) => getComputedStyle(element, '::before').opacity);
+
+for (const theme of ['light', 'dark']) {
+  test(`the Season timeline runs from the first phase of the active plan to the race, with today and the race date on hover and focus (${theme})`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    await signIn(page, theme);
+    const valley = race('Valley Trail 30', 40, 'A');
+    const phases = [phase('build', -2, 30), phase('taper', 31, 39)];
+    const planId = randomUUID();
+    try {
+      await createSeason(page, baseURL!, [valley], phases);
+      await ownerCommand(page, baseURL!, {
+        action: 'plan.create',
+        values: { id: planId, title: 'Synthetic season plan', startDate: dayFromToday(-2) },
+      });
+      await page.goto(`/races?race=${valley.id}`);
+      await expect(page.getByRole('region', { name: 'Season' })).toContainText(
+        'Main goal: Valley Trail 30',
+      );
+      await expect(page.getByRole('region', { name: 'Season' })).toContainText(
+        /\d+ races? in the next \d+ weeks/,
+      );
+      const timeline = page.getByRole('group', {
+        name: new RegExp(`^Timeline from ${fullDate(-2)} to `),
+      });
+      await expect(timeline).toBeVisible();
+      const track = (await timeline.locator('.season-timeline-track').boundingBox())!;
+      const build = (await timeline.getByRole('img', { name: /^Build, / }).boundingBox())!;
+      expect(Math.abs(build.x - track.x)).toBeLessThan(1);
+      const today = timeline.getByRole('img', { name: /^Today, week of / });
+      await expect(today).toBeVisible();
+      const week = (await today.boundingBox())!;
+      expect(week.x).toBeGreaterThanOrEqual(track.x - 1);
+      expect(week.x + week.width).toBeLessThanOrEqual(track.x + track.width + 1);
+
+      const mark = timeline.getByRole('img', { name: /^Valley Trail 30, .+, A · Main goal$/ });
+      await expect(mark).toHaveAttribute('data-date', shortDate(40));
+      expect(await pseudoOpacity(mark)).toBe('0');
+      await mark.hover();
+      expect(await pseudoOpacity(mark)).toBe('1');
+      await page.mouse.move(0, 0);
+      expect(await pseudoOpacity(mark)).toBe('0');
+      await mark.focus();
+      expect(await pseudoOpacity(mark)).toBe('1');
+
+      const seasonBox = (await page.locator('.race-season').boundingBox())!;
+      await page.screenshot({
+        path: `.runtime/browser/season-timeline-${theme}-${info.project.name}.png`,
+        fullPage: true,
+        clip: {
+          x: Math.max(0, seasonBox.x - 16),
+          y: Math.max(0, seasonBox.y - 16),
+          width: seasonBox.width + 32,
+          height: seasonBox.height + 32,
+        },
+      });
+    } finally {
+      await deleteSeason(page, baseURL!, [valley], phases, [planId]);
+    }
+  });
+}
+
+test('a race with no phase in the active plan still gets a timeline starting today', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const valley = race('Valley Trail 30', 40);
+  const planId = randomUUID();
+  try {
+    await createSeason(page, baseURL!, [valley]);
+    await ownerCommand(page, baseURL!, {
+      action: 'plan.create',
+      values: { id: planId, title: 'Synthetic empty plan', startDate: dayFromToday(-2) },
+    });
+    await page.goto(`/races?race=${valley.id}`);
+    await expect(
+      page.getByRole('group', {
+        name: new RegExp(`^Timeline from ${fullDate(0)} to `),
+      }),
+    ).toBeVisible();
+  } finally {
+    await deleteSeason(page, baseURL!, [valley], [], [planId]);
+  }
+});
 
 test('each Season card shows the goal of its race plan and nothing without one', async ({
   page,

@@ -5,7 +5,7 @@
   "version": "2.9.0",
   "hostApi": "^1.5.0",
   "dependencies": {
-    "training": "^2.19.0"
+    "training": "^2.37.0"
   },
   "required": true,
   "routes": [
@@ -21,7 +21,8 @@
     "migrations/003-history-reads.sql",
     "migrations/004-activity-routes.sql",
     "migrations/005-apple-workout-sports.sql",
-    "migrations/006-apple-sport-aliases.sql"
+    "migrations/006-apple-sport-aliases.sql",
+    "migrations/007-trainer.sql"
   ],
   "services": [],
   "jobs": [],
@@ -33,5 +34,12 @@
     "client": "public/client.tsx",
     "shared": "public/shared.ts",
     "server": "public/server.ts"
-  }
+  },
+  "slots": [
+    {
+      "id": "trainer-sync",
+      "kind": "workspace",
+      "title": "Pending trainer rides"
+    }
+  ]
 }

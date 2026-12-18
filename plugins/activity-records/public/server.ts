@@ -4,6 +4,7 @@ import { activeImportedActivitiesByField, importedActivitiesById } from '../impo
 export * from '../history';
 export { LATE_UPLOAD_DAYS, enqueueLateUploadCheckOncePerDay } from '../late-uploads';
 export { preserveSportCorrection } from '../sport-correction';
+export { reconcileTrainerMatches } from '../trainer-reconciliation';
 export { activeImportedActivitiesByField, importedActivitiesById };
 export {
   listActivitiesWithAppleRoute,

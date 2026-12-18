@@ -4,12 +4,12 @@
     {
       "path": "plugins/athlete",
       "enabled": true,
-      "version": "1.13.0"
+      "version": "1.14.0"
     },
     {
       "path": "plugins/training",
       "enabled": true,
-      "version": "2.36.0"
+      "version": "2.37.0"
     },
     {
       "path": "plugins/activity-records",
@@ -64,7 +64,7 @@
     {
       "path": "personal-plugins/trainer-control",
       "enabled": false,
-      "version": "0.1.0"
+      "version": "0.2.0"
     }
   ]
 }

@@ -3,15 +3,15 @@ export const registry = [
   {
     "path": "plugins/athlete",
     "enabled": true,
-    "version": "1.13.0",
+    "version": "1.14.0",
     "manifest": {
       "id": "athlete",
       "name": "Athlete",
       "description": "Profile, preferences and training constraints",
-      "version": "1.13.0",
+      "version": "1.14.0",
       "hostApi": "^1.1.0",
       "dependencies": {
-        "training": "^2.24.0"
+        "training": "^2.37.0"
       },
       "optionalDependencies": {
         "garmin": "^2.0.0",
@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.36.0",
+    "version": "2.37.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.36.0",
+      "version": "2.37.0",
       "hostApi": "^1.10.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -105,7 +105,7 @@ export const registry = [
       "version": "2.9.0",
       "hostApi": "^1.5.0",
       "dependencies": {
-        "training": "^2.19.0"
+        "training": "^2.37.0"
       },
       "optionalDependencies": {},
       "required": true,
@@ -124,7 +124,13 @@ export const registry = [
           "icon": "Activity"
         }
       ],
-      "slots": [],
+      "slots": [
+        {
+          "id": "trainer-sync",
+          "kind": "workspace",
+          "title": "Pending trainer rides"
+        }
+      ],
       "schema": "activity_records",
       "migrations": [
         "migrations/001-initial.sql",
@@ -132,7 +138,8 @@ export const registry = [
         "migrations/003-history-reads.sql",
         "migrations/004-activity-routes.sql",
         "migrations/005-apple-workout-sports.sql",
-        "migrations/006-apple-sport-aliases.sql"
+        "migrations/006-apple-sport-aliases.sql",
+        "migrations/007-trainer.sql"
       ],
       "services": [],
       "jobs": [],
@@ -553,16 +560,17 @@ export const registry = [
   {
     "path": "personal-plugins/trainer-control",
     "enabled": false,
-    "version": "0.1.0",
+    "version": "0.2.0",
     "manifest": {
       "id": "trainer-control",
       "name": "Smart trainer control",
-      "description": "Control an FTMS Bluetooth smart trainer (e.g. KICKR CORE) in ERG or slope mode",
-      "version": "0.1.0",
+      "description": "Ride structured workouts, control an FTMS trainer and record power and Bluetooth heart rate",
+      "version": "0.2.0",
       "hostApi": "^1.9.0",
       "dependencies": {
-        "training": "^2.22.0",
-        "athlete": "^1.7.0"
+        "training": "^2.37.0",
+        "athlete": "^1.14.0",
+        "activity-records": "^2.9.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -596,4 +604,4 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="afd67b238f63df1fe127ef69de8c0fccaaafe16c5ea34ff1388371d2e5cc5b84";
+export const schemaSignature="ddd70129102a66895de7c4b6ea54e91672b4519d4bc779fde0ff2c8a430adede";

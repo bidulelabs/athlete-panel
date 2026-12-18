@@ -1,5 +1,5 @@
 'use client';
-import { activityProviderSchema } from '@athlete-panel/contracts';
+import { importProviderSchema } from '@athlete-panel/contracts';
 import { WorkspaceApp, type WorkspacePage } from '../../../packages/ui/src';
 import { pages, slots } from '../../../instance/registry.client';
 import { WorkoutActivityDialogProvider } from '../../../instance/workout-activity-dialog.client';
@@ -7,7 +7,7 @@ import { clearOfflineCalendar } from '../../../plugins/calendar/offline/storage'
 import { SavedCalendar } from '../../../plugins/calendar/offline/saved-calendar';
 import { sortedNavigation, workoutScopes } from '../navigation';
 const workspacePages: WorkspacePage[] = sortedNavigation(pages).map((page) => {
-  const source = activityProviderSchema.safeParse(page.pluginId).data;
+  const source = importProviderSchema.safeParse(page.pluginId).data;
   return {
     ...page,
     workoutScope: workoutScopes[page.path] ?? 'all',

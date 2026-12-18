@@ -630,7 +630,9 @@ Before replacing a manual Compose release that ran backups as root, [create and 
 
 ### Workout files upgrade
 
-Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) with a fresh verified backup. Training migration `004-workout-files.sql` adds three tables. There is no media directory to mount. Install the pinned packages, rebuild web and worker together and serve the generated public reader, `sw.js` and `workout-pdf-worker.mjs` from the web origin. The PDF worker must be served as JavaScript. Check free space for database growth, encrypted backups and restore staging.
+Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) with a fresh verified backup. Run `pnpm db:migrate` during maintenance to apply Training migration `004-workout-files.sql` and record Training 2.35.0, Calendar 2.10.0 and Agent Bridge 2.31.1 in the installed composition. The migration adds three tables. There is no media directory to mount. For rollback, restore the matching backup and previous application build together.
+
+Install the pinned packages, rebuild web and worker together and serve the generated public reader, `sw.js` and `workout-pdf-worker.mjs` from the web origin. The PDF worker must be served as JavaScript. Check free space for database growth, encrypted backups and restore staging.
 
 The packaged proxy and web CSP allow `blob:` for images. Add it to `img-src` in any extra proxy policy. Keep authentication in front of download URLs and bypass shared caches for private API routes. Allow a request body of at least 20 MiB plus 16 KiB multipart overhead. Open Calendar online once on each device after upgrading. Check **Offline details** before relying on a download. [Workout files](features/workout-files.md)
 

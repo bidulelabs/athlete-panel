@@ -20,6 +20,9 @@ An athlete can take a circuit PDF to the gym, check a movement from a picture or
 | Action | Expected result | Verification |
 | --- | --- | --- |
 | Upload each supported format and replay the same request | Original bytes match. Each request identity creates one library item. Invalid content and oversized files fail. | [Storage tests](../../tests/integration/workout-files.test.ts) |
+| Interrupt a library import after the server accepts a file | **Retry import** resumes at the first unconfirmed file. Every original appears once. | [Workspace tests](../../tests/e2e/workspace.spec.ts) |
+| Save a log over a slow connection | The editor prevents changes and dismissal while saving. The submitted files remain attached. | [Workspace tests](../../tests/e2e/workspace.spec.ts) |
+| Unlink an activity by correcting its sport, deleting an Apple Health record or excluding its source | Preparation links remain. Log files stay in the library and never carry into the next completion. Undoing the sport correction restores the log links. | [Activity tests](../../tests/integration/apple-health.test.ts) |
 | Move two squats, remove the second, duplicate and undo | The right movement keeps its files. The removed movement keeps its recorded photo. No log files reach the copy. | [Lifecycle tests](../../tests/integration/workout-files.test.ts) |
 | Match or unmatch a recording and request an agent context | Linking retains files. Unlinking detaches log files. The context contains no library identifiers or filenames. | [Recording tests](../../tests/integration/agent-strength-logs.test.ts) |
 | Open an unseen workout offline | Read a two-page PDF, zoom and operate a GIF. Recover missing downloads after interrupted storage. | [Offline tests](../../tests/e2e/offline-calendar.spec.ts) |
@@ -30,9 +33,11 @@ An athlete can take a circuit PDF to the gym, check a movement from a picture or
 
 [Training](../../plugins/training/file-library.ts) verifies the file type against the filename and decoded content. An immutable library item has one ID, digest, original and optional static WebP thumbnail. The [link service](../../plugins/training/file-links.ts) validates the exercise identity in the workout transaction and stores link history separately from the training records. Changes to links alone advance the workout revision. The history sheet flags an attachment edit without listing private filenames.
 
-The [editors](../../plugins/training/files-ui.tsx) send local files sequentially when the owner saves. Each pending upload has its own retry key. The server commits the workout and link edits together after the uploads succeed. A failed upload keeps the draft open. Successfully uploaded files stay in the library if the athlete abandons the draft after submitting. A tab reload loses unsubmitted local selections.
+The [editors](../../plugins/training/files-ui.tsx) send local files sequentially when the owner saves. Each pending upload has its own retry key. The server commits the workout and link edits together after the uploads succeed. A failed upload keeps the draft open. A failed library import lists confirmed uploads and keeps the original keys for retries while the dialog remains open. Successfully uploaded files stay in the library if the athlete abandons the draft after submitting. A tab reload loses unsubmitted local selections.
 
 ## Contracts and constraints
+
+During the [coordinated upgrade](../development.md#workout-files-upgrade), run `pnpm db:migrate` to apply Training migration `004-workout-files.sql` and refresh the installed composition for Training 2.35.0, Calendar 2.10.0 and Agent Bridge 2.31.1.
 
 The [contracts](../../packages/contracts/src/workout-files.ts) describe the picker, use list, attachment metadata, archive and deletion. The host checks owner authentication, deployment state and mutation origin. [ADR 047](../decisions/047-workout-files.md) covers storage and access. The public reader contains application code. Private bytes travel through the authenticated download route and stay out of the service worker cache.
 

@@ -111,7 +111,10 @@ export async function storeOfflineFile(
   });
 }
 
-export async function readOfflineFile(file: LibraryFile, preview: boolean) {
+export async function readOfflineFile(
+  file: Pick<LibraryFile, 'id' | 'type' | 'size'>,
+  preview: boolean,
+) {
   const request = await access((current, store) => {
     const calendar = current.calendar;
     if (

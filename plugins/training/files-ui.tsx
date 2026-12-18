@@ -50,6 +50,7 @@ function ChooseFiles({
       <input
         ref={ref}
         type="file"
+        disabled={disabled}
         multiple
         hidden
         aria-label="Select files"
@@ -167,18 +168,82 @@ function useLibrary() {
   };
 }
 type Library = ReturnType<typeof useLibrary>;
+type ImportItem = { file: File; key: string };
+
+function LibraryImport({ library }: { library: Library }) {
+  const { action, setOffset, setSearch, setFormat, setArchived, refresh } = library;
+  const [interrupted, setInterrupted] = useState<{
+    remaining: ImportItem[];
+    confirmed: string[];
+    message: string;
+  }>();
+
+  function submit(items: ImportItem[], previous: string[] = []) {
+    void action.run(async () => {
+      setInterrupted(undefined);
+      const confirmed = [...previous];
+      for (const [index, { file, key }] of items.entries()) {
+        try {
+          await upload(file, key);
+          confirmed.push(file.name);
+        } catch (error) {
+          // The server may already have committed the file whose response was lost.
+          setInterrupted({
+            remaining: items.slice(index),
+            confirmed,
+            message:
+              file.name + ' — ' + (error instanceof Error ? error.message : 'Upload failed.'),
+          });
+          break;
+        }
+      }
+      setOffset(0);
+      setSearch('');
+      setFormat('all');
+      setArchived(false);
+      refresh((v) => v + 1);
+    });
+  }
+
+  if (interrupted) {
+    const { remaining, confirmed, message } = interrupted;
+    return (
+      <div className="file-import-retry">
+        <p role="alert">
+          Confirmed {confirmed.length} of {confirmed.length + remaining.length} uploads. {message}
+        </p>
+        {confirmed.length > 0 && (
+          <details>
+            <summary>Uploaded files</summary>
+            <p>{confirmed.join(', ')}</p>
+          </details>
+        )}
+        <div className="file-controls">
+          <Button type="button" disabled={action.busy} onClick={() => submit(remaining, confirmed)}>
+            Retry import
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={action.busy}
+            onClick={() => setInterrupted(undefined)}
+          >
+            Discard pending files
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <ChooseFiles
+      disabled={action.busy}
+      onFiles={(files) => submit(files.map((file) => ({ file, key: requestId() })))}
+    />
+  );
+}
+
 function LibraryFilters({ library, picker }: { library: Library; picker: boolean }) {
-  const {
-    action,
-    format,
-    setFormat,
-    search,
-    setSearch,
-    archived,
-    setArchived,
-    setOffset,
-    refresh,
-  } = library;
+  const { format, setFormat, search, setSearch, archived, setArchived, setOffset } = library;
   return (
     <div className="file-controls">
       <Input
@@ -218,22 +283,7 @@ function LibraryFilters({ library, picker }: { library: Library; picker: boolean
           >
             {archived ? 'Show active' : 'Show archive'}
           </Button>
-          <ChooseFiles
-            disabled={action.busy}
-            onFiles={(files) =>
-              void action.run(async () => {
-                try {
-                  for (const file of files) await upload(file, requestId());
-                } finally {
-                  setOffset(0);
-                  setSearch('');
-                  setFormat('all');
-                  setArchived(false);
-                  refresh((v) => v + 1);
-                }
-              })
-            }
-          />
+          <LibraryImport library={library} />
         </>
       )}
     </div>

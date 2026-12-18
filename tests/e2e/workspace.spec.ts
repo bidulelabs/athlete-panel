@@ -1,10 +1,11 @@
 import { checkPublicDemo } from '../../scripts/lib/check-public-demo';
 import { randomUUID } from 'node:crypto';
 import { checkSetupDialog, standaloneAgent } from '../support/agent-cli';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
 import { goToCalendarDate } from './calendar-picker';
 import { addDays, startOfWeek } from '../../packages/ui/src/calendar-dates';
 import { syntheticGpx } from '../fixtures/race-analysis';
+import type { LibraryFile } from '@athlete-panel/contracts';
 
 const password = process.env.E2E_PASSWORD;
 if (!password && process.env.E2E_PUBLIC_DEMO !== 'true')
@@ -593,12 +594,9 @@ test('workout file privacy and public demo restrictions', async ({ page, request
   }
   await button.click();
   const modal = page.getByRole('dialog', { name: 'File library' });
-  const name = 'mobility-' + randomUUID() + '.gif';
-  await modal.locator('input[type=file]').setInputFiles({
-    name,
-    mimeType: 'image/gif',
-    buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
-  });
+  const file = workoutGif('mobility-' + randomUUID());
+  const { name } = file;
+  await modal.locator('input[type=file]').setInputFiles(file);
   await modal.getByLabel('Search files').fill(name);
   const item = modal.locator('.file-item').filter({ hasText: name });
   await item.getByText('Where used').click();
@@ -617,6 +615,58 @@ test('workout file privacy and public demo restrictions', async ({ page, request
   await expect(item).toHaveCount(0);
 });
 
+function workoutGif(name: string) {
+  return {
+    name: name + '.gif',
+    mimeType: 'image/gif',
+    buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+  };
+}
+
+async function findTestFiles(
+  api: APIRequestContext,
+  headers: { Origin: string },
+  search: string,
+): Promise<LibraryFile[]> {
+  const response = await api.post('/api/plugins/training/file-library', {
+    headers,
+    data: { archived: false, format: 'gif', offset: 0, search },
+  });
+  expect(response.ok()).toBe(true);
+  return (await response.json()).items;
+}
+
+async function deleteTestFiles(
+  api: APIRequestContext,
+  headers: { Origin: string },
+  items: LibraryFile[],
+) {
+  for (const file of items) {
+    const response = await api.post('/api/plugins/training/manage-file', {
+      headers,
+      data: {
+        id: file.id,
+        revision: file.revision,
+        action: 'delete',
+        confirm: true,
+        idempotencyKey: randomUUID(),
+      },
+    });
+    expect(response.ok()).toBe(true);
+  }
+}
+
+async function expectLogLocked(page: Page) {
+  const log = page.getByRole('dialog', { name: 'Log completion' });
+  await expect(log.locator('form')).toHaveAttribute('inert', '');
+  await expect(log.locator('button').filter({ hasText: /^Cancel$/ })).toBeDisabled();
+  const remove = log.locator('button').filter({ hasText: 'Remove file' }).first();
+  await remove.focus();
+  await expect(remove).not.toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(log).toBeVisible();
+}
+
 test('workout file drafts retry a failed upload and reuse the original from the library', async ({
   page,
   baseURL,
@@ -627,19 +677,21 @@ test('workout file drafts retry a failed upload and reuse the original from the 
   const headers = { Origin: baseURL! };
   const title = 'File retry ' + randomUUID().slice(0, 8);
   const unique = randomUUID().slice(0, 8);
-  const image = (name: string) => ({
-    name: name + '-' + unique + '.gif',
-    mimeType: 'image/gif',
-    buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+  const first = workoutGif('squat-' + unique),
+    last = workoutGif('stretch-' + unique);
+  let release!: () => void;
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
   });
-  const first = image('squat'),
-    last = image('stretch');
   let attempts = 0;
   await page.route('**/api/plugins/training/uploads/file', async (route) => {
     attempts++;
     if (attempts === 2)
       await route.fulfill({ status: 503, json: { error: { message: 'Interrupted upload' } } });
-    else await route.continue();
+    else {
+      if (attempts === 4) await blocked;
+      await route.continue();
+    }
   });
   await page.getByRole('button', { name: 'Add workout', exact: true }).click();
   const form = page.getByRole('dialog').filter({ hasText: 'Build a session' });
@@ -662,10 +714,8 @@ test('workout file drafts retry a failed upload and reuse the original from the 
     .click();
   await page.getByRole('button', { name: 'Log workout', exact: true }).click();
   const log = page.getByRole('dialog', { name: 'Log completion' });
-  await log
-    .getByRole('group', { name: 'Workout log files' })
-    .getByRole('button', { name: 'Library' })
-    .click();
+  const logFiles = log.getByRole('group', { name: 'Workout log files' });
+  await logFiles.getByRole('button', { name: 'Library' }).click();
   const picker = page.getByRole('dialog', { name: 'File library' });
   await picker.getByLabel('Search files').fill(first.name);
   await picker
@@ -674,21 +724,31 @@ test('workout file drafts retry a failed upload and reuse the original from the 
     .getByRole('button', { name: 'Attach' })
     .click();
   await expect(log.getByText(first.name, { exact: true })).toBeVisible();
+  const after = workoutGif('after-' + unique);
+  await logFiles.locator('input[type=file]').setInputFiles(after);
   await log.getByRole('button', { name: 'Save completion' }).click();
+  try {
+    await expect.poll(() => attempts).toBe(4);
+    await expectLogLocked(page);
+  } finally {
+    release();
+  }
   await expect(log).not.toBeVisible();
-  expect(attempts).toBe(3);
-  const response = await api.post('/api/plugins/training/file-library', {
-    headers,
-    data: { archived: false, format: 'gif', offset: 0, search: unique },
-  });
-  const items = (await response.json()).items as { name: string; id: string; revision: number }[];
-  expect(items).toHaveLength(2);
+  expect(attempts).toBe(4);
+  const items = await findTestFiles(api, headers, unique);
+  expect(items).toHaveLength(3);
   const id = items.find((f) => f.name === first.name)!.id;
   const uses = await (
     await api.post('/api/plugins/training/file-uses', { headers, data: { id } })
   ).json();
   expect(uses).toHaveLength(2);
   const workoutId = uses[0].workoutId;
+  const uploadedId = items.find((f) => f.name === after.name)!.id;
+  const afterUses = await api.post('/api/plugins/training/file-uses', {
+    headers,
+    data: { id: uploadedId },
+  });
+  expect(await afterUses.json()).toMatchObject([{ workoutId, usage: 'log' }]);
   const cleanup = await api.post('/api/plugins/training/mutate', {
     headers,
     data: {
@@ -700,15 +760,49 @@ test('workout file drafts retry a failed upload and reuse the original from the 
     },
   });
   expect(cleanup.ok()).toBe(true);
-  for (const file of items)
-    await api.post('/api/plugins/training/manage-file', {
-      headers,
-      data: {
-        id: file.id,
-        revision: file.revision,
-        action: 'delete',
-        confirm: true,
-        idempotencyKey: randomUUID(),
-      },
-    });
+  await deleteTestFiles(api, headers, items);
 });
+
+for (const theme of ['light', 'dark']) {
+  test(
+    'file library retries an interrupted batch without duplicates in ' + theme,
+    async ({ page, baseURL }) => {
+      test.skip(process.env.E2E_PUBLIC_DEMO === 'true');
+      await page.addInitScript(
+        (value) => localStorage.setItem('athlete-panel-theme', value),
+        theme,
+      );
+      await login(page);
+      await page.goto('/plans');
+      await page.getByRole('button', { name: 'File library', exact: true }).click();
+      const modal = page.getByRole('dialog', { name: 'File library' });
+      const search = randomUUID().slice(0, 8);
+      const files = ['squat', 'stretch', 'press'].map((name) => workoutGif(name + '-' + search));
+      let attempts = 0;
+      await page.route('**/api/plugins/training/uploads/file', async (route) => {
+        attempts++;
+        if (attempts !== 2) return route.continue();
+        // Commit the second upload and lose its response before the browser receives it.
+        const saved = await route.fetch();
+        expect(saved.ok()).toBe(true);
+        await route.fulfill({ status: 503, json: { error: { message: 'Interrupted response' } } });
+      });
+      await modal.locator('input[type=file]').setInputFiles(files);
+      await expect(modal.getByRole('alert')).toContainText(
+        'Confirmed 1 of 3 uploads. ' + files[1].name,
+      );
+      await modal.getByText('Uploaded files', { exact: true }).click();
+      await expect(modal.locator('details')).toContainText(files[0].name);
+      await modal.getByRole('button', { name: 'Retry import' }).click();
+      await expect(modal.getByRole('button', { name: 'Add files' })).toBeEnabled();
+      expect(attempts).toBe(4);
+      await modal.getByLabel('Search files').fill(search);
+      await expect(modal.locator('.file-item').filter({ hasText: search })).toHaveCount(3);
+      const api = page.context().request;
+      const headers = { Origin: baseURL! };
+      const items = await findTestFiles(api, headers, search);
+      expect(items.map((item) => item.name).sort()).toEqual(files.map((file) => file.name).sort());
+      await deleteTestFiles(api, headers, items);
+    },
+  );
+}

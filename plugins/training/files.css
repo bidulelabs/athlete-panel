@@ -23,6 +23,11 @@
 .file-controls input[type='search'] {
   flex: 1 0 145px;
 }
+.file-import-retry {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .file-strip {
   align-items: flex-start;
   gap: 12px;

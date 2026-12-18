@@ -7,7 +7,7 @@ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import './files.css';
 
 export async function downloadWorkoutFile(
-  file: LibraryFile,
+  file: Pick<LibraryFile, 'id' | 'type' | 'size'>,
   preview: boolean,
   signal?: AbortSignal,
 ) {
@@ -30,17 +30,17 @@ export async function downloadWorkoutFile(
 }
 export const FileReaderContext = createContext<typeof downloadWorkoutFile>(downloadWorkoutFile);
 
-function useFile(file: LibraryFile, preview: boolean) {
+function useFile({ id, type, size }: LibraryFile, preview: boolean) {
   const read = useContext(FileReaderContext);
   const [result, setResult] = useState<{ key: string; blob?: Blob; url?: string }>();
-  const key = file.id + String(preview);
+  const key = id + String(preview);
   useEffect(() => {
     const controller = new AbortController();
     let url: string | undefined;
-    void read(file, preview, controller.signal)
+    void read({ id, type, size }, preview, controller.signal)
       .then((blob) => {
         if (controller.signal.aborted) return;
-        if (file.type !== 'application/pdf') url = URL.createObjectURL(blob);
+        if (type !== 'application/pdf') url = URL.createObjectURL(blob);
         setResult({ key, url, blob });
       })
       .catch(() => {
@@ -50,7 +50,7 @@ function useFile(file: LibraryFile, preview: boolean) {
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [read, key, file, preview]);
+  }, [read, key, id, type, size, preview]);
   return result?.key === key ? result : undefined;
 }
 

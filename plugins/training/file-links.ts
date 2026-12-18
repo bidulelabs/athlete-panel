@@ -149,13 +149,20 @@ function applyLinkEdits(next: Link[], after: Workout | null, edits: FileEdit[]) 
   }
 }
 
-// Called by both the owner transaction and reviewed proposals. No file data enters the proposal.
+export type WorkoutFileChanges = {
+  workoutCopies?: Map<string, string>;
+  fileEdits?: FileEdit[];
+};
+
+// Reconcile existing links even if the caller made no explicit file edits.
 export async function syncFileLinks(
   tx: Transaction,
   changeId: string,
   changes: EntityChange[],
-  copies: Map<string, string>,
-  edits: FileEdit[] = [],
+  {
+    workoutCopies: copies = new Map<string, string>(),
+    fileEdits: edits = [],
+  }: WorkoutFileChanges = {},
 ) {
   const workouts = changes.filter((c) => c.entity === 'workout');
   if (!workouts.length || isPublicDemo()) return;

@@ -6,7 +6,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Workout files
 
-- Attach PDFs, photos and animated GIFs to a workout or an exercise, before training or in the log. Reuse them from **Training plans → File library**. Calendar saves preparation files for offline viewing. Operators should apply the [Training migration and proxy update](development.md#workout-files-upgrade) and allow for larger backups.
+- Attach PDFs, photos and animated GIFs to a workout or an exercise, before training or in the log. Reuse them from **Training plans → File library**. Calendar saves preparation files for offline viewing. During the [coordinated upgrade](development.md#workout-files-upgrade), run `pnpm db:migrate` to apply Training migration 004 and record the new Training, Calendar and Agent Bridge versions. Check proxy limits and allow for larger backups.
 
 ### Race preparation
 

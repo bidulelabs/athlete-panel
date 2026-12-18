@@ -790,6 +790,7 @@ export function CompletionEditor({
       {review}
       <WorkspaceDraftForm
         style={review ? { display: 'none' } : undefined}
+        inert={action.busy}
         ref={form}
         className="dialog-body"
         onSubmit={submit}
@@ -989,7 +990,13 @@ export function CompletionEditor({
         </Field>
         {!review && <ErrorMessage error={action.error} />}
         <div className="dialog-actions">
-          <Button variant="outline" type="button" className="button" onClick={close}>
+          <Button
+            variant="outline"
+            type="button"
+            className="button"
+            onClick={close}
+            disabled={action.busy}
+          >
             Cancel
           </Button>
           <SubmitButton busy={action.busy} disabled={disconnected}>

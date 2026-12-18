@@ -31,12 +31,7 @@ import { connection, transaction, type Transaction } from '../../packages/host/s
 import { canonical, digest, randomToken } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { loadWorkspace } from '../../instance/services';
-import {
-  applyCommands,
-  syncFileLinks,
-  checkRetainedDemoWorkspace,
-  DomainError,
-} from '../training/public/server';
+import { applyCommands, checkRetainedDemoWorkspace, DomainError } from '../training/public/server';
 import { idempotent, undoChange } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
 import { planningSelection } from './connection-periods';
@@ -484,8 +479,8 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         result.changes,
         proposal.summary,
         raceEffortCommands.length > 0 ? raceEffortProposalActor : 'agent',
+        { workoutCopies },
       );
-      await syncFileLinks(tx, id, result.changes, workoutCopies);
       await checkRetainedDemoWorkspace(tx);
       const output = { id, proposalId: proposal.id, changes: result.changes };
       await supersede(tx, proposal);

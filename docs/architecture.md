@@ -101,7 +101,9 @@ Garmin owns per-stream scan coverage, sanitized rejection diagnostics and resuma
 
 ## Private workout files
 
-Training owns the [library and links](features/workout-files.md), including exercise identity, use checks and recovery of previous links during undo. The SDK exposes named owner downloads. The web adapter authenticates each request and returns private, non-cacheable bytes. Training keeps media, names and file identifiers out of the workspace, agent contexts and proposal payloads. The approved proposal path passes the source and copy workout IDs back to Training for reconciliation inside the domain transaction.
+Training owns the [library and links](features/workout-files.md), including exercise identity, use checks and recovery of previous links during undo. The [shared commit path](../instance/commit.ts) calls Training to reconcile links in the same transaction and under the same audit ID as the workout change. This includes sport corrections and Apple Health retractions that remove a completion. Approved proposals pass the source and copy workout IDs through that path.
+
+The SDK exposes named owner downloads. The web adapter authenticates each request and returns private, non-cacheable bytes. Training keeps media, names and file identifiers out of the workspace, agent contexts and proposal payloads.
 
 Calendar requests preparation metadata by workout ID in batches of up to 200. It downloads missing files on the same origin and stores bytes separately from the calendar record in IndexedDB. Public application assets and private device data have distinct lifetimes. [ADR 047](decisions/047-workout-files.md)
 

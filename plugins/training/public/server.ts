@@ -1,4 +1,3 @@
-export { syncFileLinks } from '../file-links';
 export { applyCommands, validateWorkspace, DomainError } from '../engine';
 export { effectiveDate } from '../dates';
 export {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { markFileChanges, syncFileLinks, undoFileLinks } from './file-links';
+import { markFileChanges, undoFileLinks } from './file-links';
 import { operationContracts, type FileEdit } from '@athlete-panel/contracts';
 import {
   raceCopyActor,
@@ -85,9 +85,9 @@ export async function applyOwnerCommands(
         result.changes,
         commands.map((c) => c.action).join(', '),
         auditActor,
+        { workoutCopies, fileEdits },
       )
     : null;
-  if (id) await syncFileLinks(tx, id, result.changes, workoutCopies, fileEdits);
   if (result.changes.length) await checkRetainedDemoWorkspace(tx);
   return { id, changes: result.changes };
 }

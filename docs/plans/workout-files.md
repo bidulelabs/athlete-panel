@@ -47,3 +47,11 @@ The local UI review covered 44 views in both themes on desktop and an emulated p
 ### Pull request verification
 
 The [first CI run](https://github.com/bidulelabs/athlete-panel/actions/runs/50270980099) counted read-only workout file requests as writes in the cycling export and trainer control tests. Both tests now check the operation contract for plugin POSTs and continue to flag other API writes. All eight affected cases passed locally on desktop and emulated mobile in both themes. Ten unit cases cover request classification, including uploads and unknown operations. The subsequent `pnpm check` passed with 2,282 unit tests.
+
+### Review follow-up
+
+Three synthetic cases reproduced stale log links after an incompatible sport correction, an Apple Health deletion and a source exclusion. The shared commit path now reconciles links under the same audit ID as the workout change. The cases check that preparation links survive, a later completion starts without the old log files and undo restores the sport correction and its links together.
+
+The completion editor blocks edits and dismissal while saving. Direct library imports retain the retry keys for unconfirmed files and list confirmed filenames. File previews now depend on stable file metadata. The upgrade instructions identify the migration and installed plugin versions.
+
+Local verification passed with `pnpm check` (2,282 unit tests), `pnpm test:integration` (779 tests) and `pnpm build`. All 24 selected Playwright cases passed on synthetic data across desktop, emulated mobile and offline iPhone projects. Coverage included a paused log upload, a library upload whose response was lost after commit, and cold offline viewing in both themes.

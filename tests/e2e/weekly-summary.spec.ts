@@ -1,8 +1,9 @@
+import { isPluginWrite } from '../support/plugin-write';
 import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { periodSchema } from '@athlete-panel/contracts';
 import { weeklyFixture } from '../fixtures/weekly';
-import { switchToLightMode } from './theme';
+import { switchTheme } from './theme';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
@@ -16,7 +17,7 @@ async function preview(page: Page) {
   const data = weeklyFixture();
   let mutations = 0;
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/api/plugins/')) mutations++;
+    if (isPluginWrite(request)) mutations++;
   });
   await page.clock.setFixedTime(new Date('2030-01-09T12:00:00Z'));
   await page.route('**/api/workspace?**', async (route) => {
@@ -109,7 +110,7 @@ test('each week expands independently with accurate volume, elevation, sleep and
     path: `.runtime/browser/weekly-summary-${info.project.name}-dark.png`,
     animations: 'disabled',
   });
-  await switchToLightMode(page, info.project.name);
+  await switchTheme(page, info.project.name, 'light');
   await week.screenshot({
     path: `.runtime/browser/weekly-summary-${info.project.name}-light.png`,
     animations: 'disabled',
@@ -275,7 +276,7 @@ test('compact headers expose key metrics and open existing session details witho
   await page.getByRole('button', { name: 'Close workout details' }).click();
   await toggle.click();
   await expect(week.getByRole('button', { name: /^View recorded session/ })).toHaveCount(0);
-  await switchToLightMode(page, info.project.name);
+  await switchTheme(page, info.project.name, 'light');
   await toggle.screenshot({
     path: `.runtime/browser/week-header-${info.project.name}-light.png`,
     animations: 'disabled',

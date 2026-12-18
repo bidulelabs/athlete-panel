@@ -1,8 +1,9 @@
+import { isPluginWrite } from '../support/plugin-write';
 import { firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { calendarFixture } from '../fixtures/calendar';
-import { switchToLightMode } from './theme';
+import { switchTheme } from './theme';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
@@ -16,7 +17,7 @@ async function preview(page: Page) {
   const fixture = calendarFixture();
   let mutations = 0;
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/api/plugins/')) mutations++;
+    if (isPluginWrite(request)) mutations++;
   });
   await page.route('**/api/workspace?**', async (route) => {
     const response = await route.fetch();
@@ -72,7 +73,7 @@ test('sleep cards show complete, incomplete and score-only data with accessible 
     fullPage: true,
     animations: 'disabled',
   });
-  await switchToLightMode(page, info.project.name);
+  await switchTheme(page, info.project.name, 'light');
   await sleep.click();
   await page.screenshot({
     path: `.runtime/browser/calendar-sleep-${info.project.name}-light.png`,

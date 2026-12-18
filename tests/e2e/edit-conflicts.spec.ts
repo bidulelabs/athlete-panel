@@ -1,3 +1,4 @@
+import { isPluginWrite } from '../support/plugin-write';
 import { calendarDateOption, firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page, type Route } from '@playwright/test';
 async function login(page: Page) {
@@ -74,7 +75,7 @@ for (const theme of ['dark', 'light']) {
     await dialog.getByLabel('Workout description').fill('Preserve this draft through recovery.');
     let writes = 0;
     page.on('request', (request) => {
-      if (request.method() === 'POST' && request.url().includes('/api/plugins/')) writes++;
+      if (isPluginWrite(request)) writes++;
     });
     await page.route(
       '**/api/plugins/training/mutate',

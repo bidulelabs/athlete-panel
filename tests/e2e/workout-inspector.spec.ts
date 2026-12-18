@@ -1,9 +1,10 @@
+import { isPluginWrite } from '../support/plugin-write';
 import { firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { workoutSchema } from '@athlete-panel/contracts';
 import { weeklyFixture } from '../fixtures/weekly';
 import { buildDemoPlanWorkouts } from '../../scripts/lib/demo-plan';
-import { switchToLightMode } from './theme';
+import { switchTheme } from './theme';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
@@ -44,7 +45,7 @@ async function preview(page: Page, sessionExpires?: string) {
   });
   let writes = 0;
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/api/plugins/')) writes++;
+    if (isPluginWrite(request)) writes++;
   });
   await page.clock.setFixedTime(new Date('2030-01-09T12:00:00Z'));
   await page.route('**/api/workspace?**', async (route) => {
@@ -103,7 +104,7 @@ test('read-only prescription retains repeat structure, all targets, notes and di
   data.profile!.units = 'imperial';
   await page.reload();
   await expect(page.locator('.page-content')).toBeVisible();
-  await switchToLightMode(page, info.project.name);
+  await switchTheme(page, info.project.name, 'light');
   await trigger.click();
   await expect(prescription).toContainText('1.0 mi');
   await expect(prescription).toContainText('8:03–8:51 / mi');

@@ -1,8 +1,9 @@
+import { isPluginWrite } from '../support/plugin-write';
 import { chooseHistoryDate } from './history-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { activitySchema, emptyWorkspace, profileSchema } from '@athlete-panel/contracts';
 import { calendarId } from '../fixtures/calendar';
-import { switchToLightMode } from './theme';
+import { switchTheme } from './theme';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
@@ -56,7 +57,7 @@ async function preview(page: Page, units: 'metric' | 'imperial') {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   let mutations = 0;
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/api/plugins/')) mutations++;
+    if (isPluginWrite(request)) mutations++;
   });
   await page.route('**/api/workspace?**', async (route) => {
     const response = await route.fetch();
@@ -108,7 +109,7 @@ for (const theme of ['dark', 'light'] as const) {
   for (const units of ['metric', 'imperial'] as const) {
     test(`activity totals disclose coverage in ${theme} and ${units}`, async ({ page }, info) => {
       const mutations = await preview(page, units);
-      if (theme === 'light') await switchToLightMode(page, info.project.name);
+      if (theme === 'light') await switchTheme(page, info.project.name, 'light');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       const summary = page.getByRole('region', { name: 'Activity summary', exact: true });
       const stat = (label: string) =>

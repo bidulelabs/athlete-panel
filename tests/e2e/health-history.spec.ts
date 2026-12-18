@@ -6,7 +6,7 @@ import { chartsSummary } from '../../plugins/charts/summary';
 import { health } from '../fixtures/calendar';
 import { chooseHistoryDate } from './history-picker';
 import { addDays } from '../../packages/ui/src/calendar-dates';
-import { switchToLightMode } from './theme';
+import { switchTheme } from './theme';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
@@ -93,7 +93,7 @@ for (const theme of ['dark', 'light']) {
     page,
   }, info) => {
     const { requests } = await preview(page);
-    if (theme === 'light') await switchToLightMode(page, info.project.name);
+    if (theme === 'light') await switchTheme(page, info.project.name, 'light');
     await goToCalendarDate(page, '2030-01-07');
     await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
     await navigate(page, 'Health');

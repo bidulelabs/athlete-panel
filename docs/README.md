@@ -31,6 +31,7 @@
 | [Running application version](features/application-version.md) | Where to find the running web version and how to identify a release or custom build |
 | [Garmin sport planning](features/garmin-sport-planning.md) | Sport hierarchy, rest, elevation, strength, notes and recorded metrics |
 | [Training workspace](features/training-workspace.md)       | Planning, calendar, completion, linking, cards and weekly summaries                                  |
+| [Workout files](features/workout-files.md) | Private library, exercise attachments, workout logs and offline PDF and image review |
 | [Offline calendar](features/offline-calendar.md) | Phone installation, five weeks of saved workouts and offline access |
 | [Plan phases](features/plan-phases.md) | Phases inside training plans, with a focus and optional weekly hours, distance and climbing targets |
 | [Race preparation](features/race-preparation.md) | One plan per race: target, briefing and pacing by course section, proposed by an agent and reviewed by the owner |

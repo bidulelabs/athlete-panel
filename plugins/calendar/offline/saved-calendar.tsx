@@ -10,7 +10,8 @@ import {
   type CalendarReview,
 } from '@athlete-panel/ui';
 import { isCalendarAnchor, startOfWeek } from '@athlete-panel/ui/calendar-dates';
-import { WorkoutReviewPanel } from '../../training/public/client';
+import { readOfflineFile } from './storage';
+import { FileReaderContext, WorkoutReviewPanel } from '../../training/public/client';
 import { ReviewCard } from '../cards';
 import { CalendarDayCell, CalendarGrid } from '../grid';
 import { readPhoneCalendarPosition, type PhoneCalendarPosition } from '../navigation';
@@ -157,13 +158,16 @@ export function SavedCalendar({
         }}
         inspector={
           selected && (
-            <WorkoutReviewPanel
-              key={selected.id}
-              workout={selected}
-              date={selected.date}
-              units={calendar.units}
-              onClose={() => onSelect(null)}
-            />
+            <FileReaderContext.Provider value={readOfflineFile}>
+              <WorkoutReviewPanel
+                attachments={calendar.files?.filter((l) => l.workoutId === selected.id)}
+                key={selected.id}
+                workout={selected}
+                date={selected.date}
+                units={calendar.units}
+                onClose={() => onSelect(null)}
+              />
+            </FileReaderContext.Provider>
           )
         }
       />

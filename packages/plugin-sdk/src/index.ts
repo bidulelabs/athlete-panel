@@ -197,6 +197,10 @@ export type UploadOperation = {
 };
 export type ServerPlugin = {
   operations: Record<string, (body: unknown, context: OperationContext) => Promise<unknown>>;
+  downloads?: Record<
+    string,
+    (id: string, context: OperationContext) => Promise<{ bytes: Uint8Array; type: string }>
+  >;
   uploads?: Record<string, UploadOperation>;
   jobs?: Record<string, (job: any) => Promise<void>>;
   schedule?: () => Promise<void>;

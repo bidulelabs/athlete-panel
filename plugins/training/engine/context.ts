@@ -5,6 +5,7 @@ import { allEntities } from './state';
 import { createWorkoutOrdering } from './ordering';
 export type EngineOptions = {
   actor: 'owner' | 'agent';
+  workoutCopies?: Map<string, string>;
   idFactory?: () => string;
   /** Older weights-only proposals replaced the entire load, including its equipment. */
   preserveUnreportedEquipment?: boolean;

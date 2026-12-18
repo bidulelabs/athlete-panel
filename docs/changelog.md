@@ -8,9 +8,23 @@ Use the documentation link for the version you installed. Each release page incl
 
 - The sidebar now shows one short fact under some entries: today's session under **Calendar**, the next race and its countdown under **Races**, last night's sleep under **Health**, the last sync under **Garmin import** and the proposals waiting under **Agent workspace**. A line is left out when there is nothing to say. The privacy line, the theme switch and **Sign out** moved into a menu opened from the account row at the bottom. Upgrade as usual: `pnpm db:migrate` records the new Calendar, Race analysis, Health and Garmin plugin versions, and open tabs need a reload.
 
-### Race preparation
+### Workout files
 
-- The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal. No upgrade steps.
+- Attach PDFs, photos and animated GIFs to a workout or an exercise, before training or in the log. Reuse them from **Training plans → File library**. Calendar saves preparation files for offline viewing. During the [coordinated upgrade](development.md#workout-files-upgrade), run `pnpm db:migrate` to apply Training migration 004 and record the new Training, Calendar and Agent Bridge versions. Check proxy limits and allow for larger backups.
+
+### Race preparation and plans
+
+- The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal.
+- The **Season** block on **Races** now shows from your first race, not the second. Its timeline starts on the first phase of your active plan (or today without one), marks the current week and shows a race's date when you hover or focus its mark. It also shows on a phone.
+- **Plans** starts with the same timeline for your active plan: its phases, your races and today in one line.
+
+### Upgrade steps
+
+1. Follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation) or [local update](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#updating-a-local-checkout). Its `pnpm db:migrate` step records Training 2.36.0 and Race analysis 1.28.0 in the stored composition, which web readiness and worker startup compare with the build. No SQL migration is added.
+
+### Activities
+
+- **Activities** now says at the top whether your log is complete for the selected dates, for example **2 planned sessions have nothing recorded · 1 imported session is not linked.** Each part opens the matching sessions: the planned ones in Calendar, the unlinked imports as a filter on the list. Sessions you logged by hand appear in the list with the source **Manual**. No upgrade steps.
 
 ## v0.15.0 (2026-12-17)
 

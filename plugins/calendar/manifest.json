@@ -2,11 +2,11 @@
   "id": "calendar",
   "name": "Training calendar",
   "description": "Plan and review your week",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "hostApi": "^1.10.0",
   "dependencies": {
     "athlete": "^1.10.0",
-    "training": "^2.17.0",
+    "training": "^2.35.0",
     "activity-records": "^2.6.2"
   },
   "required": true,

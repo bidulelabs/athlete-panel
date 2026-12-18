@@ -1,3 +1,4 @@
+import { PDFDocument } from 'pdf-lib';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import {
@@ -954,3 +955,372 @@ for (const theme of ['light', 'dark']) {
     }
   });
 }
+
+for (const theme of ['light', 'dark']) {
+  test(
+    'workout attachments open after a cold offline launch in ' + theme,
+    async ({ page, context }, info) => {
+      const title = 'Strength and mobility ' + randomUUID().slice(0, 8);
+      const date = localDate(new Date(), 'Europe/Paris');
+      const id = randomUUID();
+      const pdf = await PDFDocument.create();
+      pdf.addPage([340, 480]).drawText('Strength circuit', { x: 20, y: 420 });
+      const last = pdf.addPage([340, 480]);
+      last.drawText('Stretching', { x: 20, y: 420 });
+      const swatch = await pdf.embedPng(
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+          'base64',
+        ),
+      );
+      last.drawImage(swatch, { x: 20, y: 20, width: 300, height: 360 });
+      const pdfBytes = Buffer.from(await pdf.save());
+      const gif = Buffer.from(
+        '47494638396101000100800000000000ffffff21ff0b4e45545343415045322e30030100000021f904000a0000002c000000000100010000020244010021f904000a0000002c00000000010001000002024c01003b',
+        'hex',
+      );
+      const input = (name: string) =>
+        page.getByRole('group', { name, exact: true }).locator('input[type=file]');
+      await context.addInitScript(
+        (value) => localStorage.setItem('athlete-panel-theme', value),
+        theme,
+      );
+      await signIn(context.request);
+      await mutate(context.request, [
+        {
+          action: 'workout.create',
+          values: {
+            id,
+            title,
+            sport: 'fitness_equipment',
+            sportSubgroup: 'strength_training',
+            schedule: { kind: 'independent', date },
+            exercises: [
+              { name: 'Squat', repetitions: '8' },
+              { name: 'Hip flexor stretch', repetitions: '30 seconds' },
+            ],
+          },
+        },
+      ]);
+      try {
+        await page.goto('/calendar');
+        await page
+          .getByRole('button', { name: new RegExp(title) })
+          .first()
+          .click();
+        await page.getByRole('button', { name: 'Edit', exact: true }).click();
+        await input('Workout files').setInputFiles({
+          name: 'circuit.pdf',
+          mimeType: 'application/pdf',
+          buffer: pdfBytes,
+        });
+        await input('Exercise 1 files').setInputFiles({
+          name: 'squat.gif',
+          mimeType: 'image/gif',
+          buffer: gif,
+        });
+        await page.getByRole('button', { name: 'Save workout', exact: true }).click();
+        await expect(page.getByRole('button', { name: 'Preview squat.gif' })).toBeVisible();
+        await page.getByRole('button', { name: 'Log workout', exact: true }).click();
+        await input('Exercise 2 log files').setInputFiles({
+          name: 'after.gif',
+          mimeType: 'image/gif',
+          buffer: gif,
+        });
+        await page.getByRole('button', { name: 'Save completion' }).click();
+        await expect(page.getByRole('button', { name: 'Preview after.gif' })).toBeVisible();
+        await page.getByRole('button', { name: 'Close workout details' }).click();
+        await onlineDetails(page).click();
+        await expect(page.getByText(/^2 of 2 files available offline/)).toBeVisible();
+        await page.close();
+        await context.setOffline(true);
+        const cold = await context.newPage();
+        await cold.goto('/calendar?date=' + date);
+        await cold.getByRole('button', { name: 'Open ' + title, exact: true }).click();
+        await expect(cold.getByText('after.gif')).toHaveCount(0);
+        await expect(cold.locator('html')).toHaveAttribute('data-theme', theme);
+        const thumb = cold.getByRole('button', { name: 'Preview squat.gif' });
+        await expect(thumb.locator('img')).toBeVisible();
+        await cold.screenshot({
+          path: '.runtime/design-review/attachments-' + info.project.name + '-' + theme + '.png',
+          animations: 'disabled',
+        });
+        await thumb.click();
+        await cold.getByRole('button', { name: 'Play GIF' }).click();
+        await expect(cold.getByRole('img', { name: 'squat.gif' })).toBeVisible();
+        await cold.getByRole('button', { name: 'Stop GIF' }).click();
+        await cold.getByRole('button', { name: 'Close preview' }).click();
+        await cold.getByRole('button', { name: 'Preview circuit.pdf' }).click();
+        await expect(cold.getByText('Page 1 of 2')).toBeVisible();
+        const reader = cold.getByRole('dialog', { name: 'circuit.pdf' });
+        await reader.getByRole('button', { name: 'Next', exact: true }).click();
+        await reader.getByRole('button', { name: 'Zoom in' }).click();
+        await expect(reader.getByText('150%')).toBeVisible();
+        await expect(reader.locator('canvas')).toHaveAttribute('aria-label', 'PDF page 2');
+        await expect
+          .poll(() =>
+            reader.locator('canvas').evaluate((element) => {
+              const canvas = element as HTMLCanvasElement;
+              const pixel = canvas
+                .getContext('2d')!
+                .getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data;
+              return canvas.width > 1800 && pixel[3] === 255 && pixel[0] === 0;
+            }),
+          )
+          .toBe(true);
+        await reader.getByRole('button', { name: 'Close preview' }).click();
+        await expect(thumb).toBeVisible();
+        await cold.close();
+      } finally {
+        await context.setOffline(false);
+        const response = await context.request.post('/api/plugins/training/workout-files', {
+          headers,
+          data: { workoutIds: [id], preparationOnly: false },
+        });
+        const links = (await response.json()) as {
+          file: { id: string; revision: number };
+          usage: string;
+        }[];
+        const revision = links.some((l) => l.usage === 'log') ? 3 : links.length ? 2 : 1;
+        if (revision === 3)
+          await mutate(context.request, [
+            { action: 'workout.clearCompletion', id, expectedRevision: 3 },
+          ]);
+        await mutate(context.request, [
+          { action: 'workout.delete', id, expectedRevision: revision === 3 ? 4 : revision },
+        ]);
+        for (const { file } of links)
+          await context.request.post('/api/plugins/training/manage-file', {
+            headers,
+            data: {
+              id: file.id,
+              revision: file.revision,
+              action: 'delete',
+              confirm: true,
+              idempotencyKey: randomUUID(),
+            },
+          });
+      }
+    },
+  );
+}
+
+test('workout file sync retries an interrupted write, shares bytes between boundary days and removes them', async ({
+  page,
+  context,
+}) => {
+  const api = context.request;
+  await signIn(api);
+  const today = localDate();
+  const envelope = await (await api.get('/api/workspace?from=' + today + '&to=' + today)).json();
+  const range = offlineRange(
+    envelope.state.profile,
+    new Date(),
+    await page.evaluate(() => navigator.language),
+  );
+  const ids = [randomUUID(), randomUUID()];
+  const fileName = 'boundary-' + randomUUID() + '.gif';
+  const response = await api.post('/api/plugins/training/uploads/file', {
+    headers,
+    multipart: {
+      metadata: JSON.stringify({ idempotencyKey: randomUUID() }),
+      file: {
+        name: fileName,
+        mimeType: 'image/gif',
+        buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+      },
+    },
+  });
+  expect(response.ok()).toBe(true);
+  const file = await response.json();
+  const commands = ids.map((id, i) => ({
+    action: 'workout.create',
+    values: {
+      id,
+      title: 'Boundary ' + id.slice(0, 6),
+      sport: 'running',
+      schedule: { kind: 'independent', date: i ? range.to : range.from },
+    },
+  }));
+  const fileEdits = ids.map((workoutId) => ({
+    workoutId,
+    fileId: file.id,
+    exerciseId: null,
+    usage: 'preparation',
+    remove: false,
+  }));
+  expect(
+    (
+      await api.post('/api/plugins/training/mutate', {
+        headers,
+        data: { commands, fileEdits, idempotencyKey: randomUUID() },
+      })
+    ).ok(),
+  ).toBe(true);
+  try {
+    await page.addInitScript(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        const result = put.apply(this, args);
+        if (
+          this.name === 'calendar' &&
+          String(args[1]).startsWith('file:') &&
+          !sessionStorage.getItem('fail-once')
+        ) {
+          sessionStorage.setItem('fail-once', '1');
+          this.transaction.abort();
+        }
+        return result;
+      };
+    });
+    await page.goto('/calendar');
+    await expect(page.locator('.offline-calendar-warning')).toContainText(fileName);
+    await onlineDetails(page).click();
+    await expect(page.getByText('0 of 1 files available offline')).toBeVisible();
+    await page.reload();
+    await onlineDetails(page).click();
+    await expect(page.getByText('1 of 1 files available offline')).toBeVisible();
+    const keys = () =>
+      page.evaluate(
+        () =>
+          new Promise<IDBValidKey[]>((resolve, reject) => {
+            const open = indexedDB.open('athlete-panel-offline-calendar-v1', 1);
+            open.onerror = () => reject(open.error);
+            open.onsuccess = () => {
+              const req = open.result.transaction('calendar').objectStore('calendar').getAllKeys();
+              req.onsuccess = () => {
+                open.result.close();
+                resolve(req.result);
+              };
+            };
+          }),
+      );
+    expect(await keys()).toEqual(['copy', 'file:' + file.id]);
+    await context.setOffline(true);
+    await page.reload();
+    for (const [index, date] of [range.from, range.to].entries()) {
+      await goToCalendarDate(page, date);
+      await page
+        .getByRole('button', { name: 'Open ' + commands[index]!.values.title, exact: true })
+        .click();
+      await expect(
+        page.getByRole('button', { name: 'Preview ' + fileName }).locator('img'),
+      ).toBeVisible();
+      await page.getByRole('button', { name: 'Close workout details' }).click();
+    }
+    await page.getByText('Offline details', { exact: true }).click();
+    await page.getByRole('button', { name: 'Remove offline data' }).click();
+    await expect.poll(keys).toEqual(['copy']);
+  } finally {
+    await context.setOffline(false);
+    await mutate(
+      api,
+      ids.map((id) => ({ action: 'workout.delete', id, expectedRevision: 1 })),
+    );
+    await api.post('/api/plugins/training/manage-file', {
+      headers,
+      data: {
+        id: file.id,
+        revision: file.revision,
+        action: 'delete',
+        confirm: true,
+        idempotencyKey: randomUUID(),
+      },
+    });
+  }
+});
+
+test('removing the saved calendar during a download keeps late file writes out', async ({
+  page,
+  context,
+}) => {
+  const api = context.request;
+  await signIn(api);
+  const id = randomUUID(),
+    date = localDate();
+  const created = await api.post('/api/plugins/training/uploads/file', {
+    headers,
+    multipart: {
+      metadata: JSON.stringify({ idempotencyKey: randomUUID() }),
+      file: {
+        name: 'late.gif',
+        mimeType: 'image/gif',
+        buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+      },
+    },
+  });
+  const file = await created.json();
+  const commands = [
+    {
+      action: 'workout.create',
+      values: {
+        id,
+        title: 'Delayed download',
+        sport: 'running',
+        schedule: { kind: 'independent', date },
+      },
+    },
+  ];
+  expect(
+    (
+      await api.post('/api/plugins/training/mutate', {
+        headers,
+        data: {
+          commands,
+          fileEdits: [
+            {
+              workoutId: id,
+              fileId: file.id,
+              exerciseId: null,
+              remove: false,
+              usage: 'preparation',
+            },
+          ],
+          idempotencyKey: randomUUID(),
+        },
+      })
+    ).ok(),
+  ).toBe(true);
+  try {
+    await page.addInitScript(() => {
+      const original = window.fetch;
+      window.fetch = async (...args) => {
+        const response = await original(...args);
+        if (String(args[0]).includes('/downloads/thumbnail?')) {
+          document.documentElement.dataset.delayed = 'true';
+          await new Promise<void>((resolve) =>
+            window.addEventListener('release-thumbnail', () => resolve(), { once: true }),
+          );
+          document.documentElement.dataset.delayed = 'released';
+        }
+        return response;
+      };
+    });
+    await page.goto('/calendar');
+    await expect(page.locator('html')).toHaveAttribute('data-delayed', 'true');
+    await onlineDetails(page).click();
+    await page.getByRole('button', { name: 'Remove offline data' }).click();
+    await expect(page.getByText('Offline data removed')).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event('release-thumbnail')));
+    await expect(page.locator('html')).toHaveAttribute('data-delayed', 'released');
+    await context.setOffline(true);
+    const reader = await context.newPage();
+    await reader.goto('/calendar');
+    await expect(reader.getByText(/No saved calendar|No offline calendar/).first()).toBeVisible();
+    await expect(reader.getByText('Delayed download')).toHaveCount(0);
+    await reader.close();
+  } finally {
+    await context.setOffline(false);
+    await mutate(api, [{ action: 'workout.delete', id, expectedRevision: 1 }]);
+    await api.post('/api/plugins/training/manage-file', {
+      headers,
+      data: {
+        id: file.id,
+        revision: file.revision,
+        action: 'delete',
+        confirm: true,
+        idempotencyKey: randomUUID(),
+      },
+    });
+  }
+});

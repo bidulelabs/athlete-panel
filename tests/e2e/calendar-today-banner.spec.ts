@@ -66,13 +66,12 @@ test('today’s session is marked completed from the banner and today’s card f
   await expect(row.locator('.calendar-today-facts')).toHaveText(
     '1h · 10.5 km · 160 m climbing · 4 × 3 min · 3:35 / km',
   );
-  const complete = row.getByRole('button', { name: `Mark completed: ${title}`, exact: true });
-  await expect(
-    row.getByRole('button', { name: `Open session: ${title}`, exact: true }),
-  ).toBeVisible();
+  const complete = row.getByRole('button', { name: 'Mark completed', exact: true });
+  await expect(row.getByRole('button', { name: 'Open session', exact: true })).toBeVisible();
   if (testInfo.project.name === 'mobile') {
     const rowBox = (await row.boundingBox())!;
     const buttonBox = (await complete.boundingBox())!;
+    expect(rowBox.height).toBeLessThan(340);
     expect(buttonBox.height).toBeGreaterThanOrEqual(44);
     expect(buttonBox.width).toBeGreaterThan(rowBox.width - 48);
     expect(
@@ -96,9 +95,7 @@ test('Open session shows the workout details of that row', async ({ page, baseUR
   const title = `Tempo ${randomUUID().slice(0, 8)}`;
   await signIn(page, 'dark');
   await planForToday(page, baseURL!, title, { sport: 'running', durationSeconds: 2400 });
-  await sessionRow(page, title)
-    .getByRole('button', { name: `Open session: ${title}`, exact: true })
-    .click();
+  await sessionRow(page, title).getByRole('button', { name: 'Open session', exact: true }).click();
   const inspector = page
     .getByRole('complementary', { name: 'Workout details' })
     .or(page.getByRole('dialog', { name: 'Workout details' }));
@@ -123,14 +120,14 @@ test('several workouts today get one row each and a rest day gets none', async (
   expect(titles.indexOf(morning)).toBeGreaterThanOrEqual(0);
   expect(titles.indexOf(morning)).toBeLessThan(titles.indexOf(evening));
   await sessionRow(page, morning)
-    .getByRole('button', { name: `Mark completed: ${morning}`, exact: true })
+    .getByRole('button', { name: 'Mark completed', exact: true })
     .click();
   await expect(
     sessionRow(page, morning).getByRole('button', { name: 'Completed', exact: true }),
   ).toBeDisabled();
   await expect(
     sessionRow(page, evening).getByRole('button', {
-      name: `Mark completed: ${evening}`,
+      name: 'Mark completed',
       exact: true,
     }),
   ).toBeEnabled();

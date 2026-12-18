@@ -64,6 +64,9 @@
     align-items: stretch;
     padding: 16px;
   }
+  .calendar-today-copy {
+    flex: 0 1 auto;
+  }
   .calendar-today-copy h2 {
     font-size: 19px;
   }

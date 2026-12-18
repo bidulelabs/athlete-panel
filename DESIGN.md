@@ -179,6 +179,8 @@ The compact header stays attached to its week. Keep dates/This week, five icon/v
 
 ### Workout inspector and dialogs
 
+Keep the common file strip near the workout overview and movement files beside their exercise. Use a still thumbnail for every image, a GIF label for animations and a document icon for PDFs. Show the filename and distinguish preparation from the workout log. The preview opens over the current view with explicit playback or page controls and zoom. Closing returns focus to the selected file.
+
 Place workout action contributions directly after Edit and Duplicate, before destructive actions. Allow whole buttons to wrap on phones. Preview timelines pair their visual shapes with a keyboard-accessible ordered segment list. Show an extension’s heading and divider only when it has content for the selected item.
 
 The inspector opens with a compact sport, date and close row above a wrapping workout title. Show known planned totals and a short main effort in accent ink. Keep the logging action and its live save message reachable as instructions scroll. Group work and recovery under a repeat count on a raised surface with a thin accent rule. Use tabular digits for lengths and targets, with each cue below its step. Pair exercise names with sets and reps, show rest separately and distinguish reported values on a raised surface. Place the plan link after the description in a full-width row at least 44px high.

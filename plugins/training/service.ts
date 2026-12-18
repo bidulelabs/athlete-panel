@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { markFileChanges, undoFileLinks } from './file-links';
+import { operationContracts, type FileEdit } from '@athlete-panel/contracts';
 import {
-  commandsSchema,
   raceCopyActor,
   raceEffortProposalActor,
   racePlanSchema,
@@ -69,34 +70,39 @@ export async function applyOwnerCommands(
   tx: Transaction,
   commands: Command[],
   auditActor = 'owner',
+  fileEdits: FileEdit[] = [],
 ) {
   const activityIds = commands.flatMap((command) =>
     command.action === 'workout.link' ? [command.activityId] : [],
   );
-  const result = applyCommands(
-    await loadWorkspace(tx, undefined, { records: 'linked', activityIds }),
-    commands,
-    { actor: 'owner' },
-  );
+  const initial = await loadWorkspace(tx, undefined, { records: 'linked', activityIds });
+  const workoutCopies = new Map<string, string>();
+  const result = applyCommands(initial, commands, { actor: 'owner', workoutCopies });
+  markFileChanges(initial, result.changes, commands, fileEdits);
   const id = result.changes.length
     ? await persistAndAudit(
         tx,
         result.changes,
         commands.map((c) => c.action).join(', '),
         auditActor,
+        { workoutCopies, fileEdits },
       )
     : null;
   if (result.changes.length) await checkRetainedDemoWorkspace(tx);
   return { id, changes: result.changes };
 }
 export async function mutate(body: unknown) {
-  const input = z
-    .object({ commands: commandsSchema, idempotencyKey: z.uuid() })
-    .strict()
-    .parse(body);
+  const input = operationContracts.training.mutate.input.parse(body);
   return transaction((tx) =>
-    idempotent(tx, input.idempotencyKey, { operation: 'mutate', commands: input.commands }, () =>
-      applyOwnerCommands(tx, input.commands),
+    idempotent(
+      tx,
+      input.idempotencyKey,
+      {
+        operation: 'mutate',
+        commands: input.commands,
+        ...(input.fileEdits ? { fileEdits: input.fileEdits } : {}),
+      },
+      () => applyOwnerCommands(tx, input.commands, 'owner', input.fileEdits),
     ),
   );
 }
@@ -259,6 +265,7 @@ export async function undoChangeInTransaction(tx: Transaction, changeId: string)
     `Undo: ${entry.summary}`,
     entry.actor === raceCopyActor ? raceCopyActor : 'owner',
   );
+  await undoFileLinks(tx, changeId, id);
   await tx`update host.changes set undone_at=now(),undo_id=${id} where id=${changeId}`;
   return { id, changes };
 }

@@ -1,7 +1,8 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import type { Completion } from '@athlete-panel/contracts';
+import { AttachedFiles } from './file-viewer';
+import type { Attachment, Completion } from '@athlete-panel/contracts';
 import { ChevronRight, X } from 'lucide-react';
 import {
   Button,
@@ -37,6 +38,7 @@ export function plannedSummary(workout: WorkoutReview, units: 'metric' | 'imperi
 }
 
 export function WorkoutReviewPanel({
+  attachments = [],
   workout,
   date,
   units,
@@ -49,6 +51,7 @@ export function WorkoutReviewPanel({
   plan,
   children,
 }: {
+  attachments?: Attachment[];
   workout: WorkoutReview;
   date: string | null;
   units: 'metric' | 'imperial';
@@ -109,7 +112,14 @@ export function WorkoutReviewPanel({
         </>
       )}
       {completionSection}
+      {attachments.some((l) => !l.exerciseId) && (
+        <section className="inspector-section">
+          <h3>Workout files</h3>
+          <AttachedFiles links={attachments.filter((l) => !l.exerciseId)} />
+        </section>
+      )}
       <ExercisePrescription
+        attachments={attachments}
         exercises={workout.exercises}
         completion={completion}
         imperial={units === 'imperial'}

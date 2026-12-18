@@ -1,84 +1,62 @@
 'use client';
-
 import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
   useState,
+  useRef,
+  useMemo,
+  useEffect,
+  useCallback,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import {
   AlertTriangle,
   Bike,
+  HeartPulse,
   Bluetooth,
   BluetoothConnected,
   BluetoothOff,
-  Pause,
-  Play,
-  RotateCcw,
-  SkipBack,
-  SkipForward,
   Volume2,
   VolumeX,
+  Maximize,
+  Minimize,
+  ChevronDown,
 } from 'lucide-react';
 import {
   Button,
-  PageHeader,
   localDate,
   useWorkspace,
   type ExtensionSelection,
   type PluginPageProps,
 } from '@athlete-panel/ui';
+import { powerBounds } from '../../plugins/training/public/shared';
+import { useHeartRate, useRideRecording, type FreshCadence } from './recording';
 import { TrainerCueAudio } from './audio';
+import { type LoadReleaseState } from './cockpit-parts';
+import { RideCockpit } from './ride-cockpit';
+import { usePreferences } from './preferences';
+import { feedback, supportsMode, settings } from './intervals';
 import {
-  PowerTargetGauge,
-  ResistanceModeCard,
-  SLOPE_PRESETS,
-  WorkoutProfileChart,
-  formatClock,
-  formatGrade,
-  gradeFeelLabel,
-  type LoadReleaseState,
-} from './cockpit-parts';
-import {
-  MAX_BIAS_PERCENT,
-  MIN_BIAS_PERCENT,
   RollingPowerWindow,
-  adjustBias,
-  adjustQuickWatts,
-  adjustSlope,
   createSessionState,
-  currentSegment,
+  finishSession,
   isSessionActive,
-  jumpToSegment,
-  nextSegment,
-  nextUpcomingSegment,
   pauseSession,
-  plannedCursorSeconds,
-  previousSegment,
-  resetBias,
   resetSession,
   resolveActiveCommand,
   selectResistanceMode,
   setBandUseErg,
   setQuickMode,
-  setSlope,
   startSession,
   tickFromTelemetry,
   tickSession,
-  toggleBailout,
-  toggleBandErg,
   type TrainerSessionState,
+  type RideCommand,
 } from './engine';
 import {
-  DEFAULT_QUICK_ERG_WATTS,
   buildTrainerPlan,
   createQuickErgPlan,
   isCyclingWorkout,
   listCyclingWorkouts,
   normalizeFtp,
-  resolveSegmentTarget,
   workoutCalendarHref,
 } from './timeline';
 import {
@@ -118,81 +96,12 @@ function readStoredErgFirstPref(): boolean {
 
 function defaultQuickWattsForFtp(ftp: number | null | undefined): number {
   const valid = normalizeFtp(ftp);
-  if (valid === null) return DEFAULT_QUICK_ERG_WATTS;
+  if (valid === null) return 150;
   return Math.max(60, Math.round((valid * 0.65) / 5) * 5);
 }
 
-function buildRiderHint(
-  session: TrainerSessionState,
-  previewCommand: ReturnType<typeof resolveActiveCommand>,
-  connected: boolean,
-  controlLost: boolean,
-  loadReleaseState: LoadReleaseState,
-  powerControlSupported: boolean,
-  slopeControlSupported: boolean,
-): string {
-  if (session.status === 'paused') {
-    if (!connected) {
-      return 'Paused — timer stopped. Connect a trainer to drive live resistance.';
-    }
-    if (controlLost) {
-      return 'Paused — trainer control was taken by another app. Reclaim control or disconnect to release flywheel load.';
-    }
-    if (loadReleaseState === 'released') {
-      return 'Paused — flywheel load released to 0.0% so you can coast freely.';
-    }
-    if (loadReleaseState === 'releasing') {
-      return 'Paused — releasing flywheel load…';
-    }
-    if (loadReleaseState === 'failed') {
-      return 'Paused — trainer did not confirm load release. Resistance may still be held; retry release or disconnect.';
-    }
-    return 'Paused — flywheel load release has not been confirmed yet. Disconnect if resistance is still held.';
-  }
-  const seg = currentSegment(session);
-  const scale = session.biasPercent / 100;
-  const band =
-    seg?.effort.kind === 'band'
-      ? {
-          min: Math.max(1, Math.round(seg.effort.minWatts * scale)),
-          max: Math.max(1, Math.round(seg.effort.maxWatts * scale)),
-        }
-      : null;
-
-  if (previewCommand?.mode === 'erg') {
-    if (session.plan.kind === 'quick') {
-      return `ERG holds ${previewCommand.watts} W automatically. Stay in one gear (Zwift Cog ready) and nudge watts with ±5 W / ±10 W.`;
-    }
-    if (band) {
-      return `ERG holds ${previewCommand.watts} W (midpoint of ${band.min}–${band.max} W). No shifting needed — use ±5% to nudge within range.`;
-    }
-    return `ERG holds ${previewCommand.watts} W automatically regardless of gear. Keep cadence steady; switch to Slope anytime if legs fade.`;
-  }
-
-  const grade = previewCommand?.gradePercent ?? session.slopePercent;
-  const feel = gradeFeelLabel(grade).toLowerCase();
-  if (connected && !slopeControlSupported) {
-    return powerControlSupported
-      ? 'This trainer does not advertise FTMS simulation or resistance control — ERG load is released so you can spin freely, or switch back to ERG.'
-      : 'This trainer does not advertise FTMS ERG, simulation, or resistance control — live telemetry only.';
-  }
-  if (connected && !powerControlSupported) {
-    if (band) {
-      return `Trainer supports Slope mode only — simulating ${formatGrade(grade)} (${feel}). Pace yourself inside ${band.min}–${band.max} W.`;
-    }
-    return `Trainer supports Slope mode only — simulating ${formatGrade(grade)} (${feel}). Shift gears or tap grade presets below.`;
-  }
-  if (session.bailoutToSlope) {
-    return `ERG paused — riding Slope at ${formatGrade(grade)} (${feel}). Tap a flatter preset or shift down to recover, then return to ERG.`;
-  }
-  if (band) {
-    return `Simulating ${formatGrade(grade)} (${feel}). Shift gears or tap grade buttons to pace yourself inside ${band.min}–${band.max} W.`;
-  }
-  return `Simulating ${formatGrade(grade)} (${feel}). Shift gears—or tap the grade buttons/presets below if using a Zwift Cog.`;
-}
-
 export default function TrainerPage({ data }: PluginPageProps) {
-  const { envelope, navigate } = useWorkspace();
+  const { envelope, navigate, publicDemo } = useWorkspace();
   const ftp = normalizeFtp(data.profile?.ftpWatts);
   const today = localDate(new Date(), data.profile?.timezone);
   const cyclingWorkouts = useMemo(() => listCyclingWorkouts(data, today), [data, today]);
@@ -202,7 +111,21 @@ export default function TrainerPage({ data }: PluginPageProps) {
 
   const [bluetoothSupported, setBluetoothSupported] = useState(true);
   const [preferErgForBands, setPreferErgForBands] = useState(true);
-  const [showExplainer, setShowExplainer] = useState(false);
+  const { prefs, update } = usePreferences();
+  const [fullscreen, setFullscreen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const change = () => setFullscreen(document.fullscreenElement === root.current);
+    document.addEventListener('fullscreenchange', change);
+    return () => document.removeEventListener('fullscreenchange', change);
+  }, []);
+  const toggleFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else if (fullscreen) setFullscreen(false);
+    else if (root.current?.requestFullscreen)
+      void root.current.requestFullscreen().catch(() => setFullscreen(true));
+    else setFullscreen(true);
+  };
 
   useEffect(() => {
     setBluetoothSupported(isWebBluetoothSupported());
@@ -265,6 +188,33 @@ export default function TrainerPage({ data }: PluginPageProps) {
     }),
   );
 
+  const heart = useHeartRate();
+  const { setRelay } = heart;
+  const [freshPower, setFreshPower] = useState<{ watts: number; at: number } | null>(null);
+  const [cadence, setCadence] = useState<FreshCadence | null>(null);
+  // A silent meter can remain connected while the ride is paused or waiting to start.
+  useEffect(() => {
+    if (!freshPower) return;
+    const timeout = setTimeout(() => setFreshPower(null), 5000);
+    return () => clearTimeout(timeout);
+  }, [freshPower]);
+  useEffect(() => {
+    if (!cadence) return;
+    const timeout = setTimeout(() => setCadence(null), 5000);
+    return () => clearTimeout(timeout);
+  }, [cadence]);
+  const recorded = useRideRecording(session, selectedWorkout, heart.reading, freshPower, cadence);
+  useEffect(() => {
+    setSession((s) => ({
+      ...s,
+      biasPercent: s.plan.kind === 'quick' ? 100 : prefs.bias,
+      autoExtend: prefs.auto,
+    }));
+  }, [prefs.auto, prefs.bias, session.original]);
+  const zones = useMemo(
+    () => powerBounds(ftp, data.profile?.powerZonePercentFtp),
+    [ftp, data.profile?.powerZonePercentFtp],
+  );
   const loadedPlanKeyRef = useRef<string>(
     `${selectionId}:${ftp ?? 'none'}:${selectedWorkout ? selectedWorkout.revision : 'missing'}:${planAnalysis.ok ? 'ok' : 'invalid'}`,
   );
@@ -272,6 +222,9 @@ export default function TrainerPage({ data }: PluginPageProps) {
     const nextKey = `${selectionId}:${ftp ?? 'none'}:${selectedWorkout ? selectedWorkout.revision : 'missing'}:${planAnalysis.ok ? 'ok' : 'invalid'}`;
     if (nextKey === loadedPlanKeyRef.current) return;
     loadedPlanKeyRef.current = nextKey;
+    // Autosave updates the workout revision. Keep a live or just-finished ride intact.
+    if (activePlan && session.plan.workoutId === activePlan.workoutId && session.status !== 'idle')
+      return;
     if (activePlan) {
       setSession(
         createSessionState(activePlan, {
@@ -283,7 +236,16 @@ export default function TrainerPage({ data }: PluginPageProps) {
       // Stop any running ride immediately when switching to an unloadable workout.
       setSession((prev) => resetSession(prev));
     }
-  }, [activePlan, ftp, planAnalysis.ok, preferErgForBands, selectedWorkout, selectionId]);
+  }, [
+    activePlan,
+    ftp,
+    planAnalysis.ok,
+    preferErgForBands,
+    selectedWorkout,
+    selectionId,
+    session.status,
+    session.plan.workoutId,
+  ]);
 
   const transportRef = useRef<TrainerTransport | null>(null);
   const audioRef = useRef<TrainerCueAudio | null>(null);
@@ -301,7 +263,11 @@ export default function TrainerPage({ data }: PluginPageProps) {
     tone: 'info' | 'warning' | 'danger';
     text: string;
   } | null>(null);
-  const [muted, setMuted] = useState(false);
+  const muted = prefs.muted;
+  const handleToggleMute = () => {
+    getAudio().unlock();
+    update({ muted: !muted });
+  };
   const [dispatchNonce, setDispatchNonce] = useState(0);
   const [loadReleaseState, setLoadReleaseState] = useState<LoadReleaseState>('idle');
   const [targetWriteFailed, setTargetWriteFailed] = useState(false);
@@ -366,7 +332,9 @@ export default function TrainerPage({ data }: PluginPageProps) {
       const promise =
         command.mode === 'erg'
           ? transport.setTargetPower(command.watts)
-          : transport.setSimulationGrade(command.gradePercent);
+          : command.mode === 'resistance'
+            ? transport.setResistancePercent(command.percent)
+            : transport.setSimulationGrade(command.gradePercent);
       void promise
         .then(() => {
           if (dispatchGenRef.current !== gen) return;
@@ -374,7 +342,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
         })
         .catch((err: unknown) => {
           if (dispatchGenRef.current !== gen) return;
-          lastDispatchedSignatureRef.current = null;
+          // Keep the failed signature until a different command or an explicit retry.
           setTargetWriteFailed(true);
           setNotice({
             tone: 'warning',
@@ -449,6 +417,9 @@ export default function TrainerPage({ data }: PluginPageProps) {
         setControlLost(false);
         setLoadReleaseState('idle');
         setTargetWriteFailed(false);
+        setRelay(null);
+        setFreshPower(null);
+        setCadence(null);
         powerSmootherRef.current.clear();
         setTelemetry((prev) => ({
           ...prev,
@@ -472,6 +443,10 @@ export default function TrainerPage({ data }: PluginPageProps) {
         }
       } else if (event.type === 'telemetry') {
         const now = event.data.timestampMs;
+        if (event.cadenceSampleRpm != null) setCadence({ rpm: event.cadenceSampleRpm, at: now });
+        if (event.powerSampleWatts !== null)
+          setFreshPower({ watts: event.powerSampleWatts, at: now });
+        if (event.heartSampleBpm != null) setRelay({ bpm: event.heartSampleBpm, at: now });
         const nextPower3s =
           event.powerSampleWatts !== null
             ? powerSmootherRef.current.push(event.powerSampleWatts, now)
@@ -505,7 +480,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
       void transport.disconnect().catch(() => {});
       audioRef.current?.dispose();
     };
-  }, [getAudio, getTransport]);
+  }, [getAudio, getTransport, setRelay]);
 
   // 250 ms wall-clock ticker while running plus immediate catch-up on visibilitychange.
   useEffect(() => {
@@ -539,18 +514,45 @@ export default function TrainerPage({ data }: PluginPageProps) {
     rawResolvedCommand?.mode === 'erg' && !powerControlSupported
       ? { mode: 'slope' as const, gradePercent: session.slopePercent }
       : rawResolvedCommand;
-  const commandSignature = resolvedCommand
-    ? resolvedCommand.mode === 'erg'
-      ? `erg:${resolvedCommand.watts}`
-      : `slope:${resolvedCommand.gradePercent.toFixed(1)}`
-    : 'release';
-  const activeCommand = useMemo<ReturnType<typeof resolveActiveCommand>>(() => {
-    if (commandSignature === 'release') return null;
-    if (commandSignature.startsWith('erg:')) {
-      return { mode: 'erg', watts: Number(commandSignature.slice(4)) };
+
+  const segment = session.plan.segments[session.segmentIndex];
+  const mode = segment ? settings(session, segment).mode : 'erg';
+  const incompatible = !supportsMode(
+    device,
+    mode === 'erg' && !powerControlSupported ? 'slope' : mode,
+  );
+  const activeCommand: RideCommand | null = incompatible ? null : resolvedCommand;
+  const commandSignature = JSON.stringify(activeCommand);
+  useEffect(() => {
+    if (incompatible && isSessionActive(session)) {
+      setSession((s) => pauseSession(s, Date.now()));
+      setNotice({
+        tone: 'warning',
+        text: 'Mode unavailable on this trainer. Choose another mode before resuming.',
+      });
     }
-    return { mode: 'slope', gradePercent: Number(commandSignature.slice(6)) };
-  }, [commandSignature]);
+  }, [incompatible, session.status]);
+  useEffect(() => {
+    getAudio().muted = muted;
+  }, [muted, getAudio]);
+  useEffect(() => {
+    powerSmootherRef.current = new RollingPowerWindow(prefs.smooth * 1000);
+  }, [prefs.smooth]);
+  const beat = heart.reading?.bpm ?? null;
+  const second = Math.floor(session.totalElapsedMs / 1000);
+  useEffect(() => {
+    if (mode !== 'hr') return;
+    const now = Date.now();
+    setSession((s) =>
+      feedback(
+        s,
+        now,
+        controlLost || connectionState !== 'connected' || targetWriteFailed ? null : beat,
+        device?.powerRange.maxWatts,
+        device?.powerRange.minWatts,
+      ),
+    );
+  }, [second, mode, beat, controlLost, connectionState, device, targetWriteFailed]);
   const lastDispatchedSignatureRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -655,30 +657,30 @@ export default function TrainerPage({ data }: PluginPageProps) {
   }, [sessionActive, session.status, session.totalElapsedMs]);
 
   const handleSelectWorkout = useCallback((nextId: string) => {
+    // Close the current ride on its own clock before loading a new prescription.
+    setSession((previous) => finishSession(previous, Date.now()));
     setSelectionId(nextId);
     const nextUrl =
       nextId === QUICK_SELECTION ? '/trainer' : `/trainer?workout=${encodeURIComponent(nextId)}`;
     window.history.replaceState(null, '', nextUrl);
   }, []);
 
-  const handleToggleErgPref = useCallback(() => {
-    setPreferErgForBands((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(ERG_FIRST_STORAGE_KEY, String(next));
-      } catch {
-        // Storage may be unavailable in private windows.
-      }
-      setSession((current) => setBandUseErg(current, next));
-      return next;
-    });
-  }, []);
+  const handleToggleErgPref = () => {
+    const next = !preferErgForBands;
+    try {
+      window.localStorage.setItem(ERG_FIRST_STORAGE_KEY, String(next));
+    } catch {
+      // Storage may be unavailable in private windows.
+    }
+    setSession((current) => setBandUseErg(current, next));
+    setPreferErgForBands(next);
+  };
 
   const handleConnect = useCallback(async () => {
     setNotice(null);
     setConnectionState('connecting');
     try {
-      const info = await getTransport().connect();
+      const info = await getTransport().connect(heart.sensor.deviceId);
       setDevice(info);
       setConnectionState('connected');
       lastDispatchedSignatureRef.current = null;
@@ -695,7 +697,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
         });
       }
     }
-  }, [getTransport]);
+  }, [getTransport, heart.sensor]);
 
   const handleDisconnect = useCallback(async () => {
     setSession((prev) => pauseSession(prev, Date.now()));
@@ -728,87 +730,6 @@ export default function TrainerPage({ data }: PluginPageProps) {
     );
   }, [connectionState, getAudio]);
 
-  const handleToggleMute = useCallback(() => {
-    setMuted((prev) => {
-      const next = !prev;
-      getAudio().muted = next;
-      return next;
-    });
-  }, [getAudio]);
-
-  const segment = currentSegment(session);
-  const upcoming = nextUpcomingSegment(session);
-
-  // Keyboard shortcuts for desktop cockpit use.
-  useEffect(() => {
-    if (!activePlan) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'SELECT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-
-      const isInteractiveControl = Boolean(
-        target?.closest('button, a, summary, [role="button"], [role="link"]'),
-      );
-
-      if (event.code === 'Space') {
-        if (isInteractiveControl) return;
-        event.preventDefault();
-        handleTogglePlay();
-      } else if (event.key === 'e' || event.key === 'E') {
-        if (!powerControlSupported) return;
-        event.preventDefault();
-        setSession((prev) => {
-          const seg = currentSegment(prev);
-          if (prev.plan.kind === 'quick') {
-            return setQuickMode(prev, prev.quickMode === 'erg' ? 'slope' : 'erg');
-          }
-          if (seg?.effort.kind === 'band' && !prev.bailoutToSlope) {
-            return toggleBandErg(prev);
-          }
-          return toggleBailout(prev);
-        });
-      } else if (event.key === '+' || event.key === '=') {
-        event.preventDefault();
-        setSession((prev) =>
-          prev.plan.kind === 'quick'
-            ? prev.quickMode === 'erg' && powerControlSupported
-              ? adjustQuickWatts(prev, 5)
-              : adjustSlope(prev, 0.5)
-            : adjustBias(prev, 5),
-        );
-      } else if (event.key === '-' || event.key === '_') {
-        event.preventDefault();
-        setSession((prev) =>
-          prev.plan.kind === 'quick'
-            ? prev.quickMode === 'erg' && powerControlSupported
-              ? adjustQuickWatts(prev, -5)
-              : adjustSlope(prev, -0.5)
-            : adjustBias(prev, -5),
-        );
-      } else if (event.key === '0') {
-        event.preventDefault();
-        setSession((prev) => resetBias(prev));
-      } else if (event.key === '[') {
-        event.preventDefault();
-        setSession((prev) => previousSegment(prev, Date.now()));
-      } else if (event.key === ']') {
-        event.preventDefault();
-        setSession((prev) => nextSegment(prev, Date.now()));
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activePlan, handleTogglePlay, powerControlSupported]);
-
   const openRoute = (href: string) => (event: ReactMouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
       return;
@@ -817,78 +738,9 @@ export default function TrainerPage({ data }: PluginPageProps) {
     navigate(href);
   };
 
-  // Derive preview target even while idle/paused so the athlete sees what starts on Play.
-  const previewCommand = useMemo(() => {
-    if (activeCommand) return activeCommand;
-    if (!segment) return null;
-    const rawPreview =
-      session.plan.kind === 'quick'
-        ? session.quickMode === 'slope' || session.bailoutToSlope
-          ? { mode: 'slope' as const, gradePercent: session.slopePercent }
-          : {
-              mode: 'erg' as const,
-              watts: Math.max(1, Math.round(session.quickWatts * (session.biasPercent / 100))),
-            }
-        : resolveSegmentTarget(segment, session.segmentElapsedMs / 1000, {
-            biasPercent: session.biasPercent,
-            bailoutToSlope: session.bailoutToSlope,
-            bandUseErg: session.bandUseErg,
-            slopePercent: session.slopePercent,
-          });
-    if (rawPreview?.mode === 'erg' && !powerControlSupported) {
-      return { mode: 'slope' as const, gradePercent: session.slopePercent };
-    }
-    return rawPreview;
-  }, [activeCommand, powerControlSupported, segment, session]);
-
-  const intervalDisplay = useMemo(() => {
-    if (!segment) return { value: '00:00', sub: 'No segment' };
-    if (segment.durationSeconds === null) {
-      return {
-        value: formatClock(session.segmentElapsedMs / 1000),
-        sub:
-          session.plan.kind === 'quick'
-            ? 'Elapsed · Quick session'
-            : 'Elapsed · Open lap (press Next)',
-      };
-    }
-    const remaining = Math.max(
-      0,
-      Math.ceil(segment.durationSeconds - session.segmentElapsedMs / 1000),
-    );
-    const totalRemaining =
-      session.plan.timedTotalSeconds > 0
-        ? Math.max(0, Math.ceil(session.plan.timedTotalSeconds - plannedCursorSeconds(session)))
-        : null;
-    return {
-      value: formatClock(remaining),
-      sub:
-        totalRemaining !== null
-          ? `Elapsed ${formatClock(session.totalElapsedMs / 1000)} · Left ${formatClock(totalRemaining)}`
-          : `Elapsed ${formatClock(session.totalElapsedMs / 1000)}`,
-    };
-  }, [segment, session]);
-
-  const activeMode: 'erg' | 'slope' = previewCommand?.mode === 'slope' ? 'slope' : 'erg';
-  const ergAvailable =
-    powerControlSupported && (session.plan.kind === 'quick' || segment?.effort.kind !== 'free');
-  const ergUnavailableReason = !powerControlSupported
-    ? 'Trainer does not advertise FTMS ERG power control'
-    : undefined;
-  const bandEffort = segment?.effort.kind === 'band' ? segment.effort : null;
-  const backToWorkoutHref = selectedWorkout ? workoutCalendarHref(selectedWorkout, data) : null;
+  const sensorActive = heart.status !== 'off' && heart.status !== 'failed';
   const isConnected = connectionState === 'connected';
-  const slopeControlSupported =
-    !device || device.simulationSupported || Boolean(device.features?.resistanceTargetSupported);
-  const riderHint = buildRiderHint(
-    session,
-    previewCommand,
-    isConnected,
-    controlLost,
-    loadReleaseState,
-    powerControlSupported,
-    slopeControlSupported,
-  );
+  const backToWorkoutHref = selectedWorkout ? workoutCalendarHref(selectedWorkout, data) : null;
   const handleRetryDispatch = useCallback(() => {
     setNotice(null);
     setTargetWriteFailed(false);
@@ -896,56 +748,130 @@ export default function TrainerPage({ data }: PluginPageProps) {
     setDispatchNonce((n) => n + 1);
   }, []);
 
-  return (
-    <div className="trainer-page">
-      <PageHeader
-        title="Smart trainer"
-        description="Control an FTMS Bluetooth trainer (e.g. KICKR CORE) in ERG or slope mode."
-        actions={
-          <div className="trainer-header-actions">
-            <span
-              className="trainer-status-pill"
-              data-state={connectionState}
-              role="status"
-              aria-live="polite"
-            >
-              <span className="trainer-status-dot" aria-hidden="true" />
-              {connectionState === 'connected'
-                ? `Connected · ${device?.name ?? 'FTMS Trainer'}`
-                : connectionState === 'connecting'
-                  ? 'Connecting…'
-                  : connectionState === 'reconnecting'
-                    ? `Reconnecting (${reconnectInfo?.attempt ?? 1}/${reconnectInfo?.maxAttempts ?? 4})…`
-                    : 'Not connected'}
-            </span>
-            {connectionState === 'connected' || connectionState === 'reconnecting' ? (
-              <Button type="button" variant="outline" onClick={() => void handleDisconnect()}>
-                <BluetoothOff size={16} />
-                Disconnect
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                disabled={!bluetoothSupported || connectionState === 'connecting'}
-                onClick={() => void handleConnect()}
-              >
-                <Bluetooth size={16} />
-                Connect trainer
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              aria-label={muted ? 'Unmute countdown cues' : 'Mute countdown cues'}
-              title={muted ? 'Unmute countdown cues' : 'Mute countdown cues'}
-              onClick={handleToggleMute}
-            >
-              {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-            </Button>
-          </div>
+  const pairing = (
+    <>
+      {' '}
+      <span
+        className="trainer-status-pill"
+        data-state={connectionState}
+        role="status"
+        aria-live="polite"
+      >
+        <span className="trainer-status-dot" aria-hidden="true" />
+        {connectionState === 'connected'
+          ? `Connected · ${device?.name ?? 'FTMS Trainer'}`
+          : connectionState === 'connecting'
+            ? 'Connecting…'
+            : connectionState === 'reconnecting'
+              ? `Reconnecting (${reconnectInfo?.attempt ?? 1}/${reconnectInfo?.maxAttempts ?? 4})…`
+              : 'Not connected'}
+      </span>
+      {connectionState === 'connected' || connectionState === 'reconnecting' ? (
+        <Button
+          type="button"
+          variant="outline"
+          aria-label="Disconnect"
+          title="Disconnect trainer"
+          onClick={() => void handleDisconnect()}
+        >
+          <BluetoothOff size={16} />
+          <span>Disconnect</span>
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          aria-label="Connect trainer"
+          title="Connect trainer"
+          disabled={
+            !bluetoothSupported || connectionState === 'connecting' || heart.status === 'connecting'
+          }
+          onClick={() => void handleConnect()}
+        >
+          <Bluetooth size={16} />
+          <span>Connect trainer</span>
+        </Button>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        disabled={!bluetoothSupported || connectionState === 'connecting'}
+        aria-label={
+          heart.status === 'reconnecting'
+            ? 'Cancel HR reconnect'
+            : heart.status === 'connecting'
+              ? 'Cancel HR pairing'
+              : sensorActive
+                ? 'Disconnect HR'
+                : 'Connect HR'
         }
-      />
+        data-paired={sensorActive}
+        title={heart.name || 'Pair a Bluetooth heart rate strap or watch'}
+        onClick={() =>
+          sensorActive ? heart.sensor.disconnect() : void heart.sensor.connect(device?.id)
+        }
+      >
+        <HeartPulse size={16} />
+        <span>
+          {heart.status === 'reconnecting'
+            ? 'Cancel HR reconnect'
+            : heart.status === 'connecting'
+              ? 'Cancel HR pairing'
+              : sensorActive
+                ? 'Disconnect HR'
+                : 'Connect HR'}
+        </span>
+      </Button>
+    </>
+  );
+  return (
+    <div ref={root} className="trainer-page" data-full={fullscreen}>
+      <header className="hb-head">
+        <h1 aria-label="Smart trainer">Smart trainer</h1>
+        <div className="hb-picker">
+          <h2>{session.plan.title}</h2>
+          <ChevronDown size={16} />
+          <select
+            aria-label="Session"
+            id="trainer-workout-select"
+            className="trainer-select"
+            value={selectionId}
+            onChange={(event) => handleSelectWorkout(event.target.value)}
+          >
+            <option value={QUICK_SELECTION}>Quick ERG / Slope (no workout)</option>
+            {cyclingWorkouts.length > 0 && (
+              <optgroup label="Saved cycling workouts">
+                {cyclingWorkouts.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.title}
+                    {item.date ? ` · ${item.date}` : item.planTitle ? ` · ${item.planTitle}` : ''}
+                    {item.ready ? '' : ' (needs FTP or steps)'}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        </div>
+        <div className="trainer-header-actions">
+          {pairing}
+          <Button
+            type="button"
+            variant="outline"
+            aria-label={muted ? 'Unmute countdown cues' : 'Mute countdown cues'}
+            title={muted ? 'Unmute countdown cues' : 'Mute countdown cues'}
+            onClick={handleToggleMute}
+          >
+            {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+          </Button>
 
+          <button
+            className="hb-icon"
+            aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
+            onClick={toggleFull}
+          >
+            {fullscreen ? <Minimize /> : <Maximize />}
+          </button>
+        </div>
+      </header>
       {!bluetoothSupported && (
         <div className="trainer-banner" data-tone="warning" role="status">
           <div className="trainer-banner-body">
@@ -1005,59 +931,12 @@ export default function TrainerPage({ data }: PluginPageProps) {
         </div>
       )}
 
-      <div className="trainer-toolbar">
-        <div className="trainer-picker">
-          <label htmlFor="trainer-workout-select">Session</label>
-          <select
-            id="trainer-workout-select"
-            className="trainer-select"
-            value={selectionId}
-            onChange={(event) => handleSelectWorkout(event.target.value)}
-          >
-            <option value={QUICK_SELECTION}>Quick ERG / Slope (no workout)</option>
-            {cyclingWorkouts.length > 0 && (
-              <optgroup label="Saved cycling workouts">
-                {cyclingWorkouts.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.title}
-                    {item.date ? ` · ${item.date}` : item.planTitle ? ` · ${item.planTitle}` : ''}
-                    {item.ready ? '' : ' (needs FTP or steps)'}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-        </div>
-        <div className="trainer-toolbar-meta">
-          <span>
-            {ftp !== null ? (
-              <>FTP {ftp} W</>
-            ) : (
-              <a
-                className="text-button"
-                href="/settings?tab=profile"
-                onClick={openRoute('/settings?tab=profile')}
-              >
-                Set FTP in Settings
-              </a>
-            )}
-          </span>
-          {backToWorkoutHref && (
-            <a
-              className="text-button"
-              href={backToWorkoutHref}
-              onClick={openRoute(backToWorkoutHref)}
-            >
-              Open workout details
-            </a>
-          )}
-        </div>
-      </div>
-
-      <p className="trainer-control-note">
-        Control-only: Athlete Panel drives trainer resistance and does not record FIT files or
-        auto-log completion. Record the ride on your Garmin (ANT+) or watch as usual.
-      </p>
+      {heart.status === 'failed' && (
+        <p className="trainer-control-note" role="status">
+          Heart rate sensor unavailable. Turn on Bluetooth heart rate broadcasting and try Connect
+          HR again.
+        </p>
+      )}
 
       {!planAnalysis.ok ? (
         <section className="trainer-issues" aria-label="Workout issues">
@@ -1089,457 +968,45 @@ export default function TrainerPage({ data }: PluginPageProps) {
           </div>
         </section>
       ) : (
-        <>
-          {session.status === 'completed' && (
-            <div className="trainer-banner" data-tone="warning" role="status">
-              <div className="trainer-banner-body">
-                <p className="trainer-banner-title">
-                  Ride complete · {formatClock(session.totalElapsedMs / 1000)} elapsed
-                </p>
-                <p className="trainer-banner-text">
-                  {!isConnected
-                    ? 'Nothing was auto-logged by Athlete Panel.'
-                    : controlLost
-                      ? 'Trainer control was lost — reclaim control or Disconnect to release flywheel load. Nothing was auto-logged by Athlete Panel.'
-                      : loadReleaseState === 'released'
-                        ? 'Trainer resistance has been released to 0% grade. Nothing was auto-logged by Athlete Panel.'
-                        : loadReleaseState === 'releasing'
-                          ? 'Releasing trainer resistance… Nothing was auto-logged by Athlete Panel.'
-                          : loadReleaseState === 'failed'
-                            ? 'Trainer did not confirm load release — use Retry release or Disconnect before stepping off. Nothing was auto-logged by Athlete Panel.'
-                            : 'Trainer load release has not been confirmed — Disconnect before stepping off if resistance is still held. Nothing was auto-logged by Athlete Panel.'}
-                </p>
-              </div>
-              <div className="trainer-control-group">
-                {backToWorkoutHref && (
-                  <Button type="button" onClick={() => navigate(backToWorkoutHref)}>
-                    Open workout to log completion
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setSession((prev) => resetSession(prev))}
-                >
-                  <RotateCcw size={16} />
-                  Ride again
-                </Button>
-              </div>
-            </div>
-          )}
-
-          <ResistanceModeCard
-            activeMode={activeMode}
-            ergAvailable={ergAvailable}
-            ergUnavailableReason={ergUnavailableReason}
-            status={session.status}
-            slopePercent={session.slopePercent}
-            preferErgForBands={preferErgForBands}
-            riderHint={riderHint}
-            showExplainer={showExplainer}
-            onSelectMode={(mode) => {
-              if (mode === 'erg' && !powerControlSupported) return;
-              setSession((prev) => selectResistanceMode(prev, mode));
-            }}
-            onToggleErgPref={handleToggleErgPref}
-            onToggleExplainer={() => setShowExplainer((open) => !open)}
-          />
-
-          <section className="trainer-cockpit" aria-label="Live trainer cockpit">
-            <div className="trainer-telemetry-grid">
-              <div className="trainer-metric">
-                <span className="trainer-metric-label">Power (3s)</span>
-                <span className="trainer-metric-value" data-testid="trainer-power-value">
-                  {telemetry.power3sWatts !== null ? (
-                    <>
-                      {telemetry.power3sWatts}
-                      <span className="trainer-metric-unit">W</span>
-                    </>
-                  ) : (
-                    '—'
-                  )}
-                </span>
-                <span className="trainer-metric-sub">
-                  {telemetry.powerWatts !== null
-                    ? `Instant ${telemetry.powerWatts} W`
-                    : connectionState === 'connected'
-                      ? 'Start pedaling for live power'
-                      : 'Connect trainer for live telemetry'}
-                </span>
-              </div>
-
-              <div className="trainer-metric" data-mode={activeMode}>
-                <span className="trainer-metric-label">
-                  {activeMode === 'erg' ? 'ERG Target' : 'Road Slope'}
-                </span>
-                <span className="trainer-metric-value" data-testid="trainer-target-value">
-                  {previewCommand ? (
-                    previewCommand.mode === 'erg' ? (
-                      <>
-                        {previewCommand.watts}
-                        <span className="trainer-metric-unit">W</span>
-                      </>
-                    ) : (
-                      formatGrade(previewCommand.gradePercent)
-                    )
-                  ) : (
-                    '—'
-                  )}
-                </span>
-                <span className="trainer-metric-sub">
-                  {session.status === 'paused'
-                    ? !isConnected
-                      ? 'Paused · timer stopped'
-                      : controlLost
-                        ? 'Paused · reclaim control to release load'
-                        : loadReleaseState === 'released'
-                          ? 'Paused · flywheel load released'
-                          : loadReleaseState === 'releasing'
-                            ? 'Paused · releasing flywheel load…'
-                            : loadReleaseState === 'failed'
-                              ? 'Paused · load release failed'
-                              : 'Paused · load release unconfirmed'
-                    : session.status === 'idle'
-                      ? previewCommand?.mode === 'erg'
-                        ? bandEffort
-                          ? `Ready · Midpoint of ${bandEffort.label}`
-                          : `Ready · ERG (${session.biasPercent}%)`
-                        : `Ready · ${gradeFeelLabel(session.slopePercent)}`
-                      : previewCommand?.mode === 'erg'
-                        ? bandEffort
-                          ? `Midpoint of ${bandEffort.label}`
-                          : session.plan.kind === 'quick'
-                            ? 'Quick ERG mode'
-                            : `ERG · ${session.biasPercent}% bias`
-                        : session.bailoutToSlope
-                          ? 'Slope bailout · ERG paused'
-                          : bandEffort
-                            ? `Aim ${bandEffort.label}`
-                            : gradeFeelLabel(session.slopePercent)}
-                </span>
-              </div>
-
-              <div className="trainer-metric">
-                <span className="trainer-metric-label">
-                  {segment?.durationSeconds === null ? 'Elapsed' : 'Interval'}
-                </span>
-                <span className="trainer-metric-value" data-testid="trainer-timer-value">
-                  {intervalDisplay.value}
-                </span>
-                <span className="trainer-metric-sub">{intervalDisplay.sub}</span>
-              </div>
-
-              <div className="trainer-metric">
-                <span className="trainer-metric-label">Cadence</span>
-                <span className="trainer-metric-value" data-testid="trainer-cadence-value">
-                  {telemetry.cadenceRpm !== null ? (
-                    <>
-                      {Math.round(telemetry.cadenceRpm)}
-                      <span className="trainer-metric-unit">rpm</span>
-                    </>
-                  ) : (
-                    '—'
-                  )}
-                </span>
-                <span className="trainer-metric-sub">
-                  {telemetry.heartRateBpm !== null
-                    ? `HR ${telemetry.heartRateBpm} bpm (trainer)`
-                    : telemetry.speedKph !== null
-                      ? `${telemetry.speedKph.toFixed(1)} km/h`
-                      : 'Trainer power + cadence'}
-                </span>
-              </div>
-            </div>
-
-            <PowerTargetGauge
-              status={session.status}
-              connected={isConnected}
-              controlLost={controlLost}
-              loadReleaseState={loadReleaseState}
-              command={previewCommand}
-              segment={segment}
-              biasPercent={session.biasPercent}
-              livePower={telemetry.power3sWatts}
-            />
-
-            {segment && session.plan.kind === 'workout' && (
-              <div className="trainer-cue-bar">
-                <div className="trainer-cue-now">
-                  <div className="trainer-cue-heading">
-                    <span className="trainer-step-tag" data-mode={activeMode}>
-                      {segment.stepLabel}
-                    </span>
-                    <span>{segment.effort.label}</span>
-                  </div>
-                  <p className="trainer-cue-text">{segment.cue}</p>
-                </div>
-                {upcoming && (
-                  <div className="trainer-up-next">
-                    Up next:{' '}
-                    <strong>
-                      {upcoming.stepLabel} · {upcoming.effort.label}
-                    </strong>
-                    {upcoming.durationSeconds !== null
-                      ? ` (${formatClock(upcoming.durationSeconds)})`
-                      : ' (Open lap)'}
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="trainer-controls">
-              <div className="trainer-control-group">
-                <Button type="button" className="trainer-primary-btn" onClick={handleTogglePlay}>
-                  {sessionActive ? (
-                    <>
-                      <Pause size={18} />
-                      Pause
-                    </>
-                  ) : (
-                    <>
-                      <Play size={18} />
-                      {session.status === 'paused'
-                        ? 'Resume'
-                        : session.status === 'completed'
-                          ? 'Restart'
-                          : 'Start ride'}
-                    </>
-                  )}
-                </Button>
-
-                {session.plan.kind === 'workout' && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="trainer-touch-btn"
-                      aria-label="Previous interval"
-                      onClick={() => setSession((prev) => previousSegment(prev, Date.now()))}
-                    >
-                      <SkipBack size={18} />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="trainer-touch-btn"
-                      aria-label={segment?.endsOnLapButton ? 'Next lap' : 'Next interval'}
-                      onClick={() => setSession((prev) => nextSegment(prev, Date.now()))}
-                    >
-                      <SkipForward size={18} />
-                      {segment?.endsOnLapButton ? 'Lap' : null}
-                    </Button>
-                  </>
-                )}
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="trainer-touch-btn"
-                  aria-label="Reset ride"
-                  onClick={() => setSession((prev) => resetSession(prev))}
-                >
-                  <RotateCcw size={16} />
-                </Button>
-              </div>
-
-              <div className="trainer-control-group">
-                {activeMode === 'erg' ? (
-                  session.plan.kind === 'quick' ? (
-                    <>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="trainer-touch-btn"
-                        onClick={() => setSession((prev) => adjustQuickWatts(prev, -10))}
-                      >
-                        −10 W
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="trainer-touch-btn"
-                        onClick={() => setSession((prev) => adjustQuickWatts(prev, -5))}
-                      >
-                        −5 W
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="trainer-touch-btn"
-                        onClick={() => setSession((prev) => adjustQuickWatts(prev, 5))}
-                      >
-                        +5 W
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="trainer-touch-btn"
-                        onClick={() => setSession((prev) => adjustQuickWatts(prev, 10))}
-                      >
-                        +10 W
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="trainer-touch-btn"
-                        aria-label="Decrease intensity 5%"
-                        disabled={session.biasPercent <= MIN_BIAS_PERCENT}
-                        onClick={() => setSession((prev) => adjustBias(prev, -5))}
-                      >
-                        −5%
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="trainer-bias-readout"
-                        title="Reset intensity bias to 100%"
-                        onClick={() => setSession((prev) => resetBias(prev))}
-                      >
-                        {session.biasPercent}%
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="trainer-touch-btn"
-                        aria-label="Increase intensity 5%"
-                        disabled={session.biasPercent >= MAX_BIAS_PERCENT}
-                        onClick={() => setSession((prev) => adjustBias(prev, 5))}
-                      >
-                        +5%
-                      </Button>
-                    </>
-                  )
-                ) : (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="trainer-touch-btn"
-                      aria-label="Decrease slope 1%"
-                      onClick={() => setSession((prev) => adjustSlope(prev, -1))}
-                    >
-                      −1%
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="trainer-touch-btn"
-                      aria-label="Decrease slope 0.5%"
-                      onClick={() => setSession((prev) => adjustSlope(prev, -0.5))}
-                    >
-                      −0.5%
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="trainer-touch-btn"
-                      aria-label="Increase slope 0.5%"
-                      onClick={() => setSession((prev) => adjustSlope(prev, 0.5))}
-                    >
-                      +0.5%
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="trainer-touch-btn"
-                      aria-label="Increase slope 1%"
-                      onClick={() => setSession((prev) => adjustSlope(prev, 1))}
-                    >
-                      +1%
-                    </Button>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {activeMode === 'slope' && (
-              <div className="trainer-presets-row" role="group" aria-label="Virtual grade presets">
-                <span className="trainer-presets-label">
-                  Virtual resistance presets (Zwift Cog friendly):
-                </span>
-                {SLOPE_PRESETS.map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    className="trainer-preset-btn"
-                    data-active={Math.abs(session.slopePercent - preset.grade) < 0.05}
-                    onClick={() => setSession((prev) => setSlope(prev, preset.grade))}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <p className="trainer-shortcuts-hint">
-              Shortcuts: Space play/pause · E ERG/Slope · −/+ adjust · 0 reset bias · [ / ]
-              prev/next interval
-            </p>
-          </section>
-
-          {session.plan.kind === 'workout' && (
-            <section className="trainer-profile-card" aria-label="Workout profile and intervals">
-              <div className="trainer-profile-header">
-                <h2>{session.plan.title}</h2>
-                <span className="trainer-control-note">
-                  {session.plan.timedTotalSeconds > 0
-                    ? `${formatClock(session.plan.timedTotalSeconds)} timed`
-                    : 'Open intervals'}
-                  {' · '}
-                  {session.plan.segments.length}{' '}
-                  {session.plan.segments.length === 1 ? 'segment' : 'segments'}
-                  {' · '}
-                  orange line inside band = ERG midpoint lock
-                </span>
-              </div>
-
-              <WorkoutProfileChart
-                plan={session.plan}
-                session={session}
-                onSelectSegment={(index) =>
-                  setSession((prev) => jumpToSegment(prev, index, Date.now()))
-                }
-              />
-
-              <ol className="trainer-segment-list" aria-label="Workout segments">
-                {session.plan.segments.map((seg, index) => {
-                  const active = index === session.segmentIndex;
-                  return (
-                    <li key={seg.id}>
-                      <button
-                        type="button"
-                        className="trainer-segment-row"
-                        data-active={active}
-                        aria-current={active ? 'step' : undefined}
-                        onClick={() => setSession((prev) => jumpToSegment(prev, index, Date.now()))}
-                      >
-                        <span className="trainer-segment-time">
-                          {seg.durationSeconds !== null
-                            ? `${formatClock(seg.startSeconds)}–${formatClock(seg.startSeconds + seg.durationSeconds)}`
-                            : 'Lap step'}
-                        </span>
-                        <span className="trainer-segment-main">
-                          <strong>
-                            {seg.stepLabel} · {seg.effort.label}
-                          </strong>
-                          {seg.notes && <div className="trainer-segment-cue">{seg.notes}</div>}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-            </section>
-          )}
-        </>
+        <RideCockpit
+          key={selectionId}
+          pairing={pairing}
+          s={session}
+          set={setSession}
+          prefs={prefs}
+          update={update}
+          ftp={ftp}
+          zones={zones}
+          heartZones={data.profile?.heartRateZones.cycling ?? []}
+          heart={heart.reading}
+          heartName={heart.name}
+          cadence={cadence}
+          freshPower={freshPower}
+          smoothed={telemetry.power3sWatts}
+          speed={telemetry.speedKph}
+          device={device}
+          connected={isConnected}
+          blocked={
+            connectionState === 'reconnecting' || connectionState === 'connecting' || incompatible
+          }
+          lost={controlLost}
+          release={loadReleaseState}
+          failed={targetWriteFailed}
+          togglePlay={handleTogglePlay}
+          toggleFull={toggleFull}
+          toggleMute={handleToggleMute}
+          preferErg={preferErgForBands}
+          toggleErg={handleToggleErgPref}
+          trace={recorded.trace}
+          saved={recorded.saved}
+          message={recorded.message}
+          details={backToWorkoutHref}
+          demo={publicDemo}
+        />
       )}
     </div>
   );
 }
-
 function TrainerLaunchAction({
   data,
   selection,
@@ -1577,7 +1044,9 @@ function TrainerPluginGuide() {
       <p>
         Control a Bluetooth FTMS smart trainer (such as Wahoo KICKR CORE) in{' '}
         <strong>Chrome, Edge, Brave, or Opera</strong> on macOS, Windows, Linux, ChromeOS, or
-        Android. Control-only — keep recording on your Garmin (ANT+) or watch.
+        Android. Pair an optional Bluetooth heart rate sensor with Connect HR. Finished rides save
+        automatically. Use Finish ride to log an early stop. You can review matching watch imports
+        in Activities.
       </p>
       <div className="trainer-plugin-links">
         <a className="text-button" href="/trainer" onClick={open('/trainer')}>

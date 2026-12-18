@@ -8,6 +8,12 @@ Use the documentation link for the version you installed. Each release page incl
 
 - The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal. No upgrade steps.
 
+### Trainer
+
+- [Trainer](features/trainer-control.md) shows target and actual power, time left, upcoming intervals and a colour-coded profile. Pair a Bluetooth heart-rate strap or watch, or ride without one. Finished rides save automatically, including partial workouts. Review matching watch imports in the ride summary or Activities.
+- On the [Trainer ride screen](features/trainer-control.md#changing-the-ride), tap ∞ to extend an interval, edit an upcoming effort for this ride, follow live graph traces or use full screen. Compatible trainers also offer manual resistance and heart-rate-guided ERG (HR+).
+- Follow the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation) or [local update](development.md#updating-a-local-checkout) with a verified backup. Rebuild, apply the new Activity Records migration and plugin composition, restart web and worker together and reload open tabs. Trainer remains optional.
+
 ## v0.15.0 (2026-12-17)
 
 You can now plan strength workouts around the equipment you have, choose a simpler race plan for road events and review how past runs or hikes affect your estimated finish time.

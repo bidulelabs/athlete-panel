@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import type { CommandInput } from '@athlete-panel/contracts';
+import {
+  workspaceStateSchema,
+  type TrainerRide,
+  type CommandInput,
+} from '@athlete-panel/contracts';
 
 const omitted = process.env.TRAINER_CONTROL_OMITTED === 'true';
 const activationUrl = '/api/plugins/host/plugins';
@@ -165,6 +169,7 @@ async function installMockKickr(page: Page, options: { targetFeatures?: number }
     const chars = new Map<number, ReturnType<typeof makeChar>>([
       [0x2acc, makeChar(0x2acc, Array.from(featureBuf))],
       [0x2ad8, makeChar(0x2ad8, Array.from(powerRangeBuf))],
+      [0x2ad6, makeChar(0x2ad6, [0, 0, 100, 0, 1, 0])],
       [0x2ad2, makeChar(0x2ad2)],
       [0x2ada, makeChar(0x2ada)],
       [0x2ad9, makeChar(0x2ad9)],
@@ -209,10 +214,28 @@ async function installMockKickr(page: Page, options: { targetFeatures?: number }
       },
     };
 
+    const heart = new EventTarget();
+    const strap = Object.assign(heart, {
+      id: 'strap',
+      name: 'Synthetic strap',
+      gatt: {
+        ...gatt,
+        async getPrimaryService(uuid: number) {
+          if (uuid !== 0x180d) throw new Error('Expected HR service');
+          return {
+            async getCharacteristic(id: number) {
+              if (id !== 0x2a37) throw new Error('Expected HR measurement');
+              return makeChar(id);
+            },
+          };
+        },
+      },
+    });
     Object.defineProperty(navigator, 'bluetooth', {
       configurable: true,
       value: {
-        async requestDevice() {
+        async requestDevice(options: { filters: { services: number[] }[] }) {
+          if (options.filters[0]?.services.includes(0x180d)) return strap;
           events.push('bluetooth:requestDevice');
           return device;
         },
@@ -232,6 +255,12 @@ async function installMockKickr(page: Page, options: { targetFeatures?: number }
         if (powerWatts !== null) dv.setInt16(6, powerWatts, true);
         if (hasHr) dv.setUint8(bytes.length - 1, heartRateBpm);
         emitChar(0x2ad2, Array.from(bytes));
+      },
+      emitHeart(bpm: number) {
+        emitChar(0x2a37, [1, bpm, 0]);
+      },
+      loseHeart() {
+        heart.dispatchEvent(new Event('gattserverdisconnected'));
       },
       emitControlLost() {
         emitChar(0x2ada, [0xff]);
@@ -414,7 +443,7 @@ test.describe('installed live smart trainer control', () => {
       await expect(page.getByText(/Pedal to start the timer/)).toHaveCount(0);
       await expect(page.getByTestId('trainer-power-value')).toHaveText('198W');
       await expect(page.getByTestId('trainer-cadence-value')).toHaveText('91rpm');
-      await expect(page.getByText('HR 144 bpm (trainer)')).toBeVisible();
+      await expect(page.getByTestId('trainer-heart-rate')).toContainText('144bpm');
       await expect(page.getByText(/-2 W · On target/)).toBeVisible();
       await expect(page.getByTestId('trainer-timer-value')).toHaveText(/^04:5\d$/);
 
@@ -684,6 +713,385 @@ test.describe('installed live smart trainer control', () => {
         ),
       )
       .toBe(1);
+  });
+
+  for (const theme of ['light', 'dark']) {
+    test(
+      'rides ramps with a separate HR sensor and saves a single activity in ' + theme,
+      async ({ page }, info) => {
+        await page.addInitScript(
+          (value) => localStorage.setItem('athlete-panel-theme', value),
+          theme,
+        );
+        await installMockKickr(page);
+        await login(page);
+        await setTrainerActivation(page, true);
+        const id = randomUUID();
+        const date = await page.evaluate(() =>
+          new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date()),
+        );
+        await mutate(page, [
+          {
+            action: 'workout.create',
+            values: {
+              id,
+              title: 'Pyramid ' + id.slice(0, 6),
+              sport: 'cycling',
+              sportSubgroup: 'virtual_ride',
+              schedule: { kind: 'independent', date },
+              steps: [
+                {
+                  kind: 'warmup',
+                  durationSeconds: 60,
+                  target: { kind: 'powerRampPercentFtp', startPercent: 45, endPercent: 85 },
+                },
+                {
+                  kind: 'work',
+                  durationSeconds: 30,
+                  target: { kind: 'powerPercentFtp', percent: 110 },
+                },
+                {
+                  kind: 'recovery',
+                  durationSeconds: 15,
+                  target: { kind: 'powerPercentFtp', percent: 50 },
+                },
+                {
+                  kind: 'work',
+                  durationSeconds: 30,
+                  target: { kind: 'powerWatts', min: 220, max: 250 },
+                },
+                {
+                  kind: 'cooldown',
+                  durationSeconds: 45,
+                  target: { kind: 'powerRampPercentFtp', startPercent: 75, endPercent: 45 },
+                },
+              ],
+            },
+          },
+        ]);
+        await page.goto('/trainer?workout=' + id);
+        await page.getByRole('button', { name: 'Connect trainer' }).click();
+        await page.getByRole('button', { name: 'Connect HR' }).click();
+        await expect(page.getByRole('button', { name: 'Disconnect HR' })).toBeVisible();
+        await page.getByRole('button', { name: 'Mute countdown cues', exact: true }).click();
+        const start = Date.now();
+        await page.clock.setFixedTime(start);
+        await page.getByRole('button', { name: 'Start ride' }).click();
+        await emitTelemetry(page, 132, 90);
+        await page.evaluate(() =>
+          (
+            window as unknown as { __mockKickr: { emitHeart(n: number): void } }
+          ).__mockKickr.emitHeart(148),
+        );
+        await expect(page.getByTestId('trainer-heart-rate')).toHaveText('148bpmZ3');
+        await expect(page.locator('.trainer-seg-group')).toHaveCount(5);
+        await expect(page.locator('.trainer-profile-svg linearGradient')).toHaveCount(2);
+        await page.clock.setFixedTime(start + 57000);
+        await expect(page.locator('.trainer-countdown')).toHaveText('3');
+        await page.clock.setFixedTime(start + 61000);
+        await emitTelemetry(page, 251, 91, 144);
+        await expect(page.locator('.trainer-seg-group[data-past=true]')).toHaveCount(1);
+        await expect(page.locator('.trainer-up-next')).toContainText('Recovery');
+        await expect(page.locator('.trainer-up-next')).toContainText('00:15');
+        await page.evaluate(() =>
+          (
+            window as unknown as { __mockKickr: { emitHeart(n: number): void } }
+          ).__mockKickr.emitHeart(162),
+        );
+        await expect(page.getByTestId('trainer-heart-rate')).toHaveText('162bpmZ4');
+        const cockpit = page.getByRole('region', { name: 'Live trainer cockpit' });
+        if (info.project.name === 'mobile') {
+          const bounds = await cockpit.boundingBox();
+          expect(bounds?.y).toBeGreaterThanOrEqual(56);
+          await expect(page.getByTestId('trainer-heart-rate')).toBeInViewport();
+        }
+        await cockpit.screenshot({
+          path:
+            '.runtime/trainer-control-review/profile-' + info.project.name + '-' + theme + '.png',
+          animations: 'disabled',
+        });
+        if (info.project.name === 'desktop') {
+          await page.setViewportSize({ width: 820, height: 1180 });
+          await expect(page.locator('.trainer-seg-group[data-current=true]')).toHaveCount(1);
+          await cockpit.screenshot({
+            path: '.runtime/trainer-control-review/profile-tablet-' + theme + '.png',
+            animations: 'disabled',
+          });
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+        await page.evaluate(() =>
+          (window as unknown as { __mockKickr: { loseHeart(): void } }).__mockKickr.loseHeart(),
+        );
+        await expect(page.getByTestId('trainer-heart-rate')).toContainText('144bpm');
+        await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Disconnect HR' })).toBeVisible();
+        await page.getByRole('button', { name: 'Disconnect HR' }).click();
+        const response = page.waitForResponse((r) => r.url().endsWith('/save-ride'));
+        await page.clock.setFixedTime(start + 181000);
+        const saved = await response;
+        expect(saved.ok(), await saved.text()).toBe(true);
+        const posted = saved.request().postDataJSON() as TrainerRide;
+        expect(posted.heartSamples).toEqual([
+          [0, 148],
+          [61, 162],
+        ]);
+        expect(posted.durationSeconds).toBe(180);
+        await expect(page.getByText(/Ride saved and linked/)).toBeVisible();
+        const state = workspaceStateSchema.parse(
+          (
+            await (
+              await page.request.get(
+                '/api/workspace?from=' + date + '&to=' + date + '&workouts=all',
+              )
+            ).json()
+          ).state,
+        );
+        const completion = state.workouts.find((w) => w.id === id)?.completion;
+        expect(completion?.status).toBe('completed');
+        expect(state.activities.find((a) => a.id === completion?.activityId)).toMatchObject({
+          provider: 'trainer',
+          durationSeconds: 180,
+          averagePowerWatts: 192,
+        });
+        expect(completion?.linkMethod).toBe('automatic');
+        await page.goto('/activities');
+        await page.getByRole('button', { name: 'View Pyramid ' + id.slice(0, 6) }).click();
+        const details = page.getByRole('dialog');
+        await expect(details.getByText('192 W')).toBeVisible();
+        await expect(details.getByRole('heading', { name: 'Heart-rate zones' })).toBeVisible();
+      },
+    );
+  }
+
+  test('Hybrid B previews a future edit, holds a recovery, switches loads and records the extension', async ({
+    page,
+  }, info) => {
+    await installMockKickr(page);
+    await login(page);
+    await setTrainerActivation(page, true);
+    const { id } = await setupCyclingRide(page);
+    await page.goto('/trainer?workout=' + id);
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const target = page.getByTestId('trainer-target-value');
+    const timer = page.getByTestId('trainer-timer-value');
+    await button('Connect trainer').click();
+    await expect(button('Disconnect')).toBeVisible();
+    const start = Date.now();
+    await page.clock.setFixedTime(start);
+    await button('Start ride').click();
+    await emitTelemetry(page, 0, 0);
+    await expect(page.getByText('Pedal to start the timer')).toBeVisible();
+    await emitTelemetry(page, 198, 92, 155);
+    await expect.poll(async () => (await readMockLog(page)).writes.at(-1)).toEqual([5, 200, 0]);
+    const writes = (await readMockLog(page)).writes.length;
+    await page.locator('.trainer-seg-group').nth(1).click();
+    if (info.project.name === 'desktop') {
+      const handle = button('Change power');
+      const box = await handle.boundingBox();
+      await page.mouse.move(box!.x + 20, box!.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(box!.x + 20, box!.y - 12, { steps: 5 });
+      await page.mouse.up();
+      await expect(button('Apply')).toBeEnabled();
+      await expect(page.locator('.hb-picked')).toContainText('Preview');
+    }
+    await button('Edit').click();
+    await page.getByLabel('Watts', { exact: true }).fill('275');
+    await page.getByLabel('Min rpm').fill('85');
+    await page.getByLabel('Max rpm').fill('95');
+    await button('Unlimited for selected block').click();
+    await expect(target).toHaveText('200W');
+    await expect(button('Pause')).toBeInViewport();
+    await page.screenshot({
+      path: '.runtime/trainer-control-review/edit-' + info.project.name + '.png',
+      animations: 'disabled',
+    });
+    await button('Apply').click();
+    await expect(page.locator('.trainer-up-next')).toContainText('275 W');
+    await expect(page.locator('.trainer-up-next')).toContainText('85–95 rpm');
+    expect((await readMockLog(page)).writes.length).toBe(writes);
+    await button('Undo edit').click();
+    await expect(page.locator('.trainer-up-next')).toContainText('240 W');
+    await button('Ride settings').click();
+    await button('2%').click();
+    await button('Close panel').click();
+    await button('Decrease intensity 2%').click();
+    await button('Decrease intensity 2%').click();
+    await expect(target).toHaveText('192W');
+    await button('Reset target').click();
+    await button('Unlimited interval').click();
+    await page.clock.setFixedTime(start + 310000);
+    await expect(timer).toHaveText('+00:10');
+    await expect(target).toHaveText('200W');
+    await button('Unlimited interval').click();
+    await expect(target).toHaveText('240W');
+    await button('Resistance').click();
+    await expect.poll(async () => (await readMockLog(page)).writes.at(-1)).toEqual([4, 35, 0]);
+    await button('Increase resistance 5%').click();
+    await expect.poll(async () => (await readMockLog(page)).writes.at(-1)).toEqual([4, 40, 0]);
+    await button('HR+').click();
+    await expect(target).toHaveText('145bpm');
+    await button('Increase heart rate 5 bpm').click();
+    await expect(target).toHaveText('150bpm');
+    await expect(page.getByText(/Holding power/)).toBeVisible();
+    await button('ERG · Auto-Watts').click();
+    await page.clock.setFixedTime(start + 551000);
+    await expect(target).toHaveText('120W');
+    await button('Unlimited interval').click();
+    await page.clock.setFixedTime(start + 750000);
+    await expect(timer).toHaveText('+00:20');
+    const save = page.waitForRequest((r) => r.url().endsWith('/save-ride'));
+    await button('Unlimited interval').click();
+    const body = (await save).postDataJSON();
+    expect(body).toMatchObject({ durationSeconds: 750, partial: false });
+    await expect(page.getByRole('dialog', { name: 'Ride summary' })).toContainText(
+      '+00:30 extended',
+    );
+    await expect(page.getByText(/Ride saved and linked/)).toBeVisible();
+    await page.screenshot({
+      path: '.runtime/trainer-control-review/summary-' + info.project.name + '.png',
+      animations: 'disabled',
+    });
+  });
+  test('HR+ waits for fresh power, makes one bounded change and stops adapting when HR drops out', async ({
+    page,
+  }) => {
+    await installMockKickr(page);
+    await login(page);
+    await setTrainerActivation(page, true);
+    await page.goto('/trainer');
+    const btn = (name: string) => page.getByRole('button', { name, exact: true });
+    await btn('Devices').click();
+    const sheet = page.getByRole('dialog', { name: 'Devices' });
+    await sheet.getByRole('button', { name: 'Connect trainer' }).click();
+    await expect(sheet.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+    await btn('Close panel').click();
+    const start = Date.now();
+    await page.clock.setFixedTime(start);
+    await btn('HR+').click();
+    await btn('Start ride').click();
+    await expect(page.getByText('Pedal to start the timer')).toBeVisible();
+    const targets = async () => (await readMockLog(page)).writes.filter((w) => w[0] === 5);
+    await expect.poll(targets).toEqual([[5, 100, 0]]);
+    for (let second = 0; second <= 21; second++) {
+      await page.clock.setFixedTime(start + second * 1000);
+      await emitTelemetry(page, 100, 80, 115);
+    }
+    await expect.poll(targets).toEqual([
+      [5, 100, 0],
+      [5, 106, 0],
+    ]);
+    await page.clock.setFixedTime(start + 30000);
+    await emitTelemetry(page, 105, 82);
+    await expect(page.getByText(/Holding power/)).toBeVisible();
+    await page.clock.setFixedTime(start + 57000);
+    await emitTelemetry(page, 105, 82);
+    expect(await targets()).toHaveLength(2);
+    await btn('ERG · Auto-Watts').click();
+    await expect.poll(async () => (await targets()).length).toBe(3);
+  });
+  test('Hybrid B keeps the clock and transport reachable on tablet and landscape phone', async ({
+    page,
+  }, info) => {
+    await installMockKickr(page);
+    await login(page);
+    await setTrainerActivation(page, true);
+    const { id } = await setupCyclingRide(page);
+    await page.goto('/trainer?workout=' + id);
+    await page.getByRole('button', { name: 'Start ride' }).click();
+    for (const [width, height] of [
+      [1024, 768],
+      [844, 390],
+      [390, 844],
+      [360, 740],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.getByRole('button', { name: 'Full screen', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Exit full screen' })).toBeVisible();
+      await page.locator('.trainer-seg-group').nth(1).click();
+      await page.getByRole('button', { name: 'Edit', exact: true }).click();
+      await expect(
+        page.getByRole('button', { name: 'Unlimited interval', exact: true }),
+      ).toBeInViewport();
+      await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeInViewport();
+      await expect(
+        page.getByRole('button', { name: 'Next interval', exact: true }),
+      ).toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      const fields = await page.locator('#hb-edit').boundingBox();
+      const controls = await page.locator('.hb-footer').boundingBox();
+      expect(fields!.y + fields!.height).toBeLessThanOrEqual(controls!.y + 1);
+      await page.screenshot({
+        path:
+          '.runtime/trainer-control-review/full-edit-' + info.project.name + '-' + width + '.png',
+        animations: 'disabled',
+      });
+      await page.getByRole('button', { name: 'Close selection' }).click();
+      await page.getByRole('button', { name: 'Exit full screen' }).click();
+    }
+  });
+  test('customizes cycling power zones and restores automatic values', async ({ page }) => {
+    await login(page);
+    await page.goto('/settings?tab=profile');
+    const limits = page.getByLabel('Cycling power zones · % FTP');
+    const save = page.getByRole('button', { name: 'Save profile', exact: true });
+    await limits.fill('55, 55, 85, 100, 120, 140');
+    await save.click();
+    await expect(page.getByText(/Enter six increasing/)).toBeVisible();
+    await limits.fill('50, 70, 85, 100, 120, 140');
+    await save.click();
+    await expect(page.getByText('Profile saved.')).toBeVisible();
+    await page.reload();
+    await expect(limits).toHaveValue('50, 70, 85, 100, 120, 140');
+    await page.getByRole('button', { name: 'Reset power zones' }).click();
+    await expect(limits).toHaveValue('55, 75, 90, 105, 120, 150');
+    await save.click();
+    await expect(page.getByText('Profile saved.')).toBeVisible();
+  });
+
+  test('recovers a partial ride after server failure and reload without a heart sensor', async ({
+    page,
+  }) => {
+    await login(page);
+    await setTrainerActivation(page, true);
+    const { id } = await setupCyclingRide(page);
+    await page.goto('/trainer?workout=' + id);
+    const path = '**/api/plugins/activity-records/save-ride';
+    let original: TrainerRide | undefined;
+    await page.route(path, async (route) => {
+      original = route.request().postDataJSON() as TrainerRide;
+      await route.abort();
+    });
+    await page.getByRole('button', { name: 'Start ride' }).click();
+    await page.getByRole('button', { name: 'Finish ride' }).click();
+    await page.getByRole('button', { name: 'Confirm finish' }).click();
+    await expect(page.getByText(/Ride stored on this device/)).toBeVisible();
+    expect(original).toMatchObject({ partial: true, heartSamples: [] });
+    await page.unroute(path);
+    const retry = page.waitForResponse((r) => r.url().endsWith('/save-ride') && r.ok());
+    await page.goto('/calendar');
+    const ack = await retry;
+    expect(ack.request().postDataJSON()).toEqual(original);
+    expect(await ack.json()).toMatchObject({ link: 'linked' });
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const db = await new Promise<IDBDatabase>((resolve) => {
+            const open = indexedDB.open('athlete-panel-trainer-v1');
+            open.onsuccess = () => resolve(open.result);
+          });
+          const count = db.transaction('pending').objectStore('pending').count();
+          db.close();
+          return new Promise<number>((resolve) => {
+            count.onsuccess = () => resolve(count.result);
+          });
+        }),
+      )
+      .toBe(0);
   });
 
   for (const phase of ['waiting for power', 'riding']) {

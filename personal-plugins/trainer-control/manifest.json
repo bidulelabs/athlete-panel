@@ -1,13 +1,14 @@
 {
   "id": "trainer-control",
   "name": "Smart trainer control",
-  "description": "Control an FTMS Bluetooth smart trainer (e.g. KICKR CORE) in ERG or slope mode",
-  "version": "0.1.0",
+  "description": "Ride structured workouts, control an FTMS trainer and record power and Bluetooth heart rate",
+  "version": "0.2.0",
   "hostApi": "^1.9.0",
   "activation": "live",
   "dependencies": {
-    "training": "^2.22.0",
-    "athlete": "^1.7.0"
+    "training": "^2.35.0",
+    "athlete": "^1.14.0",
+    "activity-records": "^2.9.0"
   },
   "required": false,
   "routes": [

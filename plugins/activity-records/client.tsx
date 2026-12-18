@@ -43,6 +43,10 @@ import { useActivitiesInRange } from './use-activities-in-range';
 import { ActivityMetrics, ActivitySportControl, DownloadActivityRoute } from './public/client';
 import './client.css';
 
+import { TrainerSync } from './trainer-sync';
+import { TrainerMatches } from './trainer-matches';
+export const contributions = { 'trainer-sync': TrainerSync };
+
 function metricCoverage(
   summary: ReturnType<typeof activityMetricSummary>,
   metric: 'duration' | 'distance',
@@ -121,13 +125,16 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
     <div className="activities-page">
       <PageHeader
         title="Activities"
-        description="Your imported sessions, linked to the training you planned."
+        description="Your recorded sessions, linked to the training you planned."
         actions={imports.map(({ id, path, label }) => (
           <Button key={id} variant="outline" className="button" onClick={() => navigate(path)}>
             {label} <ArrowUpRight size={15} />
           </Button>
         ))}
       />
+      {activitiesInPeriod.some((a) => a.provider === 'trainer') && (
+        <TrainerMatches from={from} to={to} />
+      )}
       <HistoryNavigation
         label="Activity dates"
         from={from}

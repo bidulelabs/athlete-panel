@@ -1,11 +1,48 @@
 'use client';
 
 import { activityProviderLabel, type Activity } from '@athlete-panel/contracts';
-import { ActivityDetailSlot, distance, duration, elevation } from '@athlete-panel/ui';
-import { useId, type ReactNode } from 'react';
+import { ActivityDetailSlot, useWorkspace, distance, duration, elevation } from '@athlete-panel/ui';
+import { zoneNumber } from '../training/public/shared';
+import { useEffect, useState, useId, type ReactNode } from 'react';
 import './activity-metrics.css';
 
 type Units = 'metric' | 'imperial';
+
+function TrainerZones({ activity }: { activity: Activity }) {
+  const { request, data } = useWorkspace();
+  const bounds = data.profile?.heartRateZones.cycling;
+  const [zones, setZones] = useState<number[]>([]);
+  useEffect(() => {
+    let stale = false;
+    setZones([]);
+    if (!bounds?.length) return;
+    void request('activity-records', 'ride-cardio', { id: activity.id }).then(
+      ({ heartSamples }) => {
+        if (stale || !heartSamples.length) return;
+        const seconds = Array.from({ length: bounds.length + 1 }, () => 0);
+        for (const [, bpm] of heartSamples) {
+          const zone = zoneNumber(bpm, bounds);
+          if (zone) seconds[zone - 1] = (seconds[zone - 1] ?? 0) + 1;
+        }
+        setZones(seconds);
+      },
+      () => {
+        /* Keep the aggregate facts available offline. */
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, [activity.id, bounds, request]);
+  return zones.length ? (
+    <HeartRateZones
+      zones={zones}
+      source="Trainer · sampled seconds in cycling"
+      upperBoundsBpm={bounds}
+      elapsedSeconds={activity.durationSeconds ?? undefined}
+    />
+  ) : null;
+}
 
 function averageRate(activity: Activity, units: Units) {
   const { distanceMeters, durationSeconds, sport } = activity;
@@ -146,6 +183,7 @@ export function ActivityMetrics({
   const zones = activity.heartRateZoneSeconds;
   return (
     <div className="activity-detail-facts">
+      {activity.trainerPartial && <p>Partial ride · Ended early in Trainer</p>}
       <dl className="activity-detail-metrics">
         <Metric label="Duration">
           {activity.durationSeconds === null ? 'Unavailable' : duration(activity.durationSeconds)}
@@ -172,6 +210,9 @@ export function ActivityMetrics({
         {activity.maxHeartRateBpm != null && (
           <Metric label="Peak heart rate">{heartRate(activity.maxHeartRateBpm)}</Metric>
         )}
+        {activity.averagePowerWatts != null && (
+          <Metric label="Average power">{activity.averagePowerWatts} W</Metric>
+        )}
         {apple?.estimatedElevationMeters != null && (
           <Metric label="Route climbing estimate">
             {elevation(apple.estimatedElevationMeters, units)}
@@ -184,6 +225,9 @@ export function ActivityMetrics({
         </Metric>
         <Metric label="Source">{apple ? `${source} · ${apple.recordingSource}` : source}</Metric>
       </dl>
+      {activity.provider === 'trainer' && activity.averageHeartRateBpm != null && (
+        <TrainerZones activity={activity} />
+      )}
       <ActivityDetailSlot activity={activity} />
       {activity.provider === 'garmin' && zones?.some((seconds) => seconds !== null) && (
         <HeartRateZones zones={zones} source={source} />

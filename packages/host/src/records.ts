@@ -14,6 +14,8 @@ export class RecordRepository<T extends StoredRecord> {
   constructor(
     readonly schema: string,
     private readonly schemas: Record<string, ZodType<T>>,
+    /** Optional plugin projection. External identity lookups must see the writer's raw records. */
+    private readonly readRelation = 'records',
   ) {
     if (!/^[a-z][a-z0-9_]*$/.test(schema)) throw new Error('Invalid schema');
   }
@@ -21,7 +23,7 @@ export class RecordRepository<T extends StoredRecord> {
     const sql = tx ?? connection();
     const rows = await sql<
       { data: unknown }[]
-    >`select data from ${sql(this.schema + '.records')} where kind=${kind} and deleted=false order by id`;
+    >`select data from ${sql(this.schema + '.' + this.readRelation)} where kind=${kind} and deleted=false order by id`;
     return rows.map((row) => this.parse(kind, row.data));
   }
   async range(
@@ -46,7 +48,7 @@ export class RecordRepository<T extends StoredRecord> {
       : sql`false`;
     const rows = await sql<
       { data: unknown }[]
-    >`select data from ${sql(this.schema + '.records')} where kind=${kind} and deleted=false
+    >`select data from ${sql(this.schema + '.' + (externalIds.length ? 'records' : this.readRelation))} where kind=${kind} and deleted=false
       and (${dateMatch} ${dates.length ? sql`or data->>'localDate'=any(${dates}::text[])` : sql``}
         ${ids.length ? sql`or id=any(${ids})` : sql``}
         ${externalIds.length ? sql`or data->>'externalId'=any(${externalIds})` : sql``}) order by id`;

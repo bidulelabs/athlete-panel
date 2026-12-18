@@ -5,6 +5,8 @@ import type { RequestBudget } from '../packages/host/src/request-budget';
 
 export const restrictedDemoOperations: ReadonlySet<string> = new Set([
   'host/plugins',
+  'activity-records/save-ride',
+  'activity-records/resolve-ride',
   'athlete/onboarding',
   'athlete/choose-activity-source',
   'garmin/configure',

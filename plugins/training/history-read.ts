@@ -27,6 +27,9 @@ export async function recentChanges(
           or (coalesce(nullif(c->'before','null'::jsonb),'{}'::jsonb) - array['id','revision'])
             is distinct from (coalesce(nullif(c->'after','null'::jsonb),'{}'::jsonb) - array['id','revision'])
           or c->'beforeEffectiveDate' is distinct from c->'afterEffectiveDate'
+          or (c->>'entity'='workout' and exists (
+            select 1 from training.file_history f where f.change_id=recent.id and f.workout_id=c->>'id'
+          ))
       )
       select (select count(*)::int from visible) as count,
         (select coalesce(c#>>'{after,title}',c#>>'{before,title}',
@@ -64,7 +67,11 @@ export async function changeDetails(body: unknown) {
   const [row] =
     await connection()`select id,created_at,summary,undone_at,actor,changes from host.changes where id=${id}`;
   assert(row, 'not_found', 'This training change is no longer available.', 404);
+  const files = await connection()<
+    { workout_id: string }[]
+  >`select workout_id from training.file_history where change_id=${id}`;
   return operationContracts.training['history-details'].output.parse({
+    ...(files.length && { workoutFileChanges: files.map((f) => f.workout_id) }),
     id: row.id,
     createdAt: row.created_at.toISOString(),
     summary: row.summary,

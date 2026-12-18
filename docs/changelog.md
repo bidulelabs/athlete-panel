@@ -4,17 +4,25 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Workout files
+
+- Attach PDFs, photos and animated GIFs to a workout or an exercise, before training or in the log. Reuse them from **Training plans → File library**. Calendar saves preparation files for offline viewing. During the [coordinated upgrade](development.md#workout-files-upgrade), run `pnpm db:migrate` to apply Training migration 004 and record the new Training, Calendar and Agent Bridge versions. Check proxy limits and allow for larger backups.
+
 ### Profile
 
-- In **Settings → Profile & zones**, record where your heart-rate zones, resting heart rate and maximum heart rate come from (**Tested**, **Device estimate** or **Entered**) and the day, and read them back as `178 bpm · Tested on 12 Mar`. Existing profiles show no source until you add one. Changing a value from an assistant's proposal without sending its source removes that source, so a source never describes another number. An assistant with Full coaching reads the sources in the profile and can propose them with a value; review shows one row per changed source. There is no migration. A profile that has a source cannot be read by an earlier version, so roll back only with the matching pre-upgrade backup once one was saved.
+- In **Settings → Profile & zones**, record where your heart-rate zones, resting heart rate and maximum heart rate come from (**Tested**, **Device estimate** or **Entered**) and the day, and read them back as `178 bpm · Tested on 12 Mar`. Existing profiles show no source until you add one. Changing a value from an assistant's proposal without sending its source removes that source, so a source never describes another number. An assistant with Full coaching reads the sources in the profile and can propose them with a value; review shows one row per changed source. During the [coordinated upgrade](development.md#threshold-source-upgrade), run `pnpm db:migrate` to record the new Athlete, Training and Agent Bridge versions in the stored composition. There is no new SQL migration. A profile that has a source cannot be read by an earlier version, so roll back only with the matching pre-upgrade backup once one was saved.
 
 ### Race preparation
 
 - The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal. No upgrade steps.
 
+### Activities
+
+- **Activities** now says at the top whether your log is complete for the selected dates, for example **2 planned sessions have nothing recorded · 1 imported session is not linked.** Each part opens the matching sessions: the planned ones in Calendar, the unlinked imports as a filter on the list. Sessions you logged by hand appear in the list with the source **Manual**. No upgrade steps.
+
 ### Agent access and coaching
 
-- An assistant connected with **Full coaching** can now propose changes to your goals text, heart rate zones, resting heart rate and maximum heart rate, so the goals can follow a race that was replaced. You review each change as a before and after row. Tick **Allow proposals to change goals and heart rate settings** under **Customize permissions** to give it to another connection. Existing connections do not have it: approve a new connection, and a Full coaching connection without it reads as **Customized**. Update the training skills from your instance or checkout. There is no migration, and nothing changes in saved data.
+- An assistant connected with **Full coaching** can now propose changes to your goals text, heart rate zones, resting heart rate and maximum heart rate, so the goals can follow a race that was replaced. You review each change as a before and after row. Tick **Allow proposals to change goals and heart rate settings** under **Customize permissions** to give it to another connection. Existing connections do not have it: approve a new connection, and a Full coaching connection without it reads as **Customized**. Update the training skills from your instance or checkout. During the [coordinated upgrade](development.md#agent-profile-update-upgrade), run `pnpm db:migrate` to record the new Agent Bridge version in the stored composition. There is no new SQL migration, and nothing changes in saved data.
 
 ## v0.15.0 (2026-12-17)
 

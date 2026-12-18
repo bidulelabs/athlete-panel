@@ -12,7 +12,7 @@ export function contentSecurityPolicy(nodeEnv: string | undefined = process.env.
     "default-src 'self'",
     scriptSrc,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' https://data.geopf.fr",
+    "img-src 'self' blob: https://data.geopf.fr",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -33,7 +33,7 @@ const workspaceRoot = resolve(import.meta.dirname, '../..');
 const config: NextConfig = {
   output: 'standalone',
   outputFileTracingRoot: workspaceRoot,
-  serverExternalPackages: ['postgres'],
+  serverExternalPackages: ['postgres', 'sharp'],
   poweredByHeader: false,
   experimental: { externalDir: true },
   async headers() {

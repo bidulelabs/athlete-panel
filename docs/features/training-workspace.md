@@ -118,6 +118,10 @@ A plan opens with one week expanded: the week that holds today, or the next week
 
 Activating a workout opens the existing full inspector as a modal Sheet over the plan on desktop and phone. Viewing sends no mutation. Explicit Edit controls open the existing workout editor; inspector logging, linking and other actions remain available. Workout Duplicate and Delete also use the shared confirmation popup with explicitly named actions, matching the plan controls. Escape closes one layer, focus returns to the initiating control, and resizing preserves editor drafts. Failed saves retain their drafts and errors. Escape or a tap outside a changed workout or completion editor asks “Discard your changes?” first. Cancel returns to the form with every edit. Discard changes closes only that editor without saving. An editor with nothing changed, including one edited back to its stored values, closes at once, and a number field holding an unfinished entry counts as a change. While the save is in flight Escape and a tap outside do nothing, so the prompt cannot be left open behind a saved workout, and a prompt still open when the editor is replaced, for example when offline access ends, disappears with it. The editor’s own Cancel and close buttons never ask. This is a presentation change: training data, permissions, runtime contracts, composition and migrations stay unchanged. Activation uses the normal build/restart; rollback to the immediate predecessor needs only compatible code.
 
+### Workout and exercise files
+
+[Workout files](workout-files.md) defines preparation and log attachments. The workout editor and completion editor provide a picker for the whole session and for each prescribed exercise. An editor can detach a link while leaving the reusable original in the library. Duplication carries only preparation links. The owner can undo a file edit through Recent changes.
+
 ### Markdown descriptions and notes
 
 Requirement source: the owner approved the Markdown implementation plan on 2026-10-30, with plain textareas and Save, no toolbar or preview, GitHub-style text formatting, and completion notes included while interval notes and exercise instructions remain plain text.
@@ -249,7 +253,7 @@ The [weekly summary component](../../plugins/calendar/weekly-summary.tsx) render
 
 The [runtime contracts](../../packages/contracts/src/index.ts) are authoritative. UI operations and the external agent call the same engine. See [architecture](../architecture.md) and [agent training](agent-training.md) for transaction and permission boundaries. Restore and upgrade procedures are centralized in [development](../development.md).
 
-Resting and maximum heart rate are optional profile fields: existing profiles stay unchanged until the owner saves the profile, and the same strict-validation rollback caveat as the week-start field applies once they are saved. The optional `thresholdSources` of the profile follows the same rule: a profile saved without sources has no such field, and an older parser refuses a profile that has it.
+Resting and maximum heart rate are optional profile fields: existing profiles stay unchanged until the owner saves the profile, and the same strict-validation rollback caveat as the week-start field applies once they are saved. The optional `thresholdSources` of the profile follows the same rule: a profile saved without sources has no such field, and an older parser refuses a profile that has it. The release follows the [threshold source upgrade](../development.md#threshold-source-upgrade): `pnpm db:migrate` records the new plugin versions in the stored composition, with no new SQL migration.
 
 An interval's lap button end is an optional `endsOnLapButton` field: steps with a time or distance keep their stored shape, and the same strict-validation rollback caveat applies once a step ending on the lap button is saved. Athlete Panel does not export workouts to Garmin, so nothing reaches the watch.
 

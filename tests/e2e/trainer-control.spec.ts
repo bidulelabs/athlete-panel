@@ -381,7 +381,8 @@ test.describe('installed live smart trainer control', () => {
           .getByRole('navigation', { name: 'Main navigation' })
           .locator('a.nav-link')
           .allTextContents();
-        expect(navLabels.indexOf('Trainer')).toBe(navLabels.indexOf('Health') + 1);
+        const entryIndex = (name: string) => navLabels.findIndex((label) => label.startsWith(name));
+        expect(entryIndex('Trainer')).toBe(entryIndex('Health') + 1);
       }
 
       // Track any unintended backend writes during the entire trainer session

@@ -327,13 +327,15 @@ export function WorkspaceApp({
     },
     [endSession],
   );
-  const hasNavigationFacts = slots.some(
-    (slot) => slot.kind === 'navigation-fact' && activeIds.has(slot.pluginId),
+  const navigationFactPluginIds = new Set(
+    slots
+      .filter((slot) => slot.kind === 'navigation-fact' && activeIds.has(slot.pluginId))
+      .map((slot) => slot.pluginId),
   );
   const factState = useTodayState(
     readRange,
     today,
-    hasNavigationFacts && Boolean(loaded),
+    navigationFactPluginIds.size > 0 && Boolean(loaded),
     loaded && loaded.read.from <= today && today <= loaded.read.to
       ? loaded.envelope.state
       : undefined,
@@ -585,7 +587,8 @@ export function WorkspaceApp({
         renderFact={(page) =>
           workspaceValue &&
           factState &&
-          page.pluginId && (
+          page.pluginId &&
+          navigationFactPluginIds.has(page.pluginId) && (
             <WorkspaceContext.Provider value={workspaceValue}>
               <NavigationFact pluginId={page.pluginId} state={factState} />
             </WorkspaceContext.Provider>

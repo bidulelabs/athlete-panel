@@ -104,8 +104,10 @@ test('each entry says one plain fact from its own page', async ({ page }) => {
     /^Garmin synced today at \d\d:\d\d$/,
   );
   await expect(page.getByText('Today: Threshold intervals, 1h', { exact: true })).toBeVisible();
-  for (const name of ['Charts', 'Training plans', 'Activities', 'Settings'])
+  for (const name of ['Charts', 'Training plans', 'Activities', 'Settings']) {
     await expect(entry(page, name)).not.toHaveAccessibleDescription(/.+/);
+    await expect(entry(page, name)).not.toHaveAttribute('aria-describedby', /.+/);
+  }
   await page.getByRole('navigation', { name: 'Main navigation' }).screenshot({
     path: test.info().outputPath('sidebar-facts.png'),
   });

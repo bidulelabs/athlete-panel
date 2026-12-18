@@ -501,7 +501,9 @@ export function assertReadableSources(
                 ? context.periods
                 : kind === 'racePlan'
                   ? (context.racePlans ?? [])
-                  : [];
+                  : kind === 'event'
+                    ? context.events
+                    : [];
     assert(
       items.some((i) => i.id === command.id),
       'out_of_scope',
@@ -547,26 +549,22 @@ export function assertReadableSources(
     }
   }
 }
-function assertEventCreation(change: EntityChange, after: WorkspaceState, scope: Scope) {
+function assertEventChange(change: EntityChange, after: WorkspaceState, scope: Scope) {
   assert(
     scope.allowEventCreation === true,
     'forbidden',
-    'This grant does not allow creating races or goals. Approve a new connection with event creation enabled.',
-    403,
-  );
-  assert(
-    change.before === null && change.after !== null,
-    'forbidden',
-    'Agents may only create events, not update or delete them.',
+    'This grant does not allow creating or changing races or goals. Approve a new connection with event creation enabled.',
     403,
   );
   const event = change.after as TrainingEvent;
-  assert(
-    event.kind === 'race' || event.kind === 'goal',
-    'forbidden',
-    'Agents may only create races and dated goals.',
-    403,
-  );
+  const previous = change.before as TrainingEvent | null;
+  for (const state of [previous, event])
+    assert(
+      state === null || state.kind === 'race' || state.kind === 'goal',
+      'forbidden',
+      'Agents may only create or change races and dated goals.',
+      403,
+    );
   assert(
     includesAgentDate(scope, event.date),
     'out_of_scope',
@@ -574,20 +572,19 @@ function assertEventCreation(change: EntityChange, after: WorkspaceState, scope:
     403,
   );
   assert(
-    scope.includeNotes || event.notes === '',
+    scope.includeNotes || event.notes === (previous?.notes ?? ''),
     'forbidden',
-    'Creating event notes requires notes access.',
+    'Creating or changing event notes requires notes access.',
     403,
   );
   const title = (value: string) =>
     value.trim().replace(/\s+/gu, ' ').toLowerCase().normalize('NFC');
+  const dateAndTitle = (value: TrainingEvent) => `${value.date} ${title(value.title)}`;
   assert(
-    !after.events.some(
-      (other) =>
-        other.id !== event.id &&
-        other.date === event.date &&
-        title(other.title) === title(event.title),
-    ),
+    (previous !== null && dateAndTitle(previous) === dateAndTitle(event)) ||
+      !after.events.some(
+        (other) => other.id !== event.id && dateAndTitle(other) === dateAndTitle(event),
+      ),
     'duplicate_event',
     'An event with this title and date already exists. Use the existing event and submit a replacement proposal.',
     409,
@@ -677,7 +674,7 @@ export function assertBounded(
       continue;
     }
     if (change.entity === 'event') {
-      assertEventCreation(change, after, scope);
+      assertEventChange(change, after, scope);
       continue;
     }
     if (change.entity === 'period') {

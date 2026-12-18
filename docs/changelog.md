@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Agent access and coaching
+
+- An assistant allowed to create races and goals can now also propose changes to an existing race or goal inside its dates: title, date, type, priority and notes. You review each change as a before and after row, and a race stored without a type reads **Trail** before. The permission is now called **Create and change races and goals**. Connections already approved to create races and goals gain this, so check their dates under **Agent workspace → Connected agents** or disconnect them. Update the training skills from your instance or checkout. There is no migration, and nothing changes in saved data.
+
 ## v0.15.0 (2026-12-17)
 
 You can now plan strength workouts around the equipment you have, choose a simpler race plan for road events and review how past runs or hikes affect your estimated finish time.

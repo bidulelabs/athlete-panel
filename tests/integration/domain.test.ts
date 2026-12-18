@@ -1088,7 +1088,6 @@ describe('transactional training and external-agent workflow', () => {
         id: id(2),
         expectedRevision: 1,
       },
-      { action: 'event.update', id: id(3), expectedRevision: 1, values: { title: 'Race' } },
       { action: 'event.delete', id: id(3), expectedRevision: 1 },
     ];
     for (const command of ownerOnlyCommands)

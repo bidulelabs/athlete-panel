@@ -1548,18 +1548,15 @@ const profilePatchSchema = z
   })
   .strict()
   .partial();
-const eventPatchSchema = nonemptyPatch(
-  z
-    .object({
-      title: text,
-      date: dateSchema,
-      kind: z.enum(['race', 'goal', 'other']),
-      notes,
-      priority: racePrioritySchema.nullable(),
-      raceType: raceTypeSchema,
-    })
-    .strict(),
-);
+const eventPatchFields = {
+  title: text,
+  date: dateSchema,
+  kind: z.enum(['race', 'goal', 'other']),
+  notes,
+  priority: racePrioritySchema.nullable(),
+  raceType: raceTypeSchema,
+};
+const eventPatchSchema = nonemptyPatch(z.object(eventPatchFields).strict());
 const periodPatchSchema = nonemptyPatch(z.object(periodFieldsWithoutDefaults).strict());
 const injuryPatchSchema = nonemptyPatch(
   z
@@ -1630,6 +1627,15 @@ const agentEventCreateCommand = z
   .object({
     action: z.literal('event.create'),
     values: eventValuesSchema.safeExtend({ ...createId, kind: z.enum(['race', 'goal']) }),
+  })
+  .strict();
+const agentEventUpdateCommand = z
+  .object({
+    action: z.literal('event.update'),
+    ...existing,
+    values: nonemptyPatch(
+      z.object({ ...eventPatchFields, kind: z.enum(['race', 'goal']) }).strict(),
+    ),
   })
   .strict();
 const periodCreateCommand = z
@@ -1857,6 +1863,7 @@ const agentCommandsWithoutScenarios = [
   noteUpdateCommand,
   noteDeleteCommand,
   agentEventCreateCommand,
+  agentEventUpdateCommand,
   periodCreateCommand,
   periodUpdateCommand,
   periodDeleteCommand,
@@ -2478,7 +2485,7 @@ export function describeAgentAccess(
             : []),
           ...(planning.logOnly ? ['Only requested workout logging actions can be proposed.'] : []),
           `Training proposals: ${agentDateLabel(planning)}; profile, training, events, injuries, activities and health; ${planning.includeNotes ? 'private notes included' : 'private notes excluded'}.`,
-          `Create races and goals: ${planning.allowEventCreation === true ? 'permitted within the proposal dates' : 'not permitted'}.`,
+          `Create and change races and goals: ${planning.allowEventCreation === true ? 'permitted within the proposal dates' : 'not permitted'}.`,
           `Change plan phases: ${planning.allowPhaseChanges === true ? 'permitted for phases within the proposal dates' : 'not permitted'}.`,
           planning.allowWorkoutLogs
             ? 'Log workouts: permitted for workouts performed within the proposal dates, including weights, sets and reps.'

@@ -88,10 +88,15 @@ describe('race priority when an assistant creates an event', () => {
     ).toThrow();
   });
 
-  it('refuses to change the priority of an existing race', () => {
-    expect(() =>
-      applyCommands(stateWithRace({ priority: 'C' }), [updateEvent({ priority: 'A' })], agent),
-    ).toThrow(/not available/);
+  it('lets an assistant change and clear the priority of an existing race, as the owner does', () => {
+    const changed = applyCommands(
+      stateWithRace({ priority: 'C' }),
+      [updateEvent({ priority: 'A' })],
+      agent,
+    );
+    expect(eventOf(changed.state)).toMatchObject({ priority: 'A', revision: 2 });
+    const cleared = applyCommands(changed.state, [updateEvent({ priority: null }, 2)], agent);
+    expect(eventOf(cleared.state)).not.toHaveProperty('priority');
   });
 });
 

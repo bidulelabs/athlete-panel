@@ -137,7 +137,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       '1 week',
       '1 month (30 days)',
     ]);
-    await expect(page.getByLabel('Allow proposals to create races and goals')).toBeChecked();
+    await expect(
+      page.getByLabel('Allow proposals to create and change races and goals'),
+    ).toBeChecked();
     await expect(page.getByRole('checkbox', { name: /log weights/i })).toHaveCount(0);
     await expect(
       page.getByRole('radio', { name: /Full coaching.*propose injury deletion/i }),
@@ -148,7 +150,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       'Includes training locations, equipment and proposed updates',
     );
     await expect(summary).toContainText('Log workouts: permitted');
-    await expect(summary).toContainText('Create races and goals: permitted');
+    await expect(summary).toContainText('Create and change races and goals: permitted');
     await page.evaluate(() => window.scrollTo(0, 0));
     const approvalFields = await page.locator('form').filter({ has: codeField }).boundingBox();
     for (const theme of ['light', 'dark']) {
@@ -203,7 +205,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     const sharedDetails = page.getByText('Shared data details', { exact: true });
     await expect(sharedDetails).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(page.locator('details[open]')).toContainText('Create races and goals: permitted');
+    await expect(page.locator('details[open]')).toContainText(
+      'Create and change races and goals: permitted',
+    );
     await expect(page.locator('details[open]')).toContainText('Log workouts: permitted');
     expect(await process.done).toBe(0);
     expect(process.output()).toContain('Connected. Your credential was saved privately.');
@@ -232,7 +236,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     });
     expect(process.output()).toContain('Log workouts: permitted');
     expect(process.output()).toContain(
-      'Create races and goals: permitted within the proposal dates',
+      'Create and change races and goals: permitted within the proposal dates',
     );
     expect(process.output()).toContain(
       'Change plan phases: permitted for phases within the proposal dates',
@@ -274,7 +278,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(row).toContainText(`All history through ${today}`);
     await expect(row).toContainText(`From ${today} onward`);
     await row.getByRole('button', { name: 'Access details' }).click();
-    await expect(row).toContainText('Create races and goals: permitted within the proposal dates');
+    await expect(row).toContainText(
+      'Create and change races and goals: permitted within the proposal dates',
+    );
     await row.getByRole('button', { name: 'Disconnect', exact: true }).click();
     await page
       .getByRole('alertdialog')
@@ -430,7 +436,7 @@ for (const analysisOnly of [false, true]) {
       await page.goto(`/agent?connect=${pending.id}`);
       await page.getByLabel('Password', { exact: true }).fill(password!);
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-      const checkbox = page.getByLabel('Allow proposals to create races and goals');
+      const checkbox = page.getByLabel('Allow proposals to create and change races and goals');
       const outlineCheckbox = page.getByLabel('Allow proposals to change plan phases');
       await expect(checkbox).toBeChecked();
       await expect(outlineCheckbox).toBeChecked();
@@ -446,7 +452,7 @@ for (const analysisOnly of [false, true]) {
         await checkbox.uncheck();
         await outlineCheckbox.uncheck();
         await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-          'Create races and goals: not permitted',
+          'Create and change races and goals: not permitted',
         );
         await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
           'Change plan phases: not permitted',

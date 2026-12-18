@@ -509,18 +509,36 @@ describe('pure training engine', () => {
         ),
       ).toThrow();
     }
-    for (const command of [
-      {
-        action: 'event.update' as const,
-        id: id(1),
-        expectedRevision: 1,
-        values: { title: 'Changed' },
-      },
-      { action: 'event.delete' as const, id: id(1), expectedRevision: 1 },
-    ])
-      expect(() => applyCommands(emptyWorkspace(), [command], { actor: 'agent' })).toThrow(
-        /not available/,
+    expect(() =>
+      applyCommands(
+        emptyWorkspace(),
+        [{ action: 'event.delete', id: id(1), expectedRevision: 1 }],
+        { actor: 'agent' },
+      ),
+    ).toThrow(/not available/);
+  });
+  it('lets an agent change an event into a race or goal, never into another kind', () => {
+    const saved = applyCommands(
+      emptyWorkspace(),
+      [{ action: 'event.create', values: { id: id(1), title: 'Target', date: '2026-11-08' } }],
+      { actor: 'owner' },
+    ).state;
+    const change = (values: Record<string, unknown>) =>
+      applyCommands(
+        saved,
+        [{ action: 'event.update', id: id(1), expectedRevision: 1, values } as CommandInput],
+        { actor: 'agent' },
       );
+    expect(change({ kind: 'race', raceType: 'road', priority: 'A' }).state.events[0]).toMatchObject(
+      { kind: 'race', raceType: 'road', priority: 'A' },
+    );
+    expect(change({ title: 'Renamed', date: '2026-11-15' }).state.events[0]).toMatchObject({
+      title: 'Renamed',
+      date: '2026-11-15',
+    });
+    expect(() => change({ kind: 'other' })).toThrow();
+    expect(() => change({})).toThrow();
+    expect(() => change({ raceType: 'road' })).toThrow();
   });
   it('keeps clearing completion owner-only and restricts agent prescription edits to pending workouts', () => {
     const state = training();

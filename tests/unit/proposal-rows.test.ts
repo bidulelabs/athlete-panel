@@ -845,3 +845,77 @@ describe('review rows of an added or removed list item', () => {
     ]);
   });
 });
+
+describe('review rows of a changed race', () => {
+  const savedRace = (values: Record<string, unknown> = {}) =>
+    applyCommands(
+      emptyWorkspace(),
+      [
+        {
+          action: 'event.create',
+          values: {
+            id: raceId,
+            title: 'Synthetic race',
+            kind: 'race',
+            date: '2027-06-20',
+            ...values,
+          },
+        },
+      ] as CommandInput[],
+      { actor: 'owner' },
+    ).state;
+  const rowsOfChange = (saved: ReturnType<typeof savedRace>, values: Record<string, unknown>) =>
+    proposalRows(
+      applyCommands(
+        saved,
+        [{ action: 'event.update', id: raceId, expectedRevision: 1, values }] as CommandInput[],
+        { actor: 'agent' },
+      ).changes[0]!,
+    );
+
+  it('shows each changed field with its value before and after', () => {
+    expect(
+      rowsOfChange(savedRace({ priority: 'B', notes: 'Hilly' }), {
+        title: 'Renamed race',
+        date: '2027-07-04',
+        priority: 'A',
+        notes: 'Flat',
+        raceType: 'road',
+      }).filter((row) => row.field !== 'Calendar date'),
+    ).toEqual([
+      { field: 'Title', before: 'Synthetic race', after: 'Renamed race' },
+      { field: 'Date', before: '2027-06-20', after: '2027-07-04' },
+      { field: 'Notes', before: 'Hilly', after: 'Flat' },
+      { field: 'Priority', before: 'B · Important race', after: 'A · Main goal' },
+      { field: 'Race type', before: 'Trail', after: 'Road' },
+    ]);
+  });
+
+  it('shows a race stored without a type as a trail race, and a new race with nothing before', () => {
+    expect(rowsOfChange(savedRace(), { raceType: 'road' })).toEqual([
+      { field: 'Race type', before: 'Trail', after: 'Road' },
+    ]);
+    expect(
+      proposalRows(
+        applyCommands(
+          emptyWorkspace(),
+          [
+            {
+              action: 'event.create',
+              values: { title: 'New', kind: 'race', date: '2027-06-20', raceType: 'road' },
+            },
+          ] as CommandInput[],
+          { actor: 'agent' },
+        ).changes[0]!,
+      ).find((row) => row.field === 'Race type'),
+    ).toEqual({ field: 'Race type', before: 'Not present', after: 'Road' });
+  });
+
+  it('shows the priority and the type a race loses when it becomes a goal', () => {
+    expect(rowsOfChange(savedRace({ priority: 'A', raceType: 'road' }), { kind: 'goal' })).toEqual([
+      { field: 'Type', before: 'Race', after: 'Goal' },
+      { field: 'Priority', before: 'A · Main goal', after: 'Not present' },
+      { field: 'Race type', before: 'Road', after: 'Not present' },
+    ]);
+  });
+});

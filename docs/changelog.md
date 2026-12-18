@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Race preparation
+
+- The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal. No upgrade steps.
+
 ### Agent access and coaching
 
 - An assistant connected to a race can now propose a past effort from a run or a hike that is older than the connection. When the connection shares activity history, its list of runs and hikes with a route covers that whole history instead of the connection dates alone, and the list grows from 50 to 200 activities. Connections that do not share activities see no change. Update the training skills from your instance or checkout. There is no migration, and nothing changes in saved data.

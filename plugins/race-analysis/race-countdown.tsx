@@ -55,12 +55,14 @@ export function RaceCountdown({
   today,
   raceDate,
   raceTitle,
+  target,
   racesOnTheWay,
 }: {
   weeks: RaceWeek[];
   today: string;
   raceDate: string;
   raceTitle: string;
+  target: string | undefined;
   racesOnTheWay: TrainingEvent[];
 }) {
   const countdown = raceCountdown(today, raceDate);
@@ -72,9 +74,16 @@ export function RaceCountdown({
   const newPlanStartDate = today === currentWeek.weekStart ? today : weeks[1]?.weekStart;
   return (
     <section className="race-countdown" aria-label="Time to race day">
-      <p className="race-countdown-amount">
-        <strong>{countdown.amount}</strong> {countdown.unit && <span>{countdown.unit}</span>}
-      </p>
+      <div>
+        <p className="race-countdown-amount">
+          <strong>{countdown.amount}</strong> {countdown.unit && <span>{countdown.unit}</span>}
+        </p>
+        {target && (
+          <p className="race-countdown-goal">
+            Goal: <b>{target}</b>
+          </p>
+        )}
+      </div>
       {!isRaceWeek && namedSpans.length > 0 && (
         <div
           className="race-phase-strip"

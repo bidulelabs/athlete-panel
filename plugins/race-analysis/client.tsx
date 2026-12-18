@@ -646,6 +646,7 @@ export default function RacePage(props: PluginPageProps) {
         <SeasonBlock
           races={seasonRaces}
           plans={props.data.plans}
+          racePlans={props.data.racePlans}
           phases={props.data.periods}
           today={today}
           selectedId={selected?.id}

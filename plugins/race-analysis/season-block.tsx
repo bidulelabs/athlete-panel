@@ -3,6 +3,7 @@ import {
   racePriorityLabels,
   type Period,
   type Plan,
+  type RacePlan,
   type TrainingEvent,
 } from '@athlete-panel/contracts';
 import { SeasonTimeline } from '../training/public/client';
@@ -36,6 +37,7 @@ function PriorityChip({ priority }: { priority: TrainingEvent['priority'] }) {
 export function SeasonBlock({
   races,
   plans,
+  racePlans,
   phases,
   today,
   selectedId,
@@ -44,6 +46,7 @@ export function SeasonBlock({
 }: {
   races: readonly (TrainingEvent & { kind: 'race' })[];
   plans: readonly Plan[];
+  racePlans: readonly Pick<RacePlan, 'eventId' | 'target'>[];
   phases: readonly Period[];
   today: string;
   selectedId: string | undefined;
@@ -66,33 +69,39 @@ export function SeasonBlock({
         selectedRaceId={selectedId}
       />
       <ol className="race-season-races" aria-label="Races of the season">
-        {races.map((race, index) => (
-          <li key={race.id}>
-            {index > 0 && (
-              <p className="race-season-gap">{gapBeforeRace(races[index - 1]!.date, race.date)}</p>
-            )}
-            <div className="race-season-race" data-selected={race.id === selectedId || undefined}>
-              <div className="race-season-race-top">
-                <h3>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    aria-current={race.id === selectedId ? 'true' : undefined}
-                    onClick={() => onSelect(race.id)}
-                  >
-                    {race.title}
-                  </button>
-                </h3>
-                <PriorityChip priority={race.priority} />
+        {races.map((race, index) => {
+          const target = racePlans.find((plan) => plan.eventId === race.id)?.target;
+          return (
+            <li key={race.id}>
+              {index > 0 && (
+                <p className="race-season-gap">
+                  {gapBeforeRace(races[index - 1]!.date, race.date)}
+                </p>
+              )}
+              <div className="race-season-race" data-selected={race.id === selectedId || undefined}>
+                <div className="race-season-race-top">
+                  <h3>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      aria-current={race.id === selectedId ? 'true' : undefined}
+                      onClick={() => onSelect(race.id)}
+                    >
+                      {race.title}
+                    </button>
+                  </h3>
+                  <PriorityChip priority={race.priority} />
+                </div>
+                <p>
+                  {dateLabel(race.date, { weekday: 'short', ...dateWithYear })} ·{' '}
+                  {daysToRaceText(today, race.date)}
+                </p>
+                {target && <p className="race-season-target">Goal: {target}</p>}
+                <p>{taperAndRecoveryLine(phases, race.date)}</p>
               </div>
-              <p>
-                {dateLabel(race.date, { weekday: 'short', ...dateWithYear })} ·{' '}
-                {daysToRaceText(today, race.date)}
-              </p>
-              <p>{taperAndRecoveryLine(phases, race.date)}</p>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

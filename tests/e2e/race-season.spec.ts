@@ -288,6 +288,36 @@ test('a race with no phase in the active plan still gets a timeline starting tod
   }
 });
 
+test('each Season card shows the goal of its race plan and nothing without one', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const lakeside = race('Lakeside 10K', 13, 'C');
+  const valley = race('Valley Trail 30', 40, 'B');
+  const ridge = race('Ridge Sky 25', 69, 'A');
+  const races = [lakeside, valley, ridge];
+  try {
+    await createSeason(page, baseURL!, races);
+    for (const [{ id }, target] of [
+      [lakeside, 'Under 2h45'],
+      [ridge, ''],
+    ] as const)
+      await ownerCommand(page, baseURL!, {
+        action: 'racePlan.create',
+        values: { id: randomUUID(), eventId: id, target },
+      });
+    await page.goto(`/races?race=${valley.id}`);
+    await expect(card(page, 'Lakeside 10K').locator('.race-season-target')).toHaveText(
+      'Goal: Under 2h45',
+    );
+    await expect(card(page, 'Valley Trail 30')).not.toContainText('Goal');
+    await expect(card(page, 'Ridge Sky 25')).not.toContainText('Goal');
+  } finally {
+    await deleteSeason(page, baseURL!, races, []);
+  }
+});
+
 test('races saved without a priority show a dashed No priority chip and ask for one', async ({
   page,
   baseURL,

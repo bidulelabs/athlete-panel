@@ -8,7 +8,11 @@ Use the documentation link for the version you installed. Each release page incl
 
 - The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal.
 - The **Season** block on **Races** now shows from your first race, not the second. Its timeline starts on the first phase of your active plan (or today without one), marks the current week and shows a race's date when you hover or focus its mark. It also shows on a phone.
-- **Plans** starts with the same timeline for your active plan: its phases, your races and today in one line. No upgrade steps.
+- **Plans** starts with the same timeline for your active plan: its phases, your races and today in one line.
+
+### Upgrade steps
+
+1. Follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation) or [local update](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#updating-a-local-checkout). Its `pnpm db:migrate` step records Training 2.35.0 and Race analysis 1.28.0 in the stored composition, which web readiness and worker startup compare with the build. No SQL migration is added.
 
 ## v0.15.0 (2026-12-17)
 

@@ -1,3 +1,4 @@
+import { isPluginWrite } from '../support/plugin-write';
 import { firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
@@ -15,7 +16,7 @@ async function preview(page: Page) {
   const fixture = calendarFixture();
   let mutations = 0;
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/api/plugins/')) mutations++;
+    if (isPluginWrite(request)) mutations++;
   });
   await page.route('**/api/workspace?**', async (route) => {
     const response = await route.fetch();

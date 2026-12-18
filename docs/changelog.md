@@ -4,9 +4,17 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Workout files
+
+- Attach PDFs, photos and animated GIFs to a workout or an exercise, before training or in the log. Reuse them from **Training plans → File library**. Calendar saves preparation files for offline viewing. During the [coordinated upgrade](development.md#workout-files-upgrade), run `pnpm db:migrate` to apply Training migration 004 and record the new Training, Calendar and Agent Bridge versions. Check proxy limits and allow for larger backups.
+
 ### Race preparation
 
 - The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal. No upgrade steps.
+
+### Activities
+
+- **Activities** now says at the top whether your log is complete for the selected dates, for example **2 planned sessions have nothing recorded · 1 imported session is not linked.** Each part opens the matching sessions: the planned ones in Calendar, the unlinked imports as a filter on the list. Sessions you logged by hand appear in the list with the source **Manual**. No upgrade steps.
 
 ### Workouts
 

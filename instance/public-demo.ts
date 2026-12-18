@@ -5,6 +5,10 @@ import type { RequestBudget } from '../packages/host/src/request-budget';
 
 export const restrictedDemoOperations: ReadonlySet<string> = new Set([
   'host/plugins',
+  'training/file-library',
+  'training/file-uses',
+  'training/workout-files',
+  'training/manage-file',
   'athlete/onboarding',
   'athlete/choose-activity-source',
   'garmin/configure',
@@ -42,6 +46,12 @@ export function requireDemoOperationAllowed(plugin: string, operation: string) {
 }
 
 export function requireDemoUploadAllowed(plugin: string, operation: string) {
+  if (isPublicDemo() && plugin === 'training')
+    throw new AppError(
+      'public_demo_restricted',
+      'File uploads are disabled in the shared demo.',
+      403,
+    );
   if (isPublicDemo() && plugin === 'race-analysis' && operation === 'track') {
     throw new AppError(
       'public_demo_restricted',

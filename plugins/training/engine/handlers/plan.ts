@@ -85,6 +85,7 @@ export function handlePlan(
             day: item.schedule.kind === 'plan' ? item.schedule.day : 1,
           },
         };
+        context.options.workoutCopies?.set(copy.id, item.id);
         state.workouts.push(copy);
         ordering.place(copy, state.workouts.length);
       }

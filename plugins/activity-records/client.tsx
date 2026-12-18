@@ -10,7 +10,7 @@ import {
   localDate,
 } from '@athlete-panel/ui';
 import { historyRange, type HistoryPeriod } from '@athlete-panel/ui/history-range';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import {
   activityProviderLabel,
   isUnresolvedActivitySport,
@@ -19,6 +19,7 @@ import {
   sportTypeLabel,
   sportSelectionLabel,
   type Activity as ActivityRecord,
+  type Workout,
 } from '@athlete-panel/contracts';
 import { Activity, ArrowUpRight, Link2, Search, Unlink } from 'lucide-react';
 import {
@@ -38,10 +39,18 @@ import {
 } from '@athlete-panel/ui';
 import { LinkWorkoutDialog, mutate } from '../training/public/client';
 import { effectiveDate } from '../training/public/shared';
+import { logCompleteness, logSentence, type LogCompleteness } from './log-completeness';
 import { activityMetricSummary } from './summary';
 import { useActivitiesInRange } from './use-activities-in-range';
 import { ActivityMetrics, ActivitySportControl, DownloadActivityRoute } from './public/client';
 import './client.css';
+
+type Row = { kind: 'import'; activity: ActivityRecord } | { kind: 'manual'; workout: Workout };
+const rowDate = (row: Row) =>
+  row.kind === 'import' ? row.activity.localDate : row.workout.completion!.performedDate;
+const rowStart = (row: Row) => (row.kind === 'import' ? row.activity.startedAt : '');
+const calendarWorkoutHref = (date: string, workout: Workout) =>
+  `/calendar?date=${date}&workout=${workout.id}`;
 
 function metricCoverage(
   summary: ReturnType<typeof activityMetricSummary>,
@@ -74,6 +83,8 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
   const [chosenSport, setSport] = useAddressValue('sport', 'all');
   const [chosenSubgroup, setSubgroup] = useAddressValue('subgroup', '');
   const [search, setSearch] = useAddressValue('q', '');
+  const [linkFilter, setLinkFilter] = useAddressValue('link', '');
+  const unlinkedOnly = linkFilter === 'unlinked';
   const sport =
     chosenSport === 'unresolved' || sportGroups.some((group) => group.typeKey === chosenSport)
       ? chosenSport
@@ -90,15 +101,29 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
       ),
     [history.activities, from, to],
   );
+  const log = useMemo(
+    () =>
+      history.activities &&
+      logCompleteness(
+        { ...data, activities: history.activities },
+        { startDate: from, endDate: to },
+        today,
+      ),
+    [data, history.activities, from, to, today],
+  );
+  const manualInPeriod = log?.manualSessions ?? [];
   const showSportFilter =
     sport !== 'all' ||
-    new Set(activitiesInPeriod.map((activity) => `${activity.sport}/${activity.sportSubgroup}`))
-      .size > 1;
+    new Set([
+      ...activitiesInPeriod.map((activity) => `${activity.sport}/${activity.sportSubgroup}`),
+      ...manualInPeriod.map((workout) => `${workout.sport}/${workout.sportSubgroup}`),
+    ]).size > 1;
   const activities = useMemo(
     () =>
       activitiesInPeriod
         .filter(
           (activity) =>
+            (!unlinkedOnly || log?.unlinkedImports.some(({ id }) => id === activity.id)) &&
             (sport === 'all' ||
               (sport === 'unresolved'
                 ? isUnresolvedActivitySport(activity)
@@ -107,15 +132,28 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
             activity.title.toLowerCase().includes(search.toLowerCase()),
         )
         .sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
-    [activitiesInPeriod, sport, subgroup, search],
+    [activitiesInPeriod, sport, subgroup, search, unlinkedOnly, log],
   );
+  const manualSessions = unlinkedOnly
+    ? []
+    : manualInPeriod.filter(
+        (workout) =>
+          (sport === 'all' || workout.sport === sport) &&
+          (!subgroup || workout.sportSubgroup === subgroup) &&
+          workout.title.toLowerCase().includes(search.toLowerCase()),
+      );
+  const rows: Row[] = [
+    ...activities.map((activity) => ({ kind: 'import' as const, activity })),
+    ...manualSessions.map((workout) => ({ kind: 'manual' as const, workout })),
+  ].sort((a, b) => rowDate(b).localeCompare(rowDate(a)) || rowStart(b).localeCompare(rowStart(a)));
   const time = activityMetricSummary(activities, 'durationSeconds');
   const length = activityMetricSummary(activities, 'distanceMeters');
-  const hasFilters = Boolean(search || sport !== 'all');
+  const hasFilters = Boolean(search || sport !== 'all' || unlinkedOnly);
   const clearFilters = () => {
     setSearch('');
     setSport('all');
     setSubgroup('');
+    setLinkFilter('');
   };
   return (
     <div className="activities-page">
@@ -151,6 +189,13 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
         </div>
       ) : (
         <>
+          {log && (
+            <LogStatus
+              log={log}
+              unlinkedOnly={unlinkedOnly}
+              onToggleUnlinked={() => setLinkFilter(unlinkedOnly ? '' : 'unlinked')}
+            />
+          )}
           <section className="summary-strip activity-summary" aria-label="Activity summary">
             <Stat
               label="Imported sessions"
@@ -218,9 +263,11 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
               </Button>
             )}
           </div>
-          {activities.length ? (
+          {rows.length ? (
             <table className="activity-table">
-              <caption className="sr-only">Imported activities in this selection</caption>
+              <caption className="sr-only">
+                Activities and manual sessions in this selection
+              </caption>
               <thead>
                 <tr>
                   <th scope="col">Activity</th>
@@ -234,7 +281,10 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
                 </tr>
               </thead>
               <tbody>
-                {activities.map((activity) => {
+                {rows.map((row) => {
+                  if (row.kind === 'manual')
+                    return <ManualSessionRow key={row.workout.id} workout={row.workout} />;
+                  const { activity } = row;
                   const linked = data.workouts.find(
                     (workout) => workout.completion?.activityId === activity.id,
                   );
@@ -310,7 +360,7 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
             <EmptyState
               icon={<Activity size={26} />}
               title={
-                search || sport !== 'all'
+                hasFilters
                   ? 'No matching activities'
                   : `No activities from ${dateLabel(from)} to ${dateLabel(to)}`
               }
@@ -330,7 +380,7 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
                 ) : undefined
               }
             >
-              {search || sport !== 'all'
+              {hasFilters
                 ? 'Try another search, sport, or date range.'
                 : 'Connect an import source to see your recorded activities here.'}
             </EmptyState>
@@ -345,6 +395,127 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
         />
       )}
     </div>
+  );
+}
+
+function LogStatus({
+  log,
+  unlinkedOnly,
+  onToggleUnlinked,
+}: {
+  log: LogCompleteness;
+  unlinkedOnly: boolean;
+  onToggleUnlinked: () => void;
+}) {
+  const { data } = useWorkspace();
+  const [missingOpen, setMissingOpen] = useState(false);
+  const missingListId = useId();
+  const sentence = logSentence(log);
+  return (
+    <section className="activity-log-status" aria-label="Log completeness">
+      <p>
+        {sentence.whole ?? (
+          <>
+            {sentence.missing && (
+              <span>
+                <Button
+                  variant="link"
+                  className="activity-log-part"
+                  aria-expanded={missingOpen}
+                  aria-controls={missingListId}
+                  onClick={() => setMissingOpen(!missingOpen)}
+                >
+                  {sentence.missing}
+                </Button>
+                {sentence.unlinked ? ' ·' : '.'}
+              </span>
+            )}
+            {sentence.missing && sentence.unlinked && ' '}
+            {sentence.unlinked && (
+              <span>
+                <Button
+                  variant="link"
+                  className="activity-log-part"
+                  aria-pressed={unlinkedOnly}
+                  onClick={onToggleUnlinked}
+                >
+                  {sentence.unlinked}
+                </Button>
+                .
+              </span>
+            )}
+          </>
+        )}
+      </p>
+      <ul id={missingListId} hidden={!missingOpen || !sentence.missing}>
+        {log.plannedWithNothingRecorded.map((workout) => {
+          const date = effectiveDate(workout, data.plans)!;
+          return (
+            <li key={workout.id}>
+              <a href={calendarWorkoutHref(date, workout)}>{workout.title}</a>
+              <small>{dateLabel(date)}</small>
+            </li>
+          );
+        })}
+      </ul>
+      {log.manualMayMatchImport && (
+        <p className="activity-log-warning">
+          Some manual sessions may match imported activities. Link them so a session is not counted
+          twice.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function ManualSessionRow({ workout }: { workout: Workout }) {
+  const { data } = useWorkspace();
+  const completion = workout.completion!;
+  return (
+    <tr>
+      <td className="activity-name">
+        <SportIcon sport={workout.sport} size={21} />
+        <div>
+          <strong>{workout.title}</strong>
+          <small>{sportSelectionLabel(workout)} · Manual</small>
+        </div>
+      </td>
+      <td className="activity-date">
+        <time dateTime={completion.performedDate}>{dateLabel(completion.performedDate)}</time>
+      </td>
+      {(
+        [
+          ['Duration', completion.durationSeconds, duration],
+          [
+            'Distance',
+            completion.distanceMeters,
+            (value: number) => distance(value, data.profile?.units),
+          ],
+        ] as const
+      ).map(([label, value, format]) => (
+        <td className="activity-measurement" key={label}>
+          <span className="activity-mobile-label" aria-hidden="true">
+            {label}
+          </span>
+          <span className={value === null ? 'activity-unknown' : undefined}>
+            {value === null ? 'Not recorded' : format(value)}
+          </span>
+        </td>
+      ))}
+      <td className="activity-link-status">
+        <span>Logged manually</span>
+      </td>
+      <td className="activity-details-action">
+        <Button variant="link" asChild>
+          <a
+            aria-label={`View ${workout.title}`}
+            href={calendarWorkoutHref(completion.performedDate, workout)}
+          >
+            View <ArrowUpRight size={14} aria-hidden="true" />
+          </a>
+        </Button>
+      </td>
+    </tr>
   );
 }
 

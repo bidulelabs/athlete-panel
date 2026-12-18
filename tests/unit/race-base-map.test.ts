@@ -203,7 +203,7 @@ describe('shipped ingress', () => {
     const policy = readFileSync('Caddyfile', 'utf8').match(
       /Content-Security-Policy "([^"]+)"/,
     )![1]!;
-    expect(policy.split('; ')).toContain(`img-src 'self' https://${baseMapHost}`);
+    expect(policy.split('; ')).toContain(`img-src 'self' blob: https://${baseMapHost}`);
     expect(policy).toContain("default-src 'self'");
   });
 
@@ -223,7 +223,7 @@ describe('shipped ingress', () => {
     expect(byKey.has('Strict-Transport-Security')).toBe(false);
     expect(byKey.get('Content-Security-Policy')).toBe(caddyPolicy);
     expect(byKey.get('Content-Security-Policy')!.split('; ')).toContain(
-      `img-src 'self' https://${baseMapHost}`,
+      `img-src 'self' blob: https://${baseMapHost}`,
     );
     expect(byKey.get('Content-Security-Policy')).not.toContain("'unsafe-eval'");
     expect(securityHeaders('production')).toEqual(rules[0]!.headers);
@@ -243,7 +243,7 @@ describe('shipped ingress', () => {
     const devPolicy = byKey.get('Content-Security-Policy')!;
     expect(devPolicy).toBe(contentSecurityPolicy('development'));
     expect(devPolicy.split('; ')).toContain("script-src 'self' 'unsafe-inline' 'unsafe-eval'");
-    expect(devPolicy.split('; ')).toContain(`img-src 'self' https://${baseMapHost}`);
+    expect(devPolicy.split('; ')).toContain(`img-src 'self' blob: https://${baseMapHost}`);
     expect(devPolicy.split('; ')).toContain("default-src 'self'");
     expect(devPolicy.split('; ')).toContain("frame-ancestors 'none'");
     expect(byKey.get('X-Content-Type-Options')).toBe('nosniff');

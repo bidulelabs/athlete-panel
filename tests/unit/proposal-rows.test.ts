@@ -905,6 +905,12 @@ describe('review rows of a changed profile', () => {
     ]);
   });
 
+  it('shows the zones of a sport that are cleared as Not set', () => {
+    expect(proposalRows(profileChange({ heartRateZones: { cycling: [], running: [] } }))).toEqual([
+      { field: 'Heart rate zones · Running', before: '130, 150, 165 bpm', after: 'Not set' },
+    ]);
+  });
+
   describe('with the source of a threshold', () => {
     const sourced = applyCommands(
       savedProfile,

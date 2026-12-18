@@ -312,6 +312,8 @@ it('rejects other profile fields, an empty patch and a profile that was never sa
     { restingHeartRateBpm: 190 },
     { maxHeartRateBpm: 45 },
     { restingHeartRateBpm: 200 },
+    { restingHeartRateBpm: 110, maxHeartRateBpm: 110 },
+    { restingHeartRateBpm: 115, maxHeartRateBpm: 110 },
   ])
     await expect(draft(token, [profileChange(saved.revision, values)])).rejects.toThrow();
   await expect(

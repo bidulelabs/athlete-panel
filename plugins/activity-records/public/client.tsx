@@ -22,6 +22,8 @@ import { ArrowUpRight, Download } from 'lucide-react';
 
 export { ActivityMetrics, HeartRateZones } from '../activity-metrics';
 export { ActivitySportControl };
+export { TrainerMatches } from '../trainer-matches';
+export { submitTrainerRide, onTrainerRideSaved } from '../trainer-sync';
 
 export function DownloadActivityRoute({ id }: { id: string }) {
   const { request } = useWorkspace();

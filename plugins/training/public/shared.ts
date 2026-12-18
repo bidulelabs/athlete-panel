@@ -16,3 +16,4 @@ export {
   planTimelineLastDay,
   type TimelineRace,
 } from '../season-timeline-positions';
+export * from '../power-zones';

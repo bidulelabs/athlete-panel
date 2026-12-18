@@ -3,10 +3,15 @@ import { readTransaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 import { readActivityRoute } from './imported-activities';
+import { saveRide, resolveRide, rideCardio, rideMatches } from './trainer';
 import { setActivitySport } from './set-sport';
 
 export default {
   operations: {
+    'save-ride': saveRide,
+    'ride-matches': rideMatches,
+    'resolve-ride': resolveRide,
+    'ride-cardio': rideCardio,
     'set-sport': async (body, context) => {
       assert(
         context.actor === 'owner',

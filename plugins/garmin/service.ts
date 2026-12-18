@@ -56,6 +56,7 @@ import {
   LATE_UPLOAD_DAYS,
   enqueueLateUploadCheckOncePerDay,
   preserveSportCorrection,
+  reconcileTrainerMatches,
 } from '../activity-records/public/server';
 
 const configurationSchema = z.object({
@@ -645,6 +646,10 @@ export async function runGarminJob(job: Job) {
         }
       }
       await persistChanges(changes, tx);
+      await reconcileTrainerMatches(
+        tx,
+        changes.filter((c) => c.entity === 'activity' && c.before).map((c) => c.id),
+      );
       // Provider corrections must not break existing domain relationships.
       // A conflicting sport correction remains a visible retryable window after owner reconciliation.
       await loadWorkspace(tx, undefined, selection);

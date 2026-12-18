@@ -2,7 +2,7 @@ import { type HistorySelection, historicalRecord } from '@athlete-panel/contract
 import type { Transaction } from '../../packages/host/src/db';
 export async function activityIdsInRange(tx: Transaction, range: { from: string; to: string }) {
   const rows = await tx<{ id: string }[]>`
-    select id from activity_records.records where kind='activity' and not deleted
+    select id from activity_records.visible_records where kind='activity' and not deleted
     and data->>'localDate' between ${range.from} and ${range.to}`;
   return rows.map(({ id }) => id);
 }
@@ -31,7 +31,7 @@ export async function readRecordsHistory(tx: Transaction, q: HistorySelection) {
       'metric',data->'metric','value',data->'value','measuredAt',data->'measuredAt',
       'restingHeartRateMayBeMinimum',data#>'{provenance,restingHeartRateMayBeMinimum}')`
     } as data
-    from activity_records.records where kind=${kind} and deleted=false
+    from activity_records.visible_records where kind=${kind} and deleted=false
       and data->>'localDate'>=${q.from} and data->>'localDate'<=${q.to}
       ${q.after ? tx`and (data->>'localDate',id)>(${q.after.date},${q.after.id})` : tx``}
       ${q.sport ? tx`and data->>'sport'=${q.sport}` : tx``}
@@ -68,6 +68,6 @@ export async function recordsHistoryAvailability(
   const kind = q.category === 'health' ? 'health' : 'activity';
   const rows = await tx<
     { count: number; from: string | null; to: string | null }[]
-  >`select count(*)::int as count,min(data->>'localDate') as "from",max(data->>'localDate') as "to" from activity_records.records where kind=${kind} and deleted=false and data->>'localDate'>=${q.from} and data->>'localDate'<=${q.to}`;
+  >`select count(*)::int as count,min(data->>'localDate') as "from",max(data->>'localDate') as "to" from activity_records.visible_records where kind=${kind} and deleted=false and data->>'localDate'>=${q.from} and data->>'localDate'<=${q.to}`;
   return { category: q.category!, ...rows[0]! };
 }

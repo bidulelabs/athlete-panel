@@ -8,9 +8,11 @@ Use the documentation link for the version you installed. Each release page incl
 
 - Attach PDFs, photos and animated GIFs to a workout or an exercise, before training or in the log. Reuse them from **Training plans → File library**. Calendar saves preparation files for offline viewing. During the [coordinated upgrade](development.md#workout-files-upgrade), run `pnpm db:migrate` to apply Training migration 004 and record the new Training, Calendar and Agent Bridge versions. Check proxy limits and allow for larger backups.
 
-### Race preparation
+### Race preparation and plans
 
-- The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal. No upgrade steps.
+- The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal.
+- The **Season** block on **Races** now shows from your first race, not the second. Its timeline starts on the first phase of your active plan (or today without one), marks the current week and shows a race's date when you hover or focus its mark. It also shows on a phone.
+- **Plans** starts with the same timeline for your active plan: its phases, your races and today in one line.
 
 ### Activities
 
@@ -24,7 +26,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Upgrade steps
 
-- Follow the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation) or [local update](development.md#updating-a-local-checkout) with a verified backup. For source installations, rebuild and run `pnpm db:migrate` to apply Activity Records migration 007 and refresh plugin composition. Restart web and worker together and reload open tabs. Trainer remains optional.
+- Follow the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation) or [local update](development.md#updating-a-local-checkout) with a verified backup. For source installations, rebuild and run `pnpm db:migrate` to apply Training migration 004 and Activity Records migration 007. This also records the updated plugin composition, including Training 2.37.0 and Race analysis 1.28.0, which the web and worker processes check at startup. Restart both together and reload open tabs. Trainer remains optional.
 
 ## v0.15.0 (2026-12-17)
 

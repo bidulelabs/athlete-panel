@@ -11,7 +11,7 @@ export const registry = [
       "version": "1.14.0",
       "hostApi": "^1.1.0",
       "dependencies": {
-        "training": "^2.36.0"
+        "training": "^2.37.0"
       },
       "optionalDependencies": {
         "garmin": "^2.0.0",
@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.36.0",
+    "version": "2.37.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.36.0",
+      "version": "2.37.0",
       "hostApi": "^1.10.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -105,7 +105,7 @@ export const registry = [
       "version": "2.9.0",
       "hostApi": "^1.5.0",
       "dependencies": {
-        "training": "^2.36.0"
+        "training": "^2.37.0"
       },
       "optionalDependencies": {},
       "required": true,
@@ -351,17 +351,17 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.27.0",
+    "version": "1.28.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.27.0",
+      "version": "1.28.0",
       "hostApi": "^1.4.0",
       "dependencies": {
         "activity-records": "^2.8.0",
         "athlete": "^1.6.0",
-        "training": "^2.29.0"
+        "training": "^2.36.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -568,7 +568,7 @@ export const registry = [
       "version": "0.2.0",
       "hostApi": "^1.9.0",
       "dependencies": {
-        "training": "^2.36.0",
+        "training": "^2.37.0",
         "athlete": "^1.14.0",
         "activity-records": "^2.9.0"
       },

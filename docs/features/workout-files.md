@@ -37,7 +37,7 @@ The [editors](../../plugins/training/files-ui.tsx) send local files sequentially
 
 ## Contracts and constraints
 
-During the [coordinated upgrade](../development.md#workout-files-upgrade), run `pnpm db:migrate` to apply Training migration `004-workout-files.sql` and refresh the installed composition for Training 2.36.0, Calendar 2.10.0 and Agent Bridge 2.32.0.
+During the [coordinated upgrade](../development.md#workout-files-upgrade), run `pnpm db:migrate` to apply Training migration `004-workout-files.sql` and refresh the installed composition for Training 2.37.0, Calendar 2.10.0 and Agent Bridge 2.32.0.
 
 The [contracts](../../packages/contracts/src/workout-files.ts) describe the picker, use list, attachment metadata, archive and deletion. The host checks owner authentication, deployment state and mutation origin. [ADR 047](../decisions/047-workout-files.md) covers storage and access. The public reader contains application code. Private bytes travel through the authenticated download route and stay out of the service worker cache.
 

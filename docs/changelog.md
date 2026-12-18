@@ -22,6 +22,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 - **Activities** now says at the top whether your log is complete for the selected dates, for example **2 planned sessions have nothing recorded · 1 imported session is not linked.** Each part opens the matching sessions: the planned ones in Calendar, the unlinked imports as a filter on the list. Sessions you logged by hand appear in the list with the source **Manual**. No upgrade steps.
 
+### Workouts
+
+- A planned workout dated today or earlier now has a **Mark completed** button on its Calendar card and in the workout details. One tap records it as completed on its planned date with the planned duration, distance and elevation gain, shown as **Logged manually**. Open **Edit completion** to add effort or notes, or undo it from **Recent changes**. If a Garmin or Apple Health activity for that day arrives later, it still links to the workout and replaces the planned values.
+
 ### Agent access and coaching
 
 - An assistant allowed to create races and goals can now also propose changes to an existing race or goal inside its dates: title, date, type, priority and notes. You review each change as a before and after row, and a race stored without a type reads **Trail** before. The permission is now called **Create and change races and goals**. Connections already approved to create races and goals gain this, so check their dates under **Agent workspace → Connected agents** or disconnect them. Update the training skills from your instance or checkout. During the [coordinated upgrade](development.md#agent-event-update-upgrade), run `pnpm db:migrate` to record the new Agent Bridge version in the stored composition. There is no new SQL migration, and nothing changes in saved data.

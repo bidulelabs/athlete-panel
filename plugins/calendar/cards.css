@@ -115,10 +115,22 @@
   color: var(--calendar-card-muted);
   font-variant-numeric: tabular-nums;
 }
+.calendar-mark-completed {
+  width: 100%;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+.calendar-session:has(+ .calendar-mark-completed) {
+  margin-bottom: 4px;
+}
 @media (max-width: 760px) {
   .calendar-session {
     padding: 12px;
     gap: 8px;
+  }
+  .calendar-mark-completed {
+    min-height: 44px;
+    font-size: 14px;
   }
   .calendar-session-recorded {
     font-size: 14px;

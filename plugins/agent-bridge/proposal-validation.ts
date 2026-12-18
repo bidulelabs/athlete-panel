@@ -435,6 +435,7 @@ export function assertReadableSources(
         403,
       );
     if (command.action === 'nutrition.update') assertNutritionChange(scope);
+    if (command.action === 'profile.set') assertProfileChange(scope);
     if (!('id' in command)) continue;
     if (command.action === 'workout.logStrengthLoads' || command.action === 'workout.complete') {
       const weightsOnly = command.action === 'workout.logStrengthLoads';
@@ -611,6 +612,15 @@ function assertPeriodChange(change: EntityChange, scope: Scope) {
     );
 }
 
+function assertProfileChange(scope: Scope) {
+  assert(
+    scope.allowProfileChanges === true,
+    'forbidden',
+    'This grant does not allow changing goals or heart rate settings. Approve a new connection with Full coaching.',
+    403,
+  );
+}
+
 function assertNutritionChange(scope: Scope) {
   assert(
     scope.allowNutritionChanges === true,
@@ -693,11 +703,14 @@ export function assertBounded(
       continue;
     }
     if (change.entity === 'profile') {
+      const setsProfileFields = commands.some((c) => c.action === 'profile.set');
       if (
-        !commands.some(
-          (c) =>
-            c.action === 'coachingPreferences.update' || c.action === 'equipmentPreferences.update',
-        ) ||
+        (!setsProfileFields &&
+          !commands.some(
+            (c) =>
+              c.action === 'coachingPreferences.update' ||
+              c.action === 'equipmentPreferences.update',
+          )) ||
         commands.some((c) => c.action === 'nutrition.update')
       )
         assertNutritionChange(scope);

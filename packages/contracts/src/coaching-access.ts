@@ -34,6 +34,7 @@ export function recommendedPermissions(profile: AssistantProfile) {
     equipment: full,
     editEquipment: full,
     events: planning,
+    editProfile: full,
     phases: planning,
     logs: planning,
     loads: planning,
@@ -128,6 +129,7 @@ export function assistantAccess({
             allowCoachingPreferences: r.preferences && r.editPreferences,
             includeNotes: r.planningNotes,
             allowEventCreation: r.events,
+            allowProfileChanges: r.editProfile,
             allowPhaseChanges: r.phases,
             allowWorkoutLogs: r.logs,
             allowStrengthLogs: r.logs || r.loads,
@@ -181,6 +183,7 @@ export function effectiveProfile(scope: GrantScope) {
     p.includeEquipmentPreferences &&
     p.allowEquipmentPreferences &&
     p.allowCoachingPreferences &&
+    p.allowProfileChanges &&
     h.includeFollowUp &&
     p.includeFollowUp &&
     p.allowFeedback &&

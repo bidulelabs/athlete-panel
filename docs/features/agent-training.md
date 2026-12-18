@@ -22,7 +22,7 @@ Each standalone command requires the target origin. Approving access stores the 
 
 ### Training locations and equipment proposals
 
-New Full coaching approvals expand to `includeEquipmentPreferences` and `allowEquipmentPreferences`. Both default to absent for older grants. Changing settings requires both flags. The planning scope rejects write-only access or inventory access on logging-only approvals. Analyse reads authorized history and Plan can propose prescribed equipment. Neither shares saved locations or inventory by default. Workout history and recorded strength remain separately scoped. Inventory and location references are excluded from unapproved context and historical exports. Bodyweight only is a public workout choice.
+New Full coaching approvals expand to `allowProfileChanges`, described under [Goals and heart rate settings](#goals-and-heart-rate-settings), and to `includeEquipmentPreferences` and `allowEquipmentPreferences`. Both default to absent for older grants. Changing settings requires both flags. The planning scope rejects write-only access or inventory access on logging-only approvals. Analyse reads authorized history and Plan can propose prescribed equipment. Neither shares saved locations or inventory by default. Workout history and recorded strength remain separately scoped. Inventory and location references are excluded from unapproved context and historical exports. Bodyweight only is a public workout choice.
 
 The revision-checked `equipmentPreferences.update` command supplies the complete equipment section. Preserve other settings, archive existing locations in place and place this command before dependent workout edits. Review compares inventory and preference changes by stable IDs and checks workouts against the resulting inventory. Rejection, a stale profile or missing permissions leave both unchanged. Apply and undo use the existing audited transaction. A later workout can prevent undo of its location. See [training equipment](adaptive-coaching.md#training-equipment) and [workout prescriptions](training-workspace.md#equipment-prescriptions).
 
@@ -99,6 +99,23 @@ Review lists the event's creation action, type, title, date and expandable field
 | Definite/tentative/undated/existing/inaccessible target | Use existing facts, clarify only missing material facts, respect grants, report pending proposal | Skill scenario walkthrough in execution record; not a live-model compliance claim |
 
 Observed implementation: the [agent contract](../../packages/contracts/src/domain.ts), [bridge validation](../../plugins/agent-bridge/proposal-validation.ts), [review projection](../../plugins/agent-bridge/proposal-weeks.ts) and canonical skills implement these paths. Individual verification outcomes are in the execution record. Upgrade/rollback constraints are in the [development guide](../development.md#event-proposal-upgrade); no production deployment is implied by source inspection.
+
+### Goals and heart rate settings
+
+Requirement source: [issue #408](https://github.com/bidulelabs/athlete-panel/issues/408).
+
+When a race of the season is replaced, the **Goals** text keeps naming the old one, and an assistant could only tell the owner to edit it. Agents may now propose `profile.set` with the profile `expectedRevision` read in the context and a non-empty patch of `goals` (the complete new text), `heartRateZones` (the zone upper bounds of both sports), `restingHeartRateBpm` and `maxHeartRateBpm` (`null` clears them). Display name, units, timezone, week start, availability, FTP, nutrition, coaching preferences and equipment keep their own commands or stay owner-only, and the contract refuses any other field. A profile that was never saved cannot be changed by an agent. The resting heart rate must stay below the maximum, as for the owner.
+
+The command needs the planning scope flag `allowProfileChanges`. **Full coaching** sets it, **Plan** does not, and **Customize permissions** shows **Allow proposals to change goals and heart rate settings** under training and workout permissions. A scope with the flag is refused with a workout logging connection. Grants approved before the flag exists do not have it, so they cannot propose the command until the owner approves a new connection, and a Full coaching grant without it reads as **Customized**. The scope summary and the connected agent details read **Change goals and heart rate settings**. The goals are already shared with every planning connection, so the flag adds no data to the context and no private notes access is needed.
+
+Review shows one before and after row per changed field: **Goals**, **Heart rate zones · Cycling** and **Heart rate zones · Running** (the bounds in bpm, **Not set** for none), **Resting heart rate** and **Maximum heart rate**. Apply and undo are the Training ones, so one undo restores the previous values, and the owner changing the profile after the read asks for a new proposal. A proposal that changes only these fields needs no nutrition permission.
+
+| Situation | Expected result | Verification |
+| --- | --- | --- |
+| Full coaching grant, any of the four fields | Reviewed as before and after rows, applied, undone in one step | [Profile integration](../../tests/integration/agent-profile.test.ts), [review row tests](../../tests/unit/proposal-rows.test.ts) |
+| Plan, no flag, old grant, analysis only, workout logging only | Rejected with no stored proposal | Profile integration, [access tests](../../tests/unit/coaching-access.test.ts) |
+| Another profile field, an empty patch, no saved profile, resting at or above maximum | Rejected before a proposal is stored | Profile integration, [contract tests](../../tests/unit/contracts.test.ts) |
+| Owner changed the profile after the read | New proposal required, profile unchanged | Profile integration |
 
 ### Proposal review presentation
 

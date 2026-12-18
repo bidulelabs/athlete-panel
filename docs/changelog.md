@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Race preparation
+
+- The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal. No upgrade steps.
+
 ### Agent access and coaching
 
 - An assistant allowed to create races and goals can now also propose changes to an existing race or goal inside its dates: title, date, type, priority and notes. You review each change as a before and after row, and a race stored without a type reads **Trail** before. The permission is now called **Create and change races and goals**. Connections already approved to create races and goals gain this, so check their dates under **Agent workspace → Connected agents** or disconnect them. Update the training skills from your instance or checkout. There is no migration, and nothing changes in saved data.

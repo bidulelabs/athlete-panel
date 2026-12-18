@@ -801,6 +801,18 @@ describe('durable Garmin worker with synthetic Personal API', () => {
         await takeStep();
         return loadWorkspace();
       };
+      expect((await loadWorkspace()).workouts[0]?.completion).toMatchObject({
+        activityId: ride.id,
+        distanceMeters: 20000,
+      });
+      // Garmin can withdraw a measurement on a correction while retaining the activity.
+      const withoutDistance = await replay(activityRow({ distance: null }));
+      expect(withoutDistance.activities).toMatchObject([{ id: ride.id, distanceMeters: null }]);
+      expect(withoutDistance.workouts[0]?.completion).toMatchObject({
+        activityId: ride.id,
+        distanceMeters: null,
+        durationSeconds: 3550,
+      });
       const corrected = await replay(activityRow({ distance: 22100 }));
       expect(corrected.activities).toMatchObject([
         { id: ride.id, distanceMeters: 22100, averagePowerWatts: 211 },

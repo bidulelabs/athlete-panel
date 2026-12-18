@@ -43,3 +43,9 @@ On 2026-12-18, the previous build lost the live controls after the scheduled wor
 - The quality gate passed with 2,285 unit tests and lint warnings only. The generated contracts matched. Migration 007 is the first definition of the activity view and remains unchanged. Importers now invalidate incompatible combinations in the same transaction as the correction.
 
 These checks used synthetic data. No hardware test or deployment was performed.
+
+### Import regression checks
+
+The [Apple Health cases](../../tests/integration/trainer-ride.test.ts) use the importer to correct a combined ride, reclassify it as running and withdraw the watch activity. The run appears separately until withdrawal. The linked Trainer workout keeps its partial status and loses the watch distance as soon as the sport changes.
+
+All four cases passed with both reconciliation calls in place. In a temporary copy, removing only the withdrawal call failed two cases, including a completion that retained 4,900 m. Removing only the update call failed all four, including a correction that left 4,300 m instead of 4,900 m. The [Garmin test](../../tests/integration/garmin.test.ts) covers a correction that removes the distance while retaining the watch activity.

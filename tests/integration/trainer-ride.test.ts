@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { beforeAll, afterAll, beforeEach, it, expect, vi } from 'vitest';
+import { beforeAll, afterAll, beforeEach, describe, it, expect, vi } from 'vitest';
 import { type TrainerRide } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
@@ -212,9 +212,8 @@ it.each([
   },
 );
 
-it.each(['withdrawal', 'sport correction'])(
-  'reconciles the linked ride after a watch distance correction and Apple %s',
-  async (change) => {
+describe('Apple Health imports after combining a watch with a linked Trainer ride', () => {
+  async function combinedRide() {
     const id = randomUUID();
     await mutate({
       idempotencyKey: randomUUID(),
@@ -252,6 +251,7 @@ it.each(['withdrawal', 'sport correction'])(
       );
     await upload([ride]);
     const [pair] = await rideMatches(period, owner);
+    expect(pair?.trainer.id).toBe(saved.id);
     const watchId = pair!.watch.id;
     await resolveRide(
       {
@@ -276,29 +276,53 @@ it.each(['withdrawal', 'sport correction'])(
       });
       return state;
     };
-    await checkDistance(4300);
+    expect((await checkDistance(4300)).activities).toHaveLength(1);
+    return { ride, upload, watchId, trainerId: saved.id, checkDistance };
+  }
+
+  it('updates the completion on reimport and clears the watch distance on withdrawal', async () => {
+    const { ride, upload, trainerId, checkDistance } = await combinedRide();
     await upload([{ ...ride, distanza_m: 4900 }]);
     expect((await checkDistance(4900)).activities).toHaveLength(1);
-    if (change === 'withdrawal') {
-      await apple.operations['set-source']({ name: ride.fonte, excluded: true });
-      await checkDistance(null);
-      await apple.operations['set-source']({ name: ride.fonte, excluded: false });
-      await upload([ride]);
-      expect((await checkDistance(4300)).activities).toHaveLength(1);
-      await upload([], [ride.uuid]);
-    } else await upload([{ ...ride, attivita: 'running' }]);
-    const state = await checkDistance(null);
+    await upload([], [ride.uuid]);
+    expect((await checkDistance(null)).activities).toHaveLength(1);
+    expect(await transaction((tx) => activityIdsInRange(tx, period))).toEqual([trainerId]);
+  });
+
+  it('keeps the combination through source exclusion and restoration', async () => {
+    const { ride, upload, checkDistance } = await combinedRide();
+    await apple.operations['set-source']({ name: ride.fonte, excluded: true });
+    await checkDistance(null);
+    await apple.operations['set-source']({ name: ride.fonte, excluded: false });
+    await upload([ride]);
+    expect((await checkDistance(4300)).activities).toHaveLength(1);
+  });
+
+  it('shows a reclassified run and preserves the Trainer completion when Apple deletes the run', async () => {
+    const { ride, upload, watchId, trainerId, checkDistance } = await combinedRide();
+    await upload([{ ...ride, attivita: 'running' }]);
+    const corrected = await checkDistance(null);
+    expect(corrected.activities.find((a) => a.id === watchId)).toMatchObject({ sport: 'running' });
     const ids = await transaction((tx) => activityIdsInRange(tx, period));
-    if (change === 'withdrawal') {
-      expect(ids).toEqual([saved.id]);
-    } else {
-      expect(state.activities.find((a) => a.id === watchId)).toMatchObject({ sport: 'running' });
-      expect(ids.sort()).toEqual([saved.id, watchId].sort());
-      await upload([ride]);
-      expect(await rideMatches(period, owner)).toHaveLength(1);
-    }
-  },
-);
+    expect(ids.sort()).toEqual([trainerId, watchId].sort());
+
+    await upload([], [ride.uuid]);
+    const remaining = await checkDistance(null);
+    expect(remaining.activities.map((a) => a.id)).toEqual([trainerId]);
+    expect(remaining.workouts[0]).toEqual(corrected.workouts[0]);
+    expect(await transaction((tx) => activityIdsInRange(tx, period))).toEqual([trainerId]);
+  });
+
+  it('requires a new review if the reclassified run becomes a ride again', async () => {
+    const { ride, upload, watchId, trainerId, checkDistance } = await combinedRide();
+    await upload([{ ...ride, attivita: 'running' }]);
+    await upload([ride]);
+    expect((await checkDistance(null)).activities).toHaveLength(2);
+    expect(await rideMatches(period, owner)).toMatchObject([
+      { trainer: { id: trainerId }, watch: { id: watchId } },
+    ]);
+  });
+});
 
 it('supplements a linked partial ride from Apple Health only after review and survives reimport', async () => {
   const id = randomUUID();

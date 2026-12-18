@@ -1053,6 +1053,59 @@ test.describe('installed live smart trainer control', () => {
     await expect(page.getByText('Profile saved.')).toBeVisible();
   });
 
+  for (const phase of ['waiting', 'running', 'paused']) {
+    test(`keeps the original ride when the workout disappears while ${phase}`, async ({ page }) => {
+      await installMockKickr(page);
+      await login(page);
+      await setTrainerActivation(page, true);
+      const { id, title } = await setupCyclingRide(page);
+      await page.goto('/trainer?workout=' + id);
+      const button = (name: string) => page.getByRole('button', { name, exact: true });
+      const timer = page.getByTestId('trainer-timer-value');
+      await button('Connect trainer').click();
+      await expect(button('Disconnect')).toBeVisible();
+      const start = Date.now();
+      await page.clock.setFixedTime(start);
+      await button('Start ride').click();
+      const pedal = async () => {
+        await emitTelemetry(page, 196, 90, 141);
+        await expect(page.getByTestId('trainer-heart-rate')).toContainText('141bpm');
+        await page.clock.setFixedTime(start + 12000);
+        await expect(timer).toHaveText('04:48');
+      };
+      if (phase !== 'waiting') await pedal();
+      if (phase === 'paused') await button('Pause').click();
+
+      // Another tab deletes the workout. Returning to the ride refreshes the workspace.
+      await mutate(page, [{ action: 'workout.delete', id, expectedRevision: 1 }]);
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await expect(page.locator(`optgroup option[value="${id}"]`)).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Workout issues' })).toHaveCount(0);
+      if (phase === 'waiting') {
+        await expect(page.getByText('Pedal to start the timer')).toBeVisible();
+        await pedal();
+      }
+      await page.clock.setFixedTime(start + 20000);
+      await expect(timer).toHaveText(phase === 'paused' ? '04:48' : '04:40');
+      await expect(button(phase === 'paused' ? 'Resume' : 'Pause')).toBeVisible();
+      await button('Finish ride').click();
+      const saving = page.waitForResponse((r) => r.url().endsWith('/save-ride'));
+      await button('Confirm finish').click();
+      const response = await saving;
+      expect(response.request().postDataJSON()).toMatchObject({
+        workout: { id, expectedRevision: 1 },
+        title,
+        partial: true,
+        durationSeconds: phase === 'paused' ? 12 : 20,
+        averagePowerWatts: 196,
+        heartSamples: [[0, 141]],
+      });
+      expect(await response.json()).toMatchObject({ link: 'conflict' });
+      await expect(page.getByText(/Ride saved separately/)).toBeVisible();
+    });
+  }
+
   test('recovers a partial ride after server failure and reload without a heart sensor', async ({
     page,
   }) => {

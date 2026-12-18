@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
+import { readRuntimePluginEnabled, setPluginActivation } from '../../packages/host/src/plugins';
 import {
   claimJob,
   enqueue,
@@ -13,6 +14,7 @@ import {
 import { loadWorkspace } from '../../instance/services';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import { setActivitySport } from '../../plugins/activity-records/set-sport';
+import { resolveRide, saveRide } from '../../plugins/activity-records/trainer';
 import { mutate, undoChange } from '../../plugins/training/service';
 import {
   configure,
@@ -746,6 +748,79 @@ describe('durable Garmin worker with synthetic Personal API', () => {
     expect(JSON.stringify(stored)).not.toContain(key);
     expect(JSON.stringify(stored)).not.toContain('not-a-signature');
     expect(await status()).toMatchObject({ connected: true, verified: true });
+  });
+
+  it('refreshes a Trainer completion on Garmin correction and separates a reclassified watch activity', async () => {
+    await bootstrap();
+    await takeStep();
+    const watch = (await loadWorkspace()).activities[0]!;
+    const id = randomUUID();
+    await mutate({
+      idempotencyKey: randomUUID(),
+      commands: [
+        {
+          action: 'workout.create',
+          values: {
+            id,
+            title: 'Indoor',
+            sport: 'cycling',
+            schedule: { kind: 'independent', date: day },
+          },
+        },
+      ],
+    });
+    const owner = { actor: 'owner' } as const;
+    const enabled = await readRuntimePluginEnabled('trainer-control');
+    await setPluginActivation({ id: 'trainer-control', enabled: true });
+    try {
+      const ride = await saveRide(
+        {
+          idempotencyKey: randomUUID(),
+          workout: { id, expectedRevision: 1 },
+          title: 'Indoor',
+          startedAt: watch.startedAt,
+          durationSeconds: 3550,
+          partial: false,
+          averagePowerWatts: 211,
+          heartSamples: [],
+        },
+        owner,
+      );
+      await resolveRide(
+        {
+          idempotencyKey: randomUUID(),
+          trainer: { id: ride.id, expectedRevision: 1 },
+          watch: { id: watch.id, expectedRevision: watch.revision },
+          combine: true,
+        },
+        owner,
+      );
+      const replay = async (row: ReturnType<typeof activityRow>) => {
+        activities = [row];
+        await scheduleCursor({ phase: 'recent-activities' });
+        await takeStep();
+        return loadWorkspace();
+      };
+      const corrected = await replay(activityRow({ distance: 22100 }));
+      expect(corrected.activities).toMatchObject([
+        { id: ride.id, distanceMeters: 22100, averagePowerWatts: 211 },
+      ]);
+      expect(corrected.workouts[0]?.completion).toMatchObject({
+        activityId: ride.id,
+        distanceMeters: 22100,
+        durationSeconds: 3550,
+      });
+      const separate = await replay(activityRow({ activityType: { typeKey: 'running' } }));
+      expect(separate.activities.find((a) => a.id === watch.id)).toMatchObject({
+        sport: 'running',
+      });
+      expect(separate.workouts[0]?.completion).toMatchObject({
+        activityId: ride.id,
+        distanceMeters: null,
+      });
+    } finally {
+      await setPluginActivation({ id: 'trainer-control', enabled });
+    }
   });
 
   it('replays the same import without duplicates and refreshes linked actuals on provider correction', async () => {

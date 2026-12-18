@@ -33,3 +33,13 @@ The owner selected Hybrid B for implementation after reviewing the interactive p
 - The production build passed. The [Trainer browser suite](../../tests/e2e/trainer-control.spec.ts) and light and dark [planning and logging checks](../../tests/e2e/workspace.spec.ts) passed 44 checks across desktop and phone Chromium. The mock trainer confirmed start on new positive power, direct resistance writes, bounded HR+ feedback, missing-signal hold, manual override and retry after a rejected target. A 720-second ride with 30 seconds of extensions saved a complete 750-second activity.
 - Full-screen checks at 1024 × 768, 844 × 390, 390 × 844 and 360 × 740 verified the visible transport, clock control and editor fields above the footer. The expanded landscape phone form temporarily takes the graph's space. The separate synthetic preview loaded both a three-minute test and a 54-minute structured workout.
 - Physical Bluetooth behaviour, load response, HR+ tuning and actual Android display and radio operation still require a device check. No deployment was performed.
+
+## Review follow-up for [PR #427](https://github.com/bidulelabs/athlete-panel/pull/427)
+
+On 2026-12-18, the previous build lost the live controls after the scheduled workout was deleted in another tab. Synthetic database checks also reproduced the missed midnight matches and a completion retaining 4,300 m after its watch recording changed to 4,900 m.
+
+- The [browser regressions](../../tests/e2e/trainer-control.spec.ts) verify the original workout revision, power, heart samples and partial duration after a refresh while waiting for power, riding or paused. All 12 repeated checks passed on desktop and phone. The production build passed and all 50 selected Trainer, planning and logging checks passed in Chromium, including light and dark scenarios.
+- The full integration run passed 784 tests. The final [Trainer](../../tests/integration/trainer-ride.test.ts), [Garmin](../../tests/integration/garmin.test.ts) and [Apple Health](../../tests/integration/apple-health.test.ts) suites passed 108 tests, including source exclusion and restoration, sport corrections, linked distance changes, midnight candidates and recovery from a declined link.
+- The quality gate passed with 2,285 unit tests and lint warnings only. The generated contracts matched. Migration 007 is the first definition of the activity view and remains unchanged. Importers now invalidate incompatible combinations in the same transaction as the correction.
+
+These checks used synthetic data. No hardware test or deployment was performed.

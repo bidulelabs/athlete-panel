@@ -12,8 +12,10 @@ A [Trainer ride](trainer-control.md) is a cycling activity. The owner can review
 
 - **Combine rides** counts the pair once in the workspace, charts and activity history. Trainer supplies duration and all its known measurements. The watch supplies only missing values. Both original identities survive importer retries. A watch already linked to another workout must be unlinked first.
 - **Keep separate** retains two activities and dismisses that pair. Both actions check the revisions, require owner access and tolerate repeat submission.
+- The selected dates apply to Trainer rides. Watch candidates can start on the previous or following date when the recordings overlap across midnight.
+- When Garmin or Apple Health corrects a combined recording, the linked workout follows the updated Trainer distance. A withdrawal removes the watch's contribution and preserves the Trainer completion. A sport correction away from cycling ends the combination and shows the corrected watch activity separately. If it returns to cycling, combining it again requires a new review.
 
-[Integration tests](../../tests/integration/trainer-ride.test.ts) cover both decisions. The new [Activity Records migration](../../plugins/activity-records/migrations/007-trainer.sql) stores private samples and review decisions.
+[Trainer integration tests](../../tests/integration/trainer-ride.test.ts) cover both decisions, midnight matches and Apple Health corrections and withdrawals. [Garmin tests](../../tests/integration/garmin.test.ts) cover distance and sport changes. The new [Activity Records migration](../../plugins/activity-records/migrations/007-trainer.sql) stores private samples and review decisions.
 
 ## Intended behavior
 

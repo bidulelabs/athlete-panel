@@ -16,6 +16,8 @@ New or changed plugin code requires a build and restart. Under [issue #184](http
 
 Personal plugins live outside upstream-owned feature directories and remain pinned during core upgrades. Upgrades check contracts/dependencies, migrations and tests before activation. Removing runtime code/composition must preserve every applied migration file at its recorded path with version provenance; immutable migration artifacts are required for matched backup and future verification. Code rollback is safe only against a compatible schema; otherwise restore the matching pre-upgrade backup. The [development guide](../development.md) owns those procedures.
 
+The [Trainer recording upgrade](trainer-control.md#upgrading-trainer) includes Activity Records migration 007. The source installation's `pnpm db:migrate` step applies the migration and refreshes plugin composition before web and worker restart. The live Trainer switch remains optional.
+
 ## Acceptance scenarios
 
 | Situation | Expected observable result | Verification |

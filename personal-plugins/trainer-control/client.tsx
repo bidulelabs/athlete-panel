@@ -102,7 +102,7 @@ function defaultQuickWattsForFtp(ftp: number | null | undefined): number {
 
 export default function TrainerPage({ data }: PluginPageProps) {
   const { envelope, navigate, publicDemo } = useWorkspace();
-  const ftp = normalizeFtp(data.profile?.ftpWatts);
+  const profileFtp = normalizeFtp(data.profile?.ftpWatts);
   const today = localDate(new Date(), data.profile?.timezone);
   const cyclingWorkouts = useMemo(() => listCyclingWorkouts(data, today), [data, today]);
   const zwoEnabled = envelope.plugins.some(
@@ -149,7 +149,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
     return () => window.removeEventListener('popstate', syncFromLocation);
   }, []);
 
-  const selectedWorkout = useMemo(
+  const currentWorkout = useMemo(
     () =>
       selectionId === QUICK_SELECTION
         ? undefined
@@ -157,14 +157,14 @@ export default function TrainerPage({ data }: PluginPageProps) {
     [data.workouts, selectionId],
   );
 
-  const planAnalysis = useMemo(() => {
+  const analysis = useMemo(() => {
     if (selectionId === QUICK_SELECTION) {
       return {
         ok: true as const,
-        plan: createQuickErgPlan(defaultQuickWattsForFtp(ftp), 'erg'),
+        plan: createQuickErgPlan(defaultQuickWattsForFtp(profileFtp), 'erg'),
       };
     }
-    if (!selectedWorkout) {
+    if (!currentWorkout) {
       return {
         ok: false as const,
         issues: [
@@ -176,9 +176,18 @@ export default function TrainerPage({ data }: PluginPageProps) {
         ],
       };
     }
-    return buildTrainerPlan(selectedWorkout, ftp);
-  }, [ftp, selectedWorkout, selectionId]);
+    return buildTrainerPlan(currentWorkout, profileFtp);
+  }, [profileFtp, currentWorkout, selectionId]);
 
+  // Keep the prescription, FTP and revision together from selection through the summary.
+  // A refresh can remove the workout even while waiting for the first pedal stroke.
+  const [loaded, setLoaded] = useState({
+    selectionId,
+    workout: currentWorkout,
+    ftp: profileFtp,
+    analysis,
+  });
+  const { workout: selectedWorkout, ftp, analysis: planAnalysis } = loaded;
   const activePlan = planAnalysis.ok ? planAnalysis.plan : null;
 
   const [session, setSession] = useState<TrainerSessionState>(() =>
@@ -215,36 +224,31 @@ export default function TrainerPage({ data }: PluginPageProps) {
     () => powerBounds(ftp, data.profile?.powerZonePercentFtp),
     [ftp, data.profile?.powerZonePercentFtp],
   );
-  const loadedPlanKeyRef = useRef<string>(
-    `${selectionId}:${ftp ?? 'none'}:${selectedWorkout ? selectedWorkout.revision : 'missing'}:${planAnalysis.ok ? 'ok' : 'invalid'}`,
-  );
   useEffect(() => {
-    const nextKey = `${selectionId}:${ftp ?? 'none'}:${selectedWorkout ? selectedWorkout.revision : 'missing'}:${planAnalysis.ok ? 'ok' : 'invalid'}`;
-    if (nextKey === loadedPlanKeyRef.current) return;
-    loadedPlanKeyRef.current = nextKey;
-    // Autosave updates the workout revision. Keep a live or just-finished ride intact.
-    if (activePlan && session.plan.workoutId === activePlan.workoutId && session.status !== 'idle')
-      return;
-    if (activePlan) {
-      setSession(
-        createSessionState(activePlan, {
-          quickWatts: defaultQuickWattsForFtp(ftp),
-          bandUseErg: preferErgForBands,
-        }),
-      );
-    } else {
-      // Stop any running ride immediately when switching to an unloadable workout.
-      setSession((prev) => resetSession(prev));
+    if (loaded.selectionId === selectionId) {
+      if (session.status !== 'idle') return;
+      if (loaded.ftp === profileFtp && loaded.workout?.revision === currentWorkout?.revision)
+        return;
     }
+    setLoaded({ selectionId, workout: currentWorkout, ftp: profileFtp, analysis });
+    if (!analysis.ok) {
+      setSession(resetSession);
+      return;
+    }
+    setSession(
+      createSessionState(analysis.plan, {
+        quickWatts: defaultQuickWattsForFtp(profileFtp),
+        bandUseErg: preferErgForBands,
+      }),
+    );
   }, [
-    activePlan,
-    ftp,
-    planAnalysis.ok,
+    analysis,
+    currentWorkout,
+    loaded,
     preferErgForBands,
-    selectedWorkout,
+    profileFtp,
     selectionId,
     session.status,
-    session.plan.workoutId,
   ]);
 
   const transportRef = useRef<TrainerTransport | null>(null);
@@ -740,7 +744,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
 
   const sensorActive = heart.status !== 'off' && heart.status !== 'failed';
   const isConnected = connectionState === 'connected';
-  const backToWorkoutHref = selectedWorkout ? workoutCalendarHref(selectedWorkout, data) : null;
+  const backToWorkoutHref = currentWorkout ? workoutCalendarHref(currentWorkout, data) : null;
   const handleRetryDispatch = useCallback(() => {
     setNotice(null);
     setTargetWriteFailed(false);
@@ -838,6 +842,11 @@ export default function TrainerPage({ data }: PluginPageProps) {
             onChange={(event) => handleSelectWorkout(event.target.value)}
           >
             <option value={QUICK_SELECTION}>Quick ERG / Slope (no workout)</option>
+            {selectionId !== QUICK_SELECTION && !currentWorkout && (
+              <option value={selectionId} disabled>
+                {selectedWorkout?.title ?? 'Unavailable workout'}
+              </option>
+            )}
             {cyclingWorkouts.length > 0 && (
               <optgroup label="Saved cycling workouts">
                 {cyclingWorkouts.map((item) => (

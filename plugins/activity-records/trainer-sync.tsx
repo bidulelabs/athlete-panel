@@ -50,7 +50,7 @@ function send(request: PluginRequest, ride: TrainerRide) {
       await store((s) => s.delete(key)).catch(() => {});
       const text =
         link === 'conflict'
-          ? 'Ride saved separately. Review the existing workout in Calendar.'
+          ? 'Ride saved separately in Activities. The original workout could not be linked.'
           : link === 'linked'
             ? 'Ride saved and linked to your workout.'
             : 'Ride saved in Activities.';

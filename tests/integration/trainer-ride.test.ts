@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { beforeAll, afterAll, beforeEach, it, expect } from 'vitest';
+import { beforeAll, afterAll, beforeEach, it, expect, vi } from 'vitest';
 import { type TrainerRide } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { setPluginActivation, readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import { mutate } from '../../plugins/training/service';
+import * as training from '../../plugins/training/public/server';
 import { loadWorkspace } from '../../instance/services';
 import {
   saveRide,
@@ -14,6 +15,10 @@ import {
   rideCardio,
 } from '../../plugins/activity-records/trainer';
 import { recordsRepository } from '../../plugins/activity-records/repository';
+import { activityIdsInRange } from '../../plugins/activity-records/public/server';
+import { importAppleBatch } from '../../plugins/apple-health/import';
+import apple from '../../plugins/apple-health/server';
+import { appleWorkout } from '../fixtures/apple-health';
 
 const owner = { actor: 'owner' } as const;
 const date = '2026-03-16';
@@ -43,6 +48,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   const sql = connection();
+  await sql`truncate apple_health.workouts,apple_health.sources,apple_health.workout_windows,apple_health.deleted_samples,apple_health.heart_rate_samples`;
   await sql`truncate host.changes,host.idempotency,athlete.records,training.records,activity_records.records,activity_records.trainer_matches,activity_records.trainer_rides`;
   await sql`delete from host.settings where key='maintenance'`;
 });
@@ -96,6 +102,46 @@ it.each([false, true])(
   },
 );
 
+it('retains the recording if Training declines the automatic link', async () => {
+  const id = randomUUID();
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [
+      {
+        action: 'workout.create',
+        values: {
+          id,
+          title: 'Indoor',
+          sport: 'cycling',
+          schedule: { kind: 'independent', date },
+        },
+      },
+    ],
+  });
+  const ride = { ...input(), workout: { id, expectedRevision: 1 } };
+  const apply = vi
+    .spyOn(training, 'applyCommands')
+    .mockImplementationOnce(() => {
+      throw new Error('Unexpected failure');
+    })
+    .mockImplementationOnce(() => {
+      throw new training.DomainError('STALE_REVISION', 'Workout changed.');
+    });
+  try {
+    await expect(saveRide(ride, owner)).rejects.toThrow('Unexpected failure');
+    expect((await loadWorkspace()).activities).toHaveLength(0);
+    const saved = await saveRide(ride, owner);
+    expect(saved.link).toBe('conflict');
+    expect(await saveRide(ride, owner)).toEqual(saved);
+    expect(await rideCardio({ id: saved.id }, owner)).toEqual({ heartSamples: ride.heartSamples });
+    const state = await loadWorkspace();
+    expect(state.activities).toHaveLength(1);
+    expect(state.workouts[0]?.completion).toBeNull();
+  } finally {
+    apply.mockRestore();
+  }
+});
+
 it.each([true, false])(
   'keeps raw watch identities and respects the explicit decision to combine=%s',
   async (combine) => {
@@ -141,6 +187,118 @@ it('supports independent rides without a sensor and rejects non-owner access', a
     maxHeartRateBpm: null,
   });
 });
+
+it.each([
+  ['2026-03-16', '23:58', '2026-03-17', '00:01'],
+  ['2026-03-16', '00:01', '2026-03-15', '23:58'],
+])(
+  'finds a watch on an adjacent date for %s at %s without expanding the Trainer period',
+  async (day, time, watchDay, watchTime) => {
+    const saved = await saveRide({ ...input(), startedAt: day + 'T' + time + ':00Z' }, owner);
+    const ride = (await loadWorkspace()).activities[0]!;
+    const watch = {
+      ...ride,
+      provider: 'garmin',
+      id: randomUUID(),
+      externalId: 'watch',
+      localDate: watchDay,
+      startedAt: watchDay + 'T' + watchTime + ':00Z',
+    };
+    await transaction((tx) => recordsRepository.save('activity', watch, tx));
+    expect(await rideMatches(period, owner)).toMatchObject([
+      { trainer: { id: saved.id }, watch: { id: watch.id }, linkedElsewhere: false },
+    ]);
+    expect(await rideMatches({ from: watchDay, to: watchDay }, owner)).toEqual([]);
+  },
+);
+
+it.each(['withdrawal', 'sport correction'])(
+  'reconciles the linked ride after a watch distance correction and Apple %s',
+  async (change) => {
+    const id = randomUUID();
+    await mutate({
+      idempotencyKey: randomUUID(),
+      commands: [
+        {
+          action: 'workout.create',
+          values: {
+            id,
+            title: 'Indoor',
+            sport: 'cycling',
+            schedule: { kind: 'independent', date },
+          },
+        },
+      ],
+    });
+    const saved = await saveRide(
+      { ...input(), workout: { id, expectedRevision: 1 }, partial: true },
+      owner,
+    );
+    const ride = appleWorkout(427, {
+      attivita: 'cycling',
+      inizio: date + 'T12:01:00Z',
+      fine: date + 'T12:11:00Z',
+      durata_s: 600,
+      distanza_m: 4300,
+    });
+    const upload = (allenamenti: unknown[], eliminati: string[] = []) =>
+      transaction((tx) =>
+        importAppleBatch(tx, {
+          inviato: date + 'T14:00:00Z',
+          allenamenti,
+          eliminati,
+          campioni: [],
+        }),
+      );
+    await upload([ride]);
+    const [pair] = await rideMatches(period, owner);
+    const watchId = pair!.watch.id;
+    await resolveRide(
+      {
+        trainer: { id: saved.id, expectedRevision: 1 },
+        watch: { id: watchId, expectedRevision: 1 },
+        idempotencyKey: randomUUID(),
+        combine: true,
+      },
+      owner,
+    );
+    const checkDistance = async (distanceMeters: number | null) => {
+      const state = await loadWorkspace();
+      expect(state.activities.find((a) => a.id === saved.id)).toMatchObject({
+        distanceMeters,
+        averagePowerWatts: 198,
+      });
+      expect(state.workouts[0]?.completion).toMatchObject({
+        activityId: saved.id,
+        status: 'partial',
+        reason: 'Ride ended early in Trainer',
+        distanceMeters,
+      });
+      return state;
+    };
+    await checkDistance(4300);
+    await upload([{ ...ride, distanza_m: 4900 }]);
+    expect((await checkDistance(4900)).activities).toHaveLength(1);
+    if (change === 'withdrawal') {
+      await apple.operations['set-source']({ name: ride.fonte, excluded: true });
+      await checkDistance(null);
+      await apple.operations['set-source']({ name: ride.fonte, excluded: false });
+      await upload([ride]);
+      expect((await checkDistance(4300)).activities).toHaveLength(1);
+      await upload([], [ride.uuid]);
+    } else await upload([{ ...ride, attivita: 'running' }]);
+    const state = await checkDistance(null);
+    const ids = await transaction((tx) => activityIdsInRange(tx, period));
+    if (change === 'withdrawal') {
+      expect(ids).toEqual([saved.id]);
+    } else {
+      expect(state.activities.find((a) => a.id === watchId)).toMatchObject({ sport: 'running' });
+      expect(ids.sort()).toEqual([saved.id, watchId].sort());
+      await upload([ride]);
+      expect(await rideMatches(period, owner)).toHaveLength(1);
+    }
+  },
+);
 
 it('supplements a linked partial ride from Apple Health only after review and survives reimport', async () => {
   const id = randomUUID();

@@ -12,7 +12,11 @@ Use the documentation link for the version you installed. Each release page incl
 
 - [Trainer](features/trainer-control.md) shows target and actual power, time left, upcoming intervals and a colour-coded profile. Pair a Bluetooth heart-rate strap or watch, or ride without one. Finished rides save automatically, including partial workouts. Review matching watch imports in the ride summary or Activities.
 - On the [Trainer ride screen](features/trainer-control.md#changing-the-ride), tap ∞ to extend an interval, edit an upcoming effort for this ride, follow live graph traces or use full screen. Compatible trainers also offer manual resistance and heart-rate-guided ERG (HR+).
-- Follow the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation) or [local update](development.md#updating-a-local-checkout) with a verified backup. Rebuild, apply the new Activity Records migration and plugin composition, restart web and worker together and reload open tabs. Trainer remains optional.
+- Editing or deleting a workout in another tab leaves an ongoing ride intact. Review watch matches across midnight. Calendar follows corrected watch distances, and a recording reclassified to another sport appears separately.
+
+### Upgrade steps
+
+- Follow the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation) or [local update](development.md#updating-a-local-checkout) with a verified backup. For source installations, rebuild and run `pnpm db:migrate` to apply Activity Records migration 007 and refresh plugin composition. Restart web and worker together and reload open tabs. Trainer remains optional.
 
 ## v0.15.0 (2026-12-17)
 

@@ -17,7 +17,9 @@ export class RecordRepository<T extends StoredRecord> {
     /** Optional plugin projection. External identity lookups must see the writer's raw records. */
     private readonly readRelation = 'records',
   ) {
-    if (!/^[a-z][a-z0-9_]*$/.test(schema)) throw new Error('Invalid schema');
+    const identifier = /^[a-z][a-z0-9_]*$/;
+    if (!identifier.test(schema)) throw new Error('Invalid schema');
+    if (!identifier.test(readRelation)) throw new Error('Invalid read relation');
   }
   async list(kind: string, tx?: Transaction): Promise<T[]> {
     const sql = tx ?? connection();

@@ -6,6 +6,7 @@ import {
   type TrainerRide,
   type CommandInput,
   type OperationOutput,
+  type WorkspaceState,
 } from '@athlete-panel/contracts';
 import { loadWorkspace, persistChanges } from '../../instance/services';
 import { persistAndAudit } from '../../instance/commit';
@@ -14,12 +15,9 @@ import { assert } from '../../packages/host/src/errors';
 import { idempotent } from '../../packages/host/src/idempotency';
 import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
-import {
-  applyCommands,
-  effectiveDate,
-  reconcileImportedCompletion,
-} from '../training/public/server';
-import { formatDateInTimeZone } from '../training/public/shared';
+import { applyCommands, DomainError, effectiveDate } from '../training/public/server';
+import { addDays, formatDateInTimeZone } from '../training/public/shared';
+import { reconcileTrainerMatches } from './trainer-reconciliation';
 
 const contracts = operationContracts['activity-records'];
 function requireOwner(context: OperationContext) {
@@ -86,21 +84,41 @@ async function storeRide(
     workout.kind === 'rest'
   )
     return { id, link: 'conflict' };
-  state.activities.push(activity);
-  const commands: CommandInput[] = [{ action: 'workout.link', ...ride.workout, activityId: id }];
-  if (ride.partial)
+  const changes = automaticLinkChanges(state, activity, ride.workout);
+  if (!changes) return { id, link: 'conflict' };
+  await persistAndAudit(tx, changes, 'workout.autoLink', 'system');
+  return { id, link: 'linked' };
+}
+
+function automaticLinkChanges(
+  state: WorkspaceState,
+  activity: Activity,
+  workout: NonNullable<TrainerRide['workout']>,
+) {
+  const commands: CommandInput[] = [
+    { action: 'workout.link', ...workout, activityId: activity.id },
+  ];
+  if (activity.trainerPartial)
     commands.push({
       action: 'workout.complete',
-      ...ride.workout,
+      ...workout,
       values: {
         status: 'partial',
         performedDate: activity.localDate,
         reason: 'Ride ended early in Trainer',
       },
     });
-  const { changes } = applyCommands(state, commands, { actor: 'owner', linkMethod: 'automatic' });
-  await persistAndAudit(tx, changes, 'workout.autoLink', 'system');
-  return { id, link: 'linked' };
+  // Only a rejected domain command is recoverable. Persistence and audit failures must
+  // still roll back atomically so the queued ride can be retried.
+  try {
+    return applyCommands({ ...state, activities: [...state.activities, activity] }, commands, {
+      actor: 'owner',
+      linkMethod: 'automatic',
+    }).changes;
+  } catch (error) {
+    if (error instanceof DomainError) return null;
+    throw error;
+  }
 }
 
 export function saveRide(body: unknown, context: OperationContext) {
@@ -148,7 +166,17 @@ export function rideMatches(body: unknown, context: OperationContext) {
     'Choose up to one year.',
   );
   return readSnapshot(async (tx) => {
-    const state = await loadWorkspace(tx, { from, to });
+    // A watch may have started on the other side of midnight from the Trainer ride.
+    const state = await loadWorkspace(
+      tx,
+      { from, to },
+      {
+        activityDates: [
+          ...(from > '0000-01-01' ? [addDays(from, -1)] : []),
+          ...(to < '9999-12-31' ? [addDays(to, 1)] : []),
+        ],
+      },
+    );
     const rides = state.activities.filter(
       (a) => a.provider === 'trainer' && a.localDate >= from && a.localDate <= to,
     );
@@ -203,14 +231,7 @@ export function resolveRide(body: unknown, context: OperationContext) {
       assert(result.length, 'STALE_REVISION', 'This match has already been reviewed.', 409);
       if (input.combine) {
         await tx`update activity_records.history_version set revision=revision+1 where singleton`;
-        const linked = state.workouts.find((w) => w.completion?.activityId === trainer.id);
-        if (linked) {
-          const merged = (
-            await loadWorkspace(tx, undefined, { records: 'linked' })
-          ).activities.find((a) => a.id === trainer.id)!;
-          const change = reconcileImportedCompletion(linked, merged);
-          if (change) await persistChanges([change], tx);
-        }
+        await reconcileTrainerMatches(tx, [watch.id]);
       }
       return { ok: true };
     }),

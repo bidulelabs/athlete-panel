@@ -86,6 +86,8 @@ The owner requested that the workout timer start when pedaling produces power. W
 
 ### Saving and recovery
 
+Once a ride starts, Trainer keeps its original workout revision, targets and FTP while waiting for power, riding, paused and reviewing the summary. A background workspace refresh leaves the controls and recording intact even if another tab changes or deletes the workout. After a reset, Trainer loads the current prescription. Closing or reloading the browser tab can still lose an unfinished ride.
+
 The summary distinguishes planned, elapsed and extension time, completed and modified steps, percentage, power, heart rate, cadence and time in zones. Normalized power requires at least 30 continuous sampled seconds with complete coverage. Only the existing activity metrics and heart-rate series persist. The remaining graph and summary data stay in this tab. Once a ride is saved, its summary can show matching watch imports using the same review actions as Activities.
 
 A completed ride with positive elapsed time saves automatically. Confirm **Finish ride** to log an early stop as partial. Edit the reason from the linked workout. The last open lap can end normally with **Next**. Quick sessions and undated plan workouts create standalone activities. Only an unchanged, scheduled cycling workout without a completion is automatically linked. A conflict leaves the activity available separately. Switching the session selector closes the previous ride before loading the new one. Reset discards a ride after confirmation. A paused or waiting ride has no automatic completion.
@@ -93,6 +95,10 @@ A completed ride with positive elapsed time saves automatically. Confirm **Finis
 Only finished, unacknowledged rides enter the browser's IndexedDB queue. A successful response removes the copy. A network failure triggers retry on reconnection, during the session, or when the signed-in workspace reopens on the same origin with Trainer enabled. **Retry sync** requests another attempt. If local storage fails, keep the tab open for in-memory retry. Clearing site data removes pending rides. The public demo never queues or saves a ride.
 
 The owner can review [possible duplicates](activity-summary.md#trainer-and-watch-recordings) in Activities.
+
+### Upgrading Trainer
+
+Follow the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout) with a verified backup. For a source installation, rebuild and run `pnpm db:migrate` to apply [Activity Records migration 007](../../plugins/activity-records/migrations/007-trainer.sql) and refresh the plugin composition. Restart web and worker together and reload open tabs. This step also applies when Trainer is disabled.
 
 ## Acceptance scenarios
 
@@ -114,6 +120,7 @@ The owner can review [possible duplicates](activity-summary.md#trainer-and-watch
 | Five timed steps including two ramps and a recovery | The profile shows five proportional blocks, a moving cursor and the next step. Muting leaves the countdown visible. |
 | A paired watch stops sending | The ride continues with new FTMS readings or a blank value. Reconnection does not resume a paused trainer. |
 | Finish early while the server is unreachable | The stored ride can sync after a reload and creates one partial completion. |
+| Delete the workout in another tab while waiting for power, riding or paused | The original ride can still finish and save separately with its elapsed time and samples. |
 | Select a future step, drag its power, change cadence and undo | No command for the future step reaches the trainer. The plan stays unchanged. |
 | Hold a 12-minute workout for 10 extra seconds and another 20 at its end | The submitted ride lasts 750 seconds and is complete. |
 | Choose a supported 35 percent resistance | The trainer receives the corresponding level, independently of virtual grade. |

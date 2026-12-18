@@ -12,6 +12,7 @@ import {
   completionSchema,
   dateSchema,
   profileValuesSchema,
+  thresholdSourceText,
   workoutStepSchema,
 } from '@athlete-panel/contracts';
 
@@ -322,6 +323,57 @@ describe('agent command contract', () => {
       commandSchema.safeParse({ action: 'profile.set', expectedRevision: null, values: {} })
         .success,
     ).toBe(true);
+  });
+
+  describe('the source of a threshold', () => {
+    const tested = { source: 'tested', date: '2026-03-12' };
+    const sourcesOf = (thresholdSources: unknown) => ({
+      action: 'profile.set',
+      expectedRevision: 1,
+      values: { maxHeartRateBpm: 178, thresholdSources },
+    });
+    it('is accepted in an agent command and in the owner command', () => {
+      for (const thresholdSources of [
+        { maxHeartRate: tested },
+        { maxHeartRate: tested, restingHeartRate: { source: 'entered', date: null } },
+        { heartRateZones: { source: 'device_estimate', date: '2026-03-12' } },
+        {},
+      ]) {
+        expect(agentCommandSchema.safeParse(sourcesOf(thresholdSources)).success).toBe(true);
+        expect(commandSchema.safeParse(sourcesOf(thresholdSources)).success).toBe(true);
+      }
+    });
+    it.each([
+      ['an unknown source', { maxHeartRate: { source: 'guess', date: null } }],
+      ['a missing source', { maxHeartRate: { date: '2026-03-12' } }],
+      ['a missing date', { maxHeartRate: { source: 'tested' } }],
+      ['an impossible date', { maxHeartRate: { source: 'tested', date: '2026-02-30' } }],
+      ['an unknown threshold', { ftp: tested }],
+      ['an unknown field', { maxHeartRate: { ...tested, note: 'step test' } }],
+    ])('refuses %s', (_label, thresholdSources) => {
+      expect(agentCommandSchema.safeParse(sourcesOf(thresholdSources)).success).toBe(false);
+      expect(commandSchema.safeParse(sourcesOf(thresholdSources)).success).toBe(false);
+    });
+    it('keeps a stored profile without sources valid', () => {
+      expect(profileValuesSchema.parse({}).thresholdSources).toBeUndefined();
+      expect(
+        profileValuesSchema.parse({ thresholdSources: { maxHeartRate: tested } }).thresholdSources,
+      ).toEqual({ maxHeartRate: tested });
+    });
+    it('reads as the source and the day, with the year when it is not this one', () => {
+      expect(thresholdSourceText({ source: 'tested', date: '2026-03-12' }, 2026)).toBe(
+        'Tested on 12 Mar',
+      );
+      expect(thresholdSourceText({ source: 'tested', date: '2025-03-12' }, 2026)).toBe(
+        'Tested on 12 Mar 2025',
+      );
+      expect(thresholdSourceText({ source: 'device_estimate', date: null }, 2026)).toBe(
+        'Device estimate',
+      );
+      expect(thresholdSourceText({ source: 'entered', date: '2026-01-05' }, 2026)).toBe(
+        'Entered on 5 Jan',
+      );
+    });
   });
 
   it('lets an agent propose a warm-up that ends on the lap button', () => {

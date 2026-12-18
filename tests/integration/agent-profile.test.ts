@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   assistantAccess,
   recommendedPermissions,
@@ -19,6 +19,7 @@ import {
   submitProposal,
   undoChange,
 } from '../../plugins/agent-bridge/service';
+import { proposalRows } from '../../plugins/agent-bridge/proposal-diff';
 
 const url = isolatedDatabaseUrl();
 const range = { from: '2026-11-01', to: '2027-01-31' };
@@ -128,6 +129,94 @@ it('reviews, applies and undoes a change of goals, zones and heart rates, and sh
   );
   await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
   expect((await loadWorkspace()).profile).toMatchObject(savedProfileValues);
+});
+
+describe('the source of a threshold', () => {
+  const tested = { source: 'tested', date: '2026-03-12' } as const;
+  const savedSources = {
+    maxHeartRate: tested,
+    heartRateZones: { source: 'device_estimate', date: null } as const,
+  };
+  const saveSources = async () => {
+    const saved = await saveProfile();
+    await owner([
+      {
+        action: 'profile.set',
+        expectedRevision: saved.revision,
+        values: { thresholdSources: savedSources },
+      },
+    ]);
+    return (await loadWorkspace()).profile!;
+  };
+
+  it('is read by the assistant, and absent from a profile that has none', async () => {
+    const { token } = await access();
+    const bare = await saveProfile();
+    expect((await contextForToken(token)).context.profile).not.toHaveProperty('thresholdSources');
+    await owner([
+      {
+        action: 'profile.set',
+        expectedRevision: bare.revision,
+        values: { thresholdSources: savedSources },
+      },
+    ]);
+    expect((await contextForToken(token)).context.profile?.thresholdSources).toEqual(savedSources);
+  });
+
+  it('is proposed with its value, reviewed as a before and after row, applied and undone', async () => {
+    const saved = await saveProfile();
+    const { token } = await access();
+    const submitted = await draft(token, [
+      profileChange(saved.revision, {
+        maxHeartRateBpm: 178,
+        thresholdSources: { maxHeartRate: tested },
+      }),
+    ]);
+    expect(proposalRows((await proposalDetails({ id: submitted.id })).changes[0]!)).toEqual([
+      { field: 'Maximum heart rate', before: '190 bpm', after: '178 bpm' },
+      {
+        field: 'Maximum heart rate source',
+        before: 'Not recorded',
+        after: expect.stringMatching(/^Tested on 12 Mar/),
+      },
+    ]);
+    const applied = await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+    expect((await loadWorkspace()).profile).toMatchObject({
+      maxHeartRateBpm: 178,
+      thresholdSources: { maxHeartRate: tested },
+    });
+    await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
+    const restored = (await loadWorkspace()).profile!;
+    expect(restored).toMatchObject({ maxHeartRateBpm: 190 });
+    expect(restored).not.toHaveProperty('thresholdSources');
+  });
+
+  it('drops the source of a value the assistant changes without it', async () => {
+    const saved = await saveSources();
+    const { token } = await access();
+    const submitted = await draft(token, [profileChange(saved.revision, { maxHeartRateBpm: 181 })]);
+    await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+    expect((await loadWorkspace()).profile?.thresholdSources).toEqual({
+      heartRateZones: savedSources.heartRateZones,
+    });
+  });
+
+  it.each([
+    [
+      'a source for a value that is not set',
+      { maxHeartRateBpm: null, thresholdSources: { maxHeartRate: tested } },
+    ],
+    ['an unknown source', { thresholdSources: { maxHeartRate: { source: 'guess', date: null } } }],
+    [
+      'an impossible date',
+      { thresholdSources: { maxHeartRate: { source: 'tested', date: '2026-02-30' } } },
+    ],
+  ])('refuses %s', async (_label, values) => {
+    const saved = await saveProfile();
+    const { token } = await access();
+    await expect(draft(token, [profileChange(saved.revision, values)])).rejects.toBeDefined();
+    expect(await connection()`select id from host.proposals`).toHaveLength(0);
+  });
 });
 
 it('changes the goals alone without the nutrition permission, and refuses nutrition in the same proposal', async () => {

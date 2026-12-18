@@ -904,4 +904,73 @@ describe('review rows of a changed profile', () => {
       },
     ]);
   });
+
+  describe('with the source of a threshold', () => {
+    const sourced = applyCommands(
+      savedProfile,
+      [
+        {
+          action: 'profile.set',
+          expectedRevision: 1,
+          values: {
+            thresholdSources: {
+              maxHeartRate: { source: 'tested', date: '2024-03-12' },
+              heartRateZones: { source: 'device_estimate', date: null },
+            },
+          },
+        },
+      ] as CommandInput[],
+      { actor: 'owner' },
+    ).state;
+    const sourceChange = (values: Record<string, unknown>) =>
+      applyCommands(sourced, [{ action: 'profile.set', expectedRevision: 2, values }] as never, {
+        actor: 'agent',
+      }).changes[0]!;
+
+    it('shows a source added to a value that had none', () => {
+      expect(
+        proposalRows(
+          profileChange({
+            thresholdSources: { restingHeartRate: { source: 'entered', date: '2024-05-02' } },
+          }),
+        ),
+      ).toEqual([
+        {
+          field: 'Resting heart rate source',
+          before: 'Not recorded',
+          after: 'Entered on 2 May 2024',
+        },
+      ]);
+    });
+
+    it('shows the source and the day of each source that changed, and none that did not', () => {
+      expect(
+        proposalRows(
+          sourceChange({
+            thresholdSources: {
+              maxHeartRate: { source: 'tested', date: '2024-06-01' },
+              heartRateZones: { source: 'device_estimate', date: null },
+            },
+          }),
+        ),
+      ).toEqual([
+        {
+          field: 'Maximum heart rate source',
+          before: 'Tested on 12 Mar 2024',
+          after: 'Tested on 1 Jun 2024',
+        },
+      ]);
+    });
+
+    it('shows a source that goes with a changed value, and one that is removed', () => {
+      expect(proposalRows(sourceChange({ maxHeartRateBpm: 181 }))).toEqual([
+        { field: 'Maximum heart rate', before: '190 bpm', after: '181 bpm' },
+        {
+          field: 'Maximum heart rate source',
+          before: 'Tested on 12 Mar 2024',
+          after: 'Not recorded',
+        },
+      ]);
+    });
+  });
 });

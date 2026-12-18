@@ -5,8 +5,12 @@ import { InjuryTimeline } from './injury-progress';
 
 import {
   heartRateZoneBoundsSchema,
+  thresholdSourceLabels,
+  thresholdSourceText,
   type CommandInput,
   type EntityChange,
+  type Profile,
+  type ThresholdSource,
 } from '@athlete-panel/contracts';
 import {
   AddButton,
@@ -18,6 +22,7 @@ import {
   Field,
   Input,
   MarkdownContent,
+  NativeSelect,
   OperationalStatus,
   orderedWeekdays,
   PageHeader,
@@ -48,6 +53,40 @@ import { SignOutOtherDevices } from './sign-out-other-devices';
 export const contributions = { welcome: OnboardingDialog };
 
 import { ContextEditor, type ContextKind } from './context-editor';
+type ThresholdName = keyof NonNullable<Profile['thresholdSources']>;
+const thresholdNames: ThresholdName[] = ['maxHeartRate', 'restingHeartRate', 'heartRateZones'];
+function ThresholdSourceFields({
+  name,
+  label,
+  saved,
+  value,
+}: {
+  name: ThresholdName;
+  label: string;
+  saved: ThresholdSource | undefined;
+  value?: string;
+}) {
+  const summary = [value, saved && thresholdSourceText(saved, new Date().getFullYear())]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <div className="form-grid">
+      <Field label={`Source of ${label}`} hint={summary || undefined}>
+        <NativeSelect name={`${name}Source`} defaultValue={saved?.source ?? ''}>
+          <option value="">Not recorded</option>
+          {Object.entries(thresholdSourceLabels).map(([source, text]) => (
+            <option key={source} value={source}>
+              {text}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+      <Field label={`Date of ${label}`}>
+        <Input type="date" name={`${name}Date`} defaultValue={saved?.date ?? ''} />
+      </Field>
+    </div>
+  );
+}
 function ProfileForm({
   data,
   request,
@@ -97,6 +136,12 @@ function ProfileForm({
         : null,
       maxHeartRateBpm: form.get('maxHeartRateBpm') ? Number(form.get('maxHeartRateBpm')) : null,
       heartRateZones: { cycling: zones('cyclingZones'), running: zones('runningZones') },
+      thresholdSources: Object.fromEntries(
+        thresholdNames.flatMap((name) => {
+          const source = String(form.get(`${name}Source`));
+          return source ? [[name, { source, date: String(form.get(`${name}Date`)) || null }]] : [];
+        }),
+      ),
       weeklyAvailability: Object.fromEntries(
         days.map((day) => [day, Math.round(Number(form.get(day) ?? 0) * 3600)]),
       ) as any,
@@ -220,6 +265,11 @@ function ProfileForm({
               />
             </Field>
           </div>
+          <ThresholdSourceFields
+            name="heartRateZones"
+            label="heart-rate zones"
+            saved={profile?.thresholdSources?.heartRateZones}
+          />
           <div className="form-grid">
             <Field label="Resting heart rate · bpm">
               <Input
@@ -244,6 +294,18 @@ function ProfileForm({
               />
             </Field>
           </div>
+          <ThresholdSourceFields
+            name="restingHeartRate"
+            label="resting heart rate"
+            saved={profile?.thresholdSources?.restingHeartRate}
+            value={profile?.restingHeartRateBpm ? `${profile.restingHeartRateBpm} bpm` : undefined}
+          />
+          <ThresholdSourceFields
+            name="maxHeartRate"
+            label="maximum heart rate"
+            saved={profile?.thresholdSources?.maxHeartRate}
+            value={profile?.maxHeartRateBpm ? `${profile.maxHeartRateBpm} bpm` : undefined}
+          />
           <Field label="Cycling FTP · watts">
             <Input
               type="number"

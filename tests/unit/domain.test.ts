@@ -753,6 +753,100 @@ describe('profile.set', () => {
     ).toBe(109);
   });
 
+  describe('with the source of a threshold', () => {
+    const tested = { source: 'tested', date: '2026-03-12' } as const;
+    const estimate = { source: 'device_estimate', date: null } as const;
+    const withSources = () =>
+      run(workspaceWithSavedProfile(), [
+        {
+          action: 'profile.set',
+          expectedRevision: 1,
+          values: {
+            restingHeartRateBpm: 47,
+            maxHeartRateBpm: 178,
+            thresholdSources: { maxHeartRate: tested, heartRateZones: estimate },
+          },
+        },
+      ]).state;
+    const set = (state: WorkspaceState, values: Record<string, unknown>) =>
+      run(state, [
+        { action: 'profile.set', expectedRevision: state.profile!.revision, values } as never,
+      ]).state.profile;
+
+    it('stores the source with the value and keeps it when the value stays', () => {
+      const state = withSources();
+      expect(state.profile?.thresholdSources).toEqual({
+        maxHeartRate: tested,
+        heartRateZones: estimate,
+      });
+      expect(set(state, { goals: 'Spring marathon' })?.thresholdSources).toEqual(
+        state.profile?.thresholdSources,
+      );
+      expect(set(state, { maxHeartRateBpm: 178 })?.thresholdSources).toEqual(
+        state.profile?.thresholdSources,
+      );
+    });
+
+    it('drops the source of a value that changes without its source', () => {
+      const state = withSources();
+      expect(set(state, { maxHeartRateBpm: 181 })?.thresholdSources).toEqual({
+        heartRateZones: estimate,
+      });
+      expect(
+        set(state, { heartRateZones: { cycling: [120, 150], running: [] } })?.thresholdSources,
+      ).toEqual({ maxHeartRate: tested });
+      expect(set(state, { maxHeartRateBpm: null })?.thresholdSources).toEqual({
+        heartRateZones: estimate,
+      });
+    });
+
+    it('removes the whole object once no value keeps a source', () => {
+      const bare = set(withSources(), {
+        maxHeartRateBpm: 181,
+        heartRateZones: { cycling: [], running: [] },
+      });
+      expect(bare).not.toHaveProperty('thresholdSources');
+    });
+
+    it('uses the sources it is sent with a changed value', () => {
+      const profile = set(withSources(), {
+        maxHeartRateBpm: 181,
+        thresholdSources: { maxHeartRate: { source: 'entered', date: '2026-06-01' } },
+      });
+      expect(profile?.maxHeartRateBpm).toBe(181);
+      expect(profile?.thresholdSources).toEqual({
+        maxHeartRate: { source: 'entered', date: '2026-06-01' },
+      });
+    });
+
+    it('clears the sources when it is sent none', () => {
+      expect(set(withSources(), { thresholdSources: {} })).not.toHaveProperty('thresholdSources');
+    });
+
+    it('refuses a source for a value that is not set', () => {
+      expect(() =>
+        set(workspaceWithSavedProfile(), { thresholdSources: { maxHeartRate: tested } }),
+      ).toThrow(/only for a value that is set/);
+      expect(() =>
+        set(workspaceWithSavedProfile(), { thresholdSources: { restingHeartRate: estimate } }),
+      ).toThrow(/only for a value that is set/);
+      expect(() =>
+        set(withSources(), {
+          maxHeartRateBpm: null,
+          thresholdSources: { maxHeartRate: tested },
+        }),
+      ).toThrow(/only for a value that is set/);
+    });
+
+    it('accepts a source for zones set on one sport only', () => {
+      const profile = set(workspaceWithSavedProfile(), {
+        heartRateZones: { cycling: [], running: [130, 150] },
+        thresholdSources: { heartRateZones: tested },
+      });
+      expect(profile?.thresholdSources).toEqual({ heartRateZones: tested });
+    });
+  });
+
   it('changes nothing for empty values on a saved profile', () => {
     const state = workspaceWithSavedProfile();
     const empty = run(state, [{ action: 'profile.set', expectedRevision: 1, values: {} }]);

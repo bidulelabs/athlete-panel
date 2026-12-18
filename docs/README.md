@@ -45,7 +45,7 @@
 | [Reviewed agent training](features/agent-training.md)      | History reads, planning permissions, owner review, apply and undo                                              |
 | [Printable training week](features/printable-training-week.md) | Optional read-only weekly print preview and browser PDF export, disabled by default |
 | [Cycling ZWO export](features/cycling-zwo-export.md) | Zwift ride preview, download and proposal checks for fixed power, FTP ramps and rider-controlled watt ranges |
-| [Smart trainer control](features/trainer-control.md) | Control-only Web Bluetooth FTMS trainer cockpit (ERG, ramps, slope, Quick ERG) for Chromium desktop and Android |
+| [Smart trainer control](features/trainer-control.md) | Live power profile, Bluetooth heart rate, ride recording and watch matching on compatible computers and Android |
 | [Plugins and skills](features/plugins.md)                  | Source extensions, templates, compatibility and agent workflows                                      |
 | [Runtime contract reference](reference/contracts.json)     | Generated command and data schemas                                                                   |
 | [Execution record](plans/mvp-execution.md)                 | Implementation progress, actual verification and deployment gates                                    |

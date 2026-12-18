@@ -1,7 +1,6 @@
 import {
-  activityProviderSchema,
+  importProviderSchema,
   activitySourceChoicesSchema,
-  type ActivityProvider,
   type ActivitySources,
 } from '@athlete-panel/contracts';
 import { connection, transaction, type Transaction } from '../packages/host/src/db';
@@ -14,7 +13,7 @@ async function savedSourceChoices(sql: Transaction | ReturnType<typeof connectio
   return row ? activitySourceChoicesSchema.parse(row.value) : [];
 }
 
-export async function chooseActivitySource(source: ActivityProvider) {
+export async function chooseActivitySource(source: ActivitySources['selected'][number]) {
   assert(
     isDeployedPluginEnabled(source),
     'plugin_disabled',
@@ -46,7 +45,7 @@ export async function readActivitySources(
   if (garminConnected) selected.add('garmin');
   if (appleHealth?.connected) selected.add('apple-health');
   return {
-    selected: activityProviderSchema.options.filter(
+    selected: importProviderSchema.options.filter(
       (source) => selected.has(source) && isDeployedPluginEnabled(source),
     ),
     appleHealth,

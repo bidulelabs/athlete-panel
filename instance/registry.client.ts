@@ -2,7 +2,7 @@
 'use client';
 import Page0 from '../plugins/training/client';
 import Page1, { contributions as Contributions1 } from '../plugins/athlete/client';
-import Page2 from '../plugins/activity-records/client';
+import Page2, { contributions as Contributions2 } from '../plugins/activity-records/client';
 import Page3, { contributions as Contributions3 } from '../plugins/calendar/client';
 import Page4, { contributions as Contributions4 } from '../plugins/garmin/client';
 import Page5, { contributions as Contributions5 } from '../plugins/apple-health/client';
@@ -29,6 +29,7 @@ export const pages = [
 ];
 export const slots = [
 {...{"id":"welcome","kind":"workspace","title":"Welcome setup"},kind:"workspace" as const,pluginId:"athlete",component:Contributions1["welcome"]},
+{...{"id":"trainer-sync","kind":"workspace","title":"Pending trainer rides"},kind:"workspace" as const,pluginId:"activity-records",component:Contributions2["trainer-sync"]},
 {...{"id":"offline-calendar","kind":"workspace","title":"Offline calendar"},kind:"workspace" as const,pluginId:"calendar",component:Contributions3["offline-calendar"]},
 {...{"id":"import-controls","kind":"plugin-settings","title":"Import controls"},kind:"plugin-settings" as const,pluginId:"garmin",component:Contributions4["import-controls"]},
 {...{"id":"key-expiry","kind":"calendar-header","title":"Garmin key expiry"},kind:"calendar-header" as const,pluginId:"garmin",component:Contributions4["key-expiry"]},

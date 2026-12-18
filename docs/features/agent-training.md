@@ -110,7 +110,7 @@ The command needs the planning scope flag `allowProfileChanges`. **Full coaching
 
 Review shows one before and after row per changed field: **Goals**, **Heart rate zones · Cycling** and **Heart rate zones · Running** (the bounds in bpm, **Not set** for none), **Resting heart rate** and **Maximum heart rate**. Apply and undo are the Training ones, so one undo restores the previous values, and the owner changing the profile after the read asks for a new proposal. A proposal that changes only these fields needs no nutrition permission.
 
-Upgrade. Agent Bridge 2.32 follows the [coordinated upgrade](../development.md#agent-profile-update-upgrade): `pnpm db:migrate` records the new plugin version in the stored composition, with no new SQL migration.
+Upgrade. Agent Bridge 2.33 follows the [coordinated upgrade](../development.md#agent-profile-update-upgrade): `pnpm db:migrate` records the new plugin version in the stored composition, with no new SQL migration.
 
 | Situation | Expected result | Verification |
 | --- | --- | --- |

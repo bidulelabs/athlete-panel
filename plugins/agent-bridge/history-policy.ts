@@ -87,7 +87,9 @@ export function sanitizeHistoryRecord(r: HistoryRecord, scope: HistoryScope): Hi
   }
   if (completionOutsideScope) data.completionStatus = 'unknown';
   if (
-    (data.completionSource === 'garmin' || data.completionSource === 'apple-health') &&
+    (data.completionSource === 'garmin' ||
+      data.completionSource === 'apple-health' ||
+      data.completionSource === 'trainer') &&
     !scope.categories.includes('activities')
   ) {
     delete data.activityId;

@@ -306,7 +306,7 @@ An assistant can propose past efforts (`raceEffort.create`, `raceEffort.delete`)
 
 #### Agent profile update upgrade
 
-An assistant can propose `profile.set` for the goals text, heart rate zones, resting heart rate and maximum heart rate, released in Agent Bridge 2.32 with contracts 2.50. Upgrade the application and CLI together through the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the new plugin version in the stored composition; no new SQL migration. The command needs the new planning scope flag `allowProfileChanges`, set by **Full coaching** and by the new **Allow proposals to change goals and heart rate settings** permission. Grants approved before the upgrade do not have it, so they cannot propose the command, and a Full coaching grant without it reads as **Customized** until you approve a new connection. Nothing stored and no context digest changes. Older parsers reject a stored proposal holding the command, so roll back only with the matching pre-upgrade backup once one was submitted.
+An assistant can propose `profile.set` for the goals text, heart rate zones, resting heart rate and maximum heart rate, released in Agent Bridge 2.33 with contracts 2.51. Upgrade the application and CLI together through the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the new plugin version in the stored composition; no new SQL migration. The command needs the new planning scope flag `allowProfileChanges`, set by **Full coaching** and by the new **Allow proposals to change goals and heart rate settings** permission. Grants approved before the upgrade do not have it, so they cannot propose the command, and a Full coaching grant without it reads as **Customized** until you approve a new connection. Nothing stored and no context digest changes. Older parsers reject a stored proposal holding the command, so roll back only with the matching pre-upgrade backup once one was submitted.
 
 #### Race gear upgrade
 
@@ -634,7 +634,7 @@ Before replacing a manual Compose release that ran backups as root, [create and 
 
 ### Workout files upgrade
 
-Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) with a fresh verified backup. Run `pnpm db:migrate` during maintenance to apply Training migration `004-workout-files.sql` and record Training 2.35.0, Calendar 2.10.0 and Agent Bridge 2.31.1 in the installed composition. The migration adds three tables. There is no media directory to mount. For rollback, restore the matching backup and previous application build together.
+Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) with a fresh verified backup. Run `pnpm db:migrate` during maintenance to apply Training migration `004-workout-files.sql` and record Training 2.37.0, Calendar 2.10.0 and Agent Bridge 2.32.0 in the installed composition. The migration adds three tables. There is no media directory to mount. For rollback, restore the matching backup and previous application build together.
 
 Install the pinned packages, rebuild web and worker together and serve the generated public reader, `sw.js` and `workout-pdf-worker.mjs` from the web origin. The PDF worker must be served as JavaScript. Check free space for database growth, encrypted backups and restore staging.
 

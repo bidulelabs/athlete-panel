@@ -6,6 +6,17 @@ For availability in your installed version, see the [changelog](../changelog.md)
 
 Show recorded activity duration and distance with their measurement coverage. Let the owner correct the sport used to group an imported activity. Providers supply recorded measurements.
 
+## Trainer and watch recordings
+
+A [Trainer ride](trainer-control.md) is a cycling activity. The owner can review average power, heart rate and recorded zone time in its details. Activity Records compares the selected period's rides against Garmin and Apple Health cycling activities. A candidate needs start times within ten minutes and overlap of at least half the shorter recorded duration. These thresholds suggest a review only.
+
+- **Combine rides** counts the pair once in the workspace, charts and activity history. Trainer supplies duration and all its known measurements. The watch supplies only missing values. Both original identities survive importer retries. A watch already linked to another workout must be unlinked first.
+- **Keep separate** retains two activities and dismisses that pair. Both actions check the revisions, require owner access and tolerate repeat submission.
+- The selected dates apply to Trainer rides. Watch candidates can start on the previous or following date when the recordings overlap across midnight.
+- When Garmin or Apple Health corrects a combined recording, the linked workout follows the updated Trainer distance. A withdrawal removes the watch's contribution and preserves the Trainer completion. A sport correction away from cycling ends the combination and shows the corrected watch activity separately. If it returns to cycling, combining it again requires a new review.
+
+[Trainer integration tests](../../tests/integration/trainer-ride.test.ts) cover both decisions, midnight matches and Apple Health corrections and withdrawals. [Garmin tests](../../tests/integration/garmin.test.ts) cover distance and sport changes. The new [Activity Records migration](../../plugins/activity-records/migrations/007-trainer.sql) stores private samples and review decisions.
+
 ## Intended behavior
 
 Specification status: approved scope. Requirement source: [issue #75](https://github.com/bidulelabs/athlete-panel/issues/75) and the owner's request to implement it on 2026-11-02.

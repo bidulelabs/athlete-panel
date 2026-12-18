@@ -97,12 +97,12 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.9.0",
+    "version": "2.10.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.9.0",
+      "version": "2.10.0",
       "hostApi": "^1.5.0",
       "dependencies": {
         "training": "^2.37.0"
@@ -441,17 +441,17 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.32.0",
+    "version": "2.33.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.32.0",
+      "version": "2.33.0",
       "hostApi": "^1.9.0",
       "dependencies": {
         "training": "^2.35.0",
         "athlete": "^1.3.0",
-        "activity-records": "^2.9.0"
+        "activity-records": "^2.10.0"
       },
       "optionalDependencies": {},
       "required": false,

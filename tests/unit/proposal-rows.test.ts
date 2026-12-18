@@ -846,6 +846,72 @@ describe('review rows of an added or removed list item', () => {
   });
 });
 
+describe('review rows of a changed profile', () => {
+  const savedProfile = applyCommands(
+    emptyWorkspace(),
+    [
+      {
+        action: 'profile.set',
+        expectedRevision: null,
+        values: {
+          goals: 'Finish the Valley Trail 30.',
+          heartRateZones: { cycling: [], running: [130, 150, 165] },
+          restingHeartRateBpm: 50,
+          maxHeartRateBpm: 190,
+        },
+      },
+    ] as CommandInput[],
+    { actor: 'owner' },
+  ).state;
+  const profileChange = (values: Record<string, unknown>) =>
+    applyCommands(
+      savedProfile,
+      [{ action: 'profile.set', expectedRevision: 1, values }] as CommandInput[],
+      { actor: 'agent' },
+    ).changes[0]!;
+
+  it('shows the goals, the zones of each sport and the heart rates with their unit', () => {
+    expect(
+      proposalRows(
+        profileChange({
+          goals: 'Run the Coastal Road 50.',
+          heartRateZones: { cycling: [120, 140], running: [135, 155, 170] },
+          restingHeartRateBpm: null,
+          maxHeartRateBpm: 188,
+        }),
+      ),
+    ).toEqual([
+      { field: 'Goals', before: 'Finish the Valley Trail 30.', after: 'Run the Coastal Road 50.' },
+      { field: 'Heart rate zones · Cycling', before: 'Not set', after: '120, 140 bpm' },
+      {
+        field: 'Heart rate zones · Running',
+        before: '130, 150, 165 bpm',
+        after: '135, 155, 170 bpm',
+      },
+      { field: 'Resting heart rate', before: '50 bpm', after: 'Not set' },
+      { field: 'Maximum heart rate', before: '190 bpm', after: '188 bpm' },
+    ]);
+  });
+
+  it('shows only the sport whose zones changed, and nothing for an untouched field', () => {
+    expect(
+      proposalRows(profileChange({ heartRateZones: { cycling: [], running: [130, 150, 170] } })),
+    ).toEqual([
+      {
+        field: 'Heart rate zones · Running',
+        before: '130, 150, 165 bpm',
+        after: '130, 150, 170 bpm',
+      },
+    ]);
+  });
+
+  it('shows the zones of a sport that are cleared as Not set', () => {
+    expect(proposalRows(profileChange({ heartRateZones: { cycling: [], running: [] } }))).toEqual([
+      { field: 'Heart rate zones · Running', before: '130, 150, 165 bpm', after: 'Not set' },
+    ]);
+  });
+});
+
 describe('review rows of a changed race', () => {
   const savedRace = (values: Record<string, unknown> = {}) =>
     applyCommands(

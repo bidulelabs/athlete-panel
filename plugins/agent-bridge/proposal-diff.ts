@@ -30,6 +30,9 @@ export interface ReviewRow {
 }
 const labels: Record<string, string> = {
   raceType: 'Race type',
+  heartRateZones: 'Heart rate zones',
+  restingHeartRateBpm: 'Resting heart rate',
+  maxHeartRateBpm: 'Maximum heart rate',
   coachingPreferences: 'Coaching preferences',
   ambition: 'Training ambition',
   variety: 'Exercise variety',
@@ -136,6 +139,8 @@ const itemFacts: Record<string, (say: ItemSay, item: Record<string, unknown>) =>
   dropBag: (say) => [say('productId'), say('servings') && `${say('servings')} servings`],
   cues: (say) => [say('when')],
 };
+const heartRateZoneText = (upperBounds: number[]) =>
+  upperBounds.length ? `${upperBounds.join(', ')} bpm` : 'Not set';
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object';
 const unitsByField: Record<string, string> = {
@@ -143,6 +148,8 @@ const unitsByField: Record<string, string> = {
   fluidMillilitresPerHour: 'ml per hour',
   sodiumMilligramsPerHour: 'mg per hour',
   everyMinutes: 'min',
+  restingHeartRateBpm: 'bpm',
+  maxHeartRateBpm: 'bpm',
 };
 const nutritionAmountUnits: Record<string, string> = {
   carbohydrateGrams: 'g',
@@ -308,6 +315,20 @@ export function proposalRows(
           units === 'imperial',
         ),
       );
+      return;
+    }
+    if (change.entity === 'profile' && path.length === 1 && key === 'heartRateZones') {
+      for (const sport of ['cycling', 'running'] as const) {
+        const [was, now] = [before, after].map(
+          (zones) => (zones as Profile['heartRateZones'] | undefined)?.[sport] ?? [],
+        );
+        if (JSON.stringify(was) !== JSON.stringify(now))
+          rows.push({
+            field: `${labels.heartRateZones} · ${sport === 'cycling' ? 'Cycling' : 'Running'}`,
+            before: heartRateZoneText(was!),
+            after: heartRateZoneText(now!),
+          });
+      }
       return;
     }
     if (

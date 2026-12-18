@@ -422,6 +422,7 @@ export function ConnectionAccess({
             <details>
               <summary>Training and workout permissions</summary>
               {option('events', 'Allow proposals to create and change races and goals')}
+              {option('editProfile', 'Allow proposals to change goals and heart rate settings')}
               {option('phases', 'Allow proposals to change plan phases')}
               {option('logs', 'Log workouts, including weights, sets and reps')}
               {!rights.logs && option('loads', 'Log weights on recorded workouts')}
@@ -511,7 +512,8 @@ export function ConnectionAccess({
             <p>
               Shares training, recorded loads and reps, health, injuries, progress, feedback,
               preferences and your last 10 visible coaching decisions. Includes training locations,
-              equipment and proposed updates.
+              equipment and proposed updates. Can propose changes to your goals and heart rate
+              settings.
             </p>
             <p>
               You approve all changes, including saved decisions and injury changes for the past
@@ -546,6 +548,7 @@ export function ConnectionAccess({
             {p?.allowCoachingDecision && (
               <p>Remembers new decisions only when you apply the proposal.</p>
             )}
+            {p?.allowProfileChanges && <p>Can propose changes to goals and heart rate settings.</p>}
             {p?.includeEquipmentPreferences && (
               <p>
                 Shares training locations, equipment and preferences

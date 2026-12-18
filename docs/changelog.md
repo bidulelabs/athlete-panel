@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Workout files
+
+- Attach PDFs, photos and animated GIFs to a workout or an exercise, before training or in the log. Reuse them from **Training plans → File library**. Calendar saves preparation files for offline viewing. During the [coordinated upgrade](development.md#workout-files-upgrade), run `pnpm db:migrate` to apply Training migration 004 and record the new Training, Calendar and Agent Bridge versions. Check proxy limits and allow for larger backups.
+
 ### Race preparation and plans
 
 - The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal.
@@ -12,7 +16,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Upgrade steps
 
-1. Follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation) or [local update](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#updating-a-local-checkout). Its `pnpm db:migrate` step records Training 2.35.0 and Race analysis 1.28.0 in the stored composition, which web readiness and worker startup compare with the build. No SQL migration is added.
+1. Follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation) or [local update](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#updating-a-local-checkout). Its `pnpm db:migrate` step records Training 2.36.0 and Race analysis 1.28.0 in the stored composition, which web readiness and worker startup compare with the build. No SQL migration is added.
 
 ## v0.15.0 (2026-12-17)
 

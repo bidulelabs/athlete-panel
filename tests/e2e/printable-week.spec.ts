@@ -1,3 +1,4 @@
+import { isPluginWrite } from '../support/plugin-write';
 import { test, expect, type Page } from '@playwright/test';
 import postgres from 'postgres';
 import { printableWeekFixture } from '../fixtures/printable-week';
@@ -63,8 +64,7 @@ async function preview(
   });
   const writes: string[] = [];
   page.on('request', (request) => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname.startsWith('/api/plugins/'))
-      writes.push(request.url());
+    if (isPluginWrite(request)) writes.push(request.url());
   });
   await page.goto('/printable-training-week');
   await expect(

@@ -55,13 +55,13 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.35.0",
+    "version": "2.36.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.35.0",
-      "hostApi": "^1.9.0",
+      "version": "2.36.0",
+      "hostApi": "^1.10.0",
       "dependencies": {},
       "optionalDependencies": {},
       "required": true,
@@ -85,7 +85,8 @@ export const registry = [
       "migrations": [
         "migrations/001-initial.sql",
         "migrations/002-identity-index.sql",
-        "migrations/003-history-reads.sql"
+        "migrations/003-history-reads.sql",
+        "migrations/004-workout-files.sql"
       ],
       "services": [],
       "jobs": [],
@@ -142,16 +143,16 @@ export const registry = [
   {
     "path": "plugins/calendar",
     "enabled": true,
-    "version": "2.9.0",
+    "version": "2.10.0",
     "manifest": {
       "id": "calendar",
       "name": "Training calendar",
       "description": "Plan and review your week",
-      "version": "2.9.0",
+      "version": "2.10.0",
       "hostApi": "^1.6.0",
       "dependencies": {
         "athlete": "^1.10.0",
-        "training": "^2.17.0",
+        "training": "^2.35.0",
         "activity-records": "^2.6.2"
       },
       "optionalDependencies": {},
@@ -353,7 +354,7 @@ export const registry = [
       "dependencies": {
         "activity-records": "^2.8.0",
         "athlete": "^1.6.0",
-        "training": "^2.35.0"
+        "training": "^2.36.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -433,15 +434,15 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.31.0",
+    "version": "2.31.1",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.31.0",
+      "version": "2.31.1",
       "hostApi": "^1.9.0",
       "dependencies": {
-        "training": "^2.30.0",
+        "training": "^2.35.0",
         "athlete": "^1.3.0",
         "activity-records": "^2.1.0"
       },
@@ -595,4 +596,4 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="4b9323b99983bdba122c1808a82c45ec6fafae31c58db18adcaf69439230a027";
+export const schemaSignature="afd67b238f63df1fe127ef69de8c0fccaaafe16c5ea34ff1388371d2e5cc5b84";

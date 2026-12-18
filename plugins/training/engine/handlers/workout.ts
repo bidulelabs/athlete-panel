@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { duplicateChildId } from '../identities';
 import {
   strengthExerciseId,
   workoutSchema,
@@ -20,13 +20,19 @@ function keepLoggedExerciseIds(workout: Workout, next: StrengthExercise[]): Stre
     id: strengthExerciseId(exercise, index),
   }));
   const namedIds = new Set(next.flatMap((exercise) => (exercise.id ? [exercise.id] : [])));
-  return next.map((exercise) => {
+  return next.map((exercise, index) => {
     if (exercise.id) return exercise;
     const matches = previous.filter((row) => row.name === exercise.name && !namedIds.has(row.id));
     const unique =
       matches.length === 1 &&
       next.filter((row) => !row.id && row.name === exercise.name).length === 1;
-    return { ...exercise, id: unique ? matches[0]!.id : randomUUID() };
+    // A reviewed proposal runs twice. A replacement must get the same fresh ID in both runs.
+    return {
+      ...exercise,
+      id: unique
+        ? matches[0]!.id
+        : duplicateChildId(workout.id, `exercise:${workout.revision}:${index}:${exercise.name}`),
+    };
   });
 }
 
@@ -97,7 +103,7 @@ export function handleWorkout(
       const oldBucket = bucket(workout, state);
       const exercises = command.values.exercises;
       const loggedExercises =
-        (workout.completion?.strengthLoads || workout.completion?.strengthSets) &&
+        (workout.completion || workout.exercises?.some((row) => row.id)) &&
         exercises &&
         !equal(workout.exercises, exercises)
           ? keepLoggedExerciseIds(workout, exercises)
@@ -134,6 +140,7 @@ export function handleWorkout(
         schedule: command.values.schedule,
         completion: null,
       };
+      context.options.workoutCopies?.set(copy.id, original.id);
       state.workouts.push(copy);
       ordering.place(copy, 10000);
       break;

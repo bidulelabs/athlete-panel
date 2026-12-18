@@ -274,6 +274,23 @@ test('Race day starts with the target written on Preparation', async ({ page, ba
   await expect(page.locator('.race-day-target')).toHaveText('Target Finish in under 8 hours');
 });
 
+test('the countdown shows the saved goal and nothing without one', async ({ page, baseURL }) => {
+  await signIn(page, 'light');
+  const raceId = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${raceId}`);
+  await openPreparation(page);
+  await expect(page.locator('.race-countdown-goal')).toHaveCount(0);
+  await page.getByLabel('Target', { exact: true }).fill('Under 2h45');
+  await expect(page.locator('.race-countdown-goal')).toHaveCount(0);
+  await save(page);
+  await expect(page.getByText('Preparation saved.')).toBeVisible();
+  await expect(page.locator('.race-countdown-goal')).toHaveText('Goal: Under 2h45');
+  await page.getByLabel('Target', { exact: true }).fill('');
+  await save(page);
+  await expect(page.getByText('Preparation saved.')).toBeVisible();
+  await expect(page.locator('.race-countdown-goal')).toHaveCount(0);
+});
+
 test('says race day and draws no strip when the race is today', async ({ page, baseURL }) => {
   await signIn(page, 'light');
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());

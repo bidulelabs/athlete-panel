@@ -42,6 +42,7 @@ import {
   WorkoutStatusBadge,
   WorkoutSource,
   LinkWorkoutDialog,
+  MarkCompletedButton,
 } from '../training/public/client';
 import type { SleepNight } from './projection';
 import './cards.css';
@@ -68,18 +69,21 @@ export function WorkoutCard({
   linkTarget?: boolean;
 }) {
   return (
-    <ReviewCard
-      workout={reviewWorkout(workout)}
-      completion={workout.completion}
-      onDragStart={onPickup ? (event) => onPickup(event, workout) : undefined}
-      dropEdge={dropEdge}
-      linkTarget={linkTarget}
-      plannedDate={plannedDate}
-      actual={actual}
-      selected={selected}
-      units={units}
-      onClick={onClick}
-    />
+    <>
+      <ReviewCard
+        workout={reviewWorkout(workout)}
+        completion={workout.completion}
+        onDragStart={onPickup ? (event) => onPickup(event, workout) : undefined}
+        dropEdge={dropEdge}
+        linkTarget={linkTarget}
+        plannedDate={plannedDate}
+        actual={actual}
+        selected={selected}
+        units={units}
+        onClick={onClick}
+      />
+      {!actual && <MarkCompletedButton workout={workout} className="calendar-mark-completed" />}
+    </>
   );
 }
 

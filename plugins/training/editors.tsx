@@ -68,6 +68,7 @@ import { storedFromUnitField, unitFieldText } from './unit-field';
 import { SportFields } from './sport-fields';
 import { usualSport } from './usual-sport';
 import { useEditReview } from './edit-review';
+import { MarkCompletedButton } from './mark-completed-button';
 import { workoutValidators } from '../../instance/registry.workout-validators';
 import type { Units } from './pace';
 import { IntervalRow, CheckedField, IssueText } from './interval-fields';
@@ -1091,6 +1092,11 @@ export function WorkoutInspector({
                   {linkedProvider && <Edit3 size={16} />}
                   {completion ? 'Edit completion' : 'Log workout'}
                 </Button>
+                <MarkCompletedButton
+                  workout={workout}
+                  onMarked={setSavedLog}
+                  className="button full-width"
+                />
                 <div className="completion-receipt" role="status" aria-atomic="true">
                   {savedLog?.id === workout.id &&
                     savedLog.revision >= workout.revision &&

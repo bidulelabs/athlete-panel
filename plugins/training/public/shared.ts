@@ -8,6 +8,7 @@ export { matchingDate } from '../activity-matching';
 export { recordedExerciseResultsText, strengthLoadChanges } from '../strength-loads';
 export * from '../workout-review';
 export { formatPace } from '../pace';
+export { markCompletedCommand } from '../mark-completed';
 export {
   activePlan,
   activePlanPhases,

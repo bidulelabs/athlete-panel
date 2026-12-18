@@ -11,6 +11,7 @@ Use the documentation link for the version you installed. Each release page incl
 ### Calendar
 
 - A planned workout dated today or earlier now has a **Mark completed** button on its Calendar card and in the workout details. One tap records it as completed on its planned date with the planned duration, distance and elevation gain, shown as **Logged manually**. Open **Edit completion** to add effort or notes, or undo it from **Recent changes**. If a Garmin or Apple Health activity for that day arrives later, it still links to the workout and replaces the planned values.
+- Calendar now shows today's planned session in a banner above the week, with its title, duration, distance, climbing and main effort, **Mark completed** and **Open session**. Once you mark it completed the button reads **Completed**. Nothing shows on a day without a planned session or while you browse another week. No upgrade steps.
 
 ## v0.15.0 (2026-12-17)
 

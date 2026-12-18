@@ -1,0 +1,78 @@
+.calendar-today-banner {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.calendar-today-session {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 6px;
+}
+.calendar-today-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+.calendar-today-copy p,
+.calendar-today-copy h2 {
+  margin: 0;
+}
+.calendar-today-date {
+  color: var(--muted);
+  font-size: 13px;
+}
+.calendar-today-copy h2 {
+  font-size: 22px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.calendar-today-facts {
+  color: var(--muted);
+  font-size: 13px;
+}
+.calendar-today-facts strong {
+  color: var(--text);
+}
+.calendar-today-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.calendar-today-recorded:disabled {
+  opacity: 1;
+}
+.calendar-today-recorded .workout-status {
+  font-size: inherit;
+}
+.calendar-today-action {
+  min-height: 40px;
+  padding-inline: 14px;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .calendar-today-session {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 16px;
+  }
+  .calendar-today-copy h2 {
+    font-size: 19px;
+  }
+  .calendar-today-actions {
+    flex-direction: column;
+  }
+  .calendar-today-action {
+    width: 100%;
+    min-height: 44px;
+    font-size: 14px;
+  }
+}

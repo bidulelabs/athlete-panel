@@ -13,4 +13,4 @@ export { MarkCompletedButton } from '../mark-completed-button';
 export { LinkWorkoutDialog } from '../link-workout-dialog';
 export { SportFields } from '../sport-fields';
 export { WorkoutActivityDialogContext } from '../linked-activity';
-export { WorkoutReviewPanel } from '../workout-review-panel';
+export { WorkoutReviewPanel, plannedSummary } from '../workout-review-panel';

@@ -213,6 +213,7 @@ export function Preparation({
           today={today}
           raceDate={race.date}
           raceTitle={race.title}
+          target={savedPlan?.target}
           racesOnTheWay={racesOnTheWay(data.events, race, today)}
         />
       )}

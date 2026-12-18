@@ -16,6 +16,7 @@ import {
   proposalSubmissionSchema,
   rejectProposalsSchema,
   grantScopeSchema,
+  type GrantScope,
   scopeFromGrant,
   planningScope,
   agentGrantValuesSchema,
@@ -31,6 +32,7 @@ import { connection, transaction, type Transaction } from '../../packages/host/s
 import { canonical, digest, randomToken } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { loadWorkspace } from '../../instance/services';
+import { listActivitiesWithAppleRoute } from '../activity-records/public/server';
 import { applyCommands, checkRetainedDemoWorkspace, DomainError } from '../training/public/server';
 import { idempotent, undoChange } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
@@ -98,7 +100,8 @@ export async function contextForToken(token: string) {
   const candidate = await grantForToken(token, connection());
   return transaction(async (tx) => {
     const grant = await grantForToken(token, tx),
-      scope = planningScope(grantScopeSchema.parse(grant.scope));
+      access = grantScopeSchema.parse(grant.scope),
+      scope = planningScope(access);
     assert(
       scope,
       'forbidden',
@@ -131,7 +134,7 @@ export async function contextForToken(token: string) {
         ),
         ...(raceCourses ? { raceCourses } : {}),
         ...(raceCourses && isRaceAnalysisEnabled()
-          ? { routeActivities: routeActivitiesOf(state.activities, scope) }
+          ? { routeActivities: routeActivitiesOf(await listActivitiesWithAppleRoute(tx), access) }
           : {}),
       },
       contextDigest: await rememberPlanningRead(
@@ -194,6 +197,7 @@ async function simulateProposal(
   tx: Transaction,
   grantId: string,
   scope: NonNullable<ReturnType<typeof planningScope>>,
+  access: GrantScope,
   input: Submission,
 ) {
   const before = await loadWorkspace(tx, planningSelection(scope)),
@@ -329,7 +333,7 @@ async function simulateProposal(
   const raceEffortCommandsToStore = raceEffortCommandsWithIds(raceEffortCommands);
   const { outcomes: raceEffortOutcomes } = await readRaceEffortOutcomesOrRefuse(
     raceEffortCommandsToStore,
-    scope,
+    access,
     tx,
   );
   return {
@@ -355,7 +359,8 @@ async function withProposal<T>(
   const input = proposalSubmissionSchema.parse(body);
   return transaction(async (tx) => {
     const grant = await grantForToken(token, tx),
-      scope = planningScope(grantScopeSchema.parse(grant.scope));
+      access = grantScopeSchema.parse(grant.scope),
+      scope = planningScope(access);
     assert(
       scope,
       'forbidden',
@@ -368,7 +373,7 @@ async function withProposal<T>(
       'This agent grant is expired or revoked.',
       401,
     );
-    return run(tx, grant, scope, input, () => simulateProposal(tx, grant.id, scope, input));
+    return run(tx, grant, scope, input, () => simulateProposal(tx, grant.id, scope, access, input));
   });
 }
 export async function preflightProposal(token: string, body: unknown) {
@@ -467,7 +472,7 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       if (raceEffortCommands.length > 0)
         await applyRaceEffortsOrRefuse(
           raceEffortCommands,
-          planningScope(grantScopeSchema.parse(proposal.scope))!,
+          grantScopeSchema.parse(proposal.scope),
           tx,
         );
       const id = await persistAndAudit(

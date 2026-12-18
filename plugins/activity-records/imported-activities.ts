@@ -40,6 +40,13 @@ export async function removeActivityRoutes(tx: Transaction, ids: string[]) {
   if (ids.length) await tx`delete from activity_records.routes where activity_id=any(${ids})`;
 }
 
+export async function listActivitiesWithAppleRoute(tx: Transaction) {
+  const rows = await tx<{ data: unknown }[]>`
+    select data from activity_records.records
+    where kind='activity' and not deleted and data->'appleHealth'->>'routeAvailable'='true'`;
+  return rows.map((row) => activitySchema.parse(row.data));
+}
+
 export async function readActivityRoute(tx: Transaction, id: string) {
   const [row] = await tx<{ data: unknown; gpx: string | null }[]>`
     select data,(select gpx from activity_records.routes where activity_id=${id}) as gpx

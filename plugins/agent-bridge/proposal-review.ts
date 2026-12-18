@@ -257,7 +257,7 @@ export async function evaluateProposal(
   try {
     const { outcomes: raceEffortOutcomes, reviewedSources } = await readRaceEffortOutcomesOrRefuse(
       raceEffortCommands,
-      context.scope,
+      grantScopeSchema.parse(proposal.scope),
       tx,
     );
     if (raceEffortOutcomes.length > 0) {

@@ -174,6 +174,20 @@ const applyReviewed = async (proposal: { id: string; digest: string }) =>
     reviewedContextDigest: (await reviewProposal(proposal)).currentContextDigest,
     idempotencyKey: randomUUID(),
   });
+const historyUntil = (to: string, from: string | null = null, categories = ['activities']) => ({
+  from,
+  to,
+  categories,
+  weekStartsOn: 1,
+  includeNotes: false,
+});
+const grantWithHistory = (history: ReturnType<typeof historyUntil>) =>
+  createGrant({
+    label: 'Synthetic race preparation with history',
+    version: 2,
+    history,
+    planning: { ...range, includeNotes: false, raceIds: [raceId] },
+  });
 const effortRows = (id = raceId) =>
   connection()`select r.id,r.title,r.duration_seconds,r.duration_source,r.terrain,a.sha256,a.source from race_analysis.reference_efforts r join race_analysis.assets a on a.id=r.asset_id where r.race_id=${id} order by r.title`;
 const proposalCount = async () => (await connection()`select id from host.proposals`).length;
@@ -202,6 +216,24 @@ describe('context', () => {
       (await effortRows()).map(({ id }) => id).sort(),
     );
     expect(JSON.stringify(context)).not.toMatch(/latitude|<gpx|Crêtes/);
+  });
+
+  it('lists the runs of the history before the connection starts when activities are shared', async () => {
+    const lastYear = await importActivity({ localDate: '2025-06-10', title: 'Last year race' });
+    const hike = await importActivity({ sport: 'hiking', localDate: '2026-08-15' });
+    const recent = await importActivity({ localDate: '2026-11-20' });
+    await importActivity({ localDate: '2026-09-01' });
+    const listed = async (grant: Promise<{ token: string }>) =>
+      (await contextForToken((await grant).token)).context.routeActivities?.map(({ id }) => id);
+    expect(await listed(grantWithHistory(historyUntil('2026-08-31')))).toEqual([
+      recent,
+      hike,
+      lastYear,
+    ]);
+    expect(await listed(grantWithHistory(historyUntil('2026-08-31', null, ['health'])))).toEqual([
+      recent,
+    ]);
+    expect(await listed(grantWithRace())).toEqual([recent]);
   });
 
   it('has no route activities without a race, or when Race analysis is off', async () => {
@@ -441,6 +473,18 @@ describe('refusals', () => {
     await applyReviewed(await submit(token, [createEffort(lateActivity)]));
     expect(await effortRows()).toHaveLength(3);
   });
+  it('refuses an activity before the connection starts unless the history shares activities', async () => {
+    const lastYear = await importActivity({ localDate: '2025-06-10' });
+    for (const history of [
+      historyUntil('2026-10-31', null, ['health', 'training']),
+      historyUntil('2026-10-31', '2025-07-01'),
+      historyUntil('2025-06-09'),
+    ])
+      await expect(
+        submit((await grantWithHistory(history)).token, [createEffort(lastYear)]),
+      ).rejects.toMatchObject({ code: 'activity_unavailable', status: 404 });
+    expect(await proposalCount()).toBe(0);
+  });
   it('refuses an activity of another sport', async () => {
     const ride = await importActivity({ sport: 'cycling' });
     const { token } = await grantWithRace();
@@ -593,6 +637,36 @@ describe('refusals', () => {
     await expect(submit(token, [createEffort(activityId)])).rejects.toMatchObject({
       code: 'race_analysis_unavailable',
     });
+  });
+});
+
+describe('past efforts from the history', () => {
+  it('adds the effort of a run before the connection starts after review', async () => {
+    const lastYear = await importActivity({ localDate: '2025-06-10', title: 'Last year race' });
+    const { token } = await grantWithHistory(historyUntil('2026-10-31'));
+    const proposal = await submit(token, [createEffort(lastYear)]);
+    expect(await effortRows()).toHaveLength(2);
+    expect((await reviewProposal(proposal)).raceEffortOutcomes?.[0]?.efforts[0]).toMatchObject({
+      action: 'add',
+      activityTitle: 'Last year race',
+      date: '2025-06-10',
+    });
+    await applyReviewed(proposal);
+    expect(await effortRows()).toHaveLength(3);
+  });
+  it('refuses at apply time when the activity moved out of the history since the review', async () => {
+    const lastYear = await importActivity({ localDate: '2025-06-10' });
+    const { token } = await grantWithHistory(historyUntil('2026-08-31'));
+    const proposal = await submit(token, [createEffort(lastYear)]);
+    await connection()`update activity_records.records set data=jsonb_set(data,'{localDate}','"2026-09-01"') where id=${lastYear}`;
+    await expect(
+      applyProposal({
+        ...proposal,
+        reviewedContextDigest: (await reviewProposal(proposal)).currentContextDigest,
+        idempotencyKey: randomUUID(),
+      }),
+    ).rejects.toMatchObject({ code: 'activity_unavailable' });
+    expect(await effortRows()).toHaveLength(2);
   });
 });
 

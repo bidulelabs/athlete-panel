@@ -5,6 +5,8 @@ import { z } from 'zod';
 import {
   activitySchema,
   agentCommandsSchema,
+  canReadActivityDate,
+  grantScopeSchema,
   agentProposalCommandsSchema,
   hasRunningOrHikingRoute,
   isRunningOrHiking,
@@ -172,7 +174,20 @@ describe('activities a past effort can come from', () => {
     expect(hasRunningOrHikingRoute(activity({ appleHealth: undefined }))).toBe(false);
   });
 
-  const window = { from: '2026-11-01', to: '2026-12-31' };
+  const access = (planning: { from: string; to: string | null }, history: unknown = null) =>
+    grantScopeSchema.parse({
+      version: 2,
+      history,
+      planning: { ...planning, includeNotes: false },
+    });
+  const historyUntil = (to: string, from: string | null = null, categories = ['activities']) => ({
+    from,
+    to,
+    categories,
+    weekStartsOn: 1,
+    includeNotes: false,
+  });
+  const window = access({ from: '2026-11-01', to: '2026-12-31' });
   it('keeps the dates of the connection, both ends included', () => {
     const inside = [
       activity({ localDate: '2026-11-01', startedAt: '2026-11-01T07:00:00Z' }),
@@ -193,14 +208,64 @@ describe('activities a past effort can come from', () => {
       activity({ localDate: '2026-10-31', startedAt: '2026-10-31T07:00:00Z' }),
     ];
     expect(
-      routeActivitiesOf(activities, { from: '2026-11-01', to: null }).map(
+      routeActivitiesOf(activities, access({ from: '2026-11-01', to: null })).map(
         (listed) => listed.localDate,
       ),
     ).toEqual(['2031-01-01']);
   });
 
-  it('lists the 50 newest and nothing but the facts an agent needs', () => {
-    const activities = Array.from({ length: 52 }, (_, index) =>
+  const dated = (localDate: string) => activity({ localDate, startedAt: `${localDate}T07:00:00Z` });
+  const olderRun = dated('2025-06-10');
+  const recentRun = dated('2026-11-20');
+  const datesOf = (...args: Parameters<typeof routeActivitiesOf>) =>
+    routeActivitiesOf(...args).map((listed) => listed.localDate);
+
+  it('lists the runs of the history before the connection starts when activities are shared', () => {
+    const shared = access({ from: '2026-11-01', to: null }, historyUntil('2026-10-31'));
+    expect(datesOf([olderRun, recentRun], shared)).toEqual(['2026-11-20', '2025-06-10']);
+    expect(datesOf([olderRun, recentRun], window)).toEqual(['2026-11-20']);
+  });
+
+  it('keeps the first and last dates of a dated history', () => {
+    const shared = access(
+      { from: '2026-11-01', to: null },
+      historyUntil('2026-10-31', '2025-06-10'),
+    );
+    expect(datesOf([dated('2025-06-09'), olderRun, dated('2026-10-31')], shared)).toEqual([
+      '2026-10-31',
+      '2025-06-10',
+    ]);
+  });
+
+  it('leaves out the history when activities are not shared', () => {
+    const withoutActivities = access(
+      { from: '2026-11-01', to: null },
+      historyUntil('2026-10-31', null, ['health', 'training']),
+    );
+    expect(datesOf([olderRun, recentRun], withoutActivities)).toEqual(['2026-11-20']);
+  });
+
+  it('leaves out the dates between a dated history and the connection', () => {
+    const gap = access({ from: '2026-11-01', to: null }, historyUntil('2026-01-31', '2025-01-01'));
+    expect(datesOf([dated('2026-06-01'), olderRun], gap)).toEqual(['2025-06-10']);
+  });
+
+  it('answers the date question the same way for both reads and proposals', () => {
+    const shared = access({ from: '2026-11-01', to: '2026-12-31' }, historyUntil('2026-10-31'));
+    expect(canReadActivityDate(shared, '2020-01-01')).toBe(true);
+    expect(canReadActivityDate(shared, '2026-12-31')).toBe(true);
+    expect(canReadActivityDate(shared, '2027-01-01')).toBe(false);
+    expect(canReadActivityDate(window, '2026-10-31')).toBe(false);
+    expect(
+      canReadActivityDate(
+        grantScopeSchema.parse({ from: '2026-11-01', to: '2026-12-31' }),
+        '2026-12-01',
+      ),
+    ).toBe(true);
+  });
+
+  it('lists the 200 newest and nothing but the facts an agent needs', () => {
+    const activities = Array.from({ length: 202 }, (_, index) =>
       activity({
         title: `Run ${index}`,
         startedAt: `2026-11-${String(1 + (index % 28)).padStart(2, '0')}T0${index % 10}:00:00Z`,
@@ -208,7 +273,7 @@ describe('activities a past effort can come from', () => {
       }),
     );
     const listed = routeActivitiesOf(activities, window);
-    expect(listed).toHaveLength(50);
+    expect(listed).toHaveLength(200);
     expect(Object.keys(listed[0]!).sort()).toEqual(
       [
         'distanceMeters',

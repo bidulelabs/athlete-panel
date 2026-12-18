@@ -43,3 +43,7 @@ The local UI review covered 44 views in both themes on desktop and an emulated p
 | Browser write assertions | The test harness checks the public operation contract to distinguish authenticated reads from mutations. Unknown plugin operations and multipart uploads still count as writes. |
 | Regression checks | 35 cases passed across the affected browser suites, including history, plan editing, focus return, Markdown, activity and weekly summaries, week rollover, cross-tab removal and seven-day expiry. |
 | Repository checks | `pnpm check` passed, including type checks, generated references, plugin boundaries, 2,272 unit tests and 166 documentation files. Lint reported 429 warnings and no errors. |
+
+### Pull request verification
+
+The [first CI run](https://github.com/bidulelabs/athlete-panel/actions/runs/50270980099) counted read-only workout file requests as writes in the cycling export and trainer control tests. Both tests now check the operation contract for plugin POSTs and continue to flag other API writes. All eight affected cases passed locally on desktop and emulated mobile in both themes. Ten unit cases cover request classification, including uploads and unknown operations. The subsequent `pnpm check` passed with 2,282 unit tests.

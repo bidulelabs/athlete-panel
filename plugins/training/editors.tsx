@@ -1093,6 +1093,7 @@ export function WorkoutInspector({
                   {completion ? 'Edit completion' : 'Log workout'}
                 </Button>
                 <MarkCompletedButton
+                  key={workout.id}
                   workout={workout}
                   onMarked={setSavedLog}
                   className="button full-width"

@@ -109,3 +109,30 @@ test('a rest day and a future workout have no Mark completed button', async ({ p
   await expect(page.getByRole('button', { name: `Open ${future}`, exact: true })).toBeVisible();
   await expect(markButton(page, futureDay)).toHaveCount(0);
 });
+
+test('a refused save shows its error under the card, keeps the workout planned and can be retried', async ({
+  page,
+  baseURL,
+}) => {
+  const title = `Refused run ${randomUUID().slice(0, 8)}`;
+  const pastDay = randomDay(randomInt(1990, 2015));
+  await signIn(page, 'light');
+  await createWorkout(page, baseURL!, title, pastDay, { sport: 'running', durationSeconds: 1800 });
+  await goToCalendarDate(page, pastDay);
+  const card = day(page, pastDay).getByRole('button', { name: `Open ${title}`, exact: true });
+  await page.route('**/api/plugins/training/mutate', (route) =>
+    route.fulfill({
+      status: 400,
+      contentType: 'application/json',
+      body: '{"error":{"code":"INVALID_COMPLETION","message":"Synthetic refusal"}}',
+    }),
+  );
+  await markButton(page, pastDay).click();
+  await expect(day(page, pastDay).locator('.error-message')).toContainText('Synthetic refusal');
+  await expect(card.locator('.workout-status')).toHaveCount(0);
+  await expect(markButton(page, pastDay)).toBeEnabled();
+  await page.unroute('**/api/plugins/training/mutate');
+  await markButton(page, pastDay).click();
+  await expect(card.locator('.workout-status')).toHaveText('Completed');
+  await expect(day(page, pastDay).locator('.error-message')).toHaveCount(0);
+});

@@ -6,6 +6,7 @@ import {
   activitySchema,
   agentCommandsSchema,
   canReadActivityDate,
+  readableActivityDates,
   grantScopeSchema,
   agentProposalCommandsSchema,
   hasRunningOrHikingRoute,
@@ -262,6 +263,20 @@ describe('activities a past effort can come from', () => {
         '2026-12-01',
       ),
     ).toBe(true);
+  });
+
+  it('names the date ranges a connection can read activities from', () => {
+    const planningDates = { from: '2026-11-01', to: '2026-12-31' };
+    expect(readableActivityDates(access(planningDates, historyUntil('2026-10-31')))).toEqual([
+      expect.objectContaining(planningDates),
+      expect.objectContaining({ from: null, to: '2026-10-31' }),
+    ]);
+    expect(
+      readableActivityDates(
+        access(planningDates, historyUntil('2026-10-31', null, ['health', 'training'])),
+      ),
+    ).toEqual([expect.objectContaining(planningDates)]);
+    expect(readableActivityDates(window)).toEqual([expect.objectContaining(planningDates)]);
   });
 
   it('lists the 200 newest and nothing but the facts an agent needs', () => {

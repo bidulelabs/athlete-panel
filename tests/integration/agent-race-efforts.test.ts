@@ -7,7 +7,10 @@ import { migrate } from '../../packages/host/src/migrations';
 import { recentChanges } from '../../plugins/training/history-read';
 import { mutate, undoChange } from '../../plugins/training/service';
 import { recordsRepository } from '../../plugins/activity-records/repository';
-import { saveActivityRoute } from '../../plugins/activity-records/imported-activities';
+import {
+  listActivitiesWithAppleRoute,
+  saveActivityRoute,
+} from '../../plugins/activity-records/imported-activities';
 import {
   applyProposal,
   contextForToken,
@@ -654,6 +657,26 @@ describe('past efforts from the history', () => {
     await applyReviewed(proposal);
     expect(await effortRows()).toHaveLength(3);
   });
+  it('reads only the route activities dated inside the readable ranges', async () => {
+    const lastYear = await importActivity({ localDate: '2025-06-10' });
+    const thisYear = await importActivity({ localDate: '2026-06-10' });
+    const recent = await importActivity({ localDate: runDate });
+    await importActivity({ localDate: runDate, routeAvailable: false, gpx: null });
+    const idsIn = (dates: { from: string | null; to: string | null }[]) =>
+      transaction((tx) => listActivitiesWithAppleRoute(tx, dates)).then((activities) =>
+        activities.map((activity) => activity.id).sort(),
+      );
+    expect(
+      await idsIn([
+        { from: '2026-11-01', to: '2026-12-31' },
+        { from: null, to: '2025-12-31' },
+      ]),
+    ).toEqual([lastYear, recent].sort());
+    expect(await idsIn([{ from: '2026-01-01', to: null }])).toEqual([thisYear, recent].sort());
+    expect(await idsIn([{ from: null, to: null }])).toEqual([lastYear, thisYear, recent].sort());
+    expect(await idsIn([])).toEqual([]);
+  });
+
   it('refuses at apply time when the activity moved out of the history since the review', async () => {
     const lastYear = await importActivity({ localDate: '2025-06-10' });
     const { token } = await grantWithHistory(historyUntil('2026-08-31'));

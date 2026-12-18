@@ -430,7 +430,7 @@ Review. The proposal review shows, for each race, the efforts to add (activity t
 
 Applying. The efforts are added and removed in one transaction with one course revision per race. The History entry has the actor `agent-race-efforts` and no Training change, so it cannot be undone from History or from the receipt: the owner removes an effort on the Course tab of the race.
 
-Upgrade. No new SQL migration: a [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) runs `pnpm db:migrate`, which records the new plugin versions in the stored composition before web and worker restart. [Agent past efforts upgrade](../development.md#agent-past-efforts-upgrade).
+Upgrade. No new SQL migration: a [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) runs `pnpm db:migrate`, which records the new plugin versions in the stored composition before web and worker restart. [Agent past efforts upgrade](../development.md#agent-past-efforts-upgrade) and [agent past efforts history upgrade](../development.md#agent-past-efforts-history-upgrade).
 
 Skills. The [planning skill](../../.agents/skills/athlete-panel-training-planning/SKILL.md) gives the command fields, the errors and the rule to quote only the `raceEffortOutcomes` returned by `propose --check`, and says how to choose efforts: a distance, climb and terrain close to the race, recent, never an effort fitted to its own result.
 
@@ -441,7 +441,7 @@ Skills. The [planning skill](../../.agents/skills/athlete-panel-training-plannin
 | Race with efforts but no course | Listed in the context as `{ eventId, course: null, references }`, with ids, so an agent can remove them | Past efforts integration |
 | Course replaced, or route replaced with the same measurements, after the review | `stale_context` on apply, although the numbers shown are the same | Past efforts integration |
 | Deletion id written in capitals | Same effort: shown as a removal in the review, counted for duplicates, estimate without it | Past efforts integration |
-| Candidate activities | Running or hiking with a route, inside the dates, newest first, at most 50, with the minimal fields | [Past efforts tests](../../tests/unit/race-efforts.test.ts) |
+| Candidate activities | Running or hiking with a route, inside the readable dates (planning dates, and the shared history when it has activities), newest first, at most 200, with the minimal fields | [Past efforts tests](../../tests/unit/race-efforts.test.ts) |
 | Proposal adding efforts, previewed, then applied | Review shows each effort and the estimate before and after; apply adds the references with one course revision; the estimate moves | Past efforts integration |
 | Proposal deleting an effort / a race without a course | Effort removed / course row created with the added efforts | Past efforts integration |
 | Race outside `raceIds`, effort of another race | `forbidden` / `reference_missing` | Past efforts integration |

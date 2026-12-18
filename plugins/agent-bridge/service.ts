@@ -16,6 +16,7 @@ import {
   proposalSubmissionSchema,
   rejectProposalsSchema,
   grantScopeSchema,
+  readableActivityDates,
   type GrantScope,
   scopeFromGrant,
   planningScope,
@@ -134,7 +135,12 @@ export async function contextForToken(token: string) {
         ),
         ...(raceCourses ? { raceCourses } : {}),
         ...(raceCourses && isRaceAnalysisEnabled()
-          ? { routeActivities: routeActivitiesOf(await listActivitiesWithAppleRoute(tx), access) }
+          ? {
+              routeActivities: routeActivitiesOf(
+                await listActivitiesWithAppleRoute(tx, readableActivityDates(access)),
+                access,
+              ),
+            }
           : {}),
       },
       contextDigest: await rememberPlanningRead(

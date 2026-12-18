@@ -24,7 +24,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Agent access and coaching
 
-- An assistant connected to a race can now propose a past effort from a run or a hike that is older than the connection. When the connection shares activity history, its list of runs and hikes with a route covers that whole history instead of the connection dates alone, and the list grows from 50 to 200 activities. Connections that do not share activities see no change. Update the training skills from your instance or checkout. During the [coordinated upgrade](development.md#agent-past-efforts-history-upgrade), run `pnpm db:migrate` to record the new Race analysis, Activity records and Agent Bridge versions in the stored composition. There is no new SQL migration, and nothing changes in saved data.
+- An assistant connected to a race can now propose a past effort from a run or a hike that is older than the connection. When the connection shares activity history, its list of runs and hikes with a route covers that whole history instead of the connection dates alone. The list grows from 50 to 200 activities for every connection; a connection that does not share activities keeps the same dates. Update the training skills from your instance or checkout. During the [coordinated upgrade](development.md#agent-past-efforts-history-upgrade), run `pnpm db:migrate` to record the new Race analysis, Activity records and Agent Bridge versions in the stored composition. There is no new SQL migration, and nothing changes in saved data.
 
 ## v0.15.0 (2026-12-17)
 

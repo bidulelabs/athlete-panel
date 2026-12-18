@@ -5,15 +5,13 @@ import { raceCountdown } from './preparation-weeks';
 
 type Race = TrainingEvent & { kind: 'race' };
 
-export const racesInSeasonBlock = (events: readonly TrainingEvent[], today: string) => {
-  const races = events
+export const racesInSeasonBlock = (events: readonly TrainingEvent[], today: string) =>
+  events
     .filter(
       (event): event is Race =>
         event.kind === 'race' && event.date >= today && event.date <= addCalendarYears(today, 1),
     )
     .sort((a, b) => a.date.localeCompare(b.date));
-  return races.length >= 2 ? races : [];
-};
 
 export function taperAndRecoveryDays(phases: readonly Period[], raceDate: string) {
   const dayBefore = addDays(raceDate, -1);
@@ -55,7 +53,7 @@ export function seasonHeadline(races: readonly Race[], today: string) {
       ? 'No main goal set'
       : `Main ${mainGoals.length === 1 ? 'goal' : 'goals'}: ${mainGoals.map((race) => `${race.title} on ${dateLabel(race.date)}`).join(', ')}`;
   const weeks = Math.max(1, Math.ceil(daysFrom(today, races.at(-1)!.date) / 7));
-  return `${mainGoalText} · ${races.length} races in the next ${weeks === 1 ? 'week' : `${weeks} weeks`}`;
+  return `${mainGoalText} · ${races.length} ${races.length === 1 ? 'race' : 'races'} in the next ${weeks === 1 ? 'week' : `${weeks} weeks`}`;
 }
 
 export const daysToRaceText = (today: string, raceDate: string) => {
@@ -70,31 +68,7 @@ export function gapBeforeRace(previousRaceDate: string, raceDate: string) {
   return `${Math.floor(days / 7)} weeks later`;
 }
 
-export function seasonTimeline(races: readonly Race[], phases: readonly Period[], today: string) {
+export const seasonLastDay = (races: readonly Race[], phases: readonly Period[]) => {
   const lastRaceDate = races.at(-1)!.date;
-  const lastDay = addDays(lastRaceDate, taperAndRecoveryDays(phases, lastRaceDate).recoveryDays);
-  const dayCount = daysFrom(today, lastDay) + 1;
-  const percent = (days: number) => (days / dayCount) * 100;
-  return {
-    firstDay: today,
-    lastDay,
-    phaseBands: phases
-      .filter(({ startDate, endDate }) => endDate >= today && startDate <= lastDay)
-      .map(({ id, name, role, startDate, endDate }) => {
-        const firstIndex = Math.max(0, daysFrom(today, startDate));
-        const lastIndex = Math.min(dayCount - 1, daysFrom(today, endDate));
-        return {
-          id,
-          name,
-          role,
-          left: percent(firstIndex),
-          width: percent(lastIndex - firstIndex + 1),
-        };
-      }),
-    raceMarks: races.map(({ id, priority, date }) => ({
-      id,
-      priority,
-      left: percent(daysFrom(today, date) + 0.5),
-    })),
-  };
-}
+  return addDays(lastRaceDate, taperAndRecoveryDays(phases, lastRaceDate).recoveryDays);
+};

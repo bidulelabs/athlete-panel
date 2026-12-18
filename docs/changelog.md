@@ -12,9 +12,15 @@ Use the documentation link for the version you installed. Each release page incl
 
 - In **Settings → Profile & zones**, record where your heart-rate zones, resting heart rate and maximum heart rate come from (**Tested**, **Device estimate** or **Entered**) and the day, and read them back as `178 bpm · Tested on 12 Mar`. Existing profiles show no source until you add one. Changing a value from an assistant's proposal without sending its source removes that source, so a source never describes another number. An assistant with Full coaching reads the sources in the profile and can propose them with a value; review shows one row per changed source. During the [coordinated upgrade](development.md#threshold-source-upgrade), run `pnpm db:migrate` to record the new Athlete, Training and Agent Bridge versions in the stored composition. There is no new SQL migration. A profile that has a source cannot be read by an earlier version, so roll back only with the matching pre-upgrade backup once one was saved.
 
-### Race preparation
+### Race preparation and plans
 
-- The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal. No upgrade steps.
+- The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal.
+- The **Season** block on **Races** now shows from your first race, not the second. Its timeline starts on the first phase of your active plan (or today without one), marks the current week and shows a race's date when you hover or focus its mark. It also shows on a phone.
+- **Plans** starts with the same timeline for your active plan: its phases, your races and today in one line.
+
+### Upgrade steps
+
+1. Follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#coordinated-upgrades-and-plugin-activation) or [local update](https://github.com/bidulelabs/athlete-panel/blob/main/docs/development.md#updating-a-local-checkout). Its `pnpm db:migrate` step records Training 2.36.0 and Race analysis 1.28.0 in the stored composition, which web readiness and worker startup compare with the build. No SQL migration is added.
 
 ### Activities
 

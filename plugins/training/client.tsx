@@ -44,6 +44,7 @@ import { sortPlans } from './plan-order';
 import { prescriptionPreview } from './prescription';
 import { TrainingHistory } from './history';
 import { AddPhaseButton, PhaseBlock } from './phases';
+import { PlanTimeline } from './plan-timeline';
 import { daysFrom } from './phase-targets';
 import {
   movePhase,
@@ -606,43 +607,46 @@ export default function TrainingPage({ data }: PluginPageProps) {
           Organize workouts into a plan. Set its start date whenever you’re ready.
         </EmptyState>
       ) : (
-        <section className="plans-list" aria-label="Training plans">
-          <div className="plans-list-heading">
-            <h2>Your plans</h2>
-            <span>
-              {data.plans.length} {data.plans.length === 1 ? 'plan' : 'plans'}
-            </span>
-          </div>
-          {sortPlans(data.plans, todayInTimeZone(data.profile?.timezone)).map((plan) => (
-            <Button
-              variant="unstyled"
-              className="plans-list-row"
-              key={plan.id}
-              aria-label={`Open ${plan.title}`}
-              onClick={() => setSelectedId(plan.id)}
-            >
-              <span className="plans-list-copy">
-                <strong>{plan.title}</strong>
-                {plan.description && (
-                  <span className="plans-list-description">
-                    {markdownToPlainText(plan.description)}
-                  </span>
-                )}
-                <PlanMeta
-                  plan={plan}
-                  workouts={data.workouts.filter(
-                    (workout) =>
-                      workout.schedule.kind === 'plan' && workout.schedule.planId === plan.id,
+        <>
+          <PlanTimeline />
+          <section className="plans-list" aria-label="Training plans">
+            <div className="plans-list-heading">
+              <h2>Your plans</h2>
+              <span>
+                {data.plans.length} {data.plans.length === 1 ? 'plan' : 'plans'}
+              </span>
+            </div>
+            {sortPlans(data.plans, todayInTimeZone(data.profile?.timezone)).map((plan) => (
+              <Button
+                variant="unstyled"
+                className="plans-list-row"
+                key={plan.id}
+                aria-label={`Open ${plan.title}`}
+                onClick={() => setSelectedId(plan.id)}
+              >
+                <span className="plans-list-copy">
+                  <strong>{plan.title}</strong>
+                  {plan.description && (
+                    <span className="plans-list-description">
+                      {markdownToPlainText(plan.description)}
+                    </span>
                   )}
-                />
-              </span>
-              <span className="plans-open-label">
-                View plan
-                <ChevronRight size={17} />
-              </span>
-            </Button>
-          ))}
-        </section>
+                  <PlanMeta
+                    plan={plan}
+                    workouts={data.workouts.filter(
+                      (workout) =>
+                        workout.schedule.kind === 'plan' && workout.schedule.planId === plan.id,
+                    )}
+                  />
+                </span>
+                <span className="plans-open-label">
+                  View plan
+                  <ChevronRight size={17} />
+                </span>
+              </Button>
+            ))}
+          </section>
+        </>
       )}
       {selected && (
         <PlanDetails

@@ -1,29 +1,33 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { WorkspaceState } from '@athlete-panel/contracts';
 import type { readWorkspaceRange } from './workspace-read';
 
 type LoadedWorkspace = Awaited<ReturnType<typeof readWorkspaceRange>>;
+type StateOfDay = { day: string; state: WorkspaceState };
 
 export function useTodayState(
   readRange: (from: string, to: string, signal?: AbortSignal) => Promise<LoadedWorkspace>,
   today: string,
   enabled: boolean,
+  loadedWeeksState: WorkspaceState | undefined,
 ) {
-  const [todayState, setTodayState] = useState<WorkspaceState | null>(null);
+  const [readState, setReadState] = useState<StateOfDay | null>(null);
+  const lastLoadedWeeks = useRef<StateOfDay | null>(null);
+  if (loadedWeeksState) lastLoadedWeeks.current = { day: today, state: loadedWeeksState };
+  const known = [lastLoadedWeeks.current, readState].find((entry) => entry?.day === today)?.state;
+  const hasState = known !== undefined;
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || hasState) return;
     const controller = new AbortController();
     readRange(today, today, controller.signal).then(
       ({ envelope }) => {
-        if (!controller.signal.aborted) setTodayState(envelope.state);
+        if (!controller.signal.aborted) setReadState({ day: today, state: envelope.state });
       },
-      () => {
-        if (!controller.signal.aborted) setTodayState(null);
-      },
+      () => {},
     );
     return () => controller.abort();
-  }, [readRange, today, enabled]);
-  return todayState;
+  }, [readRange, today, enabled, hasState]);
+  return known;
 }

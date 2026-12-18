@@ -56,6 +56,11 @@ function syntheticState(withFacts: boolean) {
   return state;
 }
 
+async function openNavigation(page: Page) {
+  const opener = page.getByRole('button', { name: 'Open navigation', exact: true });
+  if (await opener.isVisible()) await opener.click();
+}
+
 async function openWorkspace(page: Page, withFacts: boolean) {
   const state = syntheticState(withFacts);
   await page.clock.setFixedTime(new Date('2030-01-10T12:00:00Z'));
@@ -80,8 +85,7 @@ async function openWorkspace(page: Page, withFacts: boolean) {
   await page.getByLabel('Password', { exact: true }).fill(password!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
-  const opener = page.getByRole('button', { name: 'Open navigation', exact: true });
-  if (await opener.isVisible()) await opener.click();
+  await openNavigation(page);
 }
 
 const entry = (page: Page, name: string) =>
@@ -116,9 +120,21 @@ function recordTodayReads(page: Page) {
   return reads;
 }
 
-test('weeks that include today feed the facts without another read', async ({ page }) => {
+test('weeks that include today feed the facts, also while browsing, without another read', async ({
+  page,
+}) => {
   const todayReads = recordTodayReads(page);
   await openWorkspace(page, true);
+  await expect(entry(page, 'Calendar')).toHaveAccessibleDescription(
+    'Today: Threshold intervals, 1h',
+  );
+  await page.keyboard.press('Escape');
+  const nextWeekLoaded = page.waitForResponse((response) =>
+    response.url().includes('/api/workspace?from=2030-01-14'),
+  );
+  await page.getByRole('button', { name: 'Next week', exact: true }).click();
+  await nextWeekLoaded;
+  await openNavigation(page);
   await expect(entry(page, 'Calendar')).toHaveAccessibleDescription(
     'Today: Threshold intervals, 1h',
   );
@@ -130,8 +146,7 @@ test('weeks away from today still show the facts, from one read of today', async
   await openWorkspace(page, true);
   await page.goto('/calendar?date=2030-06-03');
   await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
-  const opener = page.getByRole('button', { name: 'Open navigation', exact: true });
-  if (await opener.isVisible()) await opener.click();
+  await openNavigation(page);
   await expect(entry(page, 'Calendar')).toHaveAccessibleDescription(
     'Today: Threshold intervals, 1h',
   );

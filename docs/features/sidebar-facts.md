@@ -20,7 +20,7 @@ Requirement source: issue #424, "Show a fact line under each sidebar entry, an a
 - Garmin import: `Garmin synced today at 07:42`, or `on 9 January 2030 at 07:42` for an older sync, only after a first sync. The line is under the Garmin import entry, where its own page opens, and not under Settings.
 - Agent workspace: `2 proposals waiting` (`1 proposal waiting`), next to the existing dot. The host writes this line because the navigation frame already owns the pending count and the dot; the existing screen reader description of the link is unchanged.
 - The name of a link stays its page title. The line is its description, so a screen reader reads the name and then the fact. The Agent workspace line is hidden from assistive technology because the existing description already says it.
-- Facts come from one extra read of today's workspace data when the page loads, made only when an enabled plugin contributes a line. A failed read shows no lines.
+- Facts come from the workspace data the page already loaded for weeks that include today, and keep coming from the latest such data while the athlete browses other weeks, so browsing adds no request. When the page opens on weeks that did not include today (for example the Calendar address names another month), the workspace makes one extra read of today, only when an enabled plugin contributes a line. A failed read shows no lines. Browsing other weeks does not refresh a line: a save made there shows in the sidebar once the athlete is back on weeks that include today, or after a reload.
 - The sidebar footer is one row: the avatar, the owner's name and **Private instance**. It opens an account menu above it with **Your server. Your data.**, the theme switch and **Sign out**. Choosing the theme switch closes the menu. **Sign out** is disabled offline, as before. Escape closes the menu and returns focus to the row. On a phone the menu opens in the navigation sheet and the top bar keeps its theme button.
 
 ## Acceptance scenarios
@@ -33,13 +33,14 @@ Requirement source: issue #424, "Show a fact line under each sidebar entry, an a
 | Garmin synced today, on an earlier day, never | `today at`, `on <date> at`, no line | Unit tests |
 | Several pages of one plugin | The fact appears once, under the plugin's first entry | Unit tests |
 | Facts present in the sidebar | The link name is the page title; the fact is its description; the Agent workspace line is not read twice | Unit and [browser tests](../../tests/e2e/sidebar-facts.spec.ts) |
+| Weeks that include today, then browsing to another week; the Calendar opened on a month away from today | The facts come from the loaded data and stay while browsing, with no extra read; one read of today feeds them | Browser tests |
 | Nothing recorded or planned | No fact line anywhere | Browser tests |
 | Open the account row, choose the theme, press Escape | The menu content is absent until opened; the theme changes and the menu closes; Escape returns focus to the row | Browser tests, desktop and phone |
 | Sign out from the menu | The saved offline view loses its private content, as before | [Offline browser test](../../tests/e2e/offline-calendar.spec.ts) |
 
 ## Observed implementation
 
-Host API 1.10 adds the `navigation-fact` slot kind. A plugin declares one in its manifest and exports a component under that slot id; the workspace renders it inside the link of the plugin's first sidebar entry, passing the workspace state of today as `data`. [Navigation frame](../../packages/ui/src/workspace-frame.tsx), [workspace](../../packages/ui/src/workspace.tsx), [today read](../../packages/ui/src/use-today-state.ts)
+Host API 1.10 adds the `navigation-fact` slot kind. A plugin declares one in its manifest and exports a component under that slot id; the workspace renders it inside the link of the plugin's first sidebar entry, passing the loaded workspace state, or a read of today when no loaded weeks included it, as `data`. [Navigation frame](../../packages/ui/src/workspace-frame.tsx), [workspace](../../packages/ui/src/workspace.tsx), [today read](../../packages/ui/src/use-today-state.ts)
 
 Calendar 2.11.0, Race analysis 1.29.0, Health 1.4.0 and Garmin 2.8.0 each contribute one slot component and a small function that writes the sentence. The Garmin component reads the last sync from the workspace envelope, which every read already carries. The host holds no training rule: it only places what a plugin returns. [Calendar](../../plugins/calendar/todays-workouts-fact.ts), [Races](../../plugins/race-analysis/next-race-fact.ts), [Health](../../plugins/health/last-night-fact.ts), [Garmin](../../plugins/garmin/last-sync-fact.ts)
 

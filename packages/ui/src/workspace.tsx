@@ -330,13 +330,13 @@ export function WorkspaceApp({
   const hasNavigationFacts = slots.some(
     (slot) => slot.kind === 'navigation-fact' && activeIds.has(slot.pluginId),
   );
-  const loadedWeeksIncludeToday = Boolean(
-    loaded && loaded.read.from <= today && today <= loaded.read.to,
-  );
-  const todayRead = useTodayState(
+  const factState = useTodayState(
     readRange,
     today,
-    hasNavigationFacts && Boolean(loaded) && !loadedWeeksIncludeToday,
+    hasNavigationFacts && Boolean(loaded),
+    loaded && loaded.read.from <= today && today <= loaded.read.to
+      ? loaded.envelope.state
+      : undefined,
   );
   const refresh = useCallback(
     async (reportFailure = false) => {
@@ -574,7 +574,6 @@ export function WorkspaceApp({
           slots: slots.filter((slot) => activeIds.has(slot.pluginId)),
         }
       : null;
-  const factState = loadedWeeksIncludeToday ? workspaceValue?.data : todayRead;
   return (
     <PublicDemoContext.Provider value={publicDemo}>
       <WorkspaceFrame

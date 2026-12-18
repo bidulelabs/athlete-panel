@@ -8,3 +8,10 @@ export { matchingDate } from '../activity-matching';
 export { recordedExerciseResultsText, strengthLoadChanges } from '../strength-loads';
 export * from '../workout-review';
 export { formatPace } from '../pace';
+export {
+  activePlan,
+  activePlanPhases,
+  timelineFirstDay,
+  planTimelineLastDay,
+  type TimelineRace,
+} from '../season-timeline-positions';

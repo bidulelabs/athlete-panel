@@ -4,6 +4,11 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Race preparation and plans
+
+- The **Season** block on **Races** now shows from your first race, not the second. Its timeline starts on the first phase of your active plan (or today without one), marks the current week and shows a race's date when you hover or focus its mark. It also shows on a phone.
+- **Plans** starts with the same timeline for your active plan: its phases, your races and today in one line. No upgrade steps.
+
 ## v0.15.0 (2026-12-17)
 
 You can now plan strength workouts around the equipment you have, choose a simpler race plan for road events and review how past runs or hikes affect your estimated finish time.

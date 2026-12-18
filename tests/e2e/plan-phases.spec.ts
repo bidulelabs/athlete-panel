@@ -320,3 +320,94 @@ test('moving a plan offers to move its own phases and names the shared ones', as
 
   await deleteAll(page, addDays(start, -7), [planId, nextId], [ownId, sharedId]);
 });
+
+test('Plans draws the phases of the active plan, today and the races on one timeline', async ({
+  page,
+}, info) => {
+  const today = new Date().toISOString().slice(0, 10);
+  const title = `E2E timeline ${info.project.name} ${Date.now()}`;
+  const planId = randomUUID();
+  const buildId = randomUUID();
+  const taperId = randomUUID();
+  const raceId = randomUUID();
+  await openPlans(page);
+  await mutate(page, [
+    { action: 'plan.create', values: { id: planId, title, startDate: addDays(today, -2) } },
+    {
+      action: 'period.create',
+      values: {
+        id: buildId,
+        name: `Timeline build ${Date.now()}`,
+        role: 'build',
+        startDate: addDays(today, -2),
+        endDate: addDays(today, 20),
+      },
+    },
+    {
+      action: 'period.create',
+      values: {
+        id: taperId,
+        name: `Timeline taper ${Date.now()}`,
+        role: 'taper',
+        startDate: addDays(today, 21),
+        endDate: addDays(today, 27),
+      },
+    },
+    {
+      action: 'event.create',
+      values: { id: raceId, title: 'Timeline Trail 20', date: addDays(today, 28), kind: 'race' },
+    },
+  ]);
+  try {
+    await page.reload();
+    const timeline = page.getByRole('region', { name: 'Timeline', exact: true });
+    await expect(timeline).toContainText(title);
+    const group = timeline.getByRole('group', { name: /^Timeline from / });
+    const track = (await group.locator('.season-timeline-track').boundingBox())!;
+    const build = (await group.getByRole('img', { name: /^Timeline build / }).boundingBox())!;
+    expect(Math.abs(build.x - track.x)).toBeLessThan(1);
+    await expect(group.getByRole('img', { name: /^Timeline taper / })).toBeVisible();
+    await expect(group.getByRole('img', { name: /^Today, week of / })).toBeVisible();
+    const mark = group.getByRole('img', { name: /^Timeline Trail 20, / });
+    await expect(mark).toBeVisible();
+    await expect(page.getByRole('button', { name: `Open ${title}` })).toBeVisible();
+    await mark.focus();
+    expect(await mark.evaluate((element) => getComputedStyle(element, '::before').opacity)).toBe(
+      '1',
+    );
+    const box = (await timeline.boundingBox())!;
+    await page.screenshot({
+      path: `.runtime/browser/plans-timeline-${info.project.name}.png`,
+      clip: {
+        x: Math.max(0, box.x - 16),
+        y: Math.max(0, box.y - 16),
+        width: box.width + 32,
+        height: box.height + 32,
+      },
+    });
+  } finally {
+    const state = await workspaceState(page, addDays(today, -3));
+    const events = (
+      await (await page.request.get(`/api/workspace?from=${today}&to=${addDays(today, 60)}`)).json()
+    ).state.events as Array<{ id: string; revision: number }>;
+    await mutate(page, [
+      ...events
+        .filter((event) => event.id === raceId)
+        .map((event) => ({
+          action: 'event.delete',
+          id: event.id,
+          expectedRevision: event.revision,
+        })),
+      ...state.periods
+        .filter((period) => [buildId, taperId].some((id) => id === period.id))
+        .map((period) => ({
+          action: 'period.delete',
+          id: period.id,
+          expectedRevision: period.revision,
+        })),
+      ...state.plans
+        .filter((plan) => plan.id === planId)
+        .map((plan) => ({ action: 'plan.delete', id: plan.id, expectedRevision: plan.revision })),
+    ]);
+  }
+});

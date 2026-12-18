@@ -1,10 +1,17 @@
 import { dateLabel } from '@athlete-panel/ui';
-import { racePriorityLabels, type Period, type TrainingEvent } from '@athlete-panel/contracts';
+import {
+  racePriorityLabels,
+  type Period,
+  type Plan,
+  type TrainingEvent,
+} from '@athlete-panel/contracts';
+import { SeasonTimeline } from '../training/public/client';
+import { activePlanPhases, timelineFirstDay } from '../training/public/shared';
 import {
   daysToRaceText,
   gapBeforeRace,
   seasonHeadline,
-  seasonTimeline,
+  seasonLastDay,
   taperAndRecoveryLine,
 } from './race-season';
 
@@ -13,7 +20,6 @@ const dateWithYear: Intl.DateTimeFormatOptions = {
   month: 'short',
   year: 'numeric',
 };
-const minimumLabelWidthPercent = 9;
 
 function PriorityChip({ priority }: { priority: TrainingEvent['priority'] }) {
   return priority ? (
@@ -29,6 +35,7 @@ function PriorityChip({ priority }: { priority: TrainingEvent['priority'] }) {
 
 export function SeasonBlock({
   races,
+  plans,
   phases,
   today,
   selectedId,
@@ -36,51 +43,28 @@ export function SeasonBlock({
   onSelect,
 }: {
   races: readonly (TrainingEvent & { kind: 'race' })[];
+  plans: readonly Plan[];
   phases: readonly Period[];
   today: string;
   selectedId: string | undefined;
   disabled: boolean;
   onSelect: (raceId: string) => void;
 }) {
-  const timeline = seasonTimeline(races, phases, today);
+  const activePhases = activePlanPhases(plans, phases, today);
   return (
     <section className="race-season" aria-labelledby="race-season-title">
       <header>
         <h2 id="race-season-title">Season</h2>
         <p>{seasonHeadline(races, today)}</p>
       </header>
-      <div className="race-season-rail" aria-hidden="true">
-        <div className="race-season-track">
-          {timeline.phaseBands.map((band) => (
-            <span
-              key={band.id}
-              data-role={band.role}
-              style={{ left: `${band.left}%`, width: `${band.width}%` }}
-            >
-              {band.width >= minimumLabelWidthPercent && band.name}
-            </span>
-          ))}
-          {timeline.raceMarks.map((mark) => (
-            <i
-              key={mark.id}
-              data-selected={mark.id === selectedId || undefined}
-              style={{ left: `${mark.left}%` }}
-            >
-              <b data-priority={mark.priority ?? 'none'}>{mark.priority}</b>
-            </i>
-          ))}
-        </div>
-        <p className="race-season-dates">
-          <span>{dateLabel(timeline.firstDay, dateWithYear)}</span>
-          <span>{dateLabel(timeline.lastDay, dateWithYear)}</span>
-        </p>
-        <p className="race-season-legend">
-          <span data-role="build">Base, build or peak</span>
-          <span data-role="taper">Taper</span>
-          <span data-role="recovery">Recovery</span>
-          <span>Phases come from your plan. The marks are your races.</span>
-        </p>
-      </div>
+      <SeasonTimeline
+        races={races}
+        phases={phases}
+        firstDay={timelineFirstDay(activePhases, today)}
+        lastDay={seasonLastDay(races, phases)}
+        today={today}
+        selectedRaceId={selectedId}
+      />
       <ol className="race-season-races" aria-label="Races of the season">
         {races.map((race, index) => (
           <li key={race.id}>

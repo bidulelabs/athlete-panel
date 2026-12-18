@@ -46,6 +46,31 @@ it.each(['Analyse', 'Plan', 'Full coaching'] as const)(
     expect(!!scope.planning).toBe(profile !== 'Analyse');
   },
 );
+it('lets only Full coaching change goals and heart rate settings, and shows a grant without it as customized', () => {
+  for (const profile of ['Plan', 'Full coaching'] as const)
+    expect(assistantAccess(options(profile)).planning?.allowProfileChanges).toBe(
+      profile === 'Full coaching',
+    );
+  const full = options('Full coaching');
+  expect(
+    effectiveProfile(assistantAccess({ ...full, rights: { ...full.rights, editProfile: false } })),
+  ).toBe('Customized');
+  const plan = options('Plan');
+  expect(
+    effectiveProfile(assistantAccess({ ...plan, rights: { ...plan.rights, editProfile: true } })),
+  ).toBe('Customized');
+  const logging = {
+    ...planning,
+    includeNotes: false,
+    logOnly: 'workout.complete' as const,
+    allowWorkoutLogs: true,
+    allowStrengthLogs: true,
+  };
+  const parseLogging = (extra: object) =>
+    agentAccessSchema.safeParse({ version: 2, history: null, planning: { ...logging, ...extra } });
+  expect(parseLogging({}).success).toBe(true);
+  expect(parseLogging({ allowProfileChanges: true }).success).toBe(false);
+});
 it('keeps the usual injury management dates when the entire history is shared', () => {
   const day = '2024-02-29';
   const access = agentAccessSchema.parse(

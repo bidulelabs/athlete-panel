@@ -37,6 +37,10 @@ Use the documentation link for the version you installed. Each release page incl
 - A planned workout dated today or earlier now has a **Mark completed** button on its Calendar card and in the workout details. One tap records it as completed on its planned date with the planned duration, distance and elevation gain, shown as **Logged manually**. Open **Edit completion** to add effort or notes, or undo it from **Recent changes**. If a Garmin or Apple Health activity for that day arrives later, it still links to the workout and replaces the planned values.
 - Calendar now shows today's planned session in a banner above the week, with its title, duration, distance, climbing and main effort, **Mark completed** and **Open session**. Once you mark it completed the button reads **Completed**. Nothing shows on a day without a planned session or while you browse another week. No upgrade steps.
 
+### Agent access and coaching
+
+- An assistant connected with **Full coaching** can now propose changes to your goals text, heart rate zones, resting heart rate and maximum heart rate, so the goals can follow a race that was replaced. You review each change as a before and after row. Tick **Allow proposals to change goals and heart rate settings** under **Customize permissions** to give it to another connection. Existing connections do not have it: approve a new connection, and a Full coaching connection without it reads as **Customized**. Update the training skills from your instance or checkout. During the [coordinated upgrade](development.md#agent-profile-update-upgrade), run `pnpm db:migrate` to record the new Agent Bridge version in the stored composition. There is no new SQL migration, and nothing changes in saved data.
+
 ## v0.15.0 (2026-12-17)
 
 You can now plan strength workouts around the equipment you have, choose a simpler race plan for road events and review how past runs or hikes affect your estimated finish time.

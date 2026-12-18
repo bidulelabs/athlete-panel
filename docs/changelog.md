@@ -22,6 +22,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 - **Activities** now says at the top whether your log is complete for the selected dates, for example **2 planned sessions have nothing recorded · 1 imported session is not linked.** Each part opens the matching sessions: the planned ones in Calendar, the unlinked imports as a filter on the list. Sessions you logged by hand appear in the list with the source **Manual**. No upgrade steps.
 
+### Workouts
+
+- A planned workout dated today or earlier now has a **Mark completed** button on its Calendar card and in the workout details. One tap records it as completed on its planned date with the planned duration, distance and elevation gain, shown as **Logged manually**. Open **Edit completion** to add effort or notes, or undo it from **Recent changes**. If a Garmin or Apple Health activity for that day arrives later, it still links to the workout and replaces the planned values.
+
 ## v0.15.0 (2026-12-17)
 
 You can now plan strength workouts around the equipment you have, choose a simpler race plan for road events and review how past runs or hikes affect your estimated finish time.

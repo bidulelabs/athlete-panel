@@ -4,7 +4,13 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Workout files
+
 - Attach PDFs, photos and animated GIFs to a workout or an exercise, before training or in the log. Reuse them from **Training plans → File library**. Calendar saves preparation files for offline viewing. Operators should apply the [Training migration and proxy update](development.md#workout-files-upgrade) and allow for larger backups.
+
+### Race preparation
+
+- The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal. No upgrade steps.
 
 ## v0.15.0 (2026-12-17)
 

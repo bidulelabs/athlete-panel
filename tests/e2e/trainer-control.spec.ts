@@ -1216,13 +1216,6 @@ test.describe('installed live smart trainer control', () => {
         return realSetInterval(handler, timeout, ...args);
       }) as typeof window.setInterval;
 
-      // Compress 1s/2s/4s/8s reconnect backoff timers so exhausting 4 reconnects runs quickly
-      const realSetTimeout = window.setTimeout.bind(window);
-      window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
-        const effective = typeof timeout === 'number' && timeout >= 1000 ? 25 : timeout;
-        return realSetTimeout(handler, effective, ...args);
-      }) as typeof window.setTimeout;
-
       (window as unknown as Record<string, unknown>).__clockMock = {
         advance(ms: number) {
           clockOffsetMs += ms;
@@ -1305,6 +1298,13 @@ test.describe('installed live smart trainer control', () => {
           __mockKickr: { setFailConnect(fail: boolean): void; dropConnection(): void };
         }
       ).__mockKickr;
+      // Accelerate only the reconnect delays. The 5 s telemetry expiry must stay real.
+      const realSetTimeout = window.setTimeout.bind(window);
+      const backoff = new Set([1000, 2000, 4000, 8000]);
+      window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+        const delay = timeout !== undefined && backoff.has(timeout) ? 25 : timeout;
+        return realSetTimeout(handler, delay, ...args);
+      }) as typeof window.setTimeout;
       mock.setFailConnect(true);
       mock.dropConnection();
     });

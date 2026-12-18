@@ -49,3 +49,7 @@ These checks used synthetic data. No hardware test or deployment was performed.
 The [Apple Health cases](../../tests/integration/trainer-ride.test.ts) use the importer to correct a combined ride, reclassify it as running and withdraw the watch activity. The run appears separately until withdrawal. The linked Trainer workout keeps its partial status and loses the watch distance as soon as the sport changes.
 
 All four cases passed with both reconciliation calls in place. In a temporary copy, removing only the withdrawal call failed two cases, including a completion that retained 4,900 m. Removing only the update call failed all four, including a correction that left 4,300 m instead of 4,900 m. The [Garmin test](../../tests/integration/garmin.test.ts) covers a correction that removes the distance while retaining the watch activity.
+
+### Verification with workout files and the Activities log
+
+The combined build passed the quality checks, 2,304 unit tests and 793 integration tests. A mobile [Trainer test](../../tests/e2e/trainer-control.spec.ts) shortened the five-second cadence expiry to 25 ms while simulating Bluetooth reconnection. The test now accelerates only the reconnect delays after the telemetry checks. Eight consecutive runs on each of desktop and mobile Chromium passed. The device timers are unchanged.

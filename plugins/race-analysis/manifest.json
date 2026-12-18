@@ -7,7 +7,7 @@
   "dependencies": {
     "activity-records": "^2.8.0",
     "athlete": "^1.6.0",
-    "training": "^2.29.0"
+    "training": "^2.36.0"
   },
   "required": false,
   "routes": [

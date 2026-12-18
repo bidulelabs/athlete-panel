@@ -42,6 +42,7 @@ import {
   WorkoutStatusBadge,
   WorkoutSource,
   LinkWorkoutDialog,
+  MarkCompletedButton,
 } from '../training/public/client';
 import type { SleepNight } from './projection';
 import './cards.css';
@@ -67,23 +68,29 @@ export function WorkoutCard({
   dropEdge?: 'before' | 'after';
   linkTarget?: boolean;
 }) {
+  const cardId = useId();
   return (
-    <ReviewCard
-      workout={reviewWorkout(workout)}
-      completion={workout.completion}
-      onDragStart={onPickup ? (event) => onPickup(event, workout) : undefined}
-      dropEdge={dropEdge}
-      linkTarget={linkTarget}
-      plannedDate={plannedDate}
-      actual={actual}
-      selected={selected}
-      units={units}
-      onClick={onClick}
-    />
+    <>
+      <ReviewCard
+        id={cardId}
+        workout={reviewWorkout(workout)}
+        completion={workout.completion}
+        onDragStart={onPickup ? (event) => onPickup(event, workout) : undefined}
+        dropEdge={dropEdge}
+        linkTarget={linkTarget}
+        plannedDate={plannedDate}
+        actual={actual}
+        selected={selected}
+        units={units}
+        onClick={onClick}
+      />
+      {!actual && <MarkCompletedButton workout={workout} className="calendar-mark-completed" />}
+    </>
   );
 }
 
 export function ReviewCard({
+  id,
   workout,
   completion,
   plannedDate,
@@ -95,6 +102,7 @@ export function ReviewCard({
   dropEdge,
   linkTarget,
 }: {
+  id?: string;
   workout: WorkoutReview;
   completion?: Workout['completion'];
   plannedDate: string;
@@ -112,6 +120,7 @@ export function ReviewCard({
   const crossDate = recorded && completion.performedDate !== plannedDate;
   return (
     <Button
+      id={id}
       variant="unstyled"
       className={`calendar-session ${selected ? 'selected' : ''}`}
       data-status={workout.status}

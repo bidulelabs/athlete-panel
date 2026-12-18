@@ -14,10 +14,6 @@ Use the documentation link for the version you installed. Each release page incl
 - The **Season** block on **Races** now shows from your first race, not the second. Its timeline starts on the first phase of your active plan (or today without one), marks the current week and shows a race's date when you hover or focus its mark. It also shows on a phone.
 - **Plans** starts with the same timeline for your active plan: its phases, your races and today in one line.
 
-### Activities
-
-- **Activities** now says at the top whether your log is complete for the selected dates, for example **2 planned sessions have nothing recorded · 1 imported session is not linked.** Each part opens the matching sessions: the planned ones in Calendar, the unlinked imports as a filter on the list. Sessions you logged by hand appear in the list with the source **Manual**. No upgrade steps.
-
 ### Trainer
 
 - [Trainer](features/trainer-control.md) shows target and actual power, time left, upcoming intervals and a colour-coded profile. Pair a Bluetooth heart-rate strap or watch, or ride without one. Finished rides save automatically, including partial workouts. Review matching watch imports in the ride summary or Activities.
@@ -27,6 +23,14 @@ Use the documentation link for the version you installed. Each release page incl
 ### Upgrade steps
 
 - Follow the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation) or [local update](development.md#updating-a-local-checkout) with a verified backup. For source installations, rebuild and run `pnpm db:migrate` to apply Training migration 004 and Activity Records migration 007. This also records the updated plugin composition, including Training 2.37.0 and Race analysis 1.28.0, which the web and worker processes check at startup. Restart both together and reload open tabs. Trainer remains optional.
+
+### Activities
+
+- **Activities** now says at the top whether your log is complete for the selected dates, for example **2 planned sessions have nothing recorded · 1 imported session is not linked.** Each part opens the matching sessions: the planned ones in Calendar, the unlinked imports as a filter on the list. Sessions you logged by hand appear in the list with the source **Manual**. No upgrade steps.
+
+### Workouts
+
+- A planned workout dated today or earlier now has a **Mark completed** button on its Calendar card and in the workout details. One tap records it as completed on its planned date with the planned duration, distance and elevation gain, shown as **Logged manually**. Open **Edit completion** to add effort or notes, or undo it from **Recent changes**. If a Garmin or Apple Health activity for that day arrives later, it still links to the workout and replaces the planned values.
 
 ## v0.15.0 (2026-12-17)
 

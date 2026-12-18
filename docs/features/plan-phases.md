@@ -71,7 +71,7 @@ Limits: static inspection and automated tests only.
 
 - Contract: `periodValuesSchema`, `periodSchema` and the period commands in [`packages/contracts/src/domain.ts`](../../packages/contracts/src/domain.ts); `periods` in the workspace state defaults to an empty list, so stored proposal contexts written before this change still read; review checks a saved context against its digest as it was stored.
 - No SQL migration: the records table already stores any Training record kind.
-- The Plans timeline is released in Training 2.36 with Race analysis 1.28, which draws the same component on Races. Upgrade the application through the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the new plugin versions in the stored composition; no new SQL migration. Until they are recorded, the web readiness check returns 503 and the worker does not start.
+- The Plans timeline is released in Training 2.37 with Race analysis 1.28, which draws the same component on Races. Upgrade the application through the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the new plugin versions in the stored composition; no new SQL migration. Until they are recorded, the web readiness check returns 503 and the worker does not start.
 
 ## Verification and release details
 

@@ -98,6 +98,7 @@ export function CalendarGrid({
   onNavigate,
   navigationStatus,
   onDragEnd,
+  todayBanner,
   headerExtensions,
   weekStartsOn,
   timezone,
@@ -120,6 +121,7 @@ export function CalendarGrid({
   onNavigate?: () => void;
   navigationStatus?: ReactNode;
   onDragEnd?: DragEventHandler<HTMLDivElement>;
+  todayBanner?: ReactNode;
   headerExtensions?: ReactNode;
   weekStartsOn: WeekStartsOn;
   timezone?: string;
@@ -158,6 +160,7 @@ export function CalendarGrid({
         <h1>Training calendar</h1>
         {toolbarAction}
       </header>
+      {todayBanner}
       {headerExtensions}
       {banner}
       <div ref={navigationRef} className="calendar-sticky">

@@ -5,6 +5,12 @@ import {
 } from './proposal-review';
 import { fileOperations, fileEditSchema } from './workout-files';
 import { z } from 'zod';
+import {
+  trainerRideSchema,
+  trainerMatchSchema,
+  trainerCandidatesSchema,
+  trainerCardioSchema,
+} from './trainer';
 import { importScopeSchema, importStreamSchema } from './import-recovery';
 import {
   decisionVisibilitySchema,
@@ -192,6 +198,19 @@ export const operationContracts = {
     ),
   },
   'activity-records': {
+    'save-ride': operation(
+      trainerRideSchema,
+      id.extend({ link: z.enum(['linked', 'independent', 'conflict']) }),
+    ),
+    'ride-matches': {
+      ...operation(
+        z.object({ from: dateSchema, to: dateSchema }).strict(),
+        trainerCandidatesSchema,
+      ),
+      readOnly: true,
+    },
+    'resolve-ride': operation(trainerMatchSchema, ok),
+    'ride-cardio': { ...operation(id.strict(), trainerCardioSchema), readOnly: true },
     'set-sport': operation(
       id
         .extend({

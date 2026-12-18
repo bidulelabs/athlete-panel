@@ -1,4 +1,14 @@
 import {
+  canExtend,
+  initialControl,
+  leaveBlock,
+  missedBlocks,
+  targetWatts,
+  editInterval,
+  settings,
+  type Visit,
+} from './intervals';
+import {
   DEFAULT_QUICK_ERG_WATTS,
   DEFAULT_SLOPE_PERCENT,
   createQuickErgPlan,
@@ -13,7 +23,14 @@ export type AudioCue = '3' | '2' | '1' | 'change' | 'complete';
 
 export type TrainerSessionState = {
   plan: TrainerPlan;
+  original: TrainerPlan;
+  history: Record<number, Visit>;
+  undo: TrainerPlan[];
+  autoExtend: boolean;
+  pedalAt: number | null;
+  hr: ReturnType<typeof initialControl>;
   status: SessionStatus;
+  endedEarly?: boolean;
   segmentIndex: number;
   segmentElapsedMs: number;
   totalElapsedMs: number;
@@ -48,6 +65,13 @@ export function createSessionState(
   const bandUseErg = options.bandUseErg ?? true;
   return {
     plan,
+    original: plan,
+    history: {},
+    undo: [],
+    autoExtend: false,
+    pedalAt: null,
+    hr: initialControl(),
+    endedEarly: false,
     status: 'idle',
     segmentIndex: 0,
     segmentElapsedMs: 0,
@@ -107,14 +131,37 @@ export function pauseSession(state: TrainerSessionState, nowMs: number): Trainer
   if (advanced.status !== 'running') return advanced;
   return {
     ...advanced,
+    pedalAt: null,
+    hr: { ...advanced.hr, samples: [], delta: 0 },
     status: 'paused',
     lastTickMs: null,
+  };
+}
+
+export function finishSession(state: TrainerSessionState, nowMs: number): TrainerSessionState {
+  const end = pauseSession(state, nowMs);
+  if (end.status !== 'paused' || !end.totalElapsedMs) return end;
+  return {
+    ...end,
+    status: 'completed',
+    endedEarly:
+      end.plan.kind === 'workout' &&
+      (missedBlocks(end) ||
+        end.segmentIndex + 1 !== end.plan.segments.length ||
+        !leaveBlock(end, end.segmentIndex, end.segmentElapsedMs, false).completed),
+    lastCountdownSecond: null,
   };
 }
 
 export function resetSession(state: TrainerSessionState): TrainerSessionState {
   return {
     ...state,
+    plan: state.original,
+    history: {},
+    undo: [],
+    hr: initialControl(),
+    pedalAt: null,
+    endedEarly: false,
     status: 'idle',
     segmentIndex: 0,
     segmentElapsedMs: 0,
@@ -130,6 +177,8 @@ export function tickFromTelemetry(
   nowMs: number,
   powerSampleWatts: number | null,
 ): { state: TrainerSessionState; cues: AudioCue[] } {
+  if (powerSampleWatts !== null && isSessionActive(state))
+    state = { ...state, pedalAt: powerSampleWatts > 0 ? nowMs : null };
   if (state.status === 'waitingForPower' && powerSampleWatts !== null && powerSampleWatts > 0) {
     return { state: { ...state, status: 'running', lastTickMs: nowMs }, cues: [] };
   }
@@ -157,6 +206,7 @@ export function tickSession(
   }
 
   const cues: AudioCue[] = [];
+  let history = state.history;
   let segmentIndex = state.segmentIndex;
   let segmentElapsedMs = state.segmentElapsedMs + deltaMs;
   let totalElapsedMs = state.totalElapsedMs + deltaMs;
@@ -175,6 +225,10 @@ export function tickSession(
       break;
     }
     const segDurationMs = seg.durationSeconds * 1000;
+    if (seg.settings?.hold || canExtend(state, segmentIndex, nowMs)) break;
+    // Do not lose time that has already been ridden during a cool-down extension.
+    const endingExtension =
+      segmentIndex === state.segmentIndex && state.segmentElapsedMs >= segDurationMs;
     if (segmentElapsedMs < segDurationMs) {
       const remainingSeconds = Math.ceil((segDurationMs - segmentElapsedMs) / 1000);
       if (
@@ -191,14 +245,18 @@ export function tickSession(
     const overflowMs = segmentElapsedMs - segDurationMs;
     if (segmentIndex + 1 >= state.plan.segments.length) {
       // Clamp total elapsed to the exact end of the final segment.
-      totalElapsedMs = Math.max(0, totalElapsedMs - overflowMs);
-      segmentElapsedMs = segDurationMs;
+      if (!endingExtension) {
+        totalElapsedMs = Math.max(0, totalElapsedMs - overflowMs);
+        segmentElapsedMs = segDurationMs;
+      }
       status = 'completed';
       lastCountdownSecond = null;
       cues.push('complete');
       break;
     }
 
+    if (history === state.history) history = { ...history };
+    history[segmentIndex] = leaveBlock(state, segmentIndex, segDurationMs);
     segmentIndex += 1;
     segmentElapsedMs = overflowMs;
     lastCountdownSecond = null;
@@ -209,6 +267,12 @@ export function tickSession(
     state: {
       ...state,
       status,
+      history,
+      ...(segmentIndex !== state.segmentIndex ? { undo: [], hr: initialControl() } : {}),
+      endedEarly:
+        status === 'completed'
+          ? missedBlocks({ ...state, history, segmentIndex })
+          : state.endedEarly,
       segmentIndex,
       segmentElapsedMs,
       totalElapsedMs,
@@ -220,66 +284,65 @@ export function tickSession(
 }
 
 export function nextSegment(state: TrainerSessionState, nowMs: number): TrainerSessionState {
-  if (!state.plan.segments.length) return state;
-  if (state.plan.kind === 'quick') return state;
-  const nextIndex = state.segmentIndex + 1;
-  if (nextIndex >= state.plan.segments.length) {
-    return {
-      ...state,
-      status: 'completed',
-      lastTickMs: null,
-      lastCountdownSecond: null,
-    };
+  if (state.plan.kind === 'quick' || state.status === 'completed' || !state.plan.segments.length)
+    return state;
+  if (state.segmentIndex + 1 >= state.plan.segments.length) {
+    const end = finishSession(state, nowMs);
+    return currentSegment(end)?.durationSeconds === null && end.segmentElapsedMs > 0
+      ? { ...end, endedEarly: missedBlocks(end) }
+      : end;
   }
-  return {
-    ...state,
-    segmentIndex: nextIndex,
-    segmentElapsedMs: 0,
-    lastTickMs: state.status === 'running' ? nowMs : null,
-    lastCountdownSecond: null,
-  };
+  return jumpToSegment(state, state.segmentIndex + 1, nowMs);
 }
-
 export function previousSegment(state: TrainerSessionState, nowMs: number): TrainerSessionState {
-  if (!state.plan.segments.length) return state;
-  if (state.plan.kind === 'quick') {
-    return {
-      ...state,
-      segmentElapsedMs: 0,
-      lastTickMs: state.status === 'running' ? nowMs : null,
-    };
-  }
-  // If > 3 seconds into the current interval, restart it; otherwise step back one interval.
-  const targetIndex =
-    state.segmentElapsedMs > 3000 || state.segmentIndex === 0
-      ? state.segmentIndex
-      : state.segmentIndex - 1;
-  return {
-    ...state,
-    status: state.status === 'completed' ? 'paused' : state.status,
-    segmentIndex: targetIndex,
-    segmentElapsedMs: 0,
-    lastTickMs: state.status === 'running' ? nowMs : null,
-    lastCountdownSecond: null,
-  };
+  return jumpToSegment(
+    state,
+    state.segmentElapsedMs > 3000 ? state.segmentIndex : Math.max(0, state.segmentIndex - 1),
+    nowMs,
+  );
 }
-
 export function jumpToSegment(
   state: TrainerSessionState,
   index: number,
   nowMs: number,
 ): TrainerSessionState {
-  if (index < 0 || index >= state.plan.segments.length) return state;
+  if (!state.plan.segments[index] || state.status === 'completed') return state;
+  const s = tickSession(state, nowMs).state;
+  if (s.status === 'completed' || s.segmentIndex !== state.segmentIndex) return s;
+  const history = {
+    ...s.history,
+    [s.segmentIndex]: leaveBlock(
+      s,
+      s.segmentIndex,
+      s.segmentElapsedMs,
+      index === s.segmentIndex + 1,
+    ),
+  };
   return {
-    ...state,
-    status: state.status === 'completed' ? 'paused' : state.status,
+    ...s,
+    history,
     segmentIndex: index,
     segmentElapsedMs: 0,
-    lastTickMs: state.status === 'running' ? nowMs : null,
+    hr: initialControl(),
+    undo: [],
     lastCountdownSecond: null,
   };
 }
-
+export function toggleUnlimited(state: TrainerSessionState, now: number): TrainerSessionState {
+  const s = tickSession(state, now).state;
+  const seg = currentSegment(s);
+  if (
+    !seg ||
+    s.segmentIndex !== state.segmentIndex ||
+    s.status === 'completed' ||
+    s.plan.kind === 'quick'
+  )
+    return s;
+  const d = settings(s, seg);
+  if (d.duration === null || (d.hold && s.segmentElapsedMs >= d.duration * 1000))
+    return nextSegment(s, now);
+  return editInterval(s, s.segmentIndex, { ...d, hold: !d.hold });
+}
 export function adjustBias(state: TrainerSessionState, deltaPercent: number): TrainerSessionState {
   return {
     ...state,
@@ -377,10 +440,25 @@ export function adjustQuickWatts(
  * Apply the initial load while waiting for power so paused trainers can resume reporting.
  * Returns null when idle, paused, or completed so the caller releases flywheel load.
  */
-export function resolveActiveCommand(state: TrainerSessionState): TrainerTargetCommand | null {
+export type RideCommand = TrainerTargetCommand | { mode: 'resistance'; percent: number };
+export function resolveActiveCommand(state: TrainerSessionState): RideCommand | null {
   if (!isSessionActive(state)) return null;
   const seg = currentSegment(state);
   if (!seg) return null;
+  if (seg.settings) {
+    const d = settings(state, seg);
+    if (d.mode === 'hr') return { mode: 'erg', watts: state.hr.watts };
+    if (d.mode === 'resistance') return { mode: 'resistance', percent: d.load };
+    if (d.mode === 'slope') return { mode: 'slope', gradePercent: d.grade };
+    return {
+      mode: 'erg',
+      watts: targetWatts(
+        d,
+        state.plan.kind === 'quick' ? 100 : state.biasPercent,
+        state.segmentElapsedMs / 1000,
+      ),
+    };
+  }
   if (state.plan.kind === 'quick') {
     if (state.quickMode === 'slope' || state.bailoutToSlope) {
       return { mode: 'slope', gradePercent: state.slopePercent };

@@ -19,7 +19,7 @@ import { InspectorPanel } from './inspector-panel';
 import { prescriptionPreview, WorkoutPrescription } from './prescription';
 import type { WorkoutReview } from './workout-review';
 
-function plannedSummary(workout: WorkoutReview, units: 'metric' | 'imperial') {
+export function plannedSummary(workout: WorkoutReview, units: 'metric' | 'imperial') {
   const totals = [
     workout.durationSeconds == null ? null : duration(workout.durationSeconds),
     workout.distanceMeters == null ? null : distance(workout.distanceMeters, units),

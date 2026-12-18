@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- Attach PDFs, photos and animated GIFs to a workout or an exercise, before training or in the log. Reuse them from **Training plans → File library**. Calendar saves preparation files for offline viewing. Operators should apply the [Training migration and proxy update](development.md#workout-files-upgrade) and allow for larger backups.
+
 ## v0.15.0 (2026-12-17)
 
 You can now plan strength workouts around the equipment you have, choose a simpler race plan for road events and review how past runs or hikes affect your estimated finish time.

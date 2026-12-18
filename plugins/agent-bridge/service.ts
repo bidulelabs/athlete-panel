@@ -31,7 +31,12 @@ import { connection, transaction, type Transaction } from '../../packages/host/s
 import { canonical, digest, randomToken } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { loadWorkspace } from '../../instance/services';
-import { applyCommands, checkRetainedDemoWorkspace, DomainError } from '../training/public/server';
+import {
+  applyCommands,
+  syncFileLinks,
+  checkRetainedDemoWorkspace,
+  DomainError,
+} from '../training/public/server';
 import { idempotent, undoChange } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
 import { planningSelection } from './connection-periods';
@@ -428,7 +433,11 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
   return transaction(async (tx) => {
     await requireDemoOwnership(tx, 'proposal', [input.id], context?.demoSessionHash);
     return idempotent(tx, input.idempotencyKey, { operation: 'apply', ...input }, async () => {
-      const { proposal, result, review } = await evaluateProposal(tx, input, context);
+      const { proposal, result, review, workoutCopies } = await evaluateProposal(
+        tx,
+        input,
+        context,
+      );
       const conflict = review.conflicts[0];
       assert(
         !conflict,
@@ -476,6 +485,7 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         proposal.summary,
         raceEffortCommands.length > 0 ? raceEffortProposalActor : 'agent',
       );
+      await syncFileLinks(tx, id, result.changes, workoutCopies);
       await checkRetainedDemoWorkspace(tx);
       const output = { id, proposalId: proposal.id, changes: result.changes };
       await supersede(tx, proposal);

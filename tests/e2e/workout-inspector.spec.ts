@@ -1,3 +1,4 @@
+import { isPluginWrite } from '../support/plugin-write';
 import { firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { workoutSchema } from '@athlete-panel/contracts';
@@ -43,7 +44,7 @@ async function preview(page: Page, sessionExpires?: string) {
   });
   let writes = 0;
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/api/plugins/')) writes++;
+    if (isPluginWrite(request)) writes++;
   });
   await page.clock.setFixedTime(new Date('2030-01-09T12:00:00Z'));
   await page.route('**/api/workspace?**', async (route) => {

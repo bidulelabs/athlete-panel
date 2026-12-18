@@ -67,6 +67,7 @@ import { recordedExerciseResultsText, strengthLoadEdits, strengthSetEdits } from
 import { storedFromUnitField, unitFieldText } from './unit-field';
 import { SportFields } from './sport-fields';
 import { usualSport } from './usual-sport';
+import { useFileDraft, useWorkoutFiles, FileField } from './files-ui';
 import { useEditReview } from './edit-review';
 import { workoutValidators } from '../../instance/registry.workout-validators';
 import type { Units } from './pace';
@@ -338,11 +339,10 @@ export function WorkoutEditor({
   const [editedExercises, setExercises] = useState<Workout['exercises']>();
   const exercises =
     editedExercises ??
-    (workout?.exercises ?? []).map((exercise, index) =>
-      workout?.completion?.strengthLoads || workout?.completion?.strengthSets
-        ? { ...exercise, id: strengthExerciseId(exercise, index) }
-        : exercise,
-    );
+    (workout?.exercises ?? []).map((exercise, index) => ({
+      ...exercise,
+      id: strengthExerciseId(exercise, index),
+    }));
   const [title, setTitle] = useState(workout?.title ?? '');
   const [notes, setNotes] = useState(workout?.notes ?? '');
   const feedback = useMemo(() => {
@@ -398,7 +398,15 @@ export function WorkoutEditor({
   const [showStructure, setShowStructure] = useState(Boolean(workout?.steps.length));
   const [createId] = useState(requestId);
   const action = useAction();
-  const { submit, review, close } = useEditReview(workout, action, onClose, readCommands);
+  const files = useFileDraft(workout?.id ?? createId, workout?.revision, 'preparation');
+  const { submit, review, close } = useEditReview(
+    workout,
+    action,
+    onClose,
+    readCommands,
+    undefined,
+    () => (rest ? Promise.resolve([]) : files.edits(exercises.map(strengthExerciseId))),
+  );
   const [factor] = useState(data.profile?.units === 'imperial' ? 1609.344 : 1000);
   const metersPerElevationUnit = imperial ? 0.3048 : 1;
   const form = useRef<HTMLFormElement>(null);
@@ -433,6 +441,7 @@ export function WorkoutEditor({
     };
   }
   function hasUnsavedChanges() {
+    if (files.dirty) return true;
     const element = form.current;
     if (!element) return false;
     return (
@@ -601,6 +610,9 @@ export function WorkoutEditor({
               />
             )}
             <ExerciseEditor
+              fileField={(id, i) => (
+                <FileField draft={files} exerciseId={id} title={`Exercise ${i + 1} files`} />
+              )}
               settings={settings}
               locationId={locationId}
               exercises={exercises}
@@ -609,6 +621,7 @@ export function WorkoutEditor({
             />
           </>
         )}
+        {!rest && <FileField draft={files} title="Workout files" />}
         <CheckedField
           label="Workout description"
           hint="Markdown supported"
@@ -661,7 +674,23 @@ export function CompletionEditor({
     JSON.stringify(feedback) !== JSON.stringify(workout.completion?.feedback ?? {});
   const linked = Boolean(workout.completion?.activityId);
   const action = useAction();
-  const { submit, review, close } = useEditReview(workout, action, onClose, readCommands, onSaved);
+  const files = useFileDraft(workout.id, workout.revision, 'log');
+  const prescribed = new Set(workout.exercises?.map(strengthExerciseId));
+  const removedFiles = new Map(
+    files.existing.flatMap((l) =>
+      l.exerciseId && !prescribed.has(l.exerciseId)
+        ? [[l.exerciseId, l.exerciseName] as const]
+        : [],
+    ),
+  );
+  const { submit, review, close } = useEditReview(
+    workout,
+    action,
+    onClose,
+    readCommands,
+    onSaved,
+    () => files.edits(),
+  );
   const [factor] = useState(data.profile?.units === 'imperial' ? 1609.344 : 1000);
   const metersPerElevationUnit = imperial ? 0.3048 : 1;
   const recordedElevationGainMeters = linked
@@ -673,7 +702,7 @@ export function CompletionEditor({
   // the submission here would lose incomplete numbers or reject unfinished reps.
   function hasUnsavedChanges() {
     if (!form.current) return false;
-    if (feedbackChanged) return true;
+    if (feedbackChanged || files.dirty) return true;
     if (status !== (workout.completion?.status ?? 'completed')) return true;
     const fields = form.current.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
       'input, textarea',
@@ -917,11 +946,24 @@ export function CompletionEditor({
             />
           </Field>
           <ExerciseLoadFields
+            fileField={(id, i) => (
+              <FileField draft={files} exerciseId={id} title={`Exercise ${i + 1} log files`} />
+            )}
             settings={data.profile?.equipmentPreferences}
             workout={workout}
             imperial={imperial}
           />
         </fieldset>
+        <FileField draft={files} title="Workout log files" />
+        {Array.from(removedFiles, ([id, name]) => (
+          <FileField
+            key={id}
+            draft={files}
+            exerciseId={id}
+            removed
+            title={name + ' · No longer prescribed'}
+          />
+        ))}
         <Field label={status === 'partial' ? 'Reason for partial completion' : 'Completion reason'}>
           <Textarea
             name="reason"
@@ -1006,6 +1048,8 @@ export function WorkoutInspector({
 }) {
   const confirm = useConfirm();
   const { data, request, from, to, readRange } = useWorkspace();
+  const attached = useWorkoutFiles(workout.id, workout.revision);
+  const hasLogFiles = attached.links.some((l) => l.usage === 'log');
   const [savedLog, setSavedLog] = useState<Workout | null>(null);
   const [editor, setEditor] = useState<'workout' | 'completion' | null>(null);
   function showEditor(next: typeof editor) {
@@ -1066,6 +1110,7 @@ export function WorkoutInspector({
   return (
     <>
       <WorkoutReviewPanel
+        attachments={attached.links}
         workout={reviewWorkout(workout, data.profile?.equipmentPreferences)}
         date={date}
         units={data.profile?.units ?? 'metric'}
@@ -1109,7 +1154,9 @@ export function WorkoutInspector({
                     revision: workout.revision,
                     provider: linkedProvider,
                     automatic,
-                    exerciseResultsText: recordedExerciseResultsText(completion),
+                    exerciseResultsText:
+                      recordedExerciseResultsText(completion) +
+                      (hasLogFiles ? ', links to log files (originals stay in the library)' : ''),
                   })
                 }
                 unlinkDisabled={action.busy}
@@ -1180,8 +1227,16 @@ export function WorkoutInspector({
                     className="text-button"
                     style={{ marginTop: 8 }}
                     disabled={action.busy}
-                    onClick={() =>
-                      action.run(() =>
+                    onClick={async () => {
+                      if (
+                        hasLogFiles &&
+                        !(await confirm(
+                          'Clear completion and detach log files? Originals will stay in your library.',
+                          'Clear completion',
+                        ))
+                      )
+                        return;
+                      return action.run(() =>
                         mutate(request, [
                           {
                             action: 'workout.clearCompletion',
@@ -1189,8 +1244,8 @@ export function WorkoutInspector({
                             expectedRevision: workout.revision,
                           },
                         ]),
-                      )
-                    }
+                      );
+                    }}
                   >
                     Clear completion
                   </Button>
@@ -1293,6 +1348,7 @@ export function WorkoutInspector({
         </div>
         <ErrorMessage error={action.error} />
         <ExtensionSlot kind="inspector" selection={{ kind: 'workout', id: workout.id }} />
+        {attached.failed && <p role="alert">Could not load attached files.</p>}
       </WorkoutReviewPanel>
       {viewedActivity && (
         <ActivityDialog

@@ -1,0 +1,128 @@
+.file-field {
+  grid-column: 1/-1;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-block: 6px;
+}
+.file-controls,
+.file-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block: 8px;
+  min-width: 0;
+}
+.file-controls strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  margin-right: auto;
+}
+.file-controls input[type='search'] {
+  flex: 1 0 145px;
+}
+.file-strip {
+  align-items: flex-start;
+  gap: 12px;
+}
+.file-strip:empty {
+  display: none;
+}
+.file-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(165px, 100%), 1fr));
+  gap: 12px;
+}
+.file-item,
+.file-tile {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  font-size: 13px;
+  text-align: left;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.file-item {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px;
+}
+.file-strip > .file-item {
+  width: 136px;
+}
+.file-tile {
+  width: 108px;
+  max-width: 100%;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.file-item .file-tile {
+  width: 100%;
+}
+.file-tile > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+.file-tile > small,
+.file-item > small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.file-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  gap: 6px;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--accent-ink);
+  font-weight: 600;
+  height: 78px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.file-tile:hover .file-thumb,
+.file-tile:focus-visible .file-thumb {
+  border-color: var(--accent-ink);
+}
+.file-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.file-thumb img + small {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  background: var(--bg);
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.file-stage {
+  overflow: auto;
+  max-height: 58dvh;
+  overscroll-behavior: contain;
+  background: var(--bg);
+}
+.file-stage img,
+.file-stage canvas {
+  display: block;
+  max-width: none;
+  height: auto;
+  margin-inline: auto;
+}
+@media (max-width: 700px) {
+  .file-controls button,
+  .file-item button {
+    min-height: 40px;
+  }
+}

@@ -83,10 +83,14 @@ The summary below records notable license terms and notices observed in installe
 - **Role:** Direct production dependency.
 - **Observed license (`node_modules/lucide-react/LICENSE`):** **ISC License** (`Copyright (c) 2026 Lucide Icons and Contributors`), with icons derived from the Feather project licensed under the **MIT License** (`Copyright (c) 2013-present Cole Bemis`).
 
+### Workout attachments
+
+The private workout reader bundles PDF.js from `pdfjs-dist@5.4.624` (Apache-2.0) and serves its worker locally. The server validates PDFs with `pdf-lib@1.17.1` (MIT, copyright 2019 Andrew Dillon) and creates image thumbnails with `sharp@0.35.5` (Apache-2.0). Their license texts ship in the installed packages.
+
 ### Other packaged dependencies and explicit `NOTICE` files
 
 - **`postgres@4.1.1`** (direct): **Unlicense** (public domain dedication).
-- **`class-variance-authority@0.7.1`** (direct, `@athlete-panel/ui`) and transitive packages **`sharp@0.35.5`**, **`@img/sharp-*@0.35.5`**, **`@swc/helpers@0.5.23`**, **`baseline-browser-mapping@2.11.31`**, **`detect-libc@2.1.2`**: **Apache-2.0**.
+- **`class-variance-authority@0.7.1`** (direct, `@athlete-panel/ui`) and **`sharp@0.35.5`** (direct), plus transitive packages **`@img/sharp-*@0.35.5`**, **`@swc/helpers@0.5.23`**, **`baseline-browser-mapping@2.11.31`**, **`detect-libc@2.1.2`**: **Apache-2.0**.
 - **`caniuse-lite@1.0.30001819`** (transitive via `next@16.4.6`): **CC-BY-4.0** (Creative Commons Attribution 4.0 International; browser compatibility dataset derived from caniuse.com / `caniuse-db`, packaged by Ben Briggs / Browserslist at [`browserslist/caniuse-lite`](https://github.com/browserslist/caniuse-lite)).
 - **`lightningcss@1.33.0`** and matching `lightningcss-*` platform packages are **MPL-2.0** ([upstream source](https://github.com/parcel-bundler/lightningcss/tree/v1.33.0)). Build tools use them for CSS processing. The Linux AMD64 runtime inspected after the in-place `pnpm install --prod` includes both `lightningcss` and `lightningcss-linux-x64-musl` under `node_modules/.pnpm`, including the native binary and both license files. Check the files in the exact image when assessing distribution.
 - **`@img/sharp-libvips-*@1.3.4`** (optional platform-specific transitive dependency via `next@16.4.6` → `sharp@0.35.5`): **LGPL-3.0-or-later** (prebuilt `libvips` native dynamic libraries; source at [`lovell/sharp-libvips`](https://github.com/lovell/sharp-libvips) and [`libvips/libvips`](https://github.com/libvips/libvips)). Operators redistributing container images containing installed `node_modules` should account for LGPL-3.0-or-later terms for these shared libraries.

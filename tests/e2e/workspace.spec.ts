@@ -568,3 +568,147 @@ for (const theme of ['light', 'dark']) {
     expect(await response.json()).toMatchObject({ error: { code: 'public_demo_restricted' } });
   });
 }
+
+test('workout file privacy and public demo restrictions', async ({ page, request, baseURL }) => {
+  const demo = process.env.E2E_PUBLIC_DEMO === 'true';
+  const url = '/api/plugins/training/downloads/file?id=' + randomUUID();
+  expect((await request.get(url)).status()).toBe(401);
+  await login(page);
+  const headers = { Origin: baseURL! };
+  const api = page.context().request;
+  const data = { archived: false, format: 'all', offset: 0, search: '' };
+  expect((await api.post('/api/plugins/training/file-library', { headers, data })).status()).toBe(
+    demo ? 403 : 200,
+  );
+  expect((await api.get(url)).status()).toBe(demo ? 403 : 404);
+  expect((await api.post('/api/plugins/training/uploads/file', { headers })).status()).toBe(
+    demo ? 403 : 400,
+  );
+  await page.goto('/plans');
+  await expect(page.getByRole('heading', { name: 'Training plans', exact: true })).toBeVisible();
+  const button = page.getByRole('button', { name: 'File library', exact: true });
+  if (demo) {
+    await expect(button).toHaveCount(0);
+    return;
+  }
+  await button.click();
+  const modal = page.getByRole('dialog', { name: 'File library' });
+  const name = 'mobility-' + randomUUID() + '.gif';
+  await modal.locator('input[type=file]').setInputFiles({
+    name,
+    mimeType: 'image/gif',
+    buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+  });
+  await modal.getByLabel('Search files').fill(name);
+  const item = modal.locator('.file-item').filter({ hasText: name });
+  await item.getByText('Where used').click();
+  await expect(item.getByText('No workout links')).toBeVisible();
+  await item.getByRole('button', { name: 'Archive', exact: true }).click();
+  await expect(item).toHaveCount(0);
+  await modal.getByText('Show archive').click();
+  await item.getByRole('button', { name: 'Restore' }).click();
+  await expect(item).toHaveCount(0);
+  await modal.getByText('Show active').click();
+  await item.getByRole('button', { name: 'Archive', exact: true }).click();
+  await expect(item).toHaveCount(0);
+  await modal.getByText('Show archive').click();
+  await item.getByRole('button', { name: 'Delete permanently' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete permanently' }).click();
+  await expect(item).toHaveCount(0);
+});
+
+test('workout file drafts retry a failed upload and reuse the original from the library', async ({
+  page,
+  baseURL,
+}) => {
+  test.skip(process.env.E2E_PUBLIC_DEMO === 'true');
+  await login(page);
+  const api = page.context().request;
+  const headers = { Origin: baseURL! };
+  const title = 'File retry ' + randomUUID().slice(0, 8);
+  const unique = randomUUID().slice(0, 8);
+  const image = (name: string) => ({
+    name: name + '-' + unique + '.gif',
+    mimeType: 'image/gif',
+    buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+  });
+  const first = image('squat'),
+    last = image('stretch');
+  let attempts = 0;
+  await page.route('**/api/plugins/training/uploads/file', async (route) => {
+    attempts++;
+    if (attempts === 2)
+      await route.fulfill({ status: 503, json: { error: { message: 'Interrupted upload' } } });
+    else await route.continue();
+  });
+  await page.getByRole('button', { name: 'Add workout', exact: true }).click();
+  const form = page.getByRole('dialog').filter({ hasText: 'Build a session' });
+  await form.getByLabel('Workout title').fill(title);
+  await form.getByRole('combobox', { name: 'Sport group', exact: true }).selectOption('running');
+  await form.getByLabel('Scheduled date').fill('2011-07-07');
+  const group = form.getByRole('group', { name: 'Workout files', exact: true });
+  await group.locator('input[type=file]').setInputFiles([first, last]);
+  expect(attempts).toBe(0);
+  const submit = form.getByRole('button', { name: 'Add workout', exact: true });
+  await submit.click();
+  await expect(form.getByText(/Workout not saved/)).toBeVisible();
+  await submit.click();
+  await expect(form).not.toBeVisible();
+  expect(attempts).toBe(3);
+  await goToCalendarDate(page, '2011-07-07');
+  await page
+    .getByRole('button', { name: new RegExp(title) })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Log workout', exact: true }).click();
+  const log = page.getByRole('dialog', { name: 'Log completion' });
+  await log
+    .getByRole('group', { name: 'Workout log files' })
+    .getByRole('button', { name: 'Library' })
+    .click();
+  const picker = page.getByRole('dialog', { name: 'File library' });
+  await picker.getByLabel('Search files').fill(first.name);
+  await picker
+    .locator('.file-item')
+    .filter({ hasText: first.name })
+    .getByRole('button', { name: 'Attach' })
+    .click();
+  await expect(log.getByText(first.name, { exact: true })).toBeVisible();
+  await log.getByRole('button', { name: 'Save completion' }).click();
+  await expect(log).not.toBeVisible();
+  expect(attempts).toBe(3);
+  const response = await api.post('/api/plugins/training/file-library', {
+    headers,
+    data: { archived: false, format: 'gif', offset: 0, search: unique },
+  });
+  const items = (await response.json()).items as { name: string; id: string; revision: number }[];
+  expect(items).toHaveLength(2);
+  const id = items.find((f) => f.name === first.name)!.id;
+  const uses = await (
+    await api.post('/api/plugins/training/file-uses', { headers, data: { id } })
+  ).json();
+  expect(uses).toHaveLength(2);
+  const workoutId = uses[0].workoutId;
+  const cleanup = await api.post('/api/plugins/training/mutate', {
+    headers,
+    data: {
+      idempotencyKey: randomUUID(),
+      commands: [
+        { action: 'workout.clearCompletion', id: workoutId, expectedRevision: 2 },
+        { action: 'workout.delete', id: workoutId, expectedRevision: 2 },
+      ],
+    },
+  });
+  expect(cleanup.ok()).toBe(true);
+  for (const file of items)
+    await api.post('/api/plugins/training/manage-file', {
+      headers,
+      data: {
+        id: file.id,
+        revision: file.revision,
+        action: 'delete',
+        confirm: true,
+        idempotencyKey: randomUUID(),
+      },
+    });
+});

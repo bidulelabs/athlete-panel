@@ -60,6 +60,7 @@ export function historyRecords(entry: AuditEntry) {
       !change.before ||
       !change.after ||
       changedFields(change).length > 0 ||
+      (change.entity === 'workout' && entry.workoutFileChanges?.includes(change.id)) ||
       change.beforeEffectiveDate !== change.afterEffectiveDate,
   );
 }

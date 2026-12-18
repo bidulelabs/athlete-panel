@@ -12,6 +12,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 - The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal. No upgrade steps.
 
+### Activities
+
+- **Activities** now says at the top whether your log is complete for the selected dates, for example **2 planned sessions have nothing recorded · 1 imported session is not linked.** Each part opens the matching sessions: the planned ones in Calendar, the unlinked imports as a filter on the list. Sessions you logged by hand appear in the list with the source **Manual**. No upgrade steps.
+
 ### Trainer
 
 - [Trainer](features/trainer-control.md) shows target and actual power, time left, upcoming intervals and a colour-coded profile. Pair a Bluetooth heart-rate strap or watch, or ride without one. Finished rides save automatically, including partial workouts. Review matching watch imports in the ride summary or Activities.

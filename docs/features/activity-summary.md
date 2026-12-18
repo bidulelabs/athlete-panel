@@ -34,6 +34,24 @@ Before linking a recording, the selected workout’s full title, date, sport and
 
 The Activities page uses the shared heading without an eyebrow. Its **Garmin import** and **Apple Health** buttons sit beside the heading on a wide screen and under it on a phone, never over it. It shows readable coverage text with **Partial** emphasized, and a compact session count on phones. Search and sport/subgroup controls stay together. The sport control appears only when the period holds more than one kind of activity (sport and subgroup), or while a sport filter is active, so it never disappears under a selected filter. An empty period without filters reads **No activities from 1 Dec to 21 Dec**. The search, sport and subgroup are kept in the page address (`/activities?sport=running&subgroup=trail_running&q=long`), so a reload or a return with Back shows the same list, and the sidebar link to Activities resets them; the dates are not, and an unknown sport or subgroup is ignored. **Clear filters** resets search, sport and subgroup while preserving the selected date range; it is also available in the filtered empty state. Desktop activities use a semantic table. Narrow layouts show each activity's title, sport, date, labeled measurements, linking status and a 44px **View** action without horizontal scrolling. Missing row measurements say **Not recorded**; known zero retains its formatted value. View buttons name their activity for assistive technology and retain the existing detail dialog and focus restoration.
 
+### Log completeness
+
+Specification status: approved scope. Requirement source: [issue #411](https://github.com/bidulelabs/athlete-panel/issues/411).
+
+Above the summary, one sentence says whether the log of the selected period is complete. It follows the dates only, not the search, sport or subgroup filters, and is built from the workouts and activities the page already loads. A planned session counts as having nothing recorded when its date is before today, it is not a rest day and it has no completion; a skipped session is recorded. An import counts as not linked when no workout completion refers to it.
+
+| Period | Sentence |
+| --- | --- |
+| Nothing planned, imported or logged by hand | **Nothing planned or recorded in this period.** |
+| No past planned session without a record and every import linked | **Everything planned is logged.** |
+| Past planned sessions without a record | **2 planned sessions have nothing recorded.** (**1 planned session has nothing recorded.**) |
+| Imports no workout links to | **1 imported session is not linked.** (**3 imported sessions are not linked.**) |
+| Both | **2 planned sessions have nothing recorded · 1 imported session is not linked.** |
+
+Each part is a button. **… have nothing recorded** lists those sessions, oldest first, as links that open the workout in Calendar. **… not linked** filters the table to imports with no workout (`/activities?link=unlinked`) and a second press, or **Clear filters**, shows every row again. When a manual session falls on the day and sport of an unlinked import, a line under the sentence warns that it may be the same session. This is the same check as the week summary in Calendar. Nothing is matched or merged automatically.
+
+Sessions logged by hand (completion source **Manual**, not skipped) are rows of the table next to Garmin and Apple Health activities, with **Manual** in place of the provider, **Logged manually** in the planned session column, their recorded duration and distance (**Not recorded** when missing) and a **View** link that opens the workout in Calendar. They follow the date, search and sport filters, and are hidden while the unlinked filter is on. **Imported sessions**, **Recorded time** and **Recorded distance** still count provider activities only.
+
 ### Activity details
 
 The Calendar and Activities popups share the same measurements. Positive recorded duration and distance give average pace for runs and average speed for rides, in the athlete's units. Peak heart rate and elevation loss appear when supplied. Local start time uses the athlete's timezone, or the browser timezone when no profile is available. **More details** holds UTC, the calendar date source and available Garmin load and power values.
@@ -74,9 +92,12 @@ A compatible workout keeps its link. An incompatible link requires **Unlink and 
 | Period with one kind of activity, none, or a sport filter still active | The sport control is hidden for one kind or none and stays while a sport filter is active; an empty unfiltered period names its dates | Browser tests |
 | Filtered empty selection | Clear filters restores all sports and title matches without changing dates | Browser tests |
 | Garmin or Apple Health activity details | Recorded pace or speed uses profile units. Peak heart rate and elevation loss appear when supplied. Local and UTC start times describe the same instant | [Calendar browser tests](../../tests/e2e/calendar-cards.spec.ts) and [Apple Health browser tests](../../tests/e2e/apple-health.spec.ts) |
+| Past planned session with no completion, import with no workout, sessions logged by hand | The sentence names each missing part and links or filters to the matching rows. A manual session is a **Manual** row with a **View** link to its workout | [Sentence tests](../../tests/unit/log-completeness.test.ts); [browser test](../../tests/e2e/activities-log-complete.spec.ts) |
 | Complete, partial, all-zero or missing zone times | Complete positive data has duration and percentage labels. Partial and all-zero data show available durations. Workouts without zone times omit the chart | [Activities browser tests](../../tests/e2e/activity-summary.spec.ts) and Calendar browser tests |
 
 ## Observed implementation
+
+[Log completeness](../../plugins/activity-records/log-completeness.ts) reads the planned sessions, imports and manual completions of the period and reuses the training summary for manual sessions and the possible-duplicate check, so Activities and the Calendar week agree.
 
 Both popups share the [sport editor](../../plugins/activity-records/sport-editor.tsx). Activity Records owns the [owner operation](../../plugins/activity-records/set-sport.ts) and [import merge](../../plugins/activity-records/sport-correction.ts). See the [sport correction execution record](../plans/activity-sport-correction.md) for verification and release details.
 

@@ -68,11 +68,20 @@ async function openWorkspace(page: Page, withFacts: boolean) {
   await page.route('**/api/workspace?**', async (route) => {
     const response = await route.fetch();
     const envelope = await response.json();
+    const { searchParams } = new URL(route.request().url());
+    const inRange = (date: string) =>
+      date >= searchParams.get('from')! && date <= searchParams.get('to')!;
     await route.fulfill({
       response,
       json: {
         ...envelope,
-        state,
+        state: {
+          ...state,
+          workouts: state.workouts.filter(
+            (workout) => 'date' in workout.schedule && inRange(workout.schedule.date),
+          ),
+          health: state.health.filter((record) => inRange(record.localDate)),
+        },
         garmin: {
           ...envelope.garmin,
           lastSync: withFacts ? '2030-01-10T06:42:00.000Z' : null,
@@ -156,6 +165,19 @@ test('weeks away from today still show the facts, from one read of today', async
   expect(todayReads).toHaveLength(1);
 });
 
+test('a failed read of today leaves the lines out and the Calendar usable', async ({ page }) => {
+  const todayReads = recordTodayReads(page);
+  await openWorkspace(page, true);
+  await page.route('**/api/workspace?from=2030-01-10&to=2030-01-10', (route) => route.abort());
+  await page.goto('/calendar?date=2030-06-03');
+  await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
+  await openNavigation(page);
+  await expect.poll(() => todayReads.length).toBe(1);
+  for (const name of ['Calendar', 'Races', 'Health'])
+    await expect(entry(page, name)).not.toHaveAccessibleDescription(/.+/);
+  await expect(page.locator('.nav-fact:not(:empty)')).toHaveCount(0);
+});
+
 test('an entry with nothing to say gets no line', async ({ page }) => {
   await openWorkspace(page, false);
   await expect(entry(page, 'Calendar')).toBeVisible();
@@ -168,7 +190,7 @@ test('the account menu holds the privacy line, the theme switch and Sign out', a
   await expect(page.getByText('Your server. Your data.', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
 
-  const account = page.getByRole('button', { name: 'Account menu', exact: true });
+  const account = page.getByRole('button', { name: /^Account menu/ });
   await expect(account).toContainText('Alex (synthetic)');
   await expect(account).toContainText('Private instance');
   await account.click();

@@ -170,7 +170,7 @@ describe('fact line in the navigation', () => {
 
   it('keeps the privacy line, theme switch and Sign out out of the footer until the account menu opens', () => {
     const markup = navigation();
-    expect(markup).toContain('aria-label="Account menu"');
+    expect(markup).toContain('aria-label="Account menu, Athlete, Private instance"');
     expect(markup).not.toContain('Your server. Your data.');
     expect(markup).not.toContain('Sign out');
     expect(markup).not.toContain('Switch to');

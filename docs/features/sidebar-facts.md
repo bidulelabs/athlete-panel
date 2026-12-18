@@ -19,9 +19,10 @@ Requirement source: issue #424, "Show a fact line under each sidebar entry, an a
 - Health: `Last night 7h 20m`, only when a sleep duration is recorded for today.
 - Garmin import: `Garmin synced today at 07:42`, or `on 9 January 2030 at 07:42` for an older sync, only after a first sync. The line is under the Garmin import entry, where its own page opens, and not under Settings.
 - Agent workspace: `2 proposals waiting` (`1 proposal waiting`), next to the existing dot. The host writes this line because the navigation frame already owns the pending count and the dot; the existing screen reader description of the link is unchanged.
+- No line is shown while the workspace is disconnected, so private titles, race names and measurements leave the sidebar when the Calendar switches to its saved offline view, and stay gone when that view expires or is removed.
 - The name of a link stays its page title. The line is its description, so a screen reader reads the name and then the fact. The Agent workspace line is hidden from assistive technology because the existing description already says it.
 - Facts come from the workspace data the page already loaded for weeks that include today, and keep coming from the latest such data while the athlete browses other weeks, so browsing adds no request. When the page opens on weeks that did not include today (for example the Calendar address names another month), the workspace makes one extra read of today, only when an enabled plugin contributes a line. A failed read shows no lines. Browsing other weeks does not refresh a line: a save made there shows in the sidebar once the athlete is back on weeks that include today, or after a reload.
-- The sidebar footer is one row: the avatar, the owner's name and **Private instance**. It opens an account menu above it with **Your server. Your data.**, the theme switch and **Sign out**. Choosing the theme switch closes the menu. **Sign out** is disabled offline, as before. Escape closes the menu and returns focus to the row. On a phone the menu opens in the navigation sheet and the top bar keeps its theme button.
+- The sidebar footer is one row: the avatar, the owner's name and **Private instance**, named for assistive technology as **Account menu** followed by those words. It opens an account menu above it with **Your server. Your data.**, the theme switch and **Sign out**. Choosing the theme switch closes the menu. **Sign out** is disabled offline, as before. Escape closes the menu and returns focus to the row. On a phone the menu opens in the navigation sheet and the top bar keeps its theme button.
 
 ## Acceptance scenarios
 
@@ -34,6 +35,8 @@ Requirement source: issue #424, "Show a fact line under each sidebar entry, an a
 | Several pages of one plugin | The fact appears once, under the plugin's first entry | Unit tests |
 | Facts present in the sidebar | The link name is the page title; the fact is its description; the Agent workspace line is not read twice | Unit and [browser tests](../../tests/e2e/sidebar-facts.spec.ts) |
 | Weeks that include today, then browsing to another week; the Calendar opened on a month away from today | The facts come from the loaded data and stay while browsing, with no extra read; one read of today feeds them | Browser tests |
+| The connection drops, then the offline access deadline passes | No fact line from the moment the workspace is disconnected, also after the saved view expires | [Offline browser test](../../tests/e2e/offline-calendar.spec.ts) |
+| The read of today fails | No fact line; the Calendar stays usable | Browser tests |
 | Nothing recorded or planned | No fact line anywhere | Browser tests |
 | Open the account row, choose the theme, press Escape | The menu content is absent until opened; the theme changes and the menu closes; Escape returns focus to the row | Browser tests, desktop and phone |
 | Sign out from the menu | The saved offline view loses its private content, as before | [Offline browser test](../../tests/e2e/offline-calendar.spec.ts) |

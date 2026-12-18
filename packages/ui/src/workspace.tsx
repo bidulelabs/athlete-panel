@@ -335,7 +335,7 @@ export function WorkspaceApp({
   const factState = useTodayState(
     readRange,
     today,
-    navigationFactPluginIds.size > 0 && Boolean(loaded),
+    navigationFactPluginIds.size > 0 && Boolean(loaded) && !disconnected,
     loaded && loaded.read.from <= today && today <= loaded.read.to
       ? loaded.envelope.state
       : undefined,
@@ -585,6 +585,7 @@ export function WorkspaceApp({
         pluginsPending={envelope?.plugins.some((p) => p.pending)}
         pendingProposals={pendingProposals}
         renderFact={(page) =>
+          !disconnected &&
           workspaceValue &&
           factState &&
           page.pluginId &&

@@ -1,7 +1,7 @@
 import { type Page } from '@playwright/test';
 
 export async function openAccountMenu(page: Page) {
-  await page.getByRole('button', { name: 'Account menu', exact: true }).click();
+  await page.getByRole('button', { name: /^Account menu/ }).click();
 }
 
 export async function switchTheme(page: Page, projectName: string, theme: 'light' | 'dark') {

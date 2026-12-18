@@ -594,6 +594,14 @@ test('an offline editor closes at the offline access deadline', async ({ page, c
   await signIn(context.request);
   await page.goto('/calendar');
   await expect(savedDates(page)).toBeAttached();
+  const sidebarFacts = page.locator('.nav-fact:not(:empty)');
+  const openNavigation = async () => {
+    const opener = page.getByRole('button', { name: 'Open navigation', exact: true });
+    if (await opener.isVisible()) await opener.click();
+  };
+  await openNavigation();
+  await expect(sidebarFacts).not.toHaveCount(0);
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Add workout', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Add workout' });
   await editor.getByRole('textbox', { name: 'Workout title', exact: true }).fill('Offline draft');
@@ -602,6 +610,8 @@ test('an offline editor closes at the offline access deadline', async ({ page, c
   await page.clock.fastForward(8 * 86400000);
   await expect(editor).toHaveCount(0);
   await expect(page.getByText(/No saved calendar available/)).toBeVisible();
+  await openNavigation();
+  await expect(sidebarFacts).toHaveCount(0);
 });
 
 test('a saved workout expires after seven days offline', async ({ page, context }) => {

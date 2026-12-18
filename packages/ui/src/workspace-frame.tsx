@@ -243,7 +243,11 @@ export function WorkspaceFrame({
       <div className="sidebar-bottom">
         <Popover open={accountOpen} onOpenChange={setAccountOpen}>
           <PopoverTrigger asChild>
-            <Button variant="unstyled" className="owner-row" aria-label="Account menu">
+            <Button
+              variant="unstyled"
+              className="owner-row"
+              aria-label={`Account menu, ${displayName || 'Athlete'}, Private instance`}
+            >
               <div className="avatar">{(displayName || 'A').slice(0, 2).toUpperCase()}</div>
               <div>
                 <strong>{displayName || 'Athlete'}</strong>

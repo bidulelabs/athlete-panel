@@ -112,7 +112,7 @@ Source and day of a threshold ([issue #414](https://github.com/bidulelabs/athlet
 
 Review shows one before and after row per changed field: **Goals**, **Heart rate zones · Cycling** and **Heart rate zones · Running** (the bounds in bpm, **Not set** for none), **Resting heart rate** and **Maximum heart rate**, and one row per changed source, **Maximum heart rate source**, **Resting heart rate source** or **Heart rate zones source**, reading for example **Tested on 12 Mar** or **Not recorded**. Apply and undo are the Training ones, so one undo restores the previous values, and the owner changing the profile after the read asks for a new proposal. A proposal that changes only these fields needs no nutrition permission.
 
-Upgrade. Agent Bridge 2.32 follows the [coordinated upgrade](../development.md#agent-profile-update-upgrade): `pnpm db:migrate` records the new plugin version in the stored composition, with no new SQL migration. The source of a threshold follows the [threshold source upgrade](../development.md#threshold-source-upgrade), which records Athlete 1.14, Training 2.37 and Agent Bridge 2.33 the same way.
+Upgrade. Agent Bridge 2.33 follows the [coordinated upgrade](../development.md#agent-profile-update-upgrade): `pnpm db:migrate` records the new plugin version in the stored composition, with no new SQL migration. The source of a threshold follows the [threshold source upgrade](../development.md#threshold-source-upgrade), which records Athlete 1.15, Training 2.38 and Agent Bridge 2.34 the same way.
 
 | Situation | Expected result | Verification |
 | --- | --- | --- |

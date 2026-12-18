@@ -94,15 +94,22 @@ export type TrainerTransportEvent =
   | { type: 'reconnect-failed'; attempts: number; reason: string }
   | { type: 'disconnected'; intentional: boolean; reason?: string }
   // The merged display data may retain watts from an earlier notification.
-  | { type: 'telemetry'; data: TrainerTelemetry; powerSampleWatts: number | null }
+  | {
+      type: 'telemetry';
+      data: TrainerTelemetry;
+      cadenceSampleRpm?: number | null;
+      powerSampleWatts: number | null;
+      heartSampleBpm?: number | null;
+    }
   | { type: 'control-lost' }
   | { type: 'error'; message: string };
 
 export interface TrainerTransport {
-  connect(): Promise<TrainerDeviceInfo>;
+  connect(heartSensorId?: string): Promise<TrainerDeviceInfo>;
   disconnect(): Promise<void>;
   reclaimControl(): Promise<void>;
   setTargetPower(watts: number): Promise<void>;
+  setResistancePercent(percent: number): Promise<void>;
   setSimulationGrade(gradePercent: number): Promise<void>;
   /** Returns true only when a load-release command was written and acknowledged by the trainer. */
   releaseLoad(): Promise<boolean>;
@@ -331,7 +338,9 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
     this.emit({
       type: 'telemetry',
       data: { ...this.latestTelemetry },
+      cadenceSampleRpm: parsed.cadenceRpm,
       powerSampleWatts: parsed.powerWatts,
+      heartSampleBpm: parsed.heartRateBpm,
     });
   };
 
@@ -374,7 +383,12 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
       heartRateBpm: this.latestTelemetry.heartRateBpm,
       timestampMs: Date.now(),
     };
-    this.emit({ type: 'telemetry', data: { ...this.latestTelemetry }, powerSampleWatts });
+    this.emit({
+      type: 'telemetry',
+      data: { ...this.latestTelemetry },
+      cadenceSampleRpm: this.ftmsSawCadence ? null : derivedCadence,
+      powerSampleWatts,
+    });
   };
 
   private readonly handleDisconnectedEvent = () => {
@@ -411,7 +425,7 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
     };
   }
 
-  async connect(): Promise<TrainerDeviceInfo> {
+  async connect(heartSensorId?: string): Promise<TrainerDeviceInfo> {
     const bluetooth = this.getBluetooth();
     if (!bluetooth) {
       throw new Error('Web Bluetooth is not available in this browser.');
@@ -435,6 +449,9 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
       throw new Error('Trainer connection cancelled.');
     }
 
+    if (device.id === heartSensorId) {
+      throw new Error('Disconnect HR before using this device as a trainer.');
+    }
     if (this.device && this.device !== device) {
       this.device.removeEventListener('gattserverdisconnected', this.handleDisconnectedEvent);
       if (this.device.gatt?.connected) {
@@ -535,6 +552,24 @@ export class WebBluetoothTrainerTransport implements TrainerTransport {
         FTMS_OPCODE.setTargetPower,
       );
     });
+  }
+
+  async setResistancePercent(percent: number): Promise<void> {
+    const range = this.deviceInfo?.resistanceRange;
+    if (
+      !range ||
+      !this.deviceInfo?.features?.resistanceTargetSupported ||
+      !Number.isFinite(percent) ||
+      percent < 5 ||
+      percent > 80 ||
+      range.maxLevel <= range.minLevel
+    )
+      throw new Error('Resistance control requires a supported trainer range and 5–80% load.');
+    const level = range.minLevel + ((range.maxLevel - range.minLevel) * percent) / 100;
+    const packet = encodeSetTargetResistance(level, range);
+    await this.enqueueTargetWrite('resistance:' + packet.join(','), () =>
+      this.writeControlPoint(packet, FTMS_OPCODE.setTargetResistance),
+    );
   }
 
   async setSimulationGrade(gradePercent: number): Promise<void> {

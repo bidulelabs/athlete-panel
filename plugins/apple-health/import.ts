@@ -12,6 +12,7 @@ import { canonical } from '../../packages/host/src/crypto';
 import type { Transaction } from '../../packages/host/src/db';
 import {
   preserveSportCorrection,
+  reconcileTrainerMatches,
   importedActivitiesById,
   removeActivityRoutes,
   saveActivityRoute,
@@ -67,6 +68,7 @@ export async function persistRetractions(
     tx,
   );
   const activityIds = activities.map((activity) => activity.id);
+  await reconcileTrainerMatches(tx, activityIds);
   await removeActivityRoutes(tx, activityIds);
   return removeWorkoutWindows(tx, activityIds);
 }
@@ -289,7 +291,13 @@ async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
   report.removed = removed.length;
   const retractedWindows = await persistRetractions(tx, retracted, 'excluded', linked);
   const removedWindows = await persistRetractions(tx, removed, 'deleted', linked);
-  if (changed.length) await persistChanges(changed, tx);
+  if (changed.length) {
+    await persistChanges(changed, tx);
+    await reconcileTrainerMatches(
+      tx,
+      changed.filter((c) => c.entity === 'activity').map((c) => c.id),
+    );
+  }
   for (const { id, gpx } of tracks) await saveActivityRoute(tx, id, gpx);
   await saveIdentities(tx, touched);
   const changedWindows = await saveWorkoutWindows(tx, windows);

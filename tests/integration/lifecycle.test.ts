@@ -7,7 +7,7 @@ import postgres from 'postgres';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registry, schemaSignature } from '../../instance/registry.metadata';
-import { loadWorkspace } from '../../instance/services';
+import { emptyWorkspace } from '@athlete-panel/contracts';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import { boundedContext } from '../../plugins/agent-bridge/proposal-validation';
 import { applyCommands } from '../../plugins/training/public/server';
@@ -319,7 +319,10 @@ describe('transactional migration and source lifecycle', () => {
     });
     // Seed the pre-upgrade v2 proposal on its own schema, before planning_reads exists.
     const scope = { from: '2024-01-01', to: '2024-03-31', includeNotes: false };
-    const state = await loadWorkspace(undefined, scope);
+    // The historical schema predates the activity projection. Build its snapshot
+    // from the single seeded record, then exercise the real reader after migration.
+    const state = emptyWorkspace();
+    state.activities.push(activity);
     const snapshotState = boundedContext(state, scope);
     const readDigest = digest(canonical(snapshotState));
     const summary = 'Pending before upgrade';

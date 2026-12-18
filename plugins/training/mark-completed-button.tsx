@@ -11,11 +11,13 @@ export function MarkCompletedButton({
   workout,
   onMarked,
   className,
+  variant = 'outline',
   describedBy,
 }: {
   workout: Workout;
   onMarked?: (marked: Workout) => void;
   className?: string;
+  variant?: 'outline' | 'default';
   describedBy?: string;
 }) {
   const { data, request, disconnected } = useWorkspace();
@@ -29,7 +31,7 @@ export function MarkCompletedButton({
   return (
     <>
       <Button
-        variant="outline"
+        variant={variant}
         className={className}
         aria-describedby={describedBy}
         disabled={action.busy || disconnected}

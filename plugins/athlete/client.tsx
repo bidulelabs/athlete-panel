@@ -7,6 +7,7 @@ import {
   heartRateZoneBoundsSchema,
   thresholdSourceLabels,
   thresholdSourceText,
+  powerZoneBoundsSchema,
   type CommandInput,
   type EntityChange,
   type Profile,
@@ -43,7 +44,7 @@ import {
 import { Check, Edit3, Flag, HeartPulse, NotebookPen, Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent, type RefObject } from 'react';
 import { eventDeleteQuestion, mutate } from '../training/public/client';
-import { effectiveDate } from '../training/public/shared';
+import { effectiveDate, defaultPowerZones, powerBounds } from '../training/public/shared';
 import { OnboardingDialog } from './onboarding-client';
 import { PreferenceFields, suggestedPreferences } from './preferences';
 import { NutritionSettings } from './nutrition-settings';
@@ -94,6 +95,11 @@ function ProfileForm({
 }: PluginPageProps & { onDirty: (dirty: boolean) => void }) {
   // A refresh must never advance the revision attached to an unsaved draft.
   const [profile, setProfile] = useState(data.profile);
+  const [ftp, setFtp] = useState(profile?.ftpWatts ?? null);
+  const [limits, setLimits] = useState(
+    (profile?.powerZonePercentFtp ?? defaultPowerZones).join(', '),
+  );
+  const parsedLimits = powerZoneBoundsSchema.safeParse(limits.split(',').map(Number));
   const stale = (data.profile?.revision ?? 0) > (profile?.revision ?? 0);
   const action = useAction();
   const [saved, setSaved] = useState(false);
@@ -123,7 +129,17 @@ function ProfileForm({
         return;
       }
     }
+    if (!parsedLimits.success) {
+      action.setError(
+        'Enter six increasing whole percentages from 1 to 500 for the cycling power zones.',
+      );
+      return;
+    }
     const values = {
+      ...(profile?.powerZonePercentFtp ||
+      parsedLimits.data.some((value, i) => value !== defaultPowerZones[i])
+        ? { powerZonePercentFtp: parsedLimits.data }
+        : {}),
       displayName: String(form.get('displayName')),
       timezone: String(form.get('timezone')),
       units: String(form.get('units')) as 'metric' | 'imperial',
@@ -185,6 +201,8 @@ function ProfileForm({
                   onDirty(false);
                   setProfile(data.profile);
                   setPreferences(suggestedPreferences(data.profile, detected));
+                  setFtp(data.profile?.ftpWatts ?? null);
+                  setLimits((data.profile?.powerZonePercentFtp ?? defaultPowerZones).join(', '));
                   setSaved(false);
                   action.setError(null);
                 }}
@@ -313,10 +331,40 @@ function ProfileForm({
               max="3000"
               step="1"
               name="ftpWatts"
+              onChange={(event) => setFtp(Number(event.currentTarget.value) || null)}
               placeholder="Unknown"
               defaultValue={profile?.ftpWatts ?? ''}
             />
           </Field>
+          <Field label="Cycling power zones · % FTP">
+            <Input
+              value={limits}
+              onChange={(event) => setLimits(event.currentTarget.value)}
+              aria-describedby="power-zone-help"
+            />
+          </Field>
+          <p id="power-zone-help">
+            Upper limits for Z1–Z6, separated by commas. Z7 starts above the last limit.
+          </p>
+          {ftp && parsedLimits.success ? (
+            <p>
+              {powerBounds(ftp, parsedLimits.data)
+                .map((w, i) => 'Z' + (i + 1) + ' ≤ ' + w + ' W')
+                .join(' · ')}{' '}
+              · Z7 &gt; {powerBounds(ftp, parsedLimits.data).at(-1)} W
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setLimits(defaultPowerZones.join(', '));
+              onDirty(true);
+              setSaved(false);
+            }}
+          >
+            Reset power zones
+          </Button>
         </section>
         <ErrorMessage error={action.error} />
         {saved && (

@@ -1,3 +1,4 @@
+import { isPluginWrite } from '../support/plugin-write';
 import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { periodSchema } from '@athlete-panel/contracts';
@@ -15,7 +16,7 @@ async function preview(page: Page) {
   const data = weeklyFixture();
   let mutations = 0;
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/api/plugins/')) mutations++;
+    if (isPluginWrite(request)) mutations++;
   });
   await page.clock.setFixedTime(new Date('2030-01-09T12:00:00Z'));
   await page.route('**/api/workspace?**', async (route) => {

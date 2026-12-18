@@ -1,10 +1,11 @@
 import { checkPublicDemo } from '../../scripts/lib/check-public-demo';
 import { randomUUID } from 'node:crypto';
 import { checkSetupDialog, standaloneAgent } from '../support/agent-cli';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
 import { goToCalendarDate } from './calendar-picker';
 import { addDays, startOfWeek } from '../../packages/ui/src/calendar-dates';
 import { syntheticGpx } from '../fixtures/race-analysis';
+import type { LibraryFile } from '@athlete-panel/contracts';
 
 const password = process.env.E2E_PASSWORD;
 if (!password && process.env.E2E_PUBLIC_DEMO !== 'true')
@@ -567,4 +568,241 @@ for (const theme of ['light', 'dark']) {
     expect(response.status()).toBe(403);
     expect(await response.json()).toMatchObject({ error: { code: 'public_demo_restricted' } });
   });
+}
+
+test('workout file privacy and public demo restrictions', async ({ page, request, baseURL }) => {
+  const demo = process.env.E2E_PUBLIC_DEMO === 'true';
+  const url = '/api/plugins/training/downloads/file?id=' + randomUUID();
+  expect((await request.get(url)).status()).toBe(401);
+  await login(page);
+  const headers = { Origin: baseURL! };
+  const api = page.context().request;
+  const data = { archived: false, format: 'all', offset: 0, search: '' };
+  expect((await api.post('/api/plugins/training/file-library', { headers, data })).status()).toBe(
+    demo ? 403 : 200,
+  );
+  expect((await api.get(url)).status()).toBe(demo ? 403 : 404);
+  expect((await api.post('/api/plugins/training/uploads/file', { headers })).status()).toBe(
+    demo ? 403 : 400,
+  );
+  await page.goto('/plans');
+  await expect(page.getByRole('heading', { name: 'Training plans', exact: true })).toBeVisible();
+  const button = page.getByRole('button', { name: 'File library', exact: true });
+  if (demo) {
+    await expect(button).toHaveCount(0);
+    return;
+  }
+  await button.click();
+  const modal = page.getByRole('dialog', { name: 'File library' });
+  const file = workoutGif('mobility-' + randomUUID());
+  const { name } = file;
+  await modal.locator('input[type=file]').setInputFiles(file);
+  await modal.getByLabel('Search files').fill(name);
+  const item = modal.locator('.file-item').filter({ hasText: name });
+  await item.getByText('Where used').click();
+  await expect(item.getByText('No workout links')).toBeVisible();
+  await item.getByRole('button', { name: 'Archive', exact: true }).click();
+  await expect(item).toHaveCount(0);
+  await modal.getByText('Show archive').click();
+  await item.getByRole('button', { name: 'Restore' }).click();
+  await expect(item).toHaveCount(0);
+  await modal.getByText('Show active').click();
+  await item.getByRole('button', { name: 'Archive', exact: true }).click();
+  await expect(item).toHaveCount(0);
+  await modal.getByText('Show archive').click();
+  await item.getByRole('button', { name: 'Delete permanently' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete permanently' }).click();
+  await expect(item).toHaveCount(0);
+});
+
+function workoutGif(name: string) {
+  return {
+    name: name + '.gif',
+    mimeType: 'image/gif',
+    buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+  };
+}
+
+async function findTestFiles(
+  api: APIRequestContext,
+  headers: { Origin: string },
+  search: string,
+): Promise<LibraryFile[]> {
+  const response = await api.post('/api/plugins/training/file-library', {
+    headers,
+    data: { archived: false, format: 'gif', offset: 0, search },
+  });
+  expect(response.ok()).toBe(true);
+  return (await response.json()).items;
+}
+
+async function deleteTestFiles(
+  api: APIRequestContext,
+  headers: { Origin: string },
+  items: LibraryFile[],
+) {
+  for (const file of items) {
+    const response = await api.post('/api/plugins/training/manage-file', {
+      headers,
+      data: {
+        id: file.id,
+        revision: file.revision,
+        action: 'delete',
+        confirm: true,
+        idempotencyKey: randomUUID(),
+      },
+    });
+    expect(response.ok()).toBe(true);
+  }
+}
+
+async function expectLogLocked(page: Page) {
+  const log = page.getByRole('dialog', { name: 'Log completion' });
+  await expect(log.locator('form')).toHaveAttribute('inert', '');
+  await expect(log.locator('button').filter({ hasText: /^Cancel$/ })).toBeDisabled();
+  const remove = log.locator('button').filter({ hasText: 'Remove file' }).first();
+  await remove.focus();
+  await expect(remove).not.toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(log).toBeVisible();
+}
+
+test('workout file drafts retry a failed upload and reuse the original from the library', async ({
+  page,
+  baseURL,
+}) => {
+  test.skip(process.env.E2E_PUBLIC_DEMO === 'true');
+  await login(page);
+  const api = page.context().request;
+  const headers = { Origin: baseURL! };
+  const title = 'File retry ' + randomUUID().slice(0, 8);
+  const unique = randomUUID().slice(0, 8);
+  const first = workoutGif('squat-' + unique),
+    last = workoutGif('stretch-' + unique);
+  let release!: () => void;
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let attempts = 0;
+  await page.route('**/api/plugins/training/uploads/file', async (route) => {
+    attempts++;
+    if (attempts === 2)
+      await route.fulfill({ status: 503, json: { error: { message: 'Interrupted upload' } } });
+    else {
+      if (attempts === 4) await blocked;
+      await route.continue();
+    }
+  });
+  await page.getByRole('button', { name: 'Add workout', exact: true }).click();
+  const form = page.getByRole('dialog').filter({ hasText: 'Build a session' });
+  await form.getByLabel('Workout title').fill(title);
+  await form.getByRole('combobox', { name: 'Sport group', exact: true }).selectOption('running');
+  await form.getByLabel('Scheduled date').fill('2011-07-07');
+  const group = form.getByRole('group', { name: 'Workout files', exact: true });
+  await group.locator('input[type=file]').setInputFiles([first, last]);
+  expect(attempts).toBe(0);
+  const submit = form.getByRole('button', { name: 'Add workout', exact: true });
+  await submit.click();
+  await expect(form.getByText(/Workout not saved/)).toBeVisible();
+  await submit.click();
+  await expect(form).not.toBeVisible();
+  expect(attempts).toBe(3);
+  await goToCalendarDate(page, '2011-07-07');
+  await page
+    .getByRole('button', { name: new RegExp(title) })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Log workout', exact: true }).click();
+  const log = page.getByRole('dialog', { name: 'Log completion' });
+  const logFiles = log.getByRole('group', { name: 'Workout log files' });
+  await logFiles.getByRole('button', { name: 'Library' }).click();
+  const picker = page.getByRole('dialog', { name: 'File library' });
+  await picker.getByLabel('Search files').fill(first.name);
+  await picker
+    .locator('.file-item')
+    .filter({ hasText: first.name })
+    .getByRole('button', { name: 'Attach' })
+    .click();
+  await expect(log.getByText(first.name, { exact: true })).toBeVisible();
+  const after = workoutGif('after-' + unique);
+  await logFiles.locator('input[type=file]').setInputFiles(after);
+  await log.getByRole('button', { name: 'Save completion' }).click();
+  try {
+    await expect.poll(() => attempts).toBe(4);
+    await expectLogLocked(page);
+  } finally {
+    release();
+  }
+  await expect(log).not.toBeVisible();
+  expect(attempts).toBe(4);
+  const items = await findTestFiles(api, headers, unique);
+  expect(items).toHaveLength(3);
+  const id = items.find((f) => f.name === first.name)!.id;
+  const uses = await (
+    await api.post('/api/plugins/training/file-uses', { headers, data: { id } })
+  ).json();
+  expect(uses).toHaveLength(2);
+  const workoutId = uses[0].workoutId;
+  const uploadedId = items.find((f) => f.name === after.name)!.id;
+  const afterUses = await api.post('/api/plugins/training/file-uses', {
+    headers,
+    data: { id: uploadedId },
+  });
+  expect(await afterUses.json()).toMatchObject([{ workoutId, usage: 'log' }]);
+  const cleanup = await api.post('/api/plugins/training/mutate', {
+    headers,
+    data: {
+      idempotencyKey: randomUUID(),
+      commands: [
+        { action: 'workout.clearCompletion', id: workoutId, expectedRevision: 2 },
+        { action: 'workout.delete', id: workoutId, expectedRevision: 2 },
+      ],
+    },
+  });
+  expect(cleanup.ok()).toBe(true);
+  await deleteTestFiles(api, headers, items);
+});
+
+for (const theme of ['light', 'dark']) {
+  test(
+    'file library retries an interrupted batch without duplicates in ' + theme,
+    async ({ page, baseURL }) => {
+      test.skip(process.env.E2E_PUBLIC_DEMO === 'true');
+      await page.addInitScript(
+        (value) => localStorage.setItem('athlete-panel-theme', value),
+        theme,
+      );
+      await login(page);
+      await page.goto('/plans');
+      await page.getByRole('button', { name: 'File library', exact: true }).click();
+      const modal = page.getByRole('dialog', { name: 'File library' });
+      const search = randomUUID().slice(0, 8);
+      const files = ['squat', 'stretch', 'press'].map((name) => workoutGif(name + '-' + search));
+      let attempts = 0;
+      await page.route('**/api/plugins/training/uploads/file', async (route) => {
+        attempts++;
+        if (attempts !== 2) return route.continue();
+        // Commit the second upload and lose its response before the browser receives it.
+        const saved = await route.fetch();
+        expect(saved.ok()).toBe(true);
+        await route.fulfill({ status: 503, json: { error: { message: 'Interrupted response' } } });
+      });
+      await modal.locator('input[type=file]').setInputFiles(files);
+      await expect(modal.getByRole('alert')).toContainText(
+        'Confirmed 1 of 3 uploads. ' + files[1].name,
+      );
+      await modal.getByText('Uploaded files', { exact: true }).click();
+      await expect(modal.locator('details')).toContainText(files[0].name);
+      await modal.getByRole('button', { name: 'Retry import' }).click();
+      await expect(modal.getByRole('button', { name: 'Add files' })).toBeEnabled();
+      expect(attempts).toBe(4);
+      await modal.getByLabel('Search files').fill(search);
+      await expect(modal.locator('.file-item').filter({ hasText: search })).toHaveCount(3);
+      const api = page.context().request;
+      const headers = { Origin: baseURL! };
+      const items = await findTestFiles(api, headers, search);
+      expect(items.map((item) => item.name).sort()).toEqual(files.map((file) => file.name).sort());
+      await deleteTestFiles(api, headers, items);
+    },
+  );
 }

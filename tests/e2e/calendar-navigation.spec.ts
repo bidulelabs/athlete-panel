@@ -1,3 +1,4 @@
+import { isPluginWrite } from '../support/plugin-write';
 import {
   calendarDateOption,
   expectPhoneDayAtTop,
@@ -41,7 +42,7 @@ async function preview(page: Page, theme = 'dark') {
   }
   let writes = 0;
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/api/plugins/')) writes++;
+    if (isPluginWrite(request)) writes++;
   });
   await page.route('**/api/workspace?**', async (route) => {
     const response = await route.fetch();

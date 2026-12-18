@@ -1,4 +1,5 @@
 'use client';
+import { LibraryButton } from './files-ui';
 
 import {
   sportSelectionLabel,
@@ -585,6 +586,7 @@ export default function TrainingPage({ data }: PluginPageProps) {
         description="Build a block, schedule it, and adjust as you go."
         actions={
           <>
+            <LibraryButton />
             <TrainingHistory />
             <AddButton onClick={() => setEditing('new')}>Create plan</AddButton>
           </>

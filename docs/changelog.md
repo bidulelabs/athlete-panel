@@ -4,13 +4,21 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Workout files
+
+- Attach PDFs, photos and animated GIFs to a workout or an exercise, before training or in the log. Reuse them from **Training plans → File library**. Calendar saves preparation files for offline viewing. During the [coordinated upgrade](development.md#workout-files-upgrade), run `pnpm db:migrate` to apply Training migration 004 and record the new Training, Calendar and Agent Bridge versions. Check proxy limits and allow for larger backups.
+
 ### Race preparation
 
 - The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal. No upgrade steps.
 
+### Activities
+
+- **Activities** now says at the top whether your log is complete for the selected dates, for example **2 planned sessions have nothing recorded · 1 imported session is not linked.** Each part opens the matching sessions: the planned ones in Calendar, the unlinked imports as a filter on the list. Sessions you logged by hand appear in the list with the source **Manual**. No upgrade steps.
+
 ### Agent access and coaching
 
-- An assistant connected to a race can now propose a past effort from a run or a hike that is older than the connection. When the connection shares activity history, its list of runs and hikes with a route covers that whole history instead of the connection dates alone, and the list grows from 50 to 200 activities. Connections that do not share activities see no change. Update the training skills from your instance or checkout. There is no migration, and nothing changes in saved data.
+- An assistant connected to a race can now propose a past effort from a run or a hike that is older than the connection. When the connection shares activity history, its list of runs and hikes with a route covers that whole history instead of the connection dates alone, and the list grows from 50 to 200 activities. Connections that do not share activities see no change. Update the training skills from your instance or checkout. During the [coordinated upgrade](development.md#agent-past-efforts-history-upgrade), run `pnpm db:migrate` to record the new Race analysis, Activity records and Agent Bridge versions in the stored composition. There is no new SQL migration, and nothing changes in saved data.
 
 ## v0.15.0 (2026-12-17)
 

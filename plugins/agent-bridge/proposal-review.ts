@@ -128,6 +128,7 @@ export async function evaluateProposal(
     contextChanges: [],
     conflicts: [],
   };
+  const workoutCopies = new Map<string, string>();
   let result: MutationResult | undefined;
   const blocked = (
     state: ProposalReview['applicability'],
@@ -137,7 +138,7 @@ export async function evaluateProposal(
   ) => {
     review.applicability = state;
     review.conflicts.push({ code, message, status });
-    return { proposal, result, review };
+    return { proposal, result, review, workoutCopies };
   };
   if (proposal.status !== 'pending')
     return blocked('unavailable', 'proposal_unavailable', 'This proposal is no longer pending.');
@@ -206,6 +207,7 @@ export async function evaluateProposal(
     assertReadableSources(commands, before, context.scope);
     result = commands.length
       ? applyCommands(before, commands, {
+          workoutCopies,
           actor: 'agent',
           preserveUnreportedEquipment:
             'allowWorkoutLogs' in context.scope && context.scope.allowWorkoutLogs === true,
@@ -282,7 +284,7 @@ export async function evaluateProposal(
       'Context changed, but this older proposal has no saved context to compare. Request a replacement.',
     );
   review.applicability = changed ? 'review-required' : 'ready';
-  return { proposal, result, review, before, changes };
+  return { proposal, result, review, before, changes, workoutCopies };
 }
 
 export async function reviewProposal(

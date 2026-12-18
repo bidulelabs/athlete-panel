@@ -4,6 +4,7 @@ dist/
 coverage/
 .runtime/
 apps/web/public/sw.js
+apps/web/public/workout-pdf-worker.mjs
 apps/web/public/agent-setup/
 playwright-report/
 test-results/

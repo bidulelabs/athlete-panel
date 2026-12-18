@@ -36,10 +36,14 @@ const script = result.outputFiles
   .text.replace(/<\/script/gi, '<\\/script');
 const html = `<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Training calendar · Athlete Panel</title><script>${applySavedThemeScript}</script><style>${css}</style></head><body><div id="root"></div><script>${script}</script></body></html>`;
 const digest = createHash('sha256').update(html).digest('hex');
-const worker = (await source('apps/web/pwa/service-worker.js')).replace(
-  'OFFLINE_READER_SHA256',
-  digest,
+const pdfWorker = await readFile(
+  new URL('node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs', root),
 );
+const pdfDigest = createHash('sha256').update(pdfWorker).digest('hex');
+const worker = (await source('apps/web/pwa/service-worker.js'))
+  .replace('OFFLINE_READER_SHA256', digest)
+  .replace('PDF_WORKER_SHA256', pdfDigest);
 await mkdir(publicDir, { recursive: true });
 await writeFile(new URL('offline-calendar.html', publicDir), html);
+await writeFile(new URL('workout-pdf-worker.mjs', publicDir), pdfWorker);
 await writeFile(new URL('sw.js', publicDir), worker);

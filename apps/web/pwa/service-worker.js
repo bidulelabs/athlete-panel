@@ -1,13 +1,17 @@
 // The build inserts the digest of the complete, public, self-contained reader.
 const digest = 'OFFLINE_READER_SHA256';
-const cacheName = 'athlete-panel-offline-shell-' + digest;
 const readerPath = '/offline-calendar.html';
 
-async function reader() {
+const pdfPath = '/workout-pdf-worker.mjs';
+const pdfDigest = 'PDF_WORKER_SHA256';
+
+const cacheName = 'athlete-panel-offline-shell-' + digest + pdfDigest;
+const prepare = () => Promise.all([reader(), reader(pdfPath, pdfDigest)]);
+async function reader(path = readerPath, expected = digest) {
   const cache = await caches.open(cacheName);
-  const saved = await cache.match(readerPath);
+  const saved = await cache.match(path);
   if (saved) return saved;
-  const response = await fetch(readerPath, {
+  const response = await fetch(path, {
     credentials: 'omit',
     cache: 'reload',
     redirect: 'error',
@@ -15,15 +19,15 @@ async function reader() {
   if (!response.ok) throw new Error('Offline reader unavailable');
   const bytes = await response.clone().arrayBuffer();
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  if (Array.from(hash, (n) => n.toString(16).padStart(2, '0')).join('') !== digest) {
+  if (Array.from(hash, (n) => n.toString(16).padStart(2, '0')).join('') !== expected) {
     throw new Error('Incomplete offline reader');
   }
-  await cache.put(readerPath, response.clone());
+  await cache.put(path, response.clone());
   return response;
 }
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(reader().then(() => self.skipWaiting()));
+  event.waitUntil(prepare().then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (event) => {
   event.waitUntil(
@@ -39,7 +43,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data === 'prepare-offline-calendar' && event.ports[0]) {
     event.waitUntil(
-      reader().then(
+      prepare().then(
         () => event.ports[0].postMessage(true),
         () => event.ports[0].postMessage(false),
       ),
@@ -49,6 +53,10 @@ self.addEventListener('message', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
+  if (request.method === 'GET' && url.origin === self.location.origin && url.pathname === pdfPath) {
+    event.respondWith(reader(pdfPath, pdfDigest));
+    return;
+  }
   if (
     request.method !== 'GET' ||
     request.mode !== 'navigate' ||

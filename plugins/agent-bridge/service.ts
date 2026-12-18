@@ -428,7 +428,11 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
   return transaction(async (tx) => {
     await requireDemoOwnership(tx, 'proposal', [input.id], context?.demoSessionHash);
     return idempotent(tx, input.idempotencyKey, { operation: 'apply', ...input }, async () => {
-      const { proposal, result, review } = await evaluateProposal(tx, input, context);
+      const { proposal, result, review, workoutCopies } = await evaluateProposal(
+        tx,
+        input,
+        context,
+      );
       const conflict = review.conflicts[0];
       assert(
         !conflict,
@@ -475,6 +479,7 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         result.changes,
         proposal.summary,
         raceEffortCommands.length > 0 ? raceEffortProposalActor : 'agent',
+        { workoutCopies },
       );
       await checkRetainedDemoWorkspace(tx);
       const output = { id, proposalId: proposal.id, changes: result.changes };

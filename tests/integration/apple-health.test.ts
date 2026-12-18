@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { activitySchema, type CommandInput, type OperationInput } from '@athlete-panel/contracts';
+import {
+  activitySchema,
+  libraryFileSchema,
+  type CommandInput,
+  type OperationInput,
+} from '@athlete-panel/contracts';
 import { POST } from '../../apps/web/app/api/apple-health/workouts/route';
 import { loadWorkspace } from '../../instance/services';
 import { canonical, decrypt, encrypt } from '../../packages/host/src/crypto';
@@ -32,7 +37,8 @@ import { disconnect, issueToken, status } from '../../plugins/apple-health/repos
 import { mutate, undoChange } from '../../plugins/training/service';
 import { weeklySummary } from '../../plugins/training/summary';
 import { historyFields } from '../../plugins/training/history-summary';
-import { recentChanges } from '../../plugins/training/history-read';
+import { changeDetails, recentChanges } from '../../plugins/training/history-read';
+import { libraryOperations, libraryUpload } from '../../plugins/training/file-library';
 import { planningActivity } from '../../plugins/agent-bridge/proposal-validation';
 import charts from '../../plugins/charts/server';
 import {
@@ -123,6 +129,7 @@ describe('Apple Health workout imports', () => {
     await sql`truncate apple_health.connection, apple_health.sources, apple_health.workouts,
       apple_health.deleted_samples,apple_health.workout_windows,apple_health.heart_rate_samples,
       activity_records.routes,activity_records.records,training.records,athlete.records,
+      training.workout_files,training.file_history,training.files,
       host.idempotency,host.changes,agent_bridge.coaching_decisions,host.proposals,host.grants,agent_bridge.planning_reads`;
     await sql`insert into apple_health.connection default values`;
     await sql`delete from host.settings where key='maintenance'`;
@@ -345,6 +352,90 @@ describe('Apple Health workout imports', () => {
     await upload(token, { allenamenti: [hike] });
     expect((await loadWorkspace()).activities).toHaveLength(0);
   });
+
+  it.each(['correction', 'deletion', 'exclusion'])(
+    'detaches only log files and audits the unlink on activity %s',
+    async (reason) => {
+      const { token } = await issueToken();
+      const id = appleUuid(90);
+      const recording = watchStrength(1);
+      const file = libraryFileSchema.parse(
+        await libraryUpload.handle(
+          {
+            name: 'strength.gif',
+            bytes: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+          },
+          { idempotencyKey: randomUUID() },
+          owner,
+        ),
+      );
+      const target = { workoutId: id, exerciseId: null, fileId: file.id, remove: false };
+      const links = () =>
+        libraryOperations['workout-files']({ workoutIds: [id], preparationOnly: false }, owner);
+      await mutate({
+        commands: [strengthPlan(90)],
+        fileEdits: [{ ...target, usage: 'preparation' }],
+        idempotencyKey: randomUUID(),
+      });
+      await mutate({
+        commands: [
+          {
+            action: 'workout.complete',
+            id,
+            expectedRevision: 1,
+            values: { status: 'completed', performedDate: appleWorkoutDate },
+          },
+        ],
+        fileEdits: [{ ...target, usage: 'log' }],
+        idempotencyKey: randomUUID(),
+      });
+      await upload(token, { allenamenti: [recording] });
+      const {
+        workouts: [linked],
+        activities: [activity],
+      } = await loadWorkspace();
+      expect(linked!.completion?.activityId).toBe(activity!.id);
+      const before = await links();
+      expect(before).toHaveLength(2);
+      if (reason === 'correction') {
+        await records.operations['set-sport'](
+          {
+            id: activity!.id,
+            expectedRevision: activity!.revision,
+            selection: skiTour,
+            confirmUnlink: { id, expectedRevision: linked!.revision },
+            idempotencyKey: randomUUID(),
+          },
+          owner,
+        );
+      } else if (reason === 'deletion') {
+        await upload(token, { eliminati: [recording.uuid] });
+      } else {
+        await source(recording.fonte, true);
+      }
+      const planned = (await loadWorkspace()).workouts[0]!;
+      expect(planned.completion).toBeNull();
+      const prep = before.filter((link) => link.usage === 'preparation');
+      expect(await links()).toEqual(prep);
+      const [entry] = await recentChanges();
+      expect((await changeDetails({ id: entry!.id })).workoutFileChanges).toEqual([id]);
+      if (reason === 'correction') {
+        await undoChange({ id: entry!.id, idempotencyKey: randomUUID() });
+        expect((await loadWorkspace()).workouts[0]!.completion).toEqual(linked!.completion);
+        const restored = await links();
+        expect(restored).toHaveLength(before.length);
+        expect(restored).toEqual(expect.arrayContaining(before));
+      } else {
+        await save({
+          action: 'workout.complete',
+          id,
+          expectedRevision: planned.revision,
+          values: { status: 'completed', performedDate: appleWorkoutDate },
+        });
+        expect(await links()).toEqual(prep);
+      }
+    },
+  );
 
   it('checks both reviewed revisions and undoes a sport correction and unlink together', async () => {
     const { token } = await issueToken();

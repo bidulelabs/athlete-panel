@@ -55,6 +55,10 @@ it('lets only Full coaching change goals and heart rate settings, and shows a gr
   expect(
     effectiveProfile(assistantAccess({ ...full, rights: { ...full.rights, editProfile: false } })),
   ).toBe('Customized');
+  const plan = options('Plan');
+  expect(
+    effectiveProfile(assistantAccess({ ...plan, rights: { ...plan.rights, editProfile: true } })),
+  ).toBe('Customized');
   const logging = {
     ...planning,
     includeNotes: false,

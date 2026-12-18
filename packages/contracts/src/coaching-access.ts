@@ -170,6 +170,7 @@ export function effectiveProfile(scope: GrantScope) {
   if (
     !p.includeCoachingHistory &&
     !p.allowCoachingDecision &&
+    !p.allowProfileChanges &&
     !p.includeEquipmentPreferences &&
     !p.includeCoachingPreferences &&
     !p.includeFollowUp &&

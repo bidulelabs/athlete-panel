@@ -3,6 +3,7 @@ import { XMLParser } from 'fast-xml-parser';
 import { expect, test, type Page } from '@playwright/test';
 import { workspaceStateSchema, type CommandInput } from '@athlete-panel/contracts';
 import { tempoTrioSteps } from '../fixtures/cycling-zwo';
+import { isApiWrite } from '../support/plugin-write';
 
 const omitted = process.env.ZWO_EXPORT_OMITTED === 'true';
 const activationUrl = '/api/plugins/host/plugins';
@@ -177,7 +178,7 @@ test.describe('installed live ZWO export', () => {
 
       const writes: string[] = [];
       page.on('request', (req) => {
-        if (req.method() !== 'GET' && req.url().includes('/api/')) writes.push(req.url());
+        if (isApiWrite(req)) writes.push(req.url());
       });
       await expect(page.getByText(`Your saved FTP is ${ftp} W.`, { exact: false })).toBeVisible();
       await expect(page.getByText('For watt ranges,', { exact: false })).toBeVisible();

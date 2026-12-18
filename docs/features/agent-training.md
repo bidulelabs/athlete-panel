@@ -110,10 +110,12 @@ The command needs the planning scope flag `allowProfileChanges`. **Full coaching
 
 Review shows one before and after row per changed field: **Goals**, **Heart rate zones · Cycling** and **Heart rate zones · Running** (the bounds in bpm, **Not set** for none), **Resting heart rate** and **Maximum heart rate**. Apply and undo are the Training ones, so one undo restores the previous values, and the owner changing the profile after the read asks for a new proposal. A proposal that changes only these fields needs no nutrition permission.
 
+Upgrade. Agent Bridge 2.32 follows the [coordinated upgrade](../development.md#agent-profile-update-upgrade): `pnpm db:migrate` records the new plugin version in the stored composition, with no new SQL migration.
+
 | Situation | Expected result | Verification |
 | --- | --- | --- |
 | Full coaching grant, any of the four fields | Reviewed as before and after rows, applied, undone in one step | [Profile integration](../../tests/integration/agent-profile.test.ts), [review row tests](../../tests/unit/proposal-rows.test.ts) |
-| Plan, no flag, old grant, analysis only, workout logging only | Rejected with no stored proposal | Profile integration, [access tests](../../tests/unit/coaching-access.test.ts) |
+| Plan, no flag, old grant, analysis only, workout logging only | Rejected with no stored proposal; a Plan grant with the flag ticked reads **Customized** | Profile integration, [access tests](../../tests/unit/coaching-access.test.ts) |
 | Another profile field, an empty patch, no saved profile, resting at or above maximum | Rejected before a proposal is stored | Profile integration, [contract tests](../../tests/unit/contracts.test.ts) |
 | Owner changed the profile after the read | New proposal required, profile unchanged | Profile integration |
 

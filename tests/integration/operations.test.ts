@@ -1,3 +1,6 @@
+import { libraryOperations, libraryUpload } from '../../plugins/training/file-library';
+import { libraryFileSchema } from '@athlete-panel/contracts';
+import { mutate } from '../../plugins/training/service';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -71,6 +74,50 @@ describe('matched encrypted backup and isolated database restore', () => {
     process.env.DATABASE_URL = sourceUrl;
     process.env.ENCRYPTION_KEY = encryptionKey;
     await migrate();
+    const fixtureFile = libraryFileSchema.parse(
+      await libraryUpload.handle(
+        {
+          name: 'recovery.gif',
+          bytes: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+        },
+        { idempotencyKey: randomUUID() },
+        { actor: 'owner' },
+      ),
+    );
+    const workoutId = randomUUID();
+    await mutate({
+      commands: [
+        {
+          action: 'workout.create',
+          values: {
+            id: workoutId,
+            schedule: { kind: 'independent', date: '2026-03-16' },
+            sport: 'fitness_equipment',
+            title: 'Recovery circuit',
+          },
+        },
+      ],
+      fileEdits: [
+        {
+          workoutId,
+          fileId: fixtureFile.id,
+          exerciseId: null,
+          usage: 'preparation',
+          remove: false,
+        },
+      ],
+      idempotencyKey: randomUUID(),
+    });
+    await libraryOperations['manage-file'](
+      {
+        id: fixtureFile.id,
+        revision: 1,
+        action: 'archive',
+        confirm: false,
+        idempotencyKey: randomUUID(),
+      },
+      { actor: 'owner' },
+    );
     await closeDatabase();
     await source`insert into host.settings(key,value) values ('operations-fixture',${source.json({ privateText: 'synthetic-private-operations-fixture', encryptedCredential: encrypt('synthetic-provider-credential') })})`;
     await source`insert into host.sessions(token_hash,expires_at) values ('synthetic-session',now()+interval '1 hour')`;
@@ -124,6 +171,17 @@ describe('matched encrypted backup and isolated database restore', () => {
     });
     expect(metadata.release).toBeUndefined(); // Local source backups do not require an image identity.
     expect(metadata.tables).toContain('host.settings');
+    expect(metadata.tables).toContain('training.files');
+    const originals =
+      await source`select f.*,l.workout_id,l.usage from training.files f join training.workout_files l on f.id=l.file_id`;
+    expect(originals).toHaveLength(1);
+    expect(originals[0].archived).toBe(true);
+    expect(await target`select * from training.records`).toEqual(
+      await source`select * from training.records`,
+    );
+    expect(
+      await target`select f.*,l.workout_id,l.usage from training.files f join training.workout_files l on f.id=l.file_id`,
+    ).toEqual(originals);
     const [record] = await target`select value from host.settings where key='operations-fixture'`;
     expect(record.value.privateText).toBe('synthetic-private-operations-fixture');
     expect(decrypt(record.value.encryptedCredential)).toBe('synthetic-provider-credential');

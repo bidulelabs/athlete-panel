@@ -1,3 +1,4 @@
+import { isPluginWrite } from '../support/plugin-write';
 import { chooseHistoryDate } from './history-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { activitySchema, emptyWorkspace, profileSchema } from '@athlete-panel/contracts';
@@ -55,7 +56,7 @@ async function preview(page: Page, units: 'metric' | 'imperial') {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   let mutations = 0;
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/api/plugins/')) mutations++;
+    if (isPluginWrite(request)) mutations++;
   });
   await page.route('**/api/workspace?**', async (route) => {
     const response = await route.fetch();

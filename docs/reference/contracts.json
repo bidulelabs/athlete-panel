@@ -70643,7 +70643,8 @@
                 "workspace",
                 "onboarding",
                 "activity-detail",
-                "plugin-settings"
+                "plugin-settings",
+                "navigation-fact"
               ]
             },
             "title": {

@@ -3,6 +3,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { workoutSchema } from '@athlete-panel/contracts';
 import { weeklyFixture } from '../fixtures/weekly';
 import { buildDemoPlanWorkouts } from '../../scripts/lib/demo-plan';
+import { switchToLightMode } from './theme';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
@@ -102,12 +103,7 @@ test('read-only prescription retains repeat structure, all targets, notes and di
   data.profile!.units = 'imperial';
   await page.reload();
   await expect(page.locator('.page-content')).toBeVisible();
-  await page
-    .getByRole('button', {
-      name: info.project.name === 'mobile' ? 'Change color theme' : 'Switch to light mode',
-      exact: true,
-    })
-    .click();
+  await switchToLightMode(page, info.project.name);
   await trigger.click();
   await expect(prescription).toContainText('1.0 mi');
   await expect(prescription).toContainText('8:03–8:51 / mi');

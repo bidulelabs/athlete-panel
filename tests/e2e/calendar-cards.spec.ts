@@ -2,6 +2,7 @@ import { firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { calendarFixture } from '../fixtures/calendar';
+import { switchToLightMode } from './theme';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
@@ -71,12 +72,7 @@ test('sleep cards show complete, incomplete and score-only data with accessible 
     fullPage: true,
     animations: 'disabled',
   });
-  await page
-    .getByRole('button', {
-      name: info.project.name === 'mobile' ? 'Change color theme' : 'Switch to light mode',
-      exact: true,
-    })
-    .click();
+  await switchToLightMode(page, info.project.name);
   await sleep.click();
   await page.screenshot({
     path: `.runtime/browser/calendar-sleep-${info.project.name}-light.png`,

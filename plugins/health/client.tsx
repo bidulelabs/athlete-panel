@@ -22,6 +22,7 @@ import {
 import { sleepAverageSeconds, sleepNights } from './sleep-duration';
 import { SleepDurationFigure } from './sleep-duration-figure';
 import { historyRange, type HistoryPeriod } from '@athlete-panel/ui/history-range';
+import { LastNightEntry } from './last-night-entry';
 import { useHealthHistory } from './use-history';
 import './history.css';
 
@@ -36,6 +37,8 @@ const METRICS: Record<string, { label: string; unit: string; format?: (n: number
   steps: { label: 'Daily steps', unit: 'steps' },
   stress: { label: 'Stress', unit: '/ 100' },
 };
+
+export const contributions = { 'last-night': LastNightEntry };
 
 export default function HealthPage({ data }: PluginPageProps) {
   const { navigate, envelope } = useWorkspace();

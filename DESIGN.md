@@ -131,7 +131,7 @@ Weekly comparisons use tabular numerals. Units remain adjacent to their values, 
 
 ## Layout
 
-The desktop shell has a fixed 218px sidebar, 32px workspace padding and a seven-column calendar. The sidebar reduces to 190px below 1250px. The phone shell replaces it with a sticky navigation bar below 760px; calendar days become a vertical list with a date rail.
+The desktop shell has a fixed 218px sidebar, 32px workspace padding and a seven-column calendar. The sidebar reduces to 190px below 1250px. Under the name of an entry, a plugin can show one fact line: 11px faint text on at most two lines, a plain statement with no score, verdict or colour about how the athlete is doing, left out when there is nothing to say. The footer is one row, the avatar with the owner's name and **Private instance**, that opens an account menu above it holding **Your server. Your data.**, the theme switch and **Sign out**. The phone shell replaces the sidebar with a sticky navigation bar below 760px; calendar days become a vertical list with a date rail.
 
 The workout inspector sits beside the calendar at wide widths and becomes a shared Radix modal Sheet at 1535px and below. Calendar detail dialogs become bottom sheets below 600px. Weekly headers use container queries so they respond to the available calendar width, including when the inspector is open.
 

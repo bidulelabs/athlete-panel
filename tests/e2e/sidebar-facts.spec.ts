@@ -1,0 +1,172 @@
+import { test, expect, type Page } from '@playwright/test';
+import {
+  emptyWorkspace,
+  eventSchema,
+  healthRecordSchema,
+  profileSchema,
+  workoutSchema,
+} from '@athlete-panel/contracts';
+import { calendarId } from '../fixtures/calendar';
+
+const password = process.env.E2E_PASSWORD;
+if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
+
+function syntheticState(withFacts: boolean) {
+  const state = emptyWorkspace();
+  state.profile = profileSchema.parse({
+    id: 'owner',
+    revision: 1,
+    displayName: 'Alex (synthetic)',
+    timezone: 'Europe/Paris',
+    weekStartsOnPreference: 'monday',
+    units: 'metric',
+  });
+  if (!withFacts) return state;
+  state.workouts = [
+    workoutSchema.parse({
+      id: calendarId(9001),
+      revision: 1,
+      title: 'Threshold intervals',
+      sport: 'running',
+      schedule: { kind: 'independent', date: '2030-01-10' },
+      durationSeconds: 3600,
+    }),
+  ];
+  state.events = [
+    eventSchema.parse({
+      id: calendarId(9002),
+      revision: 1,
+      kind: 'race',
+      title: 'Synthetic ultra',
+      date: '2030-05-03',
+    }),
+  ];
+  state.health = [
+    healthRecordSchema.parse({
+      id: calendarId(9003),
+      revision: 1,
+      provider: 'garmin',
+      externalId: 'synthetic-sidebar-sleep',
+      localDate: '2030-01-10',
+      metric: 'sleepDurationSeconds',
+      value: 26400,
+      measuredAt: '2030-01-10T07:00:00Z',
+    }),
+  ];
+  return state;
+}
+
+async function openWorkspace(page: Page, withFacts: boolean) {
+  const state = syntheticState(withFacts);
+  await page.clock.setFixedTime(new Date('2030-01-10T12:00:00Z'));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/api/workspace?**', async (route) => {
+    const response = await route.fetch();
+    const envelope = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...envelope,
+        state,
+        garmin: {
+          ...envelope.garmin,
+          lastSync: withFacts ? '2030-01-10T06:42:00.000Z' : null,
+        },
+        activitySources: { ...envelope.activitySources, selected: ['garmin'] },
+      },
+    });
+  });
+  await page.goto('/login');
+  await page.getByLabel('Password', { exact: true }).fill(password!);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
+  const opener = page.getByRole('button', { name: 'Open navigation', exact: true });
+  if (await opener.isVisible()) await opener.click();
+}
+
+const entry = (page: Page, name: string) =>
+  page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('link', { name, exact: true });
+
+test('each entry says one plain fact from its own page', async ({ page }) => {
+  await openWorkspace(page, true);
+  await expect(entry(page, 'Calendar')).toHaveAccessibleDescription(
+    'Today: Threshold intervals, 1h',
+  );
+  await expect(entry(page, 'Races')).toHaveAccessibleDescription('Synthetic ultra: 16 weeks to go');
+  await expect(entry(page, 'Health')).toHaveAccessibleDescription('Last night 7h 20m');
+  await expect(entry(page, 'Garmin import')).toHaveAccessibleDescription(
+    /^Garmin synced today at \d\d:\d\d$/,
+  );
+  await expect(page.getByText('Today: Threshold intervals, 1h', { exact: true })).toBeVisible();
+  for (const name of ['Charts', 'Training plans', 'Activities', 'Settings'])
+    await expect(entry(page, name)).not.toHaveAccessibleDescription(/.+/);
+  await page.getByRole('navigation', { name: 'Main navigation' }).screenshot({
+    path: test.info().outputPath('sidebar-facts.png'),
+  });
+});
+
+function recordTodayReads(page: Page) {
+  const reads: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/workspace?from=2030-01-10&to=2030-01-10'))
+      reads.push(request.url());
+  });
+  return reads;
+}
+
+test('weeks that include today feed the facts without another read', async ({ page }) => {
+  const todayReads = recordTodayReads(page);
+  await openWorkspace(page, true);
+  await expect(entry(page, 'Calendar')).toHaveAccessibleDescription(
+    'Today: Threshold intervals, 1h',
+  );
+  expect(todayReads).toHaveLength(0);
+});
+
+test('weeks away from today still show the facts, from one read of today', async ({ page }) => {
+  const todayReads = recordTodayReads(page);
+  await openWorkspace(page, true);
+  await page.goto('/calendar?date=2030-06-03');
+  await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
+  const opener = page.getByRole('button', { name: 'Open navigation', exact: true });
+  if (await opener.isVisible()) await opener.click();
+  await expect(entry(page, 'Calendar')).toHaveAccessibleDescription(
+    'Today: Threshold intervals, 1h',
+  );
+  await expect(entry(page, 'Health')).toHaveAccessibleDescription('Last night 7h 20m');
+  expect(todayReads).toHaveLength(1);
+});
+
+test('an entry with nothing to say gets no line', async ({ page }) => {
+  await openWorkspace(page, false);
+  await expect(entry(page, 'Calendar')).toBeVisible();
+  await expect(page.locator('.nav-fact:not(:empty)')).toHaveCount(0);
+  await expect(entry(page, 'Calendar')).not.toHaveAccessibleDescription(/.+/);
+});
+
+test('the account menu holds the privacy line, the theme switch and Sign out', async ({ page }) => {
+  await openWorkspace(page, false);
+  await expect(page.getByText('Your server. Your data.', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
+
+  const account = page.getByRole('button', { name: 'Account menu', exact: true });
+  await expect(account).toContainText('Alex (synthetic)');
+  await expect(account).toContainText('Private instance');
+  await account.click();
+  await expect(page.getByText('Your server. Your data.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeEnabled();
+
+  await page.getByRole('button', { name: 'Switch to light mode', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
+
+  await account.click();
+  await expect(
+    page.getByRole('button', { name: 'Switch to dark mode', exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
+  await expect(account).toBeFocused();
+});

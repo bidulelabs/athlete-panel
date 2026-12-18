@@ -9,6 +9,7 @@ import {
 import { addDays, localDate } from '../../packages/ui/src/calendar-dates';
 import { offlineRange } from '../../plugins/calendar/offline/snapshot';
 import type { Profile, WorkspaceState } from '@athlete-panel/contracts';
+import { openAccountMenu } from './theme';
 
 const origin = process.env.PLAYWRIGHT_BASE_URL!;
 const headers = { Origin: origin };
@@ -578,6 +579,7 @@ test('removal survives browsing and sign-out clears a saved calendar in another 
   await expect(other.getByRole('button', { name: 'Go to date', exact: true })).toBeVisible();
   const menu = page.getByRole('button', { name: 'Open navigation' });
   if (await menu.isVisible()) await menu.click();
+  await openAccountMenu(page);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(other.getByText(/No saved calendar available/)).toBeVisible();

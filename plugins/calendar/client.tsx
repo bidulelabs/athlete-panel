@@ -51,9 +51,13 @@ import type { PhoneCalendarPosition } from './navigation';
 import { SavedCalendar } from './offline/saved-calendar';
 import { useWorkoutDrag } from './workout-drag';
 import { isCurrentSlot, scheduledWorkouts, scheduleOnDate } from './workout-move';
+import { TodaysWorkoutsEntry } from './todays-workouts-entry';
 import { OfflineCalendarFooter, OfflineCalendarSync, OfflineCalendarWarning } from './offline/sync';
 
-export const contributions = { 'offline-calendar': OfflineCalendarSync };
+export const contributions = {
+  'offline-calendar': OfflineCalendarSync,
+  'todays-workouts': TodaysWorkoutsEntry,
+};
 
 type EditorState = {
   kind: 'note' | 'event' | 'injury';

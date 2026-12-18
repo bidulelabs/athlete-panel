@@ -1,6 +1,7 @@
 import { expectPhoneDayAtTop, firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
+import { switchToLightMode } from './theme';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
@@ -115,12 +116,7 @@ test('saved week starts align headings, navigation and totals without moving wor
       fullPage: true,
       animations: 'disabled',
     });
-    await page
-      .getByRole('button', {
-        name: info.project.name === 'mobile' ? 'Change color theme' : 'Switch to light mode',
-        exact: true,
-      })
-      .click();
+    await switchToLightMode(page, info.project.name);
     await page.screenshot({
       path: `.runtime/browser/week-start-${info.project.name}-light.png`,
       fullPage: true,

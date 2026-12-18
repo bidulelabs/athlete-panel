@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Navigation
+
+- The sidebar now shows one short fact under some entries: today's session under **Calendar**, the next race and its countdown under **Races**, last night's sleep under **Health**, the last sync under **Garmin import** and the proposals waiting under **Agent workspace**. A line is left out when there is nothing to say. The privacy line, the theme switch and **Sign out** moved into a menu opened from the account row at the bottom. Upgrade as usual: `pnpm db:migrate` records the new Calendar, Race analysis, Health and Garmin plugin versions, and open tabs need a reload.
+
 ### Race preparation
 
 - The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal. No upgrade steps.

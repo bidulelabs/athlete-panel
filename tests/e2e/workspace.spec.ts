@@ -5,6 +5,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { goToCalendarDate } from './calendar-picker';
 import { addDays, startOfWeek } from '../../packages/ui/src/calendar-dates';
 import { syntheticGpx } from '../fixtures/race-analysis';
+import { switchToLightMode } from './theme';
 
 const password = process.env.E2E_PASSWORD;
 if (!password && process.env.E2E_PUBLIC_DEMO !== 'true')
@@ -340,11 +341,7 @@ test('keyboard dialog controls, theme persistence and failed-save recovery', asy
   page,
 }, info) => {
   await login(page);
-  const theme = page.getByRole('button', {
-    name: info.project.name === 'mobile' ? 'Change color theme' : 'Switch to light mode',
-    exact: true,
-  });
-  await theme.click();
+  await switchToLightMode(page, info.project.name);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');

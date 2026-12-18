@@ -1,5 +1,6 @@
 'use client';
 import type { ImportStream, ImportScope } from '@athlete-panel/contracts';
+import { LastSyncEntry } from './last-sync-entry';
 import { OnboardingConnection } from './onboarding-contribution';
 import {
   CalendarKeyExpiryReminder,
@@ -11,6 +12,7 @@ export const contributions = {
   'import-controls': ImportControlsLink,
   connection: OnboardingConnection,
   'key-expiry': CalendarKeyExpiryReminder,
+  'last-sync': LastSyncEntry,
 };
 import { Alert } from '@athlete-panel/ui';
 import { useConfirm } from '@athlete-panel/ui';

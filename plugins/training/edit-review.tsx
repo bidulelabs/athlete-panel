@@ -3,6 +3,7 @@
 import {
   workoutFeedbackSchema,
   type CommandInput,
+  type FileEdit,
   type Plan,
   type Workout,
 } from '@athlete-panel/contracts';
@@ -116,6 +117,7 @@ export function useEditReview(
   onClose: () => void,
   readCommands: (form: HTMLFormElement) => CommandInput[],
   onSaved?: (saved: Workout) => void,
+  fileEdits?: () => Promise<FileEdit[]>,
 ) {
   const { request, from, refresh } = useWorkspace();
   const [key] = useState(requestId);
@@ -139,7 +141,12 @@ export function useEditReview(
   async function write(payload: ReviewedWrite) {
     const sequence = ++attempt.current;
     try {
-      return await request('training', 'mutate', payload);
+      const edits = await fileEdits?.();
+      return await request(
+        'training',
+        'mutate',
+        edits?.length ? { ...payload, fileEdits: edits } : payload,
+      );
     } catch (error) {
       // Keep the entire reviewed transaction, including strength commands and
       // its original key, if the server may already have applied it.

@@ -3,6 +3,7 @@ import {
   proposalReviewRequestSchema,
   proposalReviewSchema,
 } from './proposal-review';
+import { fileOperations, fileEditSchema } from './workout-files';
 import { z } from 'zod';
 import {
   trainerRideSchema,
@@ -91,8 +92,15 @@ export const operationContracts = {
     'choose-activity-source': operation(activitySourceChoiceSchema, activitySourceChoiceSchema),
   },
   training: {
+    ...fileOperations,
     mutate: operation(
-      z.object({ commands: commandsSchema, idempotencyKey: z.uuid() }).strict(),
+      z
+        .object({
+          commands: commandsSchema,
+          idempotencyKey: z.uuid(),
+          fileEdits: z.array(fileEditSchema).max(500).optional(),
+        })
+        .strict(),
       savedCommandsResponseSchema,
     ),
     undo: operation(undo, mutationResponseSchema),

@@ -6,7 +6,7 @@
   "hostApi": "^1.9.0",
   "activation": "live",
   "dependencies": {
-    "training": "^2.35.0",
+    "training": "^2.36.0",
     "athlete": "^1.14.0",
     "activity-records": "^2.9.0"
   },

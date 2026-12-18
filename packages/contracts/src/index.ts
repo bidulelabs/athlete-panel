@@ -1,5 +1,6 @@
 export * from './domain';
 export * from './trainer';
+export * from './workout-files';
 export * from './equipment';
 export * from './coaching-access';
 export * from './onboarding';

@@ -5,6 +5,7 @@ import {
   type TrainerRide,
   type CommandInput,
 } from '@athlete-panel/contracts';
+import { isApiWrite } from '../support/plugin-write';
 
 const omitted = process.env.TRAINER_CONTROL_OMITTED === 'true';
 const activationUrl = '/api/plugins/host/plugins';
@@ -386,7 +387,7 @@ test.describe('installed live smart trainer control', () => {
       // Track any unintended backend writes during the entire trainer session
       const writes: string[] = [];
       page.on('request', (req) => {
-        if (req.method() !== 'GET' && req.url().includes('/api/')) writes.push(req.url());
+        if (isApiWrite(req)) writes.push(req.url());
       });
 
       // Connect mocked KICKR CORE and verify indication-before-control handshake

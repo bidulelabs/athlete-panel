@@ -1,3 +1,4 @@
+import { isPluginWrite } from '../support/plugin-write';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { calendarId } from '../fixtures/calendar';
 import { plansFixture } from '../fixtures/plans';
@@ -19,12 +20,7 @@ async function preview(page: Page, changes: AuditEntry[] = []) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('request', (request) => {
-    if (
-      request.method() === 'POST' &&
-      request.url().includes('/api/plugins/') &&
-      !request.url().endsWith('/history-details')
-    )
-      writes++;
+    if (isPluginWrite(request)) writes++;
   });
   await page.clock.setFixedTime(new Date('2030-10-29T12:00:00Z'));
   await page.emulateMedia({ reducedMotion: 'reduce' });

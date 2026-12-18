@@ -5,7 +5,7 @@
   "version": "2.9.0",
   "hostApi": "^1.5.0",
   "dependencies": {
-    "training": "^2.35.0"
+    "training": "^2.36.0"
   },
   "required": true,
   "routes": [

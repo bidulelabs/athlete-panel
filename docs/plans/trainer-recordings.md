@@ -7,7 +7,7 @@ On 2026-12-18 the owner approved the Trainer implementation plan in Codex. The o
 ## Implementation
 
 - [Trainer](../features/trainer-control.md) uses the existing prescription expansion, FTMS transport and session engine. A separate Bluetooth subscription supplies optional heart rate.
-- [Recording decision](../decisions/047-trainer-recordings.md) and [activity review](../features/activity-summary.md#trainer-and-watch-recordings) cover owner-only saving, retry, the new projection and explicit matching. The private ride table is installed through Activity Records migration 007.
+- [Recording decision](../decisions/048-trainer-recordings.md) and [activity review](../features/activity-summary.md#trainer-and-watch-recordings) cover owner-only saving, retry, the new projection and explicit matching. The private ride table is installed through Activity Records migration 007.
 - [Upgrade notes](../changelog.md#unreleased) apply to the coordinated release. No shared visual conventions changed.
 
 ## Verification

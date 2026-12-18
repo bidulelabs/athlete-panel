@@ -2,8 +2,8 @@
   "id": "training",
   "name": "Training",
   "description": "Plans, workouts and recorded completion",
-  "version": "2.35.0",
-  "hostApi": "^1.9.0",
+  "version": "2.36.0",
+  "hostApi": "^1.10.0",
   "dependencies": {},
   "required": true,
   "routes": [
@@ -16,7 +16,8 @@
   "migrations": [
     "migrations/001-initial.sql",
     "migrations/002-identity-index.sql",
-    "migrations/003-history-reads.sql"
+    "migrations/003-history-reads.sql",
+    "migrations/004-workout-files.sql"
   ],
   "services": [],
   "jobs": [],

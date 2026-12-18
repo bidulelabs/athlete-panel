@@ -628,9 +628,17 @@ Before replacing a manual Compose release that ran backups as root, [create and 
 
    If verification fails, stop before migrating or retiring the old setup. Check the bind paths, numeric ownership, retained keys and archive. Use the same service account for the [restore output directory](#advanced-manual-restore-and-owner-recovery).
 
+### Workout files upgrade
+
+Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) with a fresh verified backup. Run `pnpm db:migrate` during maintenance to apply Training migration `004-workout-files.sql` and record Training 2.36.0, Calendar 2.10.0 and Agent Bridge 2.32.0 in the installed composition. The migration adds three tables. There is no media directory to mount. For rollback, restore the matching backup and previous application build together.
+
+Install the pinned packages, rebuild web and worker together and serve the generated public reader, `sw.js` and `workout-pdf-worker.mjs` from the web origin. The PDF worker must be served as JavaScript. Check free space for database growth, encrypted backups and restore staging.
+
+The packaged proxy and web CSP allow `blob:` for images. Add it to `img-src` in any extra proxy policy. Keep authentication in front of download URLs and bypass shared caches for private API routes. Allow a request body of at least 20 MiB plus 16 KiB multipart overhead. Open Calendar online once on each device after upgrading. Check **Offline details** before relying on a download. [Workout files](features/workout-files.md)
+
 ### Content security policy and the optional race base map
 
-The shipped `Caddyfile` sends `Referrer-Policy same-origin` and a `Content-Security-Policy` whose `img-src` is `'self' https://data.geopf.fr`. Race analysis can draw the course route over the Plan IGN v2 map. The owner turns it on per browser from the route figure and it is off by default (see [race analysis](features/race-analysis.md)). While it is on, that browser loads map tiles from `data.geopf.fr`, so IGN sees the browser's IP address, its user agent and the tile coordinates, which show the area of the course. With the shipped `Referrer-Policy` the browser sends no `Referer`, so the address of your server is not disclosed. With the map off, no request goes to that host.
+The shipped `Caddyfile` sends `Referrer-Policy same-origin` and a `Content-Security-Policy` whose `img-src` is `'self' blob: https://data.geopf.fr`. Race analysis can draw the course route over the Plan IGN v2 map. The owner turns it on per browser from the route figure and it is off by default (see [race analysis](features/race-analysis.md)). While it is on, that browser loads map tiles from `data.geopf.fr`, so IGN sees the browser's IP address, its user agent and the tile coordinates, which show the area of the course. With the shipped `Referrer-Policy` the browser sends no `Referer`, so the address of your server is not disclosed. With the map off, no request goes to that host.
 
 - Hosted installations: the coordinated upgrade writes the new `Caddyfile` like any other ingress change. Nothing else is needed.
 - An installation with its own ingress (`--ingress external`) or an edited `Caddyfile` must add `https://data.geopf.fr` to the `img-src` of its policy and keep `Referrer-Policy` at `same-origin` or stricter. Without the `img-src` entry the browser blocks the tiles: the route figure says no map could be loaded and the route itself is unaffected. A more permissive `Referrer-Policy` sends the address of your server to IGN.

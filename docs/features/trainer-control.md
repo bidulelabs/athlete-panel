@@ -4,7 +4,7 @@
 
 The owner can control an indoor smart trainer that implements Bluetooth Low Energy Fitness Machine Service (**FTMS `0x1826`**)—such as a Wahoo KICKR CORE—directly from the authenticated Athlete Panel workspace in Chromium browsers (**Chrome, Edge, Brave, Opera**) on **macOS, Windows, Linux, ChromeOS, and Android**. The optional personal source plugin ships bundled in the standard release, disabled by default, and supports instant live activation from **Plugins**. [Issue #273](https://github.com/bidulelabs/athlete-panel/issues/273)
 
-Trainer drives resistance and records finished rides in [Activities](activity-summary.md). A separate Bluetooth heart-rate sensor is optional. The [recording decision](../decisions/047-trainer-recordings.md) explains how a watch can supply missing measurements. The app does not export FIT or TCX files.
+Trainer drives resistance and records finished rides in [Activities](activity-summary.md). A separate Bluetooth heart-rate sensor is optional. The [recording decision](../decisions/048-trainer-recordings.md) explains how a watch can supply missing measurements. The app does not export FIT or TCX files.
 
 ## Intended behavior
 

@@ -1,9 +1,13 @@
+import { libraryOperations, libraryUpload, downloadFile } from './file-library';
 import { mutate, undoChange } from './service';
 import { changeDetails } from './history-read';
 import { linkCandidates } from './calendar-read';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 export default {
+  uploads: { file: libraryUpload },
+  downloads: { file: downloadFile(false), thumbnail: downloadFile(true) },
   operations: {
+    ...libraryOperations,
     mutate,
     undo: undoChange,
     'history-details': changeDetails,

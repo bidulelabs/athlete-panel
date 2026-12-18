@@ -255,7 +255,6 @@ describe('versioned domain contracts', () => {
 describe('agent command contract', () => {
   it('refuses owner-only actions that the owner command schema accepts', () => {
     for (const command of [
-      { action: 'profile.set', expectedRevision: null, values: {} },
       {
         action: 'workout.clearCompletion',
         id,
@@ -290,6 +289,41 @@ describe('agent command contract', () => {
       ]);
   });
 
+  it('accepts profile.set for goals and heart rate settings only, on a saved profile', () => {
+    const set = (values: Record<string, unknown>, expectedRevision: number | null = 1) =>
+      agentCommandSchema.safeParse({ action: 'profile.set', expectedRevision, values });
+    for (const values of [
+      { goals: 'Finish a 50 km trail race in June.' },
+      { heartRateZones: { cycling: [120, 140], running: [130, 150, 165] } },
+      { restingHeartRateBpm: 52 },
+      { maxHeartRateBpm: null },
+      { goals: '', restingHeartRateBpm: null, maxHeartRateBpm: 188 },
+    ])
+      expect(set(values).success).toBe(true);
+    for (const values of [
+      {},
+      { displayName: 'Synthetic' },
+      { units: 'imperial' },
+      { timezone: 'Europe/Paris' },
+      { ftpWatts: 250 },
+      { weeklyAvailability: {} },
+      { nutrition: {} },
+      { heartRateZones: { cycling: [140, 120], running: [] } },
+      { heartRateZones: { cycling: [] } },
+      { restingHeartRateBpm: 10 },
+      { goals: 'x'.repeat(4001) },
+    ])
+      expect(set(values).success).toBe(false);
+    expect(set({ goals: 'Run' }, null).success).toBe(false);
+    expect(
+      agentCommandSchema.safeParse({ action: 'profile.set', values: { goals: 'Run' } }).success,
+    ).toBe(false);
+    expect(
+      commandSchema.safeParse({ action: 'profile.set', expectedRevision: null, values: {} })
+        .success,
+    ).toBe(true);
+  });
+
   it('lets an agent propose a warm-up that ends on the lap button', () => {
     const workout = create(3600);
     expect(
@@ -321,7 +355,7 @@ describe('agent command contract', () => {
         if (isNumber(property) && !property.description) undescribed.push(`${path}.${name}`);
     };
     visit(contract, 'agentCommands');
-    expect((contract.items as { oneOf: unknown[] }).oneOf).toHaveLength(29);
+    expect((contract.items as { oneOf: unknown[] }).oneOf).toHaveLength(30);
     expect(undescribed).toEqual([]);
   });
 });

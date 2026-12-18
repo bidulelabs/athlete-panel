@@ -64,7 +64,7 @@ export const scheduleSchema = z
 export type Schedule = z.infer<typeof scheduleSchema>;
 
 export const heartRateZoneBoundsSchema = z
-  .array(z.number().int().min(1).max(300))
+  .array(z.number().int().min(1).max(300).describe('Upper bound of a zone, in beats per minute.'))
   .max(6)
   .refine(
     (values) =>
@@ -1752,6 +1752,32 @@ const equipmentCommand = z
     ),
   })
   .strict();
+const agentProfileSetCommand = z
+  .object({
+    action: z.literal('profile.set'),
+    expectedRevision: revisionSchema.describe(
+      'Revision of the athlete profile when it was read (profile.revision). The command is refused if the profile changed since.',
+    ),
+    values: nonemptyPatch(
+      z
+        .object({
+          goals: notes.describe(
+            'Complete new text of the athlete goals. It replaces the saved text, so keep what is still true.',
+          ),
+          heartRateZones: heartRateZones.describe(
+            'Zone upper bounds for cycling and for running, in ascending order. It replaces both lists, so send the one that does not change as it is.',
+          ),
+          restingHeartRateBpm: restingHeartRateBpm.describe(
+            'Resting heart rate in beats per minute, or null to clear it. It must stay below the maximum heart rate.',
+          ),
+          maxHeartRateBpm: maxHeartRateBpm.describe(
+            'Maximum heart rate in beats per minute, or null to clear it.',
+          ),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
 const preferencesCommand = z
   .object({
     action: z.literal('coachingPreferences.update'),
@@ -1852,6 +1878,7 @@ const injuryCommands = [
 ] as const;
 const agentCommandsWithoutScenarios = [
   ...injuryCommands,
+  agentProfileSetCommand,
   preferencesCommand,
   equipmentCommand,
   planCreateCommand,
@@ -2234,6 +2261,7 @@ export const planningScopeSchema = z
       .optional(),
     allowEventCreation: z.boolean().optional(),
     allowPhaseChanges: z.boolean().optional(),
+    allowProfileChanges: z.boolean().optional(),
     allowNutritionChanges: z.boolean().optional(),
     allowRaceScenarios: z.boolean().optional(),
     allowStrengthLogs: z.boolean().optional(),
@@ -2287,6 +2315,7 @@ export const planningScopeSchema = z
         scope.includeFollowUp ||
         scope.allowEventCreation ||
         scope.allowPhaseChanges ||
+        scope.allowProfileChanges ||
         scope.includeNotes ||
         !scope.allowStrengthLogs ||
         !!scope.allowWorkoutLogs !== (scope.logOnly === 'workout.complete'))
@@ -2491,6 +2520,7 @@ export function describeAgentAccess(
           ...(planning.logOnly ? ['Only requested workout logging actions can be proposed.'] : []),
           `Training proposals: ${agentDateLabel(planning)}; profile, training, events, injuries, activities and health; ${planning.includeNotes ? 'private notes included' : 'private notes excluded'}.`,
           `Create races and goals: ${planning.allowEventCreation === true ? 'permitted within the proposal dates' : 'not permitted'}.`,
+          `Change goals and heart rate settings: ${planning.allowProfileChanges === true ? 'permitted, for the goals text, heart rate zones, resting and maximum heart rate' : 'not permitted'}.`,
           `Change plan phases: ${planning.allowPhaseChanges === true ? 'permitted for phases within the proposal dates' : 'not permitted'}.`,
           planning.allowWorkoutLogs
             ? 'Log workouts: permitted for workouts performed within the proposal dates, including weights, sets and reps.'

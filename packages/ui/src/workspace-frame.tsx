@@ -16,6 +16,7 @@ import {
   Settings2,
   ShieldCheck,
   Sun,
+  Sunrise,
   Terminal,
   X,
 } from 'lucide-react';
@@ -52,7 +53,9 @@ export function NavigationIcon({ name }: { name: string }) {
                   ? Bike
                   : value === 'flag'
                     ? Flag
-                    : Activity;
+                    : value === 'sunrise'
+                      ? Sunrise
+                      : Activity;
   return <Icon size={19} strokeWidth={1.6} />;
 }
 

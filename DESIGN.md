@@ -197,6 +197,10 @@ Recent changes is a secondary header action. Use the shared `HistorySheet` also 
 
 A recent verified local backup is a healthy supported state. Keep its off-server limitation visible as plain supporting text, without warning styling or an alert role. Use the existing status/warning treatment for failed, missing, stalled, overdue or unverified backups. [Hosted operations](docs/features/hosted-operations.md) owns these state definitions.
 
+### Today page
+
+The page opens with its title, then one 22px sentence with the date and the number of planned workouts. Under it, facts from the `dashboard` slot sit in a flat grid of two columns on desktop and one on a phone: a 12px muted heading, then 15px sentences, with a single border above each fact and no card surface, icon or tint. A fact never uses colour to say how the athlete is doing and the page has no score. The workouts below reuse the Calendar workout card unchanged. A fact placeholder is one skeleton line; a failed fact shows its error and **Try again** inside its own section. [Today](docs/features/today.md)
+
 ### Navigation and motion
 
 Navigation combines Lucide icons and text, with orange for the active route, which also carries `aria-current="page"`. A **Skip to main content** link is the first Tab stop on every page: it stays out of sight until focused, then shows as an orange button with a dark label at the top left. A small orange dot at the end of a link says something there needs the owner: Plugins when a plugin change is pending, Agent workspace when proposals wait for review. The Agent workspace dot has a text description for assistive technology that leaves the link's name unchanged. Use the same icon family throughout. State transitions remain short; the weekly reveal uses 180ms. Honor reduced motion while keeping the state change understandable.

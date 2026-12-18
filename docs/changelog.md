@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- New **Today** page, linked in the sidebar after Calendar. It names the date and how many workouts are planned, then shows the facts your plugins add: last night's sleep against the 30-night average, the next race and its countdown, resting heart rate and HRV against your usual range, and training load in words, each worded as on its own page. It shows no score. Today's workouts follow, as on the Calendar. A plugin that is off adds nothing. Calendar is still the start page. See [Today](features/today.md). To upgrade, run the normal `pnpm db:migrate` step to record the plugin versions. There is no new SQL migration.
+
 ## v0.15.0 (2026-12-17)
 
 You can now plan strength workouts around the equipment you have, choose a simpler race plan for road events and review how past runs or hikes affect your estimated finish time.

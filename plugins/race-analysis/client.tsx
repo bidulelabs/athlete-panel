@@ -31,6 +31,7 @@ import { CourseRoute, ElevationProfile } from './course-figures';
 import { stretchWithin, type Stretch } from './cursor-stats';
 import { UploadDialog } from './upload-dialog';
 import { ReferenceEfforts } from './reference-efforts';
+import { NextRaceEntry } from './next-race-entry';
 import { Preparation } from './preparation';
 import { PreparationSections } from './preparation-sections';
 import { RaceCard } from './race-card-tab';
@@ -733,4 +734,7 @@ function RaceCourseLink({ data, selection }: PluginPageProps & { selection?: Ext
     </Button>
   ) : null;
 }
-export const contributions = { 'race-course-link': RaceCourseLink };
+export const contributions = {
+  'race-course-link': RaceCourseLink,
+  'today-next-race': NextRaceEntry,
+};

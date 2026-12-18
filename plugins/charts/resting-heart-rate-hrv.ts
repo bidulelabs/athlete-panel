@@ -15,6 +15,10 @@ export type NightRow = {
 };
 
 export const metricUnit = { restingHeartRateBpm: 'bpm', hrvMilliseconds: 'ms' } as const;
+export const nightMetrics: { metric: NightMetric; title: string; name: string }[] = [
+  { metric: 'restingHeartRateBpm', title: 'Resting heart rate', name: 'resting heart rate' },
+  { metric: 'hrvMilliseconds', title: 'Heart rate variability (HRV)', name: 'HRV' },
+];
 export const averageNights = 7;
 export const recentNights = 7;
 export const averageMinimumMeasuredNights = 4;

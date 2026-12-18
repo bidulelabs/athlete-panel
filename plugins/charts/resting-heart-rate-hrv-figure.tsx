@@ -11,19 +11,14 @@ import {
   nightState,
   recentNights,
   metricUnit,
+  nightMetrics,
   usualRangeStandardDeviations,
   usualRangeMinimumNights,
-  type NightMetric,
 } from './resting-heart-rate-hrv';
 
 const NightlyChart = lazy(() => import('./nightly-chart'));
 
 const sideIcon = { below: ArrowDown, inside: Check, above: ArrowUp } as const;
-
-const nightMetrics: { metric: NightMetric; title: string; name: string }[] = [
-  { metric: 'restingHeartRateBpm', title: 'Resting heart rate', name: 'resting heart rate' },
-  { metric: 'hrvMilliseconds', title: 'Heart rate variability (HRV)', name: 'HRV' },
-];
 
 export function RestingHeartRateHrvFigure({
   summary,

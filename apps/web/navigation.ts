@@ -2,6 +2,7 @@ import type { WorkspaceWorkoutScope } from '@athlete-panel/contracts';
 
 export const workoutScopes: Record<string, WorkspaceWorkoutScope> = {
   '/calendar': 'calendar',
+  '/today': 'calendar',
   '/charts': 'calendar',
   '/plans': 'plans',
   '/races': 'all',

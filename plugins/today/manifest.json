@@ -1,0 +1,24 @@
+{
+  "id": "today",
+  "name": "Today",
+  "description": "Today's workouts and the facts other plugins add",
+  "version": "1.0.0",
+  "hostApi": "^1.6.0",
+  "dependencies": {
+    "calendar": "^2.10.0",
+    "training": "^2.17.0"
+  },
+  "required": false,
+  "routes": [
+    {
+      "path": "/today",
+      "title": "Today",
+      "icon": "Sunrise"
+    }
+  ],
+  "migrations": [],
+  "services": [],
+  "jobs": [],
+  "capabilities": [],
+  "client": "client.tsx"
+}

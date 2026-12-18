@@ -2,7 +2,7 @@
   "id": "race-analysis",
   "name": "Race analysis",
   "description": "GPX courses, elevation and estimates from your past efforts",
-  "version": "1.27.0",
+  "version": "1.28.0",
   "hostApi": "^1.4.0",
   "dependencies": {
     "activity-records": "^2.8.0",
@@ -22,6 +22,11 @@
       "id": "race-course-link",
       "kind": "inspector",
       "title": "Course analysis"
+    },
+    {
+      "id": "today-next-race",
+      "kind": "dashboard",
+      "title": "Next race"
     }
   ],
   "schema": "race_analysis",

@@ -42,3 +42,8 @@ export function sleepSentence(nights: SleepNight[], today: string) {
     return `${opening} not recorded. The ${nights.length}-night average is ${average}.`;
   return `${opening} ${duration(last.seconds)}, against a ${nights.length}-night average of ${average}.`;
 }
+
+export const sleepNightCount = 30;
+
+export const sleepTodayText = (nights: SleepNight[], today: string) =>
+  sleepSentence(nights, today) ?? `No sleep duration recorded in the last ${nights.length} nights.`;

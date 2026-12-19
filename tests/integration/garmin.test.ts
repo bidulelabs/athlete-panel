@@ -1922,6 +1922,17 @@ describe('durable Garmin worker with synthetic Personal API', () => {
       ]);
     });
 
+    it('refuses a replacement key until the worker has verified it against the account', async () => {
+      await bootstrap();
+      await configure({ key: 'synthetic-replacement-key' });
+      fetcher.mockClear();
+      await expect(readGarminActivityRoute('555:9007199254740993123')).rejects.toMatchObject({
+        code: 'garmin_unavailable',
+        status: 409,
+      });
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+
     it('refuses an activity of another account, or without an account, before calling Garmin', async () => {
       await bootstrap();
       fetcher.mockClear();
@@ -2027,6 +2038,7 @@ describe('durable Garmin worker with synthetic Personal API', () => {
         await takeStep();
         const [run] = (await loadWorkspace()).activities;
         await configure({ key: 'synthetic-replacement-key' });
+        await connection()`update host.settings set value = jsonb_set(value, '{verifiedGeneration}', value->'generation') where key='garmin'`;
         await connection()`delete from host.settings where key='garminToken'`;
         activityDetails = { geoPolylineDTO: { polyline: runPolyline } };
         fetcher.mockClear();

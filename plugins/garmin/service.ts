@@ -522,9 +522,9 @@ function clientFor(config: Configuration) {
 export async function readGarminActivityRoute(externalId: string) {
   const config = await getConfiguration();
   assert(
-    config?.encryptedKey && !config.paused,
+    config?.encryptedKey && !config.paused && config.verifiedGeneration === config.generation,
     'garmin_unavailable',
-    'Garmin import is not connected, so the route of this activity cannot be read.',
+    'Garmin import is not connected and verified, so the route of this activity cannot be read.',
     409,
   );
   const [, accountId, garminActivityId] = /^(.+):(\d+)$/.exec(externalId) ?? [];

@@ -79,7 +79,9 @@
   flex-shrink: 0;
 }
 .week-header-value {
-  white-space: nowrap;
+  min-width: 0;
+  text-align: left;
+  text-wrap: pretty;
 }
 .week-header-value strong {
   color: var(--text);

@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expectPhoneDayAtTop, firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
@@ -12,15 +13,7 @@ async function login(page: Page) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
 }
-async function navigate(page: Page, name: string) {
-  const opener = page.getByRole('button', { name: 'Open navigation' });
-  if (await opener.isVisible()) await opener.click();
-  await page
-    .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name, exact: true })
-    .click();
-  await expect(page.getByRole('dialog', { name: 'Navigation', exact: true })).not.toBeVisible();
-}
+
 async function state(page: Page) {
   const response = await page.request.get('/api/workspace?from=2029-12-31&to=2030-01-27');
   expect(response.ok()).toBe(true);

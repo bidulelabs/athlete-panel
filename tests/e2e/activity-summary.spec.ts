@@ -67,10 +67,8 @@ async function preview(page: Page, units: 'metric' | 'imperial') {
   await page.getByLabel('Password', { exact: true }).fill(password!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
-  const menu = page.getByRole('button', { name: 'Open navigation' });
-  if (await menu.isVisible()) await menu.click();
   const link = page
-    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('navigation', { name: 'Calendar pages' })
     .getByRole('link', { name: 'Activities', exact: true });
   await link.focus();
   await page.keyboard.press('Enter');
@@ -234,10 +232,8 @@ test('the sport, subgroup and search filters survive a reload and ignore unknown
   await expect(search).toHaveValue('Complete');
   await expect(page.getByRole('button', { name: /^View / })).toHaveCount(1);
 
-  const menu = page.getByRole('button', { name: 'Open navigation' });
-  if (await menu.isVisible()) await menu.click();
   await page
-    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('navigation', { name: 'Calendar pages' })
     .getByRole('link', { name: 'Activities', exact: true })
     .click();
   await expect(page).toHaveURL(/\/activities$/);

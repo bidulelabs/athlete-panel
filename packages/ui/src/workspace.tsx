@@ -292,21 +292,27 @@ export function WorkspaceApp({
   const [refreshing, setRefreshing] = useState(false);
   const refreshSequence = useRef(0);
   const profile = envelope?.state.profile;
-  const openLocation = useCallback(() => {
-    const next = window.location.pathname === '/' ? '/calendar' : window.location.pathname;
-    if (next === '/calendar') {
-      const { date: requested, workoutId } = calendarReviewFromSearch(window.location.search);
-      setInitialWorkoutId(workoutId);
-      if (requested || window.matchMedia(workspaceMobileQuery).matches) {
-        setAnchorDate(
-          requested ??
-            (profile === undefined ? undefined : localDate(new Date(), profile?.timezone)),
-        );
-        setCalendarVisit((visit) => visit + 1);
+  const openLocation = useCallback(
+    (event: PopStateEvent) => {
+      const next = window.location.pathname === '/' ? '/calendar' : window.location.pathname;
+      if (next === '/calendar') {
+        const { date: requested, workoutId } = calendarReviewFromSearch(window.location.search);
+        setInitialWorkoutId(workoutId);
+        // Workspace links dispatch a synthetic event after the draft guard.
+        // Browser history, normal phone entry and explicit dates keep their own rules.
+        const localReturn = !event.isTrusted && path === '/activities' && !window.location.search;
+        if (requested || (!localReturn && window.matchMedia(workspaceMobileQuery).matches)) {
+          setAnchorDate(
+            requested ??
+              (profile === undefined ? undefined : localDate(new Date(), profile?.timezone)),
+          );
+          setCalendarVisit((visit) => visit + 1);
+        }
       }
-    }
-    setPath(next);
-  }, [profile]);
+      setPath(next);
+    },
+    [path, profile],
+  );
   useEffect(() => {
     window.addEventListener('popstate', openLocation);
     return () => window.removeEventListener('popstate', openLocation);
@@ -327,9 +333,14 @@ export function WorkspaceApp({
     },
     [endSession],
   );
+  const visiblePages = activePages.filter((page) => page.showInSidebar?.(envelope) ?? true);
   const navigationFactPluginIds = new Set(
     slots
-      .filter((slot) => slot.kind === 'navigation-fact' && activeIds.has(slot.pluginId))
+      .filter(
+        (slot) =>
+          slot.kind === 'navigation-fact' &&
+          visiblePages.some((page) => page.pluginId === slot.pluginId),
+      )
       .map((slot) => slot.pluginId),
   );
   const factState = useTodayState(
@@ -579,7 +590,8 @@ export function WorkspaceApp({
   return (
     <PublicDemoContext.Provider value={publicDemo}>
       <WorkspaceFrame
-        pages={activePages.filter((page) => page.showInSidebar?.(envelope) ?? true)}
+        publicDemo={publicDemo}
+        pages={visiblePages}
         path={path}
         displayName={profile?.displayName}
         pluginsPending={envelope?.plugins.some((p) => p.pending)}
@@ -597,16 +609,20 @@ export function WorkspaceApp({
         }
         navigate={navigate}
         offline={disconnected && path === '/calendar'}
-        onSignOut={async () => {
-          try {
-            await onSessionEnd?.().catch(() => {});
-            const response = await fetch('/api/auth/logout', { method: 'POST' });
-            if (!response.ok) throw new Error();
-            window.location.assign('/login');
-          } catch {
-            setError('Unable to sign out. Reconnect and try again.');
-          }
-        }}
+        onSignOut={
+          disconnected
+            ? undefined
+            : async () => {
+                try {
+                  await onSessionEnd?.().catch(() => {});
+                  const response = await fetch('/api/auth/logout', { method: 'POST' });
+                  if (!response.ok) throw new Error();
+                  window.location.assign('/login');
+                } catch {
+                  setError('Unable to sign out. Reconnect and try again.');
+                }
+              }
+        }
       >
         {error && !(disconnected && path === '/calendar' && (loaded || offlineFallback)) && (
           <div className="page-error">

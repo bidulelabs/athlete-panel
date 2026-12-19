@@ -84,8 +84,6 @@ for (const theme of ['light', 'dark']) {
       await dialog.getByRole('button', { name: 'Save key expiry date' }).click();
       await expect(reminder).toContainText('Expires today (8 May 2027)');
       await expect(otherReminder).toContainText('Expires today (8 May 2027)');
-      const menu = page.getByRole('button', { name: 'Open navigation' });
-      if (await menu.isVisible()) await menu.click();
       await page
         .getByRole('navigation', { name: 'Main navigation' })
         .getByRole('link', { name: 'Calendar', exact: true })

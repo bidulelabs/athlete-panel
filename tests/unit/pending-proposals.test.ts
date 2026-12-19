@@ -66,7 +66,7 @@ describe('Agent workspace link in the navigation', () => {
       }),
     );
   const agentItem = (markup: string) =>
-    markup.match(/<li[^>]*>(?:(?!<\/li>).)*Agent workspace.*?<\/li>/)![0];
+    markup.match(/<li[^>]*>(?:(?!<\/li>).)*Assistant.*?<\/li>/)![0];
 
   it('shows a dot and a description when proposals wait', () => {
     const item = agentItem(navigation(2));

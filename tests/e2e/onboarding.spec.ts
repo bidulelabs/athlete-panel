@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { test, expect, type Page } from '@playwright/test';
 import postgres from 'postgres';
@@ -41,17 +42,15 @@ const dialog = (page: Page) => page.getByRole('dialog', { name: 'Welcome to Athl
 
 async function expectSourceShortcuts(page: Page, chosen: string[]) {
   await expect(dialog(page)).toBeHidden();
-  const mobileMenu = page.getByRole('button', { name: 'Open navigation', exact: true });
-  const mobile = await page.evaluate(() => matchMedia('(max-width: 760px)').matches);
-  if (mobile) await mobileMenu.click();
-  const navigation = page.getByRole('navigation', { name: 'Main navigation' });
+  await navigate(page, 'Settings');
+  const navigation = page.getByRole('navigation', { name: 'Settings pages' });
   await expect(navigation).toBeVisible();
   for (const name of ['Garmin import', 'Apple Health']) {
     await expect(navigation.getByRole('link', { name, exact: true })).toHaveCount(
       chosen.includes(name) ? 1 : 0,
     );
   }
-  if (mobile) await page.getByRole('button', { name: 'Close navigation', exact: true }).click();
+  await page.goBack();
 }
 
 test('Escape closes onboarding after a backdrop click moves focus to body', async ({

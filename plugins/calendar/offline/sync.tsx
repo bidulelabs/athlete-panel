@@ -24,6 +24,7 @@ type Status = {
   warning?: string;
   saved?: OfflineCalendarInfo;
 };
+const renewalWarning = 'Open Calendar online to refresh offline access.';
 const initial: Status = { emptyMessage: 'Saving workouts for offline use…' };
 let status = initial;
 const listeners = new Set<() => void>();
@@ -209,7 +210,7 @@ export function OfflineCalendarSync({ data, refresh, request }: PluginPageProps)
     const expiry = Number.isFinite(read.expiresAt)
       ? window.setTimeout(
           () => {
-            publish({ warning: 'Open Calendar online to refresh offline access.' });
+            publish({ warning: renewalWarning });
             void readOfflineCalendar().catch(() => {});
           },
           Math.max(0, read.expiresAt - Date.now()),
@@ -235,7 +236,12 @@ function useOfflineStatus() {
 }
 
 export function OfflineCalendarWarning() {
-  const { warning } = useOfflineStatus();
+  const { read } = useWorkspace();
+  const snapshot = useOfflineStatus();
+  // On a cold load the deadline may have passed before the response arrived.
+  // Render the notice before the grid positions a dated link below the sticky header.
+  const warning =
+    snapshot === initial && read.receivedAt >= read.expiresAt ? renewalWarning : snapshot.warning;
   return warning ? (
     <p className="offline-calendar-warning" role="status">
       {warning}

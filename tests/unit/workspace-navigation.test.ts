@@ -60,12 +60,89 @@ describe('Plugins dot', () => {
     expect(markup).toContain(
       '<span id="plugins-pending" class="sr-only">A plugin change is waiting</span>',
     );
-    expect(markup).toMatch(/<span>Plugins<\/span><span class="nav-dot"><\/span><\/a>/);
+    expect(markup).toMatch(/<span>Settings<\/span><span class="nav-dot"><\/span><\/a>/);
   });
 
   it('has no description when nothing is pending', () => {
     const markup = navigation('/calendar');
     expect(linkTo(markup, '/plugins')).not.toContain('aria-describedby');
     expect(markup).not.toContain('plugins-pending');
+  });
+});
+
+describe('workspace destinations', () => {
+  const render = (paths: string[], path: string) =>
+    renderToStaticMarkup(
+      createElement(WorkspaceFrame, {
+        pages: paths.map((path) => ({ path, title: path.slice(1), pluginId: path.slice(1) })),
+        path,
+        navigate: () => {},
+        children: null,
+        renderFact: (page) =>
+          ['/races', '/health', '/garmin'].includes(page.path) ? 'Fact for ' + page.pluginId : null,
+      }),
+    );
+  it('omits empty groups, keeps shell management and does not duplicate a single page', () => {
+    const empty = render([], '/charts');
+    expect(empty).not.toMatch(/Season|Progress|Assistant|workspace-pages/);
+    expect(empty).toContain('href="/plugins"');
+    const one = render(['/health', '/races', '/activities'], '/health');
+    expect(one).not.toContain('workspace-pages');
+    expect(linkTo(one, '/health')).toContain('aria-current="page"');
+    expect(one).toContain('Progress');
+    expect(one).toContain('Fact for health');
+    expect(one).toContain('Season');
+    expect(one).toContain('Calendar');
+  });
+  it('orders groups independently of providers and retains unknown tools once', () => {
+    const paths = [
+      '/races',
+      '/health',
+      '/charts',
+      '/plans',
+      '/settings',
+      '/garmin',
+      '/trainer',
+      '/my-tool',
+      '/my-tool',
+    ];
+    const nav = render(paths, '/health');
+    expect(linkTo(nav, '/charts')).toContain('aria-current="page"');
+    expect(nav).toContain('Progress pages');
+    expect(nav).toContain('Health &amp; Recovery');
+    expect(nav).toContain('Training');
+    for (const provider of ['races', 'health', 'garmin']) {
+      expect(nav).toContain('Fact for ' + provider);
+      expect(linkTo(nav, '/' + provider)).toContain('class="fact-link"');
+    }
+    expect(nav.match(/href="\/my-tool"/g)).toHaveLength(1);
+    expect(nav.indexOf('href="/trainer"')).toBeLessThan(nav.indexOf('href="/my-tool"'));
+    expect(
+      render(
+        paths.filter((p) => p !== '/health'),
+        '/charts',
+      ),
+    ).not.toMatch(/Fact for health|href="\/health"|workspace-pages/);
+  });
+});
+
+describe('deployment identity', () => {
+  const render = (options: { publicDemo?: boolean; offline?: boolean }) =>
+    renderToStaticMarkup(
+      createElement(WorkspaceFrame, {
+        ...options,
+        pages,
+        path: '/calendar',
+        navigate: () => {},
+        children: null,
+      }),
+    );
+
+  it('distinguishes a shared demo, a private server and a standalone saved calendar', () => {
+    expect(render({ publicDemo: true })).toContain('Account menu, Athlete, Shared public demo');
+    expect(render({ publicDemo: false })).toContain('Account menu, Athlete, Private instance');
+    const saved = render({ offline: true });
+    expect(saved).toContain('Account menu, Athlete, Saved Calendar');
+    expect(saved).not.toMatch(/Private instance|Shared public demo/);
   });
 });

@@ -239,10 +239,8 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(create.getByRole('combobox', { name: 'Sport group', exact: true })).toHaveCount(0);
     await expect(create.getByLabel('Duration · minutes', { exact: true })).toHaveCount(0);
     await create.getByRole('button', { name: 'Cancel', exact: true }).click();
-    const nav = page.getByRole('button', { name: 'Open navigation' });
-    if (await nav.isVisible()) await nav.click();
     await page
-      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('navigation', { name: 'Calendar pages' })
       .getByRole('link', { name: 'Activities', exact: true })
       .click();
     await page.getByLabel('Filter activities by sport', { exact: true }).selectOption('other');

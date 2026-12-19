@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { isPluginWrite } from '../support/plugin-write';
 import { calendarDateOption, firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page, type Route } from '@playwright/test';
@@ -8,12 +9,7 @@ async function login(page: Page) {
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
 }
 async function openAthleteProfile(page: Page) {
-  const opener = page.getByRole('button', { name: 'Open navigation' });
-  if (await opener.isVisible()) await opener.click();
-  await page
-    .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name: 'Settings', exact: true })
-    .click();
+  await navigate(page, 'Settings');
   await page.getByRole('link', { name: /^Athlete profile/ }).click();
 }
 test('a stale save offers a reload without a preceding read failure and preserves the draft revision', async ({

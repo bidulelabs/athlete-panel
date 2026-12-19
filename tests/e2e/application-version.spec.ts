@@ -109,8 +109,7 @@ test('Settings wraps long names and versions without pushing links offscreen', a
       scale: 'css',
     });
   }
-  if (info.project.name === 'mobile')
-    await page.getByRole('button', { name: 'Open navigation' }).click();
+
   const owner = page.locator('.owner-row');
   await expect(owner).toContainText(name);
   expect(await owner.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);

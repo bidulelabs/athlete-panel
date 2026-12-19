@@ -1,3 +1,4 @@
+import { openTools } from './navigation';
 import { PDFDocument } from 'pdf-lib';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
@@ -579,8 +580,6 @@ test('removal survives browsing and sign-out clears a saved calendar in another 
   await expect(savedDates(page)).toBeAttached();
   await other.reload();
   await expect(other.getByRole('button', { name: 'Go to date', exact: true })).toBeVisible();
-  const menu = page.getByRole('button', { name: 'Open navigation' });
-  if (await menu.isVisible()) await menu.click();
   await openAccountMenu(page);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/login$/);
@@ -606,11 +605,8 @@ test('an offline editor closes at the offline access deadline', async ({
     await expect(savedDates(page)).toBeAttached();
     const sidebarFacts = page.locator('.nav-fact:not(:empty)');
     const waitingLine = sidebarFacts.filter({ hasText: /proposals? waiting$/ });
-    const openNavigation = async () => {
-      const opener = page.getByRole('button', { name: 'Open navigation', exact: true });
-      if (await opener.isVisible()) await opener.click();
-    };
-    await openNavigation();
+
+    await openTools(page);
     await expect(sidebarFacts.filter({ hasNotText: /proposals? waiting$/ })).not.toHaveCount(0);
     await expect(waitingLine).toHaveCount(1);
     await page.keyboard.press('Escape');
@@ -622,10 +618,10 @@ test('an offline editor closes at the offline access deadline', async ({
     await page.clock.fastForward(8 * 86400000);
     await expect(editor).toHaveCount(0);
     await expect(page.getByText(/No saved calendar available/)).toBeVisible();
-    await openNavigation();
+    await openTools(page);
     await expect(sidebarFacts).toHaveCount(0);
     await expect(waitingLine).toHaveCount(0);
-    await expect(page.getByRole('listitem').filter({ hasText: 'Agent workspace' })).toContainText(
+    await expect(page.getByRole('listitem').filter({ hasText: 'Assistant' })).toContainText(
       /proposals? waiting for review/,
     );
   } finally {

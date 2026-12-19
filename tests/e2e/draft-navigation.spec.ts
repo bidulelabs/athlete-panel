@@ -1,15 +1,7 @@
+import { navigate } from './navigation';
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { createRace, ownerCommand, signIn } from './race-helpers';
-
-async function navigate(page: Page, name: string) {
-  const menu = page.getByRole('button', { name: 'Open navigation' });
-  if (await menu.isVisible()) await menu.click();
-  await page
-    .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name, exact: true })
-    .click();
-}
 
 test('cancelling both directions preserves later history without the Navigation API', async ({
   page,
@@ -100,7 +92,7 @@ for (const kind of ['nutrition', 'preparation']) {
       await expect(input).toHaveValue('My local draft');
       page.once('dialog', (dialog) => dialog.accept());
       await page.goBack();
-      await expect(page).toHaveURL(raceId ? /\/calendar$/ : /\/settings$/);
+      await expect(page).toHaveURL(raceId ? /\/plans$/ : /\/settings$/);
       await page.goForward();
       await expect(input).toHaveValue(saved);
       await input.fill('Second draft');

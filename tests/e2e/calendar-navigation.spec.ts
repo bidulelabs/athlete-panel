@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { isPluginWrite } from '../support/plugin-write';
 import {
   calendarDateOption,
@@ -109,8 +110,7 @@ for (const theme of ['light', 'dark']) {
     await expectPhoneDayAtTop(page, '2029-12-20');
     await page.reload();
     await expectPhoneDayAtTop(page, '2029-12-20');
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-    await page.getByRole('link', { name: 'Calendar', exact: true }).click();
+    await navigate(page, 'Calendar');
     await expectPhoneDayAtTop(page, '2030-01-18');
   });
 
@@ -264,7 +264,12 @@ for (const theme of ['light', 'dark']) {
     await page.locator('[data-date="2030-01-21"]').scrollIntoViewIfNeeded();
     const sticky = page.locator('.calendar-sticky');
     const mobile = info.project.name === 'mobile';
-    await expect.poll(async () => (await sticky.boundingBox())!.y).toBe(mobile ? 56 : 0);
+    if (mobile) {
+      const tabs = page.getByRole('navigation', { name: 'Calendar pages' });
+      await expect.poll(async () => (await tabs.boundingBox())!.y).toBe(56);
+      expect((await tabs.boundingBox())!.height).toBe(45);
+    }
+    await expect.poll(async () => (await sticky.boundingBox())!.y).toBe(mobile ? 101 : 0);
     for (const name of ['Previous week', 'Today', 'Next week']) {
       const button = page.getByRole('button', { name, exact: true });
       await expect(button).toBeInViewport();
@@ -418,8 +423,7 @@ test('a date picked while a phone opening is loading takes precedence', async ({
   const requested = page.waitForRequest(athleteWeek);
   const finished = page.waitForResponse(athleteWeek);
   try {
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-    await page.getByRole('link', { name: 'Calendar', exact: true }).click();
+    await navigate(page, 'Calendar');
     await requested;
     await goToCalendarDate(page, '2029-12-20');
   } finally {
@@ -476,9 +480,7 @@ test('a failed initial week keeps the loaded dates and Settings usable through r
     await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
   }
 
-  const menu = page.getByRole('button', { name: 'Open navigation' });
-  if (await menu.isVisible()) await menu.click();
-  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await navigate(page, 'Settings');
   const directory = page.getByRole('navigation', { name: 'Settings sections' });
   await directory.getByRole('link', { name: /^Athlete profile/ }).click();
   const displayName = page.getByLabel('Display name');

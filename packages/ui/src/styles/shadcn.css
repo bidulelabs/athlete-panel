@@ -374,36 +374,12 @@ a:focus-visible {
   background: transparent;
   border-bottom: 2px solid var(--accent);
 }
-.navigation-sheet[data-slot='sheet-content'] {
-  width: min(290px, calc(100vw - 24px));
-  max-width: none;
-  background: var(--sidebar);
-  padding: 30px 16px 16px;
-  gap: 0;
-  overflow-y: auto;
-}
-.navigation-sheet .brand {
-  padding-right: 30px;
-}
-.navigation-sheet .navigation-close {
-  position: absolute;
-  top: 12px;
-  right: 8px;
-  width: 44px;
-  height: 44px;
-}
-.navigation-sheet nav {
-  overflow-y: auto;
-}
 [data-slot='sidebar-menu'] {
   gap: 4px;
 }
 @media (max-width: 760px) {
   [data-slot='button'][data-size='icon'] {
     min-width: 44px;
-    min-height: 44px;
-  }
-  .navigation-sheet .nav-link {
     min-height: 44px;
   }
 }

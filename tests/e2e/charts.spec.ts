@@ -252,11 +252,9 @@ test('the period follows the sidebar link to the same page and the browser histo
   await period.selectOption('season');
   await expect(page).toHaveURL(/\/charts\?period=season$/);
 
-  const menu = page.getByRole('button', { name: 'Open navigation' });
-  if (await menu.isVisible()) await menu.click();
   await page
     .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name: 'Charts', exact: true })
+    .getByRole('link', { name: 'Progress', exact: true })
     .click();
   await expect(page).toHaveURL(/\/charts$/);
   await expect(period).toHaveValue('12');
@@ -569,4 +567,48 @@ test('time in heart rate zones shows an empty state without zone data', async ({
   await expect(
     page.getByRole('heading', { name: 'No heart rate zones in this period' }),
   ).toBeVisible();
+});
+
+test('Training shortcuts keep four plots and all five full-year tables available', async ({
+  page,
+}) => {
+  const data = heartRateZonesWorkspace();
+  data.health = nightsWorkspace().health;
+  data.profile = trainingLoadWorkspace().profile;
+  data.activities = data.activities.map((activity) => ({ ...activity, averageHeartRateBpm: 145 }));
+  const selections = await openCharts(page, 'dark', data);
+  await page.getByRole('combobox', { name: 'Period' }).selectOption('52');
+  const bar = page.getByRole('navigation', { name: 'Chart sections' });
+  const sections = page.locator('.charts-section');
+  await expect(sections).toHaveCount(4);
+  const tables = page.locator('.charts-section table');
+  await expect(tables).toHaveCount(5);
+  const sizes = [52, 364, 364, 364, 52];
+  for (const [index, rows] of sizes.entries()) {
+    await expect(tables.nth(index).locator('tbody tr')).toHaveCount(rows);
+  }
+  const reads = selections.length;
+  for (const [index, name] of ['Volume', 'Load', 'HR & HRV', 'Zones'].entries()) {
+    const button = bar.getByRole('button', { name, exact: true });
+    await button.press('Enter');
+    await expect(sections.nth(index)).toBeFocused();
+    await expect(sections.nth(index)).toBeInViewport();
+    await expect(button).toHaveAttribute('aria-current', 'location');
+  }
+  for (const summary of await page.getByText('View values', { exact: true }).all()) {
+    await summary.click();
+  }
+  for (const table of await tables.all()) {
+    const last = table.locator('tbody tr').last();
+    await last.evaluate((row) => row.scrollIntoView({ block: 'center' }));
+    await expect(last).toBeInViewport();
+    const rect = (await last.boundingBox())!;
+    const phone = page.locator('.phone-navigation');
+    expect(rect.y + rect.height).toBeLessThanOrEqual(
+      (await phone.isVisible()) ? (await phone.boundingBox())!.y : page.viewportSize()!.height,
+    );
+  }
+  await bar.getByRole('button', { name: 'Back to chart period' }).click();
+  await expect(page.getByRole('combobox', { name: 'Period' })).toBeInViewport();
+  expect(selections).toHaveLength(reads);
 });

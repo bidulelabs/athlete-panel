@@ -354,6 +354,10 @@ a:focus-visible {
   border: 1px solid var(--line);
   text-transform: capitalize;
 }
+/* Only line tabs use the indicator. Even at zero opacity it extends past the button. */
+[data-slot='tabs-list'][data-variant='default'] > [data-slot='tabs-trigger']::after {
+  display: none;
+}
 [data-slot='tabs-list'].workspace-tabs {
   display: flex;
   flex-wrap: wrap;

@@ -1020,15 +1020,37 @@
     transform: none;
   }
 }
+.race-nutrition > [data-slot='tabs'] {
+  container: race-nutrition / inline-size;
+}
 .race-nutrition-phases {
   height: auto;
   max-width: 100%;
   margin: 8px 0 12px;
-  overflow-x: auto;
 }
 .race-nutrition-phases > button {
   min-height: 36px;
   padding: 7px 14px;
+}
+@container race-nutrition (width < 28rem) {
+  .race-nutrition-phases {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  .race-nutrition-phases > button {
+    min-height: 44px;
+    height: auto;
+    padding-inline: 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@container race-nutrition (width < 14rem) {
+  .race-nutrition-phases {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .race-nutrition-targets {
   display: grid;

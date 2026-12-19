@@ -18,9 +18,6 @@
   height: auto;
   min-height: 44px;
 }
-.agent-workspace .agent-tabs [data-slot='tabs-trigger']::after {
-  display: none;
-}
 .agent-workspace .proposal-row {
   gap: 16px;
   padding: 20px 0;

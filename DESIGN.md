@@ -229,6 +229,8 @@ Pair Lucide icons with visible labels for Calendar, Season, Progress and Assista
 
 Use Radix-backed shadcn source exported by `@athlete-panel/ui`. `packages/ui` owns control styles and `--ui-` semantic mappings; `data-theme` remains the theme switch. Use shared Dialog/AlertDialog/Sheet for modal interaction, Native Select and native date fields for those form behaviors, and one shared Tooltip provider. Preserve the orange/graphite palette, compact spacing and restrained dividers. Plugin CSS owns domain layout, prescriptions and charts. Do not add global button/input styles that override shared components. See [shared UI](docs/features/shared-ui.md).
 
+Keep tab labels and their selected state visible without scrolling the tab list. Only the line variant draws a separate indicator. Workspace tabs use the active border. On narrow screens, the four race nutrition phases use two rows with at least 44px per touch target. Stack the phases when enlarged text would split individual words.
+
 ### Markdown content
 
 Supported narrative fields use shared read-only Markdown typography at 14px/1.7 and a 70ch maximum measure. Content headings stay below page/dialog and field headings, with restrained 16/15/14px sizes. Lists retain visible markers, links use underlined accent ink with focus rings, and quotes use a thin divider. Code and tables scroll within their own keyboard-focusable regions. Footnotes and disabled task-list checkboxes remain legible in both themes. Plugin prose selectors target their own direct children so they do not override shared Markdown.

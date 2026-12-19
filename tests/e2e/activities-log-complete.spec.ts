@@ -6,6 +6,7 @@ import {
   workoutSchema,
 } from '@athlete-panel/contracts';
 import { calendarId } from '../fixtures/calendar';
+import { switchTheme } from './theme';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
@@ -107,13 +108,7 @@ for (const theme of ['dark', 'light'] as const) {
     page,
   }, info) => {
     await openActivities(page);
-    if (theme === 'light')
-      await page
-        .getByRole('button', {
-          name: info.project.name === 'mobile' ? 'Change color theme' : 'Switch to light mode',
-          exact: true,
-        })
-        .click();
+    if (theme === 'light') await switchTheme(page, info.project.name, 'light');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
     const status = page.getByRole('region', { name: 'Log completeness', exact: true });

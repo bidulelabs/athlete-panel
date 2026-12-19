@@ -55,6 +55,7 @@ export const manifestSchema = z
             'onboarding',
             'activity-detail',
             'plugin-settings',
+            'navigation-fact',
           ]),
           title: z.string().min(1),
         }),

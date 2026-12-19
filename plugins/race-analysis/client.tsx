@@ -30,6 +30,7 @@ import { todayInTimeZone } from '../training/public/shared';
 import { CourseRoute, ElevationProfile } from './course-figures';
 import { stretchWithin, type Stretch } from './cursor-stats';
 import { UploadDialog } from './upload-dialog';
+import { NextRaceEntry } from './next-race-entry';
 import { ReferenceEfforts } from './reference-efforts';
 import { Preparation } from './preparation';
 import { PreparationSections } from './preparation-sections';
@@ -735,4 +736,7 @@ function RaceCourseLink({ data, selection }: PluginPageProps & { selection?: Ext
     </Button>
   ) : null;
 }
-export const contributions = { 'race-course-link': RaceCourseLink };
+export const contributions = {
+  'race-course-link': RaceCourseLink,
+  'next-race': NextRaceEntry,
+};

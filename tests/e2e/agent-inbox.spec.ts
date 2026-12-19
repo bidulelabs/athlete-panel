@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
 import { isolatedDatabaseUrl } from '../support/test-database';
+import { switchTheme } from './theme';
 
 const evidence = process.env.INBOX_EVIDENCE_DIR ?? '.runtime/browser';
 const review = (page: Page) =>
@@ -112,13 +113,9 @@ test('12 waiting, 7 expired, 5 active across two groups, comparison and persiste
     expect(Number(past.split('·')[1])).toBeGreaterThanOrEqual(16);
     for (const width of mobile ? [390, 320] : [1440]) {
       await page.setViewportSize({ width, height: mobile ? 844 : 900 });
-      for (const theme of ['dark', 'light']) {
+      for (const theme of ['dark', 'light'] as const) {
         if ((await page.locator('html').getAttribute('data-theme')) !== theme)
-          await page
-            .getByRole('button', {
-              name: mobile ? 'Change color theme' : 'Switch to ' + theme + ' mode',
-            })
-            .click();
+          await switchTheme(page, info.project.name, theme);
         await expect(rows.first()).toBeInViewport();
         await expect(page.getByText('Meet the group in the park', { exact: true })).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(

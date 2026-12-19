@@ -3,6 +3,7 @@ import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { periodSchema } from '@athlete-panel/contracts';
 import { weeklyFixture } from '../fixtures/weekly';
+import { switchTheme } from './theme';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
@@ -109,12 +110,7 @@ test('each week expands independently with accurate volume, elevation, sleep and
     path: `.runtime/browser/weekly-summary-${info.project.name}-dark.png`,
     animations: 'disabled',
   });
-  await page
-    .getByRole('button', {
-      name: info.project.name === 'mobile' ? 'Change color theme' : 'Switch to light mode',
-      exact: true,
-    })
-    .click();
+  await switchTheme(page, info.project.name, 'light');
   await week.screenshot({
     path: `.runtime/browser/weekly-summary-${info.project.name}-light.png`,
     animations: 'disabled',
@@ -280,12 +276,7 @@ test('compact headers expose key metrics and open existing session details witho
   await page.getByRole('button', { name: 'Close workout details' }).click();
   await toggle.click();
   await expect(week.getByRole('button', { name: /^View recorded session/ })).toHaveCount(0);
-  await page
-    .getByRole('button', {
-      name: info.project.name === 'mobile' ? 'Change color theme' : 'Switch to light mode',
-      exact: true,
-    })
-    .click();
+  await switchTheme(page, info.project.name, 'light');
   await toggle.screenshot({
     path: `.runtime/browser/week-header-${info.project.name}-light.png`,
     animations: 'disabled',

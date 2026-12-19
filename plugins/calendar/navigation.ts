@@ -74,6 +74,10 @@ export function useCalendarNavigation({
       );
       const active = index < 0 ? weeks.length - 1 : index;
       if (!weeks[active]) return;
+      // Until the toolbar sticks, the first week can start well below its sticky offset.
+      // Use the same visible edge to keep the adjacent inspector inside the viewport.
+      const top = Math.max(edge + 8, weeks[0]!.getBoundingClientRect().top);
+      calendar.style.setProperty('--calendar-inspector-top', top + 'px');
       setVisibleWeek(weeks[active].dataset.weekStart!);
     };
     const measure = () => {
@@ -92,6 +96,7 @@ export function useCalendarNavigation({
     };
     measure();
     const observer = new ResizeObserver(measure);
+    observer.observe(calendar);
     observer.observe(navigation);
     for (const heading of headings) observer.observe(heading);
     window.addEventListener('scroll', schedule, { passive: true });

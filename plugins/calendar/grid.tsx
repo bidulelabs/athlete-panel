@@ -156,9 +156,9 @@ export function CalendarGrid({
     >
       <header className="calendar-toolbar">
         <h1>Training calendar</h1>
+        {headerExtensions}
         {toolbarAction}
       </header>
-      {headerExtensions}
       {banner}
       <div ref={navigationRef} className="calendar-sticky">
         <nav className="calendar-navigation" aria-label="Calendar date navigation">

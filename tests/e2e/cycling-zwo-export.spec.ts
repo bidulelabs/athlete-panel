@@ -230,6 +230,8 @@ test.describe('installed live ZWO export', () => {
       expect(segments[6]!.power).toBeCloseTo(120 / ftp, 4);
       expect(segments[7]!.power).toBeCloseTo(110 / ftp, 4);
       expect(await download(page, filename)).toBe(first);
+      await expect(page.getByRole('button', { name: 'Log workout' })).toBeEnabled();
+      await expect(page.getByRole('button', { name: 'Complete as planned' })).toBeEnabled();
       await page.screenshot({
         animations: 'disabled',
         scale: 'css',
@@ -240,7 +242,9 @@ test.describe('installed live ZWO export', () => {
       await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
       await checkPreview();
       expect(await download(page, filename)).toBe(first);
-      await expect(page.getByRole('button', { name: 'Log workout' })).toBeVisible();
+      await expect(page.getByText('Undated plan', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Log workout' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Complete as planned' })).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );

@@ -5,16 +5,14 @@
   min-width: 0;
   --inspector-head-height: 56px;
   --inspector-surface: var(--bg);
-  scroll-padding-block-start: 132px;
+  scroll-padding-block: calc(var(--inspector-head-height) + 6px)
+    calc(var(--completion-height, 0px) + 6px);
   overflow-wrap: anywhere;
 }
 .inspector-frame[data-overlay='false'] .inspector {
   max-height: calc(100dvh - var(--calendar-sticky-height, 80px) - 24px);
   overflow-y: auto;
   padding-right: 8px;
-}
-.inspector-frame .inspector:has(.completion-receipt:not(:empty)) {
-  scroll-padding-block-start: 174px;
 }
 .inspector-frame .inspector h2 {
   overflow-wrap: anywhere;
@@ -67,6 +65,11 @@
 .inspector-subtitle strong {
   color: var(--text);
 }
+.inspector-logging-hint {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
 .inspector-overview {
   color: var(--accent-ink);
   font-weight: 600;
@@ -102,11 +105,6 @@
   margin-top: 16px;
   padding-top: 16px;
 }
-.inspector-frame .inspector-log-action + .inspector-section {
-  margin-top: 8px;
-  padding-top: 0;
-  border: none;
-}
 .inspector-frame .inspector-section h3 {
   font-size: 15px;
 }
@@ -121,28 +119,65 @@
 .inspector-frame .inspector-details dd {
   overflow-wrap: anywhere;
 }
-.inspector-frame .inspector-log-action {
+.inspector-frame[data-overlay] .inspector:has(> .inspector-completion) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+.inspector:has(> .inspector-completion) > * {
+  flex: none;
+}
+.inspector-completion {
   position: sticky;
-  top: var(--inspector-head-height);
+  bottom: 0;
   z-index: 1;
-  padding: 13px 0 9px;
+  margin-top: auto;
+  padding: 12px 0 max(14px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
   background: var(--inspector-surface);
 }
-.completion-receipt:not(:empty) {
-  margin-top: 8px;
+.inspector-completion .error-message {
+  max-height: 30dvh;
+  overflow: auto;
+  margin: 0 0 10px;
+}
+.completion-feedback,
+.completion-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.completion-feedback:has(.completion-receipt:not(:empty)) {
+  margin-bottom: 8px;
+}
+.completion-receipt {
+  flex: 1;
   font-size: 13px;
-  font-weight: 600;
-  text-align: center;
-  color: var(--text);
+  font-weight: 500;
+  color: var(--success);
+}
+.completion-feedback button[data-slot='button'],
+.completion-actions button[data-slot='button'] {
+  min-height: 44px;
+  height: auto;
+  padding: 8px 6px;
+  white-space: normal;
+  line-height: 1.35;
+}
+.completion-actions button:first-child {
+  flex: 1;
+}
+.completion-actions button + button {
+  color: var(--accent-ink);
+}
+.completion-actions button:only-child {
+  font-size: 13px;
 }
 .completion-actuals {
   border: 0;
   margin: 0;
   padding: 0;
   min-width: 0;
-}
-.inspector-frame .inspector-log-action .button {
-  min-height: 44px;
 }
 .inspector-frame .segmented button.selected {
   color: var(--accent-ink);
@@ -259,6 +294,7 @@
   .inspector-frame[data-overlay='true'] {
     top: 56px;
     height: calc(100dvh - 56px);
+    width: 100vw;
   }
   .inspector-frame .inspector {
     padding-bottom: max(24px, env(safe-area-inset-bottom));

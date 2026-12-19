@@ -3,15 +3,15 @@ export const registry = [
   {
     "path": "plugins/athlete",
     "enabled": true,
-    "version": "1.14.0",
+    "version": "1.15.0",
     "manifest": {
       "id": "athlete",
       "name": "Athlete",
       "description": "Profile, preferences and training constraints",
-      "version": "1.14.0",
+      "version": "1.15.0",
       "hostApi": "^1.1.0",
       "dependencies": {
-        "training": "^2.37.0"
+        "training": "^2.38.0"
       },
       "optionalDependencies": {
         "garmin": "^2.0.0",
@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.37.0",
+    "version": "2.38.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.37.0",
+      "version": "2.38.0",
       "hostApi": "^1.10.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -441,12 +441,12 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.35.0",
+    "version": "2.36.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.35.0",
+      "version": "2.36.0",
       "hostApi": "^1.9.0",
       "dependencies": {
         "training": "^2.35.0",

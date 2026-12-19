@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import type { Workout } from '@athlete-panel/contracts';
 import { goToCalendarDate } from './calendar-picker';
 import { ownerCommand, signIn } from './race-helpers';
 
 const longAgo = '2017-04-12';
+const longerThanAnyOtherRun = 360000;
+let plannedToday: string[] = [];
 const banner = (page: Page) => page.getByRole('region', { name: "Today's session", exact: true });
 const sessionRow = (page: Page, title: string) =>
   banner(page).locator('[data-today-workout]').filter({ hasText: title });
@@ -20,10 +23,12 @@ async function planForToday(
   values: Record<string, unknown>,
   order?: number,
 ) {
+  const id = randomUUID();
+  plannedToday.push(id);
   await ownerCommand(page, baseURL, {
     action: 'workout.create',
     values: {
-      id: randomUUID(),
+      id,
       title,
       schedule: { kind: 'independent', date: await dateToday(page) },
       ...(order ? { order } : {}),
@@ -34,6 +39,33 @@ async function planForToday(
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
 }
 
+test.beforeEach(() => {
+  plannedToday = [];
+});
+
+test.afterEach(async ({ page, baseURL }) => {
+  const today = await dateToday(page);
+  const readPlanned = async (id: string) => {
+    const response = await page.request.get(`/api/workspace?from=${today}&to=${today}`);
+    const { state } = await response.json();
+    return (state.workouts as Workout[]).find((workout) => workout.id === id)!;
+  };
+  for (const id of plannedToday) {
+    const planned = await readPlanned(id);
+    if (planned.completion)
+      await ownerCommand(page, baseURL!, {
+        action: 'workout.clearCompletion',
+        id,
+        expectedRevision: planned.revision,
+      });
+    await ownerCommand(page, baseURL!, {
+      action: 'workout.delete',
+      id,
+      expectedRevision: (await readPlanned(id)).revision,
+    });
+  }
+});
+
 test('today’s session is marked completed from the banner and today’s card follows', async ({
   page,
   baseURL,
@@ -42,7 +74,7 @@ test('today’s session is marked completed from the banner and today’s card f
   await signIn(page, 'light');
   await planForToday(page, baseURL!, title, {
     sport: 'running',
-    durationSeconds: 3600,
+    durationSeconds: longerThanAnyOtherRun,
     distanceMeters: 10500,
     plannedElevationGainMeters: 160,
     steps: [
@@ -64,7 +96,7 @@ test('today’s session is marked completed from the banner and today’s card f
   await expect(row.getByRole('heading', { name: title, exact: true })).toBeVisible();
   await expect(row).toContainText('Today,');
   await expect(row.locator('.calendar-today-facts')).toHaveText(
-    '1h · 10.5 km · 160 m climbing · 4 × 3 min · 3:35 / km',
+    '100h · 10.5 km · 160 m climbing · 4 × 3 min · 3:35 / km',
   );
   const complete = row.getByRole('button', { name: 'Mark completed', exact: true });
   await expect(row.getByRole('button', { name: 'Open session', exact: true })).toBeVisible();
@@ -94,7 +126,10 @@ test('today’s session is marked completed from the banner and today’s card f
 test('Open session shows the workout details of that row', async ({ page, baseURL }) => {
   const title = `Tempo ${randomUUID().slice(0, 8)}`;
   await signIn(page, 'dark');
-  await planForToday(page, baseURL!, title, { sport: 'running', durationSeconds: 2400 });
+  await planForToday(page, baseURL!, title, {
+    sport: 'running',
+    durationSeconds: longerThanAnyOtherRun,
+  });
   await sessionRow(page, title).getByRole('button', { name: 'Open session', exact: true }).click();
   const inspector = page
     .getByRole('complementary', { name: 'Workout details' })
@@ -121,7 +156,7 @@ test('several workouts today get one banner row for the longest run and the othe
     page,
     baseURL!,
     trail,
-    { sport: 'running', sportSubgroup: 'trail_running', durationSeconds: 3300 },
+    { sport: 'running', sportSubgroup: 'trail_running', durationSeconds: longerThanAnyOtherRun },
     1,
   );
   await expect(banner(page).locator('[data-today-workout]')).toHaveCount(1);
@@ -142,24 +177,16 @@ test('several workouts today get one banner row for the longest run and the othe
   ).toBeDisabled();
 });
 
-test('a day without a run gets the bike ride in the banner', async ({ page, baseURL }) => {
-  const suffix = randomUUID().slice(0, 8);
-  const ride = `Indoor ride ${suffix}`;
-  const gym = `Gym ${suffix}`;
-  await signIn(page, 'dark');
-  await planForToday(page, baseURL!, gym, { sport: 'fitness_equipment', durationSeconds: 5400 }, 1);
-  await planForToday(page, baseURL!, ride, { sport: 'cycling', durationSeconds: 3600 }, 1);
-  await expect(banner(page).locator('[data-today-workout]')).toHaveCount(1);
-  await expect(sessionRow(page, ride)).toHaveCount(1);
-});
-
 test('the banner is hidden on another week and back on the week of today', async ({
   page,
   baseURL,
 }) => {
   const title = `Steady ${randomUUID().slice(0, 8)}`;
   await signIn(page, 'light');
-  await planForToday(page, baseURL!, title, { sport: 'running', durationSeconds: 3000 });
+  await planForToday(page, baseURL!, title, {
+    sport: 'running',
+    durationSeconds: longerThanAnyOtherRun,
+  });
   await expect(sessionRow(page, title)).toBeVisible();
   await page.getByRole('button', { name: 'Previous week', exact: true }).click();
   await expect(

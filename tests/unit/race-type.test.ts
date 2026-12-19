@@ -57,14 +57,16 @@ describe('race type when an assistant creates an event', () => {
     ).toThrow();
   });
 
-  it('refuses to change the type of an existing race', () => {
-    expect(() =>
-      applyCommands(
-        stateWithRace({ raceType: 'trail' }),
-        [updateEvent({ raceType: 'road' })],
-        agent,
-      ),
-    ).toThrow(/not available/);
+  it('lets an assistant change the type of an existing race, as the owner does', () => {
+    const changed = applyCommands(
+      stateWithRace({ raceType: 'trail' }),
+      [updateEvent({ raceType: 'road' })],
+      agent,
+    );
+    expect(eventOf(changed.state)).toMatchObject({ raceType: 'road', revision: 2 });
+    expect(
+      eventOf(applyCommands(stateWithRace(), [updateEvent({ raceType: 'road' })], agent).state),
+    ).toMatchObject({ raceType: 'road' });
   });
 });
 

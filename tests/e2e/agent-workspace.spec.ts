@@ -257,11 +257,15 @@ test('connection details retain exact scopes while inactive grants stay collapse
   await expect(row('Combined reviewer')).toContainText('2025-11-01 through 2026-11-30');
   await expect(row('Combined reviewer')).toContainText('weeks start Sunday');
   await expect(row('Combined reviewer')).toContainText('private notes excluded');
-  await expect(row('Combined reviewer')).toContainText('Create races and goals: permitted');
+  await expect(row('Combined reviewer')).toContainText(
+    'Create and change races and goals: permitted',
+  );
   await row('History reviewer').getByRole('button', { name: 'Access details' }).click();
   await expect(row('History reviewer')).toContainText('Proposal submission is not permitted');
   await row('Legacy reviewer').getByRole('button', { name: 'Access details' }).click();
-  await expect(row('Legacy reviewer')).toContainText('Create races and goals: not permitted');
+  await expect(row('Legacy reviewer')).toContainText(
+    'Create and change races and goals: not permitted',
+  );
   await page.locator('.agent-archive > summary').click();
   await expect(
     row('Disconnected reviewer').getByRole('button', { name: 'Disconnect', exact: true }),

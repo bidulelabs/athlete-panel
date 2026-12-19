@@ -417,11 +417,27 @@ export function proposalRows(
       afterParent.kind === 'paceSecondsPerKilometer'
         ? paceBoundTexts(before, after, units)
         : null;
+    const savedRaceHadNoType =
+      change.entity === 'event' &&
+      path.length === 1 &&
+      key === 'raceType' &&
+      change.before !== null &&
+      beforeParent.kind === 'race' &&
+      before === undefined;
     rows.push({
       field: fieldLabel(path),
       before:
         paceBounds?.[0] ??
-        valueText(before, key, beforeParent, units, names, 'before', missingProductName, path),
+        valueText(
+          savedRaceHadNoType ? 'trail' : before,
+          key,
+          beforeParent,
+          units,
+          names,
+          'before',
+          missingProductName,
+          path,
+        ),
       after:
         paceBounds?.[1] ??
         valueText(after, key, afterParent, units, names, 'after', missingProductName, path),

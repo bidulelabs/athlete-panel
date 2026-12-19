@@ -62,22 +62,50 @@ async function draft(token: string, commands: unknown[] = [event()]) {
 }
 const owner = (commands: CommandInput[]) => mutate({ commands, idempotencyKey: randomUUID() });
 
-it.each([false, 'absent', 'legacy', 'history'])(
+async function grantWithoutEventPermission(permission: boolean | string) {
+  if (permission === 'legacy') return createGrant({ label: 'Legacy', ...range });
+  if (permission === 'history')
+    return createGrant({
+      label: 'History',
+      version: 2,
+      planning: null,
+      history: { ...range, categories: ['context'], weekStartsOn: 1 },
+    });
+  if (permission === 'logging')
+    return createGrant({
+      label: 'Logging',
+      version: 2,
+      history: null,
+      planning: {
+        ...range,
+        includeNotes: false,
+        logOnly: 'workout.complete',
+        allowWorkoutLogs: true,
+        allowStrengthLogs: true,
+      },
+    });
+  if (permission === 'absent')
+    return createGrant({ label: 'Old modern', version: 2, history: null, planning: range });
+  return access(false);
+}
+const eventChange = (id: string, revision: number, values: Record<string, unknown>) => ({
+  action: 'event.update',
+  id,
+  expectedRevision: revision,
+  values,
+});
+async function savedRace(values: Record<string, unknown> = {}) {
+  await owner([event(values) as CommandInput]);
+  const saved = (await loadWorkspace()).events.find(
+    (candidate) => candidate.title === (values.title ?? 'Winter race'),
+  );
+  return saved!;
+}
+
+it.each([false, 'absent', 'legacy', 'history', 'logging'])(
   'denies event creation with %s permission',
   async (permission) => {
-    const { token } =
-      permission === 'legacy'
-        ? await createGrant({ label: 'Legacy', ...range })
-        : permission === 'history'
-          ? await createGrant({
-              label: 'History',
-              version: 2,
-              planning: null,
-              history: { ...range, categories: ['context'], weekStartsOn: 1 },
-            })
-          : permission === 'absent'
-            ? await createGrant({ label: 'Old modern', version: 2, history: null, planning: range })
-            : await access(false);
+    const { token } = await grantWithoutEventPermission(permission);
     const contextDigest =
       permission === 'history' ? 'a'.repeat(64) : (await contextForToken(token)).contextDigest;
     await expect(
@@ -90,6 +118,26 @@ it.each([false, 'absent', 'legacy', 'history'])(
     ).rejects.toMatchObject({ code: 'forbidden' });
     expect(await connection()`select id from host.proposals`).toHaveLength(0);
     expect((await loadWorkspace()).events).toHaveLength(0);
+  },
+);
+
+it.each([false, 'absent', 'legacy', 'history', 'logging'])(
+  'denies a change of an existing race with %s permission',
+  async (permission) => {
+    const race = await savedRace();
+    const { token } = await grantWithoutEventPermission(permission);
+    const contextDigest =
+      permission === 'history' ? 'a'.repeat(64) : (await contextForToken(token)).contextDigest;
+    await expect(
+      submitProposal(token, {
+        commands: [eventChange(race.id, race.revision, { raceType: 'road' })],
+        summary: 'Denied',
+        contextDigest,
+        idempotencyKey: randomUUID(),
+      }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    expect(await connection()`select id from host.proposals`).toHaveLength(0);
+    expect((await loadWorkspace()).events[0]).not.toHaveProperty('raceType');
   },
 );
 
@@ -164,16 +212,20 @@ it('enforces notes permission and preserves allowed notes through review and app
   expect((await contextForToken(denied.token)).context.events[0]?.notes).toBe('');
 });
 
-it('rejects unsupported kinds and owner-only actions before storing a proposal', async () => {
+it('rejects unsupported kinds, fields and deletion before storing a proposal', async () => {
+  const race = await savedRace();
   const { token } = await access();
   for (const command of [
     event({ kind: 'other' }),
-    { action: 'event.update', id: randomUUID(), expectedRevision: 1, values: { title: 'No' } },
-    { action: 'event.update', id: randomUUID(), expectedRevision: 1, values: { priority: 'A' } },
-    { action: 'event.delete', id: randomUUID(), expectedRevision: 1 },
+    eventChange(race.id, race.revision, { kind: 'other' }),
+    eventChange(race.id, race.revision, {}),
+    eventChange(race.id, race.revision, { target: 'Under 4 hours' }),
+    eventChange(race.id, race.revision, { revision: 5 }),
+    { action: 'event.delete', id: race.id, expectedRevision: race.revision },
   ])
     await expect(draft(token, [command])).rejects.toThrow();
   expect(await connection()`select id from host.proposals`).toHaveLength(0);
+  expect((await loadWorkspace()).events).toEqual([race]);
 });
 
 it('reviews, applies and undoes a race created with a priority, and shows it to the assistant', async () => {
@@ -210,11 +262,12 @@ it('stores no race type for a race created without one, which reads as a trail r
   expect((await contextForToken(token)).context.events[0]).not.toHaveProperty('raceType');
 });
 
-it('rejects a race type on a goal, and a type change on an existing race, before storing a proposal', async () => {
+it('rejects a race type on a goal, created or changed, before storing a proposal', async () => {
+  const goal = await savedRace({ title: 'Winter goal', kind: 'goal' });
   const { token } = await access();
   for (const command of [
     event({ kind: 'goal', raceType: 'road' }),
-    { action: 'event.update', id: randomUUID(), expectedRevision: 1, values: { raceType: 'road' } },
+    eventChange(goal.id, goal.revision, { raceType: 'road' }),
   ])
     await expect(draft(token, [command])).rejects.toThrow();
   expect(await connection()`select id from host.proposals`).toHaveLength(0);
@@ -248,6 +301,167 @@ it('lets the owner turn a race into a goal, which clears its priority, and undo 
   expect((await loadWorkspace()).events[0]).not.toHaveProperty('priority');
   await undoChange({ id: turned.id, idempotencyKey: randomUUID() });
   expect((await loadWorkspace()).events[0]).toMatchObject({ kind: 'race', priority: 'A' });
+});
+
+it('reviews, applies and undoes a change of race type, and shows it to the assistant', async () => {
+  const race = await savedRace();
+  const { token } = await access();
+  expect((await contextForToken(token)).context.events[0]).not.toHaveProperty('raceType');
+  const { submitted } = await draft(token, [
+    eventChange(race.id, race.revision, { raceType: 'road' }),
+  ]);
+  expect((await proposalDetails({ id: submitted.id })).changes[0]).toMatchObject({
+    entity: 'event',
+    before: { title: 'Winter race' },
+    after: { title: 'Winter race', raceType: 'road' },
+  });
+  const applied = await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).events[0]).toMatchObject({ raceType: 'road', revision: 2 });
+  expect((await contextForToken(token)).context.events[0]?.raceType).toBe('road');
+  await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).events[0]).not.toHaveProperty('raceType');
+});
+
+it('reviews, applies and undoes a change of title, date, notes and priority', async () => {
+  const race = await savedRace({ priority: 'C', notes: 'Hilly' });
+  const { token } = await access(true, true);
+  const { submitted } = await draft(token, [
+    eventChange(race.id, race.revision, {
+      title: 'Spring race',
+      date: '2027-01-15',
+      notes: 'Flat',
+      priority: 'A',
+    }),
+  ]);
+  expect((await proposalDetails({ id: submitted.id })).changes[0]).toMatchObject({
+    before: { title: 'Winter race', date: '2027-01-31', notes: 'Hilly', priority: 'C' },
+    after: { title: 'Spring race', date: '2027-01-15', notes: 'Flat', priority: 'A' },
+  });
+  const applied = await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).events).toMatchObject([
+    { title: 'Spring race', date: '2027-01-15', notes: 'Flat', priority: 'A' },
+  ]);
+  await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).events).toMatchObject([
+    { title: 'Winter race', date: '2027-01-31', notes: 'Hilly', priority: 'C' },
+  ]);
+});
+
+it('turns a race into a goal, which drops its priority and type, and a goal into a race', async () => {
+  const race = await savedRace({ priority: 'A', raceType: 'road' });
+  const { token } = await access();
+  const toGoal = await draft(token, [eventChange(race.id, race.revision, { kind: 'goal' })]);
+  await applyProposal({ ...toGoal.submitted, idempotencyKey: randomUUID() });
+  const goal = (await loadWorkspace()).events[0]!;
+  expect(goal).toMatchObject({ kind: 'goal' });
+  expect(goal).not.toHaveProperty('priority');
+  expect(goal).not.toHaveProperty('raceType');
+  const toRace = await draft(token, [
+    eventChange(goal.id, goal.revision, { kind: 'race', raceType: 'road', priority: 'B' }),
+  ]);
+  await applyProposal({ ...toRace.submitted, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).events[0]).toMatchObject({
+    kind: 'race',
+    raceType: 'road',
+    priority: 'B',
+  });
+});
+
+it('changes the date at both inclusive bounds and refuses a date or a race outside the proposal dates', async () => {
+  const race = await savedRace();
+  const { token } = await access();
+  for (const date of [range.from, range.to])
+    await draft(token, [eventChange(race.id, race.revision, { date })]);
+  for (const date of ['2026-10-31', '2027-02-01'])
+    await expect(
+      draft(token, [eventChange(race.id, race.revision, { date })]),
+    ).rejects.toMatchObject({ code: 'out_of_scope' });
+  const outside = await savedRace({ title: 'Spring race', date: '2027-02-01' });
+  await expect(
+    draft(token, [eventChange(outside.id, outside.revision, { title: 'Renamed' })]),
+  ).rejects.toMatchObject({ code: 'out_of_scope' });
+  expect(await connection()`select id from host.proposals`).toHaveLength(2);
+  expect((await loadWorkspace()).events.map((saved) => saved.date).sort()).toEqual([
+    '2027-01-31',
+    '2027-02-01',
+  ]);
+});
+
+it('refuses to change an event that is neither a race nor a goal, even into one', async () => {
+  const other = await savedRace({ title: 'Club day', kind: 'other' });
+  const { token } = await access();
+  for (const values of [{ title: 'Club party' }, { kind: 'race' }, { kind: 'goal' }])
+    await expect(
+      draft(token, [eventChange(other.id, other.revision, values)]),
+    ).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+  expect(await connection()`select id from host.proposals`).toHaveLength(0);
+});
+
+it('refuses to change notes without notes access and keeps hidden notes through other changes', async () => {
+  const race = await savedRace({ notes: 'Private note' });
+  const { token } = await access();
+  await expect(
+    draft(token, [eventChange(race.id, race.revision, { notes: 'Replaced' })]),
+  ).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(
+    draft(token, [eventChange(race.id, race.revision, { notes: '' })]),
+  ).rejects.toMatchObject({ code: 'forbidden' });
+  const { submitted } = await draft(token, [
+    eventChange(race.id, race.revision, { priority: 'B', raceType: 'road' }),
+  ]);
+  await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
+  expect((await loadWorkspace()).events[0]).toMatchObject({
+    notes: 'Private note',
+    priority: 'B',
+    raceType: 'road',
+  });
+});
+
+it('blocks a rename or a move onto another event, and keeps changing an event that already has a twin', async () => {
+  const race = await savedRace();
+  const other = await savedRace({ title: 'Spring race', date: '2027-01-15' });
+  const { token } = await access();
+  await expect(
+    draft(token, [
+      eventChange(other.id, other.revision, { title: ' WINTER  race ', date: race.date }),
+    ]),
+  ).rejects.toMatchObject({ code: 'duplicate_event' });
+  await expect(
+    draft(token, [eventChange(other.id, other.revision, { date: race.date, title: race.title })]),
+  ).rejects.toMatchObject({ code: 'duplicate_event' });
+  expect(await connection()`select id from host.proposals`).toHaveLength(0);
+  await owner([event({ title: 'Twin', date: '2027-01-20' }) as CommandInput]);
+  await owner([event({ title: 'Twin', date: '2027-01-20' }) as CommandInput]);
+  const twin = (await loadWorkspace()).events.find((saved) => saved.title === 'Twin')!;
+  await draft(token, [eventChange(twin.id, twin.revision, { priority: 'C' })]);
+});
+
+it('asks for a new proposal when the owner changed the race after the assistant read it', async () => {
+  const race = await savedRace();
+  const { token } = await access();
+  const { submitted } = await draft(token, [
+    eventChange(race.id, race.revision, { raceType: 'road' }),
+  ]);
+  await owner([
+    {
+      action: 'event.update',
+      id: race.id,
+      expectedRevision: race.revision,
+      values: { priority: 'A' },
+    },
+  ]);
+  const review = await reviewProposal(submitted);
+  expect(review.applicability).not.toBe('ready');
+  await expect(
+    applyProposal({
+      ...submitted,
+      reviewedContextDigest: review.currentContextDigest,
+      idempotencyKey: randomUUID(),
+    }),
+  ).rejects.toThrow();
+  expect((await loadWorkspace()).events[0]).not.toHaveProperty('raceType');
 });
 
 it('blocks normalized duplicates across kinds and within the same batch', async () => {

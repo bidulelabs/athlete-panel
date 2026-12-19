@@ -14,6 +14,8 @@ export const isRunningOrHiking = (activity: Activity) =>
   referenceSports.includes(sportGroup(activity.sport)?.typeKey ?? activity.sport);
 export const hasRunningOrHikingRoute = (activity: Activity) =>
   activity.appleHealth?.routeAvailable === true && isRunningOrHiking(activity);
+export const hasRunningOrHikingGarminRoute = (activity: Activity) =>
+  activity.garminRouteAvailable === true && isRunningOrHiking(activity);
 export const raceFileLimit = 10 * 1024 * 1024;
 export const referenceLimit = 20;
 export const raceCopyActor = 'race-copy';

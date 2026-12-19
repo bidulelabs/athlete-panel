@@ -1,5 +1,6 @@
 import {
   canReadActivityDate,
+  hasRunningOrHikingGarminRoute,
   hasRunningOrHikingRoute,
   type Activity,
   type GrantScope,
@@ -33,7 +34,8 @@ export const routeActivitiesOf = (activities: readonly Activity[], access: Grant
   activities
     .filter(
       (activity) =>
-        canReadActivityDate(access, activity.localDate) && hasRunningOrHikingRoute(activity),
+        canReadActivityDate(access, activity.localDate) &&
+        (hasRunningOrHikingRoute(activity) || hasRunningOrHikingGarminRoute(activity)),
     )
     .sort((first, second) => second.startedAt.localeCompare(first.startedAt))
     .slice(0, routeActivityLimit)

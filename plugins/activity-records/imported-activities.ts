@@ -40,13 +40,14 @@ export async function removeActivityRoutes(tx: Transaction, ids: string[]) {
   if (ids.length) await tx`delete from activity_records.routes where activity_id=any(${ids})`;
 }
 
-export async function listActivitiesWithAppleRoute(
+export async function listActivitiesWithRoute(
   tx: Transaction,
   dates: readonly { from: string | null; to: string | null }[],
 ) {
   const rows = await tx<{ data: unknown }[]>`
     select data from activity_records.records
-    where kind='activity' and not deleted and data->'appleHealth'->>'routeAvailable'='true'
+    where kind='activity' and not deleted
+    and (data->'appleHealth'->>'routeAvailable'='true' or data->>'garminRouteAvailable'='true')
     and exists (
       select 1 from unnest(
         ${dates.map(({ from }) => from ?? '0000-01-01')}::text[],

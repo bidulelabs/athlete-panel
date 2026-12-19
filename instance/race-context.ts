@@ -1,13 +1,17 @@
-import type {
-  GrantScope,
-  RaceCourseBaseline,
-  RaceEffortCommand,
-  TrainingEvent,
+import {
+  canReadActivityDate,
+  hasRunningOrHikingGarminRoute,
+  type GrantScope,
+  type RaceCourseBaseline,
+  type RaceEffortCommand,
+  type TrainingEvent,
 } from '../packages/contracts/src';
 import { canonical, digest } from '../packages/host/src/crypto';
 import type { Transaction } from '../packages/host/src/db';
 import { assert } from '../packages/host/src/errors';
 import { isDeployedPluginEnabled } from '../packages/host/src/plugins';
+import { readActivityRoute, saveActivityRoute } from '../plugins/activity-records/public/server';
+import { readGarminActivityRoute } from '../plugins/garmin/public/server';
 import {
   applyRaceEfforts,
   checkRaceEfforts,
@@ -71,6 +75,27 @@ const assertRaceAnalysisEnabled = () =>
     409,
   );
 
+const storeGarminRoutes = async (
+  commands: readonly RaceEffortCommand[],
+  access: GrantScope,
+  tx: Transaction,
+) => {
+  if (!isDeployedPluginEnabled('garmin')) return;
+  for (const command of commands) {
+    if (command.action !== 'raceEffort.create') continue;
+    const route = await readActivityRoute(tx, command.values.activityId);
+    if (
+      !route ||
+      route.gpx !== null ||
+      !hasRunningOrHikingGarminRoute(route.activity) ||
+      !canReadActivityDate(access, route.activity.localDate)
+    )
+      continue;
+    const gpx = await readGarminActivityRoute(route.activity.externalId);
+    if (gpx) await saveActivityRoute(tx, route.activity.id, gpx);
+  }
+};
+
 export const readRaceEffortOutcomesOrRefuse = async (
   commands: readonly RaceEffortCommand[],
   access: GrantScope,
@@ -78,6 +103,7 @@ export const readRaceEffortOutcomesOrRefuse = async (
 ) => {
   if (commands.length === 0) return { outcomes: [], reviewedSources: [] };
   assertRaceAnalysisEnabled();
+  await storeGarminRoutes(commands, access, tx);
   const { outcomes, reviewedSources } = await checkRaceEfforts(commands, access, tx);
   return { outcomes, reviewedSources };
 };
@@ -88,6 +114,7 @@ export const applyRaceEffortsOrRefuse = async (
   tx: Transaction,
 ) => {
   assertRaceAnalysisEnabled();
+  await storeGarminRoutes(commands, access, tx);
   await applyRaceEfforts(commands, access, tx);
 };
 

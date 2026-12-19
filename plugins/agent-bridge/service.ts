@@ -33,7 +33,7 @@ import { connection, transaction, type Transaction } from '../../packages/host/s
 import { canonical, digest, randomToken } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { loadWorkspace } from '../../instance/services';
-import { listActivitiesWithAppleRoute } from '../activity-records/public/server';
+import { listActivitiesWithRoute } from '../activity-records/public/server';
 import { applyCommands, checkRetainedDemoWorkspace, DomainError } from '../training/public/server';
 import { idempotent, undoChange } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
@@ -137,7 +137,7 @@ export async function contextForToken(token: string) {
         ...(raceCourses && isRaceAnalysisEnabled()
           ? {
               routeActivities: routeActivitiesOf(
-                await listActivitiesWithAppleRoute(tx, readableActivityDates(access)),
+                await listActivitiesWithRoute(tx, readableActivityDates(access)),
                 access,
               ),
             }

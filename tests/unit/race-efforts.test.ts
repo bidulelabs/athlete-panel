@@ -9,6 +9,7 @@ import {
   readableActivityDates,
   grantScopeSchema,
   agentProposalCommandsSchema,
+  hasRunningOrHikingGarminRoute,
   hasRunningOrHikingRoute,
   isRunningOrHiking,
   raceEffortOutcomeSchema,
@@ -173,6 +174,37 @@ describe('activities a past effort can come from', () => {
       ),
     ).toBe(false);
     expect(hasRunningOrHikingRoute(activity({ appleHealth: undefined }))).toBe(false);
+  });
+
+  const garminRun = (overrides = {}) =>
+    activity({
+      provider: 'garmin',
+      appleHealth: undefined,
+      garminRouteAvailable: true,
+      ...overrides,
+    });
+
+  it('lists a Garmin run or hike only when Garmin has a route for it', () => {
+    expect(hasRunningOrHikingGarminRoute(garminRun())).toBe(true);
+    expect(hasRunningOrHikingGarminRoute(garminRun({ garminRouteAvailable: undefined }))).toBe(
+      false,
+    );
+    expect(hasRunningOrHikingGarminRoute(garminRun({ garminRouteAvailable: false }))).toBe(false);
+    expect(hasRunningOrHikingGarminRoute(garminRun({ sport: 'cycling' }))).toBe(false);
+    expect(hasRunningOrHikingRoute(garminRun())).toBe(false);
+  });
+
+  it('lists Garmin and Apple Health routes together and no activity without a route', () => {
+    const listed = routeActivitiesOf(
+      [
+        garminRun({ id: '00000000-0000-4000-8000-0000000000a1' }),
+        garminRun({ id: '00000000-0000-4000-8000-0000000000a2', garminRouteAvailable: undefined }),
+        garminRun({ id: '00000000-0000-4000-8000-0000000000a3', sport: 'cycling' }),
+        activity({ id: '00000000-0000-4000-8000-0000000000a4' }),
+      ],
+      access({ from: '2026-11-01', to: null }),
+    ).map(({ id }) => id.slice(-2));
+    expect(listed.sort()).toEqual(['a1', 'a4']);
   });
 
   const access = (planning: { from: string; to: string | null }, history: unknown = null) =>

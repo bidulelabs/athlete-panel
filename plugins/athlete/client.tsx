@@ -470,7 +470,7 @@ function AthleteSettings({
         }
       />
       <Tabs value={tab} onValueChange={(value) => setTab(value as typeof tab)}>
-        <TabsList className="workspace-tabs" aria-label="Athlete settings">
+        <TabsList className="workspace-tabs settings-tabs" aria-label="Athlete settings">
           {Object.entries(settingsTabs).map(([value, label]) => (
             <TabsTrigger key={value} value={value}>
               {label}

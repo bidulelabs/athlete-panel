@@ -22,7 +22,7 @@ Use the documentation link for the version you installed. Each release page incl
 ### Navigation
 
 - Calendar now includes Activities, Season brings together plans and races, and Progress groups Training charts with Health & Recovery. Assistant opens the existing Agent workspace. Phones keep these four destinations in a bottom bar. Find Settings and other tools below the desktop navigation or under the phone avatar. With enlarged text, the phone bar and chart shortcuts can use two rows to keep labels readable.
-- Find **Plugins** directly below **Activity sources** in the Settings list. Open **Activity sources** to add or manage Garmin and Apple Health. Existing bookmarks still work.
+- Find **Plugins** directly below **Activity sources** in the Settings list. Open **Activity sources** to add or manage Garmin and Apple Health. Existing bookmarks still work. The athlete settings tabs wrap without an extra vertical scrollbar.
 - Short facts show today's training, the next race, last night's sleep, pending proposals and Garmin sync when available. Open the account menu for privacy information, theme and sign-out. As part of the usual upgrade, `pnpm db:migrate` records the Calendar, Race analysis, Health and Garmin versions that supply facts. Reload open tabs. Grouping pages requires no additional migration.
 
 ## v0.16.0 (2026-12-19)

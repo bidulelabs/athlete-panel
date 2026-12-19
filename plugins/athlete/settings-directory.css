@@ -45,6 +45,11 @@
   margin-left: 0;
 }
 
+/* The active tab already has a border. The hidden line indicator extends 5px below the row. */
+.settings-tabs [data-slot='tabs-trigger']::after {
+  display: none;
+}
+
 .injury-timeline {
   margin-block: 12px;
   overflow-wrap: anywhere;

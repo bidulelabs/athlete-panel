@@ -63,6 +63,12 @@ test('shared controls and all app pages retain usable themes, navigation and key
     const tab = tabs.getByRole('tab', { name, exact: true });
     await expect(tab).toHaveAttribute('aria-selected', 'true');
     await expect(tab).toBeFocused();
+    expect(
+      await tabs.evaluate((list) => ({
+        horizontal: list.scrollWidth - list.clientWidth,
+        vertical: list.scrollHeight - list.clientHeight,
+      })),
+    ).toEqual({ horizontal: 0, vertical: 0 });
   }
   await page.goto('/calendar');
   const trigger = page.locator('.calendar-session').first();

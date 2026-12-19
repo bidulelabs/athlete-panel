@@ -150,13 +150,13 @@ export const registry = [
   {
     "path": "plugins/calendar",
     "enabled": true,
-    "version": "2.10.0",
+    "version": "2.11.0",
     "manifest": {
       "id": "calendar",
       "name": "Training calendar",
       "description": "Plan and review your week",
-      "version": "2.10.0",
-      "hostApi": "^1.6.0",
+      "version": "2.11.0",
+      "hostApi": "^1.10.0",
       "dependencies": {
         "athlete": "^1.10.0",
         "training": "^2.35.0",
@@ -175,6 +175,11 @@ export const registry = [
         }
       ],
       "slots": [
+        {
+          "id": "todays-workouts",
+          "kind": "navigation-fact",
+          "title": "Today's workouts"
+        },
         {
           "id": "offline-calendar",
           "kind": "workspace",
@@ -197,7 +202,7 @@ export const registry = [
       "name": "Garmin import",
       "description": "Personal API activities and health imports",
       "version": "2.8.0",
-      "hostApi": "^1.7.0",
+      "hostApi": "^1.10.0",
       "dependencies": {
         "activity-records": "^2.7.0",
         "training": "^2.14.0"
@@ -218,6 +223,11 @@ export const registry = [
         }
       ],
       "slots": [
+        {
+          "id": "last-sync",
+          "kind": "navigation-fact",
+          "title": "Last sync"
+        },
         {
           "id": "import-controls",
           "kind": "plugin-settings",
@@ -318,13 +328,13 @@ export const registry = [
   {
     "path": "plugins/health",
     "enabled": true,
-    "version": "1.3.0",
+    "version": "1.4.0",
     "manifest": {
       "id": "health",
       "name": "Health history",
       "description": "Sleep, steps, stress and Body Battery by day",
-      "version": "1.3.0",
-      "hostApi": "^1.0.0",
+      "version": "1.4.0",
+      "hostApi": "^1.10.0",
       "dependencies": {
         "activity-records": "^2.0.0"
       },
@@ -340,7 +350,13 @@ export const registry = [
           "icon": "HeartPulse"
         }
       ],
-      "slots": [],
+      "slots": [
+        {
+          "id": "last-night",
+          "kind": "navigation-fact",
+          "title": "Last night"
+        }
+      ],
       "migrations": [],
       "services": [],
       "jobs": [],
@@ -357,7 +373,7 @@ export const registry = [
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
       "version": "1.30.0",
-      "hostApi": "^1.4.0",
+      "hostApi": "^1.10.0",
       "dependencies": {
         "activity-records": "^2.8.0",
         "athlete": "^1.6.0",
@@ -379,6 +395,11 @@ export const registry = [
         }
       ],
       "slots": [
+        {
+          "id": "next-race",
+          "kind": "navigation-fact",
+          "title": "Next race"
+        },
         {
           "id": "race-course-link",
           "kind": "inspector",

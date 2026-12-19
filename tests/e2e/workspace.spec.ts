@@ -5,6 +5,7 @@ import { test, expect, type Page, type APIRequestContext } from '@playwright/tes
 import { goToCalendarDate } from './calendar-picker';
 import { addDays, startOfWeek } from '../../packages/ui/src/calendar-dates';
 import { syntheticGpx } from '../fixtures/race-analysis';
+import { switchTheme } from './theme';
 import type { LibraryFile } from '@athlete-panel/contracts';
 
 const password = process.env.E2E_PASSWORD;
@@ -341,11 +342,7 @@ test('keyboard dialog controls, theme persistence and failed-save recovery', asy
   page,
 }, info) => {
   await login(page);
-  const theme = page.getByRole('button', {
-    name: info.project.name === 'mobile' ? 'Change color theme' : 'Switch to light mode',
-    exact: true,
-  });
-  await theme.click();
+  await switchTheme(page, info.project.name, 'light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');

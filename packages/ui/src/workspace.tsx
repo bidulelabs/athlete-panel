@@ -11,6 +11,7 @@ import {
   workspaceMobileQuery,
 } from './workspace-frame';
 import { readOwnerStatus } from './owner-status';
+import { useTodayState } from './use-today-state';
 import { pendingProposalCount } from './pending-proposals';
 import { useAddressValue } from './hooks/use-address-value';
 import {
@@ -138,7 +139,8 @@ export type WorkspaceSlot = {
         | 'dashboard'
         | 'workspace'
         | 'onboarding'
-        | 'plugin-settings';
+        | 'plugin-settings'
+        | 'navigation-fact';
       component: ComponentType<
         PluginPageProps & { selection?: ExtensionSelection; onboarding?: OnboardingConnectionProps }
       >;
@@ -244,6 +246,7 @@ export function WorkspaceApp({
       ? proposalRead.feed
       : envelope;
   const pendingProposals = proposalFeed ? pendingProposalCount(proposalFeed) : 0;
+  const today = localDate(new Date(), envelope?.state.profile?.timezone);
   // A response can supply the live week preference before its range is ready to display.
   const [weekPreference, setWeekPreference] = useState<WeekStartsOnPreference>();
   const weekStartsOn = resolveWeekStartsOn(weekPreference, locale);
@@ -323,6 +326,19 @@ export function WorkspaceApp({
       }
     },
     [endSession],
+  );
+  const navigationFactPluginIds = new Set(
+    slots
+      .filter((slot) => slot.kind === 'navigation-fact' && activeIds.has(slot.pluginId))
+      .map((slot) => slot.pluginId),
+  );
+  const factState = useTodayState(
+    readRange,
+    today,
+    navigationFactPluginIds.size > 0 && Boolean(loaded) && !disconnected,
+    loaded && loaded.read.from <= today && today <= loaded.read.to
+      ? loaded.envelope.state
+      : undefined,
   );
   const refresh = useCallback(
     async (reportFailure = false) => {
@@ -527,6 +543,39 @@ export function WorkspaceApp({
     [reloadSavedData, endSession],
   );
   const navigate = useWorkspaceNavigation();
+  const workspaceValue: WorkspaceContextValue | null =
+    loaded && envelope
+      ? {
+          disconnected,
+          data: envelope.state,
+          read: loaded.read,
+          readRange,
+          envelope,
+          proposalFeed: proposalFeed ?? envelope,
+          proposalRefreshFailed:
+            failedRead > Math.max(loaded.read.startedAt, proposalRead?.startedAt ?? 0),
+          checkProposals,
+          publicDemo,
+          refresh,
+          request,
+          backgroundSave: {
+            ...backgroundSave,
+            busy: backgroundSave.busy || awaitingSavedData,
+            reload: reloadSavedData,
+          },
+          anchorDate,
+          initialWorkoutId,
+          isMobile,
+          dateNavigationReady: anchorDate !== undefined,
+          from: disconnected ? from : (loadedRange?.from ?? from),
+          to: loadedRange?.to ?? to,
+          path,
+          weekStartsOn,
+          setFrom,
+          navigate,
+          slots: slots.filter((slot) => activeIds.has(slot.pluginId)),
+        }
+      : null;
   return (
     <PublicDemoContext.Provider value={publicDemo}>
       <WorkspaceFrame
@@ -535,6 +584,17 @@ export function WorkspaceApp({
         displayName={profile?.displayName}
         pluginsPending={envelope?.plugins.some((p) => p.pending)}
         pendingProposals={pendingProposals}
+        showFacts={!disconnected}
+        renderFact={(page) =>
+          workspaceValue &&
+          factState &&
+          page.pluginId &&
+          navigationFactPluginIds.has(page.pluginId) && (
+            <WorkspaceContext.Provider value={workspaceValue}>
+              <NavigationFact pluginId={page.pluginId} state={factState} />
+            </WorkspaceContext.Provider>
+          )
+        }
         navigate={navigate}
         offline={disconnected && path === '/calendar'}
         onSignOut={async () => {
@@ -583,8 +643,7 @@ export function WorkspaceApp({
               ? offlineFallback({ readSavedReview, initialDate: anchorDate, initialWorkoutId })
               : offlineFallback}
           </div>
-        ) : !loaded ||
-          !envelope ||
+        ) : !workspaceValue ||
           loadedRange?.workoutScope !== workoutScope ||
           (openingCalendar && !disconnected) ? (
           <div className="workspace-loading" role="status">
@@ -593,43 +652,16 @@ export function WorkspaceApp({
             <p>Opening your workspace…</p>
           </div>
         ) : (
-          <WorkspaceContext.Provider
-            value={{
-              disconnected,
-              data: envelope.state,
-              read: loaded.read,
-              readRange,
-              envelope,
-              proposalFeed: proposalFeed ?? envelope,
-              proposalRefreshFailed:
-                failedRead > Math.max(loaded.read.startedAt, proposalRead?.startedAt ?? 0),
-              checkProposals,
-              publicDemo,
-              refresh,
-              request,
-              backgroundSave: {
-                ...backgroundSave,
-                busy: backgroundSave.busy || awaitingSavedData,
-                reload: reloadSavedData,
-              },
-              anchorDate,
-              initialWorkoutId,
-              isMobile,
-              dateNavigationReady: anchorDate !== undefined,
-              from: disconnected ? from : (loadedRange?.from ?? from),
-              to: loadedRange?.to ?? to,
-              path,
-              weekStartsOn,
-              setFrom,
-              navigate,
-              slots: slots.filter((slot) => activeIds.has(slot.pluginId)),
-            }}
-          >
+          <WorkspaceContext.Provider value={workspaceValue}>
             <div className="page-content" key={path === '/calendar' ? path + calendarVisit : path}>
               {path === '/plugins' ? (
                 <PluginsPage publicDemo={publicDemo} />
               ) : currentPage ? (
-                <currentPage.component data={envelope.state} refresh={refresh} request={request} />
+                <currentPage.component
+                  data={workspaceValue.data}
+                  refresh={refresh}
+                  request={request}
+                />
               ) : (
                 <EmptyState
                   title="This workspace is not available"
@@ -992,6 +1024,27 @@ export function ActivityDetailSlot({ activity }: Pick<ActivityDetailProps, 'acti
         request={request}
       />
     ) : null,
+  );
+}
+
+export function NavigationFact({ pluginId, state }: { pluginId: string; state: WorkspaceState }) {
+  const { slots, refresh, request } = useWorkspace();
+  return (
+    <>
+      {slots
+        .filter(
+          (slot): slot is Exclude<WorkspaceSlot, { kind: 'activity-detail' }> =>
+            slot.kind === 'navigation-fact' && slot.pluginId === pluginId,
+        )
+        .map((slot) => (
+          <slot.component
+            key={`${slot.pluginId}:${slot.id}`}
+            data={state}
+            refresh={refresh}
+            request={request}
+          />
+        ))}
+    </>
   );
 }
 

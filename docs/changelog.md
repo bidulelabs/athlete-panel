@@ -14,6 +14,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 - In **Settings → Profile & zones**, record where your heart-rate zones, resting heart rate and maximum heart rate come from (**Tested**, **Device estimate** or **Entered**) and the day, and read them back as `178 bpm · Tested on 12 Mar`. Existing profiles show no source until you add one. Changing a value in Settings, or from an assistant's proposal, without changing its source and day removes that source, so a source never describes another number. An assistant with Full coaching reads the sources in the profile and can propose them with a value; review shows one row per changed source. During the [coordinated upgrade](development.md#threshold-source-upgrade), run `pnpm db:migrate` to record the new Athlete, Training and Agent Bridge versions in the stored composition. There is no new SQL migration. A profile that has a source cannot be read by an earlier version, so roll back only with the matching pre-upgrade backup once one was saved.
 
+### Navigation
+
+- The sidebar now shows one short fact under some entries: today's session under **Calendar**, the next race and its countdown under **Races**, last night's sleep under **Health**, the last sync under **Garmin import** and the proposals waiting under **Agent workspace**. A line is left out when there is nothing to say. The privacy line, the theme switch and **Sign out** moved into a menu opened from the account row at the bottom. Upgrade as usual: `pnpm db:migrate` records the new Calendar, Race analysis, Health and Garmin plugin versions, and open tabs need a reload.
+
 ## v0.16.0 (2026-12-19)
 
 You can now mark today's workout complete from Calendar, take a circuit PDF to the gym and save an indoor ride directly from Trainer.

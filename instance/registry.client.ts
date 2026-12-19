@@ -6,7 +6,7 @@ import Page2, { contributions as Contributions2 } from '../plugins/activity-reco
 import Page3, { contributions as Contributions3 } from '../plugins/calendar/client';
 import Page4, { contributions as Contributions4 } from '../plugins/garmin/client';
 import Page5, { contributions as Contributions5 } from '../plugins/apple-health/client';
-import Page6 from '../plugins/health/client';
+import Page6, { contributions as Contributions6 } from '../plugins/health/client';
 import Page7, { contributions as Contributions7 } from '../plugins/race-analysis/client';
 import Page8, { contributions as Contributions8 } from '../plugins/charts/client';
 import Page9 from '../plugins/agent-bridge/client';
@@ -30,12 +30,16 @@ export const pages = [
 export const slots = [
 {...{"id":"welcome","kind":"workspace","title":"Welcome setup"},kind:"workspace" as const,pluginId:"athlete",component:Contributions1["welcome"]},
 {...{"id":"trainer-sync","kind":"workspace","title":"Pending trainer rides"},kind:"workspace" as const,pluginId:"activity-records",component:Contributions2["trainer-sync"]},
+{...{"id":"todays-workouts","kind":"navigation-fact","title":"Today's workouts"},kind:"navigation-fact" as const,pluginId:"calendar",component:Contributions3["todays-workouts"]},
 {...{"id":"offline-calendar","kind":"workspace","title":"Offline calendar"},kind:"workspace" as const,pluginId:"calendar",component:Contributions3["offline-calendar"]},
+{...{"id":"last-sync","kind":"navigation-fact","title":"Last sync"},kind:"navigation-fact" as const,pluginId:"garmin",component:Contributions4["last-sync"]},
 {...{"id":"import-controls","kind":"plugin-settings","title":"Import controls"},kind:"plugin-settings" as const,pluginId:"garmin",component:Contributions4["import-controls"]},
 {...{"id":"key-expiry","kind":"calendar-header","title":"Garmin key expiry"},kind:"calendar-header" as const,pluginId:"garmin",component:Contributions4["key-expiry"]},
 {...{"id":"connection","kind":"onboarding","title":"Garmin connection"},kind:"onboarding" as const,pluginId:"garmin",component:Contributions4["connection"]},
 {...{"id":"connection","kind":"onboarding","title":"Apple Health connection"},kind:"onboarding" as const,pluginId:"apple-health",component:Contributions5["connection"]},
 {...{"id":"heart-rate-zones","kind":"activity-detail","title":"Apple Health heart-rate zones"},kind:"activity-detail" as const,pluginId:"apple-health",component:Contributions5["heart-rate-zones"]},
+{...{"id":"last-night","kind":"navigation-fact","title":"Last night"},kind:"navigation-fact" as const,pluginId:"health",component:Contributions6["last-night"]},
+{...{"id":"next-race","kind":"navigation-fact","title":"Next race"},kind:"navigation-fact" as const,pluginId:"race-analysis",component:Contributions7["next-race"]},
 {...{"id":"race-course-link","kind":"inspector","title":"Course analysis"},kind:"inspector" as const,pluginId:"race-analysis",component:Contributions7["race-course-link"]},
 {...{"id":"year-recap","kind":"calendar-header","title":"Your year"},kind:"calendar-header" as const,pluginId:"charts",component:Contributions8["year-recap"]},
 {...{"id":"zwo-download","kind":"workout-actions","title":"Zwift workout"},kind:"workout-actions" as const,pluginId:"cycling-zwo-export",component:Contributions11["zwo-download"]},

@@ -3,6 +3,7 @@ import { chooseHistoryDate } from './history-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { activitySchema, emptyWorkspace, profileSchema } from '@athlete-panel/contracts';
 import { calendarId } from '../fixtures/calendar';
+import { switchTheme } from './theme';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
@@ -108,13 +109,7 @@ for (const theme of ['dark', 'light'] as const) {
   for (const units of ['metric', 'imperial'] as const) {
     test(`activity totals disclose coverage in ${theme} and ${units}`, async ({ page }, info) => {
       const mutations = await preview(page, units);
-      if (theme === 'light')
-        await page
-          .getByRole('button', {
-            name: info.project.name === 'mobile' ? 'Change color theme' : 'Switch to light mode',
-            exact: true,
-          })
-          .click();
+      if (theme === 'light') await switchTheme(page, info.project.name, 'light');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       const summary = page.getByRole('region', { name: 'Activity summary', exact: true });
       const stat = (label: string) =>

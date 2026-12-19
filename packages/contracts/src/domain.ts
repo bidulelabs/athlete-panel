@@ -2389,6 +2389,16 @@ export function planningScope(scope: GrantScope): PlanningScope | null {
 export function historicalScope(scope: GrantScope): HistoryScope | null {
   return 'version' in scope ? scope.history : null;
 }
+export function readableActivityDates(access: GrantScope): AgentDates[] {
+  const planning = planningScope(access);
+  const history = historicalScope(access);
+  return [
+    ...(planning !== null ? [planning] : []),
+    ...(history !== null && history.categories.includes('activities') ? [history] : []),
+  ];
+}
+export const canReadActivityDate = (access: GrantScope, date: string) =>
+  readableActivityDates(access).some((dates) => includesAgentDate(dates, date));
 export const AGENT_GRANT_EXPIRY_HOURS = { week: 7 * 24, month: 30 * 24 };
 const grantMetadata = {
   label: z.string().trim().min(1).max(100),

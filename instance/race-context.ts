@@ -1,5 +1,5 @@
 import type {
-  PlanningScope,
+  GrantScope,
   RaceCourseBaseline,
   RaceEffortCommand,
   TrainingEvent,
@@ -73,22 +73,22 @@ const assertRaceAnalysisEnabled = () =>
 
 export const readRaceEffortOutcomesOrRefuse = async (
   commands: readonly RaceEffortCommand[],
-  scope: Pick<PlanningScope, 'raceIds' | 'from' | 'to'>,
+  access: GrantScope,
   tx: Transaction,
 ) => {
   if (commands.length === 0) return { outcomes: [], reviewedSources: [] };
   assertRaceAnalysisEnabled();
-  const { outcomes, reviewedSources } = await checkRaceEfforts(commands, scope, tx);
+  const { outcomes, reviewedSources } = await checkRaceEfforts(commands, access, tx);
   return { outcomes, reviewedSources };
 };
 
 export const applyRaceEffortsOrRefuse = async (
   commands: readonly RaceEffortCommand[],
-  scope: Pick<PlanningScope, 'raceIds' | 'from' | 'to'>,
+  access: GrantScope,
   tx: Transaction,
 ) => {
   assertRaceAnalysisEnabled();
-  await applyRaceEfforts(commands, scope, tx);
+  await applyRaceEfforts(commands, access, tx);
 };
 
 export const isRaceAnalysisEnabled = () => isDeployedPluginEnabled('race-analysis');

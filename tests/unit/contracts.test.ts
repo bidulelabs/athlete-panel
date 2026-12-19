@@ -261,7 +261,6 @@ describe('agent command contract', () => {
         id,
         expectedRevision: 1,
       },
-      { action: 'event.update', id, expectedRevision: 1, values: { title: 'Race' } },
       { action: 'event.delete', id, expectedRevision: 1 },
     ]) {
       expect(commandSchema.safeParse(command).success).toBe(true);
@@ -288,6 +287,28 @@ describe('agent command contract', () => {
       expect(agentCommandSchema.safeParse(command).error?.issues).toMatchObject([
         { code: 'unrecognized_keys' },
       ]);
+  });
+
+  it('accepts an event update of the fields the owner patch has, for a race or a goal only', () => {
+    const update = (values: Record<string, unknown>) =>
+      agentCommandSchema.safeParse({ action: 'event.update', id, expectedRevision: 1, values });
+    for (const values of [
+      { title: 'Race' },
+      { date: '2027-01-02' },
+      { kind: 'race' },
+      { kind: 'goal' },
+      { notes: 'Flat course' },
+      { priority: 'A' },
+      { priority: null },
+      { raceType: 'road' },
+    ])
+      expect(update(values).success).toBe(true);
+    for (const values of [{}, { kind: 'other' }, { target: 'Under 4 hours' }, { revision: 2 }])
+      expect(update(values).success).toBe(false);
+    expect(
+      agentCommandSchema.safeParse({ action: 'event.update', id, values: { title: 'Race' } })
+        .success,
+    ).toBe(false);
   });
 
   it('accepts profile.set for goals and heart rate settings only, on a saved profile', () => {
@@ -407,7 +428,7 @@ describe('agent command contract', () => {
         if (isNumber(property) && !property.description) undescribed.push(`${path}.${name}`);
     };
     visit(contract, 'agentCommands');
-    expect((contract.items as { oneOf: unknown[] }).oneOf).toHaveLength(30);
+    expect((contract.items as { oneOf: unknown[] }).oneOf).toHaveLength(31);
     expect(undescribed).toEqual([]);
   });
 });

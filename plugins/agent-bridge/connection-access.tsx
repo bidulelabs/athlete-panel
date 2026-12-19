@@ -421,7 +421,7 @@ export function ConnectionAccess({
           {planning && (
             <details>
               <summary>Training and workout permissions</summary>
-              {option('events', 'Allow proposals to create races and goals')}
+              {option('events', 'Allow proposals to create and change races and goals')}
               {option('editProfile', 'Allow proposals to change goals and heart rate settings')}
               {option('phases', 'Allow proposals to change plan phases')}
               {option('logs', 'Log workouts, including weights, sets and reps')}

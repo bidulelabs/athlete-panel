@@ -103,9 +103,9 @@ test('today’s session is marked completed from the banner and today’s card f
   if (testInfo.project.name === 'mobile') {
     const rowBox = (await row.boundingBox())!;
     const buttonBox = (await complete.boundingBox())!;
-    expect(rowBox.height).toBeLessThan(340);
+    expect(rowBox.height).toBeLessThan(200);
     expect(buttonBox.height).toBeGreaterThanOrEqual(44);
-    expect(buttonBox.width).toBeGreaterThan(rowBox.width - 48);
+    expect(buttonBox.width).toBeGreaterThan(rowBox.width / 2 - 24);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);

@@ -12,6 +12,12 @@ The bridge accepts uploads only on opted-in planning connections. The standalone
 
 After rebasing onto `2bb28840`, the local production build and `pnpm check` passed with 2,377 unit tests and 171 documentation files. The integration run passed 840 tests. The 50 selected browser cases passed on synthetic data in desktop Chromium, mobile Chromium and offline iPhone WebKit projects across both themes. The standalone CLI proposed a PDF and a selected image together. The single-workout approval placed a new image on the correct logged exercise. A weight-only connection had no file option. These were local checks on disposable storage. No private server or physical phone was involved.
 
+### Review follow-up for PR #439
+
+The [attachment tests](../../tests/integration/agent-files.test.ts) reproduced a preflight refusal when a grant covered only the performed day and the workout log was unchanged. The fix uses the performed day for log-only file edits. The regression cases cover preflight, submission, review, approval and undo, plus the scheduled date and owner restrictions for mixed preparation and log files.
+
+PDF decoding and image processing now take place before the write lock. The transaction rechecks the connection, file selection and pending storage budget. The production build and `pnpm check` passed with 2,377 unit tests. All 842 integration cases passed, followed by a focused run of 14 file tests with the final assertions. All 50 selected browser cases passed again, including the singular file count on the approval receipt in both themes on desktop and an emulated phone.
+
 ## Delivered scope
 
 1. A local PDF reader and an image viewer are shared by Calendar and Training. The GIF stays still until started.

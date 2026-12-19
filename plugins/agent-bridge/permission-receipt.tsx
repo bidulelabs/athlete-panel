@@ -145,8 +145,8 @@ export function PermissionReceipt({
                 {periodLabel(planning)}
                 {planning?.workoutFiles && (
                   <span className="permission-receipt-caption">
-                    Workout file proposals · {planning.workoutFiles.shared.length} selected library
-                    files
+                    Workout file proposals · {planning.workoutFiles.shared.length} selected library{' '}
+                    {planning.workoutFiles.shared.length === 1 ? 'file' : 'files'}
                   </span>
                 )}
                 {planning && (

@@ -11,13 +11,16 @@ import {
   type proposedAttachmentSchema,
 } from '@athlete-panel/contracts';
 import { readTransaction, type Transaction } from '../../packages/host/src/db';
-import { assert } from '../../packages/host/src/errors';
+import { AppError, assert } from '../../packages/host/src/errors';
 import { isPublicDemo } from '../../packages/host/src/public-demo';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { inspectFile, selectedFiles, saveOriginal } from '../training/public/server';
 import { unexpired } from './revisions';
 
 export type ProposalUpload = { name: string; bytes: Buffer };
+type InspectedUpload = ProposalUpload & { digest: string } & Awaited<
+    ReturnType<typeof inspectFile>
+  >;
 type Selection = NonNullable<PlanningScope['workoutFiles']>;
 type Draft = z.infer<typeof proposedAttachmentSchema>;
 const checksum = (data: Buffer) => createHash('sha256').update(data).digest('hex');
@@ -43,15 +46,34 @@ export async function validateSelection(tx: Transaction, scope: PlanningScope | 
   );
 }
 
-export function uploadFingerprints(uploads: ProposalUpload[]) {
+export async function inspectUploads(uploads: ProposalUpload[], drafts: Draft[] | undefined) {
   assert(
     uploads.length <= 10 && uploads.reduce((sum, u) => sum + u.bytes.length, 0) <= workoutFileLimit,
     'too_large',
     'Send at most 10 files totalling 20 MiB.',
     413,
   );
-  return uploads.map(({ name, bytes }) => ({ name, digest: checksum(bytes) }));
+  const fingerprints = uploads.map(({ name, bytes }) => ({ name, digest: checksum(bytes) }));
+  const inspected: InspectedUpload[] = [];
+  try {
+    for (const [index, { name, bytes }] of uploads.entries()) {
+      assert(
+        drafts?.some((d) => 'upload' in d && d.upload === name) &&
+          !inspected.some((u) => u.name === name),
+        'invalid_upload',
+        'Each upload must have a distinct filename and a matching target.',
+      );
+      const decoded = await inspectFile(name, bytes);
+      inspected.push({ ...fingerprints[index]!, bytes, ...decoded });
+    }
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    // A retry with different bytes must still fail the idempotency check first.
+    return { fingerprints, inspected: error };
+  }
+  return { fingerprints, inspected };
 }
+export type UploadInspection = Awaited<ReturnType<typeof inspectUploads>>;
 
 async function sharedForLinks(tx: Transaction, access: Selection, ids: string[]) {
   const refs = access.shared.filter((f) => ids.includes(f.id));
@@ -76,8 +98,9 @@ export async function prepareFiles(
   scope: PlanningScope,
   grantId: string,
   drafts: Draft[] | undefined,
-  uploads: ProposalUpload[],
+  uploads: UploadInspection['inspected'],
 ) {
+  if (uploads instanceof AppError) throw uploads;
   if (!drafts && !uploads.length) return;
   const access = requireFileAccess(scope);
   assert(drafts, 'invalid_upload', 'Specify a workout target for every file.');
@@ -89,15 +112,8 @@ export async function prepareFiles(
   if (uploads.length) await checkPendingBudget(tx, grantId, uploads);
   const files: ProposalFiles = { links: [], uploads: [] };
   const staged = [];
-  for (const { name, bytes } of uploads) {
-    assert(
-      drafts.some((d) => 'upload' in d && d.upload === name) &&
-        !files.uploads.some((u) => u.name === name),
-      'invalid_upload',
-      'Each upload must have a distinct filename and a matching target.',
-    );
-    const { type, thumbnail } = await inspectFile(name, bytes);
-    const file = { id: randomUUID(), name, type, size: bytes.length, digest: checksum(bytes) };
+  for (const { name, bytes, type, thumbnail, digest } of uploads) {
+    const file = { id: randomUUID(), name, type, size: bytes.length, digest };
     files.uploads.push(file);
     staged.push({ id: file.id, type, original: bytes, thumbnail });
   }
@@ -181,11 +197,12 @@ export async function reviewFiles(
   );
   return files.links.map(({ fileId, ...target }) => {
     const change = changes.find((c) => c.entity === 'workout' && c.id === target.workoutId);
-    const workout = change?.after as Workout;
+    assert(change?.after, 'invalid_target', 'The proposed workout is unavailable.', 409);
+    const workout = change.after as Workout;
     const workoutDate =
       target.usage === 'log'
         ? (workout.completion?.performedDate ?? null)
-        : (change?.afterEffectiveDate ?? null);
+        : (change.afterEffectiveDate ?? null);
     const index =
       workout.exercises?.findIndex((e, i) => strengthExerciseId(e, i) === target.exerciseId) ?? -1;
     const exercise = workout.exercises?.[index];

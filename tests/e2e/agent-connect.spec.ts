@@ -126,6 +126,9 @@ for (const theme of ['light', 'dark']) {
           '1 library',
         );
         await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+        await expect(
+          page.getByText('Workout file proposals · 1 selected library file', { exact: true }),
+        ).toBeVisible();
         expect(await pairing.done, pairing.output()).toBe(0);
         proposalId = await proposeCircuit(agent, image, id, label);
         await page.goto('/agent');

@@ -16,7 +16,11 @@ General planning and workout logging approvals may include `workoutFiles.shared`
 
 A submission may add up to 100 `attachments`. Each targets a workout and optional exercise by stable ID, with one shared `fileId` or one uploaded filename. Preparation requires a matching workout creation or update. A log requires workout logging access and a matching completion. Exercise, revision and date checks run during simulation and again on application. The agent can add links only. Multipart requests carry a JSON `proposal` field and repeated `file` parts. The normal 4 MiB proposal limit still applies. The complete body must fit 20 MiB plus 16 KiB of overhead. At most 10 new files totalling 20 MiB may accompany a proposal. A connection can retain up to 100 MiB of pending originals.
 
+When a proposal adds only files to an unchanged workout log, the grant must cover the performed day. Preparation edits still use the scheduled day. A logging connection cannot change the prescription.
+
 Preflight validates without saving uploads. The immutable digest covers the proposed destinations and upload metadata with content digests. Review provides owner-only previews. Applying requires `confirmedWorkoutFiles` and the latest review digest. One transaction accepts the originals and commits all links, training edits and audit history. Rejection, replacement and revocation discard pending originals. Expired previews become unavailable immediately and scheduled cleanup removes expired bytes. [Lifecycle tests](../../tests/integration/agent-files.test.ts) · [Standalone CLI and browser tests](../../tests/e2e/agent-connect.spec.ts)
+
+During the [coordinated upgrade](../development.md#workout-files-upgrade), run `pnpm db:migrate` to record the new Training version even if Agent Bridge is disabled. When enabled, Agent Bridge also records its new version and applies migration `007-proposal-files.sql`. Refresh the CLI and approve a new connection to allow attachments.
 
 ### Standalone agent setup
 

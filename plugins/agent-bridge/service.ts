@@ -10,11 +10,13 @@ import {
   acceptUploads,
   clearInactiveFiles,
   fileEdits,
+  inspectUploads,
   prepareFiles,
+  requireFileAccess,
   stageFiles,
-  uploadFingerprints,
   validateSelection,
   type ProposalUpload,
+  type UploadInspection,
 } from './proposal-files';
 import { markFileChanges, selectedFiles } from '../training/public/server';
 import { withMemory } from './coaching-memory';
@@ -222,7 +224,7 @@ async function simulateProposal(
   scope: NonNullable<ReturnType<typeof planningScope>>,
   access: GrantScope,
   input: Submission,
-  uploads: ProposalUpload[],
+  uploads: UploadInspection['inspected'],
 ) {
   const before = await loadWorkspace(tx, planningSelection(scope)),
     { context } = await withMemory(tx, scope, boundedContext(before, scope));
@@ -381,11 +383,14 @@ async function withProposal<T>(
     scope: NonNullable<ReturnType<typeof planningScope>>,
     input: Submission,
     simulate: () => ReturnType<typeof simulateProposal>,
-    fingerprints: ReturnType<typeof uploadFingerprints>,
+    fingerprints: UploadInspection['fingerprints'],
   ) => Promise<T>,
 ) {
   const candidate = await grantForToken(token, connection());
   const input = proposalSubmissionSchema.parse(body);
+  if (uploads.length) requireFileAccess(planningScope(grantScopeSchema.parse(candidate.scope)));
+  // Decode files before taking the domain write lock. Recheck access and limits under the lock.
+  const { inspected, fingerprints } = await inspectUploads(uploads, input.attachments);
   return transaction(async (tx) => {
     const grant = await grantForToken(token, tx),
       access = grantScopeSchema.parse(grant.scope),
@@ -407,8 +412,8 @@ async function withProposal<T>(
       grant,
       scope,
       input,
-      () => simulateProposal(tx, grant.id, scope, access, input, uploads),
-      uploadFingerprints(uploads),
+      () => simulateProposal(tx, grant.id, scope, access, input, inspected),
+      fingerprints,
     );
   });
 }

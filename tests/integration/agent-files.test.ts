@@ -231,6 +231,94 @@ it('applies an attachment-only update with a revision and undoes it without losi
   expect(await connection()`select id from training.files`).toHaveLength(1);
 });
 
+it('reviews, applies and undoes a log file with access only to the performed day', async () => {
+  const performedDate = '2026-06-02';
+  const log = { ...complete, values: { ...complete.values, performedDate } };
+  await mutate({ ...key(), commands: [create, log] });
+  const before = (await loadWorkspace()).workouts[0]!;
+  const { token } = await createGrant({
+    label: 'Performed day only',
+    version: 2,
+    history: null,
+    planning: {
+      from: performedDate,
+      to: performedDate,
+      logOnly: 'workout.complete',
+      includeNotes: false,
+      allowStrengthLogs: true,
+      allowWorkoutLogs: true,
+      workoutFiles: { shared: [] },
+    },
+  });
+  const input = {
+    ...(await draft(token)),
+    commands: [{ ...log, expectedRevision: before.revision }],
+    attachments: [{ ...target, usage: 'log', exerciseId, upload: gif.name }],
+  };
+  await expect(preflightProposal(token, input, [gif])).resolves.toMatchObject({
+    status: 'checked',
+  });
+  const { id, digest } = await submitProposal(token, input, [gif]);
+  const review = await reviewProposal({ id, digest });
+  expect(review.conflicts).toEqual([]);
+  expect(review.attachments?.[0]).toMatchObject({ workoutDate: performedDate, exerciseId });
+  const change = await applyProposal({
+    id,
+    digest,
+    ...key(),
+    confirmedWorkoutFiles: true,
+    reviewedContextDigest: review.currentContextDigest,
+  });
+  expect(change.changes).toMatchObject([
+    { beforeEffectiveDate: performedDate, afterEffectiveDate: performedDate },
+  ]);
+  expect(await files()).toMatchObject([{ usage: 'log', exerciseId }]);
+  await undoChange({ id: change.id, ...key() });
+  expect(await files()).toHaveLength(0);
+  expect((await loadWorkspace()).workouts[0]).toMatchObject({
+    schedule: before.schedule,
+    completion: before.completion,
+  });
+});
+
+it('keeps mixed file edits on a completed workout restricted to the owner and scheduled day', async () => {
+  const scheduled = {
+    ...create,
+    values: { ...create.values, schedule: { kind: 'independent', date: '2026-05-31' } },
+  };
+  await mutate({ ...key(), commands: [scheduled, complete] });
+  const { token } = await grant([]);
+  const input = await draft(token);
+  const update = {
+    action: 'workout.update',
+    id: workoutId,
+    expectedRevision: 1,
+    values: { title: create.values.title },
+  };
+  const logFile = { ...target, usage: 'log', upload: gif.name };
+  for (const proposal of [
+    { ...input, commands: [update] },
+    { ...input, commands: [update, complete], attachments: [logFile, ...input.attachments] },
+  ]) {
+    await expect(preflightProposal(token, proposal, [gif])).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+  }
+  const file = await upload('shared.gif');
+  const edit = { ...target, fileId: file.id, remove: false };
+  const saved = await mutate({
+    ...key(),
+    commands: [update, complete],
+    fileEdits: [{ ...edit, usage: 'log' }, edit],
+  });
+  expect(saved.changes).toMatchObject([
+    {
+      beforeEffectiveDate: scheduled.values.schedule.date,
+      afterEffectiveDate: scheduled.values.schedule.date,
+    },
+  ]);
+});
+
 it('rolls back all edits if staged bytes differ from the reviewed upload', async () => {
   const { token } = await grant([]);
   const { id, digest } = await submitProposal(token, await draft(token), [gif]);

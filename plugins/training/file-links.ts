@@ -25,6 +25,10 @@ export function markFileChanges(
 ) {
   if (!edits.length) return;
   assert(!isPublicDemo(), 'forbidden', 'Files are disabled in this demo.', 403);
+  // A mixed batch still edits the scheduled workout, regardless of attachment order.
+  const preparationIds = new Set(
+    edits.filter((edit) => edit.usage === 'preparation').map((edit) => edit.workoutId),
+  );
   for (const edit of edits) {
     const id = edit.workoutId;
     const checked = commands.some((c) =>
@@ -38,7 +42,10 @@ export function markFileChanges(
     if (!change) {
       const before = initial.workouts.find((w) => w.id === id);
       assert(before, 'not_found', 'Workout unavailable.', 404);
-      const date = effectiveDate(before, initial.plans);
+      const date =
+        before.completion && !preparationIds.has(id)
+          ? before.completion.performedDate
+          : effectiveDate(before, initial.plans);
       change = {
         entity: 'workout',
         id,

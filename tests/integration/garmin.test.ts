@@ -27,6 +27,7 @@ import {
   coveragePage,
   scheduleRecent,
   pause,
+  readGarminActivityRoute,
 } from '../../plugins/garmin/service';
 import {
   addDays,
@@ -77,6 +78,7 @@ describe('durable Garmin worker with synthetic Personal API', () => {
   let blockActivity: (() => Promise<Response>) | null;
   let honorActivityDates: boolean;
   let emptyHistoricalIdentity: boolean;
+  let activityDetails: unknown;
   let fetcher: ReturnType<typeof vi.fn>;
   const originalEncryption = process.env.ENCRYPTION_KEY;
 
@@ -87,7 +89,7 @@ describe('durable Garmin worker with synthetic Personal API', () => {
     await migrate();
   });
   beforeEach(async () => {
-    await connection()`truncate host.jobs, agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals, agent_bridge.planning_reads,host.grants, host.changes, host.idempotency, athlete.records, training.records, activity_records.records, garmin.coverage, garmin.scan_state, garmin.scheduler, garmin.activity_matches`;
+    await connection()`truncate race_analysis.reference_efforts, race_analysis.courses, race_analysis.assets, activity_records.routes, host.jobs, agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals, agent_bridge.planning_reads,host.grants, host.changes, host.idempotency, athlete.records, training.records, activity_records.records, garmin.coverage, garmin.scan_state, garmin.scheduler, garmin.activity_matches`;
     await connection()`delete from host.settings where key in ('garmin','garminToken','maintenance')`;
     activities = [activityRow()];
     sleepRows = [];
@@ -96,6 +98,7 @@ describe('durable Garmin worker with synthetic Personal API', () => {
     blockActivity = null;
     honorActivityDates = false;
     emptyHistoricalIdentity = false;
+    activityDetails = {};
     fetcher = vi.fn(async (input: URL | string, init: RequestInit) => {
       const url = new URL(input);
       // Fail closed: every request is intercepted, no fallback to the network exists.
@@ -123,6 +126,7 @@ describe('durable Garmin worker with synthetic Personal API', () => {
         });
         return response(inRange.slice(start, start + limit));
       }
+      if (url.pathname.startsWith('/activity-service/activity/')) return response(activityDetails);
       if (url.pathname.includes('dailySleepSummaries')) return response(sleepRows);
       if (url.pathname.includes('/dailysummaries')) return response({ data: [] });
       if (url.pathname.includes('/hrv/')) {
@@ -1877,4 +1881,180 @@ describe('durable Garmin worker with synthetic Personal API', () => {
       expect(await connection()`select id from host.changes where actor='system'`).toHaveLength(0);
     },
   );
+  describe('route of an activity', () => {
+    const polyline = [0, 1, 2].map((index) => ({
+      lat: 45.1 + index * 0.001,
+      lon: 6.2 + index * 0.001,
+      altitude: 1000 + index,
+      time: Date.UTC(2026, 9, 24, 6, 0, index * 30),
+    }));
+    const routeRequests = () =>
+      fetcher.mock.calls
+        .map(([input]) => new URL(input))
+        .filter((url) => url.pathname.startsWith('/activity-service/'));
+
+    it('reads the polyline of one activity and returns it as a track', async () => {
+      await bootstrap();
+      activityDetails = { geoPolylineDTO: { polyline } };
+      fetcher.mockClear();
+      const gpx = await readGarminActivityRoute('555:9007199254740993123');
+      expect(gpx!.match(/<trkpt /g)).toHaveLength(3);
+      const requests = routeRequests();
+      expect(requests).toHaveLength(1);
+      expect(requests[0]!.pathname).toBe('/activity-service/activity/9007199254740993123/details');
+      expect(requests[0]!.search).toBe('?maxChartSize=2000&maxPolylineSize=4000');
+    });
+
+    it('reads the route of an activity stored by the normal import under its account-qualified id', async () => {
+      activities = [activityRow({ activityType: { typeKey: 'running' }, hasPolyline: true })];
+      await bootstrap();
+      await takeStep();
+      const [stored] = (await loadWorkspace()).activities;
+      expect(stored).toMatchObject({
+        externalId: '555:9007199254740993123',
+        garminRouteAvailable: true,
+      });
+      activityDetails = { geoPolylineDTO: { polyline } };
+      fetcher.mockClear();
+      expect(await readGarminActivityRoute(stored!.externalId)).not.toBeNull();
+      expect(routeRequests().map((url) => url.pathname)).toEqual([
+        '/activity-service/activity/9007199254740993123/details',
+      ]);
+    });
+
+    it('refuses a replacement key until the worker has verified it against the account', async () => {
+      await bootstrap();
+      await configure({ key: 'synthetic-replacement-key' });
+      fetcher.mockClear();
+      await expect(readGarminActivityRoute('555:9007199254740993123')).rejects.toMatchObject({
+        code: 'garmin_unavailable',
+        status: 409,
+      });
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+
+    it('refuses an activity of another account, or without an account, before calling Garmin', async () => {
+      await bootstrap();
+      fetcher.mockClear();
+      for (const externalId of [
+        '777:9007199254740993123',
+        '9007199254740993123',
+        '555:abc',
+        '555:',
+      ])
+        await expect(readGarminActivityRoute(externalId)).rejects.toMatchObject({
+          code: 'garmin_unavailable',
+          status: 409,
+        });
+      expect(routeRequests()).toHaveLength(0);
+    });
+
+    it('returns nothing for an activity Garmin holds without a polyline', async () => {
+      await bootstrap();
+      activityDetails = { geoPolylineDTO: null };
+      expect(await readGarminActivityRoute('555:1')).toBeNull();
+    });
+
+    it('refuses without calling Garmin when the import is not connected or is paused', async () => {
+      await expect(readGarminActivityRoute('555:1')).rejects.toMatchObject({
+        code: 'garmin_unavailable',
+        status: 409,
+      });
+      await bootstrap();
+      fetcher.mockClear();
+      await pause({ paused: true });
+      await expect(readGarminActivityRoute('555:1')).rejects.toMatchObject({
+        code: 'garmin_unavailable',
+        status: 409,
+      });
+      expect(routeRequests()).toHaveLength(0);
+    });
+
+    it('reports Garmin as unavailable without passing on what Garmin answered', async () => {
+      await bootstrap();
+      nextFailure = { status: 500 };
+      const failure = await readGarminActivityRoute('555:1').catch((error: unknown) => error);
+      expect(failure).toMatchObject({ code: 'garmin_unavailable', status: 502 });
+      expect(JSON.stringify(failure)).not.toContain('sensitive upstream body');
+      expect((failure as Error).message).not.toContain('sensitive upstream body');
+    });
+
+    describe('proposing a past effort from an imported run', () => {
+      const raceId = randomUUID();
+      const runPolyline = Array.from({ length: 300 }, (_, index) => {
+        const progress = index / 299;
+        const radius = 12000 / (2 * Math.PI * 111195);
+        return {
+          lat: 45 + radius * Math.cos(2 * Math.PI * progress),
+          lon: 6 + (radius * Math.sin(2 * Math.PI * progress)) / Math.cos((45 * Math.PI) / 180),
+          altitude: 900 + 150 * (1 - Math.cos(4 * Math.PI * progress)),
+          time: Date.UTC(2026, 9, 24, 6) + progress * 5400 * 1000,
+        };
+      });
+      const proposeEffort = async (activityId: string) => {
+        const { token: grantToken } = await createGrant({
+          label: 'Past efforts',
+          version: 2,
+          history: null,
+          planning: {
+            from: '2026-10-01',
+            to: '2027-06-30',
+            includeNotes: false,
+            raceIds: [raceId],
+          },
+        });
+        const { contextDigest } = await contextForToken(grantToken);
+        return submitProposal(grantToken, {
+          commands: [
+            {
+              action: 'raceEffort.create',
+              values: {
+                eventId: raceId,
+                activityId,
+                title: 'Ridge run',
+                movingSeconds: null,
+                terrain: 3,
+              },
+            },
+          ],
+          summary: 'Add a past effort',
+          contextDigest,
+          idempotencyKey: randomUUID(),
+        });
+      };
+
+      it('reads the route with no cached Garmin token and stores both the token and the route', async () => {
+        await mutate({
+          idempotencyKey: randomUUID(),
+          commands: [
+            {
+              action: 'event.create',
+              values: { id: raceId, title: 'Synthetic race', kind: 'race', date: '2027-06-20' },
+            },
+          ],
+        });
+        activities = [activityRow({ activityType: { typeKey: 'running' }, hasPolyline: true })];
+        await bootstrap();
+        await takeStep();
+        const [run] = (await loadWorkspace()).activities;
+        await configure({ key: 'synthetic-replacement-key' });
+        await connection()`update host.settings set value = jsonb_set(value, '{verifiedGeneration}', value->'generation') where key='garmin'`;
+        await connection()`delete from host.settings where key='garminToken'`;
+        activityDetails = { geoPolylineDTO: { polyline: runPolyline } };
+        fetcher.mockClear();
+        const proposal = await proposeEffort(run!.id);
+        expect(proposal.status).toBe('pending');
+        expect(fetcher.mock.calls.map(([input]) => new URL(input).pathname)).toEqual([
+          GARMIN_TOKEN_PATH,
+          '/activity-service/activity/9007199254740993123/details',
+        ]);
+        expect(
+          await connection()`select key from host.settings where key='garminToken'`,
+        ).toHaveLength(1);
+        expect(
+          await connection()`select activity_id from activity_records.routes where activity_id=${run!.id}`,
+        ).toHaveLength(1);
+      });
+    });
+  });
 });

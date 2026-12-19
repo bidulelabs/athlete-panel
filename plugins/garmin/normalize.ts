@@ -155,6 +155,7 @@ export function normalizeActivities(payload: unknown, timeZone = 'UTC'): Importe
           : 'Garmin activity',
       ...classification,
       garminActivityType,
+      ...(row.hasPolyline === true ? { garminRouteAvailable: true } : {}),
       trainingStressScore: knownNumber(row.trainingStressScore),
       intensityFactor: knownNumber(row.intensityFactor),
       normalizedPowerWatts: knownNumber(row.normPower),

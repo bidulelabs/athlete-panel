@@ -31,15 +31,38 @@ const withLowercaseId = (command: RaceEffortCommand): RaceEffortCommand =>
       ? { ...command, values: { ...command.values, id: command.values.id.toLowerCase() } }
       : command;
 
-async function planCreate(command: CreateCommand, access: GrantScope, tx: Transaction) {
-  const { eventId, activityId, title, movingSeconds, terrain } = command.values;
-  const id = command.values.id ?? randomUUID();
+const assertRaceInScope = (eventId: string, access: GrantScope) =>
   assert(
     planningScope(access)?.raceIds?.includes(eventId),
     'forbidden',
     'This connection cannot change the past efforts of this race.',
     403,
   );
+
+const assertWithinEffortLimits = (commands: readonly RaceEffortCommand[]) =>
+  assert(
+    commands.filter((command) => command.action === 'raceEffort.create').length <=
+      RACE_EFFORT_CREATES_PER_PROPOSAL &&
+      commands.filter((command) => command.action === 'raceEffort.delete').length <=
+        RACE_EFFORT_DELETES_PER_PROPOSAL,
+    'too_many_efforts',
+    `A proposal adds at most ${RACE_EFFORT_CREATES_PER_PROPOSAL} past efforts and removes at most ${RACE_EFFORT_DELETES_PER_PROPOSAL}.`,
+  );
+
+export function createdEffortActivityIds(
+  commands: readonly RaceEffortCommand[],
+  access: GrantScope,
+) {
+  assertWithinEffortLimits(commands);
+  const creates = commands.filter((command) => command.action === 'raceEffort.create');
+  for (const create of creates) assertRaceInScope(create.values.eventId, access);
+  return [...new Set(creates.map((create) => create.values.activityId))];
+}
+
+async function planCreate(command: CreateCommand, access: GrantScope, tx: Transaction) {
+  const { eventId, activityId, title, movingSeconds, terrain } = command.values;
+  const id = command.values.id ?? randomUUID();
+  assertRaceInScope(eventId, access);
   const race = await requireRace(eventId, tx);
   const route = await readActivityRoute(tx, activityId);
   assert(
@@ -55,7 +78,8 @@ async function planCreate(command: CreateCommand, access: GrantScope, tx: Transa
     'Past efforts come from running or hiking activities. Choose another activity.',
   );
   assert(
-    activity.appleHealth?.routeAvailable === true && gpx !== null,
+    (activity.appleHealth?.routeAvailable === true || activity.garminRouteAvailable === true) &&
+      gpx !== null,
     'no_route',
     'This activity has no route. Choose an activity listed in routeActivities.',
   );
@@ -201,12 +225,7 @@ export async function checkRaceEfforts(
   const commands = submittedCommands.map(withLowercaseId);
   const creates = commands.filter((command) => command.action === 'raceEffort.create');
   const deletes = commands.filter((command) => command.action === 'raceEffort.delete');
-  assert(
-    creates.length <= RACE_EFFORT_CREATES_PER_PROPOSAL &&
-      deletes.length <= RACE_EFFORT_DELETES_PER_PROPOSAL,
-    'too_many_efforts',
-    `A proposal adds at most ${RACE_EFFORT_CREATES_PER_PROPOSAL} past efforts and removes at most ${RACE_EFFORT_DELETES_PER_PROPOSAL}.`,
-  );
+  assertWithinEffortLimits(commands);
   assert(
     new Set(deletes.map((command) => command.id)).size === deletes.length,
     'duplicate_command',

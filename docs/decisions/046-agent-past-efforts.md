@@ -18,7 +18,7 @@ Past efforts are not Training changes, so the History entry has an actor without
 
 ## Consequences
 
-The context gains `routeActivities` and reference ids. A context digest that covered the course summary changes once at the upgrade. Garmin routes are out of scope because only imported Apple Health activities keep a route.
+The context gains `routeActivities` and reference ids. A context digest that covered the course summary changes once at the upgrade. Garmin routes were out of scope here because only imported Apple Health activities keep a route; [issue #435](https://github.com/bidulelabs/athlete-panel/issues/435) adds them by reading the track of one Garmin activity when an effort is proposed.
 
 ## Relationships
 

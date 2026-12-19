@@ -47,7 +47,7 @@ import { connection, transaction, type Transaction } from '../../packages/host/s
 import { canonical, digest, randomToken } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { loadWorkspace } from '../../instance/services';
-import { listActivitiesWithAppleRoute } from '../activity-records/public/server';
+import { listActivitiesWithRoute } from '../activity-records/public/server';
 import { applyCommands, checkRetainedDemoWorkspace, DomainError } from '../training/public/server';
 import { idempotent, undoChange } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
@@ -61,6 +61,7 @@ import {
   readRaceCourseIfEnabled,
   readRaceCoursesInDateOrder,
   applyRaceEffortsOrRefuse,
+  readGarminRoutesForEfforts,
   readRaceEffortOutcomesOrRefuse,
 } from '../../instance/race-context';
 import {
@@ -156,7 +157,7 @@ export async function contextForToken(token: string) {
         ...(raceCourses && isRaceAnalysisEnabled()
           ? {
               routeActivities: routeActivitiesOf(
-                await listActivitiesWithAppleRoute(tx, readableActivityDates(access)),
+                await listActivitiesWithRoute(tx, readableActivityDates(access)),
                 access,
               ),
             }
@@ -225,6 +226,7 @@ async function simulateProposal(
   access: GrantScope,
   input: Submission,
   uploads: UploadInspection['inspected'],
+  garminRoutes: ReadonlyMap<string, string>,
 ) {
   const before = await loadWorkspace(tx, planningSelection(scope)),
     { context } = await withMemory(tx, scope, boundedContext(before, scope));
@@ -363,6 +365,7 @@ async function simulateProposal(
     raceEffortCommandsToStore,
     access,
     tx,
+    garminRoutes,
   );
   return {
     result,
@@ -388,6 +391,14 @@ async function withProposal<T>(
 ) {
   const candidate = await grantForToken(token, connection());
   const input = proposalSubmissionSchema.parse(body);
+  const { trainingCommands, raceEffortCommands } = splitRaceEffortCommands(input.commands);
+  const garminRoutes =
+    trainingCommands.length === 0
+      ? await readGarminRoutesForEfforts(
+          raceEffortCommands,
+          grantScopeSchema.parse(candidate.scope),
+        )
+      : new Map<string, string>();
   if (uploads.length) requireFileAccess(planningScope(grantScopeSchema.parse(candidate.scope)));
   // Decode files before taking the domain write lock. Recheck access and limits under the lock.
   const { inspected, fingerprints } = await inspectUploads(uploads, input.attachments);
@@ -412,7 +423,7 @@ async function withProposal<T>(
       grant,
       scope,
       input,
-      () => simulateProposal(tx, grant.id, scope, access, input, inspected),
+      () => simulateProposal(tx, grant.id, scope, access, input, inspected, garminRoutes),
       fingerprints,
     );
   });

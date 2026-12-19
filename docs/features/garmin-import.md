@@ -4,7 +4,7 @@
 
 Import the instance owner's Garmin activities and selected health records into private persistent storage. Manual training remains available independently of Garmin.
 
-Outside scope: partner OAuth, refresh tokens, callbacks, other sports providers, Garmin write-back, workout export, FIT files and GPS tracks.
+Outside scope: partner OAuth, refresh tokens, callbacks, other sports providers, Garmin write-back, workout export, FIT files and GPS tracks, apart from the track of one activity that an assistant proposes as a [past effort](agent-training.md#past-efforts).
 
 The [Garmin sport planning specification](garmin-sport-planning.md) defines preserved type identities, group/subgroup classification and activity-list power metrics. Historical activity-only reimport enriches these fields without changing activity IDs or owner annotations.
 
@@ -103,9 +103,12 @@ When supplied by Garmin, Athlete Panel also stores three optional fields from th
 
 Activities imported before these values were kept do not have the fields: unknown, never zero. The hourly recent import fills the latest seven days. For older history, the owner runs **Refresh date range** with **Activities** from the oldest imported activity to today. It reuses the activity-only reimport: activities keep their IDs, workout links and owner annotations, and their revision advances. No SQL migration rewrites stored records. GPS, activity descriptions and provider profile fields are not copied into these contracts.
 
+One more optional field, `garminRouteAvailable`, is true when the activity list says the activity has a GPS track (`hasPolyline`) and is absent otherwise. It decides which running and hiking activities an assistant is offered as past effort candidates, so an activity imported before the field existed is offered after the same **Refresh date range** with **Activities** as above. The track itself is read from Garmin only when an assistant proposes the activity as a past effort, and is kept as a GPX copy beside the activity like an Apple Health route; the plugin reads no FIT file. The stored identity of a Garmin activity is `account:activity`: the request carries only the activity number, and an activity of an account other than the connected one is not read. The request is made before the proposal takes the database write lock. Upgrade through the coordinated procedure, which runs `pnpm db:migrate` to record the new plugin versions in the stored composition, as in the [Agent Garmin routes upgrade](../development.md#agent-garmin-routes-upgrade).
+
 | Stream | Official Personal endpoint | Mapping and bounded request |
 | --- | --- | --- |
 | Activities | `/activitylist-service/activities/search/activities` | Lossless `activityId`; `ownerId` binding; `startTimeGMT` and `startTimeLocal`; `elevationGain`, `elevationLoss`, `averageHR`, `maxHR` and `hrTimeInZone_1` to `hrTimeInZone_5`; actual page offset; request 99; finish on empty page |
+| Activity track | `/activity-service/activity/{activityId}/details` | Only for a past effort proposed by an assistant: `maxChartSize=2000` and `maxPolylineSize=4000`; `geoPolylineDTO.polyline` points with `lat`, `lon`, `altitude` and `time` (milliseconds) become a GPX track; no polyline means no route |
 | Sleep | `/sleep-service/sleep/dailySleepSummariesByDate` | Date, seconds/stages and `sleepScores.overall.value`; 28-day windows within documented 31-day maximum |
 | Daily summaries | `/usersummary-service/v2/dailysummaries` | `data[].heartRate.restingValue`; 28-day windows within documented one-year maximum |
 | HRV | `/hrv-service/hrv/daily/{from}/{to}` | `hrvSummaries[].lastNightAvg`; 28-day windows; 204 means no data |

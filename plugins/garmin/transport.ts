@@ -112,7 +112,7 @@ function tokenExpiration(token: string, now: number): number {
 }
 
 const allowedGet =
-  /^(?:\/activitylist-service\/activities\/search\/activities|\/sleep-service\/sleep\/dailySleepSummariesByDate|\/usersummary-service\/v2\/dailysummaries|\/hrv-service\/hrv\/daily\/\d{4}-\d{2}-\d{2}\/\d{4}-\d{2}-\d{2}|\/usersummary-service\/stats\/(?:steps|stress)\/daily\/\d{4}-\d{2}-\d{2}\/\d{4}-\d{2}-\d{2}|\/wellness-service\/wellness\/bodyBattery\/reports\/daily)$/;
+  /^(?:\/activitylist-service\/activities\/search\/activities|\/activity-service\/activity\/\d+\/details|\/sleep-service\/sleep\/dailySleepSummariesByDate|\/usersummary-service\/v2\/dailysummaries|\/hrv-service\/hrv\/daily\/\d{4}-\d{2}-\d{2}\/\d{4}-\d{2}-\d{2}|\/usersummary-service\/stats\/(?:steps|stress)\/daily\/\d{4}-\d{2}-\d{2}\/\d{4}-\d{2}-\d{2}|\/wellness-service\/wellness\/bodyBattery\/reports\/daily)$/;
 
 export function createGarminClient(options: GarminClientOptions): GarminReader {
   const apiKey = options.apiKey.trim();

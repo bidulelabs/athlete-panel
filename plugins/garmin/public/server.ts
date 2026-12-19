@@ -1,2 +1,2 @@
-export { status } from '../service';
+export { status, readGarminActivityRoute } from '../service';
 export * from '../history';

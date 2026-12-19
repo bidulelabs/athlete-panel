@@ -14,7 +14,7 @@ import {
 import { connection, transaction, type Transaction } from '../../packages/host/src/db';
 import { encrypt, decrypt, canonical, digest } from '../../packages/host/src/crypto';
 import { idempotent } from '../../packages/host/src/idempotency';
-import { assert } from '../../packages/host/src/errors';
+import { AppError, assert } from '../../packages/host/src/errors';
 import { enqueue, MAX_JOB_ATTEMPTS, retryDelay, type Job } from '../../packages/host/src/jobs';
 import {
   loadWorkspace,
@@ -23,6 +23,7 @@ import {
   type WorkspaceLoadOptions,
 } from '../../instance/services';
 import { createGarminClient, GarminError, type CachedGarminToken } from './transport';
+import { garminRouteGpx } from './route';
 import {
   createSyncCursor,
   runSyncStep,
@@ -517,6 +518,40 @@ function clientFor(config: Configuration) {
   });
   clients.set(config.generation, client);
   return client;
+}
+export async function readGarminActivityRoute(externalId: string) {
+  const config = await getConfiguration();
+  assert(
+    config?.encryptedKey && !config.paused && config.verifiedGeneration === config.generation,
+    'garmin_unavailable',
+    'Garmin import is not connected and verified, so the route of this activity cannot be read.',
+    409,
+  );
+  const [, accountId, garminActivityId] = /^(.+):(\d+)$/.exec(externalId) ?? [];
+  assert(
+    garminActivityId && accountId === config.accountId,
+    'garmin_unavailable',
+    'This activity comes from another Garmin account, so its route cannot be read.',
+    409,
+  );
+  try {
+    const details = await clientFor(config).get(
+      `/activity-service/activity/${garminActivityId}/details`,
+      {
+        maxChartSize: 2000,
+        maxPolylineSize: 4000,
+      },
+    );
+    return garminRouteGpx(details);
+  } catch (error) {
+    if (error instanceof GarminError)
+      throw new AppError(
+        'garmin_unavailable',
+        'Garmin did not return the route of this activity. Try again later.',
+        502,
+      );
+    throw error;
+  }
 }
 export async function runGarminJob(job: Job) {
   if (job.kind === 'garmin-match-activities') return runActivityMatchingJob(job);

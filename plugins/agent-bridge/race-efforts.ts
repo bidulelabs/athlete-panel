@@ -1,11 +1,12 @@
 import {
+  canReadActivityDate,
   hasRunningOrHikingRoute,
   type Activity,
-  type PlanningScope,
+  type GrantScope,
   type RaceEffortCommand,
 } from '../../packages/contracts/src';
 
-const routeActivityLimit = 50;
+const routeActivityLimit = 200;
 
 export const isRaceEffortCommand = (command: { action: string }): command is RaceEffortCommand =>
   command.action.startsWith('raceEffort.');
@@ -28,16 +29,11 @@ export const raceEffortCommandsWithIds = (commands: readonly RaceEffortCommand[]
       : command,
   );
 
-export const routeActivitiesOf = (
-  activities: readonly Activity[],
-  scope: Pick<PlanningScope, 'from' | 'to'>,
-) =>
+export const routeActivitiesOf = (activities: readonly Activity[], access: GrantScope) =>
   activities
     .filter(
       (activity) =>
-        activity.localDate >= scope.from &&
-        (scope.to === null || activity.localDate <= scope.to) &&
-        hasRunningOrHikingRoute(activity),
+        canReadActivityDate(access, activity.localDate) && hasRunningOrHikingRoute(activity),
     )
     .sort((first, second) => second.startedAt.localeCompare(first.startedAt))
     .slice(0, routeActivityLimit)

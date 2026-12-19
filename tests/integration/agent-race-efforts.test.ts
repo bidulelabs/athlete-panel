@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { activitySchema, type CommandInput } from '@athlete-panel/contracts';
+import {
+  RACE_EFFORT_CREATES_PER_PROPOSAL,
+  activitySchema,
+  type CommandInput,
+} from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { AppError } from '../../packages/host/src/errors';
@@ -970,6 +974,52 @@ describe('Garmin routes', () => {
       submit((await grantWithRace()).token, [createEffort(outside)]),
     ).rejects.toMatchObject({ code: 'activity_unavailable' });
     expect(garminRoute.read).not.toHaveBeenCalled();
+  });
+
+  it('does not ask Garmin for a race the connection does not cover', async () => {
+    const activityId = await importGarminRun();
+    await expect(
+      submit((await grantWithRace({ raceIds: [otherRaceId] })).token, [createEffort(activityId)]),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(
+      submit((await grantWithRace({ raceIds: undefined })).token, [createEffort(activityId)]),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    expect(garminRoute.read).not.toHaveBeenCalled();
+  });
+
+  it('does not ask Garmin when the proposal adds more efforts than allowed', async () => {
+    const activityIds = [];
+    for (let index = 0; index <= RACE_EFFORT_CREATES_PER_PROPOSAL; index++)
+      activityIds.push(await importGarminRun());
+    await expect(
+      submit(
+        (await grantWithRace()).token,
+        activityIds.map((activityId) => createEffort(activityId)),
+      ),
+    ).rejects.toMatchObject({ code: 'too_many_efforts' });
+    expect(garminRoute.read).not.toHaveBeenCalled();
+  });
+
+  it('does not ask Garmin when the proposal mixes efforts with other changes', async () => {
+    const activityId = await importGarminRun();
+    await expect(
+      submit((await grantWithRace()).token, [
+        createEffort(activityId),
+        { action: 'plan.create', values: { title: 'Synthetic plan', startDate: '2026-12-01' } },
+      ]),
+    ).rejects.toMatchObject({ code: 'mixed_race_efforts' });
+    expect(garminRoute.read).not.toHaveBeenCalled();
+  });
+
+  it('asks Garmin once for an activity named in several efforts', async () => {
+    const activityId = await importGarminRun();
+    await expect(
+      submit((await grantWithRace()).token, [
+        createEffort(activityId),
+        createEffort(activityId, { title: 'Same run, second cut' }),
+      ]),
+    ).rejects.toMatchObject({ code: 'duplicate_reference' });
+    expect(garminRoute.read).toHaveBeenCalledTimes(1);
   });
 
   it('passes on the refusal when Garmin cannot be reached, and stores nothing', async () => {

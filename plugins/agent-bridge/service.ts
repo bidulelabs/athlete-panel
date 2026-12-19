@@ -47,6 +47,7 @@ import {
   readRaceCourseIfEnabled,
   readRaceCoursesInDateOrder,
   applyRaceEffortsOrRefuse,
+  readGarminRoutesForEfforts,
   readRaceEffortOutcomesOrRefuse,
 } from '../../instance/race-context';
 import {
@@ -205,6 +206,7 @@ async function simulateProposal(
   scope: NonNullable<ReturnType<typeof planningScope>>,
   access: GrantScope,
   input: Submission,
+  garminRoutes: ReadonlyMap<string, string>,
 ) {
   const before = await loadWorkspace(tx, planningSelection(scope)),
     { context } = await withMemory(tx, scope, boundedContext(before, scope));
@@ -341,6 +343,7 @@ async function simulateProposal(
     raceEffortCommandsToStore,
     access,
     tx,
+    garminRoutes,
   );
   return {
     result,
@@ -363,6 +366,14 @@ async function withProposal<T>(
 ) {
   const candidate = await grantForToken(token, connection());
   const input = proposalSubmissionSchema.parse(body);
+  const { trainingCommands, raceEffortCommands } = splitRaceEffortCommands(input.commands);
+  const garminRoutes =
+    trainingCommands.length === 0
+      ? await readGarminRoutesForEfforts(
+          raceEffortCommands,
+          grantScopeSchema.parse(candidate.scope),
+        )
+      : new Map<string, string>();
   return transaction(async (tx) => {
     const grant = await grantForToken(token, tx),
       access = grantScopeSchema.parse(grant.scope),
@@ -379,7 +390,9 @@ async function withProposal<T>(
       'This agent grant is expired or revoked.',
       401,
     );
-    return run(tx, grant, scope, input, () => simulateProposal(tx, grant.id, scope, access, input));
+    return run(tx, grant, scope, input, () =>
+      simulateProposal(tx, grant.id, scope, access, input, garminRoutes),
+    );
   });
 }
 export async function preflightProposal(token: string, body: unknown) {

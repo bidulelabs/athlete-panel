@@ -196,12 +196,12 @@ export const registry = [
   {
     "path": "plugins/garmin",
     "enabled": true,
-    "version": "2.8.0",
+    "version": "2.9.0",
     "manifest": {
       "id": "garmin",
       "name": "Garmin import",
       "description": "Personal API activities and health imports",
-      "version": "2.8.0",
+      "version": "2.9.0",
       "hostApi": "^1.10.0",
       "dependencies": {
         "activity-records": "^2.7.0",
@@ -367,12 +367,12 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.30.0",
+    "version": "1.31.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.30.0",
+      "version": "1.31.0",
       "hostApi": "^1.10.0",
       "dependencies": {
         "activity-records": "^2.8.0",

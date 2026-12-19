@@ -527,9 +527,16 @@ export async function readGarminActivityRoute(externalId: string) {
     'Garmin import is not connected, so the route of this activity cannot be read.',
     409,
   );
+  const [, accountId, garminActivityId] = /^(.+):(\d+)$/.exec(externalId) ?? [];
+  assert(
+    garminActivityId && accountId === config.accountId,
+    'garmin_unavailable',
+    'This activity comes from another Garmin account, so its route cannot be read.',
+    409,
+  );
   try {
     const details = await clientFor(config).get(
-      `/activity-service/activity/${externalId}/details`,
+      `/activity-service/activity/${garminActivityId}/details`,
       {
         maxChartSize: 2000,
         maxPolylineSize: 4000,

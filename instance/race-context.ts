@@ -7,7 +7,7 @@ import {
   type TrainingEvent,
 } from '../packages/contracts/src';
 import { canonical, digest } from '../packages/host/src/crypto';
-import type { Transaction } from '../packages/host/src/db';
+import { readTransaction, type Transaction } from '../packages/host/src/db';
 import { assert } from '../packages/host/src/errors';
 import { isDeployedPluginEnabled } from '../packages/host/src/plugins';
 import { readActivityRoute, saveActivityRoute } from '../plugins/activity-records/public/server';
@@ -15,6 +15,7 @@ import { readGarminActivityRoute } from '../plugins/garmin/public/server';
 import {
   applyRaceEfforts,
   checkRaceEfforts,
+  createdEffortActivityIds,
   readRaceCourseSummary,
   readRaceReferencesWithoutCourse,
   readRaceScenarioOutcomes,
@@ -75,15 +76,17 @@ const assertRaceAnalysisEnabled = () =>
     409,
   );
 
-const storeGarminRoutes = async (
+export const readGarminRoutesForEfforts = async (
   commands: readonly RaceEffortCommand[],
   access: GrantScope,
-  tx: Transaction,
 ) => {
-  if (!isDeployedPluginEnabled('garmin')) return;
-  for (const command of commands) {
-    if (command.action !== 'raceEffort.create') continue;
-    const route = await readActivityRoute(tx, command.values.activityId);
+  const garminRoutes = new Map<string, string>();
+  if (commands.length === 0) return garminRoutes;
+  assertRaceAnalysisEnabled();
+  const activityIds = createdEffortActivityIds(commands, access);
+  if (!isDeployedPluginEnabled('garmin')) return garminRoutes;
+  for (const activityId of activityIds) {
+    const route = await readTransaction((tx) => readActivityRoute(tx, activityId));
     if (
       !route ||
       route.gpx !== null ||
@@ -92,7 +95,15 @@ const storeGarminRoutes = async (
     )
       continue;
     const gpx = await readGarminActivityRoute(route.activity.externalId);
-    if (gpx) await saveActivityRoute(tx, route.activity.id, gpx);
+    if (gpx) garminRoutes.set(activityId, gpx);
+  }
+  return garminRoutes;
+};
+
+const storeGarminRoutes = async (garminRoutes: ReadonlyMap<string, string>, tx: Transaction) => {
+  for (const [activityId, gpx] of garminRoutes) {
+    const route = await readActivityRoute(tx, activityId);
+    if (route?.gpx === null) await saveActivityRoute(tx, activityId, gpx);
   }
 };
 
@@ -100,10 +111,11 @@ export const readRaceEffortOutcomesOrRefuse = async (
   commands: readonly RaceEffortCommand[],
   access: GrantScope,
   tx: Transaction,
+  garminRoutes: ReadonlyMap<string, string> = new Map(),
 ) => {
   if (commands.length === 0) return { outcomes: [], reviewedSources: [] };
   assertRaceAnalysisEnabled();
-  await storeGarminRoutes(commands, access, tx);
+  await storeGarminRoutes(garminRoutes, tx);
   const { outcomes, reviewedSources } = await checkRaceEfforts(commands, access, tx);
   return { outcomes, reviewedSources };
 };
@@ -114,7 +126,6 @@ export const applyRaceEffortsOrRefuse = async (
   tx: Transaction,
 ) => {
   assertRaceAnalysisEnabled();
-  await storeGarminRoutes(commands, access, tx);
   await applyRaceEfforts(commands, access, tx);
 };
 

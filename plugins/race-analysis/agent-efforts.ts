@@ -2,10 +2,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   RACE_EFFORT_CREATES_PER_PROPOSAL,
   RACE_EFFORT_DELETES_PER_PROPOSAL,
+  canReadActivityDate,
   isRunningOrHiking,
+  planningScope,
   raceEffortOutcomeSchema,
   referenceLimit,
-  type PlanningScope,
+  type GrantScope,
   type RaceEffortCommand,
   type RaceEffortOutcome,
 } from '@athlete-panel/contracts';
@@ -19,7 +21,6 @@ import { readAsset, readCourse, readReferences } from './repository';
 import { sectionsFromEnds } from './section-layout';
 import { addReference, bumpCourseRevision, requireRace, storeAsset } from './service';
 
-type EffortScope = Pick<PlanningScope, 'raceIds' | 'from' | 'to'>;
 type CreateCommand = Extract<RaceEffortCommand, { action: 'raceEffort.create' }>;
 type DeleteCommand = Extract<RaceEffortCommand, { action: 'raceEffort.delete' }>;
 
@@ -30,11 +31,11 @@ const withLowercaseId = (command: RaceEffortCommand): RaceEffortCommand =>
       ? { ...command, values: { ...command.values, id: command.values.id.toLowerCase() } }
       : command;
 
-async function planCreate(command: CreateCommand, scope: EffortScope, tx: Transaction) {
+async function planCreate(command: CreateCommand, access: GrantScope, tx: Transaction) {
   const { eventId, activityId, title, movingSeconds, terrain } = command.values;
   const id = command.values.id ?? randomUUID();
   assert(
-    scope.raceIds?.includes(eventId),
+    planningScope(access)?.raceIds?.includes(eventId),
     'forbidden',
     'This connection cannot change the past efforts of this race.',
     403,
@@ -42,9 +43,7 @@ async function planCreate(command: CreateCommand, scope: EffortScope, tx: Transa
   const race = await requireRace(eventId, tx);
   const route = await readActivityRoute(tx, activityId);
   assert(
-    route &&
-      route.activity.localDate >= scope.from &&
-      (scope.to === null || route.activity.localDate <= scope.to),
+    route && canReadActivityDate(access, route.activity.localDate),
     'activity_unavailable',
     'This activity is not available to this connection.',
     404,
@@ -101,12 +100,12 @@ async function planCreate(command: CreateCommand, scope: EffortScope, tx: Transa
   };
 }
 
-async function planDelete(command: DeleteCommand, scope: EffortScope, tx: Transaction) {
+async function planDelete(command: DeleteCommand, access: GrantScope, tx: Transaction) {
   const [row] =
     await tx`select race_id from race_analysis.reference_efforts where id=${command.id}`;
   const raceId = row?.race_id as string | undefined;
   assert(
-    raceId && scope.raceIds?.includes(raceId),
+    raceId && planningScope(access)?.raceIds?.includes(raceId),
     'reference_missing',
     'This past effort is not available to this connection.',
     404,
@@ -196,7 +195,7 @@ async function raceEffortOutcome(
 
 export async function checkRaceEfforts(
   submittedCommands: readonly RaceEffortCommand[],
-  scope: EffortScope,
+  access: GrantScope,
   tx: Transaction,
 ) {
   const commands = submittedCommands.map(withLowercaseId);
@@ -227,9 +226,9 @@ export async function checkRaceEfforts(
     'A past effort with this id already exists. Leave the id out.',
   );
   const additions = [];
-  for (const command of creates) additions.push(await planCreate(command, scope, tx));
+  for (const command of creates) additions.push(await planCreate(command, access, tx));
   const removals = [];
-  for (const command of deletes) removals.push(await planDelete(command, scope, tx));
+  for (const command of deletes) removals.push(await planDelete(command, access, tx));
   const races = new Map([...additions, ...removals].map(({ race }) => [race.id, race]));
   const outcomes: RaceEffortOutcome[] = [];
   const reviewedSources: {
@@ -256,10 +255,10 @@ export async function checkRaceEfforts(
 
 export async function applyRaceEfforts(
   commands: readonly RaceEffortCommand[],
-  scope: EffortScope,
+  access: GrantScope,
   tx: Transaction,
 ) {
-  const { additions, removals } = await checkRaceEfforts(commands, scope, tx);
+  const { additions, removals } = await checkRaceEfforts(commands, access, tx);
   const raceIds = new Set([...additions, ...removals].map(({ race }) => race.id));
   for (const raceId of raceIds) await bumpCourseRevision(raceId, await readCourse(raceId, tx), tx);
   for (const { id } of removals)

@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Agent access and coaching
+
+- An assistant connected to a race can now propose a past effort from a run or a hike that is older than the connection. When the connection shares activity history, its list of runs and hikes with a route covers that whole history instead of the connection dates alone. The list grows from 50 to 200 activities for every connection; a connection that does not share activities keeps the same dates. Update the training skills from your instance or checkout. During the [coordinated upgrade](development.md#agent-past-efforts-history-upgrade), run `pnpm db:migrate` to record the new Race analysis, Activity records and Agent Bridge versions in the stored composition. There is no new SQL migration, and nothing changes in saved data.
+
 ### Profile
 
 - In **Settings → Profile & zones**, record where your heart-rate zones, resting heart rate and maximum heart rate come from (**Tested**, **Device estimate** or **Entered**) and the day, and read them back as `178 bpm · Tested on 12 Mar`. Existing profiles show no source until you add one. Changing a value in Settings, or from an assistant's proposal, without changing its source and day removes that source, so a source never describes another number. An assistant with Full coaching reads the sources in the profile and can propose them with a value; review shows one row per changed source. During the [coordinated upgrade](development.md#threshold-source-upgrade), run `pnpm db:migrate` to record the new Athlete, Training and Agent Bridge versions in the stored composition. There is no new SQL migration. A profile that has a source cannot be read by an earlier version, so roll back only with the matching pre-upgrade backup once one was saved.

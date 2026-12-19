@@ -193,7 +193,9 @@ export function RideCockpit(props: Props) {
   const hrReady =
     !!bpm && connected && pedalling(s, now) && !lost && !failed && s.status === 'running';
   const status = waiting
-    ? 'Pedal to start the timer'
+    ? elapsed > 0
+      ? 'Pedal to resume the timer'
+      : 'Pedal to start the timer'
     : s.status === 'paused'
       ? !connected
         ? 'Paused · timer stopped'
@@ -603,8 +605,14 @@ export function RideCockpit(props: Props) {
               <button aria-label="Ride settings" onClick={() => show('settings')}>
                 <Settings />
               </button>
-              <button aria-label="Finish ride" disabled={!elapsed} onClick={() => show('finish')}>
+              <button
+                className="hb-finish"
+                aria-label="Finish ride"
+                disabled={!elapsed}
+                onClick={() => show('finish')}
+              >
                 <Flag />
+                Finish
               </button>
             </div>
           </>

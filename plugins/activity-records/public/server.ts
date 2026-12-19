@@ -7,6 +7,7 @@ export { preserveSportCorrection } from '../sport-correction';
 export { reconcileTrainerMatches } from '../trainer-reconciliation';
 export { activeImportedActivitiesByField, importedActivitiesById };
 export {
+  listActivitiesWithAppleRoute,
   readActivityRoute,
   saveActivityRoute,
   removeActivityRoutes,

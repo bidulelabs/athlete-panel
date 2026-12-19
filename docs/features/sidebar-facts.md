@@ -45,7 +45,7 @@ Requirement source: issue #424, "Show a fact line under each sidebar entry, an a
 
 Host API 1.10 adds the `navigation-fact` slot kind. A plugin declares one in its manifest and exports a component under that slot id; the workspace renders it inside the link of the plugin's first sidebar entry, passing the loaded workspace state, or a read of today when no loaded weeks included it, as `data`. [Navigation frame](../../packages/ui/src/workspace-frame.tsx), [workspace](../../packages/ui/src/workspace.tsx), [today read](../../packages/ui/src/use-today-state.ts)
 
-Calendar 2.11.0, Race analysis 1.29.0, Health 1.4.0 and Garmin 2.8.0 each contribute one slot component and a small function that writes the sentence. The Garmin component reads the last sync from the workspace envelope, which every read already carries. The host holds no training rule: it only places what a plugin returns. [Calendar](../../plugins/calendar/todays-workouts-fact.ts), [Races](../../plugins/race-analysis/next-race-fact.ts), [Health](../../plugins/health/last-night-fact.ts), [Garmin](../../plugins/garmin/last-sync-fact.ts)
+Calendar 2.11.0, Race analysis 1.30.0, Health 1.4.0 and Garmin 2.8.0 each contribute one slot component and a small function that writes the sentence. The Garmin component reads the last sync from the workspace envelope, which every read already carries. The host holds no training rule: it only places what a plugin returns. [Calendar](../../plugins/calendar/todays-workouts-fact.ts), [Races](../../plugins/race-analysis/next-race-fact.ts), [Health](../../plugins/health/last-night-fact.ts), [Garmin](../../plugins/garmin/last-sync-fact.ts)
 
 ## Discrepancies and open questions
 
@@ -62,4 +62,4 @@ Calendar 2.11.0, Race analysis 1.29.0, Health 1.4.0 and Garmin 2.8.0 each contri
 
 [Development and verification guide](../development.md)
 
-Host API 1.10.0 and Calendar 2.11.0, Race analysis 1.29.0, Health 1.4.0 and Garmin 2.8.0 add a slot and no migration or stored data change. Upgrade through the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the four versions in the stored composition. Until they are recorded, the web readiness check returns 503 and the worker does not start. Reload open browser tabs to use the matching slots.
+Host API 1.10.0 and Calendar 2.11.0, Race analysis 1.30.0, Health 1.4.0 and Garmin 2.8.0 add a slot and no migration or stored data change. Upgrade through the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the four versions in the stored composition. Until they are recorded, the web readiness check returns 503 and the worker does not start. Reload open browser tabs to use the matching slots.

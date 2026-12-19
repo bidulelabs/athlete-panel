@@ -63,9 +63,21 @@ function ChartShortcuts({ period }: { period: string }) {
     const bar = navigation.current!;
     const charts = sections.map(({ template }) => document.getElementById(template)!);
     function update() {
-      const edge = bar.getBoundingClientRect().bottom + 16;
-      const last = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
-      const index = charts.filter((chart) => chart.getBoundingClientRect().top <= edge).length - 1;
+      const edge = bar.getBoundingClientRect().bottom;
+      const last =
+        window.scrollY > 0 &&
+        window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+      // On tall screens several short sections can share the same final scroll position.
+      // Keep the chosen section active while its heading is still below the sticky bar.
+      if (last) {
+        const focused = charts.findIndex((chart) => chart === document.activeElement);
+        if (focused >= 0 && charts[focused]!.getBoundingClientRect().top >= edge - 1) {
+          setCurrent(focused);
+          return;
+        }
+      }
+      const index =
+        charts.filter((chart) => chart.getBoundingClientRect().top <= edge + 16).length - 1;
       setCurrent(last ? charts.length - 1 : Math.max(0, index));
     }
     const observer = new ResizeObserver(() => {
@@ -81,10 +93,11 @@ function ChartShortcuts({ period }: { period: string }) {
       window.removeEventListener('scroll', update);
     };
   }, []);
-  function jump(id: string) {
+  function jump(id: string, index: number) {
     const target = document.getElementById(id);
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: 'start' });
+    setCurrent(index);
   }
   return (
     <nav ref={navigation} className="chart-shortcuts" aria-label="Chart sections">
@@ -94,12 +107,16 @@ function ChartShortcuts({ period }: { period: string }) {
           type="button"
           aria-controls={template}
           aria-current={index === current ? 'location' : undefined}
-          onClick={() => jump(template)}
+          onClick={() => jump(template, index)}
         >
           {label}
         </button>
       ))}
-      <button type="button" aria-label="Back to chart period" onClick={() => jump('chart-period')}>
+      <button
+        type="button"
+        aria-label="Back to chart period"
+        onClick={() => jump('chart-period', 0)}
+      >
         <span>{period}</span>
         <ArrowUp size={15} />
       </button>

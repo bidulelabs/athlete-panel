@@ -569,6 +569,55 @@ test('time in heart rate zones shows an empty state without zone data', async ({
   ).toBeVisible();
 });
 
+test('shortcuts distinguish short charts that share the bottom of a tall viewport', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1300 });
+  await openCharts(page, 'light', emptyWorkspace());
+  await expect(
+    page.getByRole('heading', { name: 'No heart rate zones in this period' }),
+  ).toBeVisible();
+  const bar = page.getByRole('navigation', { name: 'Chart sections' });
+  for (const name of ['Load', 'HR & HRV', 'Zones', 'HR & HRV']) {
+    const button = bar.getByRole('button', { name, exact: true });
+    await button.press('Enter');
+    await expect(page.locator('.charts-section:focus')).toHaveAttribute(
+      'id',
+      (await button.getAttribute('aria-controls'))!,
+    );
+    await expect(button).toHaveAttribute('aria-current', 'location');
+  }
+  await page.evaluate(() => window.scrollTo({ top: 0 }));
+  await expect(bar.getByRole('button', { name: 'Volume' })).toHaveAttribute(
+    'aria-current',
+    'location',
+  );
+});
+
+test('enlarged Training labels fit the phone without splitting words or obscuring the period', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await openCharts(page, 'dark');
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  const bar = page.getByRole('navigation', { name: 'Chart sections' });
+  for (const name of ['Volume', 'Load', 'HR & HRV', 'Zones']) {
+    const button = bar.getByRole('button', { name, exact: true });
+    expect((await button.boundingBox())!.height).toBeLessThanOrEqual(46);
+    await button.click();
+    await expect(button).toHaveAttribute('aria-current', 'location');
+  }
+  await bar.getByRole('button', { name: 'Back to chart period' }).click();
+  const period = page.getByRole('combobox', { name: 'Period' });
+  await expect(period).toBeInViewport({ ratio: 1 });
+  const box = (await period.boundingBox())!;
+  const icon = (await page
+    .locator('.chart-period [data-slot="native-select-icon"]')
+    .boundingBox())!;
+  expect(icon.x).toBeGreaterThanOrEqual(box.x + box.width - 32);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
 test('Training shortcuts keep four plots and all five full-year tables available', async ({
   page,
 }) => {

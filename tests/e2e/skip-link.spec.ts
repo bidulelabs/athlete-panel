@@ -10,11 +10,6 @@ async function signIn(page: Page) {
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
 }
 
-async function openNavigation(page: Page) {
-  const opener = page.getByRole('button', { name: 'Open navigation', exact: true });
-  if (await opener.isVisible()) await opener.click();
-}
-
 test('the skip link is the first stop, shows on focus and moves focus into the page', async ({
   page,
 }) => {
@@ -36,16 +31,19 @@ test('the skip link is the first stop, shows on focus and moves focus into the p
 
 test('the navigation marks the open page and follows a page change', async ({ page }) => {
   await signIn(page);
-  await openNavigation(page);
-  const calendar = page.getByRole('link', { name: 'Calendar', exact: true });
-  const charts = page.getByRole('link', { name: 'Charts', exact: true });
-  const plugins = page.getByRole('link', { name: 'Plugins', exact: true });
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  const calendar = nav.getByRole('link', { name: 'Calendar', exact: true });
+  const charts = nav.getByRole('link', { name: 'Progress', exact: true });
+  const season = nav.getByRole('link', { name: 'Season', exact: true });
   await expect(calendar).toHaveAttribute('aria-current', 'page');
   await expect(charts).not.toHaveAttribute('aria-current');
-  await expect(plugins).not.toHaveAttribute('aria-current');
+  await expect(season).not.toHaveAttribute('aria-current');
   await charts.click();
   await expect(page.getByRole('heading', { name: 'Charts', exact: true })).toBeVisible();
-  await openNavigation(page);
   await expect(charts).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: 'Training', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
   await expect(calendar).not.toHaveAttribute('aria-current');
 });

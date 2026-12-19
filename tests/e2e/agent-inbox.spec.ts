@@ -83,9 +83,7 @@ async function setup(page: Page) {
 async function visit(page: Page) {
   await page.reload();
   await page.getByRole('heading', { name: 'Training calendar', exact: true }).waitFor();
-  const link = page.getByRole('link', { name: 'Agent workspace' });
-  if (!(await link.isVisible()))
-    await page.getByRole('button', { name: 'Open navigation' }).click();
+  const link = page.getByRole('link', { name: 'Assistant' });
   await link.click();
   await page.getByRole('heading', { name: 'Agent workspace', exact: true }).waitFor();
 }

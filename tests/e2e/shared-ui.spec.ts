@@ -78,9 +78,9 @@ test('shared controls and all app pages retain usable themes, navigation and key
   await expect(page.getByRole('complementary', { name: 'Workout details' })).not.toBeVisible();
   await expect(trigger).toBeFocused();
   if (info.project.name === 'mobile') {
-    const opener = page.getByRole('button', { name: 'Open navigation' });
+    const opener = page.getByRole('button', { name: /^Account menu/ });
     await opener.click();
-    await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Account menu' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(opener).toBeFocused();
   }

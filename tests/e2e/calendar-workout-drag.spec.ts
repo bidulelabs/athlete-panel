@@ -424,7 +424,7 @@ test('keeps move recovery when returning to Calendar after a lost response', asy
   await page.mouse.up();
   await move.ready;
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  await nav.getByRole('link', { name: 'Training plans', exact: true }).click();
+  await nav.getByRole('link', { name: 'Season', exact: true }).click();
   await expect(page).toHaveURL(/\/plans$/);
   const lost = page.waitForResponse(
     (r) => r.url().endsWith('/training/mutate') && r.status() === 502,
@@ -461,7 +461,7 @@ test('shows the committed move when returning to Calendar during the Training pl
   await move.ready;
 
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  await nav.getByRole('link', { name: 'Training plans', exact: true }).click();
+  await nav.getByRole('link', { name: 'Season', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Training plans' })).toBeVisible();
   const plansRefresh = await holdResponse(page, '**/api/workspace?**&workouts=plans');
   move.release();
@@ -491,7 +491,7 @@ test('keeps the move pending through a round trip and reloads the currently sele
   await card(page, run).dragTo(card(page, ride));
   await move.ready;
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  await nav.getByRole('link', { name: 'Training plans', exact: true }).click();
+  await nav.getByRole('link', { name: 'Season', exact: true }).click();
   await nav.getByRole('link', { name: 'Calendar', exact: true }).click();
   await expect(card(day(page, start), run)).toHaveAttribute('draggable', 'false');
   await page.getByRole('button', { name: 'Next week', exact: true }).click();

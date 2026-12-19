@@ -116,7 +116,7 @@ export function useEditReview(
   action: Action,
   onClose: () => void,
   readCommands: (form: HTMLFormElement) => CommandInput[],
-  onSaved?: (saved: Workout) => void,
+  onSaved?: (saved: Workout, auditId: string | null) => void,
   fileEdits?: () => Promise<FileEdit[]>,
 ) {
   const { request, from, refresh } = useWorkspace();
@@ -193,7 +193,7 @@ export function useEditReview(
       const change = result.changes.find(
         (item) => item.id === original.id && item.entity === 'workout',
       );
-      onSaved(change?.entity === 'workout' && change.after ? change.after : original);
+      onSaved(change?.entity === 'workout' && change.after ? change.after : original, result.id);
     }
     onClose();
   }

@@ -6,7 +6,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Workouts and activities
 
-- The banner above the Calendar week that listed today's sessions is removed. Today's sessions stay on the week card, with **Mark completed** on each one. No upgrade steps.
+- Open a workout in Calendar or Training plans and choose **Complete as planned** to use its scheduled date and planned totals, or **Log workout** to enter actual results. The controls stay in reach as you scroll. You can edit or undo a saved result in workout details. Calendar no longer repeats today's sessions or shows a completion button under every workout. No migration is needed for this change.
 
 ### Agent access and coaching
 

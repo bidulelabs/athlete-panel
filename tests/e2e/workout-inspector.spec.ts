@@ -224,6 +224,9 @@ test('WD-01/04/05/07: the planned effort leads into grouped instructions and a r
           ratio: 1,
         });
         await expect(inspector.getByText('Warm up', { exact: true })).toBeInViewport({ ratio: 1 });
+        await expect(inspector.getByRole('button', { name: 'Log workout' })).toBeInViewport({
+          ratio: 1,
+        });
         expect(await inspector.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
         if (units === 'metric')
           await page.screenshot({

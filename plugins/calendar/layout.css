@@ -177,10 +177,12 @@
     grid-template-columns: minmax(0, 1fr) 296px;
   }
   .calendar-workspace .inspector {
+    --calendar-focus-offset: 0px;
     padding-left: 16px;
   }
   .calendar-workspace .inspector-frame[data-overlay='false'] .inspector {
     top: calc(var(--calendar-sticky-height, 80px) + 8px);
+    max-height: calc(100dvh - var(--calendar-inspector-top, 88px) - 16px);
   }
 }
 @media (max-width: 1535px) {

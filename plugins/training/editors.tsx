@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  activityProviderLabel,
   canLinkSport,
   isRest,
   strengthExerciseId,
@@ -69,7 +68,7 @@ import { SportFields } from './sport-fields';
 import { usualSport } from './usual-sport';
 import { useFileDraft, useWorkoutFiles, FileField } from './files-ui';
 import { useEditReview } from './edit-review';
-import { MarkCompletedButton } from './mark-completed-button';
+import { InspectorCompletion, useInspectorCompletion } from './inspector-completion';
 import { workoutValidators } from '../../instance/registry.workout-validators';
 import type { Units } from './pace';
 import { IntervalRow, CheckedField, IssueText } from './interval-fields';
@@ -659,7 +658,7 @@ export function CompletionEditor({
 }: {
   workout: Workout;
   onClose: () => void;
-  onSaved?: (saved: Workout) => void;
+  onSaved?: (saved: Workout, auditId: string | null) => void;
 }) {
   const { data, disconnected } = useWorkspace();
   const [workout] = useState(initialWorkout);
@@ -1009,19 +1008,6 @@ export function CompletionEditor({
   );
 }
 
-function savedCompletionText({ completion }: Workout) {
-  if (!completion) return '';
-  const source =
-    completion.source === 'manual' ? 'Manual' : activityProviderLabel(completion.source);
-  const measured =
-    completion.status === 'skipped'
-      ? null
-      : completion.durationSeconds == null
-        ? 'Duration unknown'
-        : completionDuration(completion.durationSeconds);
-  return ['Saved', sportLabel(completion.status), measured, source].filter(Boolean).join(' · ');
-}
-
 // Inspectors can survive an out-of-scope refresh while their editor is open.
 // Reconcile the selection against the committed list, including direct saves
 // whose close callback was created before the refresh.
@@ -1058,7 +1044,7 @@ export function WorkoutInspector({
   const { data, request, from, to, readRange } = useWorkspace();
   const attached = useWorkoutFiles(workout.id, workout.revision);
   const hasLogFiles = attached.links.some((l) => l.usage === 'log');
-  const [savedLog, setSavedLog] = useState<Workout | null>(null);
+  const logging = useInspectorCompletion(workout);
   const [editor, setEditor] = useState<'workout' | 'completion' | null>(null);
   function showEditor(next: typeof editor) {
     // A refresh may move the selected workout out of its parent list while
@@ -1093,7 +1079,8 @@ export function WorkoutInspector({
     exerciseResultsText: string;
   } | null>(null);
   const unlinkButton = useRef<HTMLButtonElement>(null);
-  const logButton = useRef<HTMLButtonElement>(null);
+  const locked = action.busy || logging.blocked;
+  const undoClearsLog = logging.receipt?.firstLog && logging.receipt.auditId;
   async function reorder(direction: -1 | 1) {
     if (!date) return;
     const day = date < from || date > to ? (await readRange(date, date)).envelope.state : data;
@@ -1130,32 +1117,10 @@ export function WorkoutInspector({
         plan={plan && { title: plan.title, href: `/plans?plan=${plan.id}` }}
         completionSection={
           <>
-            {!isRest(workout) && (
-              <div className="inspector-log-action">
-                <Button
-                  variant="default"
-                  className="button primary full-width"
-                  ref={logButton}
-                  onClick={() => {
-                    setSavedLog(null);
-                    showEditor('completion');
-                  }}
-                >
-                  {linkedProvider && <Edit3 size={16} />}
-                  {completion ? 'Edit completion' : 'Log workout'}
-                </Button>
-                <MarkCompletedButton
-                  key={workout.id}
-                  workout={workout}
-                  onMarked={setSavedLog}
-                  className="button full-width"
-                />
-                <div className="completion-receipt" role="status" aria-atomic="true">
-                  {savedLog?.id === workout.id &&
-                    savedLog.revision >= workout.revision &&
-                    savedCompletionText(savedLog)}
-                </div>
-              </div>
+            {date && !isRest(workout) && !completion && !logging.command && (
+              <p className="inspector-subtitle">
+                Training early? Log the day you trained, or choose Skipped.
+              </p>
             )}
             {linkedProvider && activityId && (
               <LinkedActivityBlock
@@ -1173,7 +1138,7 @@ export function WorkoutInspector({
                       (hasLogFiles ? ', links to log files (originals stay in the library)' : ''),
                   })
                 }
-                unlinkDisabled={action.busy}
+                unlinkDisabled={locked}
                 unlinkButton={unlinkButton}
               />
             )}
@@ -1235,12 +1200,12 @@ export function WorkoutInspector({
                 {completion.notes && (
                   <MarkdownContent className="completion-notes" source={completion.notes} />
                 )}
-                {!linkedProvider && (
+                {!linkedProvider && !undoClearsLog && (
                   <Button
                     variant="link"
                     className="text-button"
                     style={{ marginTop: 8 }}
-                    disabled={action.busy}
+                    disabled={locked}
                     onClick={async () => {
                       if (
                         hasLogFiles &&
@@ -1270,14 +1235,19 @@ export function WorkoutInspector({
         }
       >
         <div className="inspector-actions">
-          <Button variant="outline" className="button" onClick={() => showEditor('workout')}>
+          <Button
+            variant="outline"
+            className="button"
+            disabled={locked}
+            onClick={() => showEditor('workout')}
+          >
             <Edit3 size={14} />
             Edit
           </Button>
           <Button
             variant="outline"
             className="button"
-            disabled={action.busy}
+            disabled={locked}
             onClick={async () => {
               if (
                 await confirm(
@@ -1309,7 +1279,7 @@ export function WorkoutInspector({
               size="sm"
               className="button small"
               onClick={() => setLinking(true)}
-              disabled={completion?.status === 'skipped' || !date}
+              disabled={locked || completion?.status === 'skipped' || !date}
             >
               <Link2 size={13} /> Link an activity
             </Button>
@@ -1320,7 +1290,7 @@ export function WorkoutInspector({
             className="icon-button"
             onClick={() => action.run(() => reorder(-1))}
             aria-label="Move earlier in day"
-            disabled={action.busy || !date}
+            disabled={locked || !date}
           >
             <ArrowUp size={15} />
           </Button>
@@ -1330,7 +1300,7 @@ export function WorkoutInspector({
             className="icon-button"
             onClick={() => action.run(() => reorder(1))}
             aria-label="Move later in day"
-            disabled={action.busy || !date}
+            disabled={locked || !date}
           >
             <ArrowDown size={15} />
           </Button>
@@ -1340,7 +1310,7 @@ export function WorkoutInspector({
             variant="link"
             className="text-button"
             style={{ color: 'var(--danger)' }}
-            disabled={action.busy}
+            disabled={locked}
             onClick={async () => {
               if (await confirm(workoutDeleteQuestion(data, workout), 'Delete workout'))
                 void action.run(
@@ -1363,6 +1333,14 @@ export function WorkoutInspector({
         <ErrorMessage error={action.error} />
         <ExtensionSlot kind="inspector" selection={{ kind: 'workout', id: workout.id }} />
         {attached.failed && <p role="alert">Could not load attached files.</p>}
+        {!isRest(workout) && date && (
+          <InspectorCompletion
+            state={logging}
+            completed={!!completion}
+            disabled={action.busy}
+            onLog={() => showEditor('completion')}
+          />
+        )}
       </WorkoutReviewPanel>
       {viewedActivity && (
         <ActivityDialog
@@ -1388,7 +1366,7 @@ export function WorkoutInspector({
           }
           onClose={() => setUnlinkReview(null)}
           restoreFocus={() =>
-            (unlinkButton.current ?? logButton.current)?.focus({ preventScroll: true })
+            (unlinkButton.current ?? logging.logButton.current)?.focus({ preventScroll: true })
           }
         />
       )}
@@ -1397,7 +1375,7 @@ export function WorkoutInspector({
         <CompletionEditor
           workout={workout}
           onClose={() => showEditor(null)}
-          onSaved={setSavedLog}
+          onSaved={logging.onSaved}
         />
       )}
       {linking && <LinkActivityDialog workout={workout} onClose={() => setLinking(false)} />}

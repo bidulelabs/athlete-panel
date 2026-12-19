@@ -1651,6 +1651,8 @@
   text-underline-offset: 3px;
 }
 .race-weeks-scroll {
+  /* Keep absolutely positioned priority descriptions inside the scrolling table. */
+  position: relative;
   overflow-x: auto;
   margin-bottom: 12px;
 }

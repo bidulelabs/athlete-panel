@@ -85,14 +85,28 @@ function usePhoneBar(visible: boolean) {
       element.style.bottom = inset + 'px';
       root.style.setProperty('--workspace-bottom', element.offsetHeight + inset + 'px');
     };
+    const resize = () => {
+      measure();
+      // Some phone keyboards leave the focused field behind the bar until the first keystroke.
+      const field = document.activeElement;
+      if (
+        viewport?.scale === 1 &&
+        viewport.height < window.innerHeight &&
+        field?.matches('main :is(input, textarea, select, [contenteditable="true"])')
+      ) {
+        const overlap =
+          field.getBoundingClientRect().bottom + 8 - element.getBoundingClientRect().top;
+        if (overlap > 0) window.scrollBy({ top: overlap, behavior: 'instant' });
+      }
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    viewport?.addEventListener('resize', measure);
+    viewport?.addEventListener('resize', resize);
     viewport?.addEventListener('scroll', measure);
     return () => {
       observer.disconnect();
-      viewport?.removeEventListener('resize', measure);
+      viewport?.removeEventListener('resize', resize);
       viewport?.removeEventListener('scroll', measure);
       root.style.removeProperty('--workspace-bottom');
     };

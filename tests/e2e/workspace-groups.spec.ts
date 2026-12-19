@@ -120,6 +120,14 @@ test('the phone bar grows with text and leaves the last day and keyboard focus r
     const box = (await link.boundingBox())!;
     expect(Math.min(box.height, box.width)).toBeGreaterThanOrEqual(44);
     expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const label = link.locator('span').first();
+    expect(
+      await label.evaluate(
+        (el) =>
+          el.getBoundingClientRect().height <=
+          Math.ceil(parseFloat(getComputedStyle(el).lineHeight)),
+      ),
+    ).toBe(true);
   }
   await expect(page.locator('.calendar-day')).toHaveCount(21);
   const last = page.locator('.calendar-day').last();
@@ -142,5 +150,43 @@ test('the phone bar grows with text and leaves the last day and keyboard focus r
     await page.setViewportSize({ width: 844, height: 390 });
     await expect(bar).toBeInViewport({ ratio: 1 });
     await expect(links).toHaveText(['Calendar', 'Season', 'Progress', 'Assistant']);
+    await navigate(page, 'Calendar');
+    await expect(page.locator('.calendar-day')).toHaveCount(21);
+    for (const control of await page.locator('.mobile-bar button, .calendar-sticky button').all()) {
+      const bounds = (await control.boundingBox())!;
+      expect(Math.min(bounds.height, bounds.width)).toBeGreaterThanOrEqual(44);
+    }
   }
+});
+
+test('the visual keyboard leaves Activities search visible before the first keystroke', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, 'light');
+  await navigate(page, 'Activities');
+  const search = page.getByRole('textbox', { name: 'Search activities' });
+  await search.focus();
+  // iOS can shrink only the visual viewport while the layout viewport stays tall.
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport!, 'height', { value: 420, configurable: true });
+    visualViewport!.dispatchEvent(new Event('resize'));
+  });
+  const bar = primaryNavigation(page);
+  const bounds = (await bar.boundingBox())!;
+  expect(bounds.y + bounds.height).toBeCloseTo(420, 0);
+  const input = (await search.boundingBox())!;
+  expect(input.y).toBeGreaterThanOrEqual(56);
+  expect(input.y + input.height).toBeLessThanOrEqual(bounds.y);
+  await expect(search).toBeFocused();
+  await page.evaluate(() => {
+    Reflect.deleteProperty(visualViewport!, 'height');
+    visualViewport!.dispatchEvent(new Event('resize'));
+  });
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  await navigate(page, 'Races');
+  const races = page
+    .getByRole('navigation', { name: 'Season pages' })
+    .getByRole('link', { name: 'Races' });
+  expect((await races.boundingBox())!.width).toBeGreaterThanOrEqual(44);
 });

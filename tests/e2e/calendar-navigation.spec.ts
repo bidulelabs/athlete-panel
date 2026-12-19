@@ -750,6 +750,21 @@ test('editing the year announces the committed date and leaves browser shortcuts
   await expect(picker.getByRole('grid')).toHaveAccessibleName('February 2026');
 });
 
+test('enlarging text keeps the date and month controls visible at 320px', async ({ page }) => {
+  await preview(page);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/calendar?date=2030-01-09');
+  await expectPhoneDayAtTop(page, '2030-01-09');
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  await expectUncovered(page, page.locator('[data-date="2030-01-09"]'));
+  await page.getByRole('button', { name: 'Go to date' }).click();
+  const picker = page.getByRole('dialog', { name: 'Go to date' });
+  await expect(picker.getByRole('button', { name: 'Next month' })).toBeInViewport({ ratio: 1 });
+  expect(await picker.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await picker.getByRole('button', { name: 'Next month' }).click();
+  await expect(picker.getByRole('grid')).toHaveAccessibleName('February 2030');
+});
+
 test('week navigation at the supported limits reveals the week and opens on an enabled day', async ({
   page,
 }) => {

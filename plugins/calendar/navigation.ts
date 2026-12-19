@@ -80,11 +80,25 @@ export function useCalendarNavigation({
       calendar.style.setProperty('--calendar-inspector-top', top + 'px');
       setVisibleWeek(weeks[active].dataset.weekStart!);
     };
+    let toolbarHeight = navigation.offsetHeight;
     const measure = () => {
-      calendar.style.setProperty('--calendar-sticky-height', navigation.offsetHeight + 'px');
+      const height = navigation.offsetHeight;
+      // Enlarged text can wrap the toolbar over a previously visible day label.
+      // Only realign a day that the extra row would cover, leaving normal scrolling alone.
+      const topDay =
+        height > toolbarHeight && window.matchMedia(workspaceMobileQuery).matches
+          ? Array.from(calendar.querySelectorAll<HTMLElement>('[data-date]')).find((day) => {
+              const gap =
+                day.getBoundingClientRect().top - parseFloat(getComputedStyle(day).scrollMarginTop);
+              return gap >= -1 && gap < height - toolbarHeight;
+            })
+          : undefined;
+      toolbarHeight = height;
+      calendar.style.setProperty('--calendar-sticky-height', height + 'px');
       weeks.forEach((week, index) => {
         week.style.setProperty('--week-heading-height', headings[index]!.offsetHeight + 'px');
       });
+      topDay?.scrollIntoView({ block: 'start', behavior: 'instant' });
       updateVisibleWeek();
     };
     const schedule = () => {

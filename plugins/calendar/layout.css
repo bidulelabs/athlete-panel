@@ -202,6 +202,11 @@
   }
 }
 
+@media (pointer: coarse) {
+  .calendar-toolbar > button.calendar-toolbar-action {
+    min-height: 44px;
+  }
+}
 @media (max-width: 760px) {
   .calendar-toolbar {
     padding: 12px 0 8px;

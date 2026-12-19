@@ -113,6 +113,12 @@
 [data-slot='native-select'] {
   padding-right: 32px;
 }
+/* Match the fixed padding so the chevron stays clear of enlarged labels. */
+[data-slot='native-select-icon'] {
+  width: 16px;
+  height: 16px;
+  right: 10px;
+}
 [data-slot='native-select-wrapper'] {
   width: 100%;
   min-width: 0;

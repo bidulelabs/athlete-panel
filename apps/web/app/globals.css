@@ -399,6 +399,8 @@ svg {
   display: inline-flex;
   gap: 6px;
   align-items: center;
+  justify-content: center;
+  min-width: 44px;
   min-height: 48px;
   color: var(--muted);
   font-size: 13px;
@@ -415,6 +417,11 @@ svg {
 }
 .workspace-pages [aria-disabled] {
   opacity: 0.55;
+}
+.workspace-pages a:focus-visible,
+.nav-link:focus-visible,
+.fact-link:focus-visible {
+  outline-offset: -2px;
 }
 .workspace-main {
   min-width: 0;
@@ -2063,6 +2070,7 @@ svg {
     color: var(--muted);
   }
   .phone-navigation {
+    container: phone-bar / inline-size;
     position: fixed;
     inset: auto 0 0;
     z-index: 44;
@@ -2101,6 +2109,25 @@ svg {
     left: calc(50% + 12px);
     width: 6px;
     height: 6px;
+  }
+  /* Keep whole labels when text enlargement leaves too little room for four columns. */
+  @container phone-bar (width < 16rem) {
+    .phone-navigation ul:has(> :nth-child(3)) {
+      grid-auto-flow: row;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .phone-navigation li:nth-child(3):last-child {
+      grid-column: 1 / -1;
+    }
+    .phone-navigation .nav-link {
+      flex-direction: row;
+      gap: 8px;
+      min-height: 46px;
+    }
+    .phone-navigation .nav-dot {
+      left: auto;
+      right: 8px;
+    }
   }
   .mobile-bar {
     display: flex;
@@ -2569,21 +2596,21 @@ svg {
   outline-offset: 4px;
   border-radius: 4px;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) {
   .mobile-bar .icon-button,
   .date-navigation .icon-button {
     min-width: 44px;
     height: 44px;
   }
   .date-navigation .button,
-  .date-jump {
-    min-height: 44px;
-  }
-  .date-jump {
-    font-size: 12px;
-  }
+  .date-jump,
   .header-actions .button {
     min-height: 44px;
+  }
+}
+@media (max-width: 760px) {
+  .date-jump {
+    font-size: 12px;
   }
   .calendar-navigation .date-navigation {
     width: 100%;

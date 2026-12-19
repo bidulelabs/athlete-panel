@@ -17,7 +17,7 @@
   --hb-power: var(--text);
   --hb-cadence: #33b990;
   --hb-ftp: var(--muted);
-  height: calc(100dvh - var(--workspace-sticky-top, 0px));
+  height: calc(100dvh - var(--workspace-sticky-top, 0px) - var(--workspace-bottom, 0px));
   min-height: 520px;
   container-type: inline-size;
   gap: 0;
@@ -219,6 +219,7 @@
 }
 
 .trainer-page[data-full='true'] {
+  --workspace-bottom: 0px;
   position: fixed;
   inset: 0;
   z-index: 80;
@@ -1067,7 +1068,7 @@
   }
   .hb-footer {
     position: sticky;
-    bottom: 0;
+    bottom: var(--workspace-bottom, 0px);
     z-index: 2;
     background: var(--bg);
   }
@@ -1183,7 +1184,7 @@
   .hb-footer {
     padding: 4px 0;
     position: sticky;
-    bottom: 0;
+    bottom: var(--workspace-bottom, 0px);
     background: var(--bg);
   }
   .hb-footer .hb-modes {
@@ -1232,7 +1233,7 @@
 @media (min-height: 551px) {
   .hb-footer {
     position: sticky;
-    bottom: 0;
+    bottom: var(--workspace-bottom, 0px);
     background: var(--bg);
     z-index: 2;
   }

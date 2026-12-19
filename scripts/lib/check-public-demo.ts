@@ -16,13 +16,19 @@ export async function checkPublicDemo(page: Page, origin: string) {
   const easyMiles = currentWeek.getByRole('button', { name: 'Open Easy miles', exact: true });
   await expect(easyMiles).toBeVisible({ timeout: 15000 });
 
-  const openNav = page.getByRole('button', { name: 'Open navigation' });
+  const openNav = page.locator('.mobile-bar').getByRole('button', { name: /^Account menu/ });
   const mobileNav = await openNav.isVisible();
   if (mobileNav) await openNav.click();
-  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  const nav = page.getByRole('navigation', { name: mobileNav ? 'Workspace' : 'Main navigation' });
   await expect(nav.getByRole('link', { name: 'Trainer', exact: true })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Printable week', exact: true })).toHaveCount(0);
-  if (mobileNav) await page.getByRole('button', { name: 'Close navigation' }).click();
+  if (mobileNav) await page.keyboard.press('Escape');
+  const account = page.getByRole('button', { name: /^Account menu/ });
+  await expect(account).toHaveAccessibleName(/Shared public demo/);
+  await account.click();
+  await expect(page.getByText('Shared public demo · Sample data')).toBeVisible();
+  await expect(page.getByText('Your server. Your data.')).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   await easyMiles.click();
   await expect(page.getByRole('button', { name: 'Preview ride', exact: true })).toBeVisible();

@@ -22,4 +22,6 @@ The existing encrypted backup and matched restore cover files, links and history
 
 ## Relationships
 
+[ADR 049](049-agent-workout-files.md) extends the original boundary for opt-in proposals with new uploads and selected library references.
+
 [Workout files](../features/workout-files.md) · [Offline calendar](../features/offline-calendar.md) · [Architecture](../architecture.md#private-workout-files)

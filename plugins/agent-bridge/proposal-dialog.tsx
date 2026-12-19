@@ -27,6 +27,7 @@ import {
 } from './proposal-weeks';
 import { ReviewChange } from './proposal-changes';
 import { ProposalBrowser } from './proposal-browser';
+import { ProposedFiles } from './workout-files';
 import { RaceEffortOutcomes } from './proposal-race-efforts';
 import { RaceScenarioOutcomes } from './proposal-race-scenarios';
 import { changeAction, describeTypes } from './proposal-presentation';
@@ -110,6 +111,7 @@ export function ProposalDialog({
   const zwoEnabled = Boolean(zwoPlugin?.enabled);
   const namesById = namesByIdOf(data, proposal.changes);
   const action = useAction();
+  const [filesConfirmed, setFilesConfirmed] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [idempotencyKey] = useState(requestId);
   const [review, setReview] = useState<ProposalReview | null>(null);
@@ -182,6 +184,7 @@ export function ProposalDialog({
     let active = true;
     setAcknowledged(false);
     setReview(null);
+    setFilesConfirmed(false);
     setReviewError(null);
     if (!pending) return;
     void (async () => {
@@ -297,6 +300,13 @@ export function ProposalDialog({
               ))}
             </details>
           </section>
+        )}
+        {!!review?.attachments?.length && (
+          <ProposedFiles
+            attachments={review.attachments}
+            confirmed={filesConfirmed}
+            onConfirm={setFilesConfirmed}
+          />
         )}
         {!!review?.raceScenarioOutcomes?.length && (
           <RaceScenarioOutcomes outcomes={review.raceScenarioOutcomes} />
@@ -465,6 +475,7 @@ export function ProposalDialog({
                 disabled={
                   action.busy ||
                   !acknowledged ||
+                  (!!review?.attachments?.length && !filesConfirmed) ||
                   !canApply ||
                   deletions.some((i) => !confirmed.includes(i.id))
                 }
@@ -476,6 +487,9 @@ export function ProposalDialog({
                         id: proposal.id,
                         digest: proposal.digest,
                         idempotencyKey,
+                        ...(review?.attachments?.length && filesConfirmed
+                          ? { confirmedWorkoutFiles: true as const }
+                          : {}),
                         ...(confirmed.length ? { confirmedInjuryDeletes: confirmed } : {}),
                         ...(review?.currentContextDigest
                           ? { reviewedContextDigest: review.currentContextDigest }

@@ -1,3 +1,5 @@
+export { inspectFile, selectedFiles, saveOriginal } from '../file-library';
+export { markFileChanges } from '../file-links';
 export { applyCommands, validateWorkspace, DomainError } from '../engine';
 export { effectiveDate } from '../dates';
 export {

@@ -30,7 +30,7 @@ beforeAll(async () => {
   await migrate();
 });
 beforeEach(async () => {
-  await sql()`truncate agent_bridge.connections,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.request_budgets,athlete.records,training.records`;
+  await sql()`truncate agent_bridge.connections,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.request_budgets,athlete.records,training.records`;
 });
 afterAll(closeDatabase);
 

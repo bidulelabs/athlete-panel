@@ -1,5 +1,7 @@
 'use client';
 
+import { FileAccess } from './workout-files';
+import type { LibraryFile } from '@athlete-panel/contracts';
 import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import {
@@ -128,6 +130,7 @@ export function ConnectionAccess({
   const [shareHistory, setShareHistory] = useState(!requestedLog);
   const [special, setSpecial] = useState(!!requestedLog);
   const [profile, setProfile] = useState<AssistantProfile>(requestedLog ? 'Plan' : 'Full coaching');
+  const [files, setFiles] = useState<LibraryFile[]>();
   const [rights, setRights] = useState(() => recommendedPermissions(profile));
   const [injuries, setInjuries] = useState<Range>();
   const planning = profile !== 'Analyse';
@@ -153,6 +156,7 @@ export function ConnectionAccess({
     setSpecial(false);
     setProfile(next);
     setRights(recommendedPermissions(next));
+    setFiles(undefined);
     setSelected(Object.keys(categories) as Category[]);
     setRaceIds([]);
     clearRaceOptions();
@@ -179,6 +183,13 @@ export function ConnectionAccess({
         }
       : undefined,
   });
+  if (
+    scope.planning &&
+    scope.planning.logOnly !== 'workout.logStrengthLoads' &&
+    !publicDemo &&
+    files
+  )
+    scope.planning.workoutFiles = { shared: files.map(({ id, revision }) => ({ id, revision })) };
   const p = scope.planning,
     h = scope.history;
   const proposalDates = p && (p.to === null ? 'Today and all future dates' : agentDateLabel(p));
@@ -247,6 +258,9 @@ export function ConnectionAccess({
             </label>
           ))}
         </fieldset>
+      )}
+      {special && p?.logOnly === 'workout.complete' && !publicDemo && (
+        <FileAccess files={files} onChange={setFiles} />
       )}
       {requestedLog && workoutDates && planning && (
         <details className="connection-customize">
@@ -426,6 +440,7 @@ export function ConnectionAccess({
               {option('phases', 'Allow proposals to change plan phases')}
               {option('logs', 'Log workouts, including weights, sets and reps')}
               {!rights.logs && option('loads', 'Log weights on recorded workouts')}
+              {!publicDemo && <FileAccess files={files} onChange={setFiles} />}
             </details>
           )}
           {planning && (
@@ -540,6 +555,12 @@ export function ConnectionAccess({
               </p>
             ) : (
               <p>Read only. No proposals.</p>
+            )}
+            {p?.workoutFiles && (
+              <p>
+                Workout file proposals allowed · {files?.length} library{' '}
+                {files?.length === 1 ? 'file' : 'files'} shared for linking.
+              </p>
             )}
             {h?.includePerformedExercises && <p>Shares recorded strength loads and repetitions.</p>}
             {p?.includeCoachingHistory && (

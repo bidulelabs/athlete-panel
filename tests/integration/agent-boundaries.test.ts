@@ -22,11 +22,38 @@ beforeAll(async () => {
   await migrate();
 });
 beforeEach(async () => {
-  await connection()`truncate host.request_budgets, agent_bridge.connections, agent_bridge.coaching_decisions,host.proposals, agent_bridge.planning_reads,host.grants`;
+  await connection()`truncate host.request_budgets, agent_bridge.connections, agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals, agent_bridge.planning_reads,host.grants`;
   await connection()`delete from host.settings where key='maintenance'`;
 });
 afterAll(closeDatabase);
 afterEach(() => vi.unstubAllEnvs());
+
+it('refuses agent uploads before reading bytes without opt-in and forbids file grants in a public demo', async () => {
+  const access = {
+    label: 'Planning',
+    version: 2,
+    history: null,
+    planning: { from: '2026-12-12', to: null },
+  };
+  const { token } = await createGrant(access);
+  for (const operation of ['propose-check', 'propose']) {
+    const request = new Request('http://localhost/api/agent/' + operation, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + token,
+        'content-type': 'multipart/form-data; boundary=example',
+      },
+      body: 'unread',
+    });
+    const result = await POST(request, { params: Promise.resolve({ operation }) });
+    expect(result.status).toBe(403);
+    expect(request.bodyUsed).toBe(false);
+  }
+  vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
+  await expect(
+    createGrant({ ...access, planning: { ...access.planning, workoutFiles: { shared: [] } } }),
+  ).rejects.toMatchObject({ code: 'forbidden' });
+});
 
 it.each(['true', undefined, 'false', 'TRUE'])(
   'accepts CLI enrollment without granting access with public demo flag %s',

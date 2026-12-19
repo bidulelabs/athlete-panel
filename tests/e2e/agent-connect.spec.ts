@@ -1,3 +1,6 @@
+import sharp from 'sharp';
+import { PDFDocument } from 'pdf-lib';
+import { signIn } from './race-helpers';
 import { randomUUID } from 'node:crypto';
 import { addDays } from '../../plugins/training/dates';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
@@ -17,6 +20,166 @@ test.beforeEach(async () => {
   await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
 });
 test.afterAll(() => sql.end());
+
+async function sharedSquatImage(request: APIRequestContext, origin: { Origin: string }) {
+  const shared = await request.post('/api/plugins/training/uploads/file', {
+    headers: origin,
+    multipart: {
+      file: {
+        name: 'Squat.png',
+        mimeType: 'image/png',
+        buffer: await sharp(
+          Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180" viewBox="0 0 240 180">
+              <rect width="240" height="180" fill="#ecf3ff"/>
+              <g stroke="#19395d" stroke-width="10" stroke-linejoin="round" stroke-linecap="round" fill="none">
+                <path d="M72 63L96 90L113 123L94 154H117M96 90L145 102L140 154H163M96 90L116 47L159 77L178 51"/>
+                <circle cx="126" cy="27" r="11" fill="#19395d"/>
+                <path d="M54 51H193" stroke-width="6"/>
+                <path d="M60 34V68M185 34V68" stroke="#d85a0e" stroke-width="16"/>
+              </g></svg>`),
+        )
+          .png()
+          .toBuffer(),
+      },
+      metadata: JSON.stringify({ idempotencyKey: randomUUID() }),
+    },
+  });
+  await expect(shared).toBeOK();
+  return shared.json();
+}
+
+async function proposeCircuit(
+  agent: Awaited<ReturnType<typeof standaloneAgent>>,
+  image: { id: string },
+  id: string,
+  label: string,
+): Promise<string> {
+  const context = JSON.parse(await agent.success('context'));
+  expect(context.sharedWorkoutFiles).toEqual([image]);
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText('Synthetic strength circuit');
+  await writeFile(join(agent.home, 'circuit.pdf'), await pdf.save());
+  const exerciseId = randomUUID();
+  const target = { workoutId: id, usage: 'preparation' };
+  const data = {
+    contextDigest: context.contextDigest,
+    summary: label,
+    idempotencyKey: randomUUID(),
+    commands: [
+      {
+        action: 'workout.create',
+        values: {
+          id,
+          title: 'Lower body strength',
+          sport: 'fitness_equipment',
+          sportSubgroup: 'strength_training',
+          schedule: { kind: 'independent', date: addDays(context.scope.from, 240) },
+          exercises: [{ id: exerciseId, name: 'Squat' }],
+        },
+      },
+    ],
+    attachments: [
+      { ...target, exerciseId: null, upload: 'circuit.pdf' },
+      { ...target, exerciseId, fileId: image.id },
+    ],
+  };
+  await writeFile(join(agent.home, 'proposal.json'), JSON.stringify(data));
+  const args = ['--file', 'proposal.json', '--attach', 'circuit.pdf'];
+  await agent.success('propose', '--check', ...args);
+  return JSON.parse(await agent.success('propose', ...args)).id;
+}
+
+for (const theme of ['light', 'dark']) {
+  test(
+    'agent proposes a new PDF and a selected workout image in ' + theme,
+    async ({ page, baseURL }, info) => {
+      await signIn(page, theme);
+      const origin = { Origin: baseURL! };
+      const agent = await standaloneAgent(baseURL!);
+      const id = randomUUID(),
+        label = 'Strength ' + id.slice(0, 8);
+      const image = await sharedSquatImage(page.request, origin);
+      const pairing = agent.invoke('connect', '--no-open', '--label', label);
+      const post = (op: string, data: unknown) =>
+        page.request.post('/api/plugins/' + op, { headers: origin, data });
+      const cleanup = [image];
+      let changeId: string | undefined;
+      let proposalId: string | undefined;
+      try {
+        await expect.poll(pairing.output).toContain('Approval code:');
+        await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
+        await page.getByText('Customize permissions', { exact: true }).click();
+        await page.getByText('Training and workout permissions', { exact: true }).click();
+        const files = page.getByRole('checkbox', { name: 'Allow PDF and image proposals' });
+        await expect(files).not.toBeChecked();
+        await files.check();
+        await page.getByRole('button', { name: 'Choose library files' }).click();
+        const picker = page.getByRole('dialog', { name: 'File library' });
+        await picker.getByLabel('Search files').fill(image.name);
+        await picker
+          .locator('.file-item')
+          .filter({ hasText: image.name })
+          .first()
+          .getByRole('button', { name: 'Attach' })
+          .click();
+        await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
+          '1 library',
+        );
+        await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+        expect(await pairing.done, pairing.output()).toBe(0);
+        proposalId = await proposeCircuit(agent, image, id, label);
+        await page.goto('/agent');
+        await page
+          .locator('.proposal-row')
+          .filter({ hasText: label })
+          .getByRole('button', { name: /^Review / })
+          .click();
+        const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
+        const region = dialog.getByRole('region', { name: 'Proposed workout files' });
+        await expect(region).toContainText('Preparation · Squat');
+        await expect(region.locator('img')).toBeVisible();
+        await region.getByRole('button', { name: 'Preview circuit.pdf' }).click();
+        const preview = page.getByRole('dialog', { name: 'circuit.pdf' });
+        await expect(preview.locator('canvas')).toBeVisible();
+        await preview.getByRole('button', { name: 'Close preview' }).click();
+        await dialog.getByRole('checkbox', { name: /I have reviewed all/ }).check();
+        const apply = dialog.getByRole('button', { name: /Apply all/ });
+        await expect(apply).toBeDisabled();
+        await region.getByRole('checkbox', { name: /I approve these files/ }).check();
+        await region.scrollIntoViewIfNeeded();
+        expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await page.screenshot({
+          path: '.runtime/agentfiles/review-' + info.project.name + '-' + theme + '.png',
+        });
+        const applying = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
+        await apply.click();
+        const applied = await applying;
+        expect(applied.ok(), await applied.text()).toBe(true);
+        changeId = (await applied.json()).id;
+        const links = await (
+          await post('training/workout-files', { workoutIds: [id], preparationOnly: false })
+        ).json();
+        expect(links).toHaveLength(2);
+        cleanup.push(links.find((l: { exerciseId: string | null }) => !l.exerciseId).file);
+      } finally {
+        if (pairing.child.exitCode === null) pairing.child.kill('SIGTERM');
+        if (changeId)
+          await post('agent-bridge/undo', { id: changeId, idempotencyKey: randomUUID() });
+        else if (proposalId) await post('agent-bridge/reject', { id: proposalId });
+        if (pairing.child.exitCode === 0) await agent.success('disconnect');
+        await agent.dispose();
+        for (const { id, revision } of cleanup)
+          await post('training/manage-file', {
+            id,
+            revision,
+            action: 'delete',
+            confirm: true,
+            idempotencyKey: randomUUID(),
+          });
+      }
+    },
+  );
+}
 
 test('standalone agent submits, keeps its profile after a decline and disconnects after pairing cleanup', async ({
   page,

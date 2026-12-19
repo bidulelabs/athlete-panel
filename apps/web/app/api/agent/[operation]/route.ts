@@ -18,7 +18,9 @@ import {
   pollConnection,
   cancelConnection,
 } from '../../../../../../plugins/agent-bridge/connections';
-import { AGENT_PROPOSAL_BYTES } from '../../../../../../packages/contracts/src';
+import { grantScopeSchema, planningScope } from '../../../../../../packages/contracts/src';
+import { readProposal } from '../../../../../../plugins/agent-bridge/proposal-upload';
+import { requireFileAccess } from '../../../../../../plugins/agent-bridge/proposal-files';
 async function dispatch(request: Request, operation: string) {
   try {
     assert(
@@ -80,10 +82,14 @@ async function dispatch(request: Request, operation: string) {
       );
     if (operation === 'context' && request.method === 'GET')
       return json(await contextForToken(token));
-    if (operation === 'propose-check' && request.method === 'POST')
-      return json(await preflightProposal(token, await readJson(request, AGENT_PROPOSAL_BYTES)));
-    if (operation === 'propose' && request.method === 'POST')
-      return json(await submitProposal(token, await readJson(request, AGENT_PROPOSAL_BYTES)));
+    if ((operation === 'propose-check' || operation === 'propose') && request.method === 'POST') {
+      const { body, uploads } = await readProposal(request, async () => {
+        const grant = await grantForToken(token);
+        requireFileAccess(planningScope(grantScopeSchema.parse(grant.scope)));
+      });
+      const run = operation === 'propose-check' ? preflightProposal : submitProposal;
+      return json(await run(token, body, uploads));
+    }
     return json(
       {
         error: {

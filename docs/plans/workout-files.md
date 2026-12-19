@@ -2,6 +2,16 @@
 
 On 2026-12-18 the owner approved implementing all six phases in the private Athlete Panel application. They requested PDF, JPEG, PNG, WebP and animated GIF, reusable library entries, workout and exercise attachments before and after training, thumbnails, offline preparation materials and guarded permanent deletion. Resetting a workout log should leave the photo in the library. [Feature specification](../features/workout-files.md) · [Storage decision](../decisions/047-workout-files.md)
 
+## Agent attachments
+
+On 2026-12-19 the owner requested attachment proposals with both agent-provided files and library files selected for sharing. [ADR 049](../decisions/049-agent-workout-files.md) describes the permission, temporary storage and review design. The [agent specification](../features/agent-training.md#workout-file-proposals) defines the limits and approval flow.
+
+The bridge accepts uploads only on opted-in planning connections. The standalone agent and the checkout CLI support explicit paths on preflight and submission. The review shows the file source, preview and target before the owner confirms. The shared training transaction applies the attachments and records their history. Existing grants keep their previous access.
+
+### Agent verification
+
+After rebasing onto `2bb28840`, the local production build and `pnpm check` passed with 2,377 unit tests and 171 documentation files. The integration run passed 840 tests. The 50 selected browser cases passed on synthetic data in desktop Chromium, mobile Chromium and offline iPhone WebKit projects across both themes. The standalone CLI proposed a PDF and a selected image together. The single-workout approval placed a new image on the correct logged exercise. A weight-only connection had no file option. These were local checks on disposable storage. No private server or physical phone was involved.
+
 ## Delivered scope
 
 1. A local PDF reader and an image viewer are shared by Calendar and Training. The GIF stays still until started.
@@ -30,6 +40,7 @@ The local UI review covered 44 views in both themes on desktop and an emulated p
 | --- | --- |
 | [Choose a file for an exercise](../images/workout-files/desktop-light-picker.png) | [Read a circuit PDF](../images/workout-files/phone-light-pdf.png) |
 | [Manage the library](../images/workout-files/desktop-dark-library.png) | [Compare preparation and log files](../images/workout-files/phone-dark-log.png) |
+| [Review an agent's attachments](../images/workout-files/desktop-dark-proposal.png) | [Confirm a PDF and a shared exercise image](../images/workout-files/phone-light-proposal.png) |
 
 ### Local results
 

@@ -79,6 +79,7 @@ export async function standaloneAgent(origin: string) {
     return result.output();
   }
   return {
+    home,
     invoke,
     success,
     async propose(title: string) {

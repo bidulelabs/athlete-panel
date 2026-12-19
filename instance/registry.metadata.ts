@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.38.0",
+    "version": "2.39.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.38.0",
+      "version": "2.39.0",
       "hostApi": "^1.10.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -462,15 +462,15 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.36.0",
+    "version": "2.37.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.36.0",
+      "version": "2.37.0",
       "hostApi": "^1.9.0",
       "dependencies": {
-        "training": "^2.35.0",
+        "training": "^2.39.0",
         "athlete": "^1.3.0",
         "activity-records": "^2.10.0"
       },
@@ -497,7 +497,8 @@ export const registry = [
         "migrations/003-requested-workout-log.sql",
         "migrations/004-race-ids.sql",
         "migrations/005-proposal-inbox.sql",
-        "migrations/006-coaching-decisions.sql"
+        "migrations/006-coaching-decisions.sql",
+        "migrations/007-proposal-files.sql"
       ],
       "services": [],
       "jobs": [],
@@ -625,4 +626,4 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="ddd70129102a66895de7c4b6ea54e91672b4519d4bc779fde0ff2c8a430adede";
+export const schemaSignature="0cea171ba4c0620e29b350056240a78c061bc10613c612a28ddec8e8aae3b4f3";

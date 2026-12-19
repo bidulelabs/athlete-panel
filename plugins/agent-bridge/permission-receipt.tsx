@@ -143,6 +143,12 @@ export function PermissionReceipt({
               </dt>
               <dd>
                 {periodLabel(planning)}
+                {planning?.workoutFiles && (
+                  <span className="permission-receipt-caption">
+                    Workout file proposals · {planning.workoutFiles.shared.length} selected library
+                    files
+                  </span>
+                )}
                 {planning && (
                   <span className="permission-receipt-caption">
                     {planning.logOnly

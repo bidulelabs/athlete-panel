@@ -3,11 +3,12 @@ import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import {
+  workoutFileLimit,
   agentConnectionStartedSchema,
   describeAgentAccess,
   agentConnectionStatusSchema,
@@ -102,10 +103,15 @@ async function request(
       method: options.body === undefined ? 'GET' : 'POST',
       redirect: 'error',
       headers: {
-        'Content-Type': 'application/json',
+        ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
       },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body:
+        options.body instanceof FormData
+          ? options.body
+          : options.body === undefined
+            ? undefined
+            : JSON.stringify(options.body),
       signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
     });
   } catch {
@@ -303,7 +309,7 @@ function printHelp() {
     [
       `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
       `${command} context --out <file>`,
-      `${command} propose [--check] --file <file>`,
+      `${command} propose [--check] --file <file> [--attach <path> ...]`,
       `${command} history --out <overview.json> (monthly overview, all pages with automatic review tracking)`,
       `${command} history discover|summary|records|context [--from YYYY-MM-DD --to YYYY-MM-DD] [--period month|week] [--category activities|health|workouts|plans|notes|events|injuries|coverage] [--sport <group> --subgroup <type>] [--metric <metric>] [--review-file <file>] [--after-file <file>] [--limit 1..200] [--record-id <uuid> --section steps|exercises|performedExercises] [--page | --all] [--restart] [--out <file>]`,
       release
@@ -326,6 +332,7 @@ function parseAgentArgs(args: string[]) {
       'token-stdin': { type: 'boolean' },
       out: { type: 'string' },
       file: { type: 'string' },
+      attach: { type: 'string', multiple: true },
       help: { type: 'boolean' },
       from: { type: 'string' },
       to: { type: 'string' },
@@ -377,8 +384,29 @@ async function disconnect(configPath: string, config: AgentConfig) {
   console.log(`Disconnected from ${config.url}.`);
 }
 
+async function proposalForm(payload: unknown, attach: string[]) {
+  // Explicit command line paths only. Never open a path supplied by a proposal or server.
+  const form = new FormData();
+  form.append('proposal', JSON.stringify(payload));
+  let total = 0;
+  const names = new Set<string>();
+  if (attach.length > 10) throw new Error('Choose at most 10 files.');
+  for (const path of attach) {
+    const name = basename(path);
+    const info = await stat(path);
+    if (names.has(name) || !info.isFile() || !info.size || (total += info.size) > workoutFileLimit)
+      throw new Error('Use distinct non-empty files totalling at most 20 MiB.');
+    names.add(name);
+    form.append('file', new Blob([new Uint8Array(await readFile(path))]), name);
+  }
+  return form;
+}
+
 export async function runAgentCli(args: string[]) {
-  const { positionals, values } = parseAgentArgs(args);
+  const {
+    positionals,
+    values: { attach, ...values },
+  } = parseAgentArgs(args);
   const action = positionals[0];
   if (values.help || !action) return printHelp();
   if (
@@ -393,6 +421,7 @@ export async function runAgentCli(args: string[]) {
     (values['log-workout'] !== undefined || values['log-weights'] !== undefined)
   )
     throw new Error(`Use --log-workout or --log-weights with ${command} connect.`);
+  if (attach && action !== 'propose') throw new Error('Use --attach only with propose.');
   if (values.check && action !== 'propose') throw new Error('Use --check with propose.');
   if (release && !values.url)
     throw new Error('Choose an instance with --url <origin> on every command.');
@@ -452,7 +481,7 @@ export async function runAgentCli(args: string[]) {
     action === 'propose' ? JSON.parse(await readFile(resolve(values.file!), 'utf8')) : undefined;
   const result = await request(config.url, values.check ? 'propose-check' : action, {
     token: config.token,
-    body: payload,
+    body: attach ? await proposalForm(payload, attach) : payload,
   });
   const output = JSON.stringify(result, null, 2) + '\n';
   if (values.out) await savePrivateFile(resolve(values.out), output);

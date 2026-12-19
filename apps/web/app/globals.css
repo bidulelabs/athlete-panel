@@ -334,6 +334,10 @@ svg {
   color: var(--faint);
   margin-top: 1px;
 }
+.nav-link:is(:hover, :focus-visible) .nav-fact,
+.owner-row:is(:hover, :focus-visible, [aria-expanded='true']) > div > span {
+  color: var(--muted);
+}
 .account-menu {
   width: min(248px, calc(100vw - 24px));
   max-height: min(var(--radix-popover-content-available-height), calc(100dvh - 80px));

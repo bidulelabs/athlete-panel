@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Workouts and activities
+
+- The banner above the Calendar week that listed today's sessions is removed. Today's sessions stay on the week card, with **Mark completed** on each one. No upgrade steps.
+
 ### Agent access and coaching
 
 - An assistant connected to a race can now propose a past effort from a Garmin run or hike, not only from Apple Health. Garmin activities with a GPS track join the list of runs and hikes it can choose from; the track is read from Garmin when the effort is proposed, so the Garmin import must be connected and not paused, and a treadmill or indoor activity without a track is refused. A Garmin activity imported earlier appears after you run **Refresh date range** with **Activities** on its dates. Update the training skills from your instance or checkout. During the [coordinated upgrade](development.md#agent-garmin-routes-upgrade), run `pnpm db:migrate` to record the new Garmin, Race analysis, Activity records and Agent Bridge versions in the stored composition. There is no new SQL migration, and nothing changes in saved data.

@@ -26,8 +26,6 @@ import { weeklySummary, weekTargets } from '../training/public/shared';
 import { WeeklySummary } from './weekly-summary';
 import { DuplicateWeekDialog } from './duplicate-week-dialog';
 import { weeklySleep, weeklyHrv } from './weekly-sleep';
-import { TodayBanner } from './today-banner';
-import { todaySessions } from './today-sessions';
 import {
   LinkWorkoutDialog,
   WorkoutEditor,
@@ -404,14 +402,6 @@ function OnlineCalendar({
         onNavigate={() => setSavedOpenInjury(null)}
         dateNavigationReady={dateNavigationReady}
         onDragEnd={drag.end}
-        todayBanner={
-          <TodayBanner
-            today={today}
-            workouts={todaySessions(data, today, from)}
-            units={data.profile?.units ?? 'metric'}
-            onOpenSession={setSelectedId}
-          />
-        }
         headerExtensions={<ExtensionSlot kind="calendar-header" />}
         navigationStatus={
           <>

@@ -11,6 +11,7 @@ import { addDays, localDate } from '../../packages/ui/src/calendar-dates';
 import { offlineRange } from '../../plugins/calendar/offline/snapshot';
 import type { Profile, WorkspaceState } from '@athlete-panel/contracts';
 import { openAccountMenu } from './theme';
+import { connectAgent } from './agent-connection';
 
 const origin = process.env.PLAYWRIGHT_BASE_URL!;
 const headers = { Origin: origin };
@@ -589,29 +590,48 @@ test('removal survives browsing and sign-out clears a saved calendar in another 
   await expect(other.getByText(/No saved calendar available/)).toBeVisible();
 });
 
-test('an offline editor closes at the offline access deadline', async ({ page, context }) => {
+test('an offline editor closes at the offline access deadline', async ({
+  page,
+  context,
+  request,
+}, info) => {
   await page.clock.install();
   await signIn(context.request);
   await page.goto('/calendar');
   await expect(savedDates(page)).toBeAttached();
-  const sidebarFacts = page.locator('.nav-fact:not(:empty)');
-  const openNavigation = async () => {
-    const opener = page.getByRole('button', { name: 'Open navigation', exact: true });
-    if (await opener.isVisible()) await opener.click();
-  };
-  await openNavigation();
-  await expect(sidebarFacts).not.toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Add workout', exact: true }).click();
-  const editor = page.getByRole('dialog', { name: 'Add workout' });
-  await editor.getByRole('textbox', { name: 'Workout title', exact: true }).fill('Offline draft');
-  await context.setOffline(true);
-  await expect(editor.getByRole('button', { name: 'Add workout' })).toBeDisabled();
-  await page.clock.fastForward(8 * 86400000);
-  await expect(editor).toHaveCount(0);
-  await expect(page.getByText(/No saved calendar available/)).toBeVisible();
-  await openNavigation();
-  await expect(sidebarFacts).toHaveCount(0);
+  const agent = await connectAgent(page, request, 'Synthetic offline sidebar');
+  try {
+    await agent.submit(`Offline sidebar ${info.project.name} ${randomUUID().slice(0, 6)}`);
+    await page.reload();
+    await expect(savedDates(page)).toBeAttached();
+    const sidebarFacts = page.locator('.nav-fact:not(:empty)');
+    const waitingLine = sidebarFacts.filter({ hasText: /proposals? waiting$/ });
+    const openNavigation = async () => {
+      const opener = page.getByRole('button', { name: 'Open navigation', exact: true });
+      if (await opener.isVisible()) await opener.click();
+    };
+    await openNavigation();
+    await expect(sidebarFacts.filter({ hasNotText: /proposals? waiting$/ })).not.toHaveCount(0);
+    await expect(waitingLine).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Add workout', exact: true }).click();
+    const editor = page.getByRole('dialog', { name: 'Add workout' });
+    await editor.getByRole('textbox', { name: 'Workout title', exact: true }).fill('Offline draft');
+    await context.setOffline(true);
+    await expect(editor.getByRole('button', { name: 'Add workout' })).toBeDisabled();
+    await page.clock.fastForward(8 * 86400000);
+    await expect(editor).toHaveCount(0);
+    await expect(page.getByText(/No saved calendar available/)).toBeVisible();
+    await openNavigation();
+    await expect(sidebarFacts).toHaveCount(0);
+    await expect(waitingLine).toHaveCount(0);
+    await expect(page.getByRole('listitem').filter({ hasText: 'Agent workspace' })).toContainText(
+      /proposals? waiting for review/,
+    );
+  } finally {
+    await context.setOffline(false);
+    await agent.disconnect();
+  }
 });
 
 test('a saved workout expires after seven days offline', async ({ page, context }) => {

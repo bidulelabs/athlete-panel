@@ -80,6 +80,7 @@ export function WorkspaceFrame({
   pluginsPending,
   pendingProposals = 0,
   offline = false,
+  showFacts = true,
   renderFact,
   navigate,
   onSignOut,
@@ -91,6 +92,7 @@ export function WorkspaceFrame({
   pluginsPending?: boolean;
   pendingProposals?: number;
   offline?: boolean;
+  showFacts?: boolean;
   renderFact?: (page: NavigationPage) => ReactNode;
   navigate: (path: string) => void;
   onSignOut?: () => void;
@@ -150,9 +152,11 @@ export function WorkspaceFrame({
   const renderNav = (page: NavigationPage) => {
     const factId = `nav-fact-${page.pluginId}`;
     const titleId = `nav-title-${page.path.slice(1)}`;
-    const agentLine = page.path === '/agent' && proposalsWaiting;
+    const agentLine = showFacts && page.path === '/agent' && proposalsWaiting;
     const fact =
-      page.pluginId && navPages.find((other) => other.pluginId === page.pluginId) === page
+      showFacts &&
+      page.pluginId &&
+      navPages.find((other) => other.pluginId === page.pluginId) === page
         ? renderFact?.(page)
         : null;
     const describedBy = [

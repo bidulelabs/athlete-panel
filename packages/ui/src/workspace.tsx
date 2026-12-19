@@ -584,8 +584,8 @@ export function WorkspaceApp({
         displayName={profile?.displayName}
         pluginsPending={envelope?.plugins.some((p) => p.pending)}
         pendingProposals={pendingProposals}
+        showFacts={!disconnected}
         renderFact={(page) =>
-          !disconnected &&
           workspaceValue &&
           factState &&
           page.pluginId &&

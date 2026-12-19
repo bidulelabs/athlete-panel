@@ -191,4 +191,22 @@ describe('fact line in the navigation', () => {
     );
     expect(markup).toContain('2 proposals waiting for review</span>');
   });
+
+  it('drops every fact line while facts are hidden but keeps the waiting dot and its description', () => {
+    const hiddenFacts = renderToStaticMarkup(
+      createElement(WorkspaceFrame, {
+        pages: [{ path: '/agent', title: 'Agent workspace', pluginId: 'agent-bridge' }, ...pages],
+        path: '/calendar',
+        navigate: () => {},
+        pendingProposals: 2,
+        showFacts: false,
+        renderFact: (page) => `Fact of ${page.pluginId}`,
+        children: null,
+      }),
+    );
+    expect(hiddenFacts).not.toContain('nav-fact');
+    expect(hiddenFacts).not.toContain('aria-hidden="true">2 proposals waiting');
+    expect(hiddenFacts).toContain('class="nav-dot"');
+    expect(hiddenFacts).toContain('2 proposals waiting for review</span>');
+  });
 });

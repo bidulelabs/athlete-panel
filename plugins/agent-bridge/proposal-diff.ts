@@ -2,6 +2,7 @@ import { equipmentRows } from './equipment-review';
 import {
   racePriorityLabels,
   raceTypeLabels,
+  thresholdSourceText,
   type Profile,
   type RacePlan,
   type RacePriority,
@@ -327,6 +328,28 @@ export function proposalRows(
             field: `${labels.heartRateZones} · ${sport === 'cycling' ? 'Cycling' : 'Running'}`,
             before: heartRateZoneText(was!),
             after: heartRateZoneText(now!),
+          });
+      }
+      return;
+    }
+    if (change.entity === 'profile' && path.length === 1 && key === 'thresholdSources') {
+      const sourceNames = {
+        maxHeartRate: labels.maxHeartRateBpm,
+        restingHeartRate: labels.restingHeartRateBpm,
+        heartRateZones: labels.heartRateZones,
+      } as const;
+      for (const [name, label] of Object.entries(sourceNames) as [
+        keyof typeof sourceNames,
+        string,
+      ][]) {
+        const [was, now] = [before, after].map(
+          (sources) => (sources as Profile['thresholdSources'] | undefined)?.[name],
+        );
+        if (JSON.stringify(was) !== JSON.stringify(now))
+          rows.push({
+            field: `${label} source`,
+            before: was ? thresholdSourceText(was, new Date().getFullYear()) : 'Not recorded',
+            after: now ? thresholdSourceText(now, new Date().getFullYear()) : 'Not recorded',
           });
       }
       return;

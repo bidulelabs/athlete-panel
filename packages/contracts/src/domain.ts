@@ -92,6 +92,39 @@ const weeklyAvailability = z
 const heartRateZones = z
   .object({ cycling: heartRateZoneBoundsSchema, running: heartRateZoneBoundsSchema })
   .strict();
+export const thresholdSourceLabels = {
+  tested: 'Tested',
+  device_estimate: 'Device estimate',
+  entered: 'Entered',
+} as const;
+const thresholdSource = z
+  .object({
+    source: z
+      .enum(['tested', 'device_estimate', 'entered'])
+      .describe(
+        'Where the value comes from: tested (a test or a race effort), device_estimate (a watch or app estimate) or entered (typed by the owner without a test).',
+      ),
+    date: dateSchema.nullable().describe('Day the value was set or tested, or null when unknown.'),
+  })
+  .strict();
+export type ThresholdSource = z.infer<typeof thresholdSource>;
+export const thresholdSourcesSchema = z
+  .object({
+    maxHeartRate: thresholdSource.optional(),
+    restingHeartRate: thresholdSource.optional(),
+    heartRateZones: thresholdSource.optional(),
+  })
+  .strict();
+export const thresholdSourceText = ({ source, date }: ThresholdSource, thisYear: number) => {
+  if (!date) return thresholdSourceLabels[source];
+  const day = new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(Number(date.slice(0, 4)) === thisYear ? {} : { year: 'numeric' as const }),
+    timeZone: 'UTC',
+  });
+  return `${thresholdSourceLabels[source]} on ${day}`;
+};
 export const powerZoneBoundsSchema = z
   .array(z.number().int().min(1).max(500))
   .length(6)
@@ -243,6 +276,7 @@ export const profileValuesSchema = z
     powerZonePercentFtp: powerZoneBoundsSchema.optional(),
     restingHeartRateBpm: restingHeartRateBpm.optional(),
     maxHeartRateBpm: maxHeartRateBpm.optional(),
+    thresholdSources: thresholdSourcesSchema.optional(),
     coachingPreferences: coachingPreferencesSchema.optional(),
     equipmentPreferences: equipmentPreferencesSchema.optional(),
     nutrition: nutritionProfileSchema.optional(),
@@ -1557,6 +1591,7 @@ const profilePatchSchema = z
     powerZonePercentFtp: powerZoneBoundsSchema,
     restingHeartRateBpm,
     maxHeartRateBpm,
+    thresholdSources: thresholdSourcesSchema,
     nutrition: nutritionProfileSchema,
   })
   .strict()
@@ -1779,6 +1814,9 @@ const agentProfileSetCommand = z
           ),
           maxHeartRateBpm: maxHeartRateBpm.describe(
             'Maximum heart rate in beats per minute, or null to clear it.',
+          ),
+          thresholdSources: thresholdSourcesSchema.describe(
+            'Source and date of the maximum heart rate, the resting heart rate and the zones, as the profile reads them (profile.thresholdSources). It replaces the saved object, so send the entries that stay. A value you change without sending its entry loses the entry.',
           ),
         })
         .strict(),

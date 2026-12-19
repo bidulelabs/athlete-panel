@@ -1355,6 +1355,9 @@
                   "trainerPartial": {
                     "type": "boolean"
                   },
+                  "garminRouteAvailable": {
+                    "type": "boolean"
+                  },
                   "trainingStressScore": {
                     "$ref": "#/$defs/__schema55"
                   },
@@ -15462,6 +15465,9 @@
                 "trainerPartial": {
                   "type": "boolean"
                 },
+                "garminRouteAvailable": {
+                  "type": "boolean"
+                },
                 "trainingStressScore": {
                   "$ref": "#/$defs/__schema58"
                 },
@@ -19892,6 +19898,9 @@
                   "$ref": "#/$defs/__schema58"
                 },
                 "trainerPartial": {
+                  "type": "boolean"
+                },
+                "garminRouteAvailable": {
                   "type": "boolean"
                 },
                 "trainingStressScore": {
@@ -24352,6 +24361,9 @@
                   "$ref": "#/$defs/__schema58"
                 },
                 "trainerPartial": {
+                  "type": "boolean"
+                },
+                "garminRouteAvailable": {
                   "type": "boolean"
                 },
                 "trainingStressScore": {
@@ -31164,6 +31176,9 @@
                 "trainerPartial": {
                   "type": "boolean"
                 },
+                "garminRouteAvailable": {
+                  "type": "boolean"
+                },
                 "trainingStressScore": {
                   "$ref": "#/$defs/__schema63"
                 },
@@ -37605,6 +37620,9 @@
                 "trainerPartial": {
                   "type": "boolean"
                 },
+                "garminRouteAvailable": {
+                  "type": "boolean"
+                },
                 "trainingStressScore": {
                   "$ref": "#/$defs/__schema58"
                 },
@@ -42383,6 +42401,9 @@
                 "trainerPartial": {
                   "type": "boolean"
                 },
+                "garminRouteAvailable": {
+                  "type": "boolean"
+                },
                 "trainingStressScore": {
                   "$ref": "#/$defs/__schema53"
                 },
@@ -46957,6 +46978,9 @@
                   "$ref": "#/$defs/__schema58"
                 },
                 "trainerPartial": {
+                  "type": "boolean"
+                },
+                "garminRouteAvailable": {
                   "type": "boolean"
                 },
                 "trainingStressScore": {
@@ -55353,6 +55377,9 @@
                   "$ref": "#/$defs/__schema58"
                 },
                 "trainerPartial": {
+                  "type": "boolean"
+                },
+                "garminRouteAvailable": {
                   "type": "boolean"
                 },
                 "trainingStressScore": {
@@ -70196,6 +70223,9 @@
               "$ref": "#/$defs/__schema55"
             },
             "trainerPartial": {
+              "type": "boolean"
+            },
+            "garminRouteAvailable": {
               "type": "boolean"
             },
             "trainingStressScore": {

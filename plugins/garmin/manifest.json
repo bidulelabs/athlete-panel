@@ -2,7 +2,7 @@
   "id": "garmin",
   "name": "Garmin import",
   "description": "Personal API activities and health imports",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "hostApi": "^1.7.0",
   "dependencies": {
     "activity-records": "^2.7.0",

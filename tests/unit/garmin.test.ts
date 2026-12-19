@@ -233,7 +233,7 @@ describe('Garmin Personal transport', () => {
     await expect(
       client.get('/activity-service/activity/9007199254740993123/details', { maxChartSize: 2000 }),
     ).resolves.toEqual({ geoPolylineDTO: {} });
-    expect(String(mock.mock.calls[1]?.[0])).toBe(
+    expect(String((mock.mock.calls as unknown as [URL][])[1]![0])).toBe(
       'https://personal.connectapi.garmin.com/activity-service/activity/9007199254740993123/details?maxChartSize=2000',
     );
     for (const refused of [

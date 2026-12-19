@@ -95,6 +95,7 @@ test('Plugins follows Activity sources and restores keyboard focus through histo
   await expect(plugins).toBeFocused();
   await expect(plugins.locator('.nav-dot')).toHaveCount(0);
   await expect(plugins).not.toHaveAttribute('aria-describedby');
+  await page.unrouteAll({ behavior: 'wait' });
 });
 
 test('single children work on an empty account and disabled routes recover through Plugins', async ({

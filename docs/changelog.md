@@ -4,38 +4,38 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-### Workout files
+## v0.16.0 (2026-12-19)
 
-- Attach PDFs, photos and animated GIFs to a workout or an exercise, before training or in the log. Reuse them from **Training plans → File library**. Calendar saves preparation files for offline viewing. During the [coordinated upgrade](development.md#workout-files-upgrade), run `pnpm db:migrate` to apply Training migration 004 and record the new Training, Calendar and Agent Bridge versions. Check proxy limits and allow for larger backups.
+You can now mark today's workout complete from Calendar, take a circuit PDF to the gym and save an indoor ride directly from Trainer.
+
+### Workouts and activities
+
+- Calendar shows today's planned sessions above the current week, with duration, distance, climbing and main effort. Choose **Open session** to see the workout or **Mark completed** to log it in one tap.
+- You can also mark a past session complete from its Calendar card or workout details. The log uses the planned date, duration, distance and elevation gain. Use **Edit completion** to add effort or notes, or undo the entry in **Recent changes**. A matching Garmin or Apple Health recording replaces the planned values when it arrives.
+- **Activities** shows how many planned sessions have no log and how many imports have no linked workout. Select a count to review the sessions. Hand-entered sessions appear as **Manual**.
+- Attach [PDFs, photos and animated GIFs](https://github.com/bidulelabs/athlete-panel/blob/v0.16.0/docs/features/workout-files.md) to a workout or individual exercise before training or in the log. Reuse files from **Training plans → File library**. Calendar saves preparation files for offline viewing.
+
+### Indoor rides
+
+- [Trainer](https://github.com/bidulelabs/athlete-panel/blob/v0.16.0/docs/features/trainer-control.md) shows target and actual power, time left, upcoming intervals and a colour-coded profile. Pair a Bluetooth heart rate strap or watch, or ride without one.
+- [During a ride](https://github.com/bidulelabs/athlete-panel/blob/v0.16.0/docs/features/trainer-control.md#changing-the-ride), tap **∞** to extend an interval, edit an upcoming effort for this ride, follow live graphs or use full screen. Compatible trainers also offer manual resistance and heart-rate-guided ERG (HR+). Editing or deleting the workout in another tab leaves the ride intact.
+- Trainer saves finished rides, including partial workouts. Review matching watch imports in the ride summary or Activities, even across midnight. Calendar reflects corrected watch distances and lists a recording separately if you change its sport.
 
 ### Race preparation and plans
 
-- The goal you wrote in a race plan now shows next to the countdown on **Preparation** and on each race card of the **Season** block, so you can see what you are aiming for without opening each race. Nothing shows for a race without a goal.
-- The **Season** block on **Races** now shows from your first race, not the second. Its timeline starts on the first phase of your active plan (or today without one), marks the current week and shows a race's date when you hover or focus its mark. It also shows on a phone.
-- **Plans** starts with the same timeline for your active plan: its phases, your races and today in one line.
+- Your race plan goal appears next to the countdown on **Preparation** and on each **Season** card with a goal.
+- **Races** shows **Season** from your first race, including on phones. The timeline starts with the first phase of your active plan, or today without a plan. It marks the current week. Hover over a race or focus it to see its date.
+- **Plans** opens with the same timeline showing your active plan's phases, your races and today.
 
-### Trainer
+### Coaching permissions
 
-- [Trainer](features/trainer-control.md) shows target and actual power, time left, upcoming intervals and a colour-coded profile. Pair a Bluetooth heart-rate strap or watch, or ride without one. Finished rides save automatically, including partial workouts. Review matching watch imports in the ride summary or Activities.
-- On the [Trainer ride screen](features/trainer-control.md#changing-the-ride), tap ∞ to extend an interval, edit an upcoming effort for this ride, follow live graph traces or use full screen. Compatible trainers also offer manual resistance and heart-rate-guided ERG (HR+).
-- Editing or deleting a workout in another tab leaves an ongoing ride intact. Review watch matches across midnight. Calendar follows corrected watch distances, and a recording reclassified to another sport appears separately.
+- A new **Full coaching** connection can propose changes to [goals and heart rate settings](https://github.com/bidulelabs/athlete-panel/blob/v0.16.0/docs/features/agent-training.md#goals-and-heart-rate-settings), including zones, resting heart rate and maximum heart rate. Review the old and new values before applying each proposal.
 
 ### Upgrade steps
 
-- Follow the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation) or [local update](development.md#updating-a-local-checkout) with a verified backup. For source installations, rebuild and run `pnpm db:migrate` to apply Training migration 004 and Activity Records migration 007. This also records the updated plugin composition, including Training 2.37.0 and Race analysis 1.28.0, which the web and worker processes check at startup. Restart both together and reload open tabs. Trainer remains optional.
-
-### Activities
-
-- **Activities** now says at the top whether your log is complete for the selected dates, for example **2 planned sessions have nothing recorded · 1 imported session is not linked.** Each part opens the matching sessions: the planned ones in Calendar, the unlinked imports as a filter on the list. Sessions you logged by hand appear in the list with the source **Manual**. No upgrade steps.
-
-### Workouts
-
-- A planned workout dated today or earlier now has a **Mark completed** button on its Calendar card and in the workout details. One tap records it as completed on its planned date with the planned duration, distance and elevation gain, shown as **Logged manually**. Open **Edit completion** to add effort or notes, or undo it from **Recent changes**. If a Garmin or Apple Health activity for that day arrives later, it still links to the workout and replaces the planned values.
-- Calendar now shows today's planned session in a banner above the week, with its title, duration, distance, climbing and main effort, **Mark completed** and **Open session**. Once you mark it completed the button reads **Completed**. Nothing shows on a day without a planned session or while you browse another week. No upgrade steps.
-
-### Agent access and coaching
-
-- An assistant connected with **Full coaching** can now propose changes to your goals text, heart rate zones, resting heart rate and maximum heart rate, so the goals can follow a race that was replaced. You review each change as a before and after row. Tick **Allow proposals to change goals and heart rate settings** under **Customize permissions** to give it to another connection. Existing connections do not have it: approve a new connection, and a Full coaching connection without it reads as **Customized**. Update the training skills from your instance or checkout. During the [coordinated upgrade](development.md#agent-profile-update-upgrade), run `pnpm db:migrate` to record the new Agent Bridge version in the stored composition. There is no new SQL migration, and nothing changes in saved data.
+1. Keep a verified backup and the matching release for rollback. Follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/v0.16.0/docs/development.md#coordinated-upgrades-and-plugin-activation) or [local update](https://github.com/bidulelabs/athlete-panel/blob/v0.16.0/docs/development.md#updating-a-local-checkout). For source installations, rebuild and run `pnpm db:migrate` before restarting web and worker together. This applies Training migration 004 and Activity Records migration 007 and records the updated plugin versions, [even if Trainer is disabled](https://github.com/bidulelabs/athlete-panel/blob/v0.16.0/docs/features/trainer-control.md#upgrading-trainer).
+2. Check [proxy limits and storage for workout files](https://github.com/bidulelabs/athlete-panel/blob/v0.16.0/docs/development.md#workout-files-upgrade). Allow space for larger backups. Reload open tabs and open Calendar online once on each device before using files offline.
+3. Update the CLI and training skills from your instance or checkout. Existing connections keep their permissions. Previous Full coaching connections now appear as **Customized**. To allow profile changes, [approve a new connection](https://github.com/bidulelabs/athlete-panel/blob/v0.16.0/docs/development.md#agent-profile-update-upgrade) with **Full coaching** or select **Allow proposals to change goals and heart rate settings** under **Customize permissions**.
 
 - An assistant allowed to create races and goals can now also propose changes to an existing race or goal inside its dates: title, date, type, priority and notes. You review each change as a before and after row, and a race stored without a type reads **Trail** before. The permission is now called **Create and change races and goals**. Connections already approved to create races and goals gain this, so check their dates under **Agent workspace → Connected agents** or disconnect them. Update the training skills from your instance or checkout. During the [coordinated upgrade](development.md#agent-event-update-upgrade), run `pnpm db:migrate` to record the new Agent Bridge version in the stored composition. There is no new SQL migration, and nothing changes in saved data.
 

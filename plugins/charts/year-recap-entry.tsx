@@ -11,21 +11,19 @@ export function YearRecapEntry() {
   const period = yearRecapPeriod(localDate(new Date(), data.profile?.timezone));
   if (!period) return null;
   return (
-    <div className="year-recap-entry">
-      <HistorySheet
-        title={`Your ${period.year}`}
-        description={`From 1 January to ${dateLabel(period.lastDay, { day: 'numeric', month: 'long' })}`}
-        className="year-recap-sheet"
-        onOpen={() => undefined}
-        trigger={
-          <Button variant="outline">
-            <Trophy size={16} aria-hidden="true" />
-            Your {period.year}
-          </Button>
-        }
-      >
-        <YearRecapBody {...period} />
-      </HistorySheet>
-    </div>
+    <HistorySheet
+      title={`Your ${period.year}`}
+      description={`From 1 January to ${dateLabel(period.lastDay, { day: 'numeric', month: 'long' })}`}
+      className="year-recap-sheet"
+      onOpen={() => undefined}
+      trigger={
+        <Button variant="outline" className="calendar-toolbar-action">
+          <Trophy size={16} aria-hidden="true" />
+          <span>Your {period.year}</span>
+        </Button>
+      }
+    >
+      <YearRecapBody {...period} />
+    </HistorySheet>
   );
 }

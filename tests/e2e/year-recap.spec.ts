@@ -41,10 +41,38 @@ async function openCalendarOn(page: Page, today: string) {
 const yearButton = (page: Page) =>
   page.getByRole('button', { name: `Your ${recapExampleYear}`, exact: true });
 
-test('the Your year button is as tall as its stylesheet asks', async ({ page }, info) => {
+test('the recap sits left of Add workout beside the calendar title', async ({ page, isMobile }) => {
   await openCalendarOn(page, `${recapExampleYear}-12-11`);
-  const box = await yearButton(page).boundingBox();
-  expect(box!.height).toBeGreaterThanOrEqual(info.project.name === 'mobile' ? 44 : 40);
+  const title = page.getByRole('heading', { name: 'Training calendar', exact: true });
+  const recap = yearButton(page);
+  const add = page.getByRole('button', { name: 'Add workout', exact: true });
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of isMobile ? [320, 390, 760] : [761, 1440]) {
+    await page.setViewportSize({ width, height: 840 });
+    const heading = (await title.boundingBox())!;
+    const trophy = (await recap.boundingBox())!;
+    const plus = (await add.boundingBox())!;
+    expect(heading.x + heading.width).toBeLessThanOrEqual(trophy.x);
+    expect(trophy.x + trophy.width).toBeLessThan(plus.x);
+    expect(plus.x + plus.width).toBeLessThanOrEqual(width);
+    for (const box of [trophy, plus]) {
+      expect(box.y + box.height / 2).toBeCloseTo(heading.y + heading.height / 2, 0);
+      expect(box.height).toBeGreaterThanOrEqual(isMobile ? 44 : 40);
+      if (isMobile) expect(box.width).toBe(44);
+      else expect(box.width).toBeGreaterThan(80);
+    }
+    expect(
+      await title.evaluate(
+        (el) => el.clientHeight < 2 * parseFloat(getComputedStyle(el).lineHeight),
+      ),
+    ).toBe(true);
+  }
+  await recap.focus();
+  await page.keyboard.press('Tab');
+  await expect(add).toBeFocused();
+  if (isMobile) await add.tap();
+  else await add.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Add workout' })).toBeVisible();
 });
 
 test('recaps the year to date from the Calendar in December', async ({ page }) => {

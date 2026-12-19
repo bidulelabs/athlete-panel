@@ -8,19 +8,30 @@
   scroll-margin-top: var(--calendar-focus-offset);
 }
 .calendar-toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px 16px;
+  gap: 8px;
   padding: 22px 0 20px;
 }
 .calendar-toolbar h1 {
+  flex: 1;
+  min-width: 0;
   font-size: 29px;
   letter-spacing: -0.03em;
   line-height: 1.2;
 }
-.calendar-toolbar > .button {
+.calendar-toolbar > button.calendar-toolbar-action {
   min-height: 40px;
+  padding: 10px 14px;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 18px;
+}
+/* Header notices keep their own row below the title and actions. */
+.calendar-toolbar > :not(h1, .calendar-toolbar-action) {
+  order: 1;
+  flex-basis: 100%;
 }
 .calendar-sticky {
   --calendar-focus-offset: 0px;
@@ -193,19 +204,27 @@
 
 @media (max-width: 760px) {
   .calendar-toolbar {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 12px;
-    padding: 20px 0 16px;
+    padding: 12px 0 8px;
   }
   .calendar-toolbar h1 {
-    grid-column: 1 / -1;
-    font-size: 29px;
+    font-size: clamp(20px, 10vw - 10px, 29px);
   }
-  .calendar-toolbar > .button {
-    justify-self: start;
+  .calendar-toolbar > button.calendar-toolbar-action {
+    width: 44px;
+    height: 44px;
+    padding: 0;
   }
-  .calendar-toolbar > .button {
-    min-height: 44px;
+  .calendar-toolbar-action svg {
+    width: 19px;
+    height: 19px;
+  }
+  .calendar-toolbar-action span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .calendar-sticky {
     border-bottom: 1px solid var(--line);

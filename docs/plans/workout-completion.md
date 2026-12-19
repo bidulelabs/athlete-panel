@@ -19,11 +19,20 @@ All checks used synthetic fixtures. Integration and browser work used separate d
 - [Offline review and reconnect](../../tests/e2e/offline-calendar.spec.ts) passed six scenarios across desktop Chromium, Android Chromium and iPhone WebKit in light and dark themes. With the service worker enabled, an additional check opened a plan, completed a session, undid it, recorded 49 minutes, edited it to 53 minutes in Calendar, restored 49 minutes and cleared the log in both themes on desktop and iPhone emulation.
 - Visual checks used 1600px desktop, 390px iPhone and 320px phone widths. The first long-workout inspection exposed a footer below the desktop viewport while the page heading was visible. The corrected layout uses the current calendar position and keeps both actions fully visible when scrolling. Phone checks used browser emulation. Physical devices and assistive technology were not tested.
 
+## Calendar heading follow-up
+
+The seasonal recap shares the title row with **Add workout**. Phones show the trophy and plus with 44px touch targets. Header notices still use a separate row.
+
+- The [year recap tests](../../tests/e2e/year-recap.spec.ts) check alignment from 320px to 1440px, keyboard order, activation and seasonal availability. The calendar, recap and inspector selection passed 22 tests, with two phone-only cases skipped on desktop.
+- In both themes, tapping the trophy and plus opened the corresponding sheets in iPhone WebKit emulation and at 320px in mobile Chromium. The workout inspector remained accessible.
+- Four [Garmin reminder](../../tests/e2e/garmin-key-expiry.spec.ts) checks and six offline review and reconnect checks passed in the rebuilt application.
+- The production build and repository checks passed again, including all 2,377 unit tests. Lint reported warnings and no errors. The integration run above predates the heading change.
+
 ## Screenshots
 
-The same synthetic threshold session is open in each view. On desktop the inspector sits beside the week. On a phone the controls stay at the bottom as the workout scrolls.
+The desktop and phone inspectors show the same synthetic threshold session. The phone heading is shown separately because the inspector fills the phone screen.
 
-| Theme | Desktop Chromium | iPhone WebKit emulation |
-| --- | --- | --- |
-| Light | [Desktop in light mode](../images/workout-completion/desktop-light.png) | [Phone in light mode](../images/workout-completion/phone-light.png) |
-| Dark | [Desktop in dark mode](../images/workout-completion/desktop-dark.png) | [Phone in dark mode](../images/workout-completion/phone-dark.png) |
+| Theme | Desktop Chromium | iPhone heading (WebKit) | iPhone inspector (WebKit) |
+| --- | --- | --- | --- |
+| Light | [Desktop](../images/workout-completion/desktop-light.png) | [Heading](../images/workout-completion/phone-header-light.png) | [Inspector](../images/workout-completion/phone-light.png) |
+| Dark | [Desktop](../images/workout-completion/desktop-dark.png) | [Heading](../images/workout-completion/phone-header-dark.png) | [Inspector](../images/workout-completion/phone-dark.png) |

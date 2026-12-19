@@ -56,7 +56,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   raceAnalysis.enabled = true;
-  await connection()`truncate race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,garmin.coverage`;
+  await connection()`truncate race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,garmin.coverage`;
   await owner([
     race(raceId, 'Synthetic mountain race', '2027-06-20'),
     race(otherRaceId, 'Synthetic spring race', '2027-04-04'),

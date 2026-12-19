@@ -346,7 +346,7 @@ function LibraryItems({
     </div>
   );
 }
-function FileLibrary({
+export function FileLibrary({
   close,
   select,
 }: {

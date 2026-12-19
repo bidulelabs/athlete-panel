@@ -1,5 +1,7 @@
 import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { visibleGrant } from './demo';
+import { markFileChanges } from '../training/public/server';
+import { fileEdits, reviewFiles } from './proposal-files';
 import { withMemory } from './coaching-memory';
 import { readDraftedScenarioOutcomes } from './race-scenario-drafts';
 import { splitRaceEffortCommands } from './race-efforts';
@@ -138,7 +140,7 @@ export async function evaluateProposal(
   ) => {
     review.applicability = state;
     review.conflicts.push({ code, message, status });
-    return { proposal, result, review, workoutCopies };
+    return { proposal, result, review, workoutCopies, workoutFiles: undefined };
   };
   if (proposal.status !== 'pending')
     return blocked('unavailable', 'proposal_unavailable', 'This proposal is no longer pending.');
@@ -162,6 +164,7 @@ export async function evaluateProposal(
     403,
   );
   verifyContent({ ...proposal, context });
+  const workoutFiles = 'workoutFiles' in context ? context.workoutFiles : undefined;
   const before = await loadWorkspace(tx, planningSelection(context.scope));
   const { context: current } = await withMemory(
     tx,
@@ -213,7 +216,16 @@ export async function evaluateProposal(
             'allowWorkoutLogs' in context.scope && context.scope.allowWorkoutLogs === true,
         })
       : { state: before, changes: [] };
+    markFileChanges(before, result.changes, commands, fileEdits(workoutFiles));
     assertBounded(result.changes, before, result.state, context.scope, commands);
+    if (workoutFiles)
+      review.attachments = await reviewFiles(
+        tx,
+        proposal.id,
+        context.scope,
+        workoutFiles,
+        result.changes,
+      );
     assert(
       canonical(result.changes) === canonical(changes),
       'proposal_changed',
@@ -284,7 +296,7 @@ export async function evaluateProposal(
       'Context changed, but this older proposal has no saved context to compare. Request a replacement.',
     );
   review.applicability = changed ? 'review-required' : 'ready';
-  return { proposal, result, review, before, changes, workoutCopies };
+  return { proposal, result, review, before, changes, workoutCopies, workoutFiles };
 }
 
 export async function reviewProposal(

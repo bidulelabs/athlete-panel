@@ -6,6 +6,19 @@ import {
   sampleFlag,
   visibleGrant,
 } from './demo';
+import {
+  acceptUploads,
+  clearInactiveFiles,
+  fileEdits,
+  inspectUploads,
+  prepareFiles,
+  requireFileAccess,
+  stageFiles,
+  validateSelection,
+  type ProposalUpload,
+  type UploadInspection,
+} from './proposal-files';
+import { markFileChanges, selectedFiles } from '../training/public/server';
 import { withMemory } from './coaching-memory';
 import { revisionFields, revisionFor, supersede, unexpired } from './revisions';
 import { validateZwiftRequirements, zwiftValidator } from './zwift-requirements';
@@ -21,6 +34,7 @@ import {
   scopeFromGrant,
   planningScope,
   agentGrantValuesSchema,
+  type ProposalReview,
   type AgentCommand,
   type Command,
   proposalApplyInputSchema,
@@ -75,6 +89,7 @@ export async function createGrant(body: unknown) {
   const planning = planningScope(scope);
   await transaction(async (tx) => {
     await assertInjuryPeriod(planning, tx);
+    await validateSelection(tx, planning);
     if (planning?.allowRaceScenarios) await assertUpcomingRaces(planning.raceIds!, tx);
     await tx`insert into host.grants(id,token_hash,label,scope,expires_at) values(${id},${digest(token)},${input.label},${tx.json(scope)},${expiresAt})`;
   });
@@ -85,6 +100,7 @@ export async function revokeGrant(body: unknown, context?: OperationContext) {
   await transaction(async (tx) => {
     await requireDemoOwnership(tx, 'grant', [id], context?.demoSessionHash);
     await tx`update host.grants set revoked=true where id=${id}`;
+    await clearInactiveFiles(tx);
   });
   return { ok: true };
 }
@@ -125,6 +141,9 @@ export async function contextForToken(token: string) {
       version: 1,
       capabilities: { zwiftWorkouts: Boolean(await zwiftValidator(tx)) },
       scope,
+      ...(scope.workoutFiles
+        ? { sharedWorkoutFiles: await selectedFiles(tx, scope.workoutFiles.shared) }
+        : {}),
       context: {
         ...base,
         ...shared,
@@ -205,6 +224,7 @@ async function simulateProposal(
   scope: NonNullable<ReturnType<typeof planningScope>>,
   access: GrantScope,
   input: Submission,
+  uploads: UploadInspection['inspected'],
 ) {
   const before = await loadWorkspace(tx, planningSelection(scope)),
     { context } = await withMemory(tx, scope, boundedContext(before, scope));
@@ -330,6 +350,8 @@ async function simulateProposal(
         );
       }
     }
+  const prepared = await prepareFiles(tx, scope, grantId, input.attachments, uploads);
+  markFileChanges(before, result.changes, commands, fileEdits(prepared?.files));
   assertBounded(result.changes, before, result.state, scope, commands);
   await validateZwiftRequirements(input.requirements, commands, result.state, {
     actor: 'agent',
@@ -344,6 +366,7 @@ async function simulateProposal(
   );
   return {
     result,
+    prepared,
     snapshot,
     commands: [...commands, ...raceEffortCommandsToStore],
     raceScenarioOutcomes,
@@ -353,16 +376,21 @@ async function simulateProposal(
 async function withProposal<T>(
   token: string,
   body: unknown,
+  uploads: ProposalUpload[],
   run: (
     tx: Transaction,
     grant: Awaited<ReturnType<typeof grantForToken>>,
     scope: NonNullable<ReturnType<typeof planningScope>>,
     input: Submission,
     simulate: () => ReturnType<typeof simulateProposal>,
+    fingerprints: UploadInspection['fingerprints'],
   ) => Promise<T>,
 ) {
   const candidate = await grantForToken(token, connection());
   const input = proposalSubmissionSchema.parse(body);
+  if (uploads.length) requireFileAccess(planningScope(grantScopeSchema.parse(candidate.scope)));
+  // Decode files before taking the domain write lock. Recheck access and limits under the lock.
+  const { inspected, fingerprints } = await inspectUploads(uploads, input.attachments);
   return transaction(async (tx) => {
     const grant = await grantForToken(token, tx),
       access = grantScopeSchema.parse(grant.scope),
@@ -379,11 +407,22 @@ async function withProposal<T>(
       'This agent grant is expired or revoked.',
       401,
     );
-    return run(tx, grant, scope, input, () => simulateProposal(tx, grant.id, scope, access, input));
+    return run(
+      tx,
+      grant,
+      scope,
+      input,
+      () => simulateProposal(tx, grant.id, scope, access, input, inspected),
+      fingerprints,
+    );
   });
 }
-export async function preflightProposal(token: string, body: unknown) {
-  return withProposal(token, body, async (tx, grant, _scope, input, simulate) => {
+export async function preflightProposal(
+  token: string,
+  body: unknown,
+  uploads: ProposalUpload[] = [],
+) {
+  return withProposal(token, body, uploads, async (tx, grant, _scope, input, simulate) => {
     await revisionFor(tx, grant.id, input);
     const { raceScenarioOutcomes, raceEffortOutcomes } = await simulate();
     return {
@@ -394,16 +433,22 @@ export async function preflightProposal(token: string, body: unknown) {
     };
   });
 }
-export async function submitProposal(token: string, body: unknown) {
-  return withProposal(token, body, (tx, grant, scope, input, simulate) =>
+export async function submitProposal(token: string, body: unknown, uploads: ProposalUpload[] = []) {
+  return withProposal(token, body, uploads, (tx, grant, scope, input, simulate, fingerprints) =>
     idempotent(
       tx,
       input.idempotencyKey,
-      { operation: 'propose', grantId: grant.id, ...input },
+      {
+        operation: 'propose',
+        grantId: grant.id,
+        ...input,
+        ...(fingerprints.length ? { uploads: fingerprints } : {}),
+      },
       async () => {
         const revision = await revisionFor(tx, grant.id, input);
-        const { result, snapshot, commands } = await simulate();
+        const { result, snapshot, commands, prepared } = await simulate();
         const requirements = {
+          ...(prepared ? { workoutFiles: prepared.files } : {}),
           ...(input.requirements ? { requirements: input.requirements } : {}),
           ...(input.coachingDecision
             ? { coachingDecisionDigest: digest(canonical(input.coachingDecision)) }
@@ -421,6 +466,7 @@ export async function submitProposal(token: string, body: unknown) {
           }),
         );
         await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,proposal_title,replaces,predecessors) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json({ ...requirements, version: input.requirements ? 4 : 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never)},${proposalDigest},${revision.title},${revision.replaces}::uuid[],${revision.predecessors}::uuid[])`;
+        if (prepared) await stageFiles(tx, id, prepared.staged);
         if (input.coachingDecision)
           await tx`insert into agent_bridge.coaching_decisions(proposal_id,decision) values(${id},${tx.json(input.coachingDecision)})`;
         await checkDemoAgentStorage(tx, grant.id);
@@ -434,12 +480,30 @@ export async function submitProposal(token: string, body: unknown) {
     ),
   );
 }
+function assertCurrentReview(review: ProposalReview, reviewedContextDigest: string | undefined) {
+  assert(
+    reviewedContextDigest === undefined || reviewedContextDigest === review.currentContextDigest,
+    'stale_context',
+    'Context changed again. Review the latest context before applying.',
+    409,
+  );
+  assert(
+    (review.applicability !== 'review-required' &&
+      review.raceScenarioOutcomes === undefined &&
+      review.raceEffortOutcomes === undefined) ||
+      reviewedContextDigest === review.currentContextDigest,
+    'stale_context',
+    'Context changed. Review the latest context before applying.',
+    409,
+  );
+}
+
 export async function applyProposal(body: unknown, context?: OperationContext) {
   const input = proposalApplyInputSchema.parse(body);
   return transaction(async (tx) => {
     await requireDemoOwnership(tx, 'proposal', [input.id], context?.demoSessionHash);
     return idempotent(tx, input.idempotencyKey, { operation: 'apply', ...input }, async () => {
-      const { proposal, result, review, workoutCopies } = await evaluateProposal(
+      const { proposal, result, review, workoutCopies, workoutFiles } = await evaluateProposal(
         tx,
         input,
         context,
@@ -452,21 +516,13 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         conflict?.status ?? 409,
       );
       assert(result, 'proposal_unavailable', 'This proposal cannot be applied.', 409);
-      assert(
-        input.reviewedContextDigest === undefined ||
+      assertCurrentReview(review, input.reviewedContextDigest);
+      await acceptUploads(
+        tx,
+        proposal.id,
+        workoutFiles,
+        input.confirmedWorkoutFiles === true &&
           input.reviewedContextDigest === review.currentContextDigest,
-        'stale_context',
-        'Context changed again. Review the latest context before applying.',
-        409,
-      );
-      assert(
-        (review.applicability !== 'review-required' &&
-          review.raceScenarioOutcomes === undefined &&
-          review.raceEffortOutcomes === undefined) ||
-          input.reviewedContextDigest === review.currentContextDigest,
-        'stale_context',
-        'Context changed. Review the latest context before applying.',
-        409,
       );
       const deleted = result.changes.filter((c) => c.entity === 'injury' && c.before && !c.after);
       const confirmed = input.confirmedInjuryDeletes ?? [];
@@ -490,7 +546,7 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         result.changes,
         proposal.summary,
         raceEffortCommands.length > 0 ? raceEffortProposalActor : 'agent',
-        { workoutCopies },
+        { workoutCopies, fileEdits: fileEdits(workoutFiles) },
       );
       await checkRetainedDemoWorkspace(tx);
       const output = { id, proposalId: proposal.id, changes: result.changes };
@@ -513,6 +569,7 @@ async function rejectActive(tx: Transaction, ids: string[]) {
   const changed =
     await tx`update host.proposals set status='rejected', decided_at=statement_timestamp()
    where id=any(${ids}::uuid[]) and status='pending' and ${unexpired(tx, true)} returning id`;
+  if (changed.length) await clearInactiveFiles(tx);
   return changed.length;
 }
 export async function rejectProposals(body: unknown, context?: OperationContext) {

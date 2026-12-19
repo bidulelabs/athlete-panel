@@ -37,6 +37,8 @@ for (const theme of ['light', 'dark']) {
       const id = randomUUID(),
         title = `Strength practice ${id.slice(0, 8)}`;
       const summary = `Log ${title}`;
+      const withFile = kind === 'performed later';
+      const photo = 'result-' + id.slice(0, 8) + '.gif';
       const watch = appleWorkout(1, {
         uuid: randomUUID(),
         attivita: 'traditional_strength_training',
@@ -144,6 +146,9 @@ for (const theme of ['light', 'dark']) {
         }
         if (performedLater)
           await page.getByLabel('Proposals from', { exact: true }).fill(scheduledDate);
+        const access = page.getByRole('checkbox', { name: 'Allow PDF and image proposals' });
+        if (weightsOnly) await expect(access).toHaveCount(0);
+        if (withFile) await access.check();
         await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
         const approving = page.waitForResponse((r) => r.url().endsWith('/approve-connection'));
         await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
@@ -210,7 +215,30 @@ for (const theme of ['light', 'dark']) {
           idempotencyKey: randomUUID(),
         };
         const submit = async () => {
-          const response = await request.post('/api/agent/propose', { headers, data });
+          const response = await request.post(
+            '/api/agent/propose',
+            withFile
+              ? {
+                  headers,
+                  multipart: {
+                    proposal: JSON.stringify({
+                      ...data,
+                      attachments: [
+                        { workoutId: id, exerciseId: 'slot-1', usage: 'log', upload: photo },
+                      ],
+                    }),
+                    file: {
+                      name: photo,
+                      mimeType: 'image/gif',
+                      buffer: Buffer.from(
+                        'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+                        'base64',
+                      ),
+                    },
+                  },
+                }
+              : { headers, data },
+          );
           await expect(response).toBeOK();
           return response.json();
         };
@@ -245,7 +273,13 @@ for (const theme of ['light', 'dark']) {
         if (weightsOnly) await expect(repsChange).toHaveCount(0);
         else await expect(repsChange).toContainText('8, 8, 6 reps per side');
         await expect(diff).toContainText('2 × 6 kg kettlebells');
-        await dialog.getByRole('checkbox').check();
+        if (withFile) {
+          const region = dialog.getByRole('region', { name: 'Proposed workout files' });
+          await expect(region).toContainText('Workout log · Split squat (#1)');
+          await expect(region.locator('img')).toBeVisible();
+          await region.getByRole('checkbox').check();
+        }
+        await dialog.getByRole('checkbox', { name: /I have reviewed/ }).check();
         const application = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
         await dialog
           .getByRole('button', { name: planMoved ? /Apply all 2 changes/ : /Apply all 1 change/ })
@@ -262,6 +296,7 @@ for (const theme of ['light', 'dark']) {
         await page.getByRole('button', { name: 'Edit completion', exact: true }).click();
         const edit = page.getByRole('dialog', { name: 'Log completion' });
         const squat = edit.getByRole('group', { name: 'Split squat' });
+        if (withFile) await expect(edit.getByText(photo, { exact: true })).toBeVisible();
         await expect(squat).toContainText('3 sets · 10 per side');
         await expect(squat.getByLabel('Reps per set')).toHaveValue(weightsOnly ? '' : '8, 8, 6');
         await expect(squat.getByLabel('Reps counted per side')).toBeChecked({
@@ -283,7 +318,21 @@ for (const theme of ['light', 'dark']) {
             'Enter reps per set for Split squat when counting per side.',
           );
         }
+        const links = withFile
+          ? await owner('training/workout-files', { workoutIds: [id], preparationOnly: false })
+          : [];
         await owner('agent-bridge/undo', { id: audit.id, idempotencyKey: randomUUID() });
+        if (withFile) {
+          expect(links).toHaveLength(1);
+          const { file } = links[0];
+          await owner('training/manage-file', {
+            id: file.id,
+            revision: file.revision,
+            action: 'delete',
+            confirm: true,
+            idempotencyKey: randomUUID(),
+          });
+        }
       } finally {
         if (grantId) await owner('agent-bridge/revoke', { id: grantId });
         if (watchToken) await upload({ eliminati: [watch.uuid] });

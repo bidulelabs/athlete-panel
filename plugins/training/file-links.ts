@@ -4,6 +4,7 @@ import {
   type EntityChange,
   type Workout,
   type WorkspaceState,
+  type AgentCommand,
   type Command,
 } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
@@ -19,11 +20,15 @@ const same = (a: Link, b: Pick<Link, 'fileId' | 'usage' | 'exerciseId'>) =>
 export function markFileChanges(
   initial: WorkspaceState,
   changes: EntityChange[],
-  commands: Command[],
+  commands: (Command | AgentCommand)[],
   edits: FileEdit[],
 ) {
   if (!edits.length) return;
   assert(!isPublicDemo(), 'forbidden', 'Files are disabled in this demo.', 403);
+  // A mixed batch still edits the scheduled workout, regardless of attachment order.
+  const preparationIds = new Set(
+    edits.filter((edit) => edit.usage === 'preparation').map((edit) => edit.workoutId),
+  );
   for (const edit of edits) {
     const id = edit.workoutId;
     const checked = commands.some((c) =>
@@ -37,7 +42,10 @@ export function markFileChanges(
     if (!change) {
       const before = initial.workouts.find((w) => w.id === id);
       assert(before, 'not_found', 'Workout unavailable.', 404);
-      const date = effectiveDate(before, initial.plans);
+      const date =
+        before.completion && !preparationIds.has(id)
+          ? before.completion.performedDate
+          : effectiveDate(before, initial.plans);
       change = {
         entity: 'workout',
         id,
@@ -51,6 +59,7 @@ export function markFileChanges(
     const w = change.after as Workout | null;
     assert(w && w.kind !== 'rest', 'invalid_target', 'Choose a workout.');
 
+    if (!edit.remove) applyLinkEdits([], w, [edit]);
     if (edit.exerciseId && w.exercises)
       w.exercises = w.exercises.map((row, index) => ({
         ...row,

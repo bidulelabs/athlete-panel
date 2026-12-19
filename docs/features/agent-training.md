@@ -8,6 +8,20 @@ The [Garmin sport planning specification](garmin-sport-planning.md) extends stru
 
 ## Intended behavior
 
+### Workout file proposals
+
+[Owner instructions](../ai-agents.md#workout-attachments) · [Decision 049](../decisions/049-agent-workout-files.md)
+
+General planning and workout logging approvals may include `workoutFiles.shared`, an opt-in list of up to 24 active file IDs and revisions. An empty list allows new uploads. Existing grants, the public demo, read-only and weight-only connections cannot add files. The planning response exposes `sharedWorkoutFiles` with available selected metadata only. Private library content and workout links stay outside history and planning snapshots. Archiving a file invalidates its selected revision.
+
+A submission may add up to 100 `attachments`. Each targets a workout and optional exercise by stable ID, with one shared `fileId` or one uploaded filename. Preparation requires a matching workout creation or update. A log requires workout logging access and a matching completion. Exercise, revision and date checks run during simulation and again on application. The agent can add links only. Multipart requests carry a JSON `proposal` field and repeated `file` parts. The normal 4 MiB proposal limit still applies. The complete body must fit 20 MiB plus 16 KiB of overhead. At most 10 new files totalling 20 MiB may accompany a proposal. A connection can retain up to 100 MiB of pending originals.
+
+When a proposal adds only files to an unchanged workout log, the grant must cover the performed day. Preparation edits still use the scheduled day. A logging connection cannot change the prescription.
+
+Preflight validates without saving uploads. The immutable digest covers the proposed destinations and upload metadata with content digests. Review provides owner-only previews. Applying requires `confirmedWorkoutFiles` and the latest review digest. One transaction accepts the originals and commits all links, training edits and audit history. Rejection, replacement and revocation discard pending originals. Expired previews become unavailable immediately and scheduled cleanup removes expired bytes. [Lifecycle tests](../../tests/integration/agent-files.test.ts) · [Standalone CLI and browser tests](../../tests/e2e/agent-connect.spec.ts)
+
+During the [coordinated upgrade](../development.md#workout-files-upgrade), run `pnpm db:migrate` to record the new Training version even if Agent Bridge is disabled. When enabled, Agent Bridge also records its new version and applies migration `007-proposal-files.sql`. Refresh the CLI and approve a new connection to allow attachments.
+
 ### Standalone agent setup
 
 [Issue #373](https://github.com/bidulelabs/athlete-panel/issues/373) covers both private installations and the public demo. **Connect an agent** guides the visitor through **Copy**, **Paste** and **Approve**. The first step offers a preview of the message identifying the release and setup URL on the current origin. If clipboard access fails, the visitor can copy the message manually. The second step explains where to send it and offers another copy. The final step explains how to open the agent’s link, check the code and review access. Closing the guide grants no access. **Use a terminal** offers the CLI download and a copyable command that checks its SHA-256 with `shasum` before starting the CLI. The dialog loads the expected digest from `/agent-setup/cli.json` and withholds the command if metadata is unavailable, invalid or for another release. Before execution, the guide tells the agent to identify the origin and release, confirm the required runtime and network access, and check the downloaded file against the published SHA-256. Only run code supplied by a trusted instance.

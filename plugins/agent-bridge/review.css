@@ -1,3 +1,21 @@
+.proposal-file-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding-block: 12px;
+  border-block-start: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.proposal-file-row .file-tile > span:nth-child(2) {
+  white-space: normal;
+}
+.proposal-file-row p {
+  margin: 4px 0;
+}
+.proposal-file-row small {
+  color: var(--muted);
+}
 .review-fields caption {
   position: absolute;
   width: 1px;

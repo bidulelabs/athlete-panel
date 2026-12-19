@@ -10,9 +10,12 @@ export async function downloadWorkoutFile(
   file: Pick<LibraryFile, 'id' | 'type' | 'size'>,
   preview: boolean,
   signal?: AbortSignal,
+  plugin: 'training' | 'agent-bridge' = 'training',
 ) {
   const response = await fetch(
-    '/api/plugins/training/downloads/' +
+    '/api/plugins/' +
+      plugin +
+      '/downloads/' +
       (preview ? 'thumbnail' : 'file') +
       '?id=' +
       encodeURIComponent(file.id),

@@ -31,7 +31,12 @@ type StoredContent = RevisionColumns & {
   commands: unknown;
   changes: unknown;
   digest: string;
-  context: { digest: string; requirements?: unknown; coachingDecisionDigest?: string };
+  context: {
+    digest: string;
+    workoutFiles?: unknown;
+    requirements?: unknown;
+    coachingDecisionDigest?: string;
+  };
   decision?: unknown;
 };
 
@@ -53,6 +58,7 @@ export function verifyContent(row: StoredContent) {
         summary,
         contextDigest: context.digest,
         requirements: context.requirements,
+        workoutFiles: context.workoutFiles,
         coachingDecisionDigest: context.coachingDecisionDigest,
       }),
     ) === row.digest,
@@ -78,7 +84,8 @@ export async function revisionFor(
       const [parent] = await tx<StoredContent[]>`
         select proposal_title as title, replaces, predecessors, summary, commands, changes, digest,
 (select decision from agent_bridge.coaching_decisions where proposal_id=host.proposals.id) as decision,
-          jsonb_strip_nulls(jsonb_build_object('digest',context->'digest','requirements',context->'requirements','coachingDecisionDigest',context->'coachingDecisionDigest')) as context
+          jsonb_strip_nulls(jsonb_build_object('digest',context->'digest','requirements',context->'requirements','coachingDecisionDigest',context->'coachingDecisionDigest')) ||
+          case when context ? 'workoutFiles' then jsonb_build_object('workoutFiles',context->'workoutFiles') else '{}'::jsonb end as context
         from host.proposals where grant_id=${grantId} and id=${id}
           and status='pending' and ${unexpired(tx, true)} for update`;
       assert(
@@ -110,4 +117,6 @@ export async function supersede(
   await tx`update host.proposals set status='superseded', superseded_by=${proposal.id},decided_at=statement_timestamp()
    where grant_id=${proposal.grant_id} and id=any(${proposal.predecessors}::uuid[])
    and status='pending' and ${unexpired(tx, true)}`;
+  await tx`delete from agent_bridge.proposal_files f using host.proposals p
+    where p.id=f.proposal_id and p.superseded_by=${proposal.id}`;
 }

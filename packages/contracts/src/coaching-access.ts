@@ -161,6 +161,7 @@ export function effectiveProfile(scope: GrantScope) {
     h.categories.length !== 4 ||
     h.includeNotes ||
     p?.includeNotes ||
+    p?.workoutFiles ||
     p?.raceIds
   )
     return 'Customized';

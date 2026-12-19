@@ -130,7 +130,7 @@ describe('Apple Health workout imports', () => {
       apple_health.deleted_samples,apple_health.workout_windows,apple_health.heart_rate_samples,
       activity_records.routes,activity_records.records,training.records,athlete.records,
       training.workout_files,training.file_history,training.files,
-      host.idempotency,host.changes,agent_bridge.coaching_decisions,host.proposals,host.grants,agent_bridge.planning_reads`;
+      host.idempotency,host.changes,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,host.grants,agent_bridge.planning_reads`;
     await sql`insert into apple_health.connection default values`;
     await sql`delete from host.settings where key='maintenance'`;
   });

@@ -117,6 +117,23 @@ The downloaded CLI saves one file per instance under `~/.config/athlete-panel/in
 
 Give the proposal a short `title` (up to 100 characters). When explicitly revising an active proposal from this connection, include its returned ID in `replaces` (an array of up to 20 direct predecessors). Keep the IDs for follow-up revisions. Omit `replaces` for independent suggestions, even for identical dates. Applying a revision archives its still-active predecessors, including earlier links in the chain.
 
+### Workout attachments
+
+On a private instance, approve a new **Plan** or **Full coaching** connection. Open **Customize permissions → Training and workout permissions** and select **Allow PDF and image proposals**. To reuse files, select **Choose library files** and attach the ones you want the agent to be able to reference. Leave the list empty to allow new uploads only. To attach a file to a workout log, include workout logging access and the performed date. When connecting for a single workout with `--log-workout`, select **Allow PDF and image proposals** directly on the approval screen.
+
+For example, ask your agent to propose a strength workout with a new circuit PDF and the selected image of a squat. It can use the names, types, sizes and IDs of selected files. It cannot fetch the contents. In **Agent workspace**, open the proposal, select a thumbnail or PDF to preview it and check the destination. Confirm the files and the edits, then apply. Rejecting a proposal discards the pending uploads. Archiving a shared file withdraws it from that connection, even after restoration.
+
+For CLI use, include `attachments` alongside the commands. Replace labels in angle brackets with IDs from this workout, its exercises and the current `sharedWorkoutFiles` list.
+
+```json
+[
+  {"workoutId":"<workout-id>","exerciseId":null,"usage":"preparation","upload":"circuit.pdf"},
+  {"workoutId":"<workout-id>","exerciseId":"<squat-id>","usage":"preparation","fileId":"<shared-file-id>"}
+]
+```
+
+Add `--attach circuit.pdf` to both `propose --check` and `propose`. Each path must be explicitly supplied to the CLI. One upload can serve multiple targets. See [workout file proposals](features/agent-training.md#workout-file-proposals) for limits and permissions.
+
 ## Prepare a race with an assistant
 
 Open **Races**, choose the race, and select **Open Agent workspace** on **Preparation**. The setup guide in **Connect your agent** names the race when it’s eligible. With suggestions allowed and Race analysis enabled, **Races to prepare** lets you check up to five upcoming races, including races today. The agent can also propose recovery sessions after the last race.

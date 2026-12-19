@@ -65,6 +65,11 @@
 .inspector-subtitle strong {
   color: var(--text);
 }
+.inspector-logging-hint {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
 .inspector-overview {
   color: var(--accent-ink);
   font-weight: 600;

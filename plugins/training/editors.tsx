@@ -1044,7 +1044,8 @@ export function WorkoutInspector({
   const { data, request, from, to, readRange } = useWorkspace();
   const attached = useWorkoutFiles(workout.id, workout.revision);
   const hasLogFiles = attached.links.some((l) => l.usage === 'log');
-  const logging = useInspectorCompletion(workout);
+  const action = useAction();
+  const logging = useInspectorCompletion(workout, action.busy);
   const [editor, setEditor] = useState<'workout' | 'completion' | null>(null);
   function showEditor(next: typeof editor) {
     // A refresh may move the selected workout out of its parent list while
@@ -1053,7 +1054,6 @@ export function WorkoutInspector({
     setEditor(next);
   }
   const [linking, setLinking] = useState(false);
-  const action = useAction();
   const date = effectiveDate(workout, data.plans);
   const { schedule } = workout;
   const plan =
@@ -1079,7 +1079,7 @@ export function WorkoutInspector({
     exerciseResultsText: string;
   } | null>(null);
   const unlinkButton = useRef<HTMLButtonElement>(null);
-  const locked = action.busy || logging.blocked;
+  const { draftLocked, writeLocked } = logging;
   const undoClearsLog = logging.receipt?.firstLog && logging.receipt.auditId;
   async function reorder(direction: -1 | 1) {
     if (!date) return;
@@ -1118,7 +1118,7 @@ export function WorkoutInspector({
         completionSection={
           <>
             {date && !isRest(workout) && !completion && !logging.command && (
-              <p className="inspector-subtitle">
+              <p className="inspector-logging-hint">
                 Training early? Log the day you trained, or choose Skipped.
               </p>
             )}
@@ -1138,7 +1138,7 @@ export function WorkoutInspector({
                       (hasLogFiles ? ', links to log files (originals stay in the library)' : ''),
                   })
                 }
-                unlinkDisabled={locked}
+                unlinkDisabled={writeLocked}
                 unlinkButton={unlinkButton}
               />
             )}
@@ -1205,7 +1205,7 @@ export function WorkoutInspector({
                     variant="link"
                     className="text-button"
                     style={{ marginTop: 8 }}
-                    disabled={locked}
+                    disabled={writeLocked}
                     onClick={async () => {
                       if (
                         hasLogFiles &&
@@ -1238,7 +1238,7 @@ export function WorkoutInspector({
           <Button
             variant="outline"
             className="button"
-            disabled={locked}
+            disabled={draftLocked}
             onClick={() => showEditor('workout')}
           >
             <Edit3 size={14} />
@@ -1247,7 +1247,7 @@ export function WorkoutInspector({
           <Button
             variant="outline"
             className="button"
-            disabled={locked}
+            disabled={writeLocked}
             onClick={async () => {
               if (
                 await confirm(
@@ -1279,7 +1279,7 @@ export function WorkoutInspector({
               size="sm"
               className="button small"
               onClick={() => setLinking(true)}
-              disabled={locked || completion?.status === 'skipped' || !date}
+              disabled={draftLocked || completion?.status === 'skipped' || !date}
             >
               <Link2 size={13} /> Link an activity
             </Button>
@@ -1290,7 +1290,7 @@ export function WorkoutInspector({
             className="icon-button"
             onClick={() => action.run(() => reorder(-1))}
             aria-label="Move earlier in day"
-            disabled={locked || !date}
+            disabled={writeLocked || !date}
           >
             <ArrowUp size={15} />
           </Button>
@@ -1300,7 +1300,7 @@ export function WorkoutInspector({
             className="icon-button"
             onClick={() => action.run(() => reorder(1))}
             aria-label="Move later in day"
-            disabled={locked || !date}
+            disabled={writeLocked || !date}
           >
             <ArrowDown size={15} />
           </Button>
@@ -1310,7 +1310,7 @@ export function WorkoutInspector({
             variant="link"
             className="text-button"
             style={{ color: 'var(--danger)' }}
-            disabled={locked}
+            disabled={writeLocked}
             onClick={async () => {
               if (await confirm(workoutDeleteQuestion(data, workout), 'Delete workout'))
                 void action.run(
@@ -1337,7 +1337,6 @@ export function WorkoutInspector({
           <InspectorCompletion
             state={logging}
             completed={!!completion}
-            disabled={action.busy}
             onLog={() => showEditor('completion')}
           />
         )}

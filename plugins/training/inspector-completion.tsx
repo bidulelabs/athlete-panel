@@ -44,7 +44,7 @@ function savedCompletionText({ completion }: Workout) {
   return ['Saved', sportLabel(completion.status), measured, source].filter(Boolean).join(' · ');
 }
 
-function useCompletionWrite(id: string) {
+function useCompletionWrite(id: string, inspectorBusy: boolean) {
   const { disconnected, backgroundSave } = useWorkspace();
   const action = useAction();
   const logButton = useRef<HTMLButtonElement>(null);
@@ -55,7 +55,9 @@ function useCompletionWrite(id: string) {
     () => false,
   );
   const saving = busy || action.busy || backgroundSave.busy;
-  const blocked = saving || disconnected || action.error instanceof ReloadableRequestError;
+  // A mounted inspector can still open a draft offline. The form waits for reconnection.
+  const draftLocked = inspectorBusy || saving || action.error instanceof ReloadableRequestError;
+  const writeLocked = draftLocked || disconnected;
 
   useLayoutEffect(() => {
     if (!restoreFocus.current || saving) return;
@@ -70,7 +72,7 @@ function useCompletionWrite(id: string) {
   }, [saving, action.error]);
 
   function run(write: () => Promise<void>) {
-    if (blocked || pending.has(id)) return;
+    if (writeLocked || pending.has(id)) return;
     pending.add(id);
     notify();
     void action.run(async () => {
@@ -97,7 +99,15 @@ function useCompletionWrite(id: string) {
     });
   }
 
-  return { busy, blocked, logButton, run, error: action.error, setError: action.setError };
+  return {
+    busy,
+    draftLocked,
+    writeLocked,
+    logButton,
+    run,
+    error: action.error,
+    setError: action.setError,
+  };
 }
 
 type Receipt = {
@@ -108,10 +118,10 @@ type Receipt = {
   firstLog?: boolean;
 };
 
-export function useInspectorCompletion(workout: Workout) {
+export function useInspectorCompletion(workout: Workout, inspectorBusy: boolean) {
   const { data, request, backgroundSave } = useWorkspace();
   const { id, revision } = workout;
-  const write = useCompletionWrite(id);
+  const write = useCompletionWrite(id, inspectorBusy);
   const confirm = useConfirm();
   const [saved, setSaved] = useState<Receipt | null>(null);
   const receipt = saved?.id === id && saved.revision === revision ? saved : null;
@@ -176,7 +186,8 @@ export function useInspectorCompletion(workout: Workout) {
   }
   return {
     busy: write.busy,
-    blocked: write.blocked,
+    draftLocked: write.draftLocked,
+    writeLocked: write.writeLocked,
     command,
     receipt,
     error: write.error,
@@ -192,14 +203,12 @@ export function InspectorCompletion({
   state,
   completed,
   onLog,
-  disabled,
 }: {
   state: ReturnType<typeof useInspectorCompletion>;
   completed: boolean;
   onLog: () => void;
-  disabled: boolean;
 }) {
-  const { busy, blocked, command, receipt, error, logButton } = state;
+  const { busy, draftLocked, writeLocked, command, receipt, error, logButton } = state;
   const footer = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = footer.current!;
@@ -222,14 +231,14 @@ export function InspectorCompletion({
           {busy ? 'Saving…' : receipt?.text}
         </span>
         {receipt?.auditId && (
-          <Button variant="link" disabled={disabled || blocked} onClick={state.undo}>
+          <Button variant="link" disabled={writeLocked} onClick={state.undo}>
             Undo
           </Button>
         )}
       </div>
       <div className="completion-actions">
         {command && (
-          <Button aria-busy={busy} disabled={disabled || blocked} onClick={state.complete}>
+          <Button aria-busy={busy} disabled={writeLocked} onClick={state.complete}>
             {busy ? (
               <LoaderCircle className="spin" aria-hidden="true" />
             ) : (
@@ -241,7 +250,7 @@ export function InspectorCompletion({
         <Button
           variant={command ? 'ghost' : completed ? 'outline' : 'default'}
           ref={logButton}
-          disabled={disabled || blocked}
+          disabled={draftLocked}
           onClick={() => {
             state.startLog();
             onLog();

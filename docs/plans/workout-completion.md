@@ -28,6 +28,14 @@ The seasonal recap shares the title row with **Add workout**. Phones show the tr
 - Four [Garmin reminder](../../tests/e2e/garmin-key-expiry.spec.ts) checks and six offline review and reconnect checks passed in the rebuilt application.
 - The production build and repository checks passed again, including all 2,377 unit tests. Lint reported warnings and no errors. The integration run above predates the heading change.
 
+## Review follow-up
+
+- Completing from Calendar deliberately takes two actions. Open a card, then choose **Complete as planned**. This costs one extra tap compared with the former card button. It keeps every card focused on the prescription and lets the athlete check the session before saving, especially on days with several workouts.
+- The [Training plans inspector](../../plugins/training/inspector-completion.tsx) distinguishes opening a draft from sending a change. A lost connection still allows Edit, Log workout and Link an activity. Submissions and direct changes wait for reconnection. A pending write or required reload still blocks conflicting actions. The saved Calendar remains read-only.
+- The planned totals and the early-training hint now have distinct selectors. The [Zwift export tests](../../tests/e2e/cycling-zwo-export.spec.ts) check that downloads work for both scheduled and undated rides. Only the dated ride offers completion, consistent with the [training engine](../../plugins/training/engine/handlers/completion.ts).
+- Reproduced the ambiguous totals selector and the offline draft lock on the earlier build. On the rebuilt app, all 14 focused cases passed on desktop and phone Chromium, including the export checks in both themes. The planned totals and disconnected inspector tests also passed in iPhone WebKit emulation.
+- All 28 selected completion and offline cases passed. The full plan-to-calendar workflow, including save, edit, undo and clear, passed in both themes on desktop Chromium and iPhone WebKit emulation. The repository checks passed with 2,377 unit tests and no lint errors. All 830 integration tests passed.
+
 ## Screenshots
 
 The desktop and phone inspectors show the same synthetic threshold session. The phone heading is shown separately because the inspector fills the phone screen.

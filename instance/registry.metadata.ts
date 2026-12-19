@@ -11,7 +11,7 @@ export const registry = [
       "version": "1.15.0",
       "hostApi": "^1.1.0",
       "dependencies": {
-        "training": "^2.37.0"
+        "training": "^2.38.0"
       },
       "optionalDependencies": {
         "garmin": "^2.0.0",

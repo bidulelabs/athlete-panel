@@ -38,7 +38,7 @@ The [Trainer recording upgrade](trainer-control.md#upgrading-trainer) includes A
 
 ## Observed implementation
 
-Host API 1.6 adds the optional `calendar-header` slot below the Calendar heading, above the date navigation. The contribution owns its visible content and may return nothing. The existing `calendar` slot still renders after the weeks. [Calendar entry point](../../plugins/calendar/client.tsx)
+Host API 1.6 adds the optional `calendar-header` slot to the Calendar heading. An action can render a `button.calendar-toolbar-action` with an icon and a text label in a `span` before **Add workout**. On phones the label stays accessible to screen readers. Other contributions, such as notices, get their own row above date navigation. A contribution may return nothing. The existing `calendar` slot still renders after the weeks. [Calendar entry point](../../plugins/calendar/client.tsx)
 
 Host API 1.10 adds the optional `navigation-fact` slot. A plugin that owns a sidebar page contributes one short plain sentence, or nothing, which the host shows under that plugin's first sidebar entry. [Sidebar fact lines](sidebar-facts.md)
 

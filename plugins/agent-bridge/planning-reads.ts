@@ -1,3 +1,4 @@
+import { clearInactiveFiles } from './proposal-files';
 import type { WorkspaceState } from '../../packages/contracts/src';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import { transaction, type Transaction } from '../../packages/host/src/db';
@@ -20,6 +21,7 @@ export async function rememberPlanningRead(
 
 export function forgetExpiredReads() {
   return transaction(async (tx) => {
+    await clearInactiveFiles(tx);
     await tx`delete from agent_bridge.planning_reads r using host.grants g
       where r.grant_id=g.id and g.expires_at<=now()`;
   });

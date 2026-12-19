@@ -10,7 +10,6 @@ import {
 } from '@athlete-panel/contracts';
 import { Flag, NotebookPen, Plus, CalendarDays, HeartPulse, ArrowUpRight } from 'lucide-react';
 import {
-  AddButton,
   addDays,
   dateLabel,
   ErrorMessage,
@@ -414,7 +413,12 @@ function OnlineCalendar({
         weekStartsOn={weekStartsOn}
         timezone={data.profile?.timezone}
         setDate={setFrom}
-        toolbarAction={<AddButton onClick={() => setAddingDate(today)}>Add workout</AddButton>}
+        toolbarAction={
+          <Button className="calendar-toolbar-action" onClick={() => setAddingDate(today)}>
+            <Plus aria-hidden="true" />
+            <span>Add workout</span>
+          </Button>
+        }
         banner={<OfflineCalendarWarning />}
         footerDetails={<OfflineCalendarFooter />}
         beforeWeeks={

@@ -9,10 +9,10 @@ export {
 } from '../editors';
 export { eventDeleteQuestion } from '../delete-questions';
 export { WorkoutStatus, WorkoutStatusBadge, WorkoutSource } from '../completion-state';
-export { MarkCompletedButton } from '../mark-completed-button';
 export { LinkWorkoutDialog } from '../link-workout-dialog';
 export { SportFields } from '../sport-fields';
 export { WorkoutActivityDialogContext } from '../linked-activity';
-export { FileReaderContext, downloadWorkoutFile } from '../file-viewer';
+export { FileLibrary } from '../files-ui';
+export { FileReaderContext, downloadWorkoutFile, FileTile } from '../file-viewer';
 export { WorkoutReviewPanel } from '../workout-review-panel';
 export { SeasonTimeline } from '../season-timeline';

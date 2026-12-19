@@ -7,7 +7,7 @@ import {
   libraryFileSchema,
   type LibraryFile,
 } from '@athlete-panel/contracts';
-import { transaction, readTransaction } from '../../packages/host/src/db';
+import { transaction, readTransaction, type Transaction } from '../../packages/host/src/db';
 import { idempotent } from '../../packages/host/src/idempotency';
 import { isPublicDemo } from '../../packages/host/src/public-demo';
 import { AppError, assert } from '../../packages/host/src/errors';
@@ -83,6 +83,26 @@ export async function inspectFile(name: string, bytes: Uint8Array) {
     );
   }
 }
+// Agent Bridge passes only the exact references chosen by the owner.
+export async function selectedFiles(tx: Transaction, refs: { id: string; revision: number }[]) {
+  if (!refs.length) return [];
+  const rows = await tx<LibraryFile[]>`select id,name,media_type as type,size,archived,revision
+    from training.files where id=any(${refs.map((f) => f.id)}::uuid[]) and not archived`;
+  return rows.filter((row) =>
+    refs.some((ref) => ref.id === row.id && ref.revision === row.revision),
+  );
+}
+
+export async function saveOriginal(
+  tx: Transaction,
+  file: { id: string; name: string; type: LibraryFile['type']; digest: string },
+  original: Buffer,
+  thumbnail: Buffer | null,
+) {
+  await tx`insert into training.files(id,name,media_type,size,digest,original,thumbnail)
+  values(${file.id},${file.name},${file.type},${original.length},${file.digest},${original},${thumbnail})`;
+}
+
 export const libraryUpload: UploadOperation = {
   maxBytes: workoutFileLimit,
   async handle(file, metadata, context) {
@@ -98,8 +118,7 @@ export const libraryUpload: UploadOperation = {
         { operation: 'file-upload', digest, name },
         async () => {
           const id = randomUUID();
-          await tx`insert into training.files(id,name,media_type,size,digest,original,thumbnail)
- values(${id},${name},${type},${bytes.length},${digest},${Buffer.from(bytes)},${thumbnail})`;
+          await saveOriginal(tx, { id, name, type, digest }, Buffer.from(bytes), thumbnail);
           return { id };
         },
       );

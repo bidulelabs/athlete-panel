@@ -224,6 +224,9 @@ test('WD-01/04/05/07: the planned effort leads into grouped instructions and a r
           ratio: 1,
         });
         await expect(inspector.getByText('Warm up', { exact: true })).toBeInViewport({ ratio: 1 });
+        await expect(inspector.getByRole('button', { name: 'Log workout' })).toBeInViewport({
+          ratio: 1,
+        });
         expect(await inspector.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
         if (units === 'metric')
           await page.screenshot({
@@ -539,6 +542,7 @@ test('logging a future workout starts on today and cannot pick a later date', as
   await preview(page);
   await page.getByRole('button', { name: 'Threshold intervals' }).click();
   const inspector = page.getByRole('complementary', { name: 'Workout details' });
+  await expect(inspector.getByText('Training early?', { exact: false })).toBeVisible();
   await inspector.getByRole('button', { name: 'Log workout', exact: true }).click();
   const completion = page.getByRole('dialog', { name: 'Log completion', exact: true });
   const date = completion.getByLabel('Performed date');
@@ -1252,6 +1256,37 @@ test('an unfinished entry in a blank number field counts as a change', async ({ 
   ).toEqual(['', true]);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('alertdialog')).toContainText('Discard your changes?');
+});
+
+test('a disconnected plan inspector can open drafts but cannot write until reconnecting', async ({
+  page,
+  context,
+}) => {
+  const { data, writes } = await preview(page);
+  const planId = data.plans[0]!.id;
+  data.workouts[3]!.schedule = { kind: 'plan', planId, day: 3 };
+  await page.goto(`/plans?plan=${planId}`);
+  await page.getByRole('button', { name: 'Open Threshold intervals' }).click();
+  const inspector = page.getByRole('complementary', { name: 'Workout details' });
+  const button = (name: string) => inspector.getByRole('button', { name, exact: true });
+  await expect(button('Complete as planned')).toBeEnabled();
+  await context.setOffline(true);
+  for (const name of ['Complete as planned', 'Duplicate', 'Move earlier in day', 'Delete workout'])
+    await expect(button(name)).toBeDisabled();
+  for (const name of ['Log workout', 'Link an activity']) await expect(button(name)).toBeEnabled();
+  await button('Edit').click();
+  const editor = page.getByRole('dialog', { name: 'Edit workout' });
+  await expect(editor.getByRole('status')).toContainText('You’re offline');
+  const title = editor.getByLabel('Workout title');
+  await title.fill('Shorter intervals');
+  const save = editor.getByRole('button', { name: 'Save workout', exact: true });
+  await expect(save).toBeDisabled();
+  await context.setOffline(false);
+  await expect(save).toBeEnabled();
+  await expect(title).toHaveValue('Shorter intervals');
+  await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(button('Complete as planned')).toBeEnabled();
+  expect(writes()).toBe(0);
 });
 
 test('the discard prompt goes away when the editor is replaced while it is open', async ({

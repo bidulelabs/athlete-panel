@@ -2312,6 +2312,19 @@ export const planningScopeSchema = z
     allowRaceScenarios: z.boolean().optional(),
     allowStrengthLogs: z.boolean().optional(),
     allowWorkoutLogs: z.boolean().optional(),
+    // Absent on every existing grant. An empty selection permits uploads only.
+    workoutFiles: z
+      .object({
+        shared: z
+          .array(z.object({ id: z.uuid(), revision: z.number().int().positive() }).strict())
+          .max(24)
+          .refine(
+            (files) => new Set(files.map((file) => file.id)).size === files.length,
+            'Select each file once.',
+          ),
+      })
+      .strict()
+      .optional(),
     raceIds: z
       .array(idSchema)
       .min(1)
@@ -2358,6 +2371,7 @@ export const planningScopeSchema = z
     if (
       scope.logOnly &&
       (scope.raceIds ||
+        (scope.workoutFiles && scope.logOnly !== 'workout.complete') ||
         scope.includeFollowUp ||
         scope.allowEventCreation ||
         scope.allowPhaseChanges ||
@@ -2585,6 +2599,11 @@ export function describeAgentAccess(
             ? `Race preparation for ${joinedRaceTitles(planning.raceIds, raceTitles)}: course summary, race plan, ${planning.includeRehearsals === true ? 'fueling rehearsals, ' : ''}${planning.includeRaceLessons === true ? 'your lessons from past race reviews (with the titles and dates of your other races), ' : ''}your nutrition profile (products, carry capacity, preferences, hourly amounts you take and aim for) shared, race plan proposals permitted.`
             : 'Race preparation: not permitted.',
           `Change nutrition settings: ${planning.allowNutritionChanges === true ? 'permitted, to add or change products, carry capacity, preferences and the hourly amounts you take and aim for (never to remove a product)' : 'not permitted'}.`,
+          ...(planning.workoutFiles
+            ? [
+                `Workout file proposals permitted. Shared library files: ${planning.workoutFiles.shared.length}. Only their metadata is shared.`,
+              ]
+            : []),
           `Race scenarios: ${planning.allowRaceScenarios === true ? 'shared, with the effort, weather and weather note of the race plan, and the assistant can propose new ones (never applied to the plan)' : 'not shared, and none can be proposed'}.`,
         ]
       : ['Proposal submission is not permitted.']),

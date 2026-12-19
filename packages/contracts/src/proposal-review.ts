@@ -12,6 +12,7 @@ import {
   sharedWorkoutSchema,
   workspaceStateSchema,
 } from './domain';
+import { attachmentSchema, fileTargetSchema, libraryFileSchema } from './workout-files';
 import { contextChangeSchema } from './responses';
 
 export const PROPOSAL_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
@@ -49,10 +50,36 @@ export const proposalRequirementsSchema = z
   })
   .strict();
 export type ProposalRequirements = z.infer<typeof proposalRequirementsSchema>;
+const uploadName = z
+  .string()
+  .min(1)
+  .max(255)
+  .refine((name) => !/[\p{Cc}/\\]/u.test(name), 'Use a filename without a path.');
+export const proposedAttachmentSchema = z.union([
+  fileTargetSchema.extend({ fileId: z.uuid() }),
+  fileTargetSchema.extend({ upload: uploadName }),
+]);
+const proposalFilesSchema = z
+  .object({
+    links: z
+      .array(fileTargetSchema.extend({ fileId: z.uuid() }))
+      .min(1)
+      .max(100),
+    uploads: z
+      .array(
+        libraryFileSchema
+          .pick({ id: true, name: true, type: true, size: true })
+          .extend({ digest: z.string().length(64) }),
+      )
+      .max(10),
+  })
+  .strict();
+export type ProposalFiles = z.infer<typeof proposalFilesSchema>;
 export const proposalSubmissionSchema = z
   .object({
     coachingDecision: coachingDecisionSchema.optional(),
     commands: agentProposalCommandsSchema,
+    attachments: z.array(proposedAttachmentSchema).min(1).max(100).optional(),
     summary: z.string().min(1).max(500),
     title: z.string().trim().min(1).max(100).optional(),
     replaces: z
@@ -71,6 +98,7 @@ export const proposalContextSchema = z.union([
   z
     .object({
       coachingDecisionDigest: z.string().length(64).optional(),
+      workoutFiles: proposalFilesSchema.optional(),
       version: z.literal(4),
       scope: z.union([planningScopeSchema, agentScopeSchema]),
       digest: z.string().length(64),
@@ -81,6 +109,7 @@ export const proposalContextSchema = z.union([
   z
     .object({
       coachingDecisionDigest: z.string().length(64).optional(),
+      workoutFiles: proposalFilesSchema.optional(),
       version: z.literal(3),
       scope: planningScopeSchema,
       digest: z.string().length(64),
@@ -99,6 +128,7 @@ export const proposalReviewRequestSchema = proposalReviewInputSchema
 export const proposalApplyInputSchema = proposalReviewInputSchema
   .extend({
     idempotencyKey: z.uuid(),
+    confirmedWorkoutFiles: z.literal(true).optional(),
     confirmedInjuryDeletes: z.array(idSchema).optional(),
     reviewedContextDigest: z.string().length(64).optional(),
   })
@@ -204,6 +234,16 @@ export const proposalReviewSchema = z.object({
   contextChanges: z.array(contextChangeSchema),
   plannedLoad: plannedLoadSchema.optional(),
   readyForZwift: z.array(z.uuid()).optional(),
+  attachments: z
+    .array(
+      attachmentSchema.extend({
+        source: z.enum(['upload', 'library']),
+        workoutTitle: z.string(),
+        workoutDate: dateSchema.nullable(),
+        exerciseNumber: z.number().int().positive().nullable(),
+      }),
+    )
+    .optional(),
   coachingHistoryChanged: z.boolean().optional(),
   changedLessonRaces: z.array(z.object({ eventId: z.string(), raceTitle: z.string() })).optional(),
   raceScenarioOutcomes: z.array(raceScenarioOutcomeSchema).optional(),

@@ -1,3 +1,4 @@
+import { clearInactiveFiles, validateSelection } from './proposal-files';
 import { requiredRow } from '../../packages/host/src/rows';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
@@ -176,6 +177,7 @@ export async function approveConnection(body: unknown, context?: OperationContex
     const scope = scopeFromGrant(input),
       id = randomUUID();
     await assertInjuryPeriod(planningScope(scope), tx);
+    await validateSelection(tx, planningScope(scope));
     const raceIds = planningScope(scope)?.raceIds;
     if (raceIds) await assertUpcomingRaces(raceIds, tx);
     const expiresAt = new Date(Date.now() + approval.expiresInHours * 3600000).toISOString();
@@ -238,6 +240,7 @@ export async function cancelConnection(token: string) {
     await tx`update agent_bridge.connections set status='cancelled'
       where token_hash=${tokenHash} and status in ('pending','approved')`;
     await tx`update host.grants set revoked=true where token_hash=${tokenHash} and not revoked`;
+    await clearInactiveFiles(tx);
     return { ok: true };
   });
 }

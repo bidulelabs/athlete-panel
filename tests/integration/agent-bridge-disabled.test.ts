@@ -35,7 +35,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   agentBridge.enabled = true;
-  await sql()`truncate agent_bridge.connections,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants`;
+  await sql()`truncate agent_bridge.connections,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants`;
 });
 afterAll(closeDatabase);
 

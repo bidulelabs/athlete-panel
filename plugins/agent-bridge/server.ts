@@ -1,3 +1,4 @@
+import { stagedDownload } from './proposal-files';
 import { coachingHistory, setDecisionVisibility } from './coaching-memory';
 import {
   createGrant,
@@ -20,6 +21,7 @@ import {
 } from './workspace-lists';
 export default {
   schedule: forgetExpiredReads,
+  downloads: { file: stagedDownload(false), thumbnail: stagedDownload(true) },
   operations: {
     'coaching-history': coachingHistory,
     'decision-visibility': setDecisionVisibility,

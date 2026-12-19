@@ -4,6 +4,7 @@ import { PublicDemoContext } from './markdown-content';
 export { PublicDemoContext } from './markdown-content';
 import { Alert } from './index';
 import { useWorkspaceNavigation } from './provider';
+import { BackToSettings } from './settings-link';
 import {
   WorkspaceFrame,
   NavigationIcon,
@@ -40,6 +41,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentType,
@@ -554,6 +556,19 @@ export function WorkspaceApp({
     [reloadSavedData, endSession],
   );
   const navigate = useWorkspaceNavigation();
+  const hasSettings = visiblePages.some((page) => page.path === '/settings');
+  const content = useRef<HTMLDivElement>(null);
+  const pluginsHeading = useRef<HTMLHeadingElement>(null);
+  const previousPath = useRef(path);
+  useLayoutEffect(() => {
+    // The directory unmounts while the shell owns the Plugins page.
+    if (previousPath.current === '/settings' && path === '/plugins') {
+      pluginsHeading.current?.focus({ preventScroll: true });
+    } else if (previousPath.current === '/plugins' && path === '/settings') {
+      content.current?.querySelector<HTMLAnchorElement>('a[href="/plugins"]')?.focus();
+    }
+    previousPath.current = path;
+  }, [path]);
   const workspaceValue: WorkspaceContextValue | null =
     loaded && envelope
       ? {
@@ -669,15 +684,27 @@ export function WorkspaceApp({
           </div>
         ) : (
           <WorkspaceContext.Provider value={workspaceValue}>
-            <div className="page-content" key={path === '/calendar' ? path + calendarVisit : path}>
+            <div
+              ref={content}
+              className="page-content"
+              key={path === '/calendar' ? path + calendarVisit : path}
+            >
               {path === '/plugins' ? (
-                <PluginsPage publicDemo={publicDemo} />
+                <>
+                  {hasSettings && <BackToSettings />}
+                  <PluginsPage publicDemo={publicDemo} headingRef={pluginsHeading} />
+                </>
               ) : currentPage ? (
-                <currentPage.component
-                  data={workspaceValue.data}
-                  refresh={refresh}
-                  request={request}
-                />
+                <>
+                  {hasSettings && (path === '/garmin' || path === '/apple-health') && (
+                    <BackToSettings sources />
+                  )}
+                  <currentPage.component
+                    data={workspaceValue.data}
+                    refresh={refresh}
+                    request={request}
+                  />
+                </>
               ) : (
                 <EmptyState
                   title="This workspace is not available"
@@ -837,7 +864,13 @@ function PluginActivationControl({
   );
 }
 
-function PluginsPage({ publicDemo }: { publicDemo: boolean }) {
+function PluginsPage({
+  publicDemo,
+  headingRef,
+}: {
+  publicDemo: boolean;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+}) {
   const { envelope, request } = useWorkspace();
   const [search, setSearch] = useState('');
   const [handoff, setHandoff] = useState(false);
@@ -854,6 +887,7 @@ function PluginsPage({ publicDemo }: { publicDemo: boolean }) {
       <PageHeader
         eyebrow="YOUR WORKSPACE, EXTENDED"
         title="Plugins"
+        headingRef={headingRef}
         description="Choose the capabilities in your training workspace."
         actions={
           <Button variant="default" className="button primary" onClick={() => setHandoff(true)}>

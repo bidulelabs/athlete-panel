@@ -245,7 +245,16 @@ for (const [name, route] of [
       await expect(shortcut).toHaveAttribute('href', route);
       await shortcut.press('Enter');
       await expect.poll(() => new URL(page.url()).pathname).toBe(route);
-      await expect(page.locator('.workspace-pages [aria-current="page"]')).toHaveText(name);
+      if (route === '/garmin') {
+        await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+        await expect(page.locator('.workspace-pages')).toHaveCount(0);
+        await expect(page.getByRole('link', { name: 'Back to Activity sources' })).toHaveAttribute(
+          'href',
+          '/settings?tab=activity-sources',
+        );
+      } else {
+        await expect(page.locator('.workspace-pages [aria-current="page"]')).toHaveText(name);
+      }
       await page.goBack();
       await expect(page).toHaveURL(/\/calendar$/);
       await openTools(page);
@@ -293,7 +302,7 @@ test('disabling and restoring contributors keeps the other destinations and thei
   })) {
     disabled.add(id);
     await page.goto('/settings');
-    await expect(page.getByRole('navigation', { name: 'Settings pages' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible();
     await openTools(page);
     await expect(descriptions).toHaveCount(4);
     await expect(page.locator('nav a[href="' + path + '"]')).toHaveCount(0);
@@ -305,7 +314,7 @@ test('disabling and restoring contributors keeps the other destinations and thei
     ).toHaveAttribute('href', '/charts');
     disabled.clear();
     await page.reload();
-    await expect(page.getByRole('navigation', { name: 'Settings pages' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible();
     await openTools(page);
     await expect(descriptions).toHaveCount(5);
     await expect(

@@ -159,7 +159,7 @@ Calendar workout cards use 5px corners, fact cards and icon controls use 6px, an
 
 ### Buttons and inputs
 
-Use a short row of underlined page links above the plugin heading when more than one sibling is available. On phones, Calendar keeps these links above its sticky date controls. Training has a second, sticky row of chart shortcuts. Keep all sections available while scrolling. Reload controls appear with errors when recovery is needed. Garmin pairs primary **Sync latest data** with secondary **Refresh date range**.
+For Calendar, Season and Progress, use a short row of underlined page links above the plugin heading when more than one sibling is available. Settings opens a directory with **Plugins** directly below **Activity sources**. Omit the workspace tabs there. Put a return link above the heading on detail pages. On phones, Calendar keeps these links above its sticky date controls. Training has a second, sticky row of chart shortcuts. Keep all sections available while scrolling. Reload controls appear with errors when recovery is needed. Garmin pairs primary **Sync latest data** with secondary **Refresh date range**.
 
 After a workout revision conflict, show the saved value alongside the draft and require an explicit choice for competing changes to the same field. Save recovery uses a secondary **Reload saved data** button within the form's error message, including inside dialogs. Keep it reachable with a 44px minimum height, disable it during the read, and show the reload result nearby. Preserve the draft and dialog while refreshing stored data; reserve **Try again** for the existing workspace-load error action.
 

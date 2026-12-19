@@ -38,7 +38,8 @@ test('group and page selection follow deep links, reload and history without wri
   await expect(selected(page)).toHaveAccessibleName('Calendar');
   await expect(subpage(page)).toHaveText('Activities');
   await navigate(page, 'Plugins', true);
-  await expect(subpage(page)).toHaveText('Plugins');
+  await expect(page.getByRole('heading', { level: 1, name: 'Plugins' })).toBeVisible();
+  await expect(page.locator('.workspace-pages')).toHaveCount(0);
   if (await page.locator('.phone-navigation').isVisible())
     await expect(selected(page)).toHaveCount(0);
   else await expect(selected(page)).toHaveAccessibleName('Settings');
@@ -46,6 +47,54 @@ test('group and page selection follow deep links, reload and history without wri
   await expect(selected(page)).toHaveAccessibleName('Assistant');
   await expect(page.locator('.workspace-pages')).toHaveCount(0);
   expect(writes).toEqual([]);
+});
+
+test('Plugins follows Activity sources and restores keyboard focus through history', async ({
+  page,
+}) => {
+  let pending = true;
+  await page.route('**/api/workspace?**', async (route) => {
+    const response = await route.fetch();
+    const envelope = await response.json();
+    envelope.plugins[0].pending = pending;
+    await route.fulfill({ response, json: envelope });
+  });
+  await signIn(page, 'dark');
+  await navigate(page, 'Settings', true);
+  const directory = page.getByRole('navigation', { name: 'Settings sections' });
+  await expect(page.locator('.workspace-pages')).toHaveCount(0);
+  await expect(directory.locator('strong')).toHaveText([
+    'Athlete profile',
+    'Coaching',
+    'App status',
+    'Activity sources',
+    'Plugins',
+  ]);
+  const plugins = directory.getByRole('link', { name: /^Plugins/ });
+  await expect(plugins).toHaveAttribute('href', '/plugins');
+  await expect(plugins).toHaveAccessibleDescription('A plugin change is waiting');
+  await expect(plugins.locator('.nav-dot')).toBeVisible();
+  await directory.getByRole('link', { name: /^Activity sources/ }).focus();
+  await page.keyboard.press('Tab');
+  await expect(plugins).toBeFocused();
+  await page.keyboard.press('Enter');
+  const heading = page.getByRole('heading', { level: 1, name: 'Plugins' });
+  const back = page.getByRole('link', { name: 'Back to Settings' });
+  await expect(heading).toBeFocused();
+  await expect(page).toHaveURL(/\/plugins$/);
+  await expect(back).toHaveAttribute('href', '/settings');
+  await page.goBack();
+  await expect(plugins).toBeFocused();
+  await page.goForward();
+  await expect(heading).toBeFocused();
+  pending = false;
+  await page.reload();
+  await expect(heading).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Find a plugin' })).toBeVisible();
+  await back.press('Enter');
+  await expect(plugins).toBeFocused();
+  await expect(plugins.locator('.nav-dot')).toHaveCount(0);
+  await expect(plugins).not.toHaveAttribute('aria-describedby');
 });
 
 test('single children work on an empty account and disabled routes recover through Plugins', async ({
@@ -88,7 +137,19 @@ test('single children work on an empty account and disabled routes recover throu
     .locator('main')
     .getByRole('button', { name: /Plugins/i })
     .click();
-  await expect(subpage(page)).toHaveText('Plugins');
+  await expect(page.getByRole('heading', { level: 1, name: 'Plugins' })).toBeVisible();
+  await expect(page.locator('.workspace-pages')).toHaveCount(0);
+  disabled.add('garmin');
+  disabled.add('apple-health');
+  await page.getByRole('link', { name: 'Back to Settings' }).click();
+  await page.reload();
+  await page.getByRole('link', { name: /^Activity sources/ }).click();
+  await expect(
+    page.getByText('Enable an activity import plugin in Plugins to add a source.'),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Back to Settings' }).click();
+  await page.getByRole('link', { name: /^Plugins/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Plugins' })).toBeVisible();
   disabled.clear();
   await page.reload();
   await expect(progress).toHaveAttribute('href', '/charts');

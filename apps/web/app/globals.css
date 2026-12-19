@@ -388,6 +388,20 @@ svg {
 .account-menu-action:disabled {
   opacity: 0.55;
 }
+.settings-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-bottom: 6px;
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.settings-back:hover {
+  text-decoration: underline;
+}
+
 .workspace-pages {
   display: flex;
   flex-wrap: wrap;

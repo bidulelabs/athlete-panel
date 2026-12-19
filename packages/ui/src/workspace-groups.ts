@@ -20,7 +20,6 @@ const destinations = [
 const labels: Record<string, string> = {
   '/charts': 'Training',
   '/health': 'Health & Recovery',
-  '/settings': 'Overview',
 };
 
 export interface Destination {
@@ -41,7 +40,10 @@ export function workspaceGroups(pages: readonly NavigationPage[], path: string) 
   const footer: Destination[] = [];
   for (const { title, icon, paths } of destinations) {
     const children: NavigationPage[] = [];
-    for (const route of paths) {
+    // Without the directory, leave import tools in the footer alongside Plugins.
+    const routes =
+      paths.includes('/settings') && !available.has('/settings') ? ['/plugins'] : paths;
+    for (const route of routes) {
       const page = available.get(route);
       if (!page) continue;
       children.push({ ...page, title: labels[route] ?? page.title });
@@ -50,7 +52,7 @@ export function workspaceGroups(pages: readonly NavigationPage[], path: string) 
     const page = children[0];
     if (!page) continue;
     const target = paths.includes('/plugins') ? footer : primary;
-    target.push({ title, icon, active: paths.includes(path), page, children });
+    target.push({ title, icon, active: routes.includes(path), page, children });
   }
   for (const page of available.values()) {
     footer.push({

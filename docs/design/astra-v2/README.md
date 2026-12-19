@@ -14,7 +14,8 @@ Playwright captured the same synthetic records on both builds at noon UTC on 19 
 | [Heart rate zones](zones.webp) | Stacked zone durations, legends and coverage |
 | [Health & Recovery](health.webp) | Latest values, historical measurements and coverage |
 | [Assistant](agent.webp) | The existing Agent workspace and review controls |
-| [Settings](settings.webp) | The directory and enabled management pages |
+| [Settings](settings.webp) | The directory with Plugins immediately below Activity sources |
+| [Plugins](plugins.webp) | Return link, search and plugin management controls |
 | [Account](account.webp) | Deployment identity, appearance, sign-out and phone shortcuts |
 | [Completed workout](completed.webp) | Inspector actions and room for the bottom controls |
 

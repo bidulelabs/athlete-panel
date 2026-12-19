@@ -291,7 +291,7 @@ export function WorkspaceFrame({
   const deployment = deploymentLabels(publicDemo, offline);
   const { primary, footer } = workspaceGroups(pages, path);
   const bar = usePhoneBar(isMobile && primary.length > 0);
-  const current = [...primary, ...footer].find((group) => group.active);
+  const current = primary.find((group) => group.active);
   const proposalsWaiting =
     pendingProposals > 0
       ? `${pendingProposals} ${pendingProposals === 1 ? 'proposal' : 'proposals'} waiting`
@@ -481,14 +481,8 @@ export function WorkspaceFrame({
                 {...link(child.path)}
                 key={child.path}
                 aria-current={path === child.path ? 'page' : undefined}
-                aria-describedby={
-                  child.path === '/plugins' && pluginsPending ? 'plugins-pending' : undefined
-                }
               >
                 {child.title}
-                {child.path === '/plugins' && pluginsPending && (
-                  <span className="nav-dot" aria-hidden="true" />
-                )}
               </a>
             ))}
           </nav>

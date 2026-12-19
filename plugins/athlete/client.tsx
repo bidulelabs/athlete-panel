@@ -24,6 +24,7 @@ import {
   Input,
   MarkdownContent,
   NativeSelect,
+  BackToSettings,
   OperationalStatus,
   orderedWeekdays,
   PageHeader,
@@ -49,7 +50,7 @@ import { OnboardingDialog } from './onboarding-client';
 import { PreferenceFields, suggestedPreferences } from './preferences';
 import { NutritionSettings } from './nutrition-settings';
 import { ActivitySourceOptions } from './activity-sources-client';
-import { BackToSettings, SettingsDirectory, useSettingsFocus } from './settings-directory';
+import { SettingsDirectory, useSettingsFocus } from './settings-directory';
 import { SignOutOtherDevices } from './sign-out-other-devices';
 export const contributions = { welcome: OnboardingDialog };
 

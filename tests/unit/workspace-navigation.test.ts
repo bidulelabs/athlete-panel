@@ -94,6 +94,21 @@ describe('workspace destinations', () => {
     expect(one).toContain('Season');
     expect(one).toContain('Calendar');
   });
+  it('uses the directory for Settings and keeps tools reachable if the directory is missing', () => {
+    const sources = ['/apple-health', '/garmin'];
+    for (const path of ['/settings', '/plugins', ...sources]) {
+      const markup = render(['/settings', ...sources], path);
+      expect(linkTo(markup, '/settings')).toContain('aria-current="page"');
+      expect(markup).not.toMatch(/workspace-pages|Settings pages|Overview/);
+      expect(markup).toContain('Fact for garmin');
+    }
+    const fallback = render(sources, '/apple-health');
+    expect(linkTo(fallback, '/apple-health')).toContain('aria-current="page"');
+    expect(linkTo(fallback, '/plugins')).not.toContain('aria-current');
+    expect(fallback).toContain('href="/garmin"');
+    expect(fallback).not.toContain('workspace-pages');
+  });
+
   it('orders groups independently of providers and retains unknown tools once', () => {
     const paths = [
       '/races',

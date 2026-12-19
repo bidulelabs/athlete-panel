@@ -1321,7 +1321,7 @@ describe('Trainer session engine (engine.ts)', () => {
     expect(startSession(finished, 190000, 'onPower')).toEqual(waiting);
   });
 
-  it('cancels the power wait on pause or reset and resumes a ride already underway immediately', () => {
+  it('cancels the power wait on pause or reset and waits again on every connected resume', () => {
     const idle = createSessionState(createQuickErgPlan(160, 'erg'));
     const waiting = startSession(idle, 0, 'onPower');
     const paused = pauseSession(waiting, 5000);
@@ -1332,8 +1332,26 @@ describe('Trainer session engine (engine.ts)', () => {
     const resumed = startSession(paused, 7000, 'onPower');
     expect(resumed).toEqual(waiting);
     const riding = tickFromTelemetry(resumed, 8000, 100).state;
-    const afterBreak = startSession(pauseSession(riding, 9000), 15000, 'onPower');
-    expect(tickSession(afterBreak, 16000).state.totalElapsedMs).toBe(2000);
+    const stopped = pauseSession(riding, 9000);
+    const afterBreak = startSession(stopped, 15000, 'onPower');
+    expect(afterBreak).toMatchObject({
+      status: 'waitingForPower',
+      totalElapsedMs: 1000,
+      segmentElapsedMs: 1000,
+      lastTickMs: null,
+    });
+    expect(resolveActiveCommand(afterBreak)).toEqual(resolveActiveCommand(riding));
+    expect(tickSession(afterBreak, 16000)).toEqual({ state: afterBreak, cues: [] });
+    for (const watts of [null, 0, -1]) {
+      expect(tickFromTelemetry(afterBreak, 17000, watts)).toEqual({ state: afterBreak, cues: [] });
+    }
+    const moving = tickFromTelemetry(afterBreak, 18000, 1);
+    expect(moving.state.lastTickMs).toBe(18000);
+    expect(tickSession(moving.state, 19000).state.totalElapsedMs).toBe(2000);
+
+    // A manual timer has no power source to wait for.
+    const manual = startSession(stopped, 15000);
+    expect(tickSession(manual, 16000).state.totalElapsedMs).toBe(2000);
   });
 
   it('advances wall-clock timers, emits 3-2-1 cues, releases load on pause, and handles bias/bailout/skip', () => {

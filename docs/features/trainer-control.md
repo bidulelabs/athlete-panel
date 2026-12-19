@@ -68,9 +68,9 @@ Sensor loss clears its value and triggers retries after 1, 2, 4 and 8 seconds. *
 
 ### Starting the ride
 
-The owner requested that the workout timer start when pedaling produces power. With a trainer connected, **Start ride** prepares the initial resistance and prompts the rider to pedal. Elapsed time, the interval countdown, ramps and audio cues wait for the first new instantaneous reading above 0 W. The timestamp of that reading marks the start. Later zero readings leave the timer running.
+With a trainer connected, **Start ride** and **Resume** set the current resistance and prompt the rider to pedal. Elapsed time, the interval countdown, ramps and audio cues wait for the first new instantaneous reading above 0 W after each press. The clock runs from the timestamp of that reading. Later zero readings leave it running. Without a connected trainer, **Start timer** and **Resume** take effect immediately.
 
-**Disconnect** pauses the timer and preserves elapsed time, including zero if the rider is still waiting for power. Reconnecting and pedaling leave the session paused until the rider selects **Resume**. A ride already underway resumes immediately. Before the first stroke, **Resume** waits for a new positive reading.
+The trainer button in the header shows **Disconnect** and the paired device name, or just the Bluetooth icon on small screens. **Disconnect** pauses the timer. Reconnecting and pedaling leave the session paused until the rider selects **Resume** and produces fresh power. Pauses and waits preserve the original start time, measurements and interval position. Only active time counts toward the saved duration.
 
 ### FTMS protocol and safety behavior
 
@@ -90,7 +90,7 @@ Once a ride starts, Trainer keeps its original workout revision, targets and FTP
 
 The summary distinguishes planned, elapsed and extension time, completed and modified steps, percentage, power, heart rate, cadence and time in zones. Normalized power requires at least 30 continuous sampled seconds with complete coverage. Only the existing activity metrics and heart-rate series persist. The remaining graph and summary data stay in this tab. Once a ride is saved, its summary can show matching watch imports using the same review actions as Activities.
 
-A completed ride with positive elapsed time saves automatically. Confirm **Finish ride** to log an early stop as partial. Edit the reason from the linked workout. The last open lap can end normally with **Next**. Quick sessions and undated plan workouts create standalone activities. Only an unchanged, scheduled cycling workout without a completion is automatically linked. A conflict leaves the activity available separately. Switching the session selector closes the previous ride before loading the new one. Reset discards a ride after confirmation. A paused or waiting ride has no automatic completion.
+A completed ride with positive elapsed time saves automatically. Select **Finish** beside the flag at the bottom right and confirm to log an early stop as partial. Edit the reason from the linked workout. The last open lap can end normally with **Next**. Quick sessions and undated plan workouts create standalone activities. Only an unchanged, scheduled cycling workout without a completion is automatically linked. A conflict leaves the activity available separately. Switching the session selector closes the previous ride before loading the new one. Reset discards a ride after confirmation. A paused or waiting ride has no automatic completion.
 
 Only finished, unacknowledged rides enter the browser's IndexedDB queue. A successful response removes the copy. A network failure triggers retry on reconnection, during the session, or when the signed-in workspace reopens on the same origin with Trainer enabled. **Retry sync** requests another attempt. If local storage fails, keep the tab open for in-memory retry. Clearing site data removes pending rides. The public demo never queues or saves a ride.
 
@@ -111,6 +111,8 @@ Follow the [coordinated upgrade](../development.md#coordinated-upgrades-and-plug
 | Connect FTMS trainer (KICKR CORE mock) | Enables `0x2AD9` indications before `0x00` Request Control and `0x07` Start/Resume; clamps target power to `0x2AD8` range; renders live 3 s power, cadence, and passive `0x2AD2` HR |
 | Start a connected ride with earlier watts on screen, then receive cadence alone or 0 W | The timer stays at the full first interval or zero elapsed until a new positive power sample arrives. Time spent waiting is excluded. |
 | Pause while waiting, then pedal | The ride stays paused and releases the load. Resume waits for a new positive reading. |
+| Pause during an interval, then select **Resume** with a trainer connected | The timer holds its position through cadence alone and 0 W. New positive power restarts the clock. Both efforts contribute to the recording. |
+| Select **Finish** while waiting to resume a ride with time already recorded | Confirmation saves the active time and measurements up to the pause. |
 | Select **Disconnect** while waiting or riding, then reconnect | The cockpit shows **Paused · timer stopped** while disconnected. Time spent offline is excluded. Power received before **Resume** cannot restart the ride. |
 | The browser fires `pagehide` during a ride | If the Bluetooth disconnect completes while the page is still mounted, the timer pauses even though the rider never clicked **Disconnect**. |
 | Live ride adjustments (`+5%` bias, Slope bailout, skip, pause, control lost, BLE drop) | Coalesced GATT writes update target accurately; `0xFF` offers **Reclaim control**; Pause releases load (`0x11` `0.0%`); BLE drop auto-pauses and attempts reconnect; zero `/api/` writes occur |
@@ -135,7 +137,7 @@ Follow the [coordinated upgrade](../development.md#coordinated-upgrades-and-plug
 
 The [personal plugin](../../personal-plugins/trainer-control) owns the FTMS binary codec (`ftms.ts`), self-contained workout timeline expander (`timeline.ts`), serialized Web Bluetooth transport (`transport.ts`), pure wall-clock session engine (`engine.ts`), Web Audio countdown synthesizer (`audio.ts`), and responsive light/dark cockpit + slots (`client.tsx`, `trainer.css`). It depends only on public workspace contracts (`@athlete-panel/contracts`), shared UI primitives (`@athlete-panel/ui`), Training's public date and zone helpers, and the Activity Records [client service](../../plugins/activity-records/trainer-sync.tsx).
 
-The [session engine](../../personal-plugins/trainer-control/engine.ts) applies the same start rule to saved workouts, Quick ERG / Slope and restarts. Without a connected trainer the timer still starts manually. The [transport](../../personal-plugins/trainer-control/transport.ts) distinguishes each new power sample from the values retained for display across partial notifications. Both Indoor Bike Data and the Cycling Power fallback can trigger the start.
+The [session engine](../../personal-plugins/trainer-control/engine.ts) applies the same power rule to starting and resuming saved workouts and Quick ERG / Slope. The [recorder](../../personal-plugins/trainer-control/recording.ts) keeps the ride across waits. The [transport](../../personal-plugins/trainer-control/transport.ts) distinguishes each new power sample from the values retained for display across partial notifications. Both Indoor Bike Data and the Cycling Power fallback can trigger the start.
 
 Verification distinguishes automated checks from live hardware checks:
 

@@ -4,7 +4,7 @@ import { goToCalendarDate } from './calendar-picker';
 import { ownerCommand, signIn } from './race-helpers';
 
 const longAgo = '2017-04-12';
-const banner = (page: Page) => page.getByRole('region', { name: "Today's sessions", exact: true });
+const banner = (page: Page) => page.getByRole('region', { name: "Today's session", exact: true });
 const sessionRow = (page: Page, title: string) =>
   banner(page).locator('[data-today-workout]').filter({ hasText: title });
 
@@ -102,35 +102,55 @@ test('Open session shows the workout details of that row', async ({ page, baseUR
   await expect(inspector.getByRole('heading', { name: title, exact: true })).toBeVisible();
 });
 
-test('several workouts today get one row each and a rest day gets none', async ({
+test('several workouts today get one banner row for the longest run and the others stay on the card', async ({
   page,
   baseURL,
 }) => {
-  const morning = `Morning run ${randomUUID().slice(0, 8)}`;
-  const evening = `Evening ride ${randomUUID().slice(0, 8)}`;
-  const rest = `Rest ${randomUUID().slice(0, 8)}`;
+  const suffix = randomUUID().slice(0, 8);
+  const trail = `Trail run ${suffix}`;
+  const shortRun = `Shakeout ${suffix}`;
+  const ride = `Evening ride ${suffix}`;
+  const core = `Core ${suffix}`;
+  const rest = `Rest ${suffix}`;
   await signIn(page, 'light');
   await planForToday(page, baseURL!, rest, { kind: 'rest', sport: null }, 1);
-  await planForToday(page, baseURL!, evening, { sport: 'cycling', durationSeconds: 5400 }, 1);
-  await planForToday(page, baseURL!, morning, { sport: 'running', durationSeconds: 1800 }, 1);
-  await expect(sessionRow(page, morning)).toHaveCount(1);
-  await expect(sessionRow(page, evening)).toHaveCount(1);
-  await expect(banner(page).getByText(rest)).toHaveCount(0);
-  const titles = await banner(page).locator('[data-today-workout] h2').allTextContents();
-  expect(titles.indexOf(morning)).toBeGreaterThanOrEqual(0);
-  expect(titles.indexOf(morning)).toBeLessThan(titles.indexOf(evening));
-  await sessionRow(page, morning)
+  await planForToday(page, baseURL!, core, { sport: 'fitness_equipment', durationSeconds: 600 }, 1);
+  await planForToday(page, baseURL!, ride, { sport: 'cycling', durationSeconds: 7200 }, 1);
+  await planForToday(page, baseURL!, shortRun, { sport: 'running', durationSeconds: 900 }, 1);
+  await planForToday(
+    page,
+    baseURL!,
+    trail,
+    { sport: 'running', sportSubgroup: 'trail_running', durationSeconds: 3300 },
+    1,
+  );
+  await expect(banner(page).locator('[data-today-workout]')).toHaveCount(1);
+  await expect(sessionRow(page, trail)).toHaveCount(1);
+  for (const other of [shortRun, ride, core, rest]) {
+    await expect(banner(page).getByText(other)).toHaveCount(0);
+    await expect(
+      page
+        .locator(`[data-date="${await dateToday(page)}"]`)
+        .getByRole('button', { name: `Open ${other}`, exact: true }),
+    ).toBeVisible();
+  }
+  await sessionRow(page, trail)
     .getByRole('button', { name: 'Mark completed', exact: true })
     .click();
   await expect(
-    sessionRow(page, morning).getByRole('button', { name: 'Completed', exact: true }),
+    sessionRow(page, trail).getByRole('button', { name: 'Completed', exact: true }),
   ).toBeDisabled();
-  await expect(
-    sessionRow(page, evening).getByRole('button', {
-      name: 'Mark completed',
-      exact: true,
-    }),
-  ).toBeEnabled();
+});
+
+test('a day without a run gets the bike ride in the banner', async ({ page, baseURL }) => {
+  const suffix = randomUUID().slice(0, 8);
+  const ride = `Indoor ride ${suffix}`;
+  const gym = `Gym ${suffix}`;
+  await signIn(page, 'dark');
+  await planForToday(page, baseURL!, gym, { sport: 'fitness_equipment', durationSeconds: 5400 }, 1);
+  await planForToday(page, baseURL!, ride, { sport: 'cycling', durationSeconds: 3600 }, 1);
+  await expect(banner(page).locator('[data-today-workout]')).toHaveCount(1);
+  await expect(sessionRow(page, ride)).toHaveCount(1);
 });
 
 test('the banner is hidden on another week and back on the week of today', async ({

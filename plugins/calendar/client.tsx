@@ -27,7 +27,7 @@ import { WeeklySummary } from './weekly-summary';
 import { DuplicateWeekDialog } from './duplicate-week-dialog';
 import { weeklySleep, weeklyHrv } from './weekly-sleep';
 import { TodayBanner } from './today-banner';
-import { todaySessions } from './today-sessions';
+import { todaySession } from './today-sessions';
 import {
   LinkWorkoutDialog,
   WorkoutEditor,
@@ -403,7 +403,7 @@ function OnlineCalendar({
         todayBanner={
           <TodayBanner
             today={today}
-            workouts={todaySessions(data, today, from)}
+            workout={todaySession(data, today, from)}
             units={data.profile?.units ?? 'metric'}
             onOpenSession={setSelectedId}
           />

@@ -73,30 +73,28 @@ function TodaySession({
 
 export function TodayBanner({
   today,
-  workouts,
+  workout,
   units,
   onOpenSession,
 }: {
   today: string;
-  workouts: Workout[];
+  workout: Workout | undefined;
   units: 'metric' | 'imperial';
   onOpenSession: (id: string) => void;
 }) {
   const [announcement, setAnnouncement] = useState('');
-  if (!workouts.length) return null;
+  if (!workout) return null;
   const dateText = `Today, ${dateLabel(today, { weekday: 'long', day: 'numeric', month: 'long' })}`;
   return (
-    <section className="calendar-today-banner" aria-label="Today's sessions">
-      {workouts.map((workout) => (
-        <TodaySession
-          key={workout.id}
-          workout={workout}
-          dateText={dateText}
-          units={units}
-          onOpenSession={onOpenSession}
-          onMarked={(title) => setAnnouncement(`${title} marked completed`)}
-        />
-      ))}
+    <section className="calendar-today-banner" aria-label="Today's session">
+      <TodaySession
+        key={workout.id}
+        workout={workout}
+        dateText={dateText}
+        units={units}
+        onOpenSession={onOpenSession}
+        onMarked={(title) => setAnnouncement(`${title} marked completed`)}
+      />
       <span role="status" aria-atomic="true" className="sr-only">
         {announcement}
       </span>

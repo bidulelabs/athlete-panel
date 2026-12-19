@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Agent access and coaching
+
+- An assistant allowed to create races and goals can now also propose changes to an existing race or goal inside its dates: title, date, type, priority and notes. You review each change as a before and after row, and a race stored without a type reads **Trail** before. The permission is now called **Create and change races and goals**. Connections already approved to create races and goals gain this, so check their dates under **Agent workspace → Connected agents** or disconnect them. Update the training skills from your instance or checkout. During the [coordinated upgrade](development.md#agent-event-update-upgrade), run `pnpm db:migrate` to record the new Agent Bridge version in the stored composition. There is no new SQL migration, and nothing changes in saved data.
+
 ## v0.16.0 (2026-12-19)
 
 You can now mark today's workout complete from Calendar, take a circuit PDF to the gym and save an indoor ride directly from Trainer.
@@ -36,8 +40,6 @@ You can now mark today's workout complete from Calendar, take a circuit PDF to t
 1. Keep a verified backup and the matching release for rollback. Follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/v0.16.0/docs/development.md#coordinated-upgrades-and-plugin-activation) or [local update](https://github.com/bidulelabs/athlete-panel/blob/v0.16.0/docs/development.md#updating-a-local-checkout). For source installations, rebuild and run `pnpm db:migrate` before restarting web and worker together. This applies Training migration 004 and Activity Records migration 007 and records the updated plugin versions, [even if Trainer is disabled](https://github.com/bidulelabs/athlete-panel/blob/v0.16.0/docs/features/trainer-control.md#upgrading-trainer).
 2. Check [proxy limits and storage for workout files](https://github.com/bidulelabs/athlete-panel/blob/v0.16.0/docs/development.md#workout-files-upgrade). Allow space for larger backups. Reload open tabs and open Calendar online once on each device before using files offline.
 3. Update the CLI and training skills from your instance or checkout. Existing connections keep their permissions. Previous Full coaching connections now appear as **Customized**. To allow profile changes, [approve a new connection](https://github.com/bidulelabs/athlete-panel/blob/v0.16.0/docs/development.md#agent-profile-update-upgrade) with **Full coaching** or select **Allow proposals to change goals and heart rate settings** under **Customize permissions**.
-
-- An assistant allowed to create races and goals can now also propose changes to an existing race or goal inside its dates: title, date, type, priority and notes. You review each change as a before and after row, and a race stored without a type reads **Trail** before. The permission is now called **Create and change races and goals**. Connections already approved to create races and goals gain this, so check their dates under **Agent workspace → Connected agents** or disconnect them. Update the training skills from your instance or checkout. During the [coordinated upgrade](development.md#agent-event-update-upgrade), run `pnpm db:migrate` to record the new Agent Bridge version in the stored composition. There is no new SQL migration, and nothing changes in saved data.
 
 ## v0.15.0 (2026-12-17)
 

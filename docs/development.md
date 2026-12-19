@@ -638,7 +638,7 @@ Before replacing a manual Compose release that ran backups as root, [create and 
 
 ### Workout files upgrade
 
-Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) with a fresh verified backup. Run `pnpm db:migrate` during maintenance to apply Training migration `004-workout-files.sql` and record Training 2.37.0, Calendar 2.10.0 and Agent Bridge 2.32.0 in the installed composition. The migration adds three tables. There is no media directory to mount. For rollback, restore the matching backup and previous application build together.
+Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) with a fresh verified backup. Run `pnpm db:migrate` during maintenance to apply Training migration `004-workout-files.sql` and record Training 2.37.0, Calendar 2.10.0 and Agent Bridge 2.33.0 in the installed composition. The migration adds three tables. There is no media directory to mount. For rollback, restore the matching backup and previous application build together.
 
 Install the pinned packages, rebuild web and worker together and serve the generated public reader, `sw.js` and `workout-pdf-worker.mjs` from the web origin. The PDF worker must be served as JavaScript. Check free space for database growth, encrypted backups and restore staging.
 

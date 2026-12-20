@@ -22,6 +22,48 @@ const reviewNotice = (page: Page) =>
     { exact: true },
   );
 
+test('race tabs and all four nutrition phases fit without scrolling', async ({ page, baseURL }) => {
+  await signIn(page, 'light');
+  const race = await createRace(page, baseURL!);
+  await page.goto(`/races?race=${race}&tab=nutrition`);
+  const views = page.getByRole('tablist', { name: 'Race views' });
+  const phases = page.getByRole('tablist', { name: 'Nutrition phase' });
+  const tabs = phases.getByRole('tab');
+  await expect(tabs).toHaveText(['Days before', 'Breakfast', 'During the race', 'Recovery']);
+  for (const [width, scale] of [
+    [page.viewportSize()!.width, 100],
+    [320, 100],
+    [320, 200],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = size + '%';
+    }, scale);
+    for (const list of [views, phases]) {
+      expect(
+        await list.evaluate((el) => ({
+          horizontal: el.scrollWidth - el.clientWidth,
+          vertical: el.scrollHeight - el.clientHeight,
+        })),
+      ).toEqual({ horizontal: 0, vertical: 0 });
+    }
+    const bounds = (await phases.boundingBox())!;
+    const rows = new Set<number>();
+    for (const tab of await tabs.all()) {
+      const box = (await tab.boundingBox())!;
+      rows.add(box.y);
+      expect(box.x).toBeGreaterThanOrEqual(bounds.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+      if (width === 320) expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    if (width === 320) expect(rows.size).toBe(scale === 200 ? 4 : 2);
+  }
+  await tabs.first().press('ArrowLeft');
+  await expect(tabs.last()).toBeFocused();
+  await expect(tabs.last()).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tabpanel', { name: 'Recovery', exact: true })).toBeVisible();
+});
+
 for (const theme of ['light', 'dark']) {
   test(`set nutrition targets and phase texts by keyboard (${theme})`, async ({
     page,

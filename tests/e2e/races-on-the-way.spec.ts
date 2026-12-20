@@ -82,6 +82,17 @@ for (const theme of ['light', 'dark']) {
       await expect(weeks.locator('[data-slot="badge"]')).toHaveCount(1);
       await expect(weeks).not.toContainText('Ridge Sky 25');
       await expect(weeks).not.toContainText('Summer goal');
+      if (info.project.name === 'mobile') {
+        await page.setViewportSize({ width: 320, height: 800 });
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+          .toBe(320);
+        await expect(page.locator('.phone-navigation')).toBeInViewport({ ratio: 1 });
+        await page.getByLabel('Target', { exact: true }).focus();
+        await page
+          .getByRole('button', { name: 'Save preparation', exact: true })
+          .click({ trial: true });
+      }
       await page.locator('.race-countdown').screenshot({
         path: `.runtime/browser/races-on-the-way-${theme}-${info.project.name}.png`,
       });

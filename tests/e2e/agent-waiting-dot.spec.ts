@@ -6,9 +6,7 @@ const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Isolated E2E_PASSWORD required.');
 
 async function proposalsWaiting(page: Page) {
-  const link = page.getByRole('link', { name: 'Agent workspace', exact: true });
-  const opener = page.getByRole('button', { name: 'Open navigation', exact: true });
-  if (!(await link.isVisible()) && (await opener.isVisible())) await opener.click();
+  const link = page.getByRole('link', { name: 'Assistant', exact: true });
   await expect(link).toBeVisible();
   const description = await link.evaluate(
     (element) =>
@@ -61,7 +59,7 @@ test('the Agent workspace link says how many proposals wait and stops once one i
 
     await page.clock.fastForward(31_000);
     await expect.poll(() => proposalsWaiting(page)).toBe(waitingBefore + 1);
-    const link = page.getByRole('link', { name: 'Agent workspace', exact: true });
+    const link = page.getByRole('link', { name: 'Assistant', exact: true });
     await expect(link).toHaveAccessibleDescription(/waiting for review$/);
     await expect(link.locator('.nav-dot')).toBeVisible();
 
@@ -96,7 +94,7 @@ test('the count follows new proposals while Agent workspace stays open and keeps
     const first = `Waiting dot first ${info.project.name} ${randomUUID().slice(0, 6)}`;
     await agent.submit(first);
     await proposalsWaiting(page);
-    await page.getByRole('link', { name: 'Agent workspace', exact: true }).click();
+    await page.getByRole('link', { name: 'Assistant', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Agent workspace', exact: true })).toBeVisible();
     const row = page.locator('.proposal-row').filter({ hasText: first });
     await expect(row).toBeVisible();
@@ -127,7 +125,7 @@ test('a count read that started before the last review cannot bring the dot back
     await staleRead.held;
 
     await proposalsWaiting(page);
-    await page.getByRole('link', { name: 'Agent workspace', exact: true }).click();
+    await page.getByRole('link', { name: 'Assistant', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Agent workspace', exact: true })).toBeVisible();
     await page
       .locator('.proposal-row')

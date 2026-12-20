@@ -14,7 +14,7 @@ Specification status: **approved and implemented**.
 
 Requirement source: the owner's request on 2026-10-25 for a minimal three-step flow after `pnpm run setup` and first sign-in. No durable conversation link is available. The owner subsequently requested implementation of this specification on 2026-10-25, accepting the flow, dismissal policy, upgrade behavior and implementation scope.
 
-The owner approved adding Activity sources to the welcome wizard and Settings on 2026-11-27. Existing deployments use their saved connections for sidebar shortcuts. [Execution record](../plans/apple-health-workout-import.md#activity-source-setup)
+The owner approved adding Activity sources to the welcome wizard and Settings on 2026-11-27. Existing deployments use their saved connections to identify selected providers. [Execution record](../plans/apple-health-workout-import.md#activity-source-setup)
 
 The browser accepts older workspace and onboarding responses that omit the activity-source list. In those responses a connected Garmin account supplies the Garmin shortcut. An explicitly empty list keeps both source shortcuts hidden.
 
@@ -106,7 +106,7 @@ The actions are **Back** and **Open my calendar**. The primary action saves onbo
 
 ### Settings and existing installations
 
-**Settings → Activity sources** lets owners add another provider or open the management page for a provider they already chose. The sidebar shows enabled providers after the owner chooses them or when a saved credential already exists. As a result, an upgraded Garmin installation goes straight to the workspace with its Garmin shortcut, encrypted key, records and import checkpoints. Apple Health can be added when the owner is ready. Source selection is independent of deploy-time plugin activation.
+**Settings → Activity sources** lets owners add another provider or open the management page for a provider they already chose. An enabled provider shows **Manage** after the owner chooses it or when a saved credential already exists. Other enabled providers show **Add**. An upgraded Garmin installation keeps its encrypted key, records, import checkpoints and shortcut when a sync fact is available. Apple Health can be added when the owner is ready. Source selection is independent of deploy-time plugin activation.
 
 ### Appearance, saving and resuming
 
@@ -137,7 +137,7 @@ An additive migration classifies existing owners; new owner bootstrap initialize
 | Dialog and shell | [Modal/error primitives](../../packages/ui/src/primitives.tsx), [authenticated workspace](../../packages/ui/src/workspace.tsx), existing navigation/theme | Add the stepper, focus/close behavior and authenticated onboarding contribution. Prefer one generic workspace-level contribution slot registered by the athlete plugin; the current slot contract only supports calendar, inspector and dashboard. Update SDK/registry generation for that additive slot; keep feature content out of the host shell. |
 | Progress and API | Host settings storage, transactions, authenticated [plugin operation dispatcher](../../apps/web/app/api/plugins/[id]/[operation]/route.ts) | Owner-only operations for saving preferences/step, Back, defer, resume and complete; shared schemas and safe onboarding state in `/api/workspace`. Keep generic lifecycle metadata in host storage, preference rules in the athlete/domain services. An application coordinator commits profile changes, audit and progress together. Agent grants cannot call these operations. |
 | Eligibility | [Owner bootstrap/recovery](../../packages/host/src/auth.ts), migration coordinator | Add immutable migration and new-owner initialization. Recovery must leave existing progress untouched. No new terminal question. |
-| Activity sources | [Garmin connection services](../../plugins/garmin/service.ts) and [Apple Health pairing](../../plugins/apple-health/phone-setup.tsx) | The athlete plugin renders choices and mounts the enabled provider contribution. An owner-only operation stores choices in host settings. Saved provider credentials contribute to the sidebar projection. |
+| Activity sources | [Garmin connection services](../../plugins/garmin/service.ts) and [Apple Health pairing](../../plugins/apple-health/phone-setup.tsx) | The athlete plugin renders choices and mounts the enabled provider contribution. An owner-only operation stores choices in host settings. Saved provider credentials contribute to the selected sources. |
 | Status refresh | Existing polling and worker-health projection | Poll setup progress, sanitized provider status and the worker heartbeat about every 10 seconds while the dialog is visible. Refresh on return and preserve provider backoff. |
 | Documentation | [Setup](local-setup.md), [training](training-workspace.md), [Garmin](garmin-import.md), [architecture](../architecture.md) | On implementation, document the terminal/sign-in/dialog boundary, Settings resume action and new contracts; preserve command authority in the development guide. |
 
@@ -185,7 +185,7 @@ The synthetic browser captures show the Activity sources step in both themes. [D
 
 [Shared progress contracts](../../packages/contracts/src/onboarding.ts), [host lifecycle storage](../../packages/host/src/onboarding.ts) and the [application coordinator](../../instance/onboarding.ts) implement server-saved revisions, idempotency, atomic preference/audit/progress changes and terminal completion. The additive [athlete migration](../../plugins/athlete/migrations/003-onboarding.sql) marks upgraded owners as existing; owner bootstrap initializes new progress and password recovery preserves it. No browser password-creation step was added.
 
-The owner-only `POST /api/plugins/athlete/onboarding` accepts typed actions. `POST /api/plugins/athlete/choose-activity-source` saves a choice idempotently under the domain write lock. `GET /api/onboarding` returns progress, sanitized provider status and worker heartbeat. The workspace response includes the selected-source projection used by the sidebar. [Activity source coordinator](../../instance/activity-sources.ts)
+The owner-only `POST /api/plugins/athlete/onboarding` accepts typed actions. `POST /api/plugins/athlete/choose-activity-source` saves a choice idempotently under the domain write lock. `GET /api/onboarding` returns progress, sanitized provider status and worker heartbeat. The workspace response includes the selected sources used by the chooser and navigation. [Activity source coordinator](../../instance/activity-sources.ts)
 
 Verification uses [transaction tests](../../tests/integration/onboarding.test.ts), [status/contract tests](../../tests/unit/onboarding.test.ts), [browser flows](../../tests/e2e/onboarding.spec.ts) and the existing Garmin/week-start suites. Browser fixtures run against an explicitly isolated database; demo seeding deliberately identifies its already-populated owner as existing. The migration must be applied through the coordinated upgrade procedure before serving this build on an existing instance. Real Garmin credentials, native screen-reader behavior and a physical mobile keyboard require separate manual verification.
 

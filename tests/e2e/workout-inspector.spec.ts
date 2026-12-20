@@ -9,6 +9,8 @@ import { switchTheme } from './theme';
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
 
+test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'wait' }));
+
 async function preview(page: Page, sessionExpires?: string) {
   if (test.info().project.name === 'desktop')
     await page.setViewportSize({ width: 1600, height: 1000 });

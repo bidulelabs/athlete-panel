@@ -12,7 +12,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 22px 0 20px;
+  padding: 14px 0 2px;
 }
 .calendar-toolbar h1 {
   flex: 1;
@@ -202,6 +202,11 @@
   }
 }
 
+@media (pointer: coarse) {
+  .calendar-toolbar > button.calendar-toolbar-action {
+    min-height: 44px;
+  }
+}
 @media (max-width: 760px) {
   .calendar-toolbar {
     padding: 12px 0 8px;
@@ -226,6 +231,8 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+}
+@media (max-width: 1000px) {
   .calendar-sticky {
     border-bottom: 1px solid var(--line);
   }

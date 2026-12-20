@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { test, expect, type Page } from '@playwright/test';
 import postgres from 'postgres';
@@ -41,17 +42,22 @@ const dialog = (page: Page) => page.getByRole('dialog', { name: 'Welcome to Athl
 
 async function expectSourceShortcuts(page: Page, chosen: string[]) {
   await expect(dialog(page)).toBeHidden();
-  const mobileMenu = page.getByRole('button', { name: 'Open navigation', exact: true });
-  const mobile = await page.evaluate(() => matchMedia('(max-width: 760px)').matches);
-  if (mobile) await mobileMenu.click();
-  const navigation = page.getByRole('navigation', { name: 'Main navigation' });
-  await expect(navigation).toBeVisible();
+  await navigate(page, 'Settings');
+  const sources = page.getByRole('link', { name: /^Activity sources/ });
+  await sources.click();
   for (const name of ['Garmin import', 'Apple Health']) {
-    await expect(navigation.getByRole('link', { name, exact: true })).toHaveCount(
-      chosen.includes(name) ? 1 : 0,
+    const source = name === 'Garmin import' ? 'Garmin' : name;
+    const selected = chosen.includes(name);
+    await expect(page.getByRole('button', { name: `Manage ${source}`, exact: true })).toHaveCount(
+      selected ? 1 : 0,
+    );
+    await expect(page.getByRole('button', { name: `Add ${source}`, exact: true })).toHaveCount(
+      selected ? 0 : 1,
     );
   }
-  if (mobile) await page.getByRole('button', { name: 'Close navigation', exact: true }).click();
+  await page.goBack();
+  await expect(sources).toBeFocused();
+  await page.goBack();
 }
 
 test('Escape closes onboarding after a backdrop click moves focus to body', async ({
@@ -287,7 +293,7 @@ for (const theme of ['light', 'dark']) {
     await page.goto('/settings');
     const directory = page.getByRole('navigation', { name: 'Settings sections' });
     const titles = directory.locator('strong');
-    const permanent = ['Athlete profile', 'Coaching', 'App status', 'Activity sources'];
+    const permanent = ['Athlete profile', 'Coaching', 'App status', 'Activity sources', 'Plugins'];
     await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
     const prompt = page.getByRole('region', { name: 'Welcome setup' });
     const start = prompt.getByRole('button', { name: 'Start setup', exact: true });
@@ -563,6 +569,24 @@ test('an existing Garmin owner adds Apple Health from Settings and keeps the imp
   await expect(
     page.getByRole('button', { name: 'Create upload token', exact: true }),
   ).toBeVisible();
+  const back = page.getByRole('link', { name: 'Back to Activity sources' });
+  await expect(back).toHaveAttribute('href', '/settings?tab=activity-sources');
+  await back.press('Enter');
+  await expect(page).toHaveURL(/\/settings\?tab=activity-sources$/);
+  for (const [name, path] of [
+    ['Garmin', '/garmin'],
+    ['Apple Health', '/apple-health'],
+  ]) {
+    await page.getByRole('button', { name: `Manage ${name}`, exact: true }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe(path);
+    await page.reload();
+    await expect(page.locator('.workspace-pages')).toHaveCount(0);
+    await back.click();
+    await expect(page.getByRole('tab', { name: 'Activity sources' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  }
   await expectSourceShortcuts(page, ['Garmin import', 'Apple Health']);
   expect(await sql`select id,status,progress from host.jobs where plugin_id='garmin'`).toEqual(
     jobs,

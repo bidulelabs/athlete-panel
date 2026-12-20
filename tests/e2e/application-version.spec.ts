@@ -35,7 +35,11 @@ for (const theme of ['light', 'dark']) {
       await page.goto('/' + path);
       if (path === 'settings') {
         const directory = page.getByRole('navigation', { name: 'Settings sections' });
-        await expect(directory.getByRole('link')).toHaveCount(4);
+        await expect(directory.getByRole('link')).toHaveCount(5);
+        await expect(directory.getByRole('link', { name: /^Plugins/ })).toHaveAttribute(
+          'href',
+          '/plugins',
+        );
         await expect(directory.getByRole('link', { name: /^Coaching/ })).toHaveAttribute(
           'href',
           '/settings?tab=coaching',
@@ -109,8 +113,7 @@ test('Settings wraps long names and versions without pushing links offscreen', a
       scale: 'css',
     });
   }
-  if (info.project.name === 'mobile')
-    await page.getByRole('button', { name: 'Open navigation' }).click();
+
   const owner = page.locator('.owner-row');
   await expect(owner).toContainText(name);
   expect(await owner.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);

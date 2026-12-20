@@ -63,6 +63,12 @@ test('shared controls and all app pages retain usable themes, navigation and key
     const tab = tabs.getByRole('tab', { name, exact: true });
     await expect(tab).toHaveAttribute('aria-selected', 'true');
     await expect(tab).toBeFocused();
+    expect(
+      await tabs.evaluate((list) => ({
+        horizontal: list.scrollWidth - list.clientWidth,
+        vertical: list.scrollHeight - list.clientHeight,
+      })),
+    ).toEqual({ horizontal: 0, vertical: 0 });
   }
   await page.goto('/calendar');
   const trigger = page.locator('.calendar-session').first();
@@ -78,9 +84,9 @@ test('shared controls and all app pages retain usable themes, navigation and key
   await expect(page.getByRole('complementary', { name: 'Workout details' })).not.toBeVisible();
   await expect(trigger).toBeFocused();
   if (info.project.name === 'mobile') {
-    const opener = page.getByRole('button', { name: 'Open navigation' });
+    const opener = page.getByRole('button', { name: /^Account menu/ });
     await opener.click();
-    await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Account menu' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(opener).toBeFocused();
   }

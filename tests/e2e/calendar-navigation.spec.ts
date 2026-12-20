@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { isPluginWrite } from '../support/plugin-write';
 import {
   calendarDateOption,
@@ -109,8 +110,7 @@ for (const theme of ['light', 'dark']) {
     await expectPhoneDayAtTop(page, '2029-12-20');
     await page.reload();
     await expectPhoneDayAtTop(page, '2029-12-20');
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-    await page.getByRole('link', { name: 'Calendar', exact: true }).click();
+    await navigate(page, 'Calendar');
     await expectPhoneDayAtTop(page, '2030-01-18');
   });
 
@@ -264,7 +264,12 @@ for (const theme of ['light', 'dark']) {
     await page.locator('[data-date="2030-01-21"]').scrollIntoViewIfNeeded();
     const sticky = page.locator('.calendar-sticky');
     const mobile = info.project.name === 'mobile';
-    await expect.poll(async () => (await sticky.boundingBox())!.y).toBe(mobile ? 56 : 0);
+    if (mobile) {
+      const tabs = page.getByRole('navigation', { name: 'Calendar pages' });
+      await expect.poll(async () => (await tabs.boundingBox())!.y).toBe(56);
+      expect((await tabs.boundingBox())!.height).toBe(45);
+    }
+    await expect.poll(async () => (await sticky.boundingBox())!.y).toBe(mobile ? 101 : 0);
     for (const name of ['Previous week', 'Today', 'Next week']) {
       const button = page.getByRole('button', { name, exact: true });
       await expect(button).toBeInViewport();
@@ -418,8 +423,7 @@ test('a date picked while a phone opening is loading takes precedence', async ({
   const requested = page.waitForRequest(athleteWeek);
   const finished = page.waitForResponse(athleteWeek);
   try {
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-    await page.getByRole('link', { name: 'Calendar', exact: true }).click();
+    await navigate(page, 'Calendar');
     await requested;
     await goToCalendarDate(page, '2029-12-20');
   } finally {
@@ -476,9 +480,7 @@ test('a failed initial week keeps the loaded dates and Settings usable through r
     await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
   }
 
-  const menu = page.getByRole('button', { name: 'Open navigation' });
-  if (await menu.isVisible()) await menu.click();
-  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await navigate(page, 'Settings');
   const directory = page.getByRole('navigation', { name: 'Settings sections' });
   await directory.getByRole('link', { name: /^Athlete profile/ }).click();
   const displayName = page.getByLabel('Display name');
@@ -746,6 +748,21 @@ test('editing the year announces the committed date and leaves browser shortcuts
   await year.fill('2026');
   await next.click();
   await expect(picker.getByRole('grid')).toHaveAccessibleName('February 2026');
+});
+
+test('enlarging text keeps the date and month controls visible at 320px', async ({ page }) => {
+  await preview(page);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/calendar?date=2030-01-09');
+  await expectPhoneDayAtTop(page, '2030-01-09');
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  await expectUncovered(page, page.locator('[data-date="2030-01-09"]'));
+  await page.getByRole('button', { name: 'Go to date' }).click();
+  const picker = page.getByRole('dialog', { name: 'Go to date' });
+  await expect(picker.getByRole('button', { name: 'Next month' })).toBeInViewport({ ratio: 1 });
+  expect(await picker.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await picker.getByRole('button', { name: 'Next month' }).click();
+  await expect(picker.getByRole('grid')).toHaveAccessibleName('February 2030');
 });
 
 test('week navigation at the supported limits reveals the week and opens on an enabled day', async ({

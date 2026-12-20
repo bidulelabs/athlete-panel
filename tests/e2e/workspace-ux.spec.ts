@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { createRace, ownerCommand } from './race-helpers';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
@@ -14,15 +15,7 @@ async function login(page: Page, theme: string) {
   await button(page, 'Sign in').click();
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
 }
-async function navigate(page: Page, name: string) {
-  if (await button(page, 'Open navigation').isVisible())
-    await button(page, 'Open navigation').click();
-  await page
-    .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name, exact: true })
-    .press('Enter');
-  await expect(page.getByRole('dialog', { name: 'Navigation', exact: true })).toBeHidden();
-}
+
 const today = () => localDate(new Date(), 'Europe/Paris');
 
 for (const theme of ['dark', 'light']) {
@@ -32,7 +25,7 @@ for (const theme of ['dark', 'light']) {
       ['Add workout', 'Workout title'],
       ['Create plan', 'Plan title'],
     ] as const) {
-      if (name === 'Create plan') await navigate(page, 'Training plans');
+      if (name === 'Create plan') await navigate(page, 'Training plans', true);
       const opener = button(page, name);
       await opener.press('Enter');
       await expect(field(page, title)).toBeFocused();
@@ -119,9 +112,9 @@ for (const theme of ['dark', 'light']) {
   });
   test(`UX-02 browser traversal asks before losing a workout in ${theme}`, async ({ page }) => {
     await login(page, theme);
-    await navigate(page, 'Charts');
+    await navigate(page, 'Charts', true);
     await expect(page).toHaveURL(/\/charts$/);
-    await navigate(page, 'Calendar');
+    await navigate(page, 'Calendar', true);
     await button(page, 'Add workout').click();
     const title = field(page, 'Workout title');
     await title.fill('Long ride');
@@ -139,7 +132,7 @@ for (const theme of ['dark', 'light']) {
     await button(page, 'Add workout').click();
     await expect(title).toHaveValue('');
     await page.keyboard.press('Escape');
-    await navigate(page, 'Charts');
+    await navigate(page, 'Charts', true);
     await page.goBack();
     await button(page, 'Add workout').click();
     await title.fill('Keep on forward');
@@ -398,7 +391,7 @@ test('UX-02 browser Back protects dated entries, completion and plan drafts', as
   ] as const) {
     await page.goto('/charts');
     await expect(page.getByRole('heading', { name: 'Charts', exact: true })).toBeVisible();
-    await navigate(page, item === 'Create plan' ? 'Training plans' : 'Calendar');
+    await navigate(page, item === 'Create plan' ? 'Training plans' : 'Calendar', true);
     if (item === 'Log workout') await button(page, 'Open ' + title).click();
     else if (item !== 'Create plan') {
       await goToCalendarDate(page, date);

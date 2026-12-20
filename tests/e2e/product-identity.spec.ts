@@ -22,9 +22,7 @@ test('Athlete Panel identity fits login and navigation and keeps the existing th
     ),
   ).toBe(true);
   await expect(page).toHaveTitle('Calendar · Athlete Panel');
-  const opener = page.getByRole('button', { name: 'Open navigation' });
-  if (await opener.isVisible()) await opener.click();
-  const brand = page.locator('.sidebar .brand, .navigation-sheet .brand');
+  const brand = page.locator('.brand:visible');
   await expect(brand).toHaveText('Athlete Panel.');
   expect(await brand.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await expect(brand).toBeInViewport();
@@ -49,11 +47,9 @@ test('every page names itself in the browser tab', async ({ page }) => {
     await page.goto(path);
     await expect(page).toHaveTitle(`${title} · Athlete Panel`);
   }
-  const opener = page.getByRole('button', { name: 'Open navigation' });
-  if (await opener.isVisible()) await opener.click();
   await page
-    .locator('.sidebar, .navigation-sheet')
-    .getByRole('link', { name: 'Training plans', exact: true })
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('link', { name: 'Season', exact: true })
     .click();
   await expect(page).toHaveTitle('Training plans · Athlete Panel');
 });

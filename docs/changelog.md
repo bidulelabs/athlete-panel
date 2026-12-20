@@ -22,7 +22,9 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Navigation
 
-- The sidebar now shows one short fact under some entries: today's session under **Calendar**, the next race and its countdown under **Races**, last night's sleep under **Health**, the last sync under **Garmin import** and the proposals waiting under **Agent workspace**. A line is left out when there is nothing to say. The privacy line, the theme switch and **Sign out** moved into a menu opened from the account row at the bottom. Upgrade as usual: `pnpm db:migrate` records the new Calendar, Race analysis, Health and Garmin plugin versions, and open tabs need a reload.
+- Calendar now includes Activities, Season brings together plans and races, and Progress groups Training charts with Health & Recovery. Assistant opens the existing Agent workspace. Phones keep these four destinations in a bottom bar. Find Settings and other tools below the desktop navigation or under the phone avatar. With enlarged text, the phone bar and chart shortcuts can use two rows to keep labels readable.
+- Find **Plugins** directly below **Activity sources** in the Settings list. Open **Activity sources** to add or manage Garmin and Apple Health. Existing bookmarks still work. The Settings and Races tabs no longer scroll vertically. On narrow screens, all four race nutrition phases fit in two rows.
+- Short facts show today's training, the next race, last night's sleep, pending proposals and Garmin sync when available. Open the account menu for privacy information, theme and sign-out. As part of the usual upgrade, `pnpm db:migrate` records the Calendar, Race analysis, Health and Garmin versions that supply facts. Reload open tabs. Grouping pages requires no additional migration.
 
 ## v0.16.0 (2026-12-19)
 

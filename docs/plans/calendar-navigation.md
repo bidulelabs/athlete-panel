@@ -77,7 +77,7 @@ The Calendar plugin owns the month grid, the visible day selection and navigatio
 
 Activation uses the existing Calendar plugin registration and the normal application build and restart. Rollback uses the previous application build with the same database.
 
-Screenshots from the synthetic browser tests show the picker and the selected day on both layouts. [Desktop picker](../images/calendar-month-picker/desktop-light-picker.png) · [Desktop selection](../images/calendar-month-picker/desktop-dark-selected.png) · [Phone picker](../images/calendar-month-picker/phone-dark-picker.png) · [Phone selection](../images/calendar-month-picker/phone-light-selected.png)
+The [archived browser screenshots](https://github.com/bidulelabs/athlete-panel/tree/d1c32140d3150f78b29ed7aa784ab1d95a81796a/docs/images/calendar-month-picker) show the month picker and the selected day on desktop and phone.
 
 Verification used isolated PostgreSQL 17 databases on loopback. The production build passed. The repository checks passed, including both type checks, 983 unit tests and documentation validation. All 362 integration tests passed. Thirteen Playwright suites on the finished build passed 132 scenarios with four existing project-specific skips. They covered exact-day selection, keyboard and touch, visible-week arrows, delayed and failed loads, summary expansion, workout inspection and logging in light and dark themes. The desktop picker and the 320px phone sheet were also inspected in the built app. Build and test logs and the light and dark screenshots are in the ignored `.runtime/month-picker/` directory. The local synthetic preview runs on port 3164.
 

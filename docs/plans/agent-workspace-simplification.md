@@ -104,11 +104,11 @@ Verification used two synthetic databases on a disposable local PostgreSQL 17 in
 
 The receipt ships in Agent Bridge 2.9.1. The upgrade records the revised composition before the web and worker restart. Rollback requires a previous artifact with its matching recorded composition or recovery of the verified pre-upgrade backup. Verification used a local preview. [Local update procedure](../development.md#updating-a-local-checkout) · [Coordinated upgrades](../development.md#coordinated-upgrades-and-plugin-activation)
 
-The PR screenshots show the same synthetic assistant in the desktop and phone layouts. [Desktop in dark theme](../images/permission-receipt/desktop-dark.png) · [Phone in light theme](../images/permission-receipt/phone-light.png) · [Issue 186](https://github.com/bidulelabs/athlete-panel/issues/186)
+The [archived receipts](https://github.com/bidulelabs/athlete-panel/tree/d1c32140d3150f78b29ed7aa784ab1d95a81796a/docs/images/permission-receipt) show the same synthetic assistant on desktop in dark mode and on a phone in light mode, including the message after pairing closes. [Issue 186](https://github.com/bidulelabs/athlete-panel/issues/186)
 
 ### Review follow-up · 2026-12-02
 
-The receipt now changes the instruction when the ten-minute pairing window closes. The original conversation or terminal confirms a saved credential with **Connected.** The owner can reopen the original approval link while access is active. Grant expiry and revocation show the same inactive message when the signed-in owner revisits the link. [Receipt after the pairing window closes](../images/permission-receipt/pairing-closed.png)
+The receipt now changes the instruction when the ten-minute pairing window closes. The original conversation or terminal confirms a saved credential with **Connected.** The owner can reopen the original approval link while access is active. Grant expiry and revocation show the same inactive message when the signed-in owner revisits the link.
 
 The desktop and phone browser cases passed for a deadline crossing while reading the receipt, a later visit, expiry, revocation and an explicit decline. Focus stayed on **Shared data details** when the pairing instruction changed. All 48 cases across the five affected browser suites passed. The layout check also passed across 24 combinations of viewport, theme and permissions, plus 200% zoom.
 

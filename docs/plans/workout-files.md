@@ -40,13 +40,7 @@ Checks use synthetic data. The initial test runs used isolated databases on a lo
 
 ### Screenshots
 
-The local UI review covered 44 views in both themes on desktop and an emulated phone. The examples below use synthetic workouts and original illustrations.
-
-| Desktop | Phone |
-| --- | --- |
-| [Choose a file for an exercise](../images/workout-files/desktop-light-picker.png) | [Read a circuit PDF](../images/workout-files/phone-light-pdf.png) |
-| [Manage the library](../images/workout-files/desktop-dark-library.png) | [Compare preparation and log files](../images/workout-files/phone-dark-log.png) |
-| [Review an agent's attachments](../images/workout-files/desktop-dark-proposal.png) | [Confirm a PDF and a shared exercise image](../images/workout-files/phone-light-proposal.png) |
+The local UI review covered 44 views in both themes on desktop and an emulated phone. The [archived screenshots](https://github.com/bidulelabs/athlete-panel/tree/d1c32140d3150f78b29ed7aa784ab1d95a81796a/docs/images/workout-files) show the file picker, library, PDF reader, workout log and agent attachment review using synthetic workouts and original illustrations.
 
 ### Local results
 

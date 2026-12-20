@@ -59,6 +59,6 @@ The mockups abbreviate some lists and measurements. Preserve complete plugin pag
 
 ## Verification and release details
 
-[Development and verification guide](../development.md) · [Synthetic desktop and phone comparisons](../design/astra-v2/README.md)
+Follow the [verification guide](../development.md#verification) to run the desktop and phone scenarios above.
 
 Host API 1.10.0 and Calendar 2.11.0, Race analysis 1.30.0, Health 1.4.0 and Garmin 2.8.0 add a slot and no migration or stored data change. Upgrade through the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the four versions in the stored composition. Until they are recorded, the web readiness check returns 503 and the worker does not start. Reload open browser tabs to use the matching slots.

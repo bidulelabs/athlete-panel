@@ -607,5 +607,12 @@ test('connect an agent to several races, at most five, without shortening the pr
         headers: { Authorization: `Bearer ${pending.token}` },
         data: {},
       });
+    // The season lives beyond the connection. Remove this fixture's six
+    // races so subsequent Season checks see their own priority and timeline.
+    const removed = await owner('training/mutate', {
+      idempotencyKey: randomUUID(),
+      commands: races.map(({ id }) => ({ action: 'event.delete', id, expectedRevision: 1 })),
+    });
+    expect(removed.ok(), await removed.text()).toBe(true);
   }
 });

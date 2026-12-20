@@ -5,8 +5,8 @@ import {
   type ChartsSummary,
   type ChartsSummaryInput,
 } from '@athlete-panel/contracts';
-import { useMemo, useState, type ComponentType } from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { ArrowUp, ArrowUpRight } from 'lucide-react';
 import {
   addDays,
   Button,
@@ -33,11 +33,15 @@ import './charts.css';
 export const contributions = { 'year-recap': YearRecapEntry };
 
 type SectionFigure = ComponentType<{ summary: ChartsSummary; today: string; loading: boolean }>;
-const sections: { template: ChartsSummaryInput['template']; Figure: SectionFigure }[] = [
-  { template: 'volume-and-climbing', Figure: VolumeAndClimbingFigure },
-  { template: 'estimated-training-load', Figure: TrainingLoadFigure },
-  { template: 'resting-heart-rate-hrv', Figure: RestingHeartRateHrvFigure },
-  { template: 'weekly-heart-rate-zones', Figure: WeeklyHeartRateZonesFigure },
+const sections: {
+  template: ChartsSummaryInput['template'];
+  label: string;
+  Figure: SectionFigure;
+}[] = [
+  { template: 'volume-and-climbing', label: 'Volume', Figure: VolumeAndClimbingFigure },
+  { template: 'estimated-training-load', label: 'Load', Figure: TrainingLoadFigure },
+  { template: 'resting-heart-rate-hrv', label: 'HR & HRV', Figure: RestingHeartRateHrvFigure },
+  { template: 'weekly-heart-rate-zones', label: 'Zones', Figure: WeeklyHeartRateZonesFigure },
 ];
 const periods = {
   '4': 'Last 4 weeks',
@@ -51,6 +55,74 @@ type Period = keyof typeof periods;
 
 const weekCount = (from: string, to: string) =>
   Math.round((Date.parse(to) - Date.parse(from)) / (7 * 86400000)) + 1;
+
+function ChartShortcuts({ period }: { period: string }) {
+  const navigation = useRef<HTMLElement>(null);
+  const [current, setCurrent] = useState(0);
+  useEffect(() => {
+    const bar = navigation.current!;
+    const charts = sections.map(({ template }) => document.getElementById(template)!);
+    function update() {
+      const edge = bar.getBoundingClientRect().bottom;
+      const last =
+        window.scrollY > 0 &&
+        window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+      // On tall screens several short sections can share the same final scroll position.
+      // Keep the chosen section active while its heading is still below the sticky bar.
+      if (last) {
+        const focused = charts.findIndex((chart) => chart === document.activeElement);
+        if (focused >= 0 && charts[focused]!.getBoundingClientRect().top >= edge - 1) {
+          setCurrent(focused);
+          return;
+        }
+      }
+      const index =
+        charts.filter((chart) => chart.getBoundingClientRect().top <= edge + 16).length - 1;
+      setCurrent(last ? charts.length - 1 : Math.max(0, index));
+    }
+    const observer = new ResizeObserver(() => {
+      for (const chart of charts)
+        chart.style.setProperty('--shortcuts-height', bar.offsetHeight + 'px');
+      update();
+    });
+    observer.observe(bar);
+    charts.forEach((chart) => observer.observe(chart));
+    window.addEventListener('scroll', update, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', update);
+    };
+  }, []);
+  function jump(id: string, index: number) {
+    const target = document.getElementById(id);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'start' });
+    setCurrent(index);
+  }
+  return (
+    <nav ref={navigation} className="chart-shortcuts" aria-label="Chart sections">
+      {sections.map(({ template, label }, index) => (
+        <button
+          key={template}
+          type="button"
+          aria-controls={template}
+          aria-current={index === current ? 'location' : undefined}
+          onClick={() => jump(template, index)}
+        >
+          {label}
+        </button>
+      ))}
+      <button
+        type="button"
+        aria-label="Back to chart period"
+        onClick={() => jump('chart-period', 0)}
+      >
+        <span>{period}</span>
+        <ArrowUp size={15} />
+      </button>
+    </nav>
+  );
+}
 
 export default function ChartsPage({ data }: PluginPageProps) {
   const { weekStartsOn, envelope, navigate } = useWorkspace();
@@ -100,21 +172,25 @@ export default function ChartsPage({ data }: PluginPageProps) {
   }, [period, currentWeek, season, phaseDates, customFrom, customTo, weekStartsOn, today]);
   return (
     <>
-      <PageHeader title="Charts" />
-      <div className="charts-filters">
-        <Field label="Period">
-          <NativeSelect value={period} onChange={(event) => setPeriod(event.target.value)}>
-            {Object.entries(periods)
-              .filter(([value]) => value !== 'phases' || phaseDates)
-              .map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-          </NativeSelect>
-        </Field>
+      <div className="chart-period" id="chart-period" tabIndex={-1}>
+        <PageHeader
+          title="Charts"
+          actions={
+            <Field label="Period">
+              <NativeSelect value={period} onChange={(event) => setPeriod(event.target.value)}>
+                {Object.entries(periods)
+                  .filter(([value]) => value !== 'phases' || phaseDates)
+                  .map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+              </NativeSelect>
+            </Field>
+          }
+        />
         {period === 'custom' && (
-          <>
+          <div className="charts-filters">
             <Field label="From">
               <Input
                 type="date"
@@ -129,10 +205,11 @@ export default function ChartsPage({ data }: PluginPageProps) {
                 onChange={(event) => setCustomTo(event.target.value)}
               />
             </Field>
-          </>
+          </div>
         )}
       </div>
       <ErrorMessage error={typeof selection === 'string' ? selection : undefined} />
+      {typeof selection !== 'string' && <ChartShortcuts period={periods[period]} />}
       {typeof selection !== 'string' &&
         sections.map(({ template, Figure }) => (
           <ChartSection
@@ -172,7 +249,7 @@ function ChartSection({
   const request = useMemo(() => ({ template, weekStart, weeks }), [template, weekStart, weeks]);
   const chart = useChartsSummary(request);
   return (
-    <section className="charts-section">
+    <section id={template} tabIndex={-1} className="charts-section">
       <ErrorMessage error={chart.error} />
       {chart.error && (
         <Button variant="outline" onClick={chart.retry}>

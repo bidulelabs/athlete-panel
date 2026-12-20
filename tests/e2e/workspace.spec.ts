@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { checkPublicDemo } from '../../scripts/lib/check-public-demo';
 import { randomUUID } from 'node:crypto';
 import { checkSetupDialog, standaloneAgent } from '../support/agent-cli';
@@ -22,15 +23,6 @@ async function login(page: Page) {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   }
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
-}
-
-async function navigate(page: Page, title: string) {
-  const opener = page.getByRole('button', { name: 'Open navigation' });
-  if (await opener.isVisible()) await opener.click();
-  await page
-    .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name: title, exact: true })
-    .click();
 }
 
 async function today(page: Page) {

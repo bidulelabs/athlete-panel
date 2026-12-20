@@ -4,6 +4,7 @@ import { PublicDemoContext } from './markdown-content';
 export { PublicDemoContext } from './markdown-content';
 import { Alert } from './index';
 import { useWorkspaceNavigation } from './provider';
+import { BackToSettings } from './settings-link';
 import {
   WorkspaceFrame,
   NavigationIcon,
@@ -40,6 +41,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentType,
@@ -292,21 +294,27 @@ export function WorkspaceApp({
   const [refreshing, setRefreshing] = useState(false);
   const refreshSequence = useRef(0);
   const profile = envelope?.state.profile;
-  const openLocation = useCallback(() => {
-    const next = window.location.pathname === '/' ? '/calendar' : window.location.pathname;
-    if (next === '/calendar') {
-      const { date: requested, workoutId } = calendarReviewFromSearch(window.location.search);
-      setInitialWorkoutId(workoutId);
-      if (requested || window.matchMedia(workspaceMobileQuery).matches) {
-        setAnchorDate(
-          requested ??
-            (profile === undefined ? undefined : localDate(new Date(), profile?.timezone)),
-        );
-        setCalendarVisit((visit) => visit + 1);
+  const openLocation = useCallback(
+    (event: PopStateEvent) => {
+      const next = window.location.pathname === '/' ? '/calendar' : window.location.pathname;
+      if (next === '/calendar') {
+        const { date: requested, workoutId } = calendarReviewFromSearch(window.location.search);
+        setInitialWorkoutId(workoutId);
+        // Workspace links dispatch a synthetic event after the draft guard.
+        // Browser history, normal phone entry and explicit dates keep their own rules.
+        const localReturn = !event.isTrusted && path === '/activities' && !window.location.search;
+        if (requested || (!localReturn && window.matchMedia(workspaceMobileQuery).matches)) {
+          setAnchorDate(
+            requested ??
+              (profile === undefined ? undefined : localDate(new Date(), profile?.timezone)),
+          );
+          setCalendarVisit((visit) => visit + 1);
+        }
       }
-    }
-    setPath(next);
-  }, [profile]);
+      setPath(next);
+    },
+    [path, profile],
+  );
   useEffect(() => {
     window.addEventListener('popstate', openLocation);
     return () => window.removeEventListener('popstate', openLocation);
@@ -327,9 +335,14 @@ export function WorkspaceApp({
     },
     [endSession],
   );
+  const visiblePages = activePages.filter((page) => page.showInSidebar?.(envelope) ?? true);
   const navigationFactPluginIds = new Set(
     slots
-      .filter((slot) => slot.kind === 'navigation-fact' && activeIds.has(slot.pluginId))
+      .filter(
+        (slot) =>
+          slot.kind === 'navigation-fact' &&
+          visiblePages.some((page) => page.pluginId === slot.pluginId),
+      )
       .map((slot) => slot.pluginId),
   );
   const factState = useTodayState(
@@ -543,6 +556,19 @@ export function WorkspaceApp({
     [reloadSavedData, endSession],
   );
   const navigate = useWorkspaceNavigation();
+  const hasSettings = visiblePages.some((page) => page.path === '/settings');
+  const content = useRef<HTMLDivElement>(null);
+  const pluginsHeading = useRef<HTMLHeadingElement>(null);
+  const previousPath = useRef(path);
+  useLayoutEffect(() => {
+    // The directory unmounts while the shell owns the Plugins page.
+    if (previousPath.current === '/settings' && path === '/plugins') {
+      pluginsHeading.current?.focus({ preventScroll: true });
+    } else if (previousPath.current === '/plugins' && path === '/settings') {
+      content.current?.querySelector<HTMLAnchorElement>('a[href="/plugins"]')?.focus();
+    }
+    previousPath.current = path;
+  }, [path]);
   const workspaceValue: WorkspaceContextValue | null =
     loaded && envelope
       ? {
@@ -579,7 +605,8 @@ export function WorkspaceApp({
   return (
     <PublicDemoContext.Provider value={publicDemo}>
       <WorkspaceFrame
-        pages={activePages.filter((page) => page.showInSidebar?.(envelope) ?? true)}
+        publicDemo={publicDemo}
+        pages={visiblePages}
         path={path}
         displayName={profile?.displayName}
         pluginsPending={envelope?.plugins.some((p) => p.pending)}
@@ -597,16 +624,20 @@ export function WorkspaceApp({
         }
         navigate={navigate}
         offline={disconnected && path === '/calendar'}
-        onSignOut={async () => {
-          try {
-            await onSessionEnd?.().catch(() => {});
-            const response = await fetch('/api/auth/logout', { method: 'POST' });
-            if (!response.ok) throw new Error();
-            window.location.assign('/login');
-          } catch {
-            setError('Unable to sign out. Reconnect and try again.');
-          }
-        }}
+        onSignOut={
+          disconnected
+            ? undefined
+            : async () => {
+                try {
+                  await onSessionEnd?.().catch(() => {});
+                  const response = await fetch('/api/auth/logout', { method: 'POST' });
+                  if (!response.ok) throw new Error();
+                  window.location.assign('/login');
+                } catch {
+                  setError('Unable to sign out. Reconnect and try again.');
+                }
+              }
+        }
       >
         {error && !(disconnected && path === '/calendar' && (loaded || offlineFallback)) && (
           <div className="page-error">
@@ -653,15 +684,27 @@ export function WorkspaceApp({
           </div>
         ) : (
           <WorkspaceContext.Provider value={workspaceValue}>
-            <div className="page-content" key={path === '/calendar' ? path + calendarVisit : path}>
+            <div
+              ref={content}
+              className="page-content"
+              key={path === '/calendar' ? path + calendarVisit : path}
+            >
               {path === '/plugins' ? (
-                <PluginsPage publicDemo={publicDemo} />
+                <>
+                  {hasSettings && <BackToSettings />}
+                  <PluginsPage publicDemo={publicDemo} headingRef={pluginsHeading} />
+                </>
               ) : currentPage ? (
-                <currentPage.component
-                  data={workspaceValue.data}
-                  refresh={refresh}
-                  request={request}
-                />
+                <>
+                  {hasSettings && (path === '/garmin' || path === '/apple-health') && (
+                    <BackToSettings sources />
+                  )}
+                  <currentPage.component
+                    data={workspaceValue.data}
+                    refresh={refresh}
+                    request={request}
+                  />
+                </>
               ) : (
                 <EmptyState
                   title="This workspace is not available"
@@ -821,7 +864,13 @@ function PluginActivationControl({
   );
 }
 
-function PluginsPage({ publicDemo }: { publicDemo: boolean }) {
+function PluginsPage({
+  publicDemo,
+  headingRef,
+}: {
+  publicDemo: boolean;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+}) {
   const { envelope, request } = useWorkspace();
   const [search, setSearch] = useState('');
   const [handoff, setHandoff] = useState(false);
@@ -838,6 +887,7 @@ function PluginsPage({ publicDemo }: { publicDemo: boolean }) {
       <PageHeader
         eyebrow="YOUR WORKSPACE, EXTENDED"
         title="Plugins"
+        headingRef={headingRef}
         description="Choose the capabilities in your training workspace."
         actions={
           <Button variant="default" className="button primary" onClick={() => setHandoff(true)}>

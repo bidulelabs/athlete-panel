@@ -13,7 +13,9 @@ Use **∞** to hold a recovery past zero and tap it again to advance. Select a f
 
 This plugin is **ERG-first** (watt-range blocks default to the ERG midpoint with a persisted **Zwift Cog / ERG-first** toggle), so single-speed **Zwift Cog** riders never need physical rear shifting. Switching to **Slope · Virtual Grade** reveals `±0.5%` / `±1%` steppers and 1-tap virtual resistance presets (`Easy 0%`, `Flat +1.5%`, `Tempo +3.5%`, `Climb +6%`).
 
-Use **Connect HR** for a watch broadcasting Bluetooth heart rate or a compatible chest strap. A lost heart-rate connection does not pause the ride. Finishing saves an activity and links an eligible scheduled workout. Use **Finish ride** for a partial workout. The device retains a finished ride pending server confirmation. Reopen the private workspace in the same browser to sync.
+With a trainer connected, pedal after **Start ride** or **Resume** to start the clock. The timer waits for a fresh reading above 0 W. The trainer button at the top lets you disconnect and pause the ride.
+
+Use **Connect HR** for a watch broadcasting Bluetooth heart rate or a compatible chest strap. A lost heart-rate connection does not pause the ride. Finishing saves an activity and links an eligible scheduled workout. Use **Finish** beside the flag for a partial workout. The device retains a finished ride pending server confirmation. Reopen the private workspace in the same browser to sync.
 
 If you also record on your watch, review possible duplicates in **Activities**. Confirm that the two recordings represent one ride to keep Trainer measurements and fill gaps from the import. Trainer does not create FIT files.
 

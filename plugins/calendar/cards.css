@@ -20,11 +20,11 @@
   --session-status-color: var(--calendar-card-muted);
   --session-fill: var(--surface);
   display: grid;
-  gap: 7px;
+  gap: 4px;
   width: 100%;
   min-width: 0;
   margin-bottom: 6px;
-  padding: 10px 8px;
+  padding: 8px;
   text-align: left;
   border: 1px solid color-mix(in srgb, var(--session-status-color) 18%, var(--line));
   border-radius: 5px;
@@ -83,9 +83,9 @@
 }
 .calendar-session-details {
   display: grid;
-  gap: 4px;
+  gap: 2px;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.4;
 }
 .calendar-session-recorded {
   font-weight: 600;
@@ -115,7 +115,7 @@
   color: var(--calendar-card-muted);
   font-variant-numeric: tabular-nums;
 }
-@media (max-width: 760px) {
+@media (max-width: 1000px) {
   .calendar-session {
     padding: 12px;
     gap: 8px;
@@ -393,7 +393,7 @@
 .sleep-stage-section .form-footnote + .form-footnote {
   margin-top: 9px;
 }
-@media (max-width: 760px) {
+@media (max-width: 1000px) {
   .calendar-day > .calendar-fact-card {
     grid-column: 2;
     width: calc(100% - 52px);

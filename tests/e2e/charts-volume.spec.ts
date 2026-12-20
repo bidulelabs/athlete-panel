@@ -137,7 +137,7 @@ test('a phase shows its name and target under the weeks and both targets in the 
   const state = elevationAndHeartRateWorkspace();
   state.periods = [winterBuild];
   const selections = await openCharts(page, 'dark', state);
-  await page.getByLabel('Period').selectOption('Plan phases');
+  await page.getByRole('combobox', { name: 'Period', exact: true }).selectOption('Plan phases');
   await expect
     .poll(() => selections.filter((selection) => selection.weeks > 16).length)
     .toBeGreaterThan(0);

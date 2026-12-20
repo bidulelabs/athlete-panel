@@ -4,43 +4,14 @@ import {
   Button,
   ErrorMessage,
   PageHeader,
+  SettingsLink,
   requestId,
   useAction,
   useWorkspace,
 } from '@athlete-panel/ui';
-import { Dumbbell, ArrowLeft, ChevronRight, Server, UserRound, Watch } from 'lucide-react';
-import { useLayoutEffect, useRef, type ComponentPropsWithoutRef, type RefObject } from 'react';
+import { ChevronRight, Dumbbell, Plug, Server, UserRound, Watch } from 'lucide-react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 import './settings-directory.css';
-
-function SettingsLink({
-  href,
-  ...props
-}: Pick<ComponentPropsWithoutRef<'a'>, 'children' | 'className' | 'aria-label'> & {
-  href: string;
-}) {
-  const { navigate } = useWorkspace();
-  return (
-    <a
-      {...props}
-      href={href}
-      onClick={(event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-          return;
-        event.preventDefault();
-        navigate(href);
-      }}
-    />
-  );
-}
-
-export function BackToSettings() {
-  return (
-    <SettingsLink className="settings-back" aria-label="Back to Settings" href="/settings">
-      <ArrowLeft size={16} aria-hidden="true" />
-      Settings
-    </SettingsLink>
-  );
-}
 
 function FinishSetupPrompt() {
   const { envelope, request, publicDemo } = useWorkspace();
@@ -112,28 +83,35 @@ export function SettingsDirectory({ listRef }: { listRef?: RefObject<HTMLElement
     .map(([, name]) => name);
   const rows = [
     {
-      tab: 'profile',
+      href: '/settings?tab=profile',
       title: 'Athlete profile',
       description: data.profile?.displayName || 'Preferences and training zones',
       icon: UserRound,
     },
     {
-      tab: 'coaching',
+      href: '/settings?tab=coaching',
       title: 'Coaching',
       description: 'Training ambition and exercise variety',
       icon: Dumbbell,
     },
     {
-      tab: 'app-status',
+      href: '/settings?tab=app-status',
       title: 'App status',
       description: `${version ? `v${version}` : 'Version unavailable'} · Backups and recovery`,
       icon: Server,
     },
     {
-      tab: 'activity-sources',
+      href: '/settings?tab=activity-sources',
       title: 'Activity sources',
       description: providers.join(' and ') || 'Manage activity connections',
       icon: Watch,
+    },
+    {
+      href: '/plugins',
+      title: 'Plugins',
+      description: 'Manage features and integrations',
+      icon: Plug,
+      pending: envelope.plugins.some((plugin) => plugin.pending),
     },
   ];
   return (
@@ -141,11 +119,19 @@ export function SettingsDirectory({ listRef }: { listRef?: RefObject<HTMLElement
       <PageHeader title="Settings" />
       <FinishSetupPrompt />
       <nav className="settings-directory" aria-label="Settings sections" ref={listRef}>
-        {rows.map(({ tab, title, description, icon: Icon }) => (
-          <SettingsLink className="settings-directory-row" key={tab} href={`/settings?tab=${tab}`}>
+        {rows.map(({ href, title, description, icon: Icon, pending }) => (
+          <SettingsLink
+            className="settings-directory-row"
+            key={href}
+            href={href}
+            aria-describedby={pending ? 'plugins-pending' : undefined}
+          >
             <Icon size={18} aria-hidden="true" />
             <span>
-              <strong>{title}</strong>
+              <strong>
+                {title}
+                {pending && <span className="nav-dot" aria-hidden="true" />}
+              </strong>
               <small>{description}</small>
             </span>
             <ChevronRight size={17} aria-hidden="true" />

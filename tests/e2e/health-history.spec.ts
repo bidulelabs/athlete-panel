@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expectAxisContrast } from './chart-contrast';
 import { expectPhoneDayAtTop, firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
@@ -10,17 +11,6 @@ import { switchTheme } from './theme';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
-
-async function navigate(page: Page, name: string) {
-  const opener = page.getByRole('button', { name: 'Open navigation' });
-  if (await opener.isVisible()) await opener.click();
-  const link = page
-    .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name, exact: true });
-  await link.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog', { name: 'Navigation', exact: true })).not.toBeVisible();
-}
 
 async function preview(
   page: Page,
@@ -96,7 +86,7 @@ for (const theme of ['dark', 'light']) {
     if (theme === 'light') await switchTheme(page, info.project.name, 'light');
     await goToCalendarDate(page, '2030-01-07');
     await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
-    await navigate(page, 'Health');
+    await navigate(page, 'Health', true);
     await expect(page.locator('.history-range')).toHaveText('4 Oct – 2 Nov 2026');
     await expect(page.locator('.health-history-values dl > div')).toHaveCount(30);
     await expect(page.locator('.health-hero-label')).toHaveText('26 of 30 nights recorded');
@@ -212,15 +202,19 @@ for (const theme of ['dark', 'light']) {
       if (info.project.name === 'mobile') await expectPhoneDayAtTop(page, '2026-11-02');
       else await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
     };
-    await navigate(page, 'Calendar');
+    await navigate(page, 'Calendar', true);
     await expectCalendarReturn();
     if (info.project.name === 'mobile') await goToCalendarDate(page, '2030-01-07');
-    await navigate(page, 'Health');
+    await navigate(page, 'Health', true);
     await expect(page.locator('.health-history-values dl > div')).toHaveCount(30);
     await expect(page.locator('.history-range')).toHaveText('4 Oct – 2 Nov 2026');
     await page.getByRole('radio', { name: '90 days', exact: true }).click();
     await page.goBack();
+    await expect(page).toHaveURL(/\/charts$/);
+    await page.goBack();
     await expectCalendarReturn();
+    await page.goForward();
+    await expect(page).toHaveURL(/\/charts$/);
     await page.goForward();
     await expect(page.locator('.health-history-values dl > div')).toHaveCount(30);
     await page.reload();
@@ -236,7 +230,7 @@ test('Health points to Charts for resting heart rate and HRV when Charts is enab
     const selection = chartsSummaryInputSchema.parse(route.request().postDataJSON());
     await route.fulfill({ json: chartsSummary(state, selection) });
   });
-  await navigate(page, 'Health');
+  await navigate(page, 'Health', true);
   const pointer = page.getByRole('region', { name: 'Resting heart rate and HRV' });
   await expect(pointer.locator('p')).toHaveText('Compared with your usual range, on Charts.');
   await expect(pointer).not.toContainText(/sleep duration/i);
@@ -254,7 +248,7 @@ test('Health shows the pointer to Charts when the selected period has no records
   page,
 }) => {
   await preview(page);
-  await navigate(page, 'Health');
+  await navigate(page, 'Health', true);
   await chooseHistoryDate(page, '2026-01-15');
   await expect(page.getByText('No health records for these dates')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Manage import' })).toHaveCount(1);
@@ -268,7 +262,7 @@ test('Health shows the pointer to Charts when the selected period has no records
 
 test('Health shows no pointer to Charts when Charts is disabled', async ({ page }) => {
   await preview(page, 'Europe/Paris', 'monday', ['charts']);
-  await navigate(page, 'Health');
+  await navigate(page, 'Health', true);
   await expect(page.locator('.health-metric')).toHaveCount(4);
   await expect(page.getByRole('region', { name: 'Resting heart rate and HRV' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Open Charts' })).toHaveCount(0);
@@ -276,7 +270,7 @@ test('Health shows no pointer to Charts when Charts is disabled', async ({ page 
 
 test('Health uses the athlete timezone independently of Sunday week starts', async ({ page }) => {
   const { requests } = await preview(page, 'America/Los_Angeles', 'sunday');
-  await navigate(page, 'Health');
+  await navigate(page, 'Health', true);
   await expect(page.locator('.health-history-values dl > div')).toHaveCount(30);
   await expect(page.locator('.history-range')).toHaveText('3 Oct – 1 Nov 2026');
   expect(requests).toContainEqual({ from: '2026-10-03', to: '2026-11-01' });
@@ -289,7 +283,7 @@ test('Health hides stale data during failed and overlapping range requests, then
   page,
 }) => {
   await preview(page);
-  await navigate(page, 'Health');
+  await navigate(page, 'Health', true);
   await expect(page.locator('.health-history-values dl > div')).toHaveCount(30);
   await page.route('**/api/workspace?from=2026-10-27&to=2026-11-02', (route) =>
     route.fulfill({ status: 503, json: { error: { message: 'Synthetic outage' } } }),

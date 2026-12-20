@@ -30,10 +30,14 @@ async function preview(page: Page, changes: AuditEntry[] = []) {
   });
   await page.route('**/api/workspace?**', async (route) => {
     const response = await route.fetch();
+    const envelope = await response.json();
     await route.fulfill({
       response,
       json: {
-        ...(await response.json()),
+        ...envelope,
+        // The fixture clock is years past the seeded proposal deadline. Avoid an
+        // unrelated expiry poll while counting the history panel's workspace reads.
+        proposalInbox: { ...envelope.proposalInbox, nextExpiry: null },
         state: data,
         changes: changes.map(({ changes: records, ...entry }) => {
           const subject = records.find((record) => record.entity === entry.summary.split('.')[0]);

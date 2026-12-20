@@ -1,19 +1,10 @@
+import { navigate } from './navigation';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { appleBatch, appleWorkout } from '../fixtures/apple-health';
 import { firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { chooseHistoryDate } from './history-picker';
 import { signIn } from './race-helpers';
-
-async function navigate(page: Page, name: string, heading = name) {
-  const opener = page.getByRole('button', { name: 'Open navigation' });
-  if (await opener.isVisible()) await opener.click();
-  await page
-    .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name, exact: true })
-    .click();
-  await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
-}
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
 
@@ -38,7 +29,7 @@ const activitiesLoaded = (page: Page) =>
 test('Activities opens on the last 30 days and keeps its range apart from Calendar', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   const date = daysAgo(12);
   const watch = appleWorkout(1, {
     uuid: randomUUID(),
@@ -56,6 +47,7 @@ test('Activities opens on the last 30 days and keeps its range apart from Calend
     const calendarWeek = await firstCalendarWeek(page).getAttribute('data-week-start');
 
     await navigate(page, 'Activities');
+    await expect(page.getByRole('heading', { name: 'Activities', exact: true })).toBeVisible();
     const hike = page.getByRole('button', { name: 'View Hiking', exact: true });
     await expect(page.getByRole('radio', { name: '30 days', exact: true })).toBeChecked();
     await expect(hike).toBeVisible();
@@ -81,9 +73,11 @@ test('Activities opens on the last 30 days and keeps its range apart from Calend
     await page.getByRole('button', { name: 'Today', exact: true }).click();
     await expect(hike).toBeVisible();
 
-    await navigate(page, 'Calendar', 'Training calendar');
-    if (info.project.name !== 'mobile')
-      await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', calendarWeek!);
+    await navigate(page, 'Calendar');
+    await expect(
+      page.getByRole('heading', { name: 'Training calendar', exact: true }),
+    ).toBeVisible();
+    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', calendarWeek!);
   } finally {
     await upload({ eliminati: [watch.uuid] });
   }

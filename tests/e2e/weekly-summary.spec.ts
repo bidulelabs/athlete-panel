@@ -13,6 +13,8 @@ async function showDetails(week: Locator) {
   await week.getByText('Sleep, HRV and elevation coverage', { exact: true }).click();
 }
 
+test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'wait' }));
+
 async function preview(page: Page) {
   const data = weeklyFixture();
   let mutations = 0;

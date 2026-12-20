@@ -131,7 +131,9 @@ Weekly comparisons use tabular numerals. Units remain adjacent to their values, 
 
 ## Layout
 
-The desktop shell has a fixed 218px sidebar, 32px workspace padding and a seven-column calendar. The sidebar reduces to 190px below 1250px. Under the name of an entry, a plugin can show one fact line: 11px faint text on at most two lines, a plain statement with no score, verdict or colour about how the athlete is doing, left out when there is nothing to say. The footer is one row, the avatar with the owner's name and **Private instance**, that opens an account menu above it holding **Your server. Your data.**, the theme switch and **Sign out**. The phone shell replaces the sidebar with a sticky navigation bar below 760px; calendar days become a vertical list with a date rail.
+The desktop shell has a fixed 218px sidebar and 32px workspace padding. The sidebar reduces to 190px below 1250px. Use seven Calendar columns above 1000px and a date rail with vertical days on narrower screens. A contextual fact uses 11px secondary text on up to two lines, without a score or verdict. Omit empty facts. Keep Settings, other tools and the compact account row at the foot of the sidebar.
+
+The phone shell uses a 56px sticky header with the brand, theme control and avatar. At widths through 760px and on short landscape phones the primary navigation stays at the bottom. Allow 56px plus the device safe area. When enlarged labels need more room, arrange the four links in two rows with the icons beside their labels. Keep navigation and Calendar controls at least 44px across on touch screens. Reserve the measured space below content and focused controls. Settings, tools and fact shortcuts live in the account popover. Keep dialogs and workout actions above navigation.
 
 The workout inspector sits beside the calendar at wide widths and becomes a shared Radix modal Sheet at 1535px and below. Calendar detail dialogs become bottom sheets below 600px. Weekly headers use container queries so they respond to the available calendar width, including when the inspector is open.
 
@@ -157,7 +159,7 @@ Calendar workout cards use 5px corners, fact cards and icon controls use 6px, an
 
 ### Buttons and inputs
 
-Workspace content begins with each page's own heading and controls, without a repeated workspace label or divider above it. The phone navigation bar retains its brand, navigation and theme controls. Reload controls appear with errors when recovery is needed. Provider import actions live on their feature page; Garmin pairs primary **Sync latest data** with secondary **Refresh date range**.
+For Calendar, Season and Progress, use a short row of underlined page links above the plugin heading when more than one sibling is available. Settings opens a directory with **Plugins** directly below **Activity sources**. Omit the workspace tabs there. Put a return link above the heading on detail pages. On phones, Calendar keeps these links above its sticky date controls. Training has a second, sticky row of chart shortcuts. Keep all sections available while scrolling. Reload controls appear with errors when recovery is needed. Garmin pairs primary **Sync latest data** with secondary **Refresh date range**.
 
 After a workout revision conflict, show the saved value alongside the draft and require an explicit choice for competing changes to the same field. Save recovery uses a secondary **Reload saved data** button within the form's error message, including inside dialogs. Keep it reachable with a 44px minimum height, disable it during the read, and show the reload result nearby. Preserve the draft and dialog while refreshing stored data; reserve **Try again** for the existing workspace-load error action.
 
@@ -203,7 +205,7 @@ A recent verified local backup is a healthy supported state. Keep its off-server
 
 ### Navigation and motion
 
-Navigation combines Lucide icons and text, with orange for the active route, which also carries `aria-current="page"`. A **Skip to main content** link is the first Tab stop on every page: it stays out of sight until focused, then shows as an orange button with a dark label at the top left. A small orange dot at the end of a link says something there needs the owner: Plugins when a plugin change is pending, Agent workspace when proposals wait for review. The Agent workspace dot has a text description for assistive technology that leaves the link's name unchanged. Use the same icon family throughout. State transitions remain short; the weekly reveal uses 180ms. Honor reduced motion while keeping the state change understandable.
+Pair Lucide icons with visible labels for Calendar, Season, Progress and Assistant. Use the accent tint for the active destination, an underline for its selected page and `aria-current="page"` in each navigation landmark. Preserve the first Tab stop, **Skip to main content**, as an orange button with a dark label on focus. Waiting dots mark Settings and Plugins for pending plugin changes and Assistant for proposals. Expose status as a description so the link name stays stable. Give facts that lead elsewhere a separate focusable link. Respect reduced motion, including the 180ms weekly reveal.
 
 ## Do's and Don'ts
 
@@ -226,6 +228,8 @@ Navigation combines Lucide icons and text, with orange for the active route, whi
 ### Shared controls
 
 Use Radix-backed shadcn source exported by `@athlete-panel/ui`. `packages/ui` owns control styles and `--ui-` semantic mappings; `data-theme` remains the theme switch. Use shared Dialog/AlertDialog/Sheet for modal interaction, Native Select and native date fields for those form behaviors, and one shared Tooltip provider. Preserve the orange/graphite palette, compact spacing and restrained dividers. Plugin CSS owns domain layout, prescriptions and charts. Do not add global button/input styles that override shared components. See [shared UI](docs/features/shared-ui.md).
+
+Keep tab labels and their selected state visible without scrolling the tab list. Only the line variant draws a separate indicator. Workspace tabs use the active border. On narrow screens, the four race nutrition phases use two rows with at least 44px per touch target. Stack the phases when enlarged text would split individual words.
 
 ### Markdown content
 

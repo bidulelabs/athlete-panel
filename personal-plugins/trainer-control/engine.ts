@@ -115,8 +115,7 @@ export function startSession(
 ): TrainerSessionState {
   if (!state.plan.segments.length || isSessionActive(state)) return state;
   const ready = state.status === 'completed' ? resetSession(state) : state;
-  // Pausing before the first pedal stroke must not bypass the wait on Resume.
-  const waitForPower = timing === 'onPower' && ready.totalElapsedMs === 0;
+  const waitForPower = timing === 'onPower';
   return {
     ...ready,
     status: waitForPower ? 'waitingForPower' : 'running',

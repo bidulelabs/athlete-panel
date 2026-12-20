@@ -26,7 +26,7 @@
 .settings-directory-row > svg:last-child {
   margin-inline-start: auto;
 }
-.settings-directory-row span {
+.settings-directory-row > span {
   display: grid;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -36,18 +36,13 @@
   color: var(--muted);
   font-size: 13px;
 }
-.settings-back {
-  display: inline-flex;
+.settings-directory-row strong {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  margin-bottom: 6px;
-  color: var(--accent-ink);
-  font-weight: 600;
-  text-decoration: none;
+  gap: 8px;
 }
-.settings-back:hover {
-  text-decoration: underline;
+.settings-directory-row .nav-dot {
+  margin-left: 0;
 }
 
 .injury-timeline {

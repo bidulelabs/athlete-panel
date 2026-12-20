@@ -1,3 +1,4 @@
+import { openTools } from './navigation';
 import { isPluginWrite } from '../support/plugin-write';
 import { test, expect, type Page } from '@playwright/test';
 import postgres from 'postgres';
@@ -140,8 +141,7 @@ test.describe('installed printable example', () => {
       await expect(disable).toBeChecked();
       await setVisibility('visible');
       await expect(page.getByRole('button', { name: 'Print / save PDF' })).toBeVisible();
-      const openMenu = page.getByRole('button', { name: 'Open navigation' });
-      if (await openMenu.isVisible()) await openMenu.click();
+      await openTools(page);
       const link = page.getByRole('link', { name: 'Printable week', exact: true });
       await expect(link).toBeVisible();
 
@@ -150,8 +150,7 @@ test.describe('installed printable example', () => {
       await expect(enable).toBeVisible();
       await setVisibility('visible');
       await expect(link).toHaveCount(0);
-      const closeMenu = page.getByRole('button', { name: 'Close navigation' });
-      if (await closeMenu.isVisible()) await closeMenu.click();
+      if (await page.locator('.mobile-bar').isVisible()) await page.keyboard.press('Escape');
       await expect(unavailable).toBeVisible();
       await expect(page).toHaveURL(/\/printable-training-week$/);
     } finally {
@@ -226,8 +225,7 @@ test.describe('installed printable example', () => {
         path: `.runtime/printable-week-review/plugins-${info.project.name}-${theme}.png`,
         fullPage: true,
       });
-      const menu = page.getByRole('button', { name: 'Open navigation' });
-      if (await menu.isVisible()) await menu.click();
+      await openTools(page);
       await page.getByRole('link', { name: 'Printable week' }).click();
       await expect(
         page.getByRole('heading', { name: 'Printable training week', exact: true }),
@@ -328,8 +326,6 @@ test.describe('installed printable example', () => {
       expect(writes).toEqual([]);
       // Print CSS must not leak after the plugin's page unmounts.
       await page.emulateMedia({ media: 'screen' });
-      const opener = page.getByRole('button', { name: 'Open navigation' });
-      if (await opener.isVisible()) await opener.click();
       await page
         .getByRole('navigation', { name: 'Main navigation' })
         .getByRole('link', { name: 'Calendar', exact: true })

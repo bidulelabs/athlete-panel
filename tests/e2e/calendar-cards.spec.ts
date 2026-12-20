@@ -480,6 +480,13 @@ test('context cards use existing edit, confirmed delete and retry flows', async 
       .click();
     await expect(dialog(page)).not.toBeVisible();
     await expect(injury).toHaveCount(0);
+    // The optimistic card removal can precede the server commit. Confirm persistence
+    // before cleanup takes its snapshot, so it cannot delete the same injury twice.
+    await expect
+      .poll(async () =>
+        (await workspace(page)).injuries.some((record: { id: string }) => record.id === injuryId),
+      )
+      .toBe(false);
   } finally {
     const data = await workspace(page);
     const commands = [

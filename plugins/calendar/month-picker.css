@@ -163,14 +163,6 @@
     gap: 6px;
     padding-inline: 8px;
   }
-  .calendar-week-controls button,
-  .calendar-picker-trigger,
-  .calendar-month-picker button,
-  .calendar-month-controls select,
-  .calendar-month-controls input {
-    min-width: 44px;
-    min-height: 44px;
-  }
   .calendar-month-picker {
     width: 100%;
     max-width: 440px;
@@ -179,7 +171,23 @@
     border-radius: 14px 14px 0 0;
   }
   .calendar-month-controls {
-    grid-template-columns: max-content 4.2em 1fr auto;
+    grid-template-columns: minmax(0, 1fr) 68px 44px 44px;
+  }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .calendar-navigation .calendar-nav-controls button,
+  .calendar-month-picker
+    :is(.calendar-picker-heading, .calendar-month-controls, .calendar-month-grid)
+    button,
+  .calendar-month-controls select,
+  .calendar-month-controls input {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (min-width: 761px) and (pointer: coarse) {
+  .calendar-month-picker {
+    width: 352px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

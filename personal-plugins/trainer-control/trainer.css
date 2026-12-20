@@ -10,14 +10,13 @@
   --trainer-slope-ink: #8cbbed;
   --trainer-slope-soft: rgba(92, 164, 214, 0.12);
   --trainer-slope-line: rgba(92, 164, 214, 0.42);
-  --trainer-success-soft: rgba(142, 170, 142, 0.14);
   display: flex;
   flex-direction: column;
   --hb-heart: #e65772;
   --hb-power: var(--text);
   --hb-cadence: #33b990;
   --hb-ftp: var(--muted);
-  height: calc(100dvh - var(--workspace-sticky-top, 0px));
+  height: calc(100dvh - var(--workspace-sticky-top, 0px) - var(--workspace-bottom, 0px));
   min-height: 520px;
   container-type: inline-size;
   gap: 0;
@@ -29,7 +28,6 @@
   --trainer-slope-ink: #28639a;
   --trainer-slope-soft: #edf5fc;
   --trainer-slope-line: #b4d2ec;
-  --trainer-success-soft: #edf5ee;
 }
 
 .trainer-page .page-header {
@@ -51,49 +49,10 @@
   max-width: 100%;
 }
 
-.trainer-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  max-width: 100%;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 550;
-  white-space: nowrap;
+.trainer-device-label {
+  max-width: min(26ch, 58cqw);
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.trainer-status-pill[data-state='connected'] {
-  border-color: var(--line);
-  background: var(--trainer-success-soft);
-  color: var(--success);
-}
-
-.trainer-status-pill[data-state='reconnecting'] {
-  border-color: var(--accent-line);
-  color: var(--text);
-}
-
-.trainer-status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--faint);
-  flex-shrink: 0;
-}
-
-.trainer-status-pill[data-state='connected'] .trainer-status-dot {
-  background: var(--success);
-}
-
-.trainer-status-pill[data-state='reconnecting'] .trainer-status-dot {
-  background: var(--accent);
 }
 
 .trainer-banner {
@@ -219,6 +178,7 @@
 }
 
 .trainer-page[data-full='true'] {
+  --workspace-bottom: 0px;
   position: fixed;
   inset: 0;
   z-index: 80;
@@ -292,11 +252,6 @@
 .hb-head .trainer-header-actions {
   flex-wrap: nowrap;
   gap: 5px;
-}
-.hb-head .trainer-status-pill {
-  font-size: 11px;
-  max-width: 21cqw;
-  min-height: 30px;
 }
 .hb-head button {
   min-height: 42px;
@@ -645,6 +600,9 @@
   min-height: 48px;
   min-width: 48px;
 }
+.hb-footer .hb-finish {
+  padding-inline: 12px;
+}
 .hb-transport svg {
   fill: currentColor;
 }
@@ -826,8 +784,17 @@
   display: block;
   height: 100%;
 }
+@container (max-width:720px) {
+  .hb-head .trainer-header-actions button span {
+    display: none;
+  }
+  .hb-head .trainer-header-actions button {
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+  }
+}
 @container (max-width:1050px) {
-  .hb-head .trainer-header-actions button span,
   .hb-head h1 {
     position: absolute;
     clip-path: inset(50%);
@@ -838,11 +805,6 @@
   .hb-picker {
     padding-left: 0;
     border: 0;
-  }
-  .hb-head .trainer-header-actions button {
-    width: 44px;
-    min-width: 44px;
-    padding: 0;
   }
   .hb-footer button {
     min-height: 44px;
@@ -907,14 +869,6 @@
   }
 }
 @container (max-width:620px) {
-  .hb-head .trainer-status-pill {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    height: 1px;
-    min-height: 1px;
-    padding: 0;
-  }
   .hb-head {
     min-height: 50px;
   }
@@ -1065,9 +1019,12 @@
     min-width: 40px;
     font-size: 12px;
   }
+  .hb-footer .hb-finish {
+    padding-inline: 8px;
+  }
   .hb-footer {
     position: sticky;
-    bottom: 0;
+    bottom: var(--workspace-bottom, 0px);
     z-index: 2;
     background: var(--bg);
   }
@@ -1112,11 +1069,13 @@
     font-size: 10px;
   }
 }
-@container (max-width:370px) {
+@container (max-width:440px) {
   .hb-footer .hb-step {
     flex-basis: 100%;
     order: -1;
   }
+}
+@container (max-width:370px) {
   .hb-metrics span {
     font-size: 9px;
   }
@@ -1183,7 +1142,7 @@
   .hb-footer {
     padding: 4px 0;
     position: sticky;
-    bottom: 0;
+    bottom: var(--workspace-bottom, 0px);
     background: var(--bg);
   }
   .hb-footer .hb-modes {
@@ -1232,7 +1191,7 @@
 @media (min-height: 551px) {
   .hb-footer {
     position: sticky;
-    bottom: 0;
+    bottom: var(--workspace-bottom, 0px);
     background: var(--bg);
     z-index: 2;
   }

@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { WorkspaceEnvelope, WorkspaceState } from '@athlete-panel/contracts';
@@ -26,15 +27,6 @@ test.afterEach(async ({ page, baseURL }) => {
   uploadedSource = undefined;
   expect(response.ok(), await response.text()).toBe(true);
 });
-
-async function navigate(page: Page, name: string) {
-  const menu = page.getByRole('button', { name: 'Open navigation', exact: true });
-  if (await menu.isVisible()) await menu.click();
-  await page
-    .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name, exact: true })
-    .click();
-}
 
 async function disconnectApple(page: Page, origin: string) {
   const response = await page.request.post('/api/plugins/apple-health/disconnect', {

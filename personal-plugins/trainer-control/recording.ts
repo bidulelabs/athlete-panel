@@ -180,7 +180,8 @@ export function useRideRecording(
     [timezone],
   );
   useEffect(() => {
-    if (session.status === 'idle' || session.status === 'waitingForPower') {
+    // Waiting for watts after Resume still belongs to the same recording.
+    if (session.status === 'idle') {
       ride.current = null;
       setSaved(null);
       setTrace((prev) => (prev.length ? [] : prev));

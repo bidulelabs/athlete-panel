@@ -157,6 +157,14 @@ export function possibleRideMatch(trainer: Activity, watch: Activity) {
     Math.min(a + (trainer.durationSeconds ?? 0), b + (watch.durationSeconds ?? 0)) - Math.max(a, b);
   return Math.abs(a - b) <= 600 && short > 0 && overlap >= short * 0.5;
 }
+
+function rideCandidate(
+  activity: Activity,
+): OperationOutput<'activity-records', 'ride-matches'>[number]['trainer'] {
+  const { id, revision, provider, title, startedAt, durationSeconds } = activity;
+  return { id, revision, provider, title, startedAt, durationSeconds };
+}
+
 export function rideMatches(body: unknown, context: OperationContext) {
   requireOwner(context);
   const { from, to } = contracts['ride-matches'].input.parse(body);
@@ -192,7 +200,11 @@ export function rideMatches(body: unknown, context: OperationContext) {
           (watch) =>
             possibleRideMatch(trainer, watch) && !reviewed.has(trainer.id + ':' + watch.id),
         )
-        .map((watch) => ({ trainer, watch, linkedElsewhere: linked.has(watch.id) })),
+        .map((watch) => ({
+          trainer: rideCandidate(trainer),
+          watch: rideCandidate(watch),
+          linkedElsewhere: linked.has(watch.id),
+        })),
     );
   });
 }

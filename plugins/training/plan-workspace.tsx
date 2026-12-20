@@ -1,7 +1,6 @@
-import type { Plan, TrainingEvent } from '@athlete-panel/contracts';
+import type { Plan, TrainingEvent, Workout } from '@athlete-panel/contracts';
 import {
   Button,
-  NativeSelect,
   Tabs,
   TabsContent,
   TabsList,
@@ -24,7 +23,7 @@ import {
   CircleCheck,
   Timer,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { CompletionEditor, WorkoutEditor, WorkoutInspector, useInspectedWorkout } from './editors';
 import { todayInTimeZone } from './dates';
 import { activePlan } from './season-timeline-positions';
@@ -36,7 +35,7 @@ import { AddPhaseButton } from './phases';
 import { WeekTarget } from './phase-weeks';
 import { PlanTimeline } from './plan-timeline';
 import { PlanSchedule } from './plan-schedule';
-import type { SessionEditor } from './plan-session';
+import { SessionStats, SessionStatus, type SessionEditor } from './plan-session';
 import './plan-workspace.css';
 
 const views = ['overview', 'week', 'phases'] as const;
@@ -44,15 +43,58 @@ function readAddress() {
   const url = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
   return { id: url.get('focus'), week: Number(url.get('week')) };
 }
-export function PlanWorkspace({ onDetails }: { onDetails: (id: string) => void }) {
-  const workspace = useWorkspace();
-  const { data, slots } = workspace;
+export function usePlanFocus() {
+  const [focus, setFocus] = useState(readAddress);
+  useEffect(() => {
+    const read = () => setFocus(readAddress());
+    window.addEventListener('popstate', read);
+    return () => window.removeEventListener('popstate', read);
+  }, []);
+  function choose(id: string, week: number, overview = false) {
+    setFocus({ id, week });
+    const url = new URL(window.location.href);
+    url.searchParams.set('focus', id);
+    if (week) url.searchParams.set('week', String(week));
+    else url.searchParams.delete('week');
+    url.searchParams.delete('phase');
+    if (overview) url.searchParams.delete('tab');
+    window.history.replaceState(window.history.state, '', url);
+  }
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const { data } = useWorkspace();
   const today = todayInTimeZone(data.profile?.timezone);
   const plans = sortPlans(data.plans, today);
-  const [focus, setFocus] = useState(readAddress);
-  const plan = plans.find((p) => p.id === focus.id) ?? activePlan(plans, today) ?? plans[0]!;
+  const plan = plans.find((p) => p.id === focus.id) ?? activePlan(plans, today) ?? plans[0];
+  return { focus, choose, open, setOpen, opener, plans, plan, today };
+}
+export function PlanWorkspace({
+  selection: { focus, choose, plan: currentPlan, plans, today, opener, setOpen, open },
+  onDetails,
+  onEdit,
+}: {
+  selection: ReturnType<typeof usePlanFocus>;
+  onDetails: (id: string) => void;
+  onEdit: (plan: Plan) => void;
+}) {
+  const workspace = useWorkspace();
+  const { data, slots } = workspace;
+  const plan = currentPlan!;
+  const [picked, setPicked] = useState<{ planId: string; day: number; id?: string }>();
+
   const [view, setView] = useTabInAddress(views);
-  const [phaseId, setPhase] = useState<string | null>(null);
+  const [phaseId, selectPhase] = useState(() =>
+    view === 'phases' && typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('phase')
+      : null,
+  );
+  function setPhase(id: string | null) {
+    selectPhase(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set('phase', id);
+    else url.searchParams.delete('phase');
+    window.history.replaceState(window.history.state, '', url);
+  }
   const [inspectId, inspect] = useState<string | null>(null);
   const [editor, setEditor] = useState<SessionEditor | null>(null);
   const workouts = data.workouts.filter(
@@ -86,36 +128,47 @@ export function PlanWorkspace({ onDetails }: { onDetails: (id: string) => void }
         (a.priority ?? 'Z').localeCompare(b.priority ?? 'Z') || a.date.localeCompare(b.date),
     );
   const goal = races[0];
-  function choose(p: Plan, n: number) {
-    setFocus({ id: p.id, week: n });
-    setPhase(null);
-    const url = new URL(window.location.href);
-    url.searchParams.set('focus', p.id);
-    if (n) url.searchParams.set('week', String(n));
-    else url.searchParams.delete('week');
-    window.history.replaceState(window.history.state, '', url);
+  const defaultDay =
+    days.find((d) => d.date === today) ??
+    days.find((d) => d.workouts.some((w) => !w.completion && w.kind !== 'rest')) ??
+    days.find((d) => d.workouts.length) ??
+    days[0]!;
+  const selectedDay =
+    (picked?.planId === plan.id && days.find((d) => d.day === picked.day)) || defaultDay;
+  const selectedSession =
+    selectedDay.workouts.find((w) => w.id === picked?.id) ?? selectedDay.workouts[0];
+  const localToday = weeks[todayWeek - 1]?.days.find((d) => d.date === today);
+  // Pin the initial choice so completing a session never replaces its receipt with the next workout.
+  if (!picked || Math.ceil(picked.day / 7) !== week)
+    setPicked({ planId: plan.id, day: selectedDay.day, id: selectedSession?.id });
+  function pick(day: number, id?: string) {
+    setPicked({ planId: plan.id, day, id });
+    if (Math.ceil(day / 7) !== week) choose(plan.id, Math.ceil(day / 7));
   }
   function showWeek(n: number) {
-    choose(plan, n);
+    if (week !== n) setPicked(undefined);
+    selectPhase(null);
+    choose(plan.id, n);
     if (view === 'phases') setView('week');
+  }
+  function followWorkout(w: Workout) {
+    if (w.schedule.kind === 'plan' && w.schedule.planId === plan.id) pick(w.schedule.day, w.id);
   }
   const close = () => setEditor(null);
   return (
     <div className="season-workspace plan-workspace">
       <PlanHeader
         plan={plan}
-        plans={plans}
         current={current}
-        today={today}
         end={end}
         count={weeks.length}
         goal={RaceLink ? goal : undefined}
-        onPlan={(id) =>
-          choose(
-            plans.find((p) => p.id === id)!,
-            0,
-          )
-        }
+        day={selectedDay.day}
+        open={open}
+        onPlan={(button) => {
+          opener.current = button;
+          setOpen(true);
+        }}
         phases={view === 'phases'}
         setEditor={setEditor}
       />
@@ -139,21 +192,70 @@ export function PlanWorkspace({ onDetails }: { onDetails: (id: string) => void }
               weeks={weeks}
               current={current}
               selected={phaseSelection}
+              onSchedule={() => onEdit(plan)}
               onPhase={setPhase}
               onWeek={showWeek}
             />
           ) : (
             <>
+              {view === 'overview' && localToday && workouts.length > 0 && (
+                <TodaySessions
+                  day={localToday}
+                  onAdd={() => setEditor({ kind: 'add', day: localToday.day })}
+                  onInspect={(id) => {
+                    pick(localToday.day, id);
+                    inspect(id);
+                  }}
+                />
+              )}
+              {view === 'overview' &&
+                (!workouts.length ? (
+                  <div className="plan-intro">
+                    <h2>Start your first week</h2>
+                    <p>
+                      {start
+                        ? 'Select a day to add a workout.'
+                        : 'Add workouts by day. You can schedule the plan whenever you’re ready.'}
+                    </p>
+                    <Button
+                      variant="outline"
+                      onClick={() => setEditor({ kind: 'add', day: selectedDay.day })}
+                    >
+                      Add first workout
+                    </Button>
+                    {!start && (
+                      <Button variant="link" onClick={() => onEdit(plan)}>
+                        Set start date
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <VolumeChart weeks={weeks} current={current} onWeek={showWeek} />
+                ))}
               {view === 'overview' && (
-                <VolumeChart weeks={weeks} current={current} onWeek={showWeek} />
+                <PlanTimeline
+                  plan={plan}
+                  end={end}
+                  selectedWeek={current.date}
+                  onPhase={(id) => {
+                    setPhase(id);
+                    setView('phases');
+                  }}
+                />
               )}
               <WeekSummary
                 current={current}
-                todayWeek={todayWeek}
+                todayWeek={localToday ? todayWeek : 0}
+                onToday={() => {
+                  if (localToday) pick(localToday.day);
+                }}
                 count={weeks.length}
                 showWeek={showWeek}
                 compact={view === 'week'}
-                onPhases={() => setView('phases')}
+                onPhases={() => {
+                  if (phase) setPhase(phase.id);
+                  setView('phases');
+                }}
               />
               {RaceLink &&
                 races
@@ -167,6 +269,9 @@ export function PlanWorkspace({ onDetails }: { onDetails: (id: string) => void }
                   ))}
               <PlanSchedule
                 key={`${plan.id}-${week}`}
+                current={selectedDay}
+                selected={selectedSession}
+                onPick={pick}
                 week={current}
                 today={today}
                 expanded={view === 'week'}
@@ -174,7 +279,6 @@ export function PlanWorkspace({ onDetails }: { onDetails: (id: string) => void }
                 onEditor={setEditor}
                 onInspect={inspect}
               />
-              {view === 'overview' && <PlanTimeline plan={plan} />}
             </>
           )}
         </TabsContent>
@@ -189,11 +293,55 @@ export function PlanWorkspace({ onDetails }: { onDetails: (id: string) => void }
         />
       )}
       {editor?.kind === 'add' && (
-        <WorkoutEditor defaultPlan={plan} defaultDay={editor.day} onClose={close} />
+        <WorkoutEditor
+          defaultPlan={plan}
+          defaultDay={editor.day}
+          onSaved={followWorkout}
+          onClose={close}
+        />
       )}
-      {editor?.kind === 'edit' && <WorkoutEditor workout={editor.workout} onClose={close} />}
+      {editor?.kind === 'edit' && (
+        <WorkoutEditor workout={editor.workout} onSaved={followWorkout} onClose={close} />
+      )}
       {editor?.kind === 'log' && (
         <CompletionEditor workout={editor.workout} onClose={close} onSaved={editor.onSaved} />
+      )}
+    </div>
+  );
+}
+
+function TodaySessions({
+  day,
+  onAdd,
+  onInspect,
+}: {
+  day: PlanWeek['days'][number];
+  onAdd: () => void;
+  onInspect: (id: string) => void;
+}) {
+  return (
+    <div className="plan-today">
+      <strong>Today · {dateLabel(day.date!)}</strong>
+      {day.workouts.length === 0 ? (
+        <Button variant="ghost" onClick={onAdd}>
+          Add a session today
+        </Button>
+      ) : (
+        day.workouts.map((w) => (
+          <Button variant="unstyled" key={w.id} onClick={() => onInspect(w.id)}>
+            <span>
+              <strong>{w.title}</strong>
+              <small>
+                <SessionStats workout={w} />
+              </small>
+            </span>
+            <SessionStatus workout={w} />
+            <span>
+              {w.kind === 'rest' || w.completion ? 'Review' : 'Review / log'}{' '}
+              <ChevronRight size={14} />
+            </span>
+          </Button>
+        ))
       )}
     </div>
   );
@@ -202,6 +350,7 @@ export function PlanWorkspace({ onDetails }: { onDetails: (id: string) => void }
 function WeekSummary({
   current,
   todayWeek,
+  onToday,
   count,
   showWeek,
   compact,
@@ -209,6 +358,7 @@ function WeekSummary({
 }: {
   current: PlanWeek;
   todayWeek: number;
+  onToday: () => void;
   count: number;
   showWeek: (week: number) => void;
   compact: boolean;
@@ -228,7 +378,7 @@ function WeekSummary({
         )}
         <div>
           {date && todayWeek >= 1 && todayWeek <= count && (
-            <Button variant="outline" onClick={() => showWeek(todayWeek)}>
+            <Button variant="outline" onClick={onToday}>
               Today
             </Button>
           )}
@@ -272,6 +422,17 @@ function WeekSummary({
           </dt>
           <dd>
             {current.completed} / {current.planned.sessions}
+            <small className="week-breakdown">
+              {(['partial', 'skipped', 'planned'] as const)
+                .map((s) => {
+                  const n = current.sessions.filter(
+                    (w) => w.kind !== 'rest' && (w.completion?.status ?? 'planned') === s,
+                  ).length;
+                  return n ? `${n} ${s}` : null;
+                })
+                .filter(Boolean)
+                .join(' · ')}
+            </small>
           </dd>
         </div>
         <div>
@@ -281,7 +442,7 @@ function WeekSummary({
           </dt>
           <dd>
             {target ? (
-              <WeekTarget phase={phase} weekStart={date} />
+              <WeekTarget phase={phase} weekStart={date} planned={current.planned} />
             ) : (
               <Button variant="link" onClick={onPhases}>
                 {phase ? 'Calendar weeks' : 'View phases'}
@@ -296,9 +457,9 @@ function WeekSummary({
 
 function PlanHeader({
   plan,
-  plans,
+  open,
   current,
-  today,
+  day,
   end,
   count,
   goal,
@@ -307,35 +468,35 @@ function PlanHeader({
   setEditor,
 }: {
   plan: Plan;
-  plans: Plan[];
+  open: boolean;
   current: PlanWeek;
-  today: string;
+  day: number;
   end: string | null;
   count: number;
   goal?: TrainingEvent;
-  onPlan: (id: string) => void;
+  onPlan: (button: HTMLButtonElement) => void;
   phases: boolean;
   setEditor: (editor: SessionEditor) => void;
 }) {
-  const { date, week, days } = current;
+  const { date, week } = current;
   const start = plan.startDate;
   return (
     <header className="season-hero">
       <div>
         <div className="season-picker">
-          <h2>{plan.title}</h2>
-          <ChevronDown size={20} />
-          <NativeSelect
-            aria-label="Select training plan"
-            value={plan.id}
-            onChange={(event) => onPlan(event.target.value)}
-          >
-            {plans.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title} · {p.startDate ?? 'Unscheduled'}
-              </option>
-            ))}
-          </NativeSelect>
+          <h2>
+            <button
+              className="plan-title"
+              type="button"
+              aria-label={`Select training plan, ${plan.title}`}
+              aria-haspopup="dialog"
+              aria-expanded={open}
+              onClick={(e) => onPlan(e.currentTarget)}
+            >
+              {plan.title}
+              <ChevronDown size={19} />
+            </button>
+          </h2>
         </div>
         <div className="season-meta">
           <span>
@@ -358,12 +519,7 @@ function PlanHeader({
       {phases && start ? (
         <AddPhaseButton defaultStartDate={date ?? start} />
       ) : (
-        <Button
-          aria-label="Add workout"
-          onClick={() =>
-            setEditor({ kind: 'add', day: (days.find((d) => d.date === today) ?? days[0]!).day })
-          }
-        >
+        <Button aria-label="Add workout" onClick={() => setEditor({ kind: 'add', day })}>
           <Plus size={16} />
           <span>Add workout</span>
         </Button>

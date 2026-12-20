@@ -271,3 +271,20 @@
     margin-top: 5px;
   }
 }
+
+@media (max-width: 760px) {
+  .season-workspace .season-meta a {
+    min-height: 44px;
+  }
+  .plan-workspace .week-navigation a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .plan-workspace .season-nav button {
+    min-width: 44px;
+  }
+  .plan-timeline header button {
+    min-height: 44px;
+  }
+}

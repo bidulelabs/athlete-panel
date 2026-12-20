@@ -1,3 +1,4 @@
+import { openPlanDetails, expectPlanAbsent } from './plan-picker';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
@@ -103,7 +104,7 @@ test('review, apply and undo a plan with a phase and its first workout in one pr
     expect(applied.ok(), await applied.text()).toBe(true);
     auditId = (await applied.json()).id;
     await page.goto('/plans');
-    await page.getByRole('button', { name: `Open ${planTitle}` }).click();
+    await openPlanDetails(page, planTitle);
     const plan = page.getByRole('dialog', { name: planTitle });
     const phase = plan.getByRole('group', { name: `${name} phase` });
     await expect(phase).toContainText('Aerobic volume');
@@ -126,7 +127,7 @@ test('review, apply and undo a plan with a phase and its first workout in one pr
     await expect(row.locator('.badge')).toHaveText('Undone');
     undone = true;
     await page.goto('/plans');
-    await expect(page.getByRole('button', { name: `Open ${planTitle}` })).toHaveCount(0);
+    await expectPlanAbsent(page, planTitle);
   } finally {
     if (auditId && !undone) await owner('undo', { id: auditId, idempotencyKey: randomUUID() });
     if (proposalId && !auditId) await owner('reject', { id: proposalId });

@@ -16,6 +16,7 @@ import {
   calendarAddressForDate,
   dateLabel,
   distance,
+  duration,
   useAction,
   useConfirm,
   useDraftNavigation,
@@ -54,11 +55,18 @@ import { SectionList } from './section-list';
 import { endsOf, sectionsFromEnds, type SectionDraft } from './section-layout';
 import { adjustedEstimate, stationArrivals } from './race-day';
 import { effortAndWeatherText, finishTime, elevationLabel, terrainNames } from './presentation';
-import { PlanRace, RaceWeek, RaceOverview, Stops } from './race-overview';
+import { PlanRace, RaceWeek, RaceOverview, Stops, arrivalText } from './race-overview';
 import { daysToRaceText } from './race-season';
 import './race-analysis.css';
 import './race-workspace.css';
 
+function revealStation() {
+  requestAnimationFrame(() => {
+    const target = document.querySelector<HTMLElement>('.race-workspace .course-stop');
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'start' });
+  });
+}
 type CourseCursor = { index: number } | { meters: number };
 type TerrainDraft = SectionDraft & { terrain: number; revision: number };
 type EditorChange = (dirty: boolean, busy: boolean) => void;
@@ -134,14 +142,15 @@ function AnalysisView({
     sections,
     racePlan ?? { stations: [], startTime: null, finishCutoff: null },
   );
-  const stop = day.stations.find(
+  const arrival = day.stations.find(
     (item) =>
       !item.beyondCourse &&
       track &&
       ('meters' in cursor
         ? item.station.distanceMeters === cursor.meters
         : nearestCoursePoint(track, item.station.distanceMeters) === chosen),
-  )?.station;
+  );
+  const stop = arrival?.station;
   const [stretch, setStretch] = useState<Stretch | null>(null);
   const stretchOnCourse = stretchWithin(stretch, lastPointIndex);
   const onSaved = async (fromRevision: number, toRevision: number) => {
@@ -215,6 +224,30 @@ function AnalysisView({
         </EmptyState>
       ) : (
         <>
+          {stop && arrival && (
+            <section className="course-stop" tabIndex={-1}>
+              <header className="season-line">
+                <div>
+                  <h3>{stop.name}</h3>
+                  <p>
+                    {distance(stop.distanceMeters, units)} ·{' '}
+                    {racePlan?.startTime ? 'Arrival' : 'Elapsed'} {arrivalText(arrival)} · Stop{' '}
+                    {duration(stop.stopSeconds)}
+                  </p>
+                </div>
+                <Button variant="outline" onClick={() => onRaceDay(stop.id)}>
+                  Edit station
+                </Button>
+              </header>
+              {draft && <p>Preview with unsaved course edits</p>}
+              {stop.action && <p>{stop.action}</p>}
+              <p>
+                {[stop.water && 'Water', stop.food, stop.dropBag.length > 0 && 'Drop bag']
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </section>
+          )}
           <div className="season-split course-explorer">
             <div>
               {' '}
@@ -255,24 +288,9 @@ function AnalysisView({
                 onStation={(meters) => {
                   onCursor({ meters });
                   setStretch(null);
+                  revealStation();
                 }}
               />
-              {stop && (
-                <section className="course-stop">
-                  <header className="season-line">
-                    <h3>{stop.name}</h3>
-                    <Button variant="outline" onClick={() => onRaceDay(stop.id)}>
-                      Edit station
-                    </Button>
-                  </header>
-                  {stop.action && <p>{stop.action}</p>}
-                  <p>
-                    {[stop.water && 'Water', stop.food, stop.dropBag.length > 0 && 'Drop bag']
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                </section>
-              )}
             </aside>
           </div>
           <section className="race-estimate" aria-label="Finish estimate">
@@ -667,7 +685,9 @@ function SelectedRace({
               disabled={undoing.busy}
             >
               <Layers size={15} />
-              <span>Season planner</span>
+              <span>
+                Season<span className="season-full-label"> planner</span>
+              </span>
             </TabsTrigger>
           </TabsList>
         </div>
@@ -743,6 +763,11 @@ function SelectedRace({
             ) : (
               <RaceDay
                 initialStation={station}
+                onStationReturn={(meters) => {
+                  if (meters != null) onCursor({ meters });
+                  go('course');
+                  revealStation();
+                }}
                 onReviewDraft={preparationDirty ? reviewDraft : undefined}
                 race={value.race}
                 course={value.course}

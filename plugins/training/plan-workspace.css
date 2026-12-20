@@ -85,7 +85,6 @@
 .volume-week svg,
 .volume-bar,
 .volume-week i,
-.volume-number,
 .volume-phases {
   position: absolute;
   pointer-events: none;
@@ -125,7 +124,10 @@
   border-color: var(--surface);
 }
 .volume-number {
-  top: calc(100% + 6px);
+  position: absolute;
+  top: 100%;
+  padding: 5px 0;
+  min-height: 30px;
   left: 0;
   right: 0;
   text-align: center;
@@ -155,7 +157,7 @@
 .plan-workspace [data-role='recovery'] {
   --phase-color: var(--recorded);
 }
-.plan-workspace [data-role='build'] {
+.plan-workspace :is([data-role='base'], [data-role='peak'], [data-role='build']) {
   --phase-color: var(--fact-goal);
 }
 .week-navigation {
@@ -574,6 +576,12 @@
     padding-block: 0;
   }
 }
+@media (max-width: 355px) {
+  .plans-page:has(.plan-workspace) > .page-header .header-actions button[data-slot] {
+    padding-inline: 3px;
+    letter-spacing: -0.02em;
+  }
+}
 @media (max-width: 388px) {
   .plans-page:has(.plan-workspace) > .page-header .header-actions button svg {
     display: none;
@@ -604,5 +612,177 @@
   }
   .weekly-schedule .session-state {
     margin-top: 0;
+  }
+}
+
+.volume-week:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+.volume-gap {
+  position: absolute;
+  bottom: 6px;
+  left: 0;
+  right: 0;
+  font-size: 12px;
+}
+.volume-pages,
+.volume-reading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.volume-pages button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.volume-reading {
+  font-size: 13px;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--muted);
+}
+.volume-reading strong {
+  color: var(--text);
+}
+.volume-chart {
+  margin-top: 22px;
+  height: clamp(130px, 12vw, 185px);
+}
+.volume-phases span,
+.volume-tick {
+  font-size: 12px;
+}
+.volume-phases {
+  top: calc(100% + 33px);
+}
+@media (max-width: 760px) {
+  .volume-pages {
+    order: 3;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .volume-figure .season-line {
+    row-gap: 2px;
+    margin-bottom: 8px;
+  }
+}
+
+.plan-today {
+  display: flex;
+  align-items: center;
+  gap: 8px 18px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+  padding-block: 10px;
+  flex-wrap: wrap;
+}
+.plan-today > strong {
+  color: var(--muted);
+}
+.plan-today > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: min(330px, 100%);
+  min-height: 44px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.plan-today button > span:first-child {
+  margin-right: auto;
+  min-width: 0;
+}
+.plan-today button > span:last-child {
+  display: flex;
+  align-items: center;
+  color: var(--accent-ink);
+  font-weight: 600;
+  white-space: nowrap;
+  gap: 3px;
+}
+.plan-today small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.plan-intro,
+.volume-empty {
+  margin: 20px auto;
+  padding: 16px;
+  background: var(--surface-raised);
+  font-size: 14px;
+  border-radius: 8px;
+}
+.plan-intro h2 {
+  font-size: 18px;
+  font-weight: 650;
+}
+.plan-intro p {
+  margin-block: 8px 16px;
+}
+.plan-intro button,
+.move-days button {
+  min-height: 44px;
+}
+.move-days {
+  display: grid;
+  gap: 4px;
+}
+.move-days > button:not(:last-child) {
+  justify-content: space-between;
+}
+.volume-note {
+  font-size: 13px;
+  color: var(--muted);
+}
+.plan-range {
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.plan-range small,
+.plan-range details,
+.week-breakdown {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: normal;
+}
+.plan-range summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.week-breakdown {
+  width: 100%;
+}
+.plan-workspace .season-stats .week-target {
+  align-items: flex-start;
+}
+@media (max-width: 760px) {
+  .plan-range summary {
+    min-height: 44px;
+    padding-block: 12px;
+  }
+  .plan-workspace .season-stats .week-target button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .plan-today {
+    gap: 2px;
+  }
+  .plan-today button {
+    font-size: 13px;
+    gap: 6px;
+  }
+  .plan-workspace .schedule-item {
+    white-space: normal;
+  }
+  .plan-workspace .day-picker {
+    gap: 2px;
   }
 }

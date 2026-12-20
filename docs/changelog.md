@@ -6,6 +6,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ### Season
 
+- Switch plans beside **Create plan**, jump to today’s workout and move sessions between weeks. Weekly volume and Timeline now support keyboard navigation and show selected dates. Nearby races have separate touch targets and station edits return to the course. No upgrade steps are required.
+
 - [Training plans](features/training-workspace.md#training-plan-overview-and-review) now opens on weekly volume, sessions and targets. Pick a week, move or log a workout, and adjust phases without losing access to plan details. [Races](features/race-preparation.md#season-block) adds a season planner and a trail overview with estimated arrivals and links between the elevation profile, course and training week. Both pages use the existing navigation and themes. No upgrade steps are needed.
 
 ### Races

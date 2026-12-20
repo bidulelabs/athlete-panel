@@ -23,3 +23,23 @@ All interactive checks use synthetic data. Database integration checks and brows
 | Production build | `pnpm build` passed for web and worker. |
 | Browser regressions | 374 targeted Playwright cases passed across desktop and phone projects. After the responsive layout adjustment, 10 cases passed again on the final build, including explicit checks for the tablet week layout and the weekly target editor. |
 | Final responsive review | All 60 combinations of six views, five viewport widths and two themes fit without page-level horizontal overflow in Chromium. Mobile checks used emulation. |
+
+## Season UX audit follow-up
+
+The twelve changes use the existing Training and Race analysis plugins. The shared sidebar and mobile navigation remain unchanged. The plan picker still opens the full details dialog and older links still work. No database or server configuration changes are required.
+
+| Phase | Audit findings | Behavior |
+| --- | --- | --- |
+| 1. Plan and day selection | 01, 02, 11 | Both add actions share the chosen day. Today selects the athlete’s local date. Your plans opens a popover or sheet and new plans become current. An empty plan has explicit first steps. |
+| 2. Daily training | 05, 07, 10 | Today opens the workout inspector. Partial sessions show recorded and planned time. Only aligned, fully measured weeks get a range comparison. Move to day confirms the destination and follows the workout across weeks. |
+| 3. Weekly volume and Timeline | 03, 04, 08, 09 | Week numbers and plots share a control with arrow navigation. Paging keeps a stable scale. A plan starts on its dates. Phases and race pins have full-size alternatives in the dates list. Nearby pins use separate rows. |
+| 4. Race review | 06, 12 | Selecting a station puts its timing and edit action above the course. Save and cancel return to that station. Phone actions name their destinations and a selected race can be opened from its row. |
+
+### Follow-up verification
+
+- [Marker tests](../../tests/unit/marker-lanes.test.ts) exercise date order, collisions, narrow tracks and overflow with a selected race. [Plan tests](../../tests/e2e/plans.spec.ts) cover both add actions, keyboard focus, a partial workout, missing durations, undated planning and an 18-week comparison.
+- [Season tests](../../tests/e2e/season-workspace.spec.ts) exercise desktop drag, confirmed cross-week phone moves, completion, undo, phase editing, station save and cancel and the return to a planned week. [Race tests](../../tests/e2e/race-season.spec.ts) exercise nearby dates and the mobile action on the chosen race.
+- Initial runs exposed missing pins in a crowded season and a missing focus return when the desktop popover became a phone sheet while details were open. The follow-up reserves a place for the selected date and restores focus to the replacement control.
+- The focused browser suites passed 60 plan and 76 race and Season cases. After the final pin and picker adjustments, 46 selected cases passed, including 18 additional cases covering plan creation, direct edits, adjacent markers, station controls, trainer control and ZWO export. This gives 154 distinct cases across the two Chromium projects. All fixtures were synthetic.
+- The final production build and `pnpm check` passed, including 2,395 unit tests, both type checks and documentation validation. ESLint reported 465 warnings and no errors. The isolated integration suite passed 861 tests.
+- Ten views at 320, 390, 768 and 1,440 CSS pixels in light and dark produced 80 captures with no page-level horizontal overflow. Separate checks selected two same-day races and the next day’s race at all three phone and desktop widths in both themes. They also verified the scale and paging of an 18-week plan. Phone tests used emulation.

@@ -1,15 +1,17 @@
+import { openPlanDetails } from './plan-picker';
 import { isPluginWrite } from '../support/plugin-write';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { calendarId } from '../fixtures/calendar';
 import { plansFixture } from '../fixtures/plans';
 import { trainingHistoryFixture } from '../fixtures/training-history';
 import { auditTitle } from '../../plugins/training/history-title';
-import type { AuditEntry } from '@athlete-panel/contracts';
+import { workoutSchema, type AuditEntry } from '@athlete-panel/contracts';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
 
 async function expandAllWeeks(plan: Locator) {
+  await expect(plan).toBeVisible();
   const collapsed = plan.getByRole('button', { name: /^Week \d+$/, expanded: false });
   while (await collapsed.count()) await collapsed.first().click();
 }
@@ -60,9 +62,7 @@ async function preview(page: Page, changes: AuditEntry[] = []) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
   await page.goto('/plans');
-  await expect(
-    page.getByRole('button', { name: 'Open Autumn endurance block', exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Your plans/ })).toBeVisible();
   return { data, writes: () => writes, errors };
 }
 
@@ -235,17 +235,19 @@ test('multiple plans, readable descriptions and ordered weeks in both themes', a
   await expect(page.locator('.page-content')).toBeVisible();
   const trigger = page.getByRole('button', { name: 'Open Autumn endurance block', exact: true });
   const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
-  const switcher = page.getByRole('combobox', { name: 'Select training plan' });
+  const switcher = page.getByRole('button', { name: /^Select training plan/ });
   await expect(switcher).toBeInViewport();
   for (const theme of ['dark', 'light']) {
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;
     }, theme);
+    await switcher.click();
     await expect(page.locator('.plans-list-row')).toHaveCount(3);
     await expect(page.locator('.plans-list')).not.toContainText('known');
     await expect(page.locator('.plans-list')).not.toContainText('without duration');
-    await switcher.scrollIntoViewIfNeeded();
-    await expect(switcher.getByRole('option', { name: /Spring 10 km preparation/ })).toHaveCount(1);
+    await expect(
+      page.getByRole('button', { name: /^Switch to Spring 10 km preparation/ }),
+    ).toHaveCount(1);
     await expect(
       page.getByRole('button', { name: 'Open Spring 10 km preparation', exact: true }),
     ).toBeVisible();
@@ -299,14 +301,14 @@ test('multiple plans, readable descriptions and ordered weeks in both themes', a
       scale: 'css',
     });
     await plan.getByRole('button', { name: 'Close training plan' }).click();
-    await expect(trigger).toBeFocused();
+    await expect(switcher).toBeFocused();
   }
-  await page.getByRole('button', { name: 'Open Winter strength & mobility' }).click();
+  await openPlanDetails(page, 'Winter strength & mobility');
   await expect(page.getByRole('dialog')).toContainText('Unscheduled');
   await expect(page.getByRole('dialog')).toContainText('Days 1–7');
   await expect(page.getByRole('dialog')).toContainText('Duration not set');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Open Spring 10 km preparation' }).click();
+  await openPlanDetails(page, 'Spring 10 km preparation');
   await expect(page.getByRole('button', { name: 'Add first workout' })).toBeVisible();
   expect(writes()).toBe(0);
   expect(errors).toEqual([]);
@@ -316,7 +318,7 @@ test('WD-04: rest, notes-only and undated workouts show only known details', asy
   const { writes } = await preview(page);
   const sheet = page.getByRole('complementary', { name: 'Workout details' });
   const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
-  await page.getByRole('button', { name: 'Open Autumn endurance block' }).click();
+  await openPlanDetails(page, 'Autumn endurance block');
   await expandAllWeeks(plan);
   for (const title of ['Rest and reset', 'Recovery spin']) {
     const open = plan.getByRole('button', { name: `Open ${title}`, exact: true });
@@ -335,7 +337,7 @@ test('WD-04: rest, notes-only and undated workouts show only known details', asy
     await expect(open).toBeFocused();
   }
   await plan.getByRole('button', { name: 'Close training plan' }).click();
-  await page.getByRole('button', { name: 'Open Winter strength & mobility' }).click();
+  await openPlanDetails(page, 'Winter strength & mobility');
   await page.getByRole('button', { name: 'Open Full body strength' }).click();
   await expect(sheet).toContainText('Undated plan');
   await expect(sheet).toContainText('1 exercise');
@@ -346,7 +348,7 @@ test('a plan opens with the week holding today expanded and folds the other week
   page,
 }, info) => {
   await preview(page);
-  await page.getByRole('button', { name: 'Open Autumn endurance block', exact: true }).click();
+  await openPlanDetails(page, 'Autumn endurance block');
   const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
   const firstWeek = plan.getByRole('region', { name: 'Week 1', exact: true });
   const secondWeek = plan.getByRole('region', { name: 'Week 2', exact: true });
@@ -381,7 +383,7 @@ test('workout opens full inspector, nested edit and logging preserve focus and d
   data.profile!.units = 'imperial';
   await page.reload();
   await expect(page.locator('.page-content')).toBeVisible();
-  await page.getByRole('button', { name: 'Open Autumn endurance block' }).click();
+  await openPlanDetails(page, 'Autumn endurance block');
   const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
   await expandAllWeeks(plan);
   const row = plan.getByRole('button', { name: 'Open Threshold intervals', exact: true });
@@ -465,7 +467,7 @@ test('workout opens full inspector, nested edit and logging preserve focus and d
     plan.getByRole('button', { name: 'Edit Threshold intervals', exact: true }),
   ).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Open Autumn endurance block' })).toBeFocused();
+  await expect(page.getByRole('button', { name: /^Your plans/ })).toBeFocused();
   expect(writes()).toBe(0);
   expect(errors).toEqual([]);
 });
@@ -474,7 +476,7 @@ test('plan actions keep failed drafts, confirm duplication/deletion and use curr
   page,
 }, info) => {
   const { data } = await preview(page);
-  await page.getByRole('button', { name: 'Open Autumn endurance block' }).click();
+  await openPlanDetails(page, 'Autumn endurance block');
   const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
   await plan.getByRole('button', { name: 'Edit plan', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Edit training plan', exact: true });
@@ -547,7 +549,7 @@ test('an imperial athlete who changes only the title keeps the stored elevation'
   const { data } = await preview(page);
   data.profile!.units = 'imperial';
   await page.reload();
-  await page.getByRole('button', { name: 'Open Autumn endurance block' }).click();
+  await openPlanDetails(page, 'Autumn endurance block');
   const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
   await expandAllWeeks(plan);
   await plan.getByRole('button', { name: 'Edit Long endurance ride', exact: true }).click();
@@ -571,7 +573,7 @@ test('a profile unit change while the editor is open does not change the elevati
   const { data } = await preview(page);
   data.profile!.units = 'imperial';
   await page.reload();
-  await page.getByRole('button', { name: 'Open Autumn endurance block' }).click();
+  await openPlanDetails(page, 'Autumn endurance block');
   const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
   await expandAllWeeks(plan);
   await plan.getByRole('button', { name: 'Edit Long endurance ride', exact: true }).click();
@@ -597,7 +599,7 @@ test('saving a workout stored without kind or exercises sends only the fields it
   page,
 }) => {
   await preview(page);
-  await page.getByRole('button', { name: 'Open Autumn endurance block' }).click();
+  await openPlanDetails(page, 'Autumn endurance block');
   const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
   await expandAllWeeks(plan);
   await plan.getByRole('button', { name: 'Edit Easy endurance ride', exact: true }).click();
@@ -625,7 +627,7 @@ test('long content, narrow layouts and empty plans remain usable', async ({ page
   data.workouts[0]!.title = 'Long workout abcdefghijklmnopqrstuvwxyz0123456789';
   await page.reload();
   await expect(page.locator('.page-content')).toBeVisible();
-  await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
+  await openPlanDetails(page, title);
   const plan = page.getByRole('dialog', { name: title, exact: true });
   await expandAllWeeks(plan);
   for (const width of info.project.name === 'mobile' ? [320, 390, 768] : [1060, 1280, 1440]) {
@@ -691,7 +693,7 @@ test('plan days link to the calendar, a workout names its plan and a plan opens 
   page,
 }) => {
   await preview(page);
-  await page.getByRole('button', { name: 'Open Autumn endurance block', exact: true }).click();
+  await openPlanDetails(page, 'Autumn endurance block');
   await expandAllWeeks(page.getByRole('dialog', { name: 'Autumn endurance block' }));
   const dayLink = page.getByRole('link', { name: 'Mon 21 Oct', exact: true });
   await expect(dayLink).toHaveAttribute('href', '/calendar?date=2030-10-21');
@@ -719,6 +721,7 @@ test('plans are listed upcoming first, then started, then unscheduled, and the w
   page,
 }) => {
   await preview(page);
+  await page.getByRole('button', { name: /^Your plans/ }).click();
   await expect(page.locator('.plans-list-row strong')).toHaveText([
     'Spring 10 km preparation',
     'Autumn endurance block',
@@ -726,7 +729,10 @@ test('plans are listed upcoming first, then started, then unscheduled, and the w
   ]);
 
   await page.getByRole('button', { name: 'Open Autumn endurance block', exact: true }).click();
-  await page.getByRole('button', { name: 'Add workout', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Autumn endurance block', exact: true })
+    .getByRole('button', { name: 'Add workout', exact: true })
+    .click();
   const editor = page.getByRole('dialog', { name: 'Add workout', exact: true });
   await editor.getByRole('radio', { name: 'Calendar date', exact: true }).click();
   await editor.getByRole('radio', { name: 'Day in a plan', exact: true }).click();
@@ -736,4 +742,112 @@ test('plans are listed upcoming first, then started, then unscheduled, and the w
     'Autumn endurance block',
     'Winter strength & mobility · undated',
   ]);
+});
+
+test('chart labels, keyboard navigation and Today keep both add actions on the selected day', async ({
+  page,
+}, info) => {
+  const { writes } = await preview(page);
+  const number = page.locator('.volume-number');
+  await number.first().click();
+  const selected = page.locator('.volume-chart button[aria-pressed=true]');
+  await expect(selected).toContainText('1');
+  await selected.press('ArrowRight');
+  await expect(selected).toContainText('2');
+  await expect(selected).toBeFocused();
+  await selected.press('Home');
+  await expect(selected).toContainText('1');
+  await number.nth(1).click();
+  await expect(page.locator('.volume-reading')).toContainText('Week 2');
+  await page.getByRole('tab', { name: 'Week planner' }).click();
+  const mobile = info.project.name === 'mobile';
+  if (mobile) await page.locator('.day-picker button').first().click();
+  else await page.locator('.schedule-item').filter({ hasText: 'Recovery spin' }).click();
+  const header = page.locator('.season-hero').getByRole('button', { name: 'Add workout' });
+  const checkDate = async (control: Locator, n: number) => {
+    await control.click();
+    const editor = page.getByRole('dialog', { name: 'Add workout' });
+    await expect(editor.getByLabel('Day in plan')).toHaveValue(String(n));
+    await expect(editor).toContainText(String(20 + n) + ' Oct');
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeHidden();
+  };
+  await checkDate(header, 8);
+  await checkDate(page.getByRole('button', { name: /^Add workout on / }).first(), 8);
+  const today = page.locator('.week-navigation').getByRole('button', { name: 'Today' });
+  await today.click();
+  await checkDate(header, 9);
+  await page.getByRole('button', { name: 'Previous plan week' }).click();
+  await today.click();
+  await checkDate(header, 9);
+  expect(writes()).toBe(0);
+});
+
+test('one picker switches plans, restores focus, and keeps undated planning available', async ({
+  page,
+}) => {
+  const { writes } = await preview(page);
+  const trigger = page.getByRole('button', { name: /^Your plans/ });
+  await trigger.click();
+  await expect(
+    page.getByRole('button', { name: 'Switch to Autumn endurance block' }),
+  ).toHaveAttribute('aria-current', 'true');
+  await page.getByRole('button', { name: 'Switch to Winter strength & mobility' }).click();
+  const current = page.getByRole('button', { name: /^Select training plan, Winter/ });
+  await expect(current).toBeVisible();
+  await current.click();
+  await expect(page.locator('.plans-list')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(current).toBeFocused();
+  await page.getByRole('tab', { name: 'Phases' }).click();
+  await page.getByRole('button', { name: 'Set start date' }).click();
+  await expect(page.getByLabel('Plan title')).toHaveValue('Winter strength & mobility');
+  expect(writes()).toBe(0);
+});
+
+test('a long plan keeps the same scale, gaps, partial durations and a single chart tab stop', async ({
+  page,
+}, info) => {
+  const { data, writes } = await preview(page);
+  const ride = data.workouts.find((w) => w.title === 'Tempo ride')!;
+  data.workouts.push(
+    workoutSchema.parse({
+      ...ride,
+      id: calendarId(601),
+      durationSeconds: 28800,
+      schedule: { kind: 'plan', planId: calendarId(500), day: 126 },
+    }),
+  );
+  ride.completion = workoutSchema.parse({
+    ...ride,
+    completion: {
+      performedDate: '2030-10-29',
+      status: 'partial',
+      source: 'manual',
+      activityId: null,
+      reason: 'Synthetic',
+      durationSeconds: 2880,
+    },
+  }).completion;
+  await page.reload();
+  const firstGroup = info.project.name === 'mobile' ? 'Weeks 1–7 of 18' : 'Weeks 1–12 of 18';
+  await expect(page.locator('.volume-pages')).toContainText(firstGroup);
+  await expect(page.locator('.volume-reading')).toContainText('1 missing');
+  await expect(page.locator('.season-stats')).toContainText('1 partial');
+  await expect(page.locator('.schedule-item').filter({ hasText: 'Tempo ride' })).toContainText(
+    '48m recorded · 1h planned',
+  );
+  const ticks = await page.locator('.volume-tick').allTextContents();
+  const entry = page.locator('.volume-week[tabindex="0"]');
+  await expect(entry).toHaveCount(1);
+  await entry.press('ArrowRight');
+  await expect(entry).toContainText('3');
+  await expect(entry.locator('svg,i')).toHaveCount(0);
+  await expect(page.locator('.volume-pages')).toContainText(firstGroup);
+  await entry.press('End');
+  await expect(entry).toContainText('18');
+  await expect(entry).toBeFocused();
+  await expect(page.locator('.volume-tick')).toHaveText(ticks);
+  await noOverflow(page);
+  expect(writes()).toBe(0);
 });

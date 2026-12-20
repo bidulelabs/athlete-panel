@@ -1,6 +1,7 @@
 import type { Period, Plan } from '@athlete-panel/contracts';
 import { Button, dateLabel, duration, startOfWeek, useWorkspace } from '@athlete-panel/ui';
-import { ChevronRight } from 'lucide-react';
+import { useRef } from 'react';
+import { ChevronRight, ChevronLeft } from 'lucide-react';
 import { type PlanWeek } from './plan-volume';
 import { phaseWeekRows } from './plan-phases';
 import { weekTargets } from './phase-targets';
@@ -9,38 +10,94 @@ import { PhaseBlock } from './phases';
 import { PlanTimeline } from './plan-timeline';
 
 export function volumeLabel(total: { seconds: number | null; missing: number } | undefined) {
-  if (total?.seconds == null) return total?.missing ? 'Unknown' : '—';
-  return duration(total.seconds) + (total.missing ? ' known' : '');
+  if (!total) return '—';
+  const time = total.seconds === null ? (total.missing ? 'Unknown' : '—') : duration(total.seconds);
+  return total.missing ? `${time} · ${total.missing} missing` : time;
 }
 type WeekChoice = { weeks: PlanWeek[]; current: PlanWeek; onWeek: (n: number) => void };
 
 export function VolumeChart({ weeks, current, onWeek }: WeekChoice) {
   const { isMobile } = useWorkspace();
   const limit = isMobile ? 7 : 12;
-  const offset = Math.max(
-    0,
-    Math.min(weeks.length - limit, current.week - 1 - Math.floor(limit / 2)),
-  );
+  const offset = Math.floor((current.week - 1) / limit) * limit;
+  const chart = useRef<HTMLDivElement>(null);
+  function navigate(n: number) {
+    const week = Math.max(1, Math.min(n, weeks.length));
+    onWeek(week);
+    requestAnimationFrame(() =>
+      chart.current
+        ?.querySelector<HTMLButtonElement>('[aria-pressed=true]')
+        ?.focus({ preventScroll: true }),
+    );
+  }
   const visible = weeks.slice(offset, offset + limit);
   const ceiling = Math.max(
     1,
-    ...visible.flatMap((w) => [w.planned.seconds ?? 0, w.recorded?.seconds ?? 0]),
+    ...weeks.flatMap((w) => [w.planned.seconds ?? 0, w.recorded?.seconds ?? 0]),
   );
   const step = Math.max(
     900,
     Math.ceil(ceiling / 4 / (ceiling > 7200 ? 3600 : 900)) * (ceiling > 7200 ? 3600 : 900),
   );
   const height = (seconds: number) => (100 * seconds) / (step * 4);
+  if (weeks.length === 1 && current.planned.seconds === null && current.recorded?.seconds == null)
+    return (
+      <p className="volume-empty">
+        {current.planned.missing
+          ? `${current.planned.missing} ${current.planned.missing === 1 ? 'workout has' : 'workouts have'} no duration. `
+          : ''}
+        Add a duration to see weekly volume.
+      </p>
+    );
   return (
     <section className="volume-figure" aria-label="Weekly volume">
       <header className="season-line">
         <h2>Weekly volume</h2>
+        {weeks.length > limit && (
+          <div className="volume-pages">
+            <Button
+              variant="ghost"
+              aria-label="Previous group of weeks"
+              disabled={!offset}
+              onClick={() => navigate(offset)}
+            >
+              <ChevronLeft size={16} />
+            </Button>
+            <span>
+              Weeks {offset + 1}–{offset + visible.length} of {weeks.length}
+            </span>
+            <Button
+              variant="ghost"
+              aria-label="Next group of weeks"
+              disabled={offset + limit >= weeks.length}
+              onClick={() => navigate(offset + limit + 1)}
+            >
+              <ChevronRight size={16} />
+            </Button>
+          </div>
+        )}
         <span className="volume-key">
           <span>Planned</span>
           <span>Recorded</span>
         </span>
       </header>
-      <div className="volume-chart">
+      <p className="volume-reading" aria-live="polite">
+        <strong>
+          Week {current.week}
+          {current.date
+            ? ` · ${dateLabel(current.date)} – ${dateLabel(current.days.at(-1)!.date!)}`
+            : ''}
+        </strong>
+        <span>
+          Planned {volumeLabel(current.planned)} · Recorded {volumeLabel(current.recorded)}
+        </span>
+      </p>
+      {visible.every((w) => w.planned.seconds == null && w.recorded?.seconds == null) ? (
+        <p className="volume-note">
+          No timed sessions in these weeks. Add a duration to compare planned and recorded time.
+        </p>
+      ) : null}
+      <div ref={chart} className="volume-chart">
         {[4, 3, 2, 1, 0].map((tick) => (
           <span className="volume-tick" key={tick} style={{ bottom: `${tick * 25}%` }}>
             {tick ? duration(tick * step) : '0'}
@@ -59,6 +116,21 @@ export function VolumeChart({ weeks, current, onWeek }: WeekChoice) {
               aria-label={label}
               title={label}
               aria-pressed={w.week === current.week}
+              tabIndex={w.week === current.week ? 0 : -1}
+              onKeyDown={(event) => {
+                const nextWeek = (
+                  {
+                    ArrowLeft: w.week - 1,
+                    ArrowRight: w.week + 1,
+                    Home: 1,
+                    End: weeks.length,
+                  } as Record<string, number>
+                )[event.key];
+                if (nextWeek !== undefined) {
+                  event.preventDefault();
+                  navigate(nextWeek);
+                }
+              }}
               onClick={() => onWeek(w.week)}
             >
               {recorded != null && (
@@ -76,6 +148,9 @@ export function VolumeChart({ weeks, current, onWeek }: WeekChoice) {
                 </svg>
               )}
               {planned !== null && <i style={{ bottom: `${height(planned)}%` }} />}
+              {planned === null && (
+                <span className="volume-gap">{w.planned.missing ? '?' : '—'}</span>
+              )}
               <span className="volume-number">{w.week}</span>
             </Button>
           );
@@ -105,6 +180,7 @@ export function PhasePlanner({
   phases,
   selected,
   onPhase,
+  onSchedule,
   weeks,
   current,
   onWeek,
@@ -113,10 +189,18 @@ export function PhasePlanner({
   phases: Period[];
   selected: Period | undefined;
   onPhase: (id: string) => void;
+  onSchedule: () => void;
 }) {
   const { data, weekStartsOn } = useWorkspace();
   if (!plan.startDate)
-    return <p>Set a start date in Plan details to schedule phases and weekly targets.</p>;
+    return (
+      <div className="plan-intro">
+        <p>Schedule this plan to set phases and weekly targets.</p>
+        <Button variant="outline" onClick={onSchedule}>
+          Set start date
+        </Button>
+      </div>
+    );
   if (!selected) return <p>Add your first phase to set a focus and weekly targets.</p>;
   const rows = phaseWeekRows(
     selected,
@@ -134,7 +218,12 @@ export function PhasePlanner({
   );
   return (
     <>
-      <PlanTimeline plan={plan} onPhase={onPhase} />
+      <PlanTimeline
+        plan={plan}
+        end={weeks.at(-1)!.days.at(-1)!.date}
+        selectedWeek={current.date}
+        onPhase={onPhase}
+      />
       <div className="season-split phase-planner">
         <section>
           <h2>Plan phases</h2>
@@ -192,13 +281,17 @@ export function PhasePlanner({
                       }}
                     />
                   )}
-                  {week?.planned.seconds != null && (
+                  {week?.planned.seconds != null && !week.planned.missing && (
                     <i style={{ left: `${(100 * week.planned.seconds) / scale}%` }} />
                   )}
                 </div>
                 <strong>{volumeLabel(week?.planned)}</strong>
                 {row.targetWeekStart && (
-                  <WeekTarget phase={selected} weekStart={row.targetWeekStart} />
+                  <WeekTarget
+                    phase={selected}
+                    weekStart={row.targetWeekStart}
+                    planned={week?.planned}
+                  />
                 )}
               </div>
             );

@@ -1,6 +1,7 @@
 import type { Workout } from '@athlete-panel/contracts';
 import {
   Button,
+  Modal,
   ErrorMessage,
   useAction,
   useWorkspace,
@@ -9,6 +10,7 @@ import {
 } from '@athlete-panel/ui';
 import { ArrowRight, Plus } from 'lucide-react';
 import { useState, useRef } from 'react';
+import { addDays } from './dates';
 import { mutate } from './editors';
 import type { PlanWeek } from './plan-volume';
 import {
@@ -20,11 +22,14 @@ import {
 } from './plan-session';
 
 type Day = PlanWeek['days'][number];
-const dayLabel = ({ day, date }: Day) =>
+const dayLabel = ({ day, date }: Pick<Day, 'day' | 'date'>) =>
   date ? dateLabel(date, { weekday: 'short', day: 'numeric' }) : `Day ${day}`;
 
 export function PlanSchedule({
   week,
+  current,
+  selected,
+  onPick,
   today,
   expanded,
   onExpand,
@@ -32,6 +37,9 @@ export function PlanSchedule({
   onInspect,
 }: {
   week: PlanWeek;
+  current: Day;
+  selected?: Workout;
+  onPick: (day: number, id?: string) => void;
   today: string;
   expanded: boolean;
   onExpand: () => void;
@@ -41,20 +49,10 @@ export function PlanSchedule({
   const { request, isMobile, disconnected } = useWorkspace();
   const confirm = useConfirm();
   const action = useAction();
+  const [moving, setMoving] = useState<Workout>();
   const dragged = useRef<Workout | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState<number | null>(null);
-  // Keep the initiating session selected through a save so its receipt and Undo stay available.
-  const [picked, setPicked] = useState<{ day: number; id?: string }>(() => {
-    const initial =
-      week.days.find((d) => d.date === today && d.workouts.length) ??
-      week.days.find((d) => d.workouts.some((w) => !w.completion && w.kind !== 'rest')) ??
-      week.days.find((d) => d.workouts.length) ??
-      week.days[0]!;
-    return { day: initial.day, id: initial.workouts[0]?.id };
-  });
-  const current = week.days.find((d) => d.day === picked.day) ?? week.days[0]!;
-  const selected = current.workouts.find((w) => w.id === picked.id) ?? current.workouts[0];
   const add = (day: Day) => (
     <Button
       variant="ghost"
@@ -64,9 +62,8 @@ export function PlanSchedule({
       <Plus size={16} />
     </Button>
   );
-  async function move(target: Day) {
+  async function move(target: Pick<Day, 'day' | 'date'>, w = dragged.current) {
     setOver(null);
-    const w = dragged.current;
     dragged.current = null;
     if (
       !w ||
@@ -78,7 +75,12 @@ export function PlanSchedule({
     )
       return;
     const schedule = { ...w.schedule, day: target.day };
-    if (await confirm(`Move “${w.title}” to ${dayLabel(target)}?`, 'Move workout')) {
+    if (
+      await confirm(
+        `Move “${w.title}” to ${target.date ? dateLabel(target.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : dayLabel(target)}?`,
+        'Move workout',
+      )
+    ) {
       void action.run(async () => {
         await mutate(request, [
           {
@@ -88,7 +90,13 @@ export function PlanSchedule({
             values: { schedule },
           },
         ]);
-        setPicked({ day: target.day, id: w.id });
+        setMoving(undefined);
+        onPick(target.day, w.id);
+        requestAnimationFrame(() =>
+          document
+            .querySelector<HTMLElement>('.plan-workspace .schedule-item[aria-pressed=true]')
+            ?.focus(),
+        );
       });
     }
   }
@@ -111,7 +119,7 @@ export function PlanSchedule({
           setOver(null);
         }}
         onClick={() => {
-          setPicked({ day: day.day, id: w.id });
+          onPick(day.day, w.id);
           if (isMobile && !expanded) panel.current?.scrollIntoView({ block: 'nearest' });
         }}
       >
@@ -145,7 +153,7 @@ export function PlanSchedule({
                   variant="unstyled"
                   key={d.day}
                   aria-pressed={d === current}
-                  onClick={() => setPicked({ day: d.day })}
+                  onClick={() => onPick(d.day)}
                 >
                   {d.date ? dateLabel(d.date, { weekday: 'narrow' }) : 'Day'}
                   <strong>{d.date ? Number(d.date.slice(-2)) : d.day}</strong>
@@ -192,7 +200,20 @@ export function PlanSchedule({
             ))}
           </div>
         )}
-        <ErrorMessage error={action.error} />
+        {!moving && <ErrorMessage error={action.error} />}
+        {moving && (
+          <MoveWorkout
+            workout={moving}
+            week={week}
+            onClose={() => {
+              action.setError(null);
+              setMoving(undefined);
+            }}
+            onMove={(target) => void move(target, moving)}
+            busy={action.busy}
+            error={action.error}
+          />
+        )}
       </section>
       <div ref={panel}>
         {!expanded && <h2>{current.date === today ? 'Today’s workout' : dayLabel(current)}</h2>}
@@ -202,6 +223,11 @@ export function PlanSchedule({
             workout={selected}
             dated={!!current.date}
             expanded={expanded}
+            onMove={
+              !selected.completion && !disconnected && !action.busy
+                ? () => setMoving(selected)
+                : undefined
+            }
             onInspect={() => onInspect(selected.id)}
             onEditor={onEditor}
           />
@@ -210,5 +236,78 @@ export function PlanSchedule({
         )}
       </div>
     </div>
+  );
+}
+
+function MoveWorkout({
+  workout,
+  week,
+  onClose,
+  onMove,
+  busy,
+  error,
+}: {
+  workout: Workout;
+  week: PlanWeek;
+  onClose: () => void;
+  onMove: (d: Pick<Day, 'day' | 'date'>) => void;
+  busy: boolean;
+  error: ReturnType<typeof useAction>['error'];
+}) {
+  const [number, setNumber] = useState(week.week);
+  const offset = (number - 1) * 7;
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Move to day"
+      description={workout.title}
+      blockDismiss={busy}
+    >
+      <div className="dialog-body move-days">
+        <header className="season-line">
+          <Button
+            variant="outline"
+            disabled={busy || number === 1}
+            onClick={() => setNumber(number - 1)}
+          >
+            Previous
+          </Button>
+          <strong>Week {number}</strong>
+          <Button
+            variant="outline"
+            disabled={busy || offset + 7 >= 3660}
+            onClick={() => setNumber(number + 1)}
+          >
+            Next
+          </Button>
+        </header>
+        {Array.from({ length: Math.min(7, 3660 - offset) }, (_, idx) => {
+          const day = offset + idx + 1;
+          const date = week.date ? addDays(week.date, (number - week.week) * 7 + idx) : null;
+          const current = workout.schedule.kind === 'plan' && day === workout.schedule.day;
+          return (
+            <Button
+              key={day}
+              variant="ghost"
+              disabled={busy || current}
+              onClick={() => onMove({ day, date })}
+            >
+              {date && (
+                <strong>
+                  {dateLabel(date, { weekday: 'short', month: 'short', day: 'numeric' })}
+                </strong>
+              )}{' '}
+              Day {day}
+              {current ? ' · Current' : ''}
+            </Button>
+          );
+        })}
+        <ErrorMessage error={error} />
+        <Button variant="outline" disabled={busy} onClick={onClose}>
+          Cancel
+        </Button>
+      </div>
+    </Modal>
   );
 }

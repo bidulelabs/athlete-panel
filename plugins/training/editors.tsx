@@ -42,7 +42,7 @@ import {
 } from '@athlete-panel/ui';
 import { ArrowDown, ArrowUp, Copy, Edit3, Link2, Plus, Repeat2, Trash2, X } from 'lucide-react';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { effectiveDate, todayInTimeZone } from './dates';
+import { addDays, effectiveDate, todayInTimeZone } from './dates';
 import { sortPlans } from './plan-order';
 import { workoutDeleteQuestion } from './delete-questions';
 import { matchingDate } from './activity-matching';
@@ -251,6 +251,8 @@ export function ScheduleFields({
 }) {
   const { data } = useWorkspace();
   const orderedPlans = sortPlans(plans, todayInTimeZone(data.profile?.timezone));
+  const start =
+    schedule.kind === 'plan' ? plans.find((p) => p.id === schedule.planId)?.startDate : null;
   return (
     <>
       <ToggleGroup
@@ -294,7 +296,19 @@ export function ScheduleFields({
               ))}
             </NativeSelect>
           </Field>
-          <Field label="Day in plan" hint="Day 1 is the plan's start date.">
+          <Field
+            label="Day in plan"
+            hint={
+              start && Number.isInteger(schedule.day) && schedule.day >= 1 && schedule.day <= 3660
+                ? dateLabel(addDays(start, schedule.day - 1), {
+                    weekday: 'short',
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })
+                : "Day 1 is the plan's start date."
+            }
+          >
             <Input
               required
               min="1"
@@ -315,12 +329,14 @@ export function WorkoutEditor({
   defaultDate,
   defaultPlan,
   defaultDay = 1,
+  onSaved,
   onClose,
 }: {
   workout?: Workout;
   defaultDate?: string;
   defaultPlan?: Plan;
   defaultDay?: number;
+  onSaved?: (w: Workout) => void;
   onClose: () => void;
 }) {
   const { data, envelope, disconnected } = useWorkspace();
@@ -406,7 +422,7 @@ export function WorkoutEditor({
     action,
     onClose,
     readCommands,
-    undefined,
+    onSaved,
     () => (rest ? Promise.resolve([]) : files.edits(exercises.map(strengthExerciseId))),
   );
   const [factor] = useState(data.profile?.units === 'imperial' ? 1609.344 : 1000);

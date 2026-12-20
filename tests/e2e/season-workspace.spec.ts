@@ -84,6 +84,27 @@ for (const theme of ['dark', 'light']) {
         await page.getByRole('alertdialog').getByRole('button', { name: 'Move workout' }).click();
         await expect(target).toContainText('Hill session');
       }
+      if (info.project.name === 'mobile') {
+        for (const [direction, day] of [
+          ['Previous', 2],
+          ['Next', 9],
+        ] as const) {
+          await button('Move to day').click();
+          const move = page.getByRole('dialog', { name: 'Move to day' });
+          await move.getByRole('button', { name: direction }).click();
+          await move.getByRole('button', { name: new RegExp('Day ' + day + '$') }).click();
+          const confirm = page.getByRole('alertdialog');
+          await expect(confirm).toContainText(day === 2 ? '5 Oct' : '12 Oct');
+          await confirm.getByRole('button', { name: 'Move workout' }).click();
+          await expect(move).toBeHidden();
+          await expect(page.locator('.week-navigation h2')).toHaveText(
+            day === 2 ? 'Week 1' : 'Week 2',
+          );
+          await expect(page.locator('.schedule-item[aria-pressed=true]')).toContainText(
+            'Hill session',
+          );
+        }
+      }
       await button('Complete as planned').click();
       await expect(page.locator('.completion-receipt')).toContainText('Saved');
       await expect(page.locator('.season-stats')).toContainText('1 / 1');
@@ -153,6 +174,16 @@ for (const theme of ['dark', 'light']) {
       await button('Edit station').click();
       await expect(page.getByRole('dialog')).toBeVisible();
       await page.keyboard.press('Escape');
+      await expect(tab('Course')).toHaveAttribute('aria-selected', 'true');
+      await expect(page.locator('.course-stop')).toBeInViewport();
+      await button('Edit station').click();
+      const station = page.getByRole('dialog');
+      await station.getByLabel('Name', { exact: true }).fill('Lake north');
+      await station.getByLabel(/^Distance from the start/).fill('8');
+      await station.getByRole('button', { name: 'Save aid station' }).click();
+      await expect(tab('Course')).toHaveAttribute('aria-selected', 'true');
+      await expect(page.locator('.course-stop')).toContainText('Lake north');
+      await expect(page.locator('.course-stop')).toBeInViewport();
       await tab('Season planner').click();
       await expect(page.locator('.season-preview')).toContainText('Run steadily');
       await checkWidth();

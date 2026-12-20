@@ -60,26 +60,36 @@
 }
 .profile-pin {
   position: absolute;
-  top: -34px;
-  transform: translateX(-50%);
+  bottom: calc(100% + var(--pin-offset));
+  margin-left: -22px;
   border-radius: 50%;
-  background: var(--text);
-  color: var(--bg);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
   font-size: 12px;
+}
+.profile-pin > span {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
   width: 26px;
   height: 26px;
+  background: var(--text);
+  color: var(--bg);
+  z-index: 2;
 }
 .profile-pin:after {
   content: '';
   position: absolute;
   left: 50%;
   top: 100%;
-  height: clamp(150px, 16vw, 238px);
+  height: calc(var(--pin-offset) + clamp(148px, 16vw, 238px));
   border-left: 1px dashed var(--muted);
   pointer-events: none;
 }
-.profile-pin:hover,
-.profile-pin:focus-visible {
+.profile-pin:hover > span,
+.profile-pin:focus-visible > span {
   background: var(--accent);
   z-index: 1;
 }
@@ -152,9 +162,13 @@ button.stop-line:hover,
   font-size: 12px;
   gap: 5px;
 }
-.course-explorer .course-stop {
-  margin-top: 16px;
-  border-top: 1px solid var(--line);
+.course-stop {
+  margin-block: 12px;
+  padding: 12px 16px;
+  scroll-margin-top: 72px;
+  background: var(--surface-raised);
+  border-left: 3px solid var(--accent);
+  overflow-wrap: anywhere;
 }
 .course-explorer .race-route figcaption svg {
   max-width: 16px;
@@ -285,7 +299,7 @@ button.stop-line:hover,
   .race-workspace > .season-tools {
     padding-block: 6px;
   }
-  .race-workspace .season-planner-tab span {
+  .race-workspace .season-planner-tab .season-full-label {
     display: none;
   }
   .race-workspace .season-planner-tab {
@@ -302,5 +316,57 @@ button.stop-line:hover,
   }
   .race-workspace .season-planner-tab {
     min-width: 28px;
+  }
+}
+
+.course-stop h3 {
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--text);
+}
+.course-stop .season-line {
+  margin-block: 0 6px;
+}
+.course-stop button {
+  min-height: 44px;
+}
+.race-workspace .selected-race-action {
+  display: none;
+}
+@media (max-width: 1030px) {
+  .race-workspace .selected-race-action {
+    display: inline-flex;
+    position: relative;
+    z-index: 1;
+    min-height: 44px;
+  }
+}
+@media (max-width: 760px) {
+  .race-workspace .season-nav .race-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    height: auto;
+    gap: 0 10px;
+  }
+  .race-workspace .season-nav .race-tabs button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .race-workspace .season-nav .race-tabs .season-planner-tab {
+    gap: 4px;
+  }
+  .race-workspace .season-hero:has(> button[aria-label]) .season-picker {
+    padding-right: 98px;
+  }
+  .race-workspace .season-hero > button[aria-label] {
+    width: 90px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .race-workspace .season-hero > button[aria-label] span {
+    display: inline;
+  }
+  .season-profile {
+    margin-right: 22px;
   }
 }

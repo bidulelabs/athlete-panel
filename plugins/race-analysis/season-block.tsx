@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { dateLabel, distance, Button } from '@athlete-panel/ui';
+import { dateLabel, distance, Button, calendarAddressForDate } from '@athlete-panel/ui';
 import {
   racePriorityLabels,
   type RaceAnalysis,
@@ -13,7 +13,7 @@ import { RaceProfile, RaceWeek } from './race-overview';
 import { elevationLabel } from './presentation';
 import { isRoadRace } from './race-tabs';
 import { SeasonTimeline } from '../training/public/client';
-import { activePlanPhases, timelineFirstDay } from '../training/public/shared';
+import { activePlan, activePlanPhases, timelineFirstDay } from '../training/public/shared';
 import {
   daysToRaceText,
   racesInSeasonBlock,
@@ -52,6 +52,7 @@ function SeasonBlock({
   selectedId,
   disabled,
   onSelect,
+  onOpen,
 }: {
   races: readonly (TrainingEvent & { kind: 'race' })[];
   otherRaces: readonly TrainingEvent[];
@@ -63,6 +64,7 @@ function SeasonBlock({
   selectedId: string | undefined;
   disabled: boolean;
   onSelect: (raceId: string) => void;
+  onOpen: () => void;
 }) {
   const activePhases = activePlanPhases(plans, phases, today);
   const past = otherRaces.filter((r) => r.date < today).reverse();
@@ -92,6 +94,20 @@ function SeasonBlock({
           lastDay={seasonLastDay(races, phases)}
           today={today}
           selectedRaceId={selectedId}
+          onPhase={
+            disabled
+              ? undefined
+              : (id) => {
+                  const phase = phases.find((item) => item.id === id);
+                  if (!phase) return;
+                  const plan = activePlan(plans, phase.endDate);
+                  window.location.assign(
+                    plan
+                      ? `/plans?focus=${plan.id}&tab=phases&phase=${id}`
+                      : calendarAddressForDate(phase.startDate),
+                  );
+                }
+          }
           onRace={
             disabled
               ? undefined
@@ -152,6 +168,17 @@ function SeasonBlock({
                     </p>
                     {target && <p className="race-season-target">Goal: {target}</p>}
                     <p>{taperAndRecoveryLine(phases, race.date)}</p>
+                    {race.id === selectedId && (
+                      <Button
+                        variant="link"
+                        className="selected-race-action"
+                        disabled={disabled}
+                        onClick={onOpen}
+                        aria-label={`View selected race · ${race.title}`}
+                      >
+                        Open race ↗
+                      </Button>
+                    )}
                   </div>
                 </li>
               );
@@ -199,6 +226,7 @@ export function SeasonPlanner({
       disabled={disabled}
       selectedId={selectedRace.id}
       onSelect={onSelect}
+      onOpen={() => onOpen(roadRace ? 'preparation' : 'overview')}
     >
       <div className="season-preview">
         <header className="season-line">

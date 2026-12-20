@@ -1,3 +1,4 @@
+import { openPlanDetails } from './plan-picker';
 import { isPluginWrite } from '../support/plugin-write';
 import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Locator, type Page } from '@playwright/test';
@@ -107,10 +108,14 @@ test('plan and workout Markdown is readable, safe and separate from excluded fie
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;
     }, theme);
-    const summary = page.getByRole('button', { name: 'Open Autumn endurance block', exact: true });
+    await page.getByRole('button', { name: /^Your plans/ }).click();
+    const summary = page.getByRole('button', {
+      name: 'Switch to Autumn endurance block',
+      exact: true,
+    });
     await expect(summary).toContainText('Session focus Steady and comfortable.');
     await expect(summary.locator('a, input')).toHaveCount(0);
-    await summary.click();
+    await page.getByRole('button', { name: 'Open Autumn endurance block', exact: true }).click();
     await formatted(plan.locator('.ui-markdown'));
     await plan.getByRole('button', { name: 'Week 1', exact: true, expanded: false }).click();
     const workout = plan.getByRole('button', { name: 'Open Easy endurance ride', exact: true });
@@ -242,7 +247,7 @@ test('save, reload and reopen preserve Markdown source for plans, workouts and c
   await create.getByRole('button', { name: 'Create plan', exact: true }).click();
   await expect(create).not.toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
+  await openPlanDetails(page, title);
   const plan = page.getByRole('dialog', { name: title, exact: true });
   await formatted(plan.locator('.ui-markdown'));
   await plan.getByRole('button', { name: 'Edit plan', exact: true }).click();
@@ -261,7 +266,7 @@ test('save, reload and reopen preserve Markdown source for plans, workouts and c
   await editor.getByRole('button', { name: 'Add workout', exact: true }).click();
   await expect(editor).not.toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
+  await openPlanDetails(page, title);
   await plan.getByRole('button', { name: `Open ${title} session`, exact: true }).click();
   const inspector = page.getByRole('dialog', { name: 'Workout details', exact: true });
   await formatted(inspector.locator('.ui-markdown'));
@@ -279,7 +284,7 @@ test('save, reload and reopen preserve Markdown source for plans, workouts and c
   await log.getByRole('button', { name: 'Save completion', exact: true }).click();
   await expect(log).not.toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
+  await openPlanDetails(page, title);
   await plan.getByRole('button', { name: `Open ${title} session`, exact: true }).click();
   await formatted(inspector.locator('.completion-notes'));
   await inspector.getByRole('button', { name: 'Edit completion', exact: true }).click();

@@ -34,10 +34,13 @@ export function SessionStats({ workout: w }: { workout: Workout }) {
   const { data } = useWorkspace();
   const units = data.profile?.units;
   if (w.kind === 'rest') return null;
+  const actual = w.completion?.status === 'partial' ? w.completion : null;
   return (
     <>
       {[
-        w.durationSeconds != null && duration(w.durationSeconds),
+        actual
+          ? `${actual.durationSeconds == null ? 'Unknown' : duration(actual.durationSeconds)} recorded · ${w.durationSeconds == null ? 'Unknown' : duration(w.durationSeconds)} planned`
+          : w.durationSeconds != null && duration(w.durationSeconds),
         w.distanceMeters != null && distance(w.distanceMeters, units),
         w.plannedElevationGainMeters != null &&
           `+${elevation(w.plannedElevationGainMeters, units)}`,
@@ -85,12 +88,14 @@ export function SessionFocus({
   workout: w,
   expanded,
   dated,
+  onMove,
   onInspect,
   onEditor,
 }: {
   workout: Workout;
   expanded: boolean;
   dated: boolean;
+  onMove?: () => void;
   onInspect: () => void;
   onEditor: (editor: SessionEditor) => void;
 }) {
@@ -127,6 +132,11 @@ export function SessionFocus({
             <Edit3 size={14} />
             Edit
           </Button>
+          {onMove && (
+            <Button variant="ghost" disabled={logging.writeLocked} onClick={onMove}>
+              Move to day
+            </Button>
+          )}
           <Button
             variant="ghost"
             disabled={logging.writeLocked}

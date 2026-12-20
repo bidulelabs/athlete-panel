@@ -447,7 +447,7 @@ test('three annual editions have distinct visible and accessible labels and cale
     });
     await expect(option).toContainText(name);
     await selector(page).selectOption(id);
-    await expect(page.getByRole('link', { name: 'Open calendar' })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: 'Open calendar', exact: true })).toHaveAttribute(
       'href',
       '/calendar?date=' + year + '-03-08',
     );
@@ -520,7 +520,7 @@ test('same-day pins retain separate keyboard targets and a shared date', async (
   await race(page, baseURL!, { date: day, title: 'Warmup ' + suffix });
   await page.goto('/races?race=' + first);
   await tab(page, 'Season planner').click();
-  const timeline = page.locator('.season-timeline');
+  const timeline = page.locator('.season-timeline-track');
   const marks = timeline.getByRole('button', { name: new RegExp(suffix) });
   await expect(marks).toHaveCount(2);
   const [a, b] = await Promise.all([marks.nth(0).boundingBox(), marks.nth(1).boundingBox()]);

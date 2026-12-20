@@ -1,3 +1,4 @@
+import { openPlanDetails, expectPlanAbsent } from './plan-picker';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 
@@ -83,7 +84,7 @@ test('add, edit and delete phases that contain their weeks inside a scheduled pl
   await planForm.getByLabel('Plan title').fill(title);
   await planForm.getByLabel('Start date').fill(`${year}-01-05`);
   await planForm.getByRole('button', { name: 'Create plan' }).click();
-  await page.getByRole('button', { name: `Open ${title}` }).click();
+  await openPlanDetails(page, title);
   const plan = page.getByRole('dialog', { name: title });
 
   await plan.getByRole('button', { name: 'Add phase' }).click();
@@ -143,7 +144,7 @@ test('add, edit and delete phases that contain their weeks inside a scheduled pl
   }
   await plan.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
-  await expect(page.getByRole('button', { name: `Open ${title}` })).toHaveCount(0);
+  await expectPlanAbsent(page, title);
 
   await page.getByRole('button', { name: 'Recent changes', exact: true }).click();
   const history = page.getByRole('dialog', { name: 'Recent changes' });
@@ -163,7 +164,7 @@ test('the first workout of a plan with a phase opens its week, and a week folded
   await planForm.getByLabel('Plan title').fill(title);
   await planForm.getByLabel('Start date').fill(`${year}-01-05`);
   await planForm.getByRole('button', { name: 'Create plan' }).click();
-  await page.getByRole('button', { name: `Open ${title}` }).click();
+  await openPlanDetails(page, title);
   const plan = page.getByRole('dialog', { name: title });
 
   await plan.getByRole('button', { name: 'Add phase' }).click();
@@ -196,7 +197,7 @@ test('the first workout of a plan with a phase opens its week, and a week folded
 
   await plan.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
-  await expect(page.getByRole('button', { name: `Open ${title}` })).toHaveCount(0);
+  await expectPlanAbsent(page, title);
 });
 
 test('a plan starting midweek shows calendar weeks apart from its own weeks', async ({
@@ -222,7 +223,7 @@ test('a plan starting midweek shows calendar weeks apart from its own weeks', as
     },
   ]);
   await page.reload();
-  await page.getByRole('button', { name: `Open ${title}` }).click();
+  await openPlanDetails(page, title);
   const plan = page.getByRole('dialog', { name: title });
   await plan.getByRole('button', { name: 'Add first workout', exact: true }).click();
   const workoutEditor = page.getByRole('dialog', { name: 'Add workout', exact: true });
@@ -286,7 +287,7 @@ test('moving a plan offers to move its own phases and names the shared ones', as
     },
   ]);
   await page.reload();
-  await page.getByRole('button', { name: `Open ${title}` }).click();
+  await openPlanDetails(page, title);
   const plan = page.getByRole('dialog', { name: title });
 
   await plan.getByRole('button', { name: 'Duplicate', exact: true }).click();
@@ -364,13 +365,15 @@ test('Plans draws the phases of the active plan, today and the races on one time
     await expect(timeline).toContainText(title);
     const group = timeline.getByRole('group', { name: /^Timeline from / });
     const track = (await group.locator('.season-timeline-track').boundingBox())!;
-    const build = (await group.getByRole('img', { name: /^Timeline build / }).boundingBox())!;
+    const build = (await group.getByRole('button', { name: /^Timeline build / }).boundingBox())!;
     expect(Math.abs(build.x - track.x)).toBeLessThan(1);
-    await expect(group.getByRole('img', { name: /^Timeline taper / })).toBeVisible();
+    await expect(group.getByRole('button', { name: /^Timeline taper / })).toBeVisible();
     await expect(group.getByRole('img', { name: /^Today, week of / })).toBeVisible();
-    const mark = group.getByRole('img', { name: /^Timeline Trail 20, / });
+    const mark = group.getByRole('button', { name: /^Timeline Trail 20, / });
     await expect(mark).toBeVisible();
-    await expect(page.getByRole('button', { name: `Open ${title}` })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: `Select training plan, ${title}` }),
+    ).toBeVisible();
     await mark.focus();
     expect(await mark.evaluate((element) => getComputedStyle(element, '::before').opacity)).toBe(
       '1',
@@ -385,6 +388,13 @@ test('Plans draws the phases of the active plan, today and the races on one time
         height: box.height + 32,
       },
     });
+    await group.getByRole('button', { name: /^Timeline taper / }).click();
+    await expect(page.getByRole('tab', { name: 'Phases' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(page.locator('.phase-option[aria-pressed=true]')).toContainText('Timeline taper');
+    await expect(page).toHaveURL(new RegExp('phase=' + taperId));
   } finally {
     const state = await workspaceState(page, addDays(today, -3));
     const events = (

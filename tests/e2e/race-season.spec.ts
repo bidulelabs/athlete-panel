@@ -149,14 +149,12 @@ for (const theme of ['light', 'dark']) {
       await expect(card(page, 'Coast Trail 50')).toContainText('No taper or recovery phase yet');
       await expect(card(page, 'Coast Trail 50')).not.toContainText('0 days');
 
-      await expect(card(page, 'Valley Trail 30').getByRole('button')).toHaveAttribute(
-        'aria-current',
-        'true',
-      );
-      await expect(card(page, 'Lakeside 10K').getByRole('button')).not.toHaveAttribute(
-        'aria-current',
-        'true',
-      );
+      await expect(
+        card(page, 'Valley Trail 30').getByRole('heading').getByRole('button'),
+      ).toHaveAttribute('aria-current', 'true');
+      await expect(
+        card(page, 'Lakeside 10K').getByRole('heading').getByRole('button'),
+      ).not.toHaveAttribute('aria-current', 'true');
 
       const phone = info.project.name === 'mobile';
       await expect(page.locator('.season-timeline')).toBeVisible();
@@ -184,14 +182,12 @@ for (const theme of ['light', 'dark']) {
       await expect(
         page.getByRole('combobox', { name: 'Race', exact: true }).locator('option:checked'),
       ).toContainText('Lakeside 10K');
-      await expect(card(page, 'Lakeside 10K').getByRole('button')).toHaveAttribute(
-        'aria-current',
-        'true',
-      );
-      await expect(card(page, 'Valley Trail 30').getByRole('button')).not.toHaveAttribute(
-        'aria-current',
-        'true',
-      );
+      await expect(
+        card(page, 'Lakeside 10K').getByRole('heading').getByRole('button'),
+      ).toHaveAttribute('aria-current', 'true');
+      await expect(
+        card(page, 'Valley Trail 30').getByRole('heading').getByRole('button'),
+      ).not.toHaveAttribute('aria-current', 'true');
     } finally {
       await deleteSeason(page, baseURL!, races, phases);
     }
@@ -228,7 +224,7 @@ for (const theme of ['light', 'dark']) {
       });
       await expect(timeline).toBeVisible();
       const track = (await timeline.locator('.season-timeline-track').boundingBox())!;
-      const build = (await timeline.getByRole('img', { name: /^Build, / }).boundingBox())!;
+      const build = (await timeline.getByRole('button', { name: /^Build, / }).boundingBox())!;
       expect(Math.abs(build.x - track.x)).toBeLessThan(1);
       const today = timeline.getByRole('img', { name: /^Today, week of / });
       await expect(today).toBeVisible();
@@ -406,5 +402,41 @@ test('on a phone the race selector has a row of its own so a long race name stay
     else expect(selectWidth).toBeGreaterThan(300);
   } finally {
     await deleteSeason(page, baseURL!, [longName], []);
+  }
+});
+
+test('same-day and adjacent race targets stay separate and open the intended preview', async ({
+  page,
+  baseURL,
+}, info) => {
+  await signIn(page, 'light');
+  const first = race('Hillside relay', 241, 'A');
+  const races = [first, race('Ridge warmup', 241, 'C'), race('Forest 5K', 242, 'B')];
+  try {
+    await createSeason(page, baseURL!, races);
+    if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 693 });
+    await page.goto(`/races?race=${first.id}&tab=season`);
+    const track = page.locator('.season-timeline-track');
+    for (const { title, id } of races.slice().reverse()) {
+      const target = track.getByRole('button', { name: new RegExp('^' + title + ',') });
+      await expect(target).toBeVisible();
+      const bounds = await target.boundingBox();
+      expect(bounds!.width).toBeGreaterThanOrEqual(44);
+      expect(bounds!.height).toBeGreaterThanOrEqual(44);
+      if (info.project.name === 'mobile') await target.tap();
+      else await target.click();
+      await expect(page.locator('.season-preview h2')).toHaveText(title);
+      await expect(page).toHaveURL(new RegExp('race=' + id));
+      await expect(target).toHaveAttribute('data-selected', 'true');
+    }
+    if (info.project.name === 'mobile') {
+      await page.getByRole('button', { name: 'View selected race · Hillside relay' }).tap();
+      await expect(page.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+    }
+  } finally {
+    await deleteSeason(page, baseURL!, races, []);
   }
 });

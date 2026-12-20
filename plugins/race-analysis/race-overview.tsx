@@ -27,7 +27,8 @@ import {
   Timer,
   Utensils,
 } from 'lucide-react';
-import { useId } from 'react';
+import { useId, type CSSProperties } from 'react';
+import { useMarkerLanes } from '../training/public/client';
 import { activePlan, daysFrom } from '../training/public/shared';
 import {
   stationArrivals,
@@ -62,12 +63,12 @@ export function RaceWeek({ data, date }: { data: WorkspaceState; date: string })
   return link ? (
     <a href={link.href}>
       <CalendarDays size={14} />
-      {link.title} · Week {link.week} ↗
+      Open plan · {link.title} · Week {link.week} ↗
     </a>
   ) : (
     <a href={calendarAddressForDate(date)}>
       <CalendarDays size={14} />
-      Race week ↗
+      Open calendar week ↗
     </a>
   );
 }
@@ -78,7 +79,7 @@ function timing(value: RaceAnalysis, plan?: RacePlan) {
     plan ?? { stations: [], startTime: null, finishCutoff: null },
   );
 }
-function arrivalText(stop: StopArrival) {
+export function arrivalText(stop: StopArrival) {
   return stop.timeOfDay
     ? clockTime(stop.timeOfDay.seconds)
     : stop.fromStart
@@ -141,10 +142,19 @@ export function RaceProfile({
 }) {
   const id = useId();
   const drawing = elevationPaths(track);
+  const stations = day?.stations.filter((s) => !s.beyondCourse) ?? [];
+  const { ref, lanes, marks } = useMarkerLanes(
+    stations.map((s) => (100 * s.station.distanceMeters) / track.distanceMeters),
+  );
+  const visiblePins = Math.min(3, lanes);
   if (!drawing) return <p className="race-hint">No elevation data in this course.</p>;
   const { low, high, profile, fill } = drawing;
   return (
-    <div className="season-profile">
+    <div
+      ref={ref}
+      className="season-profile"
+      style={{ marginTop: visiblePins ? visiblePins * 46 + 12 : 24 }}
+    >
       {[0, 1, 2, 3, 4].map((tick) => (
         <span className="profile-tick" key={tick} style={{ bottom: `${tick * 25}%` }}>
           {elevationLabel(low + ((high - low) * tick) / 4, units)}
@@ -171,22 +181,24 @@ export function RaceProfile({
           vectorEffect="non-scaling-stroke"
         />
       </svg>
-      {day?.stations.map(
-        ({ station, beyondCourse }, i) =>
-          !beyondCourse && (
+      {marks
+        .filter((m) => m.row < 3)
+        .map(({ index, left, row }) => {
+          const { station } = stations[index]!;
+          return (
             <Button
               key={station.id}
               variant="unstyled"
               className="profile-pin"
               title={station.name}
               aria-label={`Locate ${station.name} on course`}
-              style={{ left: `${(100 * station.distanceMeters) / track.distanceMeters}%` }}
+              style={{ left: `${left}%`, '--pin-offset': `${row * 46}px` } as CSSProperties}
               onClick={() => onStation?.(station.distanceMeters)}
             >
-              {i + 1}
+              <span>{index + 1}</span>
             </Button>
-          ),
-      )}
+          );
+        })}
       <div>
         {[0, 1, 2, 3, 4].map((tick) => (
           <span key={tick}>{tick ? distance((track.distanceMeters * tick) / 4, units) : '0'}</span>

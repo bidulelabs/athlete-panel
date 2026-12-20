@@ -1,3 +1,4 @@
+import { openPlanDetails } from './plan-picker';
 import { randomUUID } from 'node:crypto';
 import { XMLParser } from 'fast-xml-parser';
 import { expect, test, type Page } from '@playwright/test';
@@ -238,7 +239,7 @@ test.describe('installed live ZWO export', () => {
         path: `.runtime/zwo-review/calendar-${info.project.name}-${theme}.png`,
       });
       await page.goto('/plans');
-      await page.getByRole('button', { name: `Open ${planTitle}`, exact: true }).click();
+      await openPlanDetails(page, planTitle);
       await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
       await checkPreview();
       expect(await download(page, filename)).toBe(first);

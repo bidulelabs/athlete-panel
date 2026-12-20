@@ -274,13 +274,16 @@ export function RaceDay({
   onOpenCourse,
   onOpenNutrition,
   onOpenCard,
+  onReviewDraft,
 }: Pick<PluginPageProps, 'data' | 'request'> &
   Pick<RaceAnalysis, 'race' | 'course' | 'sections' | 'estimate' | 'estimateReasons'> & {
     onOpenCourse: () => void;
     onOpenNutrition: () => void;
     onOpenCard: () => void;
+    onReviewDraft?: () => void;
   }) {
   const action = useAction();
+  const editsDisabled = action.busy || !!onReviewDraft;
   const confirm = useConfirm();
   const [editing, setEditing] = useState<string | null>(null);
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
@@ -340,7 +343,20 @@ export function RaceDay({
           </Button>
         }
       />
-      <NeedsReviewNotice racePlan={racePlan} courseId={courseId} request={request}>
+      {onReviewDraft && (
+        <div className="race-data-notice" role="status">
+          <p>Save your preparation draft before changing the race plan.</p>
+          <Button variant="outline" onClick={onReviewDraft}>
+            Review draft
+          </Button>
+        </div>
+      )}
+      <NeedsReviewNotice
+        racePlan={racePlan}
+        courseId={courseId}
+        request={request}
+        hasUnsavedChanges={!!onReviewDraft}
+      >
         The course or your target changed after this plan was written. Check that the stations still
         hold.
       </NeedsReviewNotice>
@@ -349,7 +365,7 @@ export function RaceDay({
         target={racePlan?.target}
         startTime={racePlan?.startTime ?? null}
         timezone={timezone}
-        busy={action.busy}
+        busy={editsDisabled}
         onChangeStart={() => setEditing('start')}
         effortAndWeather={effortAndWeatherText(racePlan)}
         weatherNote={racePlan?.weatherNote ?? ''}
@@ -381,7 +397,7 @@ export function RaceDay({
             </p>
           </div>
           {stations.length > 0 && (
-            <Button onClick={() => setEditing('new')} disabled={action.busy}>
+            <Button onClick={() => setEditing('new')} disabled={editsDisabled}>
               <Plus size={15} />
               Add station
             </Button>
@@ -392,7 +408,7 @@ export function RaceDay({
             icon={<Flag size={25} />}
             title="No aid stations yet"
             action={
-              <Button onClick={() => setEditing('new')} disabled={action.busy}>
+              <Button onClick={() => setEditing('new')} disabled={editsDisabled}>
                 Add the first station
               </Button>
             }
@@ -420,7 +436,7 @@ export function RaceDay({
                 <StationRow
                   arrival={arrival}
                   units={units}
-                  busy={action.busy}
+                  busy={editsDisabled}
                   onEdit={() => setEditing(arrival.station.id)}
                   onRemove={() => void removeStation(arrival.station)}
                 />
@@ -447,7 +463,7 @@ export function RaceDay({
       )}
       <GearChecklist
         gear={racePlan?.gear ?? []}
-        busy={action.busy}
+        busy={editsDisabled}
         onSave={(gear) => saveRacePlan({ gear })}
       />
       {editing === 'start' && (

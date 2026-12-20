@@ -146,7 +146,7 @@ function PlannedFacts({
       </div>
       <div>
         <dt>Course</dt>
-        <dd>{courseName ?? 'An earlier course'}</dd>
+        <dd>{courseName ?? 'No course'}</dd>
       </div>
     </dl>
   );
@@ -300,8 +300,10 @@ export function RaceReviewTab({
   };
   if (!review && racePlan && writtenForEarlierCourse(racePlan, currentCourseId))
     return message(
-      'Plan written for an earlier course',
-      'The saved plan was written for a different course than the one on this race. Review the plan in Preparation first, then start the review.',
+      racePlan.writtenFor.courseId
+        ? 'Plan written for an earlier course'
+        : 'Course added after the plan',
+      'Check the plan in Preparation and choose Mark as reviewed before starting the race review.',
       <Button onClick={() => onOpenTab('preparation')}>Open Preparation</Button>,
     );
   if (!review)

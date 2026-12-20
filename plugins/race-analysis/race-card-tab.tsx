@@ -130,6 +130,7 @@ const RailNote = ({ title, text }: { title: string; text: string }) => (
 );
 
 export function RaceCard({
+  preparationDirty,
   race,
   course,
   sections,
@@ -140,6 +141,7 @@ export function RaceCard({
 }: Pick<PluginPageProps, 'data' | 'request'> &
   Pick<RaceAnalysis, 'race' | 'course' | 'sections' | 'estimate'> & {
     onOpenTab: (tab: 'race-day' | 'nutrition') => void;
+    preparationDirty: boolean;
   }) {
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const units = data.profile?.units ?? 'metric';
@@ -218,7 +220,12 @@ export function RaceCard({
           </Button>
         </>,
       )}
-      <NeedsReviewNotice racePlan={racePlan} courseId={course?.id ?? null} request={request}>
+      <NeedsReviewNotice
+        racePlan={racePlan}
+        courseId={course?.id ?? null}
+        request={request}
+        hasUnsavedChanges={preparationDirty}
+      >
         The course or your target changed after this plan was written. Check that the card still
         holds.
       </NeedsReviewNotice>

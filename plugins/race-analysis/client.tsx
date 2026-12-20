@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Flag, Upload } from 'lucide-react';
 import {
   Button,
@@ -20,6 +20,7 @@ import {
   localDate,
   useAction,
   useConfirm,
+  useDraftNavigation,
   useTabInAddress,
   type PluginPageProps,
   type ExtensionSelection,
@@ -59,6 +60,9 @@ import { effortAndWeatherText, finishTime, elevationLabel, terrainNames } from '
 import './race-analysis.css';
 
 type TerrainDraft = SectionDraft & { terrain: number; revision: number };
+type EditorChange = (dirty: boolean, busy: boolean) => void;
+type ReferenceChange = (fromRevision: number, toRevision: number) => void;
+const dateWithYear = { day: 'numeric', month: 'short', year: 'numeric' } as const;
 function AnalysisView({
   value,
   request,
@@ -67,6 +71,10 @@ function AnalysisView({
   loadError,
   units,
   racePlan,
+  draft,
+  setDraft,
+  onReferenceChanged,
+  onEditorChange,
 }: {
   value: RaceAnalysis;
   request: PluginPageProps['request'];
@@ -75,12 +83,21 @@ function AnalysisView({
   loadError: string | null;
   units: string;
   racePlan: RacePlan | undefined;
+  draft: TerrainDraft | null;
+  setDraft: (draft: TerrainDraft | null) => void;
+  onReferenceChanged: ReferenceChange;
+  onEditorChange: EditorChange;
 }) {
   const [selected, setSelected] = useState(0),
     [upload, setUpload] = useState<'course' | 'reference' | null>(null);
-  const [draft, setDraft] = useState<TerrainDraft | null>(null),
-    [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState('');
   const { busy, error, setError, run } = useRaceAction(reload);
+  const dirty = draft !== null;
+  useDraftNavigation(() => dirty, busy);
+  useLayoutEffect(() => {
+    onEditorChange(dirty, busy);
+    return () => onEditorChange(false, false);
+  }, [dirty, busy, onEditorChange]);
   const terrain = draft?.terrain ?? value.terrain,
     sectionTerrain = draft?.sectionTerrain ?? value.sectionTerrain,
     ends = draft?.ends ?? endsOf(value.sections);
@@ -102,10 +119,6 @@ function AnalysisView({
   const chosen = Math.min(selected, lastPointIndex);
   const [stretch, setStretch] = useState<Stretch | null>(null);
   const stretchOnCourse = stretchWithin(stretch, lastPointIndex);
-  const keepDraftAfterReferenceChange = (fromRevision: number, toRevision: number) =>
-    setDraft((current) =>
-      current?.revision === fromRevision ? { ...current, revision: toRevision } : current,
-    );
   const onSaved = async (fromRevision: number, toRevision: number) => {
     if (upload === 'course') {
       setDraft(null);
@@ -113,7 +126,7 @@ function AnalysisView({
       setSelected(0);
     }
     const saved = await reload();
-    if (upload === 'reference') keepDraftAfterReferenceChange(fromRevision, toRevision);
+    if (upload === 'reference') onReferenceChanged(fromRevision, toRevision);
     setNotice(saved ? 'Course analysis saved.' : 'Saved. Reload the analysis to see the result.');
   };
   function saveTerrain() {
@@ -363,7 +376,7 @@ function AnalysisView({
           <span>How we worked this out</span>
           <small>
             {value.references.length
-              ? `${value.references.length} past efforts and model assumptions`
+              ? `${value.references.length} past ${value.references.length === 1 ? 'effort' : 'efforts'} and model assumptions`
               : 'Add reference efforts for a personal estimate'}
           </small>
         </summary>
@@ -404,7 +417,7 @@ function AnalysisView({
             units={units}
             reload={reload}
             onAdd={() => setUpload('reference')}
-            onReferenceChanged={keepDraftAfterReferenceChange}
+            onReferenceChanged={onReferenceChanged}
           />
         </div>
       </details>
@@ -422,21 +435,32 @@ function AnalysisView({
 }
 function SelectedRace({
   raceId,
-  onDirty,
+  onPreparationChange,
+  onCourseChange,
+  preparationDirty,
   undoing,
   ...props
 }: PluginPageProps & {
   raceId: string;
-  onDirty: (dirty: boolean) => void;
+  onPreparationChange: EditorChange;
+  onCourseChange: EditorChange;
+  preparationDirty: boolean;
   undoing: ReturnType<typeof useAction>;
 }) {
   const { value, error, loading, reload } = useRaceAnalysis(raceId, props.request);
+  const [courseDraft, setCourseDraft] = useState<TerrainDraft | null>(null);
+  // Only advance across our own reference-only edits, never a competing course edit.
+  const keepDraftAfterReferenceChange: ReferenceChange = (fromRevision, toRevision) =>
+    setCourseDraft((current) =>
+      current?.revision === fromRevision ? { ...current, revision: toRevision } : current,
+    );
   const selectedRace = props.data.events.find((event) => event.id === raceId)!;
   const roadRace = isRoadRace(selectedRace);
+  const hasReview = props.data.raceReviews.some((review) => review.eventId === raceId);
   const reviewIsOpen = reviewTabIsOpen(
     selectedRace.date,
     todayInTimeZone(props.data.profile?.timezone),
-    props.data.raceReviews.some((review) => review.eventId === raceId),
+    hasReview,
   );
   const tabs = raceTabsFor(selectedRace, reviewIsOpen);
   const [chosenTab, setTab] = useTabInAddress(tabs, renamedRaceTabs);
@@ -448,6 +472,7 @@ function SelectedRace({
     opening.section,
   );
   const [cardOpen, setCardOpen] = useState(opening.card);
+  const targetInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const followAddress = () => {
       const requested = openingFromSearch(window.location.search);
@@ -462,6 +487,13 @@ function SelectedRace({
     setTab(tabOrFirst(tabs, target.tab));
     if (target.section) setPreparationSection(target.section);
     setCardOpen(target.card);
+  };
+  const reviewDraft = () => {
+    go('preparation');
+    requestAnimationFrame(() => {
+      targetInput.current?.focus({ preventScroll: true });
+      targetInput.current?.scrollIntoView({ block: 'center' });
+    });
   };
   if (!value)
     return (
@@ -517,19 +549,27 @@ function SelectedRace({
         )}
       </TabsList>
       <TabsContent value={tab}>
-        {tab === 'course' ? (
-          <AnalysisView
-            value={value}
-            request={props.request}
-            reload={reload}
-            loading={loading}
-            loadError={error}
-            units={props.data.profile?.units ?? 'metric'}
-            racePlan={racePlan}
-          />
-        ) : tab === 'race-day' ? (
+        {(tab === 'course' || courseDraft) && (
+          <div hidden={tab !== 'course'}>
+            <AnalysisView
+              draft={courseDraft}
+              setDraft={setCourseDraft}
+              onEditorChange={onCourseChange}
+              onReferenceChanged={keepDraftAfterReferenceChange}
+              value={value}
+              request={props.request}
+              reload={reload}
+              loading={loading}
+              loadError={error}
+              units={props.data.profile?.units ?? 'metric'}
+              racePlan={racePlan}
+            />
+          </div>
+        )}
+        {tab === 'race-day' ? (
           cardOpen ? (
             <RaceCard
+              preparationDirty={preparationDirty}
               race={value.race}
               course={value.course}
               sections={value.sections}
@@ -540,6 +580,7 @@ function SelectedRace({
             />
           ) : (
             <RaceDay
+              onReviewDraft={preparationDirty ? reviewDraft : undefined}
               race={value.race}
               course={value.course}
               sections={value.sections}
@@ -568,7 +609,10 @@ function SelectedRace({
         ) : null}
         <div hidden={tab !== 'preparation'}>
           <Preparation
-            onDirty={onDirty}
+            onEditorChange={onPreparationChange}
+            onReferenceChanged={keepDraftAfterReferenceChange}
+            targetInput={targetInput}
+            canStartReview={reviewIsOpen && !hasReview}
             race={value.race}
             course={value.course}
             data={props.data}
@@ -580,6 +624,7 @@ function SelectedRace({
           />
           {!roadRace && (
             <PreparationSections
+              onReviewDraft={preparationDirty ? reviewDraft : undefined}
               analysis={value}
               estimateWithEffortAndWeather={estimateWithEffortAndWeather}
               data={props.data}
@@ -599,6 +644,18 @@ function SelectedRace({
     </Tabs>
   );
 }
+function useRaceEditor(pinRace: () => void) {
+  const [state, setState] = useState({ dirty: false, busy: false });
+  const onChange = useCallback<EditorChange>(
+    (dirty, busy) => {
+      if (dirty || busy) pinRace();
+      setState({ dirty, busy });
+    },
+    [pinRace],
+  );
+  return { ...state, onChange };
+}
+
 export default function RacePage(props: PluginPageProps) {
   const races = props.data.events
     .filter((event) => event.kind === 'race')
@@ -612,30 +669,33 @@ export default function RacePage(props: PluginPageProps) {
     races.at(-1);
   const [addingRace, setAddingRace] = useState(false);
   const confirm = useConfirm();
-  const [dirty, setDirty] = useState(false);
+  const [savedEvent, setSavedEvent] = useState<{ title: string; date: string } | null>(null);
   // A refresh after creating a race can change the default before onSaved
-  // asks whether to leave this preparation. Keep the editor on its record.
+  // asks whether to leave this race. Keep both editors on their record.
   const selectedId = selected?.id;
-  const markPreparation = useCallback(
-    (editing: boolean) => {
-      if (editing && selectedId) setRaceId(selectedId);
-      setDirty(editing);
-    },
-    [selectedId],
-  );
-  const addRace = () => setAddingRace(true);
+  const pinRace = useCallback(() => {
+    if (selectedId) setRaceId(selectedId);
+  }, [selectedId]);
+  const preparation = useRaceEditor(pinRace);
+  const course = useRaceEditor(pinRace);
+  const addRace = () => {
+    setSavedEvent(null);
+    setAddingRace(true);
+  };
   const undoing = useAction();
+  const switchingDisabled = undoing.busy || preparation.busy || course.busy;
   const chooseRace = async (chosenRaceId: string) => {
-    if (chosenRaceId === selected?.id) return;
+    if (switchingDisabled || chosenRaceId === selected?.id) return;
+    const edits = [course.dirty && 'course changes', preparation.dirty && 'preparation']
+      .filter(Boolean)
+      .join(' and ');
     if (
-      dirty &&
-      !(await confirm(
-        'Discard unsaved preparation for ' + selected?.title + '?',
-        'Discard changes',
-      ))
+      edits &&
+      !(await confirm(`Discard unsaved ${edits} for ${selected?.title}?`, 'Discard changes'))
     )
       return;
     undoing.setError(null);
+    setSavedEvent(null);
     setRaceId(chosenRaceId);
     window.history.replaceState(window.history.state, '', `/races?race=${chosenRaceId}`);
   };
@@ -651,7 +711,7 @@ export default function RacePage(props: PluginPageProps) {
           phases={props.data.periods}
           today={today}
           selectedId={selected?.id}
-          disabled={undoing.busy}
+          disabled={switchingDisabled}
           onSelect={(id) => void chooseRace(id)}
         />
       )}
@@ -660,7 +720,7 @@ export default function RacePage(props: PluginPageProps) {
           <Field label="Race">
             <NativeSelect
               value={selected?.id ?? ''}
-              disabled={undoing.busy}
+              disabled={switchingDisabled}
               onChange={(event) => void chooseRace(event.target.value)}
             >
               {races.map((race) => (
@@ -669,17 +729,17 @@ export default function RacePage(props: PluginPageProps) {
                   value={race.id}
                   aria-label={
                     race.priority
-                      ? `${race.title} · ${dateLabel(race.date)} · ${racePriorityLabels[race.priority]}`
+                      ? `${race.title} · ${dateLabel(race.date, dateWithYear)} · ${racePriorityLabels[race.priority]}`
                       : undefined
                   }
                 >
-                  {race.title} · {dateLabel(race.date)}
+                  {race.title} · {dateLabel(race.date, dateWithYear)}
                   {race.priority && ` · ${race.priority}`}
                 </option>
               ))}
             </NativeSelect>
           </Field>
-          <Button variant="outline" disabled={undoing.busy} onClick={addRace}>
+          <Button variant="outline" disabled={switchingDisabled} onClick={addRace}>
             Add a race
           </Button>
           <Button asChild variant="ghost">
@@ -689,9 +749,21 @@ export default function RacePage(props: PluginPageProps) {
           </Button>
         </div>
       )}
+      <div aria-live="polite">
+        {savedEvent && (
+          <p className="race-analysis race-notice">
+            Saved {savedEvent.title} to Calendar.{' '}
+            <a href={calendarAddressForDate(savedEvent.date)}>
+              Open {dateLabel(savedEvent.date, dateWithYear)}
+            </a>
+          </p>
+        )}
+      </div>
       {selected ? (
         <SelectedRace
-          onDirty={markPreparation}
+          onPreparationChange={preparation.onChange}
+          onCourseChange={course.onChange}
+          preparationDirty={preparation.dirty}
           key={selected.id}
           raceId={selected.id}
           undoing={undoing}
@@ -714,7 +786,10 @@ export default function RacePage(props: PluginPageProps) {
           kind="event"
           defaultEventKind="race"
           onSaved={(values) => {
-            if (values.kind !== 'race') return;
+            if (values.kind !== 'race') {
+              setSavedEvent({ title: String(values.title), date: String(values.date) });
+              return;
+            }
             void chooseRace(String(values.id));
           }}
           onClose={() => setAddingRace(false)}

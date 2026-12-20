@@ -35,6 +35,7 @@ import {
 } from './scenarios';
 
 export function Scenarios({
+  preparationDirty,
   race,
   revision,
   course,
@@ -52,6 +53,7 @@ export function Scenarios({
     'race' | 'revision' | 'course' | 'sections' | 'estimate' | 'estimateReasons'
   > & {
     reload: () => Promise<RaceAnalysis | null>;
+    preparationDirty: boolean;
     onOpenCourse: () => void;
     onOpenTab: (tab: 'race-day') => void;
   }) {
@@ -179,6 +181,7 @@ export function Scenarios({
             )}
             {columns.length > 0 && (
               <ScenarioComparison
+                preparationDirty={preparationDirty}
                 planOutcome={planOutcome!}
                 racePlan={racePlan}
                 raceDate={race.date}

@@ -209,13 +209,16 @@ function NutritionDialog({
 }
 
 export function Nutrition({
+  preparationDirty,
   race,
   course,
   estimate,
   data,
   request,
-}: Pick<PluginPageProps, 'data' | 'request'> & Pick<RaceAnalysis, 'race' | 'course' | 'estimate'>) {
+}: Pick<PluginPageProps, 'data' | 'request'> &
+  Pick<RaceAnalysis, 'race' | 'course' | 'estimate'> & { preparationDirty: boolean }) {
   const action = useAction();
+  const editsDisabled = action.busy || preparationDirty;
   const [editing, setEditing] = useState<Editing | null>(null);
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const courseId = course?.id ?? null;
@@ -241,7 +244,7 @@ export function Nutrition({
             <PhaseCard
               phase={phase}
               text={nutrition[phase.field]}
-              busy={action.busy}
+              busy={editsDisabled}
               onEdit={() => setEditing(phase.field)}
             />
           </TabsContent>
@@ -252,7 +255,7 @@ export function Nutrition({
             usual={usual}
             goal={goal}
             planned={nutrition.schedule.length > 0 ? intake.perHour : null}
-            busy={action.busy}
+            busy={editsDisabled}
             onEdit={() => setEditing('targets')}
           />
           <DuringRaceCard
@@ -260,7 +263,7 @@ export function Nutrition({
             products={products}
             intake={intake}
             estimate={estimate}
-            busy={action.busy}
+            busy={editsDisabled}
             onEdit={() => setEditing('plan')}
           />
           <RehearsalsCard race={race} data={data} request={request} />

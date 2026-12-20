@@ -133,6 +133,7 @@ function CopyNote({
 
 function CopyChoices({
   race,
+  roadRace,
   sources,
   source,
   parts,
@@ -142,6 +143,7 @@ function CopyChoices({
   onWantedChange,
 }: {
   race: RaceAnalysis['race'];
+  roadRace: boolean;
   sources: readonly RaceToCopyFrom[];
   source: RaceToCopyFrom;
   parts: WantedParts;
@@ -158,7 +160,11 @@ function CopyChoices({
     <>
       <Field
         label="Copy from"
-        hint="Races with a food plan, a briefing or past efforts, nearest first."
+        hint={
+          roadRace
+            ? 'Races with a briefing, nearest first.'
+            : 'Races with a food plan, a briefing or past efforts, nearest first.'
+        }
       >
         <NativeSelect
           value={source.race.id}
@@ -175,13 +181,15 @@ function CopyChoices({
       </Field>
       <fieldset className="race-dialog-group">
         <legend>What to copy</legend>
-        <PartRow
-          title="Food plan"
-          summary={foodPlan ? foodPlanSummary(foodPlan) : 'This race has no food plan.'}
-          checked={parts.foodPlan}
-          disabled={busy || !foodPlan}
-          onChange={(foodPlan) => onWantedChange({ foodPlan })}
-        />
+        {!roadRace && (
+          <PartRow
+            title="Food plan"
+            summary={foodPlan ? foodPlanSummary(foodPlan) : 'This race has no food plan.'}
+            checked={parts.foodPlan}
+            disabled={busy || !foodPlan}
+            onChange={(foodPlan) => onWantedChange({ foodPlan })}
+          />
+        )}
         <PartRow
           title="Briefing"
           summary={
@@ -193,13 +201,15 @@ function CopyChoices({
           disabled={busy || !briefing}
           onChange={(briefing) => onWantedChange({ briefing })}
         />
-        <PartRow
-          title="Past efforts used for the estimate"
-          summary={pastEffortsSummary(offer, race.title, pastEffortsInRace)}
-          checked={parts.pastEfforts}
-          disabled={busy || offer.kind !== 'available'}
-          onChange={(wantsPastEfforts) => onWantedChange({ pastEfforts: wantsPastEfforts })}
-        />
+        {!roadRace && (
+          <PartRow
+            title="Past efforts used for the estimate"
+            summary={pastEffortsSummary(offer, race.title, pastEffortsInRace)}
+            checked={parts.pastEfforts}
+            disabled={busy || offer.kind !== 'available'}
+            onChange={(wantsPastEfforts) => onWantedChange({ pastEfforts: wantsPastEfforts })}
+          />
+        )}
       </fieldset>
     </>
   );
@@ -207,14 +217,16 @@ function CopyChoices({
 
 export function CopyFromRaceDialog({
   race,
+  roadRace,
   racePlan,
   courseId,
-  sources,
+  sources: candidates,
   pastEffortsInRace,
   onCopy,
   onClose,
 }: {
   race: RaceAnalysis['race'];
+  roadRace: boolean;
   racePlan: RacePlan | undefined;
   courseId: string | null;
   sources: readonly RaceToCopyFrom[];
@@ -226,10 +238,17 @@ export function CopyFromRaceDialog({
   onClose: () => void;
 }) {
   const action = useAction();
+  const sources = roadRace
+    ? candidates.filter(({ racePlan }) => racePlan && briefingIsWritten(racePlan))
+    : candidates;
   const [sourceId, setSourceId] = useState<string>();
   const [wanted, setWanted] = useState(defaultParts);
   const source = sources.find((candidate) => candidate.race.id === sourceId) ?? sources[0];
-  const parts = partsToCopy(source, wanted, pastEffortsInRace);
+  const parts = partsToCopy(
+    source,
+    roadRace ? { foodPlan: false, briefing: wanted.briefing, pastEfforts: false } : wanted,
+    pastEffortsInRace,
+  );
   const command =
     source?.racePlan && (parts.foodPlan || parts.briefing)
       ? copyFromRaceCommand(source.racePlan, parts, racePlan, race.id, courseId)
@@ -259,6 +278,7 @@ export function CopyFromRaceDialog({
           <>
             <CopyChoices
               race={race}
+              roadRace={roadRace}
               sources={sources}
               source={source}
               parts={parts}
@@ -270,10 +290,14 @@ export function CopyFromRaceDialog({
               }}
               onWantedChange={(change) => setWanted((current) => ({ ...current, ...change }))}
             />
-            <p className="race-hint">
-              Not copied: course and aid stations, pacing by section, start time and finish cutoff,
-              target, effort and weather. They belong to this race.
-            </p>
+            {roadRace ? (
+              <p className="race-hint">Only the briefing can be copied into a road race.</p>
+            ) : (
+              <p className="race-hint">
+                Not copied: course and aid stations, pacing by section, start time and finish
+                cutoff, target, effort and weather. They belong to this race.
+              </p>
+            )}
             <CopyNote
               raceTitle={race.title}
               replacedFoodPlan={replaced.foodPlan}
@@ -285,10 +309,14 @@ export function CopyFromRaceDialog({
         ) : (
           <div className="race-data-notice" role="note">
             <strong>Nothing to copy yet</strong>
-            <p>
-              Write a food plan or a briefing, or add past efforts, on one race first. Then you can
-              start the next race from it.
-            </p>
+            {roadRace ? (
+              <p>Write a briefing on another race first.</p>
+            ) : (
+              <p>
+                Write a food plan or a briefing, or add past efforts, on one race first. Then you
+                can start the next race from it.
+              </p>
+            )}
           </div>
         )}
         <DialogActions

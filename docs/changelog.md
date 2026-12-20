@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Races
+
+- [Course edits](features/race-analysis.md) stay with the race when you switch tabs. Save a Preparation draft before editing the same plan elsewhere. You can now confirm a first course before starting [Review](features/race-preparation.md#review-tab), even with only a target or gear saved. Road races copy briefings only. The race selector includes the year, same-day pins stack, and saving a goal or another event links to its calendar date. Review separates planned and taken servings and omits comparisons for result-only entries. No upgrade steps are needed.
+
 ### Workouts and activities
 
 - [Activities and the Trainer ride summary](features/activity-summary.md#trainer-and-watch-recordings) now show **Combine rides** and **Keep separate** when a Garmin or Apple Health recording matches a Trainer ride. The duplicate check previously failed when it found a match. Existing rides can be reviewed after the update without importing them again. No migration is needed.

@@ -308,9 +308,7 @@ for (const theme of ['light', 'dark']) {
     await openReview(page, planlessRaceId);
     await page.getByRole('button', { name: 'Record result only' }).click();
     await expect(page.getByText('This review has no plan to compare with.')).toBeVisible();
-    await expect(page.getByLabel('How the race went against the plan')).not.toContainText(
-      'Watch time',
-    );
+    await expect(page.getByLabel('Race result', { exact: true })).not.toContainText('Watch time');
     expect((await savedReviews(page, planlessRaceId))[0]).toMatchObject({
       eventId: planlessRaceId,
       planned: null,
@@ -993,7 +991,7 @@ test('a review without a plan shows the watch time on its own while the total st
   await openReview(page, raceId);
   await page.getByLabel('Watch activity of the race').selectOption(watchActivityId);
   await page.getByRole('button', { name: 'Record result only' }).click();
-  const facts = page.getByLabel('How the race went against the plan');
+  const facts = page.getByLabel('Race result', { exact: true });
   await expect(facts).toContainText('Watch time');
   await expect(facts).toContainText('6h 52m');
   await expect(facts.locator('div', { hasText: 'Elapsed' }).first()).toContainText('Unknown');
@@ -1230,4 +1228,34 @@ test('the lessons work by keyboard on a 320 px screen without overflow', async (
   await expect(page.getByText(/A lesson written with the keyboard only/)).toBeVisible();
   expect(await fitsWidth(page)).toBe(true);
   expect((await savedReviews(page, raceId))[0].lessons).toHaveLength(1);
+});
+
+test('result-only review shows entered times without a fictional comparison', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'dark');
+  const server = await serveRaceDay(page);
+  server.pendingProposals = 1;
+  const id = await pastRace(page, baseURL!);
+  await openReview(page, id);
+  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Edit result' }).click();
+  await page.getByRole('radio', { name: 'Did not start' }).check();
+  await page.getByRole('button', { name: 'Save result' }).click();
+  await expect(page.getByText('The finish is marked “Not reached”.')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit result' }).click();
+  await page.getByRole('radio', { name: 'Finished' }).check();
+  await page.getByLabel('Start time', { exact: true }).fill('08:00');
+  await page.getByLabel('Finish time', { exact: true }).fill('08:27');
+  await page.getByRole('button', { name: 'Save result' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.reload();
+  const facts = page.getByLabel('Race result', { exact: true });
+  await expect(facts).toContainText('27m');
+  await expect(facts).toContainText('08:27');
+  await expect(facts).not.toContainText(/plan 0m|Unknown · you entered/);
+  await expect(page.getByText('An assistant proposal is waiting')).toBeVisible();
+  await expect(page.getByText(/frozen copy of the plan/)).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });

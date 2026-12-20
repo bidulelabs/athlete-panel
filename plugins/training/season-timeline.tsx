@@ -44,13 +44,20 @@ export function SeasonTimeline({
     weekStart: startOfWeek(today, weekStartsOn),
   });
   const { currentWeek } = timeline;
+  const counts = new Map<string, number>();
+  const marks = timeline.raceMarks.map((mark) => {
+    const row = counts.get(mark.date) ?? 0;
+    counts.set(mark.date, row + 1);
+    return { ...mark, row };
+  });
+  const extraRows = Math.max(1, ...counts.values()) - 1;
   return (
     <div
       className="season-timeline"
       role="group"
       aria-label={`Timeline from ${dateLabel(firstDay, dateWithYear)} to ${dateLabel(lastDay, dateWithYear)}`}
     >
-      <div className="season-timeline-track">
+      <div className="season-timeline-track" style={{ '--extra-rows': extraRows } as CSSProperties}>
         {timeline.phaseBands.map((band) => (
           <span
             key={band.id}
@@ -67,7 +74,7 @@ export function SeasonTimeline({
           aria-label={`Today, week of ${dateLabel(currentWeek.weekStart, shortDate)}`}
           style={{ left: `${currentWeek.left}%`, width: `${currentWeek.width}%` }}
         />
-        {timeline.raceMarks.map((mark) => (
+        {marks.map((mark) => (
           <i
             key={mark.id}
             role="img"
@@ -76,7 +83,8 @@ export function SeasonTimeline({
             data-selected={mark.id === selectedRaceId || undefined}
             data-edge={edgeOf(mark.left)}
             data-date={dateLabel(mark.date, shortDate)}
-            style={{ left: `${mark.left}%` }}
+            data-stacked={mark.row > 0 || undefined}
+            style={{ left: `${mark.left}%`, '--mark-row': mark.row } as CSSProperties}
           >
             <b data-priority={mark.priority ?? 'none'}>{mark.priority}</b>
           </i>

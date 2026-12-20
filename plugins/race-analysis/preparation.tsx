@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import {
   Button,
   ErrorMessage,
@@ -34,8 +34,10 @@ import { racePlanCommand } from './race-plan-form';
 import { copyNoticeText, partsInCommand, racesToCopyFrom, type RaceToCopyFrom } from './race-copy';
 import { withAnalysisReload } from './use-analysis';
 import { RaceCountdown } from './race-countdown';
+import { writtenForEarlierCourse } from './race-review';
 
-type CopyUndo = { changeId: string } | { raceId: string; copyIdempotencyKey: string };
+type CopyUndo =
+  { changeId: string } | { raceId: string; copyIdempotencyKey: string; revision: number };
 
 export function Preparation({
   race,
@@ -46,14 +48,20 @@ export function Preparation({
   undoing,
   visible,
   roadRace,
-  onDirty,
+  canStartReview,
+  targetInput,
+  onEditorChange,
+  onReferenceChanged,
 }: Pick<PluginPageProps, 'data' | 'request'> &
   Pick<RaceAnalysis, 'race' | 'course'> & {
     reload: () => Promise<unknown>;
     undoing: ReturnType<typeof useAction>;
     visible: boolean;
     roadRace: boolean;
-    onDirty: (dirty: boolean) => void;
+    canStartReview: boolean;
+    targetInput: RefObject<HTMLInputElement | null>;
+    onEditorChange: (dirty: boolean, busy: boolean) => void;
+    onReferenceChanged: (fromRevision: number, toRevision: number) => void;
   }) {
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
@@ -65,12 +73,13 @@ export function Preparation({
     courseId: string | null;
   } | null>(null);
   useLayoutEffect(() => {
-    onDirty(draft !== null);
-    return () => onDirty(false);
-  }, [draft, onDirty]);
+    onEditorChange(draft !== null, action.busy);
+    return () => onEditorChange(false, false);
+  }, [draft, action.busy, onEditorChange]);
   const [formResets, setFormResets] = useState(0);
   const openingCopyDialog = useAction();
-  const [copyDialog, setCopyDialog] = useState<RacePastEffortsToCopy | null>(null);
+  const [copyDialog, setCopyDialog] = useState<RacePastEffortsToCopy | 'briefing' | null>(null);
+  const efforts = copyDialog === 'briefing' ? null : copyDialog;
   const [copyNotice, setCopyNotice] = useState<{ text: string; undo: CopyUndo | null } | null>(
     null,
   );
@@ -81,6 +90,8 @@ export function Preparation({
   const courseId = course?.id ?? null;
   const rows = draft ? draft.rows : (racePlan?.pacing ?? []);
   const courseChanged = draft !== null && draft.courseId !== courseId;
+  const confirmCourse =
+    canStartReview && !!savedPlan && writtenForEarlierCourse(savedPlan, courseId);
   const [pacingOpen, setPacingOpen] = useState(false);
   const units = data.profile?.units ?? 'metric';
   const { envelope, weekStartsOn } = useWorkspace();
@@ -98,11 +109,12 @@ export function Preparation({
             id: copyUndo.changeId,
             idempotencyKey: requestId(),
           });
-        await request('race-analysis', 'copy-from-race-undo', {
+        const result = await request('race-analysis', 'copy-from-race-undo', {
           raceId: copyUndo.raceId,
           copyIdempotencyKey: copyUndo.copyIdempotencyKey,
           idempotencyKey: requestId(),
         });
+        onReferenceChanged(copyUndo.revision, result.revision);
         await reload();
       },
       () => setCopyNotice({ text: 'Copy undone.', undo: null }),
@@ -122,11 +134,12 @@ export function Preparation({
       });
       return;
     }
+    if (!efforts) throw new Error('Reopen the copy dialog to choose past efforts.');
     const copyIdempotencyKey = requestId();
     const result = await request('race-analysis', 'copy-from-race', {
       raceId: race.id,
       sourceRaceId: source.race.id,
-      expectedRevision: copyDialog!.revision,
+      expectedRevision: efforts.revision,
       expectedSourceRevision: source.pastEffortsRevision,
       idempotencyKey: copyIdempotencyKey,
       command,
@@ -136,10 +149,11 @@ export function Preparation({
         return reload();
       });
     });
+    onReferenceChanged(efforts.revision, result.revision);
     await reload();
     setCopyNotice({
       text: copyNoticeText(copied, result.referenceIds.length, result.skipped, source.race.title),
-      undo: { raceId: race.id, copyIdempotencyKey },
+      undo: { raceId: race.id, copyIdempotencyKey, revision: result.revision },
     });
   };
   return (
@@ -154,8 +168,8 @@ export function Preparation({
               title={draft ? 'Save your changes first' : undefined}
               onClick={() =>
                 void openingCopyDialog.run(async () => {
-                  const pastEffortsToCopy = await readPastEffortsToCopy();
-                  if (visibleRef.current) setCopyDialog(pastEffortsToCopy);
+                  const choices = roadRace ? 'briefing' : await readPastEffortsToCopy();
+                  if (visibleRef.current) setCopyDialog(choices);
                 })
               }
             >
@@ -188,24 +202,27 @@ export function Preparation({
       <ErrorMessage error={openingCopyDialog.error} />
       {copyDialog && (
         <CopyFromRaceDialog
+          roadRace={roadRace}
           race={race}
           racePlan={savedPlan}
           courseId={courseId}
-          sources={racesToCopyFrom(data.events, data.racePlans, copyDialog.sources, race)}
-          pastEffortsInRace={copyDialog.pastEffortsInRace}
+          sources={racesToCopyFrom(data.events, data.racePlans, efforts?.sources ?? [], race)}
+          pastEffortsInRace={efforts?.pastEffortsInRace ?? 0}
           onCopy={copyFromRace}
           onClose={() => setCopyDialog(null)}
         />
       )}
       <NeedsReviewNotice
+        confirmCourse={confirmCourse}
         racePlan={savedPlan}
         courseId={courseId}
         request={request}
         hasUnsavedChanges={draft !== null}
         busy={undoing.busy}
       >
-        The course or your target changed after this strategy was written. Check that it still
-        holds.
+        {confirmCourse
+          ? `Check the plan ${course ? 'against ' + course.filename : 'without a course'}, then mark it as reviewed to start your race review.`
+          : 'The course or your target changed after this strategy was written. Check that it still holds.'}
       </NeedsReviewNotice>
       {weeks.length > 0 && (
         <RaceCountdown
@@ -248,6 +265,7 @@ export function Preparation({
       >
         <Field label="Target" hint="Only you set it.">
           <Input
+            ref={targetInput}
             name="target"
             readOnly={busy}
             maxLength={120}

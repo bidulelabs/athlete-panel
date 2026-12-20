@@ -325,7 +325,11 @@ export function ResultDialog({
             readOnly={action.busy}
           />
         </Field>
-        <p className="race-hint">The plan and the watch activity do not change.</p>
+        <p className="race-hint">
+          {opened.planned
+            ? 'The plan and the watch activity do not change.'
+            : 'The watch activity does not change.'}
+        </p>
         <DialogActions
           action={action}
           onClose={onClose}

@@ -20,17 +20,19 @@ export function NeedsReviewNotice({
   courseId,
   request,
   hasUnsavedChanges = false,
+  confirmCourse = false,
   busy = false,
   children,
 }: Pick<PluginPageProps, 'request'> & {
   racePlan: RacePlan | undefined;
   courseId: string | null;
   hasUnsavedChanges?: boolean;
+  confirmCourse?: boolean;
   busy?: boolean;
   children: ReactNode;
 }) {
   const action = useAction();
-  if (!racePlan || !strategyNeedsReview(racePlan, courseId)) return null;
+  if (!racePlan || (!confirmCourse && !strategyNeedsReview(racePlan, courseId))) return null;
   return (
     <Alert role="status" className="race-review-notice">
       <TriangleAlert />

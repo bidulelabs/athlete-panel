@@ -62,7 +62,7 @@ Verification on the rebased implementation supersedes the earlier counts above:
 - `pnpm test:integration`: **284 tests in 20 files passed** in the isolated synthetic test database.
 - `pnpm build`: production web and worker builds passed.
 - `pnpm exec playwright test tests/e2e/race-analysis.spec.ts tests/e2e/calendar-cards.spec.ts --max-failures=2`: **22 tests passed** on the rebased build using a separate synthetic browser database and port 3115. The owner's copied demo on port 3114 remains independent.
-- Reviewed the committed [desktop light](../images/race-analysis/desktop-light.png), [desktop dark](../images/race-analysis/desktop-dark.png), [320px phone light](../images/race-analysis/phone-light-320.png) and [320px phone dark](../images/race-analysis/phone-dark-320.png) screenshots. All names, courses and reference efforts are synthetic. Phone captures show the expanded reference evidence after an edit, so their saved version and estimate differ from the desktop overview.
+- Reviewed the [desktop and 320 px phone screenshots](https://github.com/bidulelabs/athlete-panel/tree/d1c32140d3150f78b29ed7aa784ab1d95a81796a/docs/images/race-analysis) in both themes. All names, courses and reference efforts are synthetic. Phone captures show the expanded reference evidence after an edit, so their saved version and estimate differ from the desktop overview.
 - Publication checks on the implementation's staged candidate and the pinned Gitleaks scan of reachable history passed with no findings. Final publication checks are repeated after adding these screenshots and notes.
 
 This authorizes publishing the implementation branch and PR. It does not authorize merging or deploying to a private server. Hosted CI and deployment rehearsals are separate from the local checks recorded here.
@@ -104,7 +104,7 @@ Actual verification of the review fixes:
 - `pnpm test:integration`: **287 tests in 20 files passed** in the same isolated synthetic database. The first run found an unrelated flaky export assertion: random encrypted review-token text happened to contain `gps`. The assertion now checks exported records, preserving the intended exclusion check without inspecting ciphertext; the entire suite then passed.
 - `pnpm build`: web and worker production builds passed. No database migration changed.
 - `pnpm exec playwright test tests/e2e/race-analysis.spec.ts tests/e2e/calendar-cards.spec.ts --max-failures=2`: **30 tests passed** across desktop and Pixel 7, including both themes, 320px layout and stale-save retries after reload for terrain, reference edits and uploads. An initial new assertion used an exact label-text locator for a wrapped native select; using its accessible combobox role/name corrected the test, and the complete browser set passed.
-- Refreshed and visually reviewed the four committed synthetic desktop/phone screenshots in both themes. The owner's independent demo on port 3114 was not restarted or modified.
+- Refreshed and visually reviewed the four synthetic desktop/phone screenshots in both themes. The owner's independent demo on port 3114 was not restarted or modified.
 - Final documentation links, changed-test formatting and `git diff --check` passed. Publication checks and the pinned history secret scan run before the follow-up commit is pushed; hosted CI remains a separate result.
 
 ### Follow-ups after merge (2026-11-18)
@@ -130,7 +130,7 @@ The shared details view now hides the entire section when the race plugin suppli
 - `pnpm check` passed, including 981 unit tests. The web and worker production builds passed.
 - All 362 integration tests passed on an isolated PostgreSQL 17 cluster.
 - Ten desktop and Pixel 7 browser checks passed on synthetic data. They covered a linked workout with exercises in light and dark themes, the absence of the section on a note, the heading and link on a race, and opening the phone logging dialog.
-- The [phone workout in light mode](../images/race-analysis/calendar-strength-phone-light.png) shows the end of the exercise list and workout actions. The [desktop race in dark mode](../images/race-analysis/calendar-race-desktop-dark.png) shows the course link for the selected race.
+- The phone screenshot in light mode shows the end of the exercise list and workout actions. The desktop screenshot in dark mode shows the course link for the selected race.
 
 ### Calendar review follow-up (2026-12-01)
 

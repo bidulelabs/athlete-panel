@@ -14,7 +14,7 @@ Followed the [local verification guide](../development.md#verification) on 2026-
 - The history integration fixture starts empty, imports records as far back as February 2012 after approval and checks 179 distinct months through December 2026. A prior-day proposal is refused. A January 2041 workout stays pending until the owner reviews and applies it.
 - `pnpm test:integration` passed all 733 cases across 46 files. `pnpm build` succeeded for the web app, downloadable CLI and worker.
 - Playwright passed 82 desktop and phone cases on the private test fixture, covering approval, legacy grants, race preparation, review and logging in both themes. After consolidating history availability queries, the rebuilt app passed all six history cases again and four additional public demo cases with the one-hour lifetime.
-- Inspected the [light desktop](../images/open-agent-dates/desktop-light.png) and [dark phone](../images/open-agent-dates/phone-dark.png) captures. The general approval form has one duration selector, shows the history and proposal periods in words, and retains exact dates in the details and receipt.
+- Inspected the [archived desktop and phone screenshots](https://github.com/bidulelabs/athlete-panel/tree/d1c32140d3150f78b29ed7aa784ab1d95a81796a/docs/images/open-agent-dates) in light and dark mode. The general approval form has one duration selector, shows the history and proposal periods in words, and retains exact dates in the details and receipt.
 
 ## Review follow-up · 2026-12-17
 

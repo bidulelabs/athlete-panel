@@ -4,7 +4,7 @@ On 2026-12-14 the owner requested implementation of [issue #373](https://github.
 
 ## Local verification
 
-Synthetic browser captures show the [private connection dialog on desktop](../images/standalone-agent/private-connect-desktop-light.png), the demo on a phone in dark mode through [Copy](../images/standalone-agent/demo-connect-mobile-dark.png), [Paste](../images/standalone-agent/demo-connect-mobile-dark-paste.png) and [Approve](../images/standalone-agent/demo-connect-mobile-dark-approve.png) and the [demo inbox with two visitor drafts and a read-only sample](../images/standalone-agent/demo-inbox-desktop-light.png).
+The [archived screenshots](https://github.com/bidulelabs/athlete-panel/tree/d1c32140d3150f78b29ed7aa784ab1d95a81796a/docs/images/standalone-agent) show the private connection dialog on desktop and the demo’s **Copy**, **Paste** and **Approve** steps on a phone in dark mode. The demo inbox contains two visitor drafts and a read-only sample.
 
 The [browser helper](../../tests/support/agent-cli.ts) fetches public files from an isolated synthetic instance, checks the version, checksum, skill links and schemas, and invokes the download in a fresh directory with a temporary home and empty executable search path. The [private test](../../tests/e2e/agent-connect.spec.ts) also declines a replacement request, reads history and verifies server disconnection. The [demo test](../../tests/e2e/workspace.spec.ts) checks proposal review, both decisions, the read-only example and revocation from the browser.
 
@@ -34,7 +34,7 @@ The production build, all 704 integration tests on isolated PostgreSQL 17 and al
 
 The second review on 2026-12-15 added coverage for an expired session whose database row still exists. The [demo tests](../../tests/integration/public-demo.test.ts) exercise all four history operations against the shared request budget. They also verify that two agents approved by the same session share 8 MiB, another visitor can still save a snapshot, and writes above either the session or 32 MiB global limit roll back. The [two-origin test](../../tests/unit/standalone-agent.test.ts) uses synthetic profiles and a simulated server.
 
-The [terminal dialog](../images/standalone-agent/private-terminal-checksum.png) now shows the expected SHA-256 inside the copyable command. A local shell check launched the downloaded CLI with `--help` and stopped before running a modified copy. Browser checks verified the clipboard contents against the downloaded bytes and disabled copying on a missing, invalid or mismatched release file.
+The terminal dialog now shows the expected SHA-256 inside the copyable command. A local shell check launched the downloaded CLI with `--help` and stopped before running a modified copy. Browser checks verified the clipboard contents against the downloaded bytes and disabled copying on a missing, invalid or mismatched release file.
 
 The production build and `pnpm check` passed with 2,144 unit tests. All 704 integration tests, 12 focused private browser checks and 26 demo browser checks passed on synthetic instances. The Chromium runs covered desktop and phone layouts in both themes, including workout planning and logging. No deployment was performed.
 
@@ -48,7 +48,7 @@ The merged production build passed. After renumbering the [demo decision](../dec
 
 On 2026-12-16 the owner asked for approval links that prefill the code. The [pairing decision](../decisions/003-reviewed-proposals.md#amendment) preserves explicit approval. The [browser checks](../../tests/e2e/agent-connect.spec.ts) cover sign-in, an existing session, matching and malformed fragments, manual entry and a reload after the code is removed from the address bar.
 
-The synthetic approval form shows the editable code and the permissions to review on [desktop in light mode](../images/standalone-agent/prefilled-desktop-light.png) and [a phone in dark mode](../images/standalone-agent/prefilled-mobile-dark.png).
+The synthetic approval form shows the editable code and the permissions to review on desktop in light mode and on a phone in dark mode.
 
 The production build and `pnpm check` passed with 2,182 unit tests. One coaching test inherited the enrollment limit from another suite. After isolating its synthetic request counter, all 727 integration tests passed on a disposable PostgreSQL 17 instance.
 

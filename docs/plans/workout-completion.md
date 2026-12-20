@@ -38,9 +38,4 @@ The seasonal recap shares the title row with **Add workout**. Phones show the tr
 
 ## Screenshots
 
-The desktop and phone inspectors show the same synthetic threshold session. The phone heading is shown separately because the inspector fills the phone screen.
-
-| Theme | Desktop Chromium | iPhone heading (WebKit) | iPhone inspector (WebKit) |
-| --- | --- | --- | --- |
-| Light | [Desktop](../images/workout-completion/desktop-light.png) | [Heading](../images/workout-completion/phone-header-light.png) | [Inspector](../images/workout-completion/phone-light.png) |
-| Dark | [Desktop](../images/workout-completion/desktop-dark.png) | [Heading](../images/workout-completion/phone-header-dark.png) | [Inspector](../images/workout-completion/phone-dark.png) |
+The [archived screenshots](https://github.com/bidulelabs/athlete-panel/tree/d1c32140d3150f78b29ed7aa784ab1d95a81796a/docs/images/workout-completion) show the same synthetic threshold session in both themes on desktop Chromium and emulated iPhone WebKit. The phone heading appears separately because the inspector fills the screen.

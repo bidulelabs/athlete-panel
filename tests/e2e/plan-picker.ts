@@ -28,3 +28,8 @@ export async function openPlanActions(page: Page) {
   ).toBeVisible();
   if (await trigger.isVisible()) await trigger.click();
 }
+
+export async function openPlanHistory(page: Page) {
+  await openPlanActions(page);
+  await page.getByRole('button', { name: 'Recent changes', exact: true }).click();
+}

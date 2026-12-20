@@ -1,3 +1,4 @@
+import { openPlanHistory } from './plan-picker';
 import { randomUUID } from 'node:crypto';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import type { CommandInput } from '@athlete-panel/contracts';
@@ -181,7 +182,7 @@ for (const theme of ['light', 'dark']) {
     await page.getByRole('button', { name: 'Close workout details' }).click();
 
     await page.goto('/plans');
-    await page.getByRole('button', { name: 'Recent changes', exact: true }).click();
+    await openPlanHistory(page);
     await page
       .locator('.training-history-entry')
       .first()

@@ -1,3 +1,4 @@
+import { openPlanHistory } from './plan-picker';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { syntheticGpx } from '../fixtures/race-analysis';
@@ -967,7 +968,7 @@ for (const theme of ['light', 'dark']) {
     expect((await readRacePlan(page, raceId)).effortPercent).toBe(-5);
 
     await page.goto('/plans');
-    await page.getByRole('button', { name: 'Recent changes', exact: true }).click();
+    await openPlanHistory(page);
     const sheet = page.getByRole('dialog', { name: 'Recent changes' });
     await sheet.getByRole('button', { name: 'Undo', exact: true }).first().click();
     await page

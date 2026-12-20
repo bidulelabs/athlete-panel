@@ -1,3 +1,4 @@
+import { openPlanHistory } from './plan-picker';
 import { navigate } from './navigation';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -385,7 +386,7 @@ test('shows an automatic Apple link, a rejected correction and prior annotations
   await expect(page.getByRole('heading', { name: 'Activities', exact: true })).toBeVisible();
   await expect(archery).toHaveCount(0);
   await navigate(page, 'Training plans');
-  await page.getByRole('button', { name: 'Recent changes' }).click();
+  await openPlanHistory(page);
   await expect(
     page.getByText(`Automatically linked Apple Health activity to ${title}`, { exact: true }),
   ).toBeVisible();

@@ -1,3 +1,4 @@
+import { openPlanHistory } from './plan-picker';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { courseReferences, syntheticGpx } from '../fixtures/race-analysis';
@@ -246,7 +247,7 @@ test('Recent changes offers no Undo for the race plan of a combined copy', async
   ).toBeVisible();
 
   await page.goto('/plans');
-  await page.getByRole('button', { name: 'Recent changes', exact: true }).click();
+  await openPlanHistory(page);
   const newestEntry = page
     .getByRole('dialog', { name: 'Recent changes', exact: true })
     .locator('.training-history-entry')

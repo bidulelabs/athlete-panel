@@ -92,4 +92,4 @@ export async function readRaceScenarioOutcomes(
   return outcomes;
 }
 
-export { checkRaceEfforts, applyRaceEfforts } from '../agent-efforts';
+export { checkRaceEfforts, applyRaceEfforts, createdEffortActivityIds } from '../agent-efforts';

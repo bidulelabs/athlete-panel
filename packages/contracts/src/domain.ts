@@ -1478,6 +1478,7 @@ export const activitySchema = z
       .optional(),
     averagePowerWatts: nullableNumber.optional(),
     trainerPartial: z.boolean().optional(),
+    garminRouteAvailable: z.boolean().optional(),
     trainingStressScore: nullableNumber.optional(),
     intensityFactor: nullableNumber.optional(),
     normalizedPowerWatts: nullableNumber.optional(),

@@ -221,6 +221,31 @@ describe('Garmin Personal transport', () => {
     }
     expect(mock).not.toHaveBeenCalled();
   });
+  it('reads the details of one activity and nothing else under activity-service', async () => {
+    const { fetcher, mock } = transport([reply(token()), reply({ geoPolylineDTO: {} })]);
+    const client = createGarminClient({
+      apiKey: 'key',
+      credentialGeneration: 1,
+      fetch: fetcher,
+      now: () => NOW,
+      requestIntervalMs: 0,
+    });
+    await expect(
+      client.get('/activity-service/activity/9007199254740993123/details', { maxChartSize: 2000 }),
+    ).resolves.toEqual({ geoPolylineDTO: {} });
+    expect(String((mock.mock.calls as unknown as [URL][])[1]![0])).toBe(
+      'https://personal.connectapi.garmin.com/activity-service/activity/9007199254740993123/details?maxChartSize=2000',
+    );
+    for (const refused of [
+      '/activity-service/activity/abc/details',
+      '/activity-service/activity/1/details/extra',
+      '/activity-service/activity/1',
+      '/activity-service/activity/1/split',
+    ]) {
+      await expect(client.get(refused)).rejects.toMatchObject({ code: 'invalid_configuration' });
+    }
+    expect(mock).toHaveBeenCalledTimes(2);
+  });
   it('honors cancellation before sending and bounds in-flight requests', async () => {
     const abort = new AbortController();
     abort.abort();
@@ -328,6 +353,16 @@ describe('Garmin normalization', () => {
       maxHeartRateBpm: null,
       heartRateZoneSeconds: null,
     });
+  });
+  it('marks an activity with a route only when Garmin says it has a polyline', () => {
+    const [withRoute, withoutRoute, unknown] = normalizeActivities([
+      activity({ hasPolyline: true }),
+      activity({ activityId: '2', hasPolyline: false }),
+      activity({ activityId: '3', hasPolyline: 'true' }),
+    ]);
+    expect(withRoute).toMatchObject({ garminRouteAvailable: true });
+    expect(withoutRoute).not.toHaveProperty('garminRouteAvailable');
+    expect(unknown).not.toHaveProperty('garminRouteAvailable');
   });
   it('keeps a zero from Garmin as 0, not null', () => {
     expect(

@@ -1,11 +1,11 @@
-import { openPlanDetails } from './plan-picker';
+import { openPlanActions, openPlanDetails } from './plan-picker';
 import { isPluginWrite } from '../support/plugin-write';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { calendarId } from '../fixtures/calendar';
 import { plansFixture } from '../fixtures/plans';
 import { trainingHistoryFixture } from '../fixtures/training-history';
 import { auditTitle } from '../../plugins/training/history-title';
-import { workoutSchema, type AuditEntry } from '@athlete-panel/contracts';
+import { periodSchema, workoutSchema, type AuditEntry } from '@athlete-panel/contracts';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
@@ -87,6 +87,7 @@ test('recent changes opens on demand with readable details in both themes', asyn
   page.on('request', (request) => {
     if (request.url().endsWith('/history-details')) detailRequests++;
   });
+  await openPlanActions(page);
   const trigger = page.getByRole('button', { name: 'Recent changes', exact: true });
   const sheet = page.getByRole('dialog', { name: 'Recent changes', exact: true });
   for (const theme of ['dark', 'light']) {
@@ -136,6 +137,7 @@ test('recent changes opens on demand with readable details in both themes', asyn
   changes[0].changes.find((change) => change.entity === 'workout')!.after!.title =
     'A long workout title '.repeat(12);
   await page.reload();
+  await openPlanActions(page);
   await trigger.click();
   await sheet.getByRole('button', { name: 'View details' }).first().click();
   await noOverflow(page);
@@ -147,6 +149,7 @@ test('recent changes opens on demand with readable details in both themes', asyn
   await sheet.getByRole('button', { name: 'Close recent changes' }).click();
   changes.splice(0);
   await page.reload();
+  await openPlanActions(page);
   await trigger.click();
   await expect(sheet).toContainText('No changes yet');
   await expect(sheet.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
@@ -159,6 +162,7 @@ test('history undo confirms, preserves the sheet on cancel or conflict and marks
 }) => {
   const changes = trainingHistoryFixture();
   const { writes, errors } = await preview(page, changes);
+  await openPlanActions(page);
   const trigger = page.getByRole('button', { name: 'Recent changes', exact: true });
   await trigger.click();
   const sheet = page.getByRole('dialog', { name: 'Recent changes', exact: true });
@@ -235,7 +239,7 @@ test('multiple plans, readable descriptions and ordered weeks in both themes', a
   await expect(page.locator('.page-content')).toBeVisible();
   const trigger = page.getByRole('button', { name: 'Open Autumn endurance block', exact: true });
   const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
-  const switcher = page.getByRole('button', { name: /^Select training plan/ });
+  const switcher = page.getByRole('button', { name: /^Your plans/ });
   await expect(switcher).toBeInViewport();
   for (const theme of ['dark', 'light']) {
     await page.evaluate((value) => {
@@ -671,6 +675,7 @@ test('recent-change detail failures can be retried without refreshing or saving 
       });
     else await route.fallback();
   });
+  await openPlanActions(page);
   await page.getByRole('button', { name: 'Recent changes', exact: true }).click();
   expect(detailReads).toBe(0);
   const entry = page
@@ -758,12 +763,17 @@ test('chart labels, keyboard navigation and Today keep both add actions on the s
   await selected.press('Home');
   await expect(selected).toContainText('1');
   await number.nth(1).click();
-  await expect(page.locator('.volume-reading')).toContainText('Week 2');
-  await page.getByRole('tab', { name: 'Week planner' }).click();
+  await expect(page.locator('.week-navigation h2')).toContainText('Week 2');
+  await expect(page.getByRole('link', { name: 'Open week in Calendar' })).toHaveAttribute(
+    'href',
+    '/calendar?date=2030-10-28',
+  );
+  await expect(page.locator('.weekly-schedule')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Week workouts', exact: true }).click();
   const mobile = info.project.name === 'mobile';
   if (mobile) await page.locator('.day-picker button').first().click();
   else await page.locator('.schedule-item').filter({ hasText: 'Recovery spin' }).click();
-  const header = page.locator('.season-hero').getByRole('button', { name: 'Add workout' });
+  const header = page.locator('.week-tools').getByRole('button', { name: 'Add workout' });
   const checkDate = async (control: Locator, n: number) => {
     await control.click();
     const editor = page.getByRole('dialog', { name: 'Add workout' });
@@ -793,13 +803,13 @@ test('one picker switches plans, restores focus, and keeps undated planning avai
     page.getByRole('button', { name: 'Switch to Autumn endurance block' }),
   ).toHaveAttribute('aria-current', 'true');
   await page.getByRole('button', { name: 'Switch to Winter strength & mobility' }).click();
-  const current = page.getByRole('button', { name: /^Select training plan, Winter/ });
+  const current = page.getByRole('button', { name: /^Your plans, Winter/ });
   await expect(current).toBeVisible();
   await current.click();
   await expect(page.locator('.plans-list')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(current).toBeFocused();
-  await page.getByRole('tab', { name: 'Phases' }).click();
+  await expect(page.getByRole('link', { name: 'Open week in Calendar' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Set start date' }).click();
   await expect(page.getByLabel('Plan title')).toHaveValue('Winter strength & mobility');
   expect(writes()).toBe(0);
@@ -832,11 +842,17 @@ test('a long plan keeps the same scale, gaps, partial durations and a single cha
   await page.reload();
   const firstGroup = info.project.name === 'mobile' ? 'Weeks 1–7 of 18' : 'Weeks 1–12 of 18';
   await expect(page.locator('.volume-pages')).toContainText(firstGroup);
-  await expect(page.locator('.volume-reading')).toContainText('1 missing');
-  await expect(page.locator('.season-stats')).toContainText('1 partial');
+  await expect(page.locator('.week-status')).toContainText('1 missing planned duration');
+  await expect(page.locator('.week-status')).toContainText('1 partial');
+  await expect(page.locator('.week-progress')).toHaveCount(0);
+  await expect(page.locator('.plan-today')).toContainText('Add a session today');
+  const workouts = page.getByRole('button', { name: 'Week workouts', exact: true });
+  await workouts.click();
+  await page.getByRole('button', { name: 'List view' }).click();
   await expect(page.locator('.schedule-item').filter({ hasText: 'Tempo ride' })).toContainText(
     '48m recorded · 1h planned',
   );
+  await workouts.click();
   const ticks = await page.locator('.volume-tick').allTextContents();
   const entry = page.locator('.volume-week[tabindex="0"]');
   await expect(entry).toHaveCount(1);
@@ -849,5 +865,78 @@ test('a long plan keeps the same scale, gaps, partial durations and a single cha
   await expect(entry).toBeFocused();
   await expect(page.locator('.volume-tick')).toHaveText(ticks);
   await noOverflow(page);
+  expect(writes()).toBe(0);
+});
+
+test('the current week links directly to the workout, targets and selected Calendar dates', async ({
+  page,
+}) => {
+  const { data, writes } = await preview(page);
+  const ride = data.workouts.find((w) => w.title === 'Recovery spin')!;
+  ride.schedule = { kind: 'plan', planId: calendarId(500), day: 9 };
+  ride.durationSeconds = 1800;
+  ride.completion = workoutSchema.parse({
+    ...ride,
+    completion: {
+      status: 'completed',
+      performedDate: '2030-10-29',
+      durationSeconds: 1800,
+      activityId: null,
+      source: 'manual',
+    },
+  }).completion;
+  const range = { min: 9000, max: 10800 };
+  data.periods.push(
+    periodSchema.parse({
+      focus: 'Build steady aerobic endurance',
+      id: calendarId(605),
+      revision: 1,
+      role: 'build',
+      name: 'Endurance',
+      startDate: '2030-10-21',
+      endDate: '2030-11-03',
+      weeklyDurationSeconds: { firstWeek: range, lastWeek: range },
+    }),
+  );
+  // The same calendar target must only appear on an aligned plan week.
+  data.profile!.weekStartsOnPreference = 'sunday';
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Week 2 of 2' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Target / })).toHaveCount(0);
+  data.profile!.weekStartsOnPreference = 'monday';
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Week 2 of 2' })).toBeVisible();
+  await expect(page.locator('.volume-reading')).toContainText('30m recorded of 2h 40m planned');
+  await expect(page.locator('.week-progress > div')).toHaveAttribute('style', /18\.75%/);
+  await expect(page.locator('.week-status')).toContainText('1 of 3 complete');
+  await expect(page.getByRole('tab', { name: /Overview|Week planner/ })).toHaveCount(0);
+  await expect(page.locator('.volume-week[aria-current=date]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page
+    .locator('.plan-today')
+    .getByRole('button', { name: /Recovery spin/ })
+    .click();
+  const inspector = page.getByRole('dialog', { name: 'Workout details' });
+  await expect(inspector).toContainText('Recovery spin');
+  await page.keyboard.press('Escape');
+  await expect(inspector).toBeHidden();
+  await page.getByRole('button', { name: 'Target 2h 30m–3h' }).click();
+  await expect(page.locator('.phase-comparison button[aria-current=true]')).toBeFocused();
+  await page
+    .locator('.phase-comparison')
+    .first()
+    .getByRole('button', { name: /^Week 1/ })
+    .click();
+  await expect(page.getByRole('region', { name: 'Week workouts' })).toBeVisible();
+  await expect(page.locator('.plan-today')).not.toContainText('Today');
+  await expect(page.locator('.plan-today')).toContainText('Build steady aerobic endurance');
+  const calendar = page.getByRole('link', { name: 'Open week in Calendar' });
+  await expect(calendar).toHaveAttribute('href', '/calendar?date=2030-10-21');
+  await calendar.click();
+  await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
+  await expect(page.locator('[data-week-start="2030-10-21"]').first()).toBeVisible();
+  await page.unrouteAll({ behavior: 'wait' });
   expect(writes()).toBe(0);
 });

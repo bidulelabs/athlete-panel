@@ -59,9 +59,17 @@ for (const theme of ['dark', 'light']) {
       });
       await page.goto(`/plans?focus=${id}&week=1`);
       await page.getByRole('button', { name: /^Week 2 · Planned 50m/ }).click();
-      await expect(page.locator('.session-detail')).toContainText('Hill session');
+      await expect(
+        page.locator('.plan-today').getByRole('link', { name: /Summit trail/ }),
+      ).toHaveAttribute('href', `/races?race=${eventId}&tab=overview`);
+      await expect(page.getByRole('link', { name: 'Open week in Calendar' })).toHaveAttribute(
+        'href',
+        '/calendar?date=2021-10-11',
+      );
+      await expect(page.locator('.session-detail')).toHaveCount(0);
       await checkWidth();
-      await tab('Week planner').click();
+      await button('Week workouts').click();
+      await expect(page.locator('.session-detail')).toContainText('Hill session');
       if (info.project.name === 'mobile') {
         await page.locator('.day-picker button').nth(1).click();
         await expect(page.locator('.day-picker button')).toHaveCount(7);
@@ -98,7 +106,7 @@ for (const theme of ['dark', 'light']) {
           await confirm.getByRole('button', { name: 'Move workout' }).click();
           await expect(move).toBeHidden();
           await expect(page.locator('.week-navigation h2')).toHaveText(
-            day === 2 ? 'Week 1' : 'Week 2',
+            day === 2 ? 'Week 1 of 2' : 'Week 2 of 2',
           );
           await expect(page.locator('.schedule-item[aria-pressed=true]')).toContainText(
             'Hill session',
@@ -107,7 +115,7 @@ for (const theme of ['dark', 'light']) {
       }
       await button('Complete as planned').click();
       await expect(page.locator('.completion-receipt')).toContainText('Saved');
-      await expect(page.locator('.season-stats')).toContainText('1 / 1');
+      await expect(page.locator('.week-status')).toContainText('1 of 1 complete');
       await page.locator('.inspector-completion').getByRole('button', { name: 'Undo' }).click();
       await page.getByRole('alertdialog').getByRole('button', { name: 'Undo change' }).click();
       await expect(button('Complete as planned')).toBeVisible();
@@ -120,8 +128,12 @@ for (const theme of ['dark', 'light']) {
         info.project.name === 'mobile' ? '9' : '8',
       );
       await page.keyboard.press('Escape');
-      await tab('Phases').click();
+      await button('Phases & targets').click();
       await expect(page.locator('.phase-planner')).toContainText('Weekly targets');
+      await expect(page.locator('#plan-phases')).toBeFocused();
+      const addPhase = button('Add phase');
+      await expect(addPhase).toBeInViewport({ ratio: 1 });
+      await addPhase.click({ trial: true });
       await page
         .getByRole('button', { name: /^Edit target for the week/ })
         .first()
@@ -130,8 +142,8 @@ for (const theme of ['dark', 'light']) {
       await page.keyboard.press('Escape');
       await checkWidth();
       await page
-        .locator('.season-timeline')
-        .getByRole('button', { name: /^Summit trail,/ })
+        .locator('.volume-figure')
+        .getByRole('link', { name: /^Summit trail,/ })
         .click();
       await expect(tab('Overview')).toHaveAttribute('aria-selected', 'true');
       await uploadCourse(page, syntheticGpx());
@@ -191,7 +203,7 @@ for (const theme of ['dark', 'light']) {
         .locator('.season-preview')
         .getByRole('link', { name: /Week 2/ })
         .click();
-      await expect(tab('Week planner')).toHaveAttribute('aria-selected', 'true');
+      await expect(button('Week workouts')).toHaveAttribute('aria-expanded', 'true');
       await expect(page.locator('.plan-race')).toContainText('Est. finish');
     } finally {
       const data = await state();

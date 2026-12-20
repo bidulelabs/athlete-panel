@@ -1,4 +1,4 @@
-import { openPlanDetails } from './plan-picker';
+import { openPlanActions, openPlanDetails } from './plan-picker';
 import { isPluginWrite } from '../support/plugin-write';
 import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Locator, type Page } from '@playwright/test';
@@ -234,6 +234,7 @@ test('save, reload and reopen preserve Markdown source for plans, workouts and c
   const title = `Markdown ${info.project.name} ${Date.now()}`;
   await login(page);
   await page.goto('/plans');
+  await openPlanActions(page);
   await page.getByRole('button', { name: 'Create plan', exact: true }).click();
   const create = page.getByRole('dialog', { name: 'Create a training plan', exact: true });
   await create.getByLabel('Plan title').fill(title);

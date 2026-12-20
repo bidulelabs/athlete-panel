@@ -1,4 +1,4 @@
-import { openPlanDetails, expectPlanAbsent } from './plan-picker';
+import { openPlanActions, openPlanDetails, expectPlanAbsent } from './plan-picker';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 
@@ -79,6 +79,7 @@ test('add, edit and delete phases that contain their weeks inside a scheduled pl
   const title = `E2E phases ${info.project.name} ${Date.now()}`;
   const name = `Base ${Date.now()}`;
   await openPlans(page);
+  await openPlanActions(page);
   await page.getByRole('button', { name: 'Create plan' }).click();
   const planForm = page.getByRole('dialog', { name: 'Create a training plan' });
   await planForm.getByLabel('Plan title').fill(title);
@@ -146,6 +147,7 @@ test('add, edit and delete phases that contain their weeks inside a scheduled pl
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
   await expectPlanAbsent(page, title);
 
+  await openPlanActions(page);
   await page.getByRole('button', { name: 'Recent changes', exact: true }).click();
   const history = page.getByRole('dialog', { name: 'Recent changes' });
   await expect(history.getByText(`Created phase: ${name}`, { exact: true })).toBeVisible();
@@ -159,6 +161,7 @@ test('the first workout of a plan with a phase opens its week, and a week folded
   const title = `E2E folded weeks ${info.project.name} ${Date.now()}`;
   const name = `Base ${Date.now()}`;
   await openPlans(page);
+  await openPlanActions(page);
   await page.getByRole('button', { name: 'Create plan' }).click();
   const planForm = page.getByRole('dialog', { name: 'Create a training plan' });
   await planForm.getByLabel('Plan title').fill(title);
@@ -361,23 +364,24 @@ test('Plans draws the phases of the active plan, today and the races on one time
   ]);
   try {
     await page.reload();
-    const timeline = page.getByRole('region', { name: 'Timeline', exact: true });
-    await expect(timeline).toContainText(title);
-    const group = timeline.getByRole('group', { name: /^Timeline from / });
-    const track = (await group.locator('.season-timeline-track').boundingBox())!;
-    const build = (await group.getByRole('button', { name: /^Timeline build / }).boundingBox())!;
+    const timeline = page.getByRole('region', { name: 'Training timeline', exact: true });
+    const track = (await timeline.locator('.volume-chart').boundingBox())!;
+    const build = (await timeline.getByRole('button', { name: /^Timeline build / }).boundingBox())!;
     expect(Math.abs(build.x - track.x)).toBeLessThan(1);
-    await expect(group.getByRole('button', { name: /^Timeline taper / })).toBeVisible();
-    await expect(group.getByRole('img', { name: /^Today, week of / })).toBeVisible();
-    const mark = group.getByRole('button', { name: /^Timeline Trail 20, / });
-    await expect(mark).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: `Select training plan, ${title}` }),
-    ).toBeVisible();
+    expect(Math.abs(build.width - (track.width * 23) / 35)).toBeLessThan(1);
+    await expect(timeline.getByRole('button', { name: /^Timeline taper / })).toBeVisible();
+    await expect(timeline.locator('.volume-week[aria-current=date]')).toHaveCount(1);
+    const mark = timeline.getByRole('link', { name: /^Timeline Trail 20, / });
+    await expect(mark).toHaveAttribute('href', `/races?race=${raceId}&tab=overview`);
+    await expect(page.getByRole('button', { name: `Your plans, ${title}` })).toBeVisible();
     await mark.focus();
-    expect(await mark.evaluate((element) => getComputedStyle(element, '::before').opacity)).toBe(
-      '1',
-    );
+    await expect(mark).toBeFocused();
+    await timeline.locator('footer button').first().click();
+    const group = page.getByRole('group', { name: /^Timeline from / });
+    await expect(group.getByRole('img', { name: /^Today, week of / })).toBeVisible();
+    await expect(group.getByRole('button', { name: /^Timeline Trail 20, / })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(group).toBeHidden();
     const box = (await timeline.boundingBox())!;
     await page.screenshot({
       path: `.runtime/browser/plans-timeline-${info.project.name}.png`,
@@ -388,9 +392,9 @@ test('Plans draws the phases of the active plan, today and the races on one time
         height: box.height + 32,
       },
     });
-    await group.getByRole('button', { name: /^Timeline taper / }).click();
-    await expect(page.getByRole('tab', { name: 'Phases' })).toHaveAttribute(
-      'aria-selected',
+    await timeline.getByRole('button', { name: /^Timeline taper / }).click();
+    await expect(page.getByRole('button', { name: 'Phases & targets' })).toHaveAttribute(
+      'aria-expanded',
       'true',
     );
     await expect(page.locator('.phase-option[aria-pressed=true]')).toContainText('Timeline taper');

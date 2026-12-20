@@ -36,13 +36,11 @@ export function PlanTimeline({
     races.some((r) => r.date === following)
       ? following
       : endDay;
-  if (!phases.length && !races.some((r) => r.date >= plan.startDate! && r.date <= last))
-    return null;
   const first = [plan.startDate, timelineFirstDay(phases, today)].sort()[0]!;
   const until = [last, planTimelineLastDay(phases, today, races)].sort()[1]!;
   const canOpenRace = slots.some((s) => s.id === 'race-course-link');
   return (
-    <section className="plan-timeline" aria-labelledby="plan-timeline-title">
+    <section className="season-workspace plan-timeline" aria-labelledby="plan-timeline-title">
       <header>
         <h2 id="plan-timeline-title">Timeline</h2>
         <p>{plan.title}</p>

@@ -11,6 +11,7 @@ import {
   activePlan,
   activePlanPhases,
   planTimelineLastDay,
+  planWeekTimeline,
   seasonTimeline,
   timelineFirstDay,
 } from '../../plugins/training/season-timeline-positions';
@@ -181,5 +182,43 @@ describe('the positions on a timeline', () => {
       phase(2, 'build', '2030-03-27', '2030-04-30'),
     );
     expect(positions(phases).phaseBands).toEqual([]);
+  });
+});
+
+describe('weeks on the training timeline', () => {
+  const block = {
+    phases: phasesOf(
+      phase(1, 'build', '2030-02-25', '2030-03-06'),
+      phase(2, 'taper', '2030-03-07', '2030-03-17'),
+    ),
+    races: [raceOn(1, '2030-03-04'), raceOn(2, '2030-03-18', 'A')],
+    today,
+    firstDay: weekStart,
+    end: '2030-03-17',
+    weekCount: 2,
+  };
+
+  it('aligns a midweek phase change and a race just after the taper with the same two weeks', () => {
+    const { phaseBands, raceMarks } = planWeekTimeline(block);
+    expect(phaseBands[0]?.left).toBe(0);
+    expect(phaseBands[0]?.width).toBeCloseTo(300 / 14);
+    expect(phaseBands[1]?.left).toBeCloseTo(300 / 14);
+    expect(raceMarks[0]?.left).toBeCloseTo(50 / 14);
+    expect(raceMarks[1]).toMatchObject({ date: '2030-03-18', left: 100 });
+  });
+
+  it('keeps dates from the next plan off the axis even when it starts midweek', () => {
+    const { phaseBands, raceMarks } = planWeekTimeline({ ...block, next: '2030-03-11' });
+    expect(phaseBands[1]?.width).toBeCloseTo(400 / 14);
+    expect(raceMarks.map((r) => r.date)).toEqual(['2030-03-04']);
+    expect(planWeekTimeline({ ...block, next: '2030-03-18' }).raceMarks).toHaveLength(1);
+  });
+
+  it('only shows the finish race on the final page', () => {
+    const first = planWeekTimeline({ ...block, weekCount: 1 });
+    const last = planWeekTimeline({ ...block, weekCount: 1, firstDay: '2030-03-11' });
+    expect(first.raceMarks.map((r) => r.date)).toEqual(['2030-03-04']);
+    expect(last.raceMarks.map((r) => r.date)).toEqual(['2030-03-18']);
+    expect(last.phaseBands[0]).toMatchObject({ left: 0, width: 100 });
   });
 });

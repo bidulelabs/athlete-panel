@@ -8,7 +8,7 @@ import {
   useConfirm,
   dateLabel,
 } from '@athlete-panel/ui';
-import { ArrowRight, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState, useRef } from 'react';
 import { addDays } from './dates';
 import { mutate } from './editors';
@@ -32,7 +32,6 @@ export function PlanSchedule({
   onPick,
   today,
   expanded,
-  onExpand,
   onEditor,
   onInspect,
 }: {
@@ -42,7 +41,6 @@ export function PlanSchedule({
   onPick: (day: number, id?: string) => void;
   today: string;
   expanded: boolean;
-  onExpand: () => void;
   onEditor: (editor: SessionEditor) => void;
   onInspect: (id: string) => void;
 }) {
@@ -137,14 +135,6 @@ export function PlanSchedule({
   return (
     <div className={expanded ? 'weekly-schedule' : 'season-split agenda'}>
       <section>
-        {!expanded && (
-          <header className="season-line">
-            <h2>Schedule</h2>
-            <Button variant="ghost" onClick={onExpand}>
-              Open week <ArrowRight size={14} />
-            </Button>
-          </header>
-        )}
         {expanded && isMobile ? (
           <>
             <div className="day-picker">

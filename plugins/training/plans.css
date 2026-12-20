@@ -518,18 +518,4 @@
     border-radius: 16px 16px 0 0;
     padding: 16px 16px max(16px, env(safe-area-inset-bottom));
   }
-  .plans-page:has(.plan-workspace) > .page-header .header-actions {
-    gap: 4px;
-    width: 100%;
-    justify-content: flex-end;
-  }
-  .plans-page:has(.plan-workspace) > .page-header .header-actions button {
-    padding: 5px 7px;
-    font-size: 12px;
-    min-height: 44px;
-    gap: 3px;
-  }
-  .plans-page:has(.plan-workspace) > .page-header .header-actions button:first-child {
-    margin-right: auto;
-  }
 }

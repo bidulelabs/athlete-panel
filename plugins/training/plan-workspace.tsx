@@ -1,27 +1,23 @@
 import type { Plan, TrainingEvent, Workout } from '@athlete-panel/contracts';
 import {
   Button,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
   calendarAddressForDate,
   dateLabel,
+  duration,
   startOfWeek,
   useTabInAddress,
   useWorkspace,
 } from '@athlete-panel/ui';
 import {
-  BookOpen,
+  ArrowUpRight,
   CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Flag,
-  Plus,
-  Target,
   CircleCheck,
-  Timer,
+  Flag,
+  Layers,
+  Plus,
 } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { CompletionEditor, WorkoutEditor, WorkoutInspector, useInspectedWorkout } from './editors';
@@ -30,12 +26,11 @@ import { activePlan } from './season-timeline-positions';
 import { sortPlans } from './plan-order';
 import { nextPlanStart, planPhases } from './plan-phases';
 import { planVolume, planWeekNumber, type PlanWeek } from './plan-volume';
-import { PhasePlanner, VolumeChart, volumeLabel } from './plan-chart';
+import { PhasePlanner, TrainingTimeline } from './plan-chart';
 import { AddPhaseButton } from './phases';
-import { WeekTarget } from './phase-weeks';
-import { PlanTimeline } from './plan-timeline';
+import { weekTargets, targetRangeLabel } from './phase-targets';
 import { PlanSchedule } from './plan-schedule';
-import { SessionStats, SessionStatus, type SessionEditor } from './plan-session';
+import { SessionIcon, SessionStats, SessionStatus, type SessionEditor } from './plan-session';
 import './plan-workspace.css';
 
 const views = ['overview', 'week', 'phases'] as const;
@@ -60,21 +55,23 @@ export function usePlanFocus() {
     if (overview) url.searchParams.delete('tab');
     window.history.replaceState(window.history.state, '', url);
   }
-  const [open, setOpen] = useState(false);
-  const opener = useRef<HTMLButtonElement | null>(null);
   const { data } = useWorkspace();
   const today = todayInTimeZone(data.profile?.timezone);
   const plans = sortPlans(data.plans, today);
   const plan = plans.find((p) => p.id === focus.id) ?? activePlan(plans, today) ?? plans[0];
-  return { focus, choose, open, setOpen, opener, plans, plan, today };
+  return { focus, choose, plans, plan, today };
 }
+
+function revealPanel(panel: HTMLElement | null) {
+  panel?.focus({ preventScroll: true });
+  panel?.scrollIntoView({ block: 'start' });
+}
+
 export function PlanWorkspace({
-  selection: { focus, choose, plan: currentPlan, plans, today, opener, setOpen, open },
-  onDetails,
+  selection: { focus, choose, plan: currentPlan, plans, today },
   onEdit,
 }: {
   selection: ReturnType<typeof usePlanFocus>;
-  onDetails: (id: string) => void;
   onEdit: (plan: Plan) => void;
 }) {
   const workspace = useWorkspace();
@@ -127,7 +124,10 @@ export function PlanWorkspace({
       (a, b) =>
         (a.priority ?? 'Z').localeCompare(b.priority ?? 'Z') || a.date.localeCompare(b.date),
     );
-  const goal = races[0];
+  const weekRaces = races.filter((race) => days.some((d) => d.date === race.date));
+  const phasePanel = useRef<HTMLElement>(null);
+  const workoutPanel = useRef<HTMLElement>(null);
+  const [agenda, setAgenda] = useState(false);
   const defaultDay =
     days.find((d) => d.date === today) ??
     days.find((d) => d.workouts.some((w) => !w.completion && w.kind !== 'rest')) ??
@@ -149,140 +149,145 @@ export function PlanWorkspace({
     if (week !== n) setPicked(undefined);
     selectPhase(null);
     choose(plan.id, n);
-    if (view === 'phases') setView('week');
+    if (view === 'phases') setView('overview');
+  }
+  function showPhase(id: string | null, target = false) {
+    setPhase(id);
+    setView('phases');
+    requestAnimationFrame(() => {
+      const row =
+        target &&
+        phasePanel.current?.querySelector<HTMLButtonElement>(
+          '.phase-comparison button[aria-current="true"]',
+        );
+      if (row) row.focus();
+      else revealPanel(phasePanel.current);
+    });
   }
   function followWorkout(w: Workout) {
-    if (w.schedule.kind === 'plan' && w.schedule.planId === plan.id) pick(w.schedule.day, w.id);
+    if (w.schedule.kind === 'plan' && w.schedule.planId === plan.id) {
+      pick(w.schedule.day, w.id);
+      setView('week');
+    }
   }
   const close = () => setEditor(null);
   return (
     <div className="season-workspace plan-workspace">
-      <PlanHeader
-        plan={plan}
+      <WeekSummary
         current={current}
-        end={end}
+        todayWeek={localToday ? todayWeek : 0}
         count={weeks.length}
-        goal={RaceLink ? goal : undefined}
-        day={selectedDay.day}
-        open={open}
-        onPlan={(button) => {
-          opener.current = button;
-          setOpen(true);
+        showWeek={showWeek}
+        onToday={() => {
+          showWeek(todayWeek);
+          if (localToday) pick(localToday.day);
         }}
-        phases={view === 'phases'}
-        setEditor={setEditor}
+        onPhase={showPhase}
+        expanded={view === 'week'}
+        onToggle={() => {
+          setPhase(null);
+          setView(view === 'week' ? 'overview' : 'week');
+        }}
       />
-      <Tabs value={view} onValueChange={(tab) => setView(tab as typeof view)}>
-        <div className="season-nav">
-          <TabsList className="workspace-tabs" aria-label="Plan views">
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="week">Week planner</TabsTrigger>
-            <TabsTrigger value="phases">Phases</TabsTrigger>
-          </TabsList>
-          <Button variant="ghost" aria-label="Plan details" onClick={() => onDetails(plan.id)}>
-            <BookOpen size={15} />
-            <span>Plan details</span>
+      <div className="plan-today">
+        <WeekHighlight
+          day={defaultDay}
+          today={today}
+          race={RaceLink ? weekRaces[0] : undefined}
+          phase={phase}
+          onPhase={showPhase}
+          empty={!workouts.length}
+          onAdd={() => setEditor({ kind: 'add', day: defaultDay.day })}
+          onInspect={(id) => {
+            pick(defaultDay.day, id);
+            inspect(id);
+          }}
+        />
+        {current.date ? (
+          <Button asChild>
+            <a href={calendarAddressForDate(current.date)}>
+              Open week in Calendar <ArrowUpRight size={16} />
+            </a>
           </Button>
-        </div>
-        <TabsContent value={view}>
-          {view === 'phases' ? (
-            <PhasePlanner
-              phases={phases}
-              plan={plan}
-              weeks={weeks}
-              current={current}
-              selected={phaseSelection}
-              onSchedule={() => onEdit(plan)}
-              onPhase={setPhase}
-              onWeek={showWeek}
-            />
-          ) : (
-            <>
-              {view === 'overview' && localToday && workouts.length > 0 && (
-                <TodaySessions
-                  day={localToday}
-                  onAdd={() => setEditor({ kind: 'add', day: localToday.day })}
-                  onInspect={(id) => {
-                    pick(localToday.day, id);
-                    inspect(id);
-                  }}
-                />
-              )}
-              {view === 'overview' &&
-                (!workouts.length ? (
-                  <div className="plan-intro">
-                    <h2>Start your first week</h2>
-                    <p>
-                      {start
-                        ? 'Select a day to add a workout.'
-                        : 'Add workouts by day. You can schedule the plan whenever you’re ready.'}
-                    </p>
-                    <Button
-                      variant="outline"
-                      onClick={() => setEditor({ kind: 'add', day: selectedDay.day })}
-                    >
-                      Add first workout
-                    </Button>
-                    {!start && (
-                      <Button variant="link" onClick={() => onEdit(plan)}>
-                        Set start date
-                      </Button>
-                    )}
-                  </div>
-                ) : (
-                  <VolumeChart weeks={weeks} current={current} onWeek={showWeek} />
-                ))}
-              {view === 'overview' && (
-                <PlanTimeline
-                  plan={plan}
-                  end={end}
-                  selectedWeek={current.date}
-                  onPhase={(id) => {
-                    setPhase(id);
-                    setView('phases');
-                  }}
-                />
-              )}
-              <WeekSummary
-                current={current}
-                todayWeek={localToday ? todayWeek : 0}
-                onToday={() => {
-                  if (localToday) pick(localToday.day);
-                }}
-                count={weeks.length}
-                showWeek={showWeek}
-                compact={view === 'week'}
-                onPhases={() => {
-                  if (phase) setPhase(phase.id);
-                  setView('phases');
-                }}
-              />
-              {RaceLink &&
-                races
-                  .filter((r) => days.some((d) => d.date === r.date))
-                  .map((r) => (
-                    <RaceLink
-                      key={r.id}
-                      {...workspace}
-                      selection={{ kind: 'plan-race', id: r.id }}
-                    />
-                  ))}
-              <PlanSchedule
-                key={`${plan.id}-${week}`}
-                current={selectedDay}
-                selected={selectedSession}
-                onPick={pick}
-                week={current}
-                today={today}
-                expanded={view === 'week'}
-                onExpand={() => setView('week')}
-                onEditor={setEditor}
-                onInspect={inspect}
-              />
-            </>
-          )}
-        </TabsContent>
-      </Tabs>
+        ) : (
+          <Button onClick={() => onEdit(plan)}>Set start date</Button>
+        )}
+      </div>
+      {view === 'week' && (
+        <section aria-label="Week workouts" id="plan-workouts" ref={workoutPanel} tabIndex={-1}>
+          <header className="season-line">
+            <h2>Week {week} workouts</h2>
+            <div className="week-tools">
+              <Button variant="ghost" aria-pressed={agenda} onClick={() => setAgenda(!agenda)}>
+                List view
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => setEditor({ kind: 'add', day: selectedDay.day })}
+              >
+                <Plus size={16} /> Add workout
+              </Button>
+            </div>
+          </header>
+          {RaceLink &&
+            weekRaces.map((r) => (
+              <RaceLink key={r.id} {...workspace} selection={{ kind: 'plan-race', id: r.id }} />
+            ))}
+          <PlanSchedule
+            key={`${plan.id}-${week}`}
+            current={selectedDay}
+            selected={selectedSession}
+            onPick={pick}
+            week={current}
+            today={today}
+            expanded={!agenda}
+            onEditor={setEditor}
+            onInspect={inspect}
+          />
+        </section>
+      )}
+      {(workouts.length > 0 || phases.length > 0 || races.length > 0) && (
+        <TrainingTimeline
+          plan={plan}
+          weeks={weeks}
+          current={current}
+          today={today}
+          phases={phases}
+          onWeek={showWeek}
+          onPhase={showPhase}
+          expanded={view === 'phases'}
+          onToggle={() => {
+            if (view === 'phases') {
+              setPhase(null);
+              setView('overview');
+            } else showPhase(phase?.id ?? null);
+          }}
+        />
+      )}
+      {!workouts.length && !phases.length && !races.length && start && view !== 'phases' && (
+        <AddPhaseButton defaultStartDate={start} />
+      )}
+      {view === 'phases' && start && (
+        <section id="plan-phases" aria-label="Phases and targets" tabIndex={-1} ref={phasePanel}>
+          <div className="season-line">
+            <h2>Phases &amp; targets</h2>
+            <AddPhaseButton defaultStartDate={current.date ?? start} />
+          </div>
+          <PhasePlanner
+            phases={phases}
+            plan={plan}
+            weeks={weeks}
+            current={current}
+            selected={phaseSelection}
+            onPhase={setPhase}
+            onWeek={(n) => {
+              showWeek(n);
+              setView('week');
+              requestAnimationFrame(() => revealPanel(workoutPanel.current));
+            }}
+          />
+        </section>
+      )}
       {selected && (
         <WorkoutInspector
           key={selected.id}
@@ -310,220 +315,246 @@ export function PlanWorkspace({
   );
 }
 
-function TodaySessions({
-  day,
-  onAdd,
-  onInspect,
-}: {
-  day: PlanWeek['days'][number];
-  onAdd: () => void;
-  onInspect: (id: string) => void;
-}) {
-  return (
-    <div className="plan-today">
-      <strong>Today · {dateLabel(day.date!)}</strong>
-      {day.workouts.length === 0 ? (
-        <Button variant="ghost" onClick={onAdd}>
-          Add a session today
-        </Button>
-      ) : (
-        day.workouts.map((w) => (
-          <Button variant="unstyled" key={w.id} onClick={() => onInspect(w.id)}>
-            <span>
-              <strong>{w.title}</strong>
-              <small>
-                <SessionStats workout={w} />
-              </small>
-            </span>
-            <SessionStatus workout={w} />
-            <span>
-              {w.kind === 'rest' || w.completion ? 'Review' : 'Review / log'}{' '}
-              <ChevronRight size={14} />
-            </span>
-          </Button>
-        ))
-      )}
-    </div>
-  );
-}
-
 function WeekSummary({
   current,
   todayWeek,
-  onToday,
   count,
+  onToday,
   showWeek,
-  compact,
-  onPhases,
+  onPhase,
+  expanded,
+  onToggle,
 }: {
   current: PlanWeek;
   todayWeek: number;
-  onToday: () => void;
   count: number;
+  onToday: () => void;
   showWeek: (week: number) => void;
-  compact: boolean;
-  onPhases: () => void;
+  onPhase: (id: string, target?: boolean) => void;
+  expanded: boolean;
+  onToggle: () => void;
 }) {
-  const { weekStartsOn } = useWorkspace();
-  const { week, date, days, phase } = current;
-  const target = phase && date && date === startOfWeek(date, weekStartsOn);
+  const { week, date, days, phase, completed } = current;
+  const end = days.at(-1)!;
   return (
     <>
-      <div className="season-line week-navigation">
-        <h2>Week {week}</h2>
-        {date && (
-          <a href={calendarAddressForDate(date)}>
-            {dateLabel(date)} – {dateLabel(days.at(-1)!.date!)}
-          </a>
-        )}
+      <div className="week-navigation">
+        <h2 aria-live="polite">
+          Week {week} <span>of {count}</span>
+        </h2>
         <div>
-          {date && todayWeek >= 1 && todayWeek <= count && (
-            <Button variant="outline" onClick={onToday}>
-              Today
-            </Button>
-          )}
           <Button
             variant="outline"
             aria-label="Previous plan week"
             disabled={week === 1}
             onClick={() => showWeek(week - 1)}
           >
-            <ChevronLeft size={16} />
+            <ChevronLeft size={17} />
           </Button>
+          {todayWeek ? (
+            <Button
+              variant="outline"
+              aria-current={week === todayWeek ? 'date' : undefined}
+              onClick={onToday}
+            >
+              Today
+            </Button>
+          ) : (
+            <Button variant="outline" disabled={week === 1} onClick={() => showWeek(1)}>
+              Start
+            </Button>
+          )}
           <Button
             variant="outline"
             aria-label="Next plan week"
             disabled={week === count}
             onClick={() => showWeek(week + 1)}
           >
-            <ChevronRight size={16} />
+            <ChevronRight size={17} />
           </Button>
         </div>
       </div>
-      <dl className="season-stats" data-compact={compact || undefined}>
-        <div>
-          <dt>
-            <CalendarDays />
-            Planned
-          </dt>
-          <dd>{volumeLabel(current.planned)}</dd>
-        </div>
-        <div>
-          <dt>
-            <Timer />
-            Recorded
-          </dt>
-          <dd>{volumeLabel(current.recorded)}</dd>
-        </div>
-        <div>
-          <dt>
-            <CircleCheck />
-            Completed
-          </dt>
-          <dd>
-            {current.completed} / {current.planned.sessions}
-            <small className="week-breakdown">
-              {(['partial', 'skipped', 'planned'] as const)
-                .map((s) => {
-                  const n = current.sessions.filter(
-                    (w) => w.kind !== 'rest' && (w.completion?.status ?? 'planned') === s,
-                  ).length;
-                  return n ? `${n} ${s}` : null;
-                })
-                .filter(Boolean)
-                .join(' · ')}
-            </small>
-          </dd>
-        </div>
-        <div>
-          <dt>
-            <Target />
-            Weekly target
-          </dt>
-          <dd>
-            {target ? (
-              <WeekTarget phase={phase} weekStart={date} planned={current.planned} />
-            ) : (
-              <Button variant="link" onClick={onPhases}>
-                {phase ? 'Calendar weeks' : 'View phases'}
-              </Button>
-            )}
-          </dd>
-        </div>
-      </dl>
+      <div className="week-dates">
+        {date && end.date
+          ? `${date.slice(0, 7) === end.date.slice(0, 7) ? Number(date.slice(-2)) : dateLabel(date)}–${dateLabel(end.date)}`
+          : `Days ${days[0]!.day}–${end.day} · Unscheduled`}
+        {phase && (
+          <>
+            <span>·</span>
+            <Button variant="unstyled" onClick={() => onPhase(phase.id)}>
+              {phase.name}
+              <ChevronDown size={14} />
+            </Button>
+          </>
+        )}
+      </div>
+      <WeekVolume current={current} onTarget={(id) => onPhase(id, true)} />
+      <div className="week-status">
+        <span>
+          {completed ? <CircleCheck size={16} /> : <CalendarDays size={16} />}
+          {sessionSummary(current)}
+        </span>
+        <Button
+          variant="unstyled"
+          aria-expanded={expanded}
+          aria-controls={expanded ? 'plan-workouts' : undefined}
+          onClick={onToggle}
+        >
+          Week workouts <ChevronDown size={15} />
+        </Button>
+      </div>
     </>
   );
 }
 
-function PlanHeader({
-  plan,
-  open,
-  current,
-  day,
-  end,
-  count,
-  goal,
-  onPlan,
-  phases,
-  setEditor,
-}: {
-  plan: Plan;
-  open: boolean;
-  current: PlanWeek;
-  day: number;
-  end: string | null;
-  count: number;
-  goal?: TrainingEvent;
-  onPlan: (button: HTMLButtonElement) => void;
-  phases: boolean;
-  setEditor: (editor: SessionEditor) => void;
-}) {
-  const { date, week } = current;
-  const start = plan.startDate;
+function sessionSummary({ sessions, completed, planned, recorded }: PlanWeek) {
+  return [
+    planned.sessions ? `${completed} of ${planned.sessions} complete` : 'No planned sessions',
+    ...(['partial', 'skipped'] as const).map((key) => {
+      const n = sessions.filter((w) => w.kind !== 'rest' && w.completion?.status === key).length;
+      return n ? `${n} ${key}` : null;
+    }),
+    planned.missing
+      ? `${planned.missing} missing planned ${planned.missing === 1 ? 'duration' : 'durations'}`
+      : null,
+    recorded?.missing
+      ? `${recorded.missing} missing recorded ${recorded.missing === 1 ? 'duration' : 'durations'}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function WeekVolume({ current, onTarget }: { current: PlanWeek; onTarget: (id: string) => void }) {
+  const { weekStartsOn } = useWorkspace();
+  const { phase, date, recorded, planned } = current;
+  const range =
+    phase && date && date === startOfWeek(date, weekStartsOn)
+      ? weekTargets([phase], date)?.weeklyDurationSeconds
+      : null;
+  const missing = !!recorded?.missing || !!planned.missing;
+  const progress =
+    recorded?.seconds != null && !missing && planned.seconds
+      ? Math.min(100, (100 * recorded.seconds) / planned.seconds)
+      : null;
   return (
-    <header className="season-hero">
-      <div>
-        <div className="season-picker">
-          <h2>
-            <button
-              className="plan-title"
-              type="button"
-              aria-label={`Select training plan, ${plan.title}`}
-              aria-haspopup="dialog"
-              aria-expanded={open}
-              onClick={(e) => onPlan(e.currentTarget)}
-            >
-              {plan.title}
-              <ChevronDown size={19} />
-            </button>
-          </h2>
-        </div>
-        <div className="season-meta">
-          <span>
-            <CalendarDays size={15} />
-            {start && end
-              ? `${dateLabel(start)} – ${dateLabel(end, { year: 'numeric', month: 'short', day: 'numeric' })}`
-              : 'Unscheduled'}
-          </span>
-          <strong>
-            Week {week} of {count}
-          </strong>
-          {goal && (
-            <a href={`/races?race=${goal.id}&tab=overview`}>
-              <Flag size={14} />
-              {goal.title} ↗
-            </a>
+    <>
+      <div className="week-volume">
+        <div className="volume-reading" aria-live="polite" aria-atomic="true">
+          {recorded && (
+            <>
+              <strong>{recorded.seconds === null ? 'Unknown' : duration(recorded.seconds)}</strong>{' '}
+              recorded
+              {planned.sessions ? (missing ? ' · ' : ' of ') : ''}
+            </>
+          )}
+          {planned.sessions > 0 && (
+            <>
+              <b>{planned.seconds === null ? 'Unknown' : duration(planned.seconds)}</b> planned
+            </>
           )}
         </div>
+        {phase && range && (
+          <Button variant="unstyled" onClick={() => onTarget(phase.id)}>
+            Target {targetRangeLabel(range, duration)} <ChevronRight size={14} />
+          </Button>
+        )}
       </div>
-      {phases && start ? (
-        <AddPhaseButton defaultStartDate={date ?? start} />
+      {progress !== null && (
+        <div className="week-progress" aria-hidden="true">
+          <div style={{ width: `${progress}%` }} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function WeekHighlight({
+  day,
+  today,
+  phase,
+  race,
+  onPhase,
+  empty,
+  onAdd,
+  onInspect,
+}: {
+  day: PlanWeek['days'][number];
+  today: string;
+  phase: PlanWeek['phase'];
+  race?: TrainingEvent;
+  onPhase: (id: string) => void;
+  empty: boolean;
+  onAdd: () => void;
+  onInspect: (id: string) => void;
+}) {
+  const label = day.date
+    ? dateLabel(day.date, { weekday: 'short', day: 'numeric', month: 'short' })
+    : `Day ${day.day}`;
+  const isToday = day.date === today;
+  if (!isToday && !empty && race)
+    return (
+      <div>
+        <small>
+          Race · {dateLabel(race.date, { weekday: 'short', day: 'numeric', month: 'short' })}
+        </small>
+        <Button asChild variant="unstyled">
+          <a href={`/races?race=${race.id}&tab=overview`}>
+            <Flag size={16} />
+            <strong>{race.title}</strong>
+            <ArrowUpRight size={16} />
+          </a>
+        </Button>
+      </div>
+    );
+  if (!isToday && !empty && phase?.focus)
+    return (
+      <div>
+        <small>{phase.name} · Week focus</small>
+        <Button variant="unstyled" onClick={() => onPhase(phase.id)}>
+          <Layers size={16} />
+          <strong>{phase.focus}</strong>
+          <ChevronRight size={16} />
+        </Button>
+      </div>
+    );
+  return (
+    <div>
+      <small>
+        {isToday && 'Today · '}
+        {label}
+      </small>
+      {day.workouts.length ? (
+        day.workouts.map((w) => (
+          <Button
+            key={w.id}
+            variant="unstyled"
+            title={w.kind === 'rest' || w.completion ? 'Review' : 'Review / log'}
+            onClick={() => onInspect(w.id)}
+          >
+            <SessionIcon workout={w} />
+            <span>
+              <strong>{w.title}</strong>
+              {w.kind !== 'rest' && (
+                <>
+                  {' '}
+                  · <SessionStats workout={w} />
+                </>
+              )}
+            </span>
+            {w.completion && <SessionStatus workout={w} />}
+            <span className="sr-only">
+              {w.kind === 'rest' || w.completion ? 'Review' : 'Review / log'}
+            </span>
+            <ChevronRight size={16} />
+          </Button>
+        ))
       ) : (
-        <Button aria-label="Add workout" onClick={() => setEditor({ kind: 'add', day })}>
+        <Button variant="unstyled" onClick={onAdd}>
           <Plus size={16} />
-          <span>Add workout</span>
+          {empty ? 'Add first workout' : isToday ? 'Add a session today' : 'Add a workout'}
         </Button>
       )}
-    </header>
+    </div>
   );
 }

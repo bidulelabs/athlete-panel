@@ -20,3 +20,11 @@ export async function expectPlanAbsent(page: Page, title: string) {
     await expect(picker).toBeFocused();
   }
 }
+
+export async function openPlanActions(page: Page) {
+  const trigger = page.getByRole('button', { name: 'Plan actions', exact: true });
+  await expect(
+    trigger.or(page.getByRole('button', { name: 'Create your first plan' })),
+  ).toBeVisible();
+  if (await trigger.isVisible()) await trigger.click();
+}

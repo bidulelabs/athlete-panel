@@ -43,3 +43,17 @@ The twelve changes use the existing Training and Race analysis plugins. The shar
 - The focused browser suites passed 60 plan and 76 race and Season cases. After the final pin and picker adjustments, 46 selected cases passed, including 18 additional cases covering plan creation, direct edits, adjacent markers, station controls, trainer control and ZWO export. This gives 154 distinct cases across the two Chromium projects. All fixtures were synthetic.
 - The final production build and `pnpm check` passed, including 2,395 unit tests, both type checks and documentation validation. ESLint reported 465 warnings and no errors. The isolated integration suite passed 861 tests.
 - Ten views at 320, 390, 768 and 1,440 CSS pixels in light and dark produced 80 captures with no page-level horizontal overflow. Separate checks selected two same-day races and the next day’s race at all three phone and desktop widths in both themes. They also verified the scale and paging of an 18-week plan. Phone tests used emulation.
+
+## Current training week
+
+The simplified plan page opens on the athlete’s local training week. The plan title opens the picker. Open **Plan actions** for details, history, file access and plan creation. Today’s sessions lead to the inspector and the Calendar link follows the selected week. Other weeks highlight a race, a phase focus or a scheduled day.
+
+Weekly volume and Timeline now share one axis. Plan weeks retain their own start dates, and only aligned calendar weeks show a time target. Week workouts and Phases & targets expand on demand. Existing week, phase, plan and race links remain available. No changes were made to storage or the navigation shell.
+
+### Verification
+
+- [Timeline tests](../../tests/unit/season-timeline.test.ts) cover partial phase bands, the next plan boundary, group paging and a race just after the last phase.
+- [Plan browser tests](../../tests/e2e/plans.spec.ts) exercise the local week, missing durations, aligned and misaligned targets, plan switching, keyboard access, workout inspection and the Calendar handoff. [Season browser tests](../../tests/e2e/season-workspace.spec.ts) cover moving and logging sessions, undo, phase targets and round trips through Races.
+- The production build and `pnpm check` passed, including both type checks and 2,398 unit tests. ESLint reported 465 warnings and no errors. All 861 isolated integration tests passed.
+- The two browser suites passed 100 cases in desktop Chromium and emulated mobile Chrome. After adjusting the scroll position to clear the phone header, 14 affected cases passed again on the final build.
+- Two synthetic plans, three views, four widths (320, 390, 768 and 1,440 CSS pixels) and both themes produced 48 captures with no page overflow. Final viewport checks at all four widths in both themes confirmed that **Add phase** remains reachable and the date list includes all six nearby races and four phases.

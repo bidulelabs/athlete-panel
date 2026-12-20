@@ -1,4 +1,4 @@
-import { openPlanDetails, expectPlanAbsent } from './plan-picker';
+import { openPlanActions, openPlanDetails, expectPlanAbsent } from './plan-picker';
 import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 
@@ -49,6 +49,7 @@ test('lower week 3 of a four-week build, then reset it to calculated', async ({ 
   const name = `Build ${Date.now()}`;
   await signIn(page);
   await page.goto('/plans');
+  await openPlanActions(page);
   await page.getByRole('button', { name: 'Create plan' }).click();
   const planForm = page.getByRole('dialog', { name: 'Create a training plan' });
   await planForm.getByLabel('Plan title').fill(title);

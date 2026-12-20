@@ -1,3 +1,4 @@
+import { openPlanActions } from './plan-picker';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import type { AuditSummary } from '@athlete-panel/contracts';
@@ -52,6 +53,7 @@ for (const view of [
       page.getByRole('heading', { name: 'Training calendar', exact: true }),
     ).toBeVisible();
     await page.goto(view.path);
+    if (view.path === '/plans') await openPlanActions(page);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const trigger = page.getByRole('button', { name: view.title, exact: true });
     const sheet = page.getByRole('dialog', { name: view.title, exact: true, includeHidden: true });
@@ -98,6 +100,7 @@ for (const view of [
     await expect(trigger).toBeFocused();
     changes.pop();
     await page.reload();
+    if (view.path === '/plans') await openPlanActions(page);
     await trigger.click();
     await expect(sheet.locator('[data-slot="sheet-description"]')).toHaveText(view.description);
     expect(undoRequests).toBe(0);
@@ -143,6 +146,7 @@ for (const view of [
     expect(failedUndoRequests).toBe(6);
     changes.splice(0);
     await page.reload();
+    if (view.path === '/plans') await openPlanActions(page);
     await trigger.click();
     await expect(sheet.locator('[data-slot="sheet-description"]')).toHaveText(view.description);
     await expect(sheet).toContainText('No changes yet');

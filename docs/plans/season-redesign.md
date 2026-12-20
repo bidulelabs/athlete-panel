@@ -46,6 +46,8 @@ The twelve changes use the existing Training and Race analysis plugins. The shar
 
 ## Current training week
 
+Download the [interactive training week mockup](../design/mockups/season/training-week.html) and open it in a browser. It runs offline with two synthetic plans. Select a week on the timeline, follow the race marker or open the selected week in Calendar. Use the theme switch and **Mockup options** to try both themes and the phone layout. The Calendar and Races views illustrate navigation only.
+
 The simplified plan page opens on the athlete’s local training week. The plan title opens the picker. Open **Plan actions** for details, history, file access and plan creation. Today’s sessions lead to the inspector and the Calendar link follows the selected week. Other weeks highlight a race, a phase focus or a scheduled day.
 
 Weekly volume and Timeline now share one axis. Plan weeks retain their own start dates, and only aligned calendar weeks show a time target. Week workouts and Phases & targets expand on demand. Existing week, phase, plan and race links remain available. No changes were made to storage or the navigation shell.

@@ -1,0 +1,965 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Season · Training week mockup · Athlete Panel</title>
+  <style>
+body { margin: 0 auto; max-width: 1440px; font: 14px/1.5 system-ui, sans-serif; background: light-dark(#fbfbfa, #111315) }
+button:enabled, summary, label { cursor: pointer }
+#preview { padding: 12px 18px; color: light-dark(#59636e, #a5adb7) }
+#preview label { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; margin-right: 18px }
+#preview input { accent-color: light-dark(#b74200, #ff8a45) }
+#ap-training-week{
+  color-scheme:light dark;
+  --paper:light-dark(#fbfbfa,#111315);
+  --white:light-dark(#fff,#1a1d20);
+  --pale:light-dark(#f3f4f2,#202428);
+  --sidebar:light-dark(#f5f6f4,#16191b);
+  --ink:light-dark(#172028,#f4f3ef);
+  --quiet:light-dark(#59636e,#a5adb7);
+  --rule:light-dark(#dfe4e1,#303539);
+  --sun:light-dark(#e85a0c,#ff792c);
+  --burn:light-dark(#b74200,#ff8a45);
+  --wash:light-dark(#fff1e6,#37261e);
+  --sea:light-dark(#087568,#81d4c3);
+  --bar:light-dark(#5b9e93,#57988e);
+  --blue:light-dark(#395e83,#a9cdf1);
+  --shadow:light-dark(#17202824,#0007);
+  font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-variant-numeric:tabular-nums;
+  letter-spacing:-.012em;
+  color:var(--ink);
+  container-type:inline-size;
+  margin:auto;
+}
+#ap-training-week *{box-sizing:border-box}
+#ap-training-week [hidden]{display:none!important}
+#ap-training-week :is(h1,h2,h3,p){margin:0;color:inherit;line-height:1.28}
+#ap-training-week button{font:inherit;color:inherit;letter-spacing:inherit;background:transparent;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;appearance:none;text-align:inherit;border-radius:7px;transition:background .15s,color .15s}
+#ap-training-week button:disabled{opacity:.42}
+#ap-training-week button:enabled:hover{background:var(--pale)}
+#ap-training-week svg{flex:none;width:17px;height:17px;stroke-width:1.75}
+#ap-training-week .ap-shell{display:grid;grid-template-columns:clamp(170px,20cqw,208px) minmax(0,1fr);background:var(--paper);border:1px solid var(--rule);border-radius:11px;overflow:clip;position:relative}
+#ap-training-week .ap-page{min-width:0;display:flex;flex-direction:column}
+#ap-training-week .ap-content{padding:0 clamp(20px,3cqw,36px) 25px;flex:1}
+#ap-training-week .ap-sidebar{display:flex;flex-direction:column;background:var(--sidebar);border-right:1px solid var(--rule);padding:26px 13px 10px}
+#ap-training-week .ap-brand{font-size:clamp(19px,2.25cqw,24px);font-weight:770;letter-spacing:-.066em;line-height:1.25;white-space:nowrap}
+#ap-training-week .ap-sidebar .ap-brand{margin-left:8px}
+#ap-training-week .ap-brand span{color:var(--sun)}
+#ap-training-week .ap-sub,#ap-training-week .ap-demo{font-size:9px;letter-spacing:.14em;color:var(--quiet);text-transform:uppercase;margin:10px 0 16px 9px}
+#ap-training-week .ap-demo{margin-bottom:28px}
+#ap-training-week .ap-demo:before,#ap-training-week .ap-dot{content:"";display:inline-block;width:5px;height:5px;background:var(--sun);border-radius:100%;margin-right:5px;vertical-align:middle}
+#ap-training-week .ap-dot{margin:5px 0 0 auto}
+#ap-training-week .ap-sidebar :is(nav,.ap-lower)>:not(.ap-sub),#ap-training-week .ap-owner{display:flex;align-items:flex-start;justify-content:flex-start;gap:9px;font-size:13px;font-weight:600;line-height:1.35;text-align:left;width:100%;padding:11px 9px;border-radius:8px}
+#ap-training-week .ap-sidebar nav>*+*{margin-top:4px}
+#ap-training-week .ap-sidebar small{display:block;color:var(--quiet);font-size:11.5px;font-weight:450;margin-top:3px}
+#ap-training-week .ap-sidebar button[aria-current],#ap-training-week .ap-mobile-nav button[aria-current]{background:var(--wash);color:var(--burn)}
+#ap-training-week .ap-lower{margin-top:auto;padding-top:20px}
+#ap-training-week .ap-owner{border-top:1px solid var(--rule);border-radius:0;padding:16px 4px 9px;align-items:center;margin-top:18px;font-size:12px}
+#ap-training-week .ap-owner svg{margin-left:auto;width:13px}
+#ap-training-week .ap-owner small{font-size:10px}
+#ap-training-week .ap-avatar{display:grid;place-items:center;flex:none;width:32px;height:32px;border:1px solid var(--rule);border-radius:50%;font-size:10px;font-weight:650;color:var(--quiet);background:var(--pale)}
+#ap-training-week .ap-mobile-head,#ap-training-week .ap-mobile-nav{display:none}
+#ap-training-week .ap-nav{display:flex;align-items:center;gap:24px;border-bottom:1px solid var(--rule)}
+#ap-training-week .ap-nav button{min-height:50px;border-radius:0;color:var(--quiet);font-size:13px;font-weight:600;position:relative}
+#ap-training-week .ap-nav button[aria-current]{color:var(--burn);box-shadow:0 2px var(--sun)}
+#ap-training-week button[data-go=theme]{margin-left:auto;min-width:42px}
+#ap-training-week .ap-line{display:flex;align-items:center;gap:10px;justify-content:space-between}
+#ap-training-week .ap-plan-head{padding:14px 0}
+#ap-training-week button.ap-picker{font-weight:620;font-size:16px;letter-spacing:-.03em;gap:10px;text-align:left;line-height:1.25;justify-content:flex-start}
+#ap-training-week .ap-picker svg,#ap-training-week .ap-menu svg{color:var(--quiet)}
+#ap-training-week .ap-icon{min-width:38px}
+#ap-training-week .ap-tools{display:flex;align-items:center;gap:5px}
+#ap-training-week .ap-tools button,#ap-training-week .ap-button{min-width:38px;border:1px solid var(--rule);font-size:13px;font-weight:560;padding:0 10px;background:var(--white)}
+#ap-training-week .ap-tools .ap-current{color:var(--burn);background:var(--wash);border-color:transparent}
+#ap-training-week .ap-week{padding:14px 0 24px}
+#ap-training-week .ap-week h1{font-size:clamp(30px,3.8cqw,40px);font-weight:680;letter-spacing:-.055em;line-height:1.12}
+#ap-training-week .ap-week h1 span{font-size:.58em;font-weight:510;color:var(--quiet);letter-spacing:-.036em}
+#ap-training-week .ap-under{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px;font-weight:510;color:var(--quiet);margin-top:4px}
+#ap-training-week .ap-phase-link{color:var(--blue);min-height:32px;font-size:13px;gap:4px}
+#ap-training-week .ap-phase-link svg{width:14px}
+#ap-training-week .ap-sep{width:3px;height:3px;background:var(--quiet);border-radius:100%}
+#ap-training-week .ap-metric{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;color:var(--quiet);font-size:13px}
+#ap-training-week .ap-metric strong{font-size:21px;color:var(--sea);font-weight:650;letter-spacing:-.04em}
+#ap-training-week .ap-metric b{font-weight:600;color:var(--ink)}
+#ap-training-week .ap-range{font-size:12px;color:var(--quiet)}
+#ap-training-week .ap-summary{margin-top:21px;align-items:baseline;flex-wrap:wrap;gap:5px}
+#ap-training-week .ap-rail{height:7px;background:var(--rule);border-radius:5px;margin:8px 0 11px;overflow:hidden}
+#ap-training-week .ap-rail div{height:100%;background:var(--bar);border-radius:inherit;transition:width .24s}
+#ap-training-week .ap-status{color:var(--quiet);display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}
+#ap-training-week .ap-status svg{color:var(--sea);width:15px}
+#ap-training-week .ap-status .ap-sep{margin-inline:3px}
+#ap-training-week .ap-today{margin-top:21px;gap:14px;padding:13px 15px;background:var(--pale);border-radius:9px;flex-wrap:wrap}
+#ap-training-week .ap-today .ap-main{flex:1;display:flex;align-items:center;gap:12px;min-width:178px}
+#ap-training-week .ap-main>svg{width:24px;height:24px}
+#ap-training-week .ap-main b{display:block;font-weight:610;font-size:15px;letter-spacing:-.022em}
+#ap-training-week .ap-main small{display:block;font-size:12px;color:var(--quiet);margin-bottom:2px}
+#ap-training-week button.ap-cta{font-size:13px;padding:0 15px;background:var(--sun);color:#191612;font-weight:620;min-height:40px}
+#ap-training-week button.ap-cta:enabled:hover{background:color-mix(in srgb,var(--sun),var(--white) 13%)}
+#ap-training-week .ap-chart-wrap{border-top:1px solid var(--rule);padding-top:21px}
+#ap-training-week h2{font-size:19px;letter-spacing:-.035em;font-weight:640}
+#ap-training-week .ap-key{display:flex;align-items:center;gap:16px;font-size:12px;color:var(--quiet)}
+#ap-training-week .ap-key span{display:flex;align-items:center;gap:6px}
+#ap-training-week .ap-key span:first-child:before{content:"";width:16px;height:2px;background:var(--sun)}
+#ap-training-week .ap-key span+span:before{content:"";width:11px;height:10px;background:var(--bar);border-radius:2px}
+#ap-training-week .ap-figure{margin:48px 0 0 32px;position:relative}
+#ap-training-week .ap-plot{height:clamp(146px,18cqw,205px);position:relative;isolation:isolate}
+#ap-training-week .ap-grid{height:1px;left:0;right:0;position:absolute;border-top:1px dashed var(--rule);pointer-events:none}
+#ap-training-week .ap-grid span{position:absolute;right:calc(100% + 10px);top:0;transform:translateY(-55%);color:var(--quiet);font-size:11px;white-space:nowrap}
+#ap-training-week .ap-columns{position:absolute;inset:0;display:flex}
+#ap-training-week button.ap-column{position:relative;flex:1;min-width:0;height:calc(100% + 37px);border-radius:5px;background:transparent}
+#ap-training-week .ap-column:before{content:"";position:absolute;inset:0 3px;border-radius:5px;transition:background .16s}
+#ap-training-week .ap-column:hover:before{background:color-mix(in srgb,var(--quiet) 8%,transparent)}
+#ap-training-week .ap-column[aria-pressed=true]:before{background:color-mix(in srgb,var(--sun) 11%,transparent)}
+#ap-training-week .ap-col-inside{position:absolute;inset:0 0 37px;pointer-events:none}
+#ap-training-week .ap-bar{position:absolute;width:52%;max-width:48px;left:50%;transform:translateX(-50%);bottom:0;background:var(--bar);border-radius:4px 4px 0 0}
+#ap-training-week .ap-column[aria-pressed=true] .ap-bar{background:var(--sea)}
+#ap-training-week .ap-number{position:absolute;bottom:0;font-size:12px;left:0;right:0;height:37px;display:grid;place-items:center;color:var(--quiet)}
+#ap-training-week .ap-column[aria-pressed=true] .ap-number{color:var(--burn);font-weight:720}
+#ap-training-week .ap-column[aria-pressed=true] .ap-number:after{content:"";position:absolute;bottom:0;background:var(--sun);width:24px;height:2px}
+#ap-training-week .ap-point{position:absolute;left:50%;margin-left:-4px;margin-bottom:-4px;height:8px;width:8px;background:var(--paper);border-radius:50%;box-shadow:inset 0 0 0 2px var(--sun);z-index:2}
+#ap-training-week .ap-column[aria-pressed=true] .ap-point{background:var(--sun);box-shadow:0 0 0 3px var(--paper)}
+#ap-training-week .ap-trend{position:absolute;inset:0;overflow:visible;width:100%;height:100%;pointer-events:none;z-index:1}
+#ap-training-week .ap-stem{position:absolute;top:0;height:100%;border-left:1.5px dashed var(--burn);pointer-events:none}
+#ap-training-week button.ap-race{position:absolute;bottom:100%;min-height:42px;gap:6px;color:var(--burn);font-size:12px;font-weight:600;white-space:nowrap}
+#ap-training-week .ap-race svg{width:15px}
+#ap-training-week .ap-bands{display:grid;gap:3px;margin-top:44px}
+#ap-training-week .ap-bands button{height:38px;min-width:0;gap:3px;white-space:nowrap;border-radius:5px;font-size:12px;font-weight:570;background:color-mix(in srgb,currentColor 10%,var(--paper))}
+#ap-training-week .ap-bands button:enabled:hover{background:color-mix(in srgb,currentColor 18%,var(--paper))}
+#ap-training-week .ap-base{color:var(--quiet)!important}
+#ap-training-week .ap-build{color:var(--blue)!important}
+#ap-training-week .ap-taper{color:var(--burn)!important}
+#ap-training-week .ap-recover{color:var(--sea)!important}
+#ap-training-week .ap-foot{font-size:12px;color:var(--quiet);margin-top:10px;flex-wrap:wrap;gap:4px}
+#ap-training-week .ap-foot button{color:var(--ink);font-weight:550;min-height:35px}
+#ap-training-week .ap-foot svg{width:14px}
+#ap-training-week .ap-layer{position:absolute;inset:0;background:var(--shadow);z-index:6;display:flex;align-items:flex-start;justify-content:center;padding:56px 16px 16px}
+#ap-training-week .ap-dialog{background:var(--white);border-radius:13px;box-shadow:0 16px 44px var(--shadow);padding:18px 22px 22px;width:100%;max-width:438px;animation:ap-show .17s ease-out}
+#ap-training-week .ap-dialog>p,#ap-training-week .ap-secondary{font-size:13px;color:var(--quiet);line-height:1.5;margin:6px 0 16px}
+#ap-training-week .ap-dialog .ap-line:first-child{margin-bottom:12px}
+#ap-training-week .ap-dialog button.ap-list,#ap-training-week .ap-list{width:100%;font-size:14px;border-top:1px solid var(--rule);border-radius:0;padding:13px 2px;text-align:left;display:flex;align-items:center;gap:10px;justify-content:space-between;line-height:1.4}
+#ap-training-week .ap-list small{display:block;font-size:12px;color:var(--quiet);margin-top:3px}
+#ap-training-week .ap-list b{font-weight:580}
+#ap-training-week .ap-list .ap-date{width:68px;flex:none;font-size:13px;color:var(--quiet)}
+#ap-training-week .ap-list .ap-entry{flex:1}
+#ap-training-week .ap-list .ap-done{color:var(--sea)}
+#ap-training-week .ap-dialog .ap-button{margin-top:14px;width:100%}
+#ap-training-week .ap-destination{padding:24px 0 4px}
+#ap-training-week .ap-destination h1{font-size:28px;letter-spacing:-.04em;font-weight:640;margin:14px 0 6px}
+#ap-training-week .ap-back{font-size:13px;color:var(--burn);font-weight:600}
+#ap-training-week .ap-destination .ap-list{min-height:55px}
+#ap-training-week .ap-name{font-weight:570}
+#ap-training-week .ap-tag{color:var(--burn);font-weight:620}
+#ap-training-week .ap-desc{font-size:14px;margin:16px 0;max-width:58ch}
+#ap-training-week .ap-nav button[data-go=theme]{margin-right:80px}
+#ap-training-week .ap-column[aria-current=true] .ap-number:before{content:"";position:absolute;top:3px;left:calc(50% - 2px);width:5px;height:5px;border-radius:50%;background:var(--sun)}
+#ap-training-week .ap-column[aria-pressed=true][aria-current=true] .ap-number:before{display:none}
+#ap-training-week .ap-figure:not(:has(.ap-race)){margin-top:24px}
+#ap-training-week .ap-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@keyframes ap-show{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@container (max-width: 720px){
+  #ap-training-week .ap-shell{display:block}
+  #ap-training-week .ap-sidebar,#ap-training-week .ap-nav button[data-go=theme]{display:none}
+  #ap-training-week .ap-mobile-head{background:var(--sidebar);border-bottom:1px solid var(--rule);padding:5px 16px;display:flex;align-items:center;gap:8px}
+  #ap-training-week .ap-mobile-head .ap-brand{font-size:21px}
+  #ap-training-week .ap-content{padding:0 17px 10px}
+  #ap-training-week .ap-mobile-nav{display:grid;grid-template-columns:repeat(4,1fr);background:var(--sidebar);border-top:1px solid var(--rule)}
+  #ap-training-week .ap-mobile-nav>*{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;font-size:11px;font-weight:550;min-height:56px;color:var(--quiet);border-radius:0}
+  #ap-training-week .ap-mobile-nav button[aria-current]{box-shadow:inset 0 2px var(--sun)}
+  #ap-training-week .ap-plan-head{padding:9px 0 4px}
+  #ap-training-week .ap-week{padding:12px 0 20px}
+  #ap-training-week .ap-week h1{font-size:30px}
+  #ap-training-week .ap-tools button{min-width:44px;min-height:44px}
+  #ap-training-week .ap-nav button{min-height:44px}
+  #ap-training-week .ap-week .ap-under{font-size:13px;margin-top:0}
+  #ap-training-week .ap-summary{margin-top:12px}
+  #ap-training-week .ap-rail{margin:9px 0}
+  #ap-training-week .ap-today{gap:12px;margin-top:17px;padding:12px}
+  #ap-training-week button.ap-cta{min-height:44px}
+  #ap-training-week .ap-chart-wrap{padding-top:17px}
+  #ap-training-week .ap-icon,#ap-training-week button.ap-race,#ap-training-week .ap-bands button,#ap-training-week .ap-foot button,#ap-training-week .ap-phase-link,#ap-training-week .ap-picker,#ap-training-week button[data-go=theme]{min-height:44px;min-width:44px}
+  #ap-training-week .ap-layer{padding:0;align-items:flex-end}
+  #ap-training-week .ap-dialog{max-width:100%;border-radius:14px 14px 0 0;padding:15px 19px 24px}
+  #ap-training-week .ap-figure{margin-top:47px;margin-left:25px}
+  #ap-training-week .ap-grid span{right:calc(100% + 7px)}
+  #ap-training-week .ap-plot{height:134px}
+  #ap-training-week .ap-number{font-size:11px}
+  #ap-training-week .ap-bands button{font-size:11px}
+  #ap-training-week .ap-chart-title{flex-wrap:wrap;gap:6px}
+  #ap-training-week .ap-chart-title h2{font-size:17px}
+  #ap-training-week .ap-key{gap:10px;font-size:11px}
+  #ap-training-week .ap-summary{gap:3px 8px}
+}
+@container (max-width: 480px){
+  #ap-training-week .ap-today button.ap-cta{width:100%}
+  #ap-training-week .ap-foot{font-size:11.5px}
+  #ap-training-week .ap-today .ap-main{gap:10px;justify-content:flex-start}
+  #ap-training-week .ap-week h1{font-size:27px}
+  #ap-training-week .ap-key span{gap:4px}
+  #ap-training-week .ap-bands button.ap-short{letter-spacing:-.03em}
+  #ap-training-week .ap-metric{font-size:12px}
+}
+@container (max-width: 360px){
+  #ap-training-week .ap-content{padding-inline:12px}
+  #ap-training-week .ap-week h1{font-size:24px}
+  #ap-training-week .ap-tools{gap:3px}
+  #ap-training-week .ap-tools button{padding-inline:7px}
+  #ap-training-week .ap-chart-title h2{font-size:16px}
+  #ap-training-week .ap-status{font-size:12px}
+  #ap-training-week .ap-foot{font-size:11px}
+  #ap-training-week .ap-chart-title{gap:7px}
+}
+@media(prefers-reduced-motion:reduce){#ap-training-week *,#ap-training-week *:before{animation:none!important;transition:none!important}}
+  </style>
+</head>
+<body>
+<!-- Embedded Lucide icons for offline use.
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0" style="position:absolute">
+<symbol id="icon-calendar-days" viewBox="0 0 24 24"><path d="M8 2v3"></path><path d="M16 2v3"></path><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 9h18"></path><path d="M8 13h.01"></path><path d="M12 13h.01"></path><path d="M16 13h.01"></path><path d="M8 17h.01"></path><path d="M12 17h.01"></path><path d="M16 17h.01"></path></symbol>
+<symbol id="icon-flag" viewBox="0 0 24 24"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"></path></symbol>
+<symbol id="icon-chart-no-axes-column" viewBox="0 0 24 24"><path d="M5 21v-6"></path><path d="M12 21V3"></path><path d="M19 21V9"></path></symbol>
+<symbol id="icon-terminal" viewBox="0 0 24 24"><path d="M12 19h8"></path><path d="m4 17 6-6-6-6"></path></symbol>
+<symbol id="icon-settings-2" viewBox="0 0 24 24"><path d="M14 17H5"></path><path d="M19 7h-9"></path><circle cx="17" cy="17" r="3"></circle><circle cx="7" cy="7" r="3"></circle></symbol>
+<symbol id="icon-bike" viewBox="0 0 24 24"><circle cx="18.5" cy="17.5" r="3.5"></circle><circle cx="5.5" cy="17.5" r="3.5"></circle><circle cx="15" cy="5" r="1"></circle><path d="M12 17.5V14l-3-3 4-3 2 3h2"></path></symbol>
+<symbol id="icon-chevron-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"></path></symbol>
+<symbol id="icon-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"></path></symbol>
+<symbol id="icon-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></symbol>
+<symbol id="icon-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></symbol>
+<symbol id="icon-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path></symbol>
+<symbol id="icon-ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></symbol>
+<symbol id="icon-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><path d="m16 9-5.5 5.5L8 12"></path></symbol>
+<symbol id="icon-arrow-up-right" viewBox="0 0 24 24"><path d="M7 7h10v10"></path><path d="M7 17 17 7"></path></symbol>
+<symbol id="icon-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></symbol>
+<symbol id="icon-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></symbol>
+<symbol id="icon-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"></path></symbol>
+<symbol id="icon-x" viewBox="0 0 24 24"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></symbol>
+<symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></symbol>
+<symbol id="icon-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"></path></symbol>
+</svg>
+<div id="ap-training-week" aria-label="Athlete Panel training plans">
+  <div class="ap-shell">
+    <aside class="ap-sidebar">
+      <div class="ap-brand">Athlete Panel<span>.</span></div>
+      <div class="ap-demo">Demo workspace</div>
+      <nav aria-label="Workspace">
+        <button data-go="calendar"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-calendar-days"></use></svg><span>Calendar<small>Today · Recovery spin, 45m</small></span></button>
+        <button data-go="plan"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-flag"></use></svg><span>Season<small>Ridge Trail 28 km · 2 weeks to go</small></span></button>
+        <div><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-chart-no-axes-column"></use></svg><span>Progress<small>Last night 7h 22m</small></span></div>
+        <div><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-terminal"></use></svg><span>Assistant<small>1 proposal waiting</small></span><b class="ap-dot"></b></div>
+      </nav>
+      <div class="ap-lower">
+        <div class="ap-sub">Workspace</div>
+        <div><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-settings-2"></use></svg>Settings</div>
+        <div><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-bike"></use></svg>Trainer</div>
+      </div>
+      <div class="ap-owner"><span class="ap-avatar">AM</span><span>Alex Morgan<small>Shared public demo</small></span><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-chevron-up"></use></svg></div>
+    </aside>
+    <div class="ap-page">
+      <div class="ap-mobile-head">
+        <div class="ap-brand">Athlete Panel<span>.</span></div>
+        <button data-go="theme" aria-label="Switch theme"></button>
+        <span class="ap-avatar">AM</span>
+      </div>
+      <div class="ap-content">
+        <nav class="ap-nav" aria-label="Season">
+          <button data-go="plan">Training plans</button><button data-go="race">Races</button>
+          <button aria-label="Switch theme" data-go="theme"></button>
+        </nav>
+        <main class="ap-work" aria-label="Week summary and plan timeline"></main>
+      </div>
+      <nav class="ap-mobile-nav" aria-label="Workspace">
+        <button data-go="calendar"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-calendar-days"></use></svg>Calendar</button>
+        <button data-go="plan"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-flag"></use></svg>Season</button>
+        <span><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-chart-no-axes-column"></use></svg>Progress</span>
+        <span><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-terminal"></use></svg>Assistant</span>
+      </nav>
+    </div>
+    <span class="ap-sr ap-notice" aria-live="polite"></span>
+    <div class="ap-layer" hidden></div>
+  </div>
+</div>
+<details id="preview">
+  <summary>Mockup options</summary>
+  <label><input id="phone" type="checkbox">Phone layout</label>
+  <label><input id="today" type="checkbox" checked>Show today’s session</label>
+  <label><input id="targets" type="checkbox" checked>Show the weekly target</label>
+</details>
+<script>
+(() => {
+  const root = document.getElementById('ap-training-week');
+  const shell = root.querySelector('.ap-shell'),
+    work = root.querySelector('.ap-work'),
+    layer = root.querySelector('.ap-layer');
+  const icon = (name) =>
+    '<svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-' +
+    name +
+    '"></use></svg>';
+  const plans = [
+    {
+      name: 'Build a steady foundation',
+      start: '2026-11-09',
+      now: 6,
+      goal: 'Ridge Trail 28 km',
+      raceWeek: 8,
+      planned: [200, 255, 300, 225, 340, 310, 230, 155, 80, 170],
+      recorded: [190, 235, 285, 240, 310, 250],
+      phases: [
+        ['Base', 1, 3, 'base', 'Easy mileage and steady rides.'],
+        ['Ridge build', 4, 6, 'build', 'Build endurance on rolling terrain.'],
+        ['Taper', 7, 8, 'taper', 'Reduce volume ahead of Ridge Trail.'],
+        ['Recovery', 9, 10, 'recover', 'Easy movement after the race.'],
+      ],
+      targets: [
+        [180, 225],
+        [220, 275],
+        [275, 320],
+        [210, 245],
+        [300, 360],
+        [300, 360],
+        [210, 255],
+        [125, 175],
+        [60, 105],
+        [140, 180],
+      ],
+    },
+    {
+      name: 'Spring 10 km',
+      start: '2027-03-01',
+      now: 0,
+      goal: 'Riverside 10 km',
+      raceWeek: 8,
+      planned: [135, 160, 180, 150, 210, 235, 175, 105],
+      recorded: [],
+      phases: [
+        ['Base', 1, 3, 'base', 'Build a consistent running routine.'],
+        ['Speed', 4, 6, 'build', 'Add short intervals and a weekly tempo run.'],
+        ['Taper', 7, 8, 'taper', 'Lower the volume before race day.'],
+      ],
+      targets: [
+        [120, 150],
+        [145, 180],
+        [160, 200],
+        [140, 180],
+        [195, 240],
+        [210, 250],
+        [160, 190],
+        [90, 135],
+      ],
+    },
+  ];
+  const options = { layout: 'auto', today: true, targets: true };
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  let planId = 0,
+    week = 6,
+    view = 'plan',
+    theme = 'auto',
+    panel = '',
+    phaseIdx = 0,
+    restoreTo = null,
+    windowStart = 0,
+    lastCount = 0;
+  const model = () => plans[planId];
+  const integer = (n, min, max) => Math.max(min, Math.min(n, max));
+  const time = (m) =>
+    m == null
+      ? '—'
+      : (m >= 60 ? Math.floor(m / 60) + 'h' : '') +
+        (m % 60 ? (m >= 60 ? ' ' : '') + (m % 60) + 'm' : m === 0 ? '0m' : '');
+  const fmt = (day, format) => day.toLocaleDateString('en-GB', { ...format, timeZone: 'UTC' });
+  function day(n, offset = 0) {
+    return new Date(Date.parse(model().start) + 86400000 * ((n - 1) * 7 + offset));
+  }
+  function date(d, year = false) {
+    return fmt(d, { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) });
+  }
+  function dates(n, last = n) {
+    const a = day(n),
+      b = day(last, 6);
+    return (a.getUTCMonth() === b.getUTCMonth() ? a.getUTCDate() : date(a)) + '–' + date(b);
+  }
+  const span = (a, b) => (a === b ? 'Week ' + a : 'Weeks ' + a + '–' + b);
+  const phase = (n) => model().phases.find((x) => x[1] <= n && x[2] >= n);
+  const target = (n) => model().targets[n - 1].map(time).join('–');
+  const current = () => week === model().now;
+  const dark = () => (theme === 'auto' ? mq.matches : theme === 'dark');
+  const btn = (action, body, cls = '', attrs = '') =>
+    '<button type="button" class="' +
+    cls +
+    '" data-go="' +
+    action +
+    '" ' +
+    attrs +
+    '>' +
+    body +
+    '</button>';
+  const arrow = (action, iconName, label, disabled = false) =>
+    btn(action, icon(iconName), 'ap-icon', 'aria-label="' + label + '"' + (disabled ? ' disabled' : ''));
+  const group = () =>
+    '<div class="ap-tools">' +
+    arrow('prev', 'chevron-left', 'Previous week', week === 1) +
+    btn(
+      'now',
+      model().now ? 'Today' : 'Start',
+      current() ? 'ap-current' : '',
+      'aria-label="' + (model().now ? 'Return to current training week' : 'First week') + '"',
+    ) +
+    arrow('next', 'chevron-right', 'Next week', week === model().planned.length) +
+    '</div>';
+  function workouts(n) {
+    if (!planId && n === 6)
+      return [
+        [0, 'Easy miles', 45, 45],
+        [1, 'Threshold intervals', 60, 48, 'Partial'],
+        [3, 'Easy run', 40, 40],
+        [5, 'Long endurance ride', 120, 117],
+        [6, 'Recovery spin', 45, null],
+      ];
+    const p = model(),
+      total = p.planned[n - 1],
+      actual = p.recorded[n - 1];
+    const names = planId
+      ? ['Easy run', 'Track intervals', 'Steady run', 'Long run']
+      : ['Easy miles', 'Hill intervals', 'Easy run', 'Long endurance ride'];
+    if (phase(n)[3] === 'recover') names.splice(0, 4, 'Walk', 'Easy spin', 'Easy run', 'Easy ride');
+    if (n === p.raceWeek) names.splice(0, 4, 'Easy run', 'Short strides', 'Easy spin', 'Shakeout run');
+    const split = (t) => {
+      if (t == null) return [];
+      let a = Math.round((t * 0.2) / 5) * 5,
+        b = Math.round((t * 0.25) / 5) * 5;
+      return [a, b, a, t - 2 * a - b];
+    };
+    return [0, 2, 3, 5].map((pos, i) => [pos, names[i], split(total)[i], split(actual)[i]]);
+  }
+  function summary() {
+    const p = model(),
+      a = p.recorded[week - 1],
+      t = p.planned[week - 1],
+      rows = workouts(week);
+    const complete = rows.filter((r) => r[3] != null && !r[4]).length,
+      partial = rows.filter((r) => r[4]).length;
+    const state = complete
+      ? complete + ' of ' + rows.length + ' complete' + (partial ? ' · ' + partial + ' partial' : '')
+      : rows.length + ' planned sessions';
+    const numbers =
+      a == null
+        ? '<strong style="color:var(--ink)">' + time(t) + '</strong> planned'
+        : '<strong>' + time(a) + '</strong> recorded <span>of</span> <b>' + time(t) + '</b> planned';
+    const bar =
+      a == null
+        ? ''
+        : '<div class="ap-rail"><div style="width:' + Math.min(100, (a / t) * 100) + '%"></div></div>';
+    const heading =
+      current() && options.today
+        ? ['bike', 'Today · Sun 20 Dec', 'Recovery spin · 45m']
+        : week === p.raceWeek
+          ? ['flag', 'Sun ' + date(day(week, 6)), p.goal]
+          : ['layers', phase(week)[0] + ' · ' + dates(week), phase(week)[4]];
+    return (
+      '<div class="ap-line ap-plan-head">' +
+      btn(
+        'plans',
+        p.name + icon('chevron-down'),
+        'ap-picker',
+        'aria-label="Your plans, ' + p.name + '" aria-haspopup="dialog"',
+      ) +
+      arrow('details', 'ellipsis', 'Plan details and recent changes') +
+      '</div>' +
+      '<section class="ap-week"><div class="ap-line"><h1>Week ' +
+      week +
+      ' <span>of ' +
+      p.planned.length +
+      '</span></h1>' +
+      group() +
+      '</div>' +
+      '<div class="ap-under"><span>' +
+      dates(week) +
+      '</span><span class="ap-sep"></span>' +
+      btn(
+        'phase-' + p.phases.indexOf(phase(week)),
+        phase(week)[0] + icon('chevron-down'),
+        'ap-phase-link',
+      ) +
+      (current() ? '<span class="ap-sr">Current training week</span>' : '') +
+      '</div>' +
+      '<div class="ap-line ap-summary"><div class="ap-metric">' +
+      numbers +
+      '</div>' +
+      (options.targets ? '<span class="ap-range">Target ' + target(week) + '</span>' : '') +
+      '</div>' +
+      bar +
+      '<div class="ap-status" ' +
+      (a == null ? 'style="margin-top:10px"' : '') +
+      '>' +
+      icon(complete ? 'circle-check' : 'calendar-days') +
+      state +
+      '</div>' +
+      '<div class="ap-line ap-today"><div class="ap-main">' +
+      icon(heading[0]) +
+      '<div><small>' +
+      heading[1] +
+      '</small><b>' +
+      heading[2] +
+      '</b></div></div>' +
+      btn('calendar', 'Open week in Calendar' + icon('arrow-up-right'), 'ap-cta') +
+      '</div></section>'
+    );
+  }
+  function chart() {
+    const p = model(),
+      total = p.planned.length,
+      w = root.clientWidth;
+    const limit = w < 385 ? 5 : w < 545 ? 6 : w < 690 ? 8 : 10;
+    const n = Math.min(total, limit);
+    if (!windowStart || n !== lastCount || week < windowStart || week >= windowStart + n) {
+      windowStart = integer(week - Math.floor((n - 1) / 2), 1, total - n + 1);
+      lastCount = n;
+    }
+    const start = windowStart,
+      end = start + n - 1;
+    const top = planId ? 240 : 360;
+    const pct = (m) => (m / top) * 100;
+    let grid = '',
+      bars = '',
+      bands = '',
+      poly = [],
+      pin = '';
+    for (let v = 0; v <= top; v += planId ? 60 : 120)
+      grid +=
+        '<div class="ap-grid" style="bottom:' +
+        pct(v) +
+        '%"><span>' +
+        (v ? time(v) : '0') +
+        '</span></div>';
+    for (let i = start; i <= end; i++) {
+      const t = p.planned[i - 1],
+        a = p.recorded[i - 1];
+      const label =
+        'Week ' +
+        i +
+        ', ' +
+        dates(i) +
+        ', ' +
+        time(t) +
+        ' planned' +
+        (a == null ? '' : ', ' + time(a) + ' recorded') +
+        (p.now === i ? ', this week' : '');
+      poly.push(((i - start + 0.5) / n) * 100 + ',' + (100 - pct(t)));
+      const inside =
+        '<span class="ap-col-inside">' +
+        (a == null ? '' : '<span class="ap-bar" style="height:' + pct(a) + '%"></span>') +
+        '<span class="ap-point" style="bottom:' +
+        pct(t) +
+        '%"></span></span><span class="ap-number">W' +
+        i +
+        '</span>';
+      bars += btn(
+        'week-' + i,
+        inside,
+        'ap-column',
+        'aria-pressed="' +
+          (i === week) +
+          '" aria-label="' +
+          label +
+          '" data-week="' +
+          i +
+          '"' +
+          (i === p.now ? ' aria-current="true"' : ''),
+      );
+    }
+    p.phases.forEach((f, i) => {
+      const count = Math.min(end, f[2]) - Math.max(start, f[1]) + 1;
+      if (count < 1) return;
+      const short = count * (w < 721 ? (w - 64) / n : (w * 0.72 - 45) / n) < 74;
+      const name = short ? ['Base', planId ? 'Speed' : 'Build', 'Taper', 'Rec.'][i] : f[0];
+      bands += btn(
+        'phase-' + i,
+        name,
+        'ap-' + f[3] + (short ? ' ap-short' : ''),
+        'style="grid-column:span ' +
+          count +
+          '" aria-label="' +
+          f[0] +
+          ', ' +
+          dates(f[1], f[2]) +
+          ', phase targets"',
+      );
+    });
+    const raceDay = day(p.raceWeek, 6);
+    if (start <= p.raceWeek && p.raceWeek <= end) {
+      const x = ((p.raceWeek - start + 6.5 / 7) / n) * 100;
+      const dir = x < 48;
+      const text =
+        (w < 480 && x < 70
+          ? p.goal
+              .split(' ')
+              .slice(0, planId ? 1 : 2)
+              .join(' ')
+          : p.goal) +
+        ' · ' +
+        date(raceDay);
+      pin =
+        '<div class="ap-stem" style="left:' +
+        x +
+        '%"></div>' +
+        btn(
+          'race',
+          dir ? icon('flag') + text : text + icon('flag'),
+          'ap-race',
+          'style="' +
+            (dir ? 'left:calc(' + x + '% - 7px)' : 'right:calc(' + (100 - x) + '% - 7px)') +
+            '"',
+        );
+    }
+    const range = n === total ? dates(1, total) : span(start, end) + ' of ' + total;
+    return (
+      '<section class="ap-chart-wrap" aria-label="Weekly volume and timeline"><div class="ap-line ap-chart-title"><h2>Training timeline</h2><div class="ap-key"><span>Planned</span><span>Recorded</span></div></div>' +
+      '<div class="ap-figure"><div class="ap-plot">' +
+      grid +
+      '<div class="ap-columns" role="group" aria-label="Select a training week">' +
+      bars +
+      '</div><svg aria-hidden="true" class="ap-trend" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="' +
+      poly.join(' ') +
+      '" fill="none" stroke="var(--sun)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>' +
+      pin +
+      '</div>' +
+      '<div class="ap-bands" style="grid-template-columns:repeat(' +
+      n +
+      ',minmax(0,1fr))">' +
+      bands +
+      '</div></div>' +
+      '<div class="ap-line ap-foot"><span>' +
+      range +
+      '</span>' +
+      btn('all', 'Phases &amp; targets' + icon('chevron-right')) +
+      '</div></section>'
+    );
+  }
+  function destination() {
+    const p = model(),
+      race = view === 'race';
+    const back = btn('plan', icon('arrow-left') + 'Back to plan', 'ap-back');
+    if (race)
+      return (
+        '<div class="ap-destination">' +
+        back +
+        '<h1>' +
+        p.goal +
+        '</h1><p class="ap-secondary">Sun ' +
+        date(day(p.raceWeek, 6), true) +
+        ' · A · Main goal</p><p class="ap-desc">' +
+        (planId ? '10 km road race' : '28.1 km trail race · 1,492 m elevation gain') +
+        '</p><div class="ap-list"><div><b>' +
+        p.name +
+        '</b><small>' +
+        dates(p.raceWeek) +
+        ' · ' +
+        phase(p.raceWeek)[0] +
+        '</small></div>' +
+        btn('jump-' + p.raceWeek, 'Week ' + p.raceWeek + icon('arrow-right'), 'ap-button') +
+        '</div></div>'
+      );
+    let html = '';
+    const list = workouts(week);
+    for (let i = 0; i < 7; i++) {
+      const d = day(week, i),
+        row = list.find((r) => r[0] === i),
+        raceDay = i === 6 && week === p.raceWeek;
+      const txt = raceDay ? p.goal : row ? row[1] : 'Rest';
+      const duration = row ? time(row[2]) : '';
+      const recorded = row && row[3] != null;
+      html +=
+        '<div class="ap-list"><span class="ap-date">' +
+        fmt(d, { weekday: 'short', day: 'numeric' }) +
+        '</span><div class="ap-entry"><span class="' +
+        (raceDay ? 'ap-tag' : 'ap-name') +
+        '">' +
+        txt +
+        '</span>' +
+        (row
+          ? '<small class="' +
+            (recorded ? 'ap-done' : '') +
+            '">' +
+            (recorded ? (row[4] || 'Complete') + ' · ' + time(row[3]) + ' recorded' : 'Planned') +
+            '</small>'
+          : '') +
+        '</div><span class="ap-range">' +
+        duration +
+        '</span></div>';
+    }
+    return (
+      '<div class="ap-destination">' +
+      back +
+      '<div class="ap-line" style="margin-top:16px;flex-wrap:wrap"><h2>Calendar · ' +
+      dates(week) +
+      '</h2>' +
+      group() +
+      '</div><p class="ap-secondary">' +
+      p.name +
+      ' · Week ' +
+      week +
+      '</p>' +
+      html +
+      '</div>'
+    );
+  }
+  function dialog() {
+    const p = model();
+    let title = '',
+      body = '';
+    const item = (act, name, sub, selected = false) =>
+      btn(
+        act,
+        '<div><b>' +
+          name +
+          '</b><small>' +
+          sub +
+          '</small></div>' +
+          icon(selected ? 'check' : 'chevron-right'),
+        'ap-list',
+      );
+    if (panel === 'plans') {
+      title = 'Your plans';
+      plans.forEach(
+        (x, i) =>
+          (body += item(
+            'pick-' + i,
+            x.name,
+            (x.now ? 'Current · ' : 'Upcoming · ') + x.planned.length + ' weeks',
+            planId === i,
+          )),
+      );
+    } else if (panel === 'all') {
+      title = 'Phases &amp; targets';
+      p.phases.forEach(
+        (x, i) =>
+          (body += item(
+            'phase-' + i,
+            x[0],
+            span(x[1], x[2]) + ' · ' + dates(x[1], x[2]),
+            phase(week) === x,
+          )),
+      );
+    } else if (panel === 'details') {
+      title = 'Plan details';
+      body =
+        '<p><b>' +
+        p.name +
+        '</b><br>' +
+        dates(1, p.planned.length) +
+        ' · ' +
+        p.planned.length +
+        ' weeks</p>' +
+        item('all', 'Phases &amp; targets', p.phases.length + ' training phases') +
+        item('race', p.goal, 'Main goal · ' + date(day(p.raceWeek, 6), true)) +
+        item('history', 'Recent changes', 'Plan and workout history');
+    } else if (panel === 'history') {
+      title = 'Recent changes';
+      body = (
+        planId
+          ? ['Updated the race date', 'Added a tempo workout']
+          : ['Logged long endurance ride', 'Logged easy run', 'Updated threshold intervals']
+      )
+        .map(
+          (label, i) =>
+            '<div class="ap-list"><div><b>' +
+            label +
+            '</b><small>' +
+            date(new Date(Date.UTC(2026, 11, 19 - i * 2)), true) +
+            '</small></div></div>',
+        )
+        .join('');
+    } else {
+      const x = p.phases[phaseIdx];
+      title = x[0];
+      body = '<p>' + dates(x[1], x[2]) + ' · ' + x[4] + '</p>';
+      for (let n = x[1]; n <= x[2]; n++)
+        body += item(
+          'jump-' + n,
+          'Week ' + n + ' · ' + dates(n),
+          time(p.planned[n - 1]) + ' planned · Target ' + target(n),
+          week === n,
+        );
+      body += btn('all', 'All phases', 'ap-button');
+    }
+    return (
+      '<section class="ap-dialog" role="dialog" aria-modal="true" aria-labelledby="ap-dialog-title"><div class="ap-line"><h2 id="ap-dialog-title">' +
+      title +
+      '</h2>' +
+      arrow('close', 'x', 'Close') +
+      '</div>' +
+      body +
+      '</section>'
+    );
+  }
+  function render(focus) {
+    document.documentElement.style.colorScheme = root.style.colorScheme =
+      theme === 'auto' ? 'light dark' : theme;
+    shell.querySelectorAll('button[data-go="theme"]').forEach((b) => {
+      b.innerHTML = icon(dark() ? 'sun' : 'moon');
+      b.setAttribute('aria-label', dark() ? 'Use light theme' : 'Use dark theme');
+    });
+    shell.querySelectorAll('nav button').forEach((b) => {
+      const active = b.closest('.ap-nav')
+        ? view === b.dataset.go
+        : b.dataset.go === (view === 'calendar' ? 'calendar' : 'plan');
+      if (active) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+    work.innerHTML = view === 'plan' ? summary() + chart() : destination();
+    layer.hidden = !panel;
+    layer.innerHTML = panel ? dialog() : '';
+    for (const child of shell.children) if (child !== layer) child.inert = Boolean(panel);
+    document.getElementById('preview').inert = Boolean(panel);
+    if (panel) layer.querySelector('button')?.focus({ preventScroll: true });
+    else if (focus) {
+      const el = typeof focus === 'string' ? work.querySelector('[data-go="' + focus + '"]') : focus;
+      if (el?.isConnected && !el.disabled) el.focus({ preventScroll: true });
+    }
+  }
+  function select(action, b) {
+    const [kind, raw] = action.split('-'),
+      i = Number(raw);
+    const old = panel;
+    let focus = action;
+    if (!old) restoreTo = action;
+    panel = '';
+    if (kind === 'theme') {
+      theme = dark() ? 'light' : 'dark';
+      focus = b;
+    }
+    if (['plan', 'race', 'calendar'].includes(kind)) {
+      view = kind;
+      focus = kind === 'plan' ? 'plans' : 'plan';
+    }
+    if (kind === 'prev' || kind === 'next') {
+      week = integer(week + (kind === 'next' ? 1 : -1), 1, model().planned.length);
+      if (week === 1 || week === model().planned.length) focus = 'now';
+    }
+    if (kind === 'now') {
+      week = model().now || 1;
+      windowStart = 0;
+    }
+    if (kind === 'week' || kind === 'jump') {
+      week = i;
+      view = 'plan';
+      focus = 'week-' + week;
+    }
+    if (kind === 'pick') {
+      planId = i;
+      week = model().now || 1;
+      view = 'plan';
+      focus = 'plans';
+      windowStart = 0;
+    }
+    if (['plans', 'details', 'all', 'phase', 'history'].includes(kind)) {
+      panel = kind;
+      if (kind === 'phase') phaseIdx = i;
+    }
+    if (kind === 'close') focus = restoreTo;
+    render(focus);
+    if (!panel)
+      root.querySelector('.ap-notice').textContent =
+        view === 'plan'
+          ? 'Week ' +
+            week +
+            ', ' +
+            dates(week) +
+            ', ' +
+            time(model().planned[week - 1]) +
+            ' planned' +
+            (model().recorded[week - 1] == null
+              ? ''
+              : ', ' + time(model().recorded[week - 1]) + ' recorded')
+          : view === 'calendar'
+            ? 'Calendar, ' + dates(week)
+            : model().goal;
+  }
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-go]');
+    if (b && !b.disabled) select(b.dataset.go, b);
+    else if (e.target === layer) select('close');
+  });
+  root.addEventListener('keydown', (e) => {
+    if (panel && e.key === 'Escape') {
+      e.preventDefault();
+      select('close');
+      return;
+    }
+    if (!e.target.dataset?.week) return;
+    const n = Number(e.target.dataset.week);
+    const change = { ArrowRight: n + 1, ArrowLeft: n - 1, Home: 1, End: model().planned.length }[e.key];
+    if (change) {
+      e.preventDefault();
+      select('week-' + integer(change, 1, model().planned.length));
+    }
+  });
+  function update() {
+    root.style.maxWidth = options.layout === 'phone' ? '390px' : '100%';
+    render();
+  }
+  update();
+  mq.addEventListener('change', () => {
+    if (theme === 'auto') render();
+  });
+  let width = root.clientWidth;
+  new ResizeObserver(() => {
+    if (width !== root.clientWidth) {
+      width = root.clientWidth;
+      render();
+    }
+  }).observe(root);
+  document.getElementById('preview').addEventListener('change', () => {
+    options.layout = document.getElementById('phone').checked ? 'phone' : 'auto';
+    options.today = document.getElementById('today').checked;
+    options.targets = document.getElementById('targets').checked;
+    update();
+  });
+})();
+</script>
+</body>
+</html>

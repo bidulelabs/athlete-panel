@@ -4,27 +4,34 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-### Workouts and activities
+## v0.17.0 (2026-12-20)
 
-- On a [smart trainer](features/trainer-control.md#starting-the-ride), **Resume** waits for the next reading above 0 W before the timer continues. The trainer button now includes **Disconnect**, and the flag is labelled **Finish**. No extra upgrade steps.
-- Open a workout in Calendar or Training plans and choose **Complete as planned** to use its scheduled date and planned totals, or **Log workout** to enter actual results. The controls stay in reach as you scroll. You can edit or undo a saved result in workout details. Calendar no longer repeats today's sessions or shows a completion button under every workout. If you lose your connection in Training plans, you can still draft changes and save after reconnecting. No migration is needed for this change.
-- The year recap now sits just left of **Add workout** beside **Training calendar**. On phones, tap the trophy for the recap or the plus to add a workout.
-
-### Agent access and coaching
-
-- An assistant can [propose PDFs and images](ai-agents.md#workout-attachments) for a workout or exercise, including the workout log. Choose which library files it can reference and preview new uploads before accepting. During the [coordinated upgrade](development.md#workout-files-upgrade), run `pnpm db:migrate` to record the new Training version even if Agent Bridge is disabled. If enabled, the command also updates the Agent Bridge version and applies migration 007. Refresh the CLI and opt in when approving a new connection.
-- An assistant connected to a race can now propose a past effort from a run or a hike that is older than the connection. When the connection shares activity history, its list of runs and hikes with a route covers that whole history instead of the connection dates alone. The list grows from 50 to 200 activities for every connection; a connection that does not share activities keeps the same dates. Update the training skills from your instance or checkout. During the [coordinated upgrade](development.md#agent-past-efforts-history-upgrade), run `pnpm db:migrate` to record the new Race analysis, Activity records and Agent Bridge versions in the stored composition. There is no new SQL migration, and nothing changes in saved data.
-- An assistant allowed to create races and goals can now also propose changes to an existing race or goal inside its dates: title, date, type, priority and notes. You review each change as a before and after row, and a race stored without a type reads **Trail** before. The permission is now called **Create and change races and goals**. Connections already approved to create races and goals gain this, so check their dates under **Agent workspace → Connected agents** or disconnect them. Update the training skills from your instance or checkout. During the [coordinated upgrade](development.md#agent-event-update-upgrade), run `pnpm db:migrate` to record the new Agent Bridge version in the stored composition. There is no new SQL migration, and nothing changes in saved data.
-
-### Profile
-
-- In **Settings → Profile & zones**, record where your heart-rate zones, resting heart rate and maximum heart rate come from (**Tested**, **Device estimate** or **Entered**) and the day, and read them back as `178 bpm · Tested on 12 Mar`. Existing profiles show no source until you add one. Changing a value in Settings, or from an assistant's proposal, without changing its source and day removes that source, so a source never describes another number. An assistant with Full coaching reads the sources in the profile and can propose them with a value; review shows one row per changed source. During the [coordinated upgrade](development.md#threshold-source-upgrade), run `pnpm db:migrate` to record the new Athlete, Training and Agent Bridge versions in the stored composition. There is no new SQL migration. A profile that has a source cannot be read by an earlier version, so roll back only with the matching pre-upgrade backup once one was saved.
+You can now move between four main views, log a workout from its details and review PDFs and images proposed by your assistant.
 
 ### Navigation
 
-- Calendar now includes Activities, Season brings together plans and races, and Progress groups Training charts with Health & Recovery. Assistant opens the existing Agent workspace. Phones keep these four destinations in a bottom bar. Find Settings and other tools below the desktop navigation or under the phone avatar. With enlarged text, the phone bar and chart shortcuts can use two rows to keep labels readable.
-- Find **Plugins** directly below **Activity sources** in the Settings list. Open **Activity sources** to add or manage Garmin and Apple Health. Existing bookmarks still work. The Settings and Races tabs no longer scroll vertically. On narrow screens, all four race nutrition phases fit in two rows.
-- Short facts show today's training, the next race, last night's sleep, pending proposals and Garmin sync when available. Open the account menu for privacy information, theme and sign-out. As part of the usual upgrade, `pnpm db:migrate` records the Calendar, Race analysis, Health and Garmin versions that supply facts. Reload open tabs. Grouping pages requires no additional migration.
+- [Calendar](https://github.com/bidulelabs/athlete-panel/blob/v0.17.0/docs/features/sidebar-facts.md) includes Activities, **Season** brings together training plans and races, **Progress** groups Training charts with Health & Recovery, and **Assistant** opens Agent workspace. On phones, all four stay in the bottom bar. The bar and chart shortcuts can wrap to two rows with larger text.
+- Find **Settings** and other tools below the desktop navigation or under your phone avatar. Open **Activity sources** to manage Garmin and Apple Health, or **Plugins** just below it. Existing bookmarks still work. Settings and Races tabs stay in view, and all four race nutrition phases fit in two rows on narrow screens.
+- Shortcuts show today's training, the next race, last night's sleep, pending proposals and the last Garmin sync when available. Open the account menu for privacy information, theme and sign-out.
+
+### Workouts and activities
+
+- Open a workout in Calendar or Training plans. Choose **Complete as planned** to use the scheduled date and planned totals, or **Log workout** to enter actual results. The controls stay within reach as you scroll. You can edit or undo the result in workout details. If you lose your connection in Training plans, you can still draft changes and save after reconnecting.
+- Calendar no longer repeats today's sessions above the week or shows a completion button on every card. Find your year recap beside **Add workout**. On phones, tap the trophy for the recap or the plus to add a workout.
+- With a [smart trainer](https://github.com/bidulelabs/athlete-panel/blob/v0.17.0/docs/features/trainer-control.md#starting-the-ride) connected, **Resume** waits for a new reading above 0 W before restarting the timer. The trainer button includes **Disconnect** and the flag is labelled **Finish**.
+
+### Profile and coaching
+
+- In **Settings → Profile & zones**, record the source and date of your heart-rate zones, resting heart rate and maximum heart rate. Choose **Tested**, **Device estimate** or **Entered**. Changing a value without updating its source and date clears that information. With Full coaching, an assistant can read and propose sources for your review.
+- An assistant can propose [PDFs and images](https://github.com/bidulelabs/athlete-panel/blob/v0.17.0/docs/ai-agents.md#workout-attachments) for workouts, exercises and logs. Choose which library files it can reference and preview new uploads before accepting.
+- An assistant can suggest a past run or hike for a race estimate from your entire shared activity history. The list now holds up to 200 activities with routes, up from 50. Connections without activity history keep their existing date limits.
+- An assistant can propose changes to a race or goal. Review the old and new values for each change to the title, date, type, priority or notes. Races saved without a type show **Trail** as the previous value.
+
+### Upgrade steps
+
+1. Keep a verified backup and the matching build for rollback. Older versions cannot read profiles with [heart-rate sources](https://github.com/bidulelabs/athlete-panel/blob/v0.17.0/docs/development.md#threshold-source-upgrade) or proposals that [edit races and goals](https://github.com/bidulelabs/athlete-panel/blob/v0.17.0/docs/development.md#agent-event-update-upgrade).
+2. Follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/v0.17.0/docs/development.md#coordinated-upgrades-and-plugin-activation) or [local update](https://github.com/bidulelabs/athlete-panel/blob/v0.17.0/docs/development.md#updating-a-local-checkout). For source installations, rebuild and run `pnpm db:migrate` before restarting web and worker together. This records the updated plugin versions even if Agent Bridge is disabled. With Agent Bridge enabled, it also applies [migration 007 for proposal files](https://github.com/bidulelabs/athlete-panel/blob/v0.17.0/docs/development.md#workout-files-upgrade). Reload open tabs and open Calendar online once on each device.
+3. Refresh the CLI and training skills from your instance or checkout. **Existing connections allowed to create races and goals can now propose edits within their dates.** Review **Create and change races and goals** under **Assistant → Connected agents** and disconnect any connection you no longer want. Each edit still needs your approval. To allow file proposals, approve a new connection and select **Allow PDF and image proposals**.
 
 ## v0.16.0 (2026-12-19)
 

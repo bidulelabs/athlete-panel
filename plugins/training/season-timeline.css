@@ -13,7 +13,7 @@
   border-radius: 3px;
   background: var(--season-track);
 }
-.season-timeline-track > span {
+.season-timeline-track > .season-band {
   position: absolute;
   top: 0;
   height: 100%;
@@ -29,10 +29,10 @@
   white-space: nowrap;
   background: var(--season-base);
 }
-.season-timeline-track > span[data-role='taper'] {
+.season-timeline-track > .season-band[data-role='taper'] {
   background: var(--season-taper);
 }
-.season-timeline-track > span[data-role='recovery'] {
+.season-timeline-track > .season-band[data-role='recovery'] {
   background: var(--season-recovery);
 }
 .season-timeline-track > em {
@@ -46,7 +46,7 @@
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   pointer-events: none;
 }
-.season-timeline-track > i {
+.season-timeline-track > .season-mark {
   position: absolute;
   bottom: 0;
   display: flex;
@@ -56,31 +56,31 @@
   transform: translateX(-50%);
   font-style: normal;
 }
-.season-timeline-track > i[data-stacked] {
+.season-timeline-track > .season-mark[data-stacked] {
   bottom: calc(28px + var(--mark-row) * var(--mark-spacing));
 }
-.season-timeline-track > i[data-stacked]::after {
+.season-timeline-track > .season-mark[data-stacked]::after {
   display: none;
 }
-.season-timeline-track > i:hover,
-.season-timeline-track > i:focus-visible {
+.season-timeline-track > .season-mark:hover,
+.season-timeline-track > .season-mark:focus-visible {
   z-index: 1;
 }
-.season-timeline-track > i:focus-visible {
+.season-timeline-track > .season-mark:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 4px;
 }
-.season-timeline-track > i::after {
+.season-timeline-track > .season-mark::after {
   content: '';
   width: 2px;
   height: 26px;
   background: var(--fact-race);
 }
-.season-timeline-track > i[data-selected]::after {
+.season-timeline-track > .season-mark[data-selected]::after {
   background: var(--accent);
 }
-.season-timeline-track > i::before {
+.season-timeline-track > .season-mark::before {
   content: attr(data-date);
   position: absolute;
   z-index: 1;
@@ -97,15 +97,15 @@
   opacity: 0;
   pointer-events: none;
 }
-.season-timeline-track > i[data-edge='end']::before {
+.season-timeline-track > .season-mark[data-edge='end']::before {
   left: auto;
   right: calc(50% + 16px);
 }
-.season-timeline-track > i:hover::before,
-.season-timeline-track > i:focus-visible::before {
+.season-timeline-track > .season-mark:hover::before,
+.season-timeline-track > .season-mark:focus-visible::before {
   opacity: 1;
 }
-.season-timeline-track > i b {
+.season-timeline-track > .season-mark b {
   display: grid;
   place-items: center;
   min-width: 22px;
@@ -117,19 +117,19 @@
   font-weight: 600;
   color: var(--muted);
 }
-.season-timeline-track > i b[data-priority='none'] {
+.season-timeline-track > .season-mark b[data-priority='none'] {
   border-color: var(--muted);
   border-style: dashed;
 }
-.season-timeline-track > i b[data-priority='A'],
-.season-timeline-track > i b[data-priority='B'] {
+.season-timeline-track > .season-mark b[data-priority='A'],
+.season-timeline-track > .season-mark b[data-priority='B'] {
   border-color: color-mix(in srgb, var(--fact-race) 55%, transparent);
   color: var(--fact-race);
 }
-.season-timeline-track > i b[data-priority='A'] {
+.season-timeline-track > .season-mark b[data-priority='A'] {
   background: color-mix(in srgb, var(--fact-race) 14%, var(--surface));
 }
-.season-timeline-track > i[data-selected] b {
+.season-timeline-track > .season-mark[data-selected] b {
   border-color: var(--accent-line);
   color: var(--accent-ink);
 }

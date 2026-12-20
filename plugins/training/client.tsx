@@ -8,7 +8,6 @@ import {
   type Workout,
 } from '@athlete-panel/contracts';
 import {
-  AddButton,
   Button,
   calendarAddressForDate,
   dateLabel,
@@ -44,7 +43,7 @@ import { sortPlans } from './plan-order';
 import { prescriptionPreview } from './prescription';
 import { TrainingHistory } from './history';
 import { AddPhaseButton, PhaseBlock } from './phases';
-import { PlanTimeline } from './plan-timeline';
+import { PlanWorkspace } from './plan-workspace';
 import { daysFrom } from './phase-targets';
 import {
   movePhase,
@@ -589,7 +588,13 @@ export default function TrainingPage({ data }: PluginPageProps) {
           <>
             <LibraryButton />
             <TrainingHistory />
-            <AddButton onClick={() => setEditing('new')}>Create plan</AddButton>
+            <Button
+              variant={data.plans.length ? 'outline' : 'default'}
+              onClick={() => setEditing('new')}
+            >
+              <Plus size={16} />
+              Create plan
+            </Button>
           </>
         }
       />
@@ -608,7 +613,7 @@ export default function TrainingPage({ data }: PluginPageProps) {
         </EmptyState>
       ) : (
         <>
-          <PlanTimeline />
+          <PlanWorkspace onDetails={setSelectedId} />
           <section className="plans-list" aria-label="Training plans">
             <div className="plans-list-heading">
               <h2>Your plans</h2>
@@ -653,7 +658,7 @@ export default function TrainingPage({ data }: PluginPageProps) {
           key={selected.id}
           plan={selected}
           onClose={() => {
-            if (window.location.search)
+            if (new URLSearchParams(window.location.search).has('plan'))
               window.history.replaceState(window.history.state, '', window.location.pathname);
             setSelectedId(null);
           }}

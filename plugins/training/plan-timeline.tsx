@@ -4,13 +4,13 @@ import { useWorkspace } from '@athlete-panel/ui';
 import { todayInTimeZone } from './dates';
 import { SeasonTimeline } from './season-timeline';
 import { planPhases } from './plan-phases';
-import { activePlan, planTimelineLastDay, timelineFirstDay } from './season-timeline-positions';
+import type { Plan } from '@athlete-panel/contracts';
+import { planTimelineLastDay, timelineFirstDay } from './season-timeline-positions';
 
-export function PlanTimeline() {
-  const { data } = useWorkspace();
+export function PlanTimeline({ plan, onPhase }: { plan: Plan; onPhase?: (id: string) => void }) {
+  const { data, slots } = useWorkspace();
   const today = todayInTimeZone(data.profile?.timezone);
-  const plan = activePlan(data.plans, today);
-  if (!plan) return null;
+  const canOpenRace = slots.some((s) => s.id === 'race-course-link');
   const phases = planPhases(plan, data.plans, data.periods);
   if (phases.length === 0) return null;
   const races = data.events.filter((event) => event.kind === 'race');
@@ -22,6 +22,12 @@ export function PlanTimeline() {
       </header>
       <SeasonTimeline
         races={races}
+        onPhase={onPhase}
+        onRace={
+          onPhase && canOpenRace
+            ? (id) => window.location.assign('/races?race=' + id + '&tab=overview')
+            : undefined
+        }
         phases={phases}
         firstDay={timelineFirstDay(phases, today)}
         lastDay={planTimelineLastDay(phases, today, races)}

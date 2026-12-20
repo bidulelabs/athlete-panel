@@ -314,11 +314,13 @@ export function WorkoutEditor({
   workout: initialWorkout,
   defaultDate,
   defaultPlan,
+  defaultDay = 1,
   onClose,
 }: {
   workout?: Workout;
   defaultDate?: string;
   defaultPlan?: Plan;
+  defaultDay?: number;
   onClose: () => void;
 }) {
   const { data, envelope, disconnected } = useWorkspace();
@@ -326,7 +328,7 @@ export function WorkoutEditor({
   const [schedule, setSchedule] = useState<Schedule>(
     workout?.schedule ??
       (defaultPlan
-        ? { kind: 'plan', planId: defaultPlan.id, day: 1 }
+        ? { kind: 'plan', planId: defaultPlan.id, day: defaultDay }
         : { kind: 'independent', date: defaultDate ?? localDate() }),
   );
   const [steps, setSteps] = useState<WorkoutStep[]>(workout?.steps ?? []);

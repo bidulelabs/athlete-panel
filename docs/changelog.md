@@ -4,6 +4,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Season
+
+- [Training plans](features/training-workspace.md#training-plan-overview-and-review) now opens on weekly volume, sessions and targets. Pick a week, move or log a workout, and adjust phases without losing access to plan details. [Races](features/race-preparation.md#season-block) adds a season planner and a trail overview with estimated arrivals and links between the elevation profile, course and training week. Both pages use the existing navigation and themes. No upgrade steps are needed.
+
 ### Races
 
 - [Course edits](features/race-analysis.md) stay with the race when you switch tabs. Save a Preparation draft before editing the same plan elsewhere. You can now confirm a first course before starting [Review](features/race-preparation.md#review-tab), even with only a target or gear saved. Road races copy briefings only. The race selector includes the year, same-day pins stack, and saving a goal or another event links to its calendar date. Review separates planned and taken servings and omits comparisons for result-only entries. No upgrade steps are needed.

@@ -264,6 +264,7 @@ function StationRow({
 }
 
 export function RaceDay({
+  initialStation,
   race,
   course,
   sections,
@@ -277,6 +278,7 @@ export function RaceDay({
   onReviewDraft,
 }: Pick<PluginPageProps, 'data' | 'request'> &
   Pick<RaceAnalysis, 'race' | 'course' | 'sections' | 'estimate' | 'estimateReasons'> & {
+    initialStation?: string;
     onOpenCourse: () => void;
     onOpenNutrition: () => void;
     onOpenCard: () => void;
@@ -285,7 +287,9 @@ export function RaceDay({
   const action = useAction();
   const editsDisabled = action.busy || !!onReviewDraft;
   const confirm = useConfirm();
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(
+    onReviewDraft ? null : (initialStation ?? null),
+  );
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const courseId = course?.id ?? null;
   const units = data.profile?.units ?? 'metric';

@@ -1,0 +1,273 @@
+/* Training and race workspaces share a header, tab rail and metric strip. */
+.season-workspace {
+  max-width: 1180px;
+  margin-inline: auto;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  --recorded: #78c7b9;
+  --phase-color: var(--fact-workout);
+  --season-gap: clamp(16px, 2.4vw, 36px);
+}
+[data-theme='light'] .season-workspace {
+  --recorded: #22776b;
+}
+.season-workspace :is(h2, h3) {
+  overflow-wrap: anywhere;
+}
+.season-line,
+.season-hero,
+.season-nav,
+.season-meta,
+.season-meta > :is(span, a),
+.season-stats dt,
+.season-picker,
+.season-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.season-hero,
+.season-line,
+.season-tools {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.season-tools {
+  font-size: 13px;
+  margin: 0 0 20px;
+}
+.season-tools > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.season-line h2,
+.season-line h3,
+.season-split h2 {
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 625;
+  letter-spacing: -0.03em;
+}
+.season-line,
+.season-meta {
+  font-size: 13px;
+  color: var(--muted);
+}
+.season-line {
+  margin-block: 14px;
+}
+.season-hero {
+  margin: 8px 0 16px;
+}
+.season-hero > div {
+  min-width: 0;
+  max-width: 100%;
+}
+.season-picker {
+  width: fit-content;
+  max-width: 100%;
+  position: relative;
+  color: var(--muted);
+}
+.season-picker :is(h1, h2) {
+  font-size: clamp(25px, 2.5vw, 36px);
+  line-height: 1.2;
+  letter-spacing: -0.045em;
+  color: var(--text);
+  font-weight: 680;
+  overflow-wrap: anywhere;
+}
+.season-picker > svg {
+  flex: none;
+}
+.season-picker:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.season-picker > [data-slot],
+.season-picker > div {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+}
+.season-picker select {
+  height: 100%;
+  width: 100%;
+  cursor: pointer;
+  font-size: 16px;
+}
+.season-meta {
+  margin-top: 12px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.season-meta > :is(span, a) {
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.season-meta strong,
+.season-workspace a:hover,
+.season-workspace [aria-current='true'] {
+  color: var(--accent-ink);
+}
+.season-nav {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 6px;
+  justify-content: space-between;
+}
+.season-nav [data-slot='tabs-list'].workspace-tabs {
+  width: auto;
+  margin: 0;
+  border: none;
+  gap: clamp(12px, 2vw, 30px);
+  flex-shrink: 1;
+}
+.season-nav .workspace-tabs [data-slot='tabs-trigger'] {
+  padding-inline: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.season-nav .workspace-tabs [data-slot='tabs-trigger'][data-state='active'] {
+  color: var(--text);
+}
+.season-workspace > [data-slot='tabs'],
+.season-workspace [data-slot='tabs-content'] {
+  min-width: 0;
+}
+.season-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 0;
+  padding: 16px 0 24px;
+  border-bottom: 1px solid var(--line);
+}
+.season-stats > div:not(:first-child) {
+  border-left: 1px solid var(--line);
+  padding-left: var(--season-gap);
+}
+.season-stats dt {
+  color: var(--muted);
+  gap: 7px;
+  font-size: 13px;
+}
+.season-stats dt svg {
+  width: 15px;
+  height: 15px;
+}
+.season-stats dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: clamp(20px, 1.8vw, 28px);
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  font-weight: 650;
+  margin-top: 8px;
+}
+.season-stats dd small,
+.season-split small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 12px;
+  letter-spacing: normal;
+}
+.season-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
+  margin: 24px 0;
+  gap: var(--season-gap);
+}
+.season-split > * {
+  min-width: 0;
+}
+.season-split > :nth-child(2) {
+  border-left: 1px solid var(--line);
+  padding-left: var(--season-gap);
+}
+.season-split .season-line:first-child {
+  margin-top: 0;
+}
+.season-timeline button {
+  cursor: pointer;
+}
+.season-timeline button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 1030px) {
+  .season-split {
+    grid-template-columns: 1fr;
+  }
+  .season-split > :nth-child(2) {
+    padding: 20px 0 0;
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 760px) {
+  .season-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-block: 12px 18px;
+  }
+  .season-stats > div:nth-child(odd) {
+    padding-left: 0;
+    border: 0;
+  }
+  .season-hero {
+    margin-bottom: 8px;
+  }
+  .season-nav {
+    gap: 4px;
+  }
+  .season-nav > :is(button, a) {
+    padding-inline: 8px;
+    min-height: 44px;
+  }
+  .season-nav > button > span {
+    display: none;
+  }
+  .season-nav .workspace-tabs [data-slot='tabs-trigger'] {
+    font-size: 12px;
+  }
+  .season-meta {
+    font-size: 12px;
+    gap: 8px 12px;
+  }
+  .season-tools {
+    margin-bottom: 12px;
+  }
+}
+@media (max-width: 380px) {
+  .season-nav {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 760px) {
+  .season-workspace .season-hero {
+    position: relative;
+  }
+  .season-hero:has(> button[aria-label]) .season-picker {
+    min-height: 44px;
+    padding-right: 52px;
+  }
+  .season-workspace .season-hero > button[aria-label] {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  .season-hero > button[aria-label] span {
+    display: none;
+  }
+  .season-hero .season-meta {
+    margin-top: 5px;
+  }
+}

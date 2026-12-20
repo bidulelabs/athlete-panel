@@ -21,18 +21,6 @@
   --race-up: #c3aa4f;
   --race-up-steep: #cc5e7e;
 }
-.race-selector {
-  display: flex;
-  align-items: end;
-  gap: 16px;
-  max-width: 1180px;
-  margin: 0 auto;
-  padding-top: 24px;
-}
-.race-selector .field {
-  width: min(430px, 100%);
-  margin: 0;
-}
 .race-season {
   max-width: 1180px;
   margin: 24px auto 0;
@@ -183,12 +171,6 @@
   font-size: 12px;
   margin: 0 0 24px;
   overflow-wrap: anywhere;
-}
-.race-overview {
-  display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(250px, 1fr);
-  gap: 24px;
-  margin: 24px 0;
 }
 .race-estimate,
 .race-route,
@@ -1206,10 +1188,6 @@
     flex-direction: column;
     align-items: stretch;
   }
-  .race-overview {
-    gap: 16px;
-    grid-template-columns: minmax(0, 1.4fr) minmax(230px, 1fr);
-  }
   .race-reference-list > li {
     grid-template-columns: minmax(0, 1.3fr) minmax(170px, 1fr);
   }
@@ -1220,20 +1198,6 @@
 @media (max-width: 760px) {
   .race-tabs {
     gap: 8px;
-  }
-  .race-selector {
-    flex-wrap: wrap;
-    align-items: center;
-    margin-bottom: 0;
-    padding-top: 18px;
-    gap: 8px;
-  }
-  .race-selector .field {
-    flex: 1 1 100%;
-    min-width: 0;
-  }
-  .race-selector > [data-slot='button'] {
-    font-size: 11px;
   }
   .race-analysis .page-header {
     align-items: start;
@@ -1247,11 +1211,6 @@
     align-self: stretch;
     flex-shrink: 1;
     flex-wrap: wrap;
-  }
-  .race-overview {
-    grid-template-columns: 1fr;
-    gap: 16px;
-    margin: 18px 0;
   }
   .race-estimate {
     padding: 20px;

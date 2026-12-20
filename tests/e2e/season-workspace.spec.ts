@@ -1,0 +1,184 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test } from '@playwright/test';
+import type { RaceAnalysis, WorkspaceState } from '@athlete-panel/contracts';
+import { syntheticGpx } from '../fixtures/race-analysis';
+import { addReferences, ownerCommand, signIn, uploadCourse } from './race-helpers';
+
+for (const theme of ['dark', 'light']) {
+  test(`Season overview, weekly planning, logging and race navigation (${theme})`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    await signIn(page, theme);
+    const id = randomUUID(),
+      eventId = randomUUID(),
+      workoutId = randomUUID(),
+      phaseId = randomUUID();
+    const title = 'Summit build ' + id.slice(0, 6);
+    const send = (command: Record<string, unknown>) => ownerCommand(page, baseURL!, command);
+    const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const state = async () =>
+      (await (await page.request.get('/api/workspace?from=2021-10-04&to=2021-10-18')).json())
+        .state as WorkspaceState;
+    const checkWidth = async () =>
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+    try {
+      await send({ action: 'plan.create', values: { id, title, startDate: '2021-10-04' } });
+      await send({
+        action: 'period.create',
+        values: {
+          id: phaseId,
+          name: 'Endurance',
+          role: 'build',
+          startDate: '2021-10-04',
+          endDate: '2021-10-17',
+        },
+      });
+      await send({
+        action: 'workout.create',
+        values: {
+          id: workoutId,
+          sport: 'running',
+          title: 'Hill session',
+          durationSeconds: 3000,
+          schedule: { kind: 'plan', planId: id, day: 9 },
+        },
+      });
+      await send({
+        action: 'event.create',
+        values: {
+          id: eventId,
+          title: 'Summit trail',
+          date: '2021-10-17',
+          priority: 'A',
+          kind: 'race',
+        },
+      });
+      await page.goto(`/plans?focus=${id}&week=1`);
+      await page.getByRole('button', { name: /^Week 2 · Planned 50m/ }).click();
+      await expect(page.locator('.session-detail')).toContainText('Hill session');
+      await checkWidth();
+      await tab('Week planner').click();
+      if (info.project.name === 'mobile') {
+        await page.locator('.day-picker button').nth(1).click();
+        await expect(page.locator('.day-picker button')).toHaveCount(7);
+      } else {
+        const viewport = page.viewportSize()!;
+        const days = page.locator('.schedule-day');
+        const isRowLayout = () =>
+          days.evaluateAll(
+            (items) =>
+              items[1]!.getBoundingClientRect().top > items[0]!.getBoundingClientRect().top,
+          );
+        await expect(days).toHaveCount(7);
+        await page.setViewportSize({ ...viewport, width: 768 });
+        await expect.poll(isRowLayout).toBe(true);
+        await checkWidth();
+        await page.setViewportSize(viewport);
+        await expect.poll(isRowLayout).toBe(false);
+        const target = days.nth(2);
+        await page.locator('.schedule-item').dragTo(target);
+        await page.getByRole('alertdialog').getByRole('button', { name: 'Move workout' }).click();
+        await expect(target).toContainText('Hill session');
+      }
+      await button('Complete as planned').click();
+      await expect(page.locator('.completion-receipt')).toContainText('Saved');
+      await expect(page.locator('.season-stats')).toContainText('1 / 1');
+      await page.locator('.inspector-completion').getByRole('button', { name: 'Undo' }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Undo change' }).click();
+      await expect(button('Complete as planned')).toBeVisible();
+      await checkWidth();
+      await page
+        .getByRole('button', { name: /^Add workout on / })
+        .first()
+        .click();
+      await expect(page.getByLabel('Day in plan')).toHaveValue(
+        info.project.name === 'mobile' ? '9' : '8',
+      );
+      await page.keyboard.press('Escape');
+      await tab('Phases').click();
+      await expect(page.locator('.phase-planner')).toContainText('Weekly targets');
+      await page
+        .getByRole('button', { name: /^Edit target for the week/ })
+        .first()
+        .click();
+      await expect(page.getByRole('dialog', { name: /^Week of / })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await checkWidth();
+      await page
+        .locator('.season-timeline')
+        .getByRole('button', { name: /^Summit trail,/ })
+        .click();
+      await expect(tab('Overview')).toHaveAttribute('aria-selected', 'true');
+      await uploadCourse(page, syntheticGpx());
+      await addReferences(page, baseURL!, eventId);
+      const response = await page.request.post('/api/plugins/race-analysis/analysis', {
+        headers: { Origin: baseURL! },
+        data: { raceId: eventId },
+      });
+      const { course } = (await response.json()) as RaceAnalysis;
+      await send({
+        action: 'racePlan.create',
+        values: {
+          eventId,
+          courseId: course!.id,
+          target: 'Run steadily',
+          startTime: '08:00',
+          stations: [
+            {
+              id: randomUUID(),
+              name: 'Lake',
+              distanceMeters: 9000,
+              water: true,
+              stopSeconds: 120,
+              food: 'Fruit',
+              action: 'Refill',
+              cutoff: null,
+              dropBag: [],
+            },
+          ],
+        },
+      });
+      await page.reload();
+      await tab('Overview').click();
+      await expect(page.locator('.race-home')).toContainText('Run steadily');
+      await expect(page.locator('.season-stats dd').last()).toContainText(':');
+      await checkWidth();
+      await button('Locate Lake on course').click();
+      await expect(page.locator('.course-stop')).toContainText('Refill');
+      await checkWidth();
+      await button('Edit station').click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await tab('Season planner').click();
+      await expect(page.locator('.season-preview')).toContainText('Run steadily');
+      await checkWidth();
+      await page
+        .locator('.season-preview')
+        .getByRole('link', { name: /Week 2/ })
+        .click();
+      await expect(tab('Week planner')).toHaveAttribute('aria-selected', 'true');
+      await expect(page.locator('.plan-race')).toContainText('Est. finish');
+    } finally {
+      const data = await state();
+      const w = data.workouts.find((w) => w.id === workoutId);
+      if (w?.completion)
+        await send({
+          action: 'workout.clearCompletion',
+          id: workoutId,
+          expectedRevision: w.revision,
+        });
+      for (const [kind, item] of [
+        ['event', data.events.find((e) => e.id === eventId)],
+        ['period', data.periods.find((p) => p.id === phaseId)],
+        ['plan', data.plans.find((p) => p.id === id)],
+      ] as const) {
+        if (item)
+          await send({ action: kind + '.delete', id: item.id, expectedRevision: item.revision });
+      }
+    }
+  });
+}

@@ -235,6 +235,8 @@ test('multiple plans, readable descriptions and ordered weeks in both themes', a
   await expect(page.locator('.page-content')).toBeVisible();
   const trigger = page.getByRole('button', { name: 'Open Autumn endurance block', exact: true });
   const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
+  const switcher = page.getByRole('combobox', { name: 'Select training plan' });
+  await expect(switcher).toBeInViewport();
   for (const theme of ['dark', 'light']) {
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;
@@ -242,9 +244,11 @@ test('multiple plans, readable descriptions and ordered weeks in both themes', a
     await expect(page.locator('.plans-list-row')).toHaveCount(3);
     await expect(page.locator('.plans-list')).not.toContainText('known');
     await expect(page.locator('.plans-list')).not.toContainText('without duration');
+    await switcher.scrollIntoViewIfNeeded();
+    await expect(switcher.getByRole('option', { name: /Spring 10 km preparation/ })).toHaveCount(1);
     await expect(
       page.getByRole('button', { name: 'Open Spring 10 km preparation', exact: true }),
-    ).toBeInViewport();
+    ).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Open Threshold intervals', exact: true }),
     ).toHaveCount(0);

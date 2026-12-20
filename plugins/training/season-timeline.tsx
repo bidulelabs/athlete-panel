@@ -6,6 +6,7 @@ import type { Period } from '@athlete-panel/contracts';
 import { racePriorityLabels } from '@athlete-panel/contracts';
 import { seasonTimeline, type TimelineRace } from './season-timeline-positions';
 import './season-timeline.css';
+import './season-workspace.css';
 
 const dateWithYear: Intl.DateTimeFormatOptions = {
   day: 'numeric',
@@ -26,6 +27,8 @@ export function SeasonTimeline({
   lastDay,
   today,
   selectedRaceId,
+  onRace,
+  onPhase,
 }: {
   races: readonly TimelineRace[];
   phases: readonly Period[];
@@ -33,6 +36,8 @@ export function SeasonTimeline({
   lastDay: string;
   today: string;
   selectedRaceId?: string;
+  onRace?: (id: string) => void;
+  onPhase?: (id: string) => void;
 }) {
   const { weekStartsOn } = useWorkspace();
   const timeline = seasonTimeline({
@@ -50,6 +55,8 @@ export function SeasonTimeline({
     counts.set(mark.date, row + 1);
     return { ...mark, row };
   });
+  const PhaseBand = onPhase ? 'button' : 'span';
+  const RaceMark = onRace ? 'button' : 'i';
   const extraRows = Math.max(1, ...counts.values()) - 1;
   return (
     <div
@@ -59,15 +66,18 @@ export function SeasonTimeline({
     >
       <div className="season-timeline-track" style={{ '--extra-rows': extraRows } as CSSProperties}>
         {timeline.phaseBands.map((band) => (
-          <span
+          <PhaseBand
             key={band.id}
-            role="img"
+            className="season-band"
+            type={onPhase ? 'button' : undefined}
+            role={onPhase ? undefined : 'img'}
+            onClick={onPhase ? () => onPhase(band.id) : undefined}
             aria-label={`${band.name}, ${dateLabel(band.startDate, shortDate)} to ${dateLabel(band.endDate, shortDate)}`}
             data-role={band.role}
             style={{ left: `${band.left}%`, width: `${band.width}%` }}
           >
             {band.width >= minimumLabelWidthPercent && band.name}
-          </span>
+          </PhaseBand>
         ))}
         <em
           role="img"
@@ -75,9 +85,12 @@ export function SeasonTimeline({
           style={{ left: `${currentWeek.left}%`, width: `${currentWeek.width}%` }}
         />
         {marks.map((mark) => (
-          <i
+          <RaceMark
             key={mark.id}
-            role="img"
+            className="season-mark"
+            type={onRace ? 'button' : undefined}
+            role={onRace ? undefined : 'img'}
+            onClick={onRace ? () => onRace(mark.id) : undefined}
             tabIndex={0}
             aria-label={`${mark.title}, ${dateLabel(mark.date, { weekday: 'short', ...shortDate })}${mark.priority ? `, ${racePriorityLabels[mark.priority]}` : ''}`}
             data-selected={mark.id === selectedRaceId || undefined}
@@ -87,7 +100,7 @@ export function SeasonTimeline({
             style={{ left: `${mark.left}%`, '--mark-row': mark.row } as CSSProperties}
           >
             <b data-priority={mark.priority ?? 'none'}>{mark.priority}</b>
-          </i>
+          </RaceMark>
         ))}
       </div>
       <p className="season-timeline-today" aria-hidden="true">

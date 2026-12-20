@@ -393,7 +393,20 @@ test.describe('installed live smart trainer control', () => {
 
       // Connect mocked KICKR CORE and verify indication-before-control handshake
       await page.getByRole('button', { name: 'Connect trainer' }).click();
-      await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+      const disconnect = page.getByRole('button', { name: 'Disconnect', exact: true });
+      await expect(disconnect).toHaveText('Disconnect · KICKR CORE 5B2A');
+      await expect(disconnect).toHaveAttribute('data-paired', 'true');
+      await expect(disconnect).toBeInViewport();
+      await expect(
+        page.getByRole('status').filter({ hasText: 'Connected · KICKR CORE 5B2A' }),
+      ).toHaveCount(1);
+      if (info.project.name === 'desktop') {
+        await expect(disconnect.getByText('Disconnect · KICKR CORE 5B2A')).toBeVisible();
+      }
+      const finish = page.getByRole('button', { name: 'Finish ride' });
+      await expect(finish).toHaveText('Finish');
+      await expect(finish).toBeInViewport();
+      await expect(finish).toBeDisabled();
       const afterConnect = await readMockLog(page);
       const notifyIdx = afterConnect.events.indexOf('notify:0x2ad9');
       const reqIdx = afterConnect.events.indexOf('write:0x2ad9:0');
@@ -522,10 +535,10 @@ test.describe('installed live smart trainer control', () => {
         ).__mockKickr.dropConnection();
       });
       await expect(page.getByText(/Session paused automatically/)).toBeVisible();
-      await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible({ timeout: 5000 });
+      await expect(disconnect).toBeVisible({ timeout: 5000 });
 
-      await page.getByRole('button', { name: 'Disconnect' }).click();
-      await expect(page.getByText('Not connected')).toBeVisible();
+      await disconnect.click();
+      await expect(page.getByRole('button', { name: 'Connect trainer' })).toBeVisible();
 
       // Verify undated Training plan launch as well
       await page.goto('/plans');
@@ -547,7 +560,7 @@ test.describe('installed live smart trainer control', () => {
     await page.goto('/trainer');
     await expect(page.getByRole('heading', { name: 'Smart trainer', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Connect trainer' }).click();
-    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Start ride' }).click();
     const initialTarget = await page.getByTestId('trainer-target-value').textContent();
@@ -617,7 +630,7 @@ test.describe('installed live smart trainer control', () => {
 
     await page.goto('/trainer');
     await page.getByRole('button', { name: 'Connect trainer' }).click();
-    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Start ride' }).click();
     await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
@@ -968,7 +981,7 @@ test.describe('installed live smart trainer control', () => {
     await btn('Devices').click();
     const sheet = page.getByRole('dialog', { name: 'Devices' });
     await sheet.getByRole('button', { name: 'Connect trainer' }).click();
-    await expect(sheet.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible();
     await btn('Close panel').click();
     const start = Date.now();
     await page.clock.setFixedTime(start);
@@ -1156,6 +1169,61 @@ test.describe('installed live smart trainer control', () => {
       .toBe(0);
   });
 
+  test('waits for fresh watts on Resume and saves both efforts when finishing during another wait', async ({
+    page,
+  }) => {
+    await installMockKickr(page);
+    await login(page);
+    await setTrainerActivation(page, true);
+    const { id } = await setupCyclingRide(page);
+    await page.goto('/trainer?workout=' + id);
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const timer = page.getByTestId('trainer-timer-value');
+    const waiting = page.getByText('Pedal to resume the timer');
+    await button('Connect trainer').click();
+    await expect(button('Disconnect')).toBeVisible();
+    const start = Date.now();
+    await page.clock.setFixedTime(start);
+    await button('Start ride').click();
+    await emitTelemetry(page, 180, 90, 134);
+    await expect(page.getByText('Riding · REC')).toBeVisible();
+    await page.clock.setFixedTime(start + 12000);
+    await expect(timer).toHaveText('04:48');
+    await button('Pause').click();
+    await emitTelemetry(page, 300, 90, 150);
+    await button('Resume').click();
+    await expect(waiting).toBeVisible();
+    await page.clock.setFixedTime(start + 20000);
+    await emitTelemetry(page, null, 60);
+    await emitTelemetry(page, 0, 65, 145);
+    await page.clock.setFixedTime(start + 30000);
+    await expect(waiting).toBeVisible();
+    await expect(timer).toHaveText('04:48');
+    await emitTelemetry(page, 220, 92, 142);
+    await expect(waiting).toHaveCount(0);
+    await page.clock.setFixedTime(start + 38000);
+    await expect(timer).toHaveText('04:40');
+    await button('Pause').click();
+    await button('Resume').click();
+    await expect(waiting).toBeVisible();
+    await page.clock.setFixedTime(start + 60000);
+    await button('Finish ride').click();
+    const saving = page.waitForResponse((r) => r.url().endsWith('/save-ride'));
+    await button('Confirm finish').click();
+    const response = await saving;
+    expect(response.ok(), await response.text()).toBe(true);
+    expect(response.request().postDataJSON()).toMatchObject({
+      startedAt: new Date(start).toISOString(),
+      durationSeconds: 20,
+      averagePowerWatts: 200,
+      heartSamples: [
+        [0, 134],
+        [12, 142],
+      ],
+      partial: true,
+    });
+  });
+
   for (const phase of ['waiting for power', 'riding']) {
     test(`Disconnect pauses the timer while ${phase} until the rider resumes`, async ({ page }) => {
       await installMockKickr(page);
@@ -1163,12 +1231,12 @@ test.describe('installed live smart trainer control', () => {
       await setTrainerActivation(page, true);
       await page.goto('/trainer');
       const connect = page.getByRole('button', { name: 'Connect trainer' });
-      const connected = page.getByText('Connected · KICKR CORE 5B2A');
+      const disconnect = page.getByRole('button', { name: 'Disconnect', exact: true });
       const timer = page.getByTestId('trainer-timer-value');
-      const waiting = page.getByText(/Pedal to start the timer/);
+      const waiting = page.getByText(/Pedal to (start|resume) the timer/);
       const resume = page.getByRole('button', { name: 'Resume' });
       await connect.click();
-      await expect(connected).toBeVisible();
+      await expect(disconnect).toBeVisible();
 
       const start = Date.now();
       await page.clock.setFixedTime(start);
@@ -1182,7 +1250,7 @@ test.describe('installed live smart trainer control', () => {
       const elapsed = phase === 'riding' ? '00:10' : '00:00';
       await expect(timer).toHaveText(elapsed);
 
-      await page.getByRole('button', { name: 'Disconnect' }).click();
+      await disconnect.click();
       await expect(page.getByText('Paused · timer stopped')).toBeVisible();
       await expect(resume).toBeVisible();
       await expect(waiting).toHaveCount(0);
@@ -1193,18 +1261,18 @@ test.describe('installed live smart trainer control', () => {
       // Neither a minute offline nor fresh watts on reconnect count toward the ride.
       await page.clock.setFixedTime(start + 70000);
       await connect.click();
-      await expect(connected).toBeVisible();
+      await expect(disconnect).toBeVisible();
       await emitTelemetry(page, 135, 80);
       await expect(page.getByTestId('trainer-power-value')).toHaveText('135W');
       await expect(resume).toBeVisible();
       await expect(timer).toHaveText(elapsed);
       await resume.click();
-      if (phase === 'waiting for power') {
-        await expect(waiting).toBeVisible();
-        await emitTelemetry(page, 150, 85);
-      }
+      await expect(waiting).toBeVisible();
+      await page.clock.setFixedTime(start + 80000);
+      await expect(timer).toHaveText(elapsed);
+      await emitTelemetry(page, 150, 85);
       await expect(waiting).toHaveCount(0);
-      await page.clock.setFixedTime(start + 75000);
+      await page.clock.setFixedTime(start + 85000);
       await expect(timer).toHaveText(phase === 'riding' ? '00:15' : '00:05');
     });
   }
@@ -1236,7 +1304,7 @@ test.describe('installed live smart trainer control', () => {
 
     await page.goto('/trainer');
     await page.getByRole('button', { name: 'Connect trainer' }).click();
-    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible();
 
     // Neither pre-start watts, a cadence-only packet carrying cached watts, nor 0 W start the clock.
     await emitTelemetry(page, 150, 80);
@@ -1292,14 +1360,14 @@ test.describe('installed live smart trainer control', () => {
     await expect
       .poll(async () => (await readMockLog(page)).events.includes('gatt:disconnect'))
       .toBe(true);
-    await expect(page.getByText('Not connected')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connect trainer' })).toBeVisible();
     // pagehide bypasses the Disconnect button, so the transport event itself must pause the ride.
     await expect(page.getByText('Paused · timer stopped')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
 
     // 4. Exhausting all 4 reconnect attempts exits Reconnecting cleanly and restores Connect trainer
     await page.getByRole('button', { name: 'Connect trainer' }).click();
-    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible();
     await page.evaluate(() => {
       const mock = (
         window as unknown as {
@@ -1332,7 +1400,7 @@ test.describe('installed live smart trainer control', () => {
 
     await page.goto('/trainer');
     await page.getByRole('button', { name: 'Connect trainer' }).click();
-    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Start ride' }).click();
     const initialTarget = await page.getByTestId('trainer-target-value').textContent();
@@ -1387,7 +1455,7 @@ test.describe('installed live smart trainer control', () => {
 
     await page.goto('/trainer');
     await page.getByRole('button', { name: 'Connect trainer' }).click();
-    await expect(page.getByText('Connected · KICKR CORE 5B2A')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible();
     await expect(
       page.getByText(/does not advertise FTMS ERG power control/i).first(),
     ).toBeVisible();

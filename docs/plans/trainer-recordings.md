@@ -55,3 +55,9 @@ All four cases passed with both reconciliation calls in place. In a temporary co
 The combined build passed the quality checks, 2,304 unit tests and 793 integration tests. A mobile [Trainer test](../../tests/e2e/trainer-control.spec.ts) shortened the five-second cadence expiry to 25 ms while simulating Bluetooth reconnection. The test now accelerates only the reconnect delays after the telemetry checks. Eight consecutive runs on each of desktop and mobile Chromium passed. The device timers are unchanged.
 
 The HR+ test waits for each simulated second to appear before sending the next sample. Ten runs on each layout verified a single adjustment from 100 W to 106 W and a steady target when heart rate dropped out. All 68 selected browser checks passed together, including Trainer, [Activities](../../tests/e2e/activities-log-complete.spec.ts), planning and logging in both themes.
+
+### Resuming on power
+
+The owner requested the [same power requirement on Resume](../features/trainer-control.md#starting-the-ride) as on Start, a single trainer connection button like the heart-rate control, and **Finish** beside the flag. The [engine test](../../tests/unit/trainer-control.test.ts) reproduced immediate timing after a pause before the fix. The [browser regression](../../tests/e2e/trainer-control.spec.ts) rode 12 seconds at 180 W and eight seconds at 220 W, then finished while waiting to resume. The saved request retained the original start, both heart-rate samples, 20 active seconds and 200 W average power.
+
+The web and worker builds passed. Local checks passed with 2,377 unit tests and 830 PostgreSQL integration tests. All 52 selected desktop and phone Chromium cases passed, including [planning and logging](../../tests/e2e/workspace.spec.ts) in both themes. These checks used synthetic data and simulated Bluetooth. Physical hardware and private deployment remain unverified.

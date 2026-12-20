@@ -752,34 +752,31 @@ export default function TrainerPage({ data }: PluginPageProps) {
     setDispatchNonce((n) => n + 1);
   }, []);
 
+  const trainerName = device?.name ?? 'FTMS Trainer';
+  const trainerStatus = isConnected
+    ? `Connected · ${trainerName}`
+    : connectionState === 'connecting'
+      ? 'Connecting…'
+      : connectionState === 'reconnecting'
+        ? `Reconnecting (${reconnectInfo?.attempt ?? 1}/${reconnectInfo?.maxAttempts ?? 4})…`
+        : 'Not connected';
+  const disconnectLabel = isConnected ? `Disconnect · ${trainerName}` : `Cancel · ${trainerStatus}`;
   const pairing = (
     <>
-      {' '}
-      <span
-        className="trainer-status-pill"
-        data-state={connectionState}
-        role="status"
-        aria-live="polite"
-      >
-        <span className="trainer-status-dot" aria-hidden="true" />
-        {connectionState === 'connected'
-          ? `Connected · ${device?.name ?? 'FTMS Trainer'}`
-          : connectionState === 'connecting'
-            ? 'Connecting…'
-            : connectionState === 'reconnecting'
-              ? `Reconnecting (${reconnectInfo?.attempt ?? 1}/${reconnectInfo?.maxAttempts ?? 4})…`
-              : 'Not connected'}
+      <span className="sr-only" role="status">
+        {trainerStatus}
       </span>
-      {connectionState === 'connected' || connectionState === 'reconnecting' ? (
+      {isConnected || connectionState === 'reconnecting' ? (
         <Button
           type="button"
           variant="outline"
-          aria-label="Disconnect"
-          title="Disconnect trainer"
+          data-paired={isConnected}
+          aria-label={isConnected ? 'Disconnect' : 'Cancel trainer reconnect'}
+          title={disconnectLabel}
           onClick={() => void handleDisconnect()}
         >
-          <BluetoothOff size={16} />
-          <span>Disconnect</span>
+          {isConnected ? <BluetoothConnected size={16} /> : <BluetoothOff size={16} />}
+          <span className="trainer-device-label">{disconnectLabel}</span>
         </Button>
       ) : (
         <Button
@@ -792,7 +789,7 @@ export default function TrainerPage({ data }: PluginPageProps) {
           onClick={() => void handleConnect()}
         >
           <Bluetooth size={16} />
-          <span>Connect trainer</span>
+          <span>{connectionState === 'connecting' ? trainerStatus : 'Connect trainer'}</span>
         </Button>
       )}
       <Button

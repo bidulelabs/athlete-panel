@@ -692,6 +692,20 @@
   font-size: 18px;
   font-weight: 600;
 }
+.race-review-fueling > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.race-review-fueling dd span,
+.race-review-fueling dd small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.race-review-fueling dd span {
+  display: inline-block;
+  min-width: 4.5em;
+}
 .race-assumptions {
   list-style: disc;
   padding-left: 18px;
@@ -771,6 +785,12 @@
 .race-notice {
   color: var(--muted);
   font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.race-notice a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .race-tabs {
   max-width: 1180px;
@@ -843,6 +863,7 @@
 }
 .race-analysis .race-review-notice {
   margin: 16px 0;
+  overflow-wrap: anywhere;
   border-color: var(--accent-line);
   background: var(--accent-soft);
 }
@@ -1571,6 +1592,9 @@
 }
 .race-preparation-sections {
   margin-top: 12px;
+}
+.race-preparation-sections .race-fold > summary {
+  scroll-margin-top: 72px;
 }
 .race-fold {
   border: 1px solid var(--line);

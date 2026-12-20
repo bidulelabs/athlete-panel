@@ -170,9 +170,9 @@ export function ReferenceEfforts({
         </Button>
       </div>
       <p className="race-hint">
-        Use comparable running or hiking efforts. Actual time includes pauses. Each prediction below
-        excludes that effort from its fit; four usable efforts are needed for this independent
-        check.
+        Use comparable running or hiking efforts. Moving time excludes pauses. If you enter a time,
+        it replaces the file’s moving time. Each prediction below excludes that effort from its fit.
+        Four usable efforts are needed for this independent check.
       </p>
       {!value.references.length && (
         <p>No past efforts yet. Upload GPX or FIT files to build a personal estimate.</p>

@@ -71,6 +71,7 @@ const subscribeToPhoneWidth = (notify: () => void) => {
 const isPhoneWidth = () => window.matchMedia('(max-width: 760px)').matches;
 
 export function ScenarioComparison({
+  preparationDirty,
   planOutcome,
   racePlan,
   raceDate,
@@ -80,6 +81,7 @@ export function ScenarioComparison({
   onAction,
 }: {
   planOutcome: ScenarioOutcome;
+  preparationDirty: boolean;
   racePlan: RacePlan;
   raceDate: string;
   columns: ScenarioColumn[];
@@ -97,7 +99,9 @@ export function ScenarioComparison({
     assumptionText(scenario, outcome, 'No effort or weather change');
   const actions = (column: ScenarioColumn) => {
     const { scenario } = column;
-    const blockedReason = applyBlockedReason(column);
+    const blockedReason =
+      applyBlockedReason(column) ??
+      (preparationDirty ? 'Save your preparation draft before applying a scenario.' : null);
     const blockedId = `race-apply-blocked-${scenario.id}`;
     const describedBy = [atLimit && 'race-scenario-limit', blockedReason && blockedId]
       .filter(Boolean)

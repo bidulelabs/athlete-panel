@@ -1,6 +1,6 @@
 'use client';
 
-import type { PluginPageProps } from '@athlete-panel/ui';
+import { Button, type PluginPageProps } from '@athlete-panel/ui';
 import type { RaceAnalysis } from '@athlete-panel/contracts';
 import { Fold } from './fold';
 import { Nutrition } from './nutrition-tab';
@@ -17,6 +17,7 @@ export function PreparationSections({
   openSection,
   onToggle,
   onOpen,
+  onReviewDraft,
 }: Pick<PluginPageProps, 'data' | 'request'> & {
   analysis: RaceAnalysis;
   estimateWithEffortAndWeather: RaceAnalysis['estimate'];
@@ -24,6 +25,7 @@ export function PreparationSections({
   openSection: PreparationSection | null;
   onToggle: (section: PreparationSection, open: boolean) => void;
   onOpen: (destination: RaceDestination) => void;
+  onReviewDraft?: () => void;
 }) {
   const { race, course } = analysis;
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
@@ -34,12 +36,14 @@ export function PreparationSections({
     <div className="race-analysis race-folds race-preparation-sections">
       <Fold
         title="Scenarios"
+        revealOnOpen
         meta={`${scenarioCount} scenario${scenarioCount === 1 ? '' : 's'}`}
         open={openSection === 'scenarios'}
         onToggle={(open) => onToggle('scenarios', open)}
       >
         {openSection === 'scenarios' && (
           <Scenarios
+            preparationDirty={!!onReviewDraft}
             race={race}
             course={course}
             sections={analysis.sections}
@@ -56,14 +60,24 @@ export function PreparationSections({
       </Fold>
       <Fold
         title="Nutrition"
+        revealOnOpen
         meta={
           racePlan && nutritionIsWritten(racePlan.nutrition) ? 'Food plan saved' : 'Not written yet'
         }
         open={openSection === 'nutrition'}
         onToggle={(open) => onToggle('nutrition', open)}
       >
+        {openSection === 'nutrition' && onReviewDraft && (
+          <div className="race-data-notice" role="status">
+            <p>Save your preparation draft before changing nutrition.</p>
+            <Button variant="outline" onClick={onReviewDraft}>
+              Review draft
+            </Button>
+          </div>
+        )}
         {openSection === 'nutrition' && (
           <Nutrition
+            preparationDirty={!!onReviewDraft}
             race={race}
             course={course}
             estimate={estimateWithEffortAndWeather}

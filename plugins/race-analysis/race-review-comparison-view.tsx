@@ -306,8 +306,8 @@ function Notices({
         <Notice title="An assistant proposal is waiting">
           <p>
             {read.pendingProposals} assistant{' '}
-            {read.pendingProposals === 1 ? 'proposal is' : 'proposals are'} waiting. This review
-            keeps its frozen copy of the plan.
+            {read.pendingProposals === 1 ? 'proposal is' : 'proposals are'} waiting.
+            {review.planned && ' This review keeps its frozen copy of the plan.'}
           </p>
         </Notice>
       )}
@@ -318,7 +318,11 @@ function Notices({
       )}
       {review.outcome === 'didNotStart' && (
         <Notice title="Did not start">
-          <p>Every station and the finish show “not reached”, not a time.</p>
+          <p>
+            {comparison.stations.length > 0
+              ? 'Every station and the finish show “not reached”, not a time.'
+              : 'The finish is marked “Not reached”.'}
+          </p>
         </Notice>
       )}
       {review.outcome === 'stoppedAtStation' && outcomeStation && (
@@ -503,7 +507,7 @@ export function ReviewComparisonView({
       {!review.planned && <p className="race-hint">This review has no plan to compare with.</p>}
       <dl
         className="race-metrics race-review-facts"
-        aria-label="How the race went against the plan"
+        aria-label={review.planned ? 'How the race went against the plan' : 'Race result'}
       >
         <Fact
           label="Outcome"
@@ -515,7 +519,10 @@ export function ReviewComparisonView({
           label="Finish"
           note={
             finish.reached && finish.finishedSeconds !== null
-              ? `${againstPlan(finish.differenceSeconds)} · you entered`
+              ? joinNotes(
+                  finish.differenceSeconds !== null && againstPlan(finish.differenceSeconds),
+                  'you entered',
+                )
               : finish.reached
                 ? 'not entered'
                 : null
@@ -550,12 +557,14 @@ export function ReviewComparisonView({
             {duration(review.activity.durationSeconds)}
           </Fact>
         )}
-        <Fact
-          label="Stopped"
-          note={`${stopTotals.knownCount} of ${stopTotals.stationCount} stations entered · plan ${duration(stopTotals.plannedSeconds)}`}
-        >
-          {stopTotals.knownCount === 0 ? 'Unknown' : `${duration(stopTotals.knownSeconds)} known`}
-        </Fact>
+        {review.planned && (
+          <Fact
+            label="Stopped"
+            note={`${stopTotals.knownCount} of ${stopTotals.stationCount} stations entered · plan ${duration(stopTotals.plannedSeconds)}`}
+          >
+            {stopTotals.knownCount === 0 ? 'Unknown' : `${duration(stopTotals.knownSeconds)} known`}
+          </Fact>
+        )}
       </dl>
       {review.planned && (
         <section aria-labelledby="race-review-stations">
@@ -579,14 +588,21 @@ export function ReviewComparisonView({
       {review.planned && review.planned.fueling.length > 0 && (
         <section aria-labelledby="race-review-fueling">
           <h2 id="race-review-fueling">Fueling</h2>
-          <dl className="race-model">
+          <dl className="race-model race-review-fueling">
             {review.planned.fueling.map((item) => {
               const taken =
                 review.fueling.find((line) => line.fuelingId === item.id)?.takenServings ?? null;
               return (
-                <Fact key={item.id} label={item.productName} note="planned / taken, you entered">
-                  {item.plannedServings ?? 'Unknown'} / {taken ?? 'Unknown'}
-                </Fact>
+                <div key={item.id}>
+                  <dt>{item.productName}</dt>
+                  <dd>
+                    <span>Planned</span> {item.plannedServings ?? 'Unknown'}
+                  </dd>
+                  <dd>
+                    <span>Taken</span> {taken ?? 'Unknown'}
+                    {taken !== null && <small> · you entered</small>}
+                  </dd>
+                </div>
               );
             })}
           </dl>
@@ -594,17 +610,20 @@ export function ReviewComparisonView({
       )}
       <details className="race-review-sources">
         <summary>How this is compared</summary>
-        <p>
-          Planned times are frozen when you start the review, from the plan, the course and the
-          estimate as they were then.
-        </p>
+        {review.planned && (
+          <p>
+            Planned times are frozen when you start the review, from the plan, the course and the
+            estimate as they were then.
+          </p>
+        )}
         <p>
           Actual times are clock times you entered. The linked activity gives elapsed time, distance
           and climb only: no splits, no moving time.
         </p>
         <p>
-          Elapsed includes stops. A station you did not enter stays unknown. Nothing is spread from
-          the total.
+          Elapsed includes stops.
+          {review.planned &&
+            ' A station you did not enter stays unknown. Nothing is spread from the total.'}
         </p>
       </details>
     </>

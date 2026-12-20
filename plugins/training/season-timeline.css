@@ -8,7 +8,8 @@
 .season-timeline-track {
   position: relative;
   height: 14px;
-  margin-top: 52px;
+  --mark-spacing: 30px;
+  margin-top: calc(52px + var(--extra-rows) * var(--mark-spacing));
   border-radius: 3px;
   background: var(--season-track);
 }
@@ -54,6 +55,16 @@
   gap: 2px;
   transform: translateX(-50%);
   font-style: normal;
+}
+.season-timeline-track > i[data-stacked] {
+  bottom: calc(28px + var(--mark-row) * var(--mark-spacing));
+}
+.season-timeline-track > i[data-stacked]::after {
+  display: none;
+}
+.season-timeline-track > i:hover,
+.season-timeline-track > i:focus-visible {
+  z-index: 1;
 }
 .season-timeline-track > i:focus-visible {
   outline: 2px solid var(--accent);
@@ -107,6 +118,7 @@
   color: var(--muted);
 }
 .season-timeline-track > i b[data-priority='none'] {
+  border-color: var(--muted);
   border-style: dashed;
 }
 .season-timeline-track > i b[data-priority='A'],

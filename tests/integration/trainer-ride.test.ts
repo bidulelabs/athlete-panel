@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { beforeAll, afterAll, beforeEach, describe, it, expect, vi } from 'vitest';
-import { type TrainerRide } from '@athlete-panel/contracts';
+import { operationContracts, type TrainerRide } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
+import { contractJson } from '../../packages/host/src/http';
 import { migrate } from '../../packages/host/src/migrations';
 import { setPluginActivation, readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import { mutate } from '../../plugins/training/service';
@@ -158,7 +159,23 @@ it.each([true, false])(
       distanceMeters: 5600,
     };
     await transaction((tx) => recordsRepository.save('activity', watch, tx));
-    expect(await rideMatches(period, owner)).toHaveLength(1);
+    const response = contractJson(
+      operationContracts['activity-records']['ride-matches'].output,
+      await rideMatches(period, owner),
+    );
+    const summary = {
+      revision: 1,
+      title: ride.title,
+      startedAt: ride.startedAt,
+      durationSeconds: ride.durationSeconds,
+    };
+    expect(await response.json()).toEqual([
+      {
+        trainer: { ...summary, id: saved.id, provider: 'trainer' },
+        watch: { ...summary, id: watch.id, provider: 'garmin' },
+        linkedElsewhere: false,
+      },
+    ]);
     const decision = {
       trainer: { id: saved.id, expectedRevision: 1 },
       watch: { id: watch.id, expectedRevision: 1 },

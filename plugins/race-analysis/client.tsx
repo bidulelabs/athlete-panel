@@ -785,12 +785,6 @@ function SelectedRace({
             )
           ) : tab === 'review' ? (
             <RaceReviewTab
-              key={
-                hasReview
-                  ? 'saved'
-                  : (props.data.raceLinks.find((link) => link.eventId === raceId)?.activityId ??
-                    'unmatched')
-              }
               race={value.race}
               course={value.course}
               sections={value.sections}

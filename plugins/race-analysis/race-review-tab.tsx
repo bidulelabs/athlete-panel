@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Flag } from 'lucide-react';
 import {
   Button,
@@ -42,7 +42,8 @@ import {
 import { clockTime } from './presentation';
 
 const longDate = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } as const;
-function useRaceDayRead(raceDate: string) {
+function useRaceDayRead(raceDate: string, matchedId: string | null) {
+  const sequence = useRef(0);
   const [state, setState] = useState<{
     activities: Activity[];
     pendingProposals: number;
@@ -51,6 +52,7 @@ function useRaceDayRead(raceDate: string) {
     error: string | null;
   } | null>(null);
   const load = useCallback(async () => {
+    const request = ++sequence.current;
     setState(null);
     try {
       const response = await fetch(`/api/workspace?from=${raceDate}&to=${addDays(raceDate, 1)}`, {
@@ -63,6 +65,7 @@ function useRaceDayRead(raceDate: string) {
         (importFailed) => ({ importFailed, importCheckFailed: false }),
         () => ({ importFailed: false, importCheckFailed: true }),
       );
+      if (sequence.current !== request) return;
       setState({
         activities: envelope.state.activities.filter((activity) => activity.localDate === raceDate),
         pendingProposals: envelope.proposals.filter((proposal) => proposal.status === 'pending')
@@ -71,6 +74,7 @@ function useRaceDayRead(raceDate: string) {
         error: null,
       });
     } catch {
+      if (sequence.current !== request) return;
       setState({
         activities: [],
         pendingProposals: 0,
@@ -82,7 +86,7 @@ function useRaceDayRead(raceDate: string) {
   }, [raceDate]);
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, matchedId]);
   return { state, reload: load };
 }
 
@@ -194,7 +198,7 @@ function StartPanel({
         <NativeSelect
           name="activity"
           disabled={action.busy || activities.state === null}
-          key={activities.state === null ? 'loading' : 'ready'}
+          key={activities.state === null ? 'loading' : (matchedId ?? 'unmatched')}
           defaultValue={found.some((a) => a.id === matchedId) ? (matchedId ?? '') : ''}
         >
           <option value="">No activity</option>
@@ -246,7 +250,7 @@ export function RaceReviewTab({
   const review = data.raceReviews.find((candidate) => candidate.eventId === race.id);
   const link = data.raceLinks.find((l) => l.eventId === race.id);
   const raceDate = review?.raceDate ?? race.date;
-  const activities = useRaceDayRead(raceDate);
+  const activities = useRaceDayRead(raceDate, link?.activityId ?? null);
   const [editing, setEditing] = useState<false | 'result' | 'activity'>(false);
   const currentCourseId = course?.id ?? null;
   const header = (

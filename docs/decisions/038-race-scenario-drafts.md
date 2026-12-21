@@ -42,5 +42,7 @@ Evidence: [race scenario draft tests](../../tests/unit/race-scenario-draft.test.
 
 ## Relationships
 
+- [ADR 050](050-full-coaching-defaults.md) supersedes the unchecked scenarios default for Full coaching.
+
 - Extends: [ADR 023: Race plan as a Training record](023-race-plan-record.md) and [ADR 036: One agent connection for up to five races](036-races-of-one-connection.md).
 - Related requirements: [Agent training](../features/agent-training.md#race-scenarios) and [Race preparation](../features/race-preparation.md).

@@ -67,6 +67,7 @@ async function approveRaceConnection(
   await page.goto(`/agent?connect=${pending.id}`);
   await expect(page.getByLabel('Approval code', { exact: true })).toBeVisible();
   const summary = page.getByRole('region', { name: 'Access summary' });
+  await page.getByRole('radio', { name: /^Plan/ }).check();
   await expect(nutritionBox(page)).toHaveCount(0);
   await expect(summary).toContainText('Change nutrition settings: not permitted');
   await page.getByText('Prepare a race', { exact: true }).click();

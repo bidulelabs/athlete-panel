@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import { PDFDocument } from 'pdf-lib';
+import { yearBeforeInclusive } from '@athlete-panel/contracts';
 import { signIn } from './race-helpers';
 import { randomUUID } from 'node:crypto';
 import { addDays } from '../../plugins/training/dates';
@@ -111,8 +112,7 @@ for (const theme of ['light', 'dark']) {
         await page.getByText('Customize permissions', { exact: true }).click();
         await page.getByText('Training and workout permissions', { exact: true }).click();
         const files = page.getByRole('checkbox', { name: 'Allow PDF and image proposals' });
-        await expect(files).not.toBeChecked();
-        await files.check();
+        await expect(files).toBeChecked();
         await page.getByRole('button', { name: 'Choose library files' }).click();
         const picker = page.getByRole('dialog', { name: 'File library' });
         await picker.getByLabel('Search files').fill(image.name);
@@ -296,6 +296,11 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary.getByText('Today and all future dates', { exact: false })).toBeVisible();
     await expect(expiry).toHaveValue('168');
     await expect(summary).toContainText('1 week after approval');
+    await expect(summary).toContainText('Full coaching · 1 week');
+    await expect(summary).toContainText('Private notes included in history and planning.');
+    await expect(summary).toContainText(
+      'PDF and image proposals allowed. No library files shared.',
+    );
     await expect(expiry.getByRole('option')).toHaveText([
       '1 hour',
       '4 hours',
@@ -337,6 +342,17 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     );
     const customize = page.getByText('Customize permissions', { exact: true });
     await customize.click();
+    await page.getByText('Injury management', { exact: true }).click();
+    const separatePeriod = page.getByRole('checkbox', { name: 'Use a separate injury period' });
+    await expect(separatePeriod).toBeChecked();
+    await expect(page.getByLabel('Manage from')).toHaveValue(yearBeforeInclusive(today));
+    await expect(page.getByLabel('Manage through')).toHaveValue(today);
+    await separatePeriod.uncheck();
+    await page.getByText('Training and workout permissions', { exact: true }).click();
+    const uploads = page.getByRole('checkbox', { name: 'Allow PDF and image proposals' });
+    await uploads.uncheck();
+    await expect(summary).toContainText('Customized');
+    await expect(summary).not.toContainText('PDF and image proposals allowed.');
     await page.getByText('Coaching preferences and memory', { exact: true }).click();
     const updateEquipment = page.getByRole('checkbox', {
       name: 'Propose equipment and location updates',
@@ -351,6 +367,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary).not.toContainText('training locations');
     await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
     await expect(updateEquipment).toBeChecked();
+    await expect(separatePeriod).toBeChecked();
+    await expect(uploads).toBeChecked();
+    await expect(summary).toContainText('Full coaching · 1 week');
     await customize.click();
     await expiry.selectOption({ label: '1 month (30 days)' });
     await expect(summary).toContainText('1 month (30 days) after approval');
@@ -391,7 +410,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     ]);
     expect(await context.done).toBe(0);
     const exported = JSON.parse(await readFile(join(directory, 'context.json'), 'utf8'));
-    expect(exported.scope.includeNotes).toBe(false);
+    expect(exported.scope.includeNotes).toBe(true);
+    expect(exported.scope.workoutFiles).toEqual({ shared: [] });
+    expect(exported.sharedWorkoutFiles).toEqual([]);
     expect(exported.scope.allowEventCreation).toBe(true);
     expect(exported.scope.allowPhaseChanges).toBe(true);
     expect(exported.scope.allowStrengthLogs).toBe(true);
@@ -411,7 +432,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     const discovery = await page.request.post('/api/agent/history-discover', { headers, data: {} });
     expect(discovery.ok()).toBe(true);
     const readScope = (await discovery.json()).scope;
-    expect(readScope).toMatchObject({ from: null, to: today });
+    expect(readScope).toMatchObject({ from: null, to: today, includeNotes: true });
     expect(exported.scope).toMatchObject({ from: today, to: null });
     expect(process.output()).toContain(`All history through ${today}`);
     expect(process.output()).toContain(`From ${today} onward`);

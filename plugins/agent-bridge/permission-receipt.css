@@ -123,6 +123,8 @@
   color: var(--muted);
 }
 .permission-receipt-footer [data-variant='link'] {
+  max-width: 100%;
+  white-space: normal;
   min-height: 44px;
   margin-top: 4px;
   color: var(--accent-ink);

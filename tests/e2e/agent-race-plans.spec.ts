@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { courseReferences, syntheticGpx } from '../fixtures/race-analysis';
@@ -79,6 +79,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     expect(uploaded.ok(), await uploaded.text()).toBe(true);
     await page.reload();
 
+    await page.getByRole('radio', { name: /^Plan/ }).check();
     await page.getByText('Prepare a race', { exact: true }).click();
     await expect(raceToPrepareBox(page, raceBeyondAYearTitle)).toBeEnabled();
     await raceToPrepareBox(page, raceTitle).check();
@@ -353,6 +354,7 @@ test('review a drafted race scenario next to the plan, apply it and undo it', as
       },
     ]);
     await page.reload();
+    await page.getByRole('radio', { name: /^Plan/ }).check();
     await page.getByText('Prepare a race', { exact: true }).click();
     await raceToPrepareBox(page, raceTitle).check();
     await page.getByText('Advanced race options', { exact: true }).click();
@@ -530,6 +532,35 @@ test('broadening a workout request covers the selected race without sharing less
   }
 });
 
+async function checkAndClearFullCoachingRaces(page: Page) {
+  const choices = page.getByRole('group', { name: 'Races to prepare' }).getByRole('checkbox');
+  const summary = page.getByRole('region', { name: 'Access summary' });
+  for (let i = 0; i < 5; i++) await expect(choices.nth(i)).toBeChecked();
+  await expect(choices.nth(5)).toBeDisabled();
+  await page.getByText('Advanced race options', { exact: true }).click();
+  const lessons = page.getByRole('checkbox', { name: 'Lessons from past race reviews' });
+  await expect(lessons).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: /^Share race scenarios/ })).toBeChecked();
+  await expect(
+    page.getByRole('checkbox', { name: /^Allow proposals to add or change nutrition/ }),
+  ).toBeChecked();
+  await expect(summary).toContainText('Full coaching · 1 week');
+  await lessons.uncheck();
+  await expect(summary).toContainText('Customized');
+  await expect(summary).not.toContainText('Past lessons shared.');
+  await choices.first().uncheck();
+  await page.getByText('Customize permissions', { exact: true }).click();
+  await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
+  await expect(choices.first()).toBeChecked();
+  await expect(lessons).toBeChecked();
+  await expect(summary).toContainText('Full coaching · 1 week');
+  for (let i = 0; i < 5; i++) await choices.nth(i).uncheck();
+  await expect(summary).not.toContainText('Race preparation ·');
+  await expect(summary).toContainText('Race preparation is off.');
+  await expect(summary).toContainText('Change nutrition settings: not permitted');
+  await expect(summary).toContainText('Race scenarios: not shared');
+}
+
 test('connect an agent to several races, at most five, without shortening the proposal period', async ({
   page,
   request,
@@ -563,6 +594,7 @@ test('connect an agent to several races, at most five, without shortening the pr
     await expect(page.getByLabel('Approval code', { exact: true })).toBeVisible();
     await page.getByText('Prepare a race', { exact: true }).click();
     const box = (index: number) => raceToPrepareBox(page, races[index]!.title);
+    await checkAndClearFullCoachingRaces(page);
     await expect(box(1)).toHaveAccessibleName(/B · Important race/);
     await box(2).check();
     await box(1).check();
@@ -588,6 +620,12 @@ test('connect an agent to several races, at most five, without shortening the pr
     grantId = approved.grant.id;
     expect(approved.grant.planning.to).toBeNull();
     expect(approved.grant.planning.raceIds).toEqual(races.slice(0, 5).map((race) => race.id));
+    expect(approved.grant.planning).toMatchObject({
+      includeRehearsals: true,
+      includeRaceLessons: true,
+      allowNutritionChanges: true,
+      allowRaceScenarios: true,
+    });
     await expect(page.getByRole('heading', { name: /^Access approved for/ })).toBeVisible();
     await page.getByText('Shared data details').click();
     await expect(

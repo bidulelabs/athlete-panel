@@ -120,7 +120,7 @@ export function PermissionReceipt({
         </aside>
         <section className="permission-receipt-scope" aria-labelledby="approved-permissions-title">
           <h2 id="approved-permissions-title">Approved permissions</h2>
-          <strong>{effectiveProfile(grant)}</strong>
+          <strong>{effectiveProfile(grant, publicDemo)}</strong>
           <dl>
             <div>
               <dt>

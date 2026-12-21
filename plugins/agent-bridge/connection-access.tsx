@@ -14,6 +14,7 @@ import {
   includesAgentDate,
   injuryActions,
   recommendedPermissions,
+  yearBeforeInclusive,
   type AssistantProfile,
   addCalendarYears,
   dateSchema,
@@ -130,14 +131,17 @@ export function ConnectionAccess({
   const [shareHistory, setShareHistory] = useState(!requestedLog);
   const [special, setSpecial] = useState(!!requestedLog);
   const [profile, setProfile] = useState<AssistantProfile>(requestedLog ? 'Plan' : 'Full coaching');
-  const [files, setFiles] = useState<LibraryFile[]>();
-  const [rights, setRights] = useState(() => recommendedPermissions(profile));
-  const [injuries, setInjuries] = useState<Range>();
+  const [files, setFiles] = useState<LibraryFile[]>([]);
+  const [rights, setRights] = useState(() => recommendedPermissions(profile, publicDemo));
+  const injuryPeriod = (preset: AssistantProfile) =>
+    preset === 'Full coaching' ? { from: yearBeforeInclusive(today), to: today } : undefined;
+  const [injuries, setInjuries] = useState<Range | undefined>(() => injuryPeriod(profile));
   const planning = profile !== 'Analyse';
-  const [raceIds, setRaceIds] = useState<string[]>([]);
-  const [includeRaceLessons, setIncludeRaceLessons] = useState(false);
-  const [allowNutritionChanges, setAllowNutritionChanges] = useState(false);
-  const [allowRaceScenarios, setAllowRaceScenarios] = useState(false);
+  const defaultRaces = (preset: AssistantProfile) =>
+    preset === 'Full coaching'
+      ? racesToPrepare.slice(0, MAX_RACES_PER_CONNECTION).map((race) => race.id)
+      : [];
+  const [raceIds, setRaceIds] = useState(() => defaultRaces(profile));
   const chosenRaces = racesToPrepare.filter((race) => raceIds.includes(race.id));
   const [logRange, setLogRange] = useState(
     requestedLog ? { from: requestedLog.performedDate, to: requestedLog.performedDate } : null,
@@ -146,23 +150,26 @@ export function ConnectionAccess({
   const [selected, setSelected] = useState<Category[]>(Object.keys(categories) as Category[]);
   const history = !special && (!planning || shareHistory);
   // Race preparation needs future dates. Keep the workout selection for when races are cleared.
-  const workoutDates = raceIds.length ? null : logRange;
-  function clearRaceOptions() {
-    setAllowRaceScenarios(false);
-    setAllowNutritionChanges(false);
-    setIncludeRaceLessons(false);
-  }
+  const workoutDates = chosenRaces.length ? null : logRange;
   function choose(next: AssistantProfile) {
     setSpecial(false);
     setProfile(next);
-    setRights(recommendedPermissions(next));
-    setFiles(undefined);
+    setRights(recommendedPermissions(next, publicDemo));
+    setFiles([]);
     setSelected(Object.keys(categories) as Category[]);
-    setRaceIds([]);
-    clearRaceOptions();
-    setInjuries(undefined);
+    setRaceIds(defaultRaces(next));
+    setInjuries(injuryPeriod(next));
     setShareHistory(!special);
   }
+  const fileAccess = !publicDemo && (
+    <FileAccess
+      files={rights.workoutFiles ? files : undefined}
+      onChange={(selection) => {
+        setFiles(selection ?? []);
+        setRights({ ...rights, workoutFiles: !!selection });
+      }}
+    />
+  );
   const scope = assistantAccess({
     profile,
     rights,
@@ -172,28 +179,14 @@ export function ConnectionAccess({
     weekStartsOn,
     today,
     injuries,
+    sharedFiles: files.map(({ id, revision }) => ({ id, revision })),
     logOnly: special ? requestedLog?.action : undefined,
-    races: raceIds.length
-      ? {
-          raceIds: chosenRaces.map((r) => r.id),
-          includeRehearsals: true,
-          ...(includeRaceLessons ? { includeRaceLessons } : {}),
-          ...(allowNutritionChanges ? { allowNutritionChanges } : {}),
-          ...(allowRaceScenarios ? { allowRaceScenarios } : {}),
-        }
-      : undefined,
+    races: { raceIds: chosenRaces.map((race) => race.id) },
   });
-  if (
-    scope.planning &&
-    scope.planning.logOnly !== 'workout.logStrengthLoads' &&
-    !publicDemo &&
-    files
-  )
-    scope.planning.workoutFiles = { shared: files.map(({ id, revision }) => ({ id, revision })) };
   const p = scope.planning,
     h = scope.history;
   const proposalDates = p && (p.to === null ? 'Today and all future dates' : agentDateLabel(p));
-  const effective = effectiveProfile(scope);
+  const effective = effectiveProfile(scope, publicDemo);
   const customized = effective === 'Customized';
   function option(key: keyof typeof rights, label: string, disabled = false) {
     return (
@@ -259,9 +252,7 @@ export function ConnectionAccess({
           ))}
         </fieldset>
       )}
-      {special && p?.logOnly === 'workout.complete' && !publicDemo && (
-        <FileAccess files={files} onChange={setFiles} />
-      )}
+      {special && p?.logOnly === 'workout.complete' && fileAccess}
       {requestedLog && workoutDates && planning && (
         <details className="connection-customize">
           <summary>
@@ -323,7 +314,13 @@ export function ConnectionAccess({
                             ? [...raceIds, race.id]
                             : raceIds.filter((id) => id !== race.id);
                         setRaceIds(next);
-                        if (!next.length) clearRaceOptions();
+                        if (!next.length && profile === 'Plan')
+                          setRights({
+                            ...rights,
+                            includeRaceLessons: false,
+                            allowNutritionChanges: false,
+                            allowRaceScenarios: false,
+                          });
                       }}
                     />
                     <span>
@@ -346,37 +343,14 @@ export function ConnectionAccess({
           {chosenRaces.length > 0 && (
             <details>
               <summary>Advanced race options</summary>{' '}
-              {chosenRaces.length > 0 && (
-                <label className="checkbox-row">
-                  <Checkbox
-                    name="includeRaceLessons"
-                    checked={includeRaceLessons}
-                    onCheckedChange={(value) => setIncludeRaceLessons(value === true)}
-                  />
-                  Lessons from past race reviews
-                </label>
+              {option('includeRaceLessons', 'Lessons from past race reviews')}
+              {option(
+                'allowNutritionChanges',
+                'Allow proposals to add or change nutrition settings: products, carry capacity, preferences and hourly amounts',
               )}
-              {chosenRaces.length > 0 && (
-                <label className="checkbox-row">
-                  <Checkbox
-                    name="allowNutritionChanges"
-                    checked={allowNutritionChanges}
-                    onCheckedChange={(value) => setAllowNutritionChanges(value === true)}
-                  />
-                  Allow proposals to add or change nutrition settings: products, carry capacity,
-                  preferences and hourly amounts
-                </label>
-              )}
-              {chosenRaces.length > 0 && (
-                <label className="checkbox-row">
-                  <Checkbox
-                    name="allowRaceScenarios"
-                    checked={allowRaceScenarios}
-                    onCheckedChange={(value) => setAllowRaceScenarios(value === true)}
-                  />
-                  Share race scenarios (the effort, weather and weather note of the race plan, and
-                  your saved scenarios) and let the assistant propose new ones
-                </label>
+              {option(
+                'allowRaceScenarios',
+                'Share race scenarios (the effort, weather and weather note of the race plan, and your saved scenarios) and let the assistant propose new ones',
               )}
             </details>
           )}
@@ -440,7 +414,7 @@ export function ConnectionAccess({
               {option('phases', 'Allow proposals to change plan phases')}
               {option('logs', 'Log workouts, including weights, sets and reps')}
               {!rights.logs && option('loads', 'Log weights on recorded workouts')}
-              {!publicDemo && <FileAccess files={files} onChange={setFiles} />}
+              {fileAccess}
             </details>
           )}
           {planning && (
@@ -458,7 +432,9 @@ export function ConnectionAccess({
                     <Checkbox
                       checked={!!injuries}
                       onCheckedChange={(v) =>
-                        setInjuries(v ? { from: today, to: today } : undefined)
+                        setInjuries(
+                          v ? (injuryPeriod(profile) ?? { from: today, to: today }) : undefined,
+                        )
                       }
                     />
                     Use a separate injury period
@@ -556,12 +532,6 @@ export function ConnectionAccess({
             ) : (
               <p>Read only. No proposals.</p>
             )}
-            {p?.workoutFiles && (
-              <p>
-                Workout file proposals allowed · {files?.length} library{' '}
-                {files?.length === 1 ? 'file' : 'files'} shared for linking.
-              </p>
-            )}
             {h?.includePerformedExercises && <p>Shares recorded strength loads and repetitions.</p>}
             {p?.includeCoachingHistory && (
               <p>Shares your last 10 visible coaching decisions across programs.</p>
@@ -599,22 +569,33 @@ export function ConnectionAccess({
                 . {p.injuryManagement.delete && 'Each deletion requires confirmation.'}
               </p>
             )}
-            {p?.raceIds && requestedLog && !includesAgentDate(p, requestedLog.performedDate) && (
-              <p>
-                Race preparation starts today and excludes the requested workout. Deselect all races
-                to restore the workout dates.
-              </p>
-            )}
-            {p?.raceIds && (
-              <p>
-                Race preparation · {chosenRaces.map((r) => r.title).join(', ')} · Course, fueling
-                rehearsals, nutrition profile and race plan proposals.{' '}
-                {includeRaceLessons && 'Past lessons shared. '}
-                {allowNutritionChanges && 'Nutrition changes allowed. '}
-                {allowRaceScenarios && 'Scenarios shared and proposals allowed.'}
-              </p>
-            )}
           </>
+        )}
+        {p?.workoutFiles && (
+          <p>
+            PDF and image proposals allowed.{' '}
+            {p.workoutFiles.shared.length
+              ? `${p.workoutFiles.shared.length} library ${p.workoutFiles.shared.length === 1 ? 'file' : 'files'} shared for linking.`
+              : 'No library files shared.'}
+          </p>
+        )}
+        {profile === 'Full coaching' && racesToPrepare.length > 0 && !p?.raceIds && (
+          <p>Race preparation is off.</p>
+        )}
+        {p?.raceIds && requestedLog && !includesAgentDate(p, requestedLog.performedDate) && (
+          <p>
+            Race preparation starts today and excludes the requested workout. Deselect all races to
+            restore the workout dates.
+          </p>
+        )}
+        {p?.raceIds && (
+          <p>
+            Race preparation · {chosenRaces.map((r) => r.title).join(', ')} · Course, fueling
+            rehearsals, nutrition profile and race plan proposals.{' '}
+            {p.includeRaceLessons && 'Past lessons shared. '}
+            {p.allowNutritionChanges && 'Nutrition changes can be proposed. '}
+            {p.allowRaceScenarios && 'Scenarios shared and proposals allowed.'}
+          </p>
         )}
         <p>
           {!p?.includeNotes && !h?.includeNotes

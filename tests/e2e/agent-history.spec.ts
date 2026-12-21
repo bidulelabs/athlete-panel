@@ -322,15 +322,20 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     const access = page.locator('.connection-access');
     await expect(access.getByRole('combobox')).toHaveCount(1);
     await expect(access.getByRole('combobox')).toHaveAccessibleName('Access duration');
-    await expect(access.locator('input[type="date"]')).toHaveCount(0);
+    await expect(access.locator('input[type="date"]:visible')).toHaveCount(0);
     const today = demoProfileDate();
     await page.getByRole('radio', { name: /^Plan/ }).check();
+    await expect(receipt).toContainText('Private notes are excluded.');
+    await expect(receipt).not.toContainText('PDF and image proposals allowed.');
+    await expect(receipt).not.toContainText('Race preparation ·');
     await expect(receipt).toContainText('All available history through today');
     await expect(receipt).toContainText('Today and all future dates');
     await page.getByRole('radio', { name: /^Analyse/ }).check();
     await expect(receipt).toContainText('Read only. No proposals.');
     await expect(receipt).not.toContainText('future dates');
     await planning.check();
+    await expect(receipt).toContainText('Private notes included in history and planning.');
+    await expect(receipt).toContainText('PDF and image proposals allowed.');
     const viewport = page.viewportSize()!;
     await page.setViewportSize({ width: 320, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -349,9 +354,10 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     await page.getByText('Shared data', { exact: true }).click();
     await page.getByText('Private notes', { exact: true }).click();
     await page.getByRole('checkbox', { name: 'Health measurements', exact: true }).uncheck();
-    await page
-      .getByRole('checkbox', { name: 'Include private notes in history', exact: true })
-      .check();
+    await expect(
+      page.getByRole('checkbox', { name: 'Include private notes in history' }),
+    ).toBeChecked();
+    await page.getByRole('checkbox', { name: 'Include private notes in planning' }).uncheck();
     await page.getByRole('combobox', { name: 'Access duration', exact: true }).selectOption('4');
     await expect(receipt).toContainText('Private notes included in history');
     await expect(receipt).toContainText('private notes excluded');
@@ -389,9 +395,17 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     await page.evaluate(() => {
       document.documentElement.style.zoom = '2';
     });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
+    await expect
+      .poll(() =>
+        page
+          .locator('.permission-receipt')
+          .evaluate(
+            (receipt) =>
+              receipt.scrollWidth <= receipt.clientWidth &&
+              document.documentElement.scrollWidth <= innerWidth,
+          ),
+      )
+      .toBe(true);
     await page.evaluate(() => {
       document.documentElement.style.zoom = '';
     });

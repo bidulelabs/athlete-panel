@@ -35,7 +35,9 @@ Agent access lasts up to one hour and ends sooner if you sign out or the demo re
 
 On the approval page, choose **Analyse** for history, **Plan** for training proposals or **Full coaching** for follow-up, and select **Connect assistant**. General connections share all available history through the approval day. Plan and Full coaching can read plans and propose changes from that day onward, with no end date. **Access duration** controls how long the agent can connect. It defaults to one week on a private instance. Earlier connections keep their approved dates. Reconnect to use the new permissions.
 
-Under **Customize permissions → Shared data**, choose history categories or turn off history entirely for a planning connection. You can also customize workout logging, injury management dates and private notes. Notes are off for both periods by default. **Prepare a race** is optional. A specific logging request starts with that day and action.
+**Full coaching** starts selected for general connections. It includes private notes in history and planning, a separate injury management period covering the past year, [workout file proposals](#workout-attachments) on private instances and [race preparation](#prepare-a-race-with-an-assistant) for up to five upcoming races. Review the summary before you connect.
+
+Under **Customize permissions**, turn either set of private notes off, change injury dates or adjust workout permissions. **Shared data** lets you choose history categories or turn off history for a planning connection. Analyse and Plan start with private notes off. A specific logging request starts with the requested day and action.
 
 After approval, the permission receipt shows what you shared and when access expires. When the command saves your credential, it prints **Connected.** in the AI conversation or terminal where you started. If the command timed out, run it again there. While access is active, you can reopen the receipt from the original approval link.
 
@@ -119,7 +121,7 @@ Give the proposal a short `title` (up to 100 characters). When explicitly revisi
 
 ### Workout attachments
 
-On a private instance, approve a new **Plan** or **Full coaching** connection. Open **Customize permissions → Training and workout permissions** and select **Allow PDF and image proposals**. To reuse files, select **Choose library files** and attach the ones you want the agent to be able to reference. Leave the list empty to allow new uploads only. To attach a file to a workout log, include workout logging access and the performed date. When connecting for a single workout with `--log-workout`, select **Allow PDF and image proposals** directly on the approval screen.
+On a private instance, **Allow PDF and image proposals** starts on for **Full coaching** and off for **Plan**. You can change it under **Customize permissions → Training and workout permissions**. To reuse files, select **Choose library files** and attach the ones you want the agent to be able to reference. Leave the list empty to allow new uploads only. To attach a file to a workout log, include workout logging access and the performed date. When connecting for a single workout with `--log-workout`, select **Allow PDF and image proposals** directly on the approval screen.
 
 For example, ask your agent to propose a strength workout with a new circuit PDF and the selected image of a squat. It can use the names, types, sizes and IDs of selected files. It cannot fetch the contents. In **Agent workspace**, open the proposal, select a thumbnail or PDF to preview it and check the destination. Confirm the files and the edits, then apply. Rejecting a proposal discards the pending uploads. Archiving a shared file withdraws it from that connection, even after restoration.
 
@@ -136,12 +138,12 @@ Add `--attach circuit.pdf` to both `propose --check` and `propose`. Each path mu
 
 ## Prepare a race with an assistant
 
-Open **Races**, choose the race, and select **Open Agent workspace** on **Preparation**. The setup guide in **Connect your agent** names the race when it’s eligible. With suggestions allowed and Race analysis enabled, **Races to prepare** lets you check up to five upcoming races, including races today. The agent can also propose recovery sessions after the last race.
+Open **Races**, choose the race, and select **Open Agent workspace** on **Preparation**. The setup guide in **Connect your agent** names the race when it’s eligible. With suggestions allowed and Race analysis enabled, **Races to prepare** lets you check up to five upcoming races, including races today. **Full coaching** selects the next five eligible races or all of them if fewer are available. Change the selection under **Prepare a race**. All three **Advanced race options** start on for Full coaching. **Plan** starts with no races and the advanced options off. The agent can also propose recovery sessions after the last race.
 
 - **Selected races** share each plan, fueling rehearsals, a course summary and your nutrition profile. For races within the proposal dates the assistant can suggest briefing, pacing, start and cutoff times, aid stations and nutrition. It cannot set your target or write rehearsals. Your other approved dates and permissions still govern ordinary training proposals and history. [Race plan proposals](features/agent-training.md#race-plan-proposals)
-- **Share race scenarios** is off by default. It shares saved scenarios, effort, weather and the weather note for selected races. The assistant may propose new scenarios. It cannot change existing scenarios or apply a scenario for you. [Race scenarios](features/agent-training.md#race-scenarios)
-- **Lessons from past race reviews** is unchecked by default. Checked, the assistant also reads the lessons you wrote in **Review** for up to ten of your most recent other races that have lessons, with each race's title and date.
-- **Allow proposals to add or change nutrition settings** is unchecked by default. Checked, the assistant can propose products, carry capacity, preferences and hourly amounts in your nutrition settings. It cannot remove a product. [Nutrition proposals](features/agent-training.md#nutrition-proposals)
+- **Share race scenarios** shares saved scenarios, effort, weather and the weather note for selected races. The assistant may propose new scenarios. It cannot change existing scenarios or apply a scenario for you. [Race scenarios](features/agent-training.md#race-scenarios)
+- **Lessons from past race reviews** lets the assistant read the lessons you wrote in **Review** for up to ten of your most recent other races that have lessons, with each race's title and date.
+- **Allow proposals to add or change nutrition settings** lets the assistant propose products, carry capacity, preferences and hourly amounts in your nutrition settings. It cannot remove a product. [Nutrition proposals](features/agent-training.md#nutrition-proposals)
 
 The assistant never sees the course coordinates, file names or titles of past efforts, and it never reads anything else from a race review. The race plan and nutrition changes appear in **Agent workspace** like any proposal: nothing is written until you apply it, and you can undo it. A connection approved before these choices existed keeps what it had; connect again to add them.
 

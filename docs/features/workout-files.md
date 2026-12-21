@@ -15,7 +15,7 @@ An athlete can take a circuit PDF to the gym, check a movement from a picture or
 - Reversing a training change restores the prior links. A permanently deleted original can block an undo. The whole undo then fails together.
 - The [offline calendar](offline-calendar.md) prepares the five weeks of scheduled workouts, including those the athlete has never opened. Only preparation files are saved. A file used in both places appears offline with its preparation link.
 
-A planning or workout logging connection can propose files after explicit opt-in. The owner can select up to 24 active library items when approving the connection. The assistant sees their metadata and can suggest links to workouts or exercises. New files stay private to the pending proposal until approval. The owner sees the origin, preview, workout, date, exercise position and use before confirming all file placements. Undo detaches the new links and leaves accepted originals in the library.
+On private instances, new Full coaching connections allow file proposals by default. Plan and single-workout logging connections require the owner to enable the permission. The owner can select up to 24 active library items when approving the connection. The assistant sees their metadata and can suggest links to workouts or exercises. New files stay private to the pending proposal until approval. The owner sees the origin, preview, workout, date, exercise position and use before confirming all file placements. Undo detaches the new links and leaves accepted originals in the library.
 
 ## Acceptance scenarios
 

@@ -31,5 +31,7 @@ Arrivals, margins, legs and moving time are computed when shown, from the course
 
 ## Relationships
 
+- [ADR 050](050-full-coaching-defaults.md) supersedes the unchecked lessons default for Full coaching.
+
 - Extends [race plan as a Training record](023-race-plan-record.md).
 - Requirements and acceptance: [race preparation](../features/race-preparation.md).

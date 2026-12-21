@@ -14,11 +14,18 @@ import { validSportSelection, isRest } from './sports';
 
 export const sportSchema = z.string().min(1).max(100);
 export type Sport = z.infer<typeof sportSchema>;
-export const importProviderSchema = z.enum(['garmin', 'apple-health']);
+export const importProviderSchema = z.enum(['garmin', 'apple-health', 'igpsport']);
+export type ImportProvider = z.infer<typeof importProviderSchema>;
 export const activityProviderSchema = z.enum([...importProviderSchema.options, 'trainer']);
 export type ActivityProvider = z.infer<typeof activityProviderSchema>;
+const activityProviderLabels: Record<ActivityProvider, string> = {
+  garmin: 'Garmin',
+  'apple-health': 'Apple Health',
+  igpsport: 'iGPSPORT',
+  trainer: 'Trainer',
+};
 export function activityProviderLabel(provider: ActivityProvider): string {
-  return provider === 'trainer' ? 'Trainer' : provider === 'garmin' ? 'Garmin' : 'Apple Health';
+  return activityProviderLabels[provider];
 }
 export const idSchema = z.uuid();
 export const revisionSchema = z.number().int().positive();
@@ -1479,6 +1486,16 @@ export const activitySchema = z
         workoutType: sportSchema,
         routeAvailable: z.boolean(),
         estimatedElevationMeters: nullableNumber,
+      })
+      .strict()
+      .optional(),
+    /** Device and track facts read from the original iGPSPORT FIT file. */
+    igpsport: z
+      .object({
+        deviceName: text.nullable(),
+        fitSport: z.string().max(100).nullable(),
+        fitSubSport: z.string().max(100).nullable(),
+        routeAvailable: z.boolean(),
       })
       .strict()
       .optional(),

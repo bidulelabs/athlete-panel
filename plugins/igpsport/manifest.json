@@ -1,0 +1,45 @@
+{
+  "id": "igpsport",
+  "name": "iGPSPORT import",
+  "description": "Rides and original FIT files from an iGPSPORT bike computer account",
+  "version": "1.0.0",
+  "hostApi": "^1.10.0",
+  "dependencies": {
+    "activity-records": "^2.7.0",
+    "training": "^2.14.0"
+  },
+  "required": false,
+  "routes": [
+    {
+      "path": "/igpsport",
+      "title": "iGPSPORT",
+      "icon": "Plug"
+    }
+  ],
+  "migrations": [
+    "migrations/001-initial.sql"
+  ],
+  "services": [],
+  "jobs": [
+    "igpsport-sync"
+  ],
+  "capabilities": [
+    "network:oauth.en.igpsport.com",
+    "network:prod.en.igpsport.com",
+    "network:i.igpsport.com",
+    "secret:igpsport-session"
+  ],
+  "server": "server.ts",
+  "schema": "igpsport",
+  "client": "client.tsx",
+  "public": {
+    "server": "public/server.ts"
+  },
+  "slots": [
+    {
+      "id": "connection",
+      "kind": "onboarding",
+      "title": "iGPSPORT connection"
+    }
+  ]
+}

@@ -48,6 +48,12 @@ import {
   appleRecordingSourceSchema,
 } from './apple-health';
 import {
+  igpsportAccountSchema,
+  igpsportConnectResultSchema,
+  igpsportPasswordSchema,
+  igpsportStatusSchema,
+} from './igpsport';
+import {
   raceFileLimit,
   raceAnalysisSchema,
   raceSelectionSchema,
@@ -203,6 +209,23 @@ export const operationContracts = {
       z.object({ name: appleRecordingSourceSchema, excluded: z.boolean() }).strict(),
       appleHealthStatusSchema,
     ),
+  },
+  igpsport: {
+    status: { ...operation(z.object({}).strict(), igpsportStatusSchema), readOnly: true },
+    connect: operation(
+      z
+        .object({
+          account: igpsportAccountSchema,
+          password: igpsportPasswordSchema,
+          // The owner accepts a stored password only when no refresh token is issued.
+          allowStoredPassword: z.boolean().default(false),
+        })
+        .strict(),
+      igpsportConnectResultSchema,
+    ),
+    sync: operation(z.object({}).strict(), z.object({ id: z.uuid(), status: z.string() })),
+    pause: operation(z.object({ paused: z.boolean() }).strict(), z.object({ paused: z.boolean() })),
+    disconnect: operation(z.object({}).strict(), igpsportStatusSchema),
   },
   'activity-records': {
     'save-ride': operation(

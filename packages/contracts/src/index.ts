@@ -8,6 +8,7 @@ export * from './onboarding';
 export * from './activity-sources';
 export * from './garmin-connection';
 export * from './apple-health';
+export * from './igpsport';
 export * from './responses';
 export * from './application-version';
 export * from './operations';

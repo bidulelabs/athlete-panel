@@ -47,7 +47,10 @@ export async function listActivitiesWithRoute(
   const rows = await tx<{ data: unknown }[]>`
     select data from activity_records.records
     where kind='activity' and not deleted
-    and (data->'appleHealth'->>'routeAvailable'='true' or data->>'garminRouteAvailable'='true')
+    and (data->'appleHealth'->>'routeAvailable'='true' or
+      (data->>'garminRouteAvailable'='true' and exists (
+        select 1 from activity_records.routes where activity_id=records.id
+      )))
     and exists (
       select 1 from unnest(
         ${dates.map(({ from }) => from ?? '0000-01-01')}::text[],

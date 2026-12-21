@@ -92,6 +92,7 @@ export async function readRaceScenarioOutcomes(
   return outcomes;
 }
 
-export { checkRaceEfforts, applyRaceEfforts, createdEffortActivityIds } from '../agent-efforts';
+export { recordingGpx } from '../parse';
+export { checkRaceEfforts, applyRaceEfforts } from '../agent-efforts';
 
 export { agentMatches, simulateRaceLinks, storeRecordedRoutes } from '../race-links';

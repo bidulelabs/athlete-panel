@@ -1,60 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { garminRouteGpx } from '../../plugins/garmin/route';
-import { parseTrack } from '../../plugins/race-analysis/parse';
+import { raceFileLimit } from '@athlete-panel/contracts';
+import { extractGarminActivity } from '../../plugins/garmin/route';
+import { parseTrack, recordingGpx } from '../../plugins/race-analysis/parse';
+import { activityZip, outdoorFit } from '../fixtures/garmin-archive';
 
-const point = (index: number, extra = {}) => ({
-  lat: 45.1 + index * 0.001,
-  lon: 6.2 + index * 0.001,
-  altitude: 1000 + index * 5,
-  time: Date.UTC(2026, 9, 24, 8, 0, index * 30),
-  distanceInMeters: index * 120,
-  ...extra,
-});
-const polyline = (count: number, extra = {}) => ({
-  geoPolylineDTO: { polyline: Array.from({ length: count }, (_, index) => point(index, extra)) },
-});
-
-describe('Garmin route', () => {
-  it('turns the polyline into a track the race analysis reads, with distance, climb and time', () => {
-    const gpx = garminRouteGpx(polyline(20))!;
-    const track = parseTrack({ name: 'garmin.gpx', bytes: Buffer.from(gpx) }, 'reference');
-    expect(track.format).toBe('gpx');
-    expect(track.points).toHaveLength(20);
-    expect(track.points[0]).toMatchObject({ latitude: 45.1, longitude: 6.2, elevation: 1000 });
-    expect(track.points[19]!.time! - track.points[0]!.time!).toBe(19 * 30_000);
+describe('Garmin race archives', () => {
+  it('converts the original zipped FIT to just the GPS geometry, elevation and time', async () => {
+    const file = await extractGarminActivity(activityZip(outdoorFit()));
+    expect(file!.name).toBe('activity.fit');
+    const gpx = recordingGpx(file!);
+    expect(gpx).not.toMatch(/private-watch|heartRate|extensions/);
+    const { points } = parseTrack({ name: 'route.gpx', bytes: Buffer.from(gpx) }, 'course');
+    expect(points).toHaveLength(30);
+    expect(points[0]!.latitude).toBeCloseTo(45, 6);
+    expect(points[0]!.longitude).toBeCloseTo(6, 6);
+    expect(points[0]!.elevation).toBe(900);
+    expect(points[29]!.time! - points[0]!.time!).toBe(29 * 60_000);
   });
-  it('has no route without a polyline, with one point, or with only unusable points', () => {
-    expect(garminRouteGpx({})).toBeNull();
-    expect(garminRouteGpx(null)).toBeNull();
-    expect(garminRouteGpx({ geoPolylineDTO: { polyline: null } })).toBeNull();
-    expect(garminRouteGpx(polyline(1))).toBeNull();
-    expect(garminRouteGpx(polyline(5, { lat: null }))).toBeNull();
-    expect(garminRouteGpx(polyline(5, { lat: 91 }))).toBeNull();
-    expect(garminRouteGpx(polyline(5, { lon: -181 }))).toBeNull();
+  it('keeps GPX segment breaks, strips metadata, and leaves absent measurements unknown', async () => {
+    const source = Buffer.from(
+      '<gpx><metadata><name>Private</name></metadata><trk><trkseg><trkpt lat="45" lon="6"/></trkseg><trkseg><trkpt lat="46" lon="7"/></trkseg></trk></gpx>',
+    );
+    const file = await extractGarminActivity(activityZip(source, 'original.gpx', true));
+    const gpx = recordingGpx(file!);
+    expect(gpx).toContain('</trkseg><trkseg>');
+    expect(gpx).not.toMatch(/Private|<time>|<ele>/);
   });
-  it('reads the numbers Garmin sends as text when they have too many digits for a float', () => {
-    const payload = polyline(3);
-    payload.geoPolylineDTO.polyline[1] = {
-      ...point(1),
-      lat: '-45.102000000000004' as unknown as number,
-      lon: '6.2010000000000005' as unknown as number,
-      altitude: '-12.5000000000001' as unknown as number,
-      time: '1792821630000' as unknown as number,
-    };
-    const gpx = garminRouteGpx(payload)!;
-    expect(gpx).toContain('lat="-45.10200000" lon="6.20100000"><ele>-12.500</ele>');
-    expect(gpx.match(/<time>/g)).toHaveLength(3);
+  it('rejects invalid archives, paths, unsupported files and archives with multiple entries', async () => {
+    const fit = outdoorFit();
+    await expect(extractGarminActivity(Buffer.from('invalid'))).rejects.toThrow();
+    await expect(extractGarminActivity(activityZip(fit, '../private.fit'))).rejects.toThrow();
+    for (const name of ['private/1.fit', 'activity.zip', 'track.exe', 'track.tcx'])
+      expect(await extractGarminActivity(activityZip(fit, name))).toBeNull();
+    const multiple = activityZip(fit);
+    multiple.writeUInt16LE(2, multiple.length - 12);
+    expect(await extractGarminActivity(multiple)).toBeNull();
   });
-  it('skips an unusable point and keeps the others', () => {
-    const payload = polyline(4);
-    payload.geoPolylineDTO.polyline[1] = { ...point(1), lat: 'x' as unknown as number };
-    expect(garminRouteGpx(payload)!.match(/<trkpt /g)).toHaveLength(3);
-  });
-  it('leaves out the time when any point has none, and the elevation when it is missing', () => {
-    const payload = polyline(4);
-    payload.geoPolylineDTO.polyline[2] = { ...point(2), time: null as unknown as number };
-    expect(garminRouteGpx(payload)).not.toContain('<time>');
-    expect(garminRouteGpx(polyline(3, { altitude: null }))).not.toContain('<ele>');
-    expect(garminRouteGpx(polyline(3, { time: 1e20 }))).not.toContain('<time>');
+  it('refuses oversized or corrupt content before storing any GPX', async () => {
+    const oversized = activityZip(Buffer.alloc(raceFileLimit + 1));
+    expect(await extractGarminActivity(oversized)).toBeNull();
+    const zip = activityZip(outdoorFit());
+    const central = zip.readUInt32LE(zip.length - 6);
+    zip.writeUInt32LE(0, central + 16);
+    expect(await extractGarminActivity(zip)).toBeNull();
+    const badFit = await extractGarminActivity(activityZip(Buffer.from('not a FIT')));
+    expect(() => recordingGpx(badFit!)).toThrow();
   });
 });

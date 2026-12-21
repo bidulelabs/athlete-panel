@@ -16,6 +16,12 @@ Draft for review against [issue #449](https://github.com/bidulelabs/athlete-pane
 4. **Review changes** shows each old and new link and route, including skipped races. Go back to change the selection or confirm all changes. A missing route, invalid file, stale selection or conflict cancels the entire save. Retry or deliberately review a link-only choice. **View recorded route** opens the saved geometry. The official course, plan and prediction inputs stay independent.
 5. To detach a recording, choose **Unlink recording and detach its route**. A new selection changes only this association. The original activity, manual measurements, training totals, plan, result and frozen review are preserved. History can undo a decision while its affected records still match. Detached assets are retained to support undo.
 
+### Garmin track retention
+
+**Import from Garmin** fetches a missing recording only when the owner confirms the selected race or applies an approved link proposal. A race label on a watch activity alone never starts a download. The server checks the [original activity archive](garmin-import.md) and saves a GPX with the activity in the same transaction as the immutable race copy. An existing activity route can be reused while Garmin sync is paused. Unlink and undo change the association and retain the saved track. Manual GPX uploads and copies of the course remain race assets only.
+
+A missing track, unsupported original format or rate limit stops the batch. Retry after the indicated delay, choose **Link only, no route** or upload a GPX for one race. Agents can use saved tracks for authorized past effort analysis without receiving GPS coordinates.
+
 ### Matching evidence
 
 Use a run or hike's recorded local start day, including overnight efforts. Compare the planned start with the recorded instant in the athlete's time zone. A manual completion uses the day performed and has no inferred start time. Skipped sessions and incompatible sports are excluded. Candidates show differences even when evidence conflicts. Unknown measurements contribute no points.

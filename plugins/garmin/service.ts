@@ -14,7 +14,7 @@ import {
 import { connection, transaction, type Transaction } from '../../packages/host/src/db';
 import { encrypt, decrypt, canonical, digest } from '../../packages/host/src/crypto';
 import { idempotent } from '../../packages/host/src/idempotency';
-import { AppError, assert } from '../../packages/host/src/errors';
+import { AppError, RateLimitError, assert } from '../../packages/host/src/errors';
 import { enqueue, MAX_JOB_ATTEMPTS, retryDelay, type Job } from '../../packages/host/src/jobs';
 import {
   loadWorkspace,
@@ -23,7 +23,7 @@ import {
   type WorkspaceLoadOptions,
 } from '../../instance/services';
 import { createGarminClient, GarminError, type CachedGarminToken } from './transport';
-import { garminRouteGpx } from './route';
+import { extractGarminActivity } from './route';
 import {
   createSyncCursor,
   runSyncStep,
@@ -519,7 +519,7 @@ function clientFor(config: Configuration) {
   clients.set(config.generation, client);
   return client;
 }
-export async function readGarminActivityRoute(externalId: string) {
+export async function downloadGarminRaceFile(externalId: string) {
   const config = await getConfiguration();
   assert(
     config?.encryptedKey && !config.paused && config.verifiedGeneration === config.generation,
@@ -535,22 +535,19 @@ export async function readGarminActivityRoute(externalId: string) {
     409,
   );
   try {
-    const details = await clientFor(config).get(
-      `/activity-service/activity/${garminActivityId}/details`,
-      {
-        maxChartSize: 2000,
-        maxPolylineSize: 4000,
-      },
-    );
-    return garminRouteGpx(details);
+    const archive = await clientFor(config).downloadActivity(garminActivityId);
+    return archive && (await extractGarminActivity(archive));
   } catch (error) {
-    if (error instanceof GarminError)
-      throw new AppError(
-        'garmin_unavailable',
-        'Garmin did not return the route of this activity. Try again later.',
-        502,
+    if (error instanceof GarminError && error.code === 'rate_limited')
+      throw new RateLimitError(
+        Math.ceil((error.retryAfterMs ?? 60_000) / 1000),
+        'Garmin is limiting activity downloads. No changes were saved.',
       );
-    throw error;
+    throw new AppError(
+      'garmin_unavailable',
+      'Garmin did not return a readable activity file. Try again later.',
+      502,
+    );
   }
 }
 export async function runGarminJob(job: Job) {

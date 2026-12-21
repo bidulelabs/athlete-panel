@@ -1,9 +1,10 @@
 import type { OwnerMatchCommand } from '@athlete-panel/contracts';
 import { transaction, type Transaction } from '../packages/host/src/db';
-import { AppError } from '../packages/host/src/errors';
+import { AppError, RateLimitError } from '../packages/host/src/errors';
 import { isDeployedPluginEnabled } from '../packages/host/src/plugins';
-import { readActivityRoute } from '../plugins/activity-records/public/server';
-import { readGarminActivityRoute } from '../plugins/garmin/public/server';
+import { readActivityRoute, saveActivityRoute } from '../plugins/activity-records/public/server';
+import { recordingGpx } from '../plugins/race-analysis/public/server';
+import { downloadGarminRaceFile } from '../plugins/garmin/public/server';
 
 export type DownloadedRoutes = ReadonlyMap<string, string>;
 
@@ -32,10 +33,15 @@ export async function withRecordedRoutes<T>(
     return await transaction((tx) => run(tx, downloaded));
   } catch (error) {
     if (!(error instanceof GarminRequest)) throw error;
-    for (const id of error.ids) {
-      const gpx = await readGarminActivityRoute(id).catch(() => null);
-      if (!gpx) throw unavailable();
-      downloaded.set(id, gpx);
+    for (const id of new Set(error.ids)) {
+      try {
+        const file = await downloadGarminRaceFile(id);
+        if (!file) throw unavailable();
+        downloaded.set(id, recordingGpx(file));
+      } catch (reason) {
+        if (reason instanceof RateLimitError) throw reason;
+        throw unavailable();
+      }
     }
   }
   return transaction((tx) => run(tx, downloaded));
@@ -61,8 +67,11 @@ export async function recordedRoutes(
     ) {
       const external = record.activity.externalId;
       const gpx = downloaded.get(external);
-      if (gpx) tracks.set(id, gpx);
-      else missing.push(external);
+      if (gpx) {
+        // This is the revalidated transaction. Cache and race assets commit or roll back together.
+        await saveActivityRoute(tx, id, gpx);
+        tracks.set(id, gpx);
+      } else missing.push(external);
     } else throw unavailable();
   }
   if (missing.length) {

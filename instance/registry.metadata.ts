@@ -97,12 +97,12 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.11.0",
+    "version": "2.12.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.11.0",
+      "version": "2.12.0",
       "hostApi": "^1.5.0",
       "dependencies": {
         "training": "^2.37.0"
@@ -196,12 +196,12 @@ export const registry = [
   {
     "path": "plugins/garmin",
     "enabled": true,
-    "version": "2.9.0",
+    "version": "2.10.0",
     "manifest": {
       "id": "garmin",
       "name": "Garmin import",
       "description": "Personal API activities and health imports",
-      "version": "2.9.0",
+      "version": "2.10.0",
       "hostApi": "^1.10.0",
       "dependencies": {
         "activity-records": "^2.7.0",
@@ -472,7 +472,7 @@ export const registry = [
       "dependencies": {
         "training": "^2.40.0",
         "athlete": "^1.3.0",
-        "activity-records": "^2.11.0"
+        "activity-records": "^2.12.0"
       },
       "optionalDependencies": {},
       "required": false,

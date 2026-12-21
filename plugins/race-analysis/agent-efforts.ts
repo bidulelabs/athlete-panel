@@ -49,16 +49,6 @@ const assertWithinEffortLimits = (commands: readonly RaceEffortCommand[]) =>
     `A proposal adds at most ${RACE_EFFORT_CREATES_PER_PROPOSAL} past efforts and removes at most ${RACE_EFFORT_DELETES_PER_PROPOSAL}.`,
   );
 
-export function createdEffortActivityIds(
-  commands: readonly RaceEffortCommand[],
-  access: GrantScope,
-) {
-  assertWithinEffortLimits(commands);
-  const creates = commands.filter((command) => command.action === 'raceEffort.create');
-  for (const create of creates) assertRaceInScope(create.values.eventId, access);
-  return [...new Set(creates.map((create) => create.values.activityId))];
-}
-
 async function planCreate(command: CreateCommand, access: GrantScope, tx: Transaction) {
   const { eventId, activityId, title, movingSeconds, terrain } = command.values;
   const id = command.values.id ?? randomUUID();

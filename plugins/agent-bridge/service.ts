@@ -74,7 +74,6 @@ import {
   readRaceMatches,
   writeRecordedRoutes,
   applyRaceEffortsOrRefuse,
-  readGarminRoutesForEfforts,
   readRaceEffortOutcomesOrRefuse,
 } from '../../instance/race-context';
 import {
@@ -290,7 +289,6 @@ async function simulateProposal(
   access: GrantScope,
   input: Submission,
   uploads: UploadInspection['inspected'],
-  garminRoutes: ReadonlyMap<string, string>,
 ) {
   const { trainingCommands, raceEffortCommands, links } = splitRaceEffortCommands(input.commands);
   assert(
@@ -461,7 +459,6 @@ async function simulateProposal(
     raceEffortCommandsToStore,
     access,
     tx,
-    garminRoutes,
   );
   return {
     result,
@@ -487,14 +484,7 @@ async function withProposal<T>(
 ) {
   const candidate = await grantForToken(token, connection());
   const input = proposalSubmissionSchema.parse(body);
-  const { trainingCommands, raceEffortCommands, links } = splitRaceEffortCommands(input.commands);
-  const garminRoutes =
-    trainingCommands.length === 0 && !links.length
-      ? await readGarminRoutesForEfforts(
-          raceEffortCommands,
-          grantScopeSchema.parse(candidate.scope),
-        )
-      : new Map<string, string>();
+  const { links } = splitRaceEffortCommands(input.commands);
   if (uploads.length) requireFileAccess(planningScope(grantScopeSchema.parse(candidate.scope)));
   // Decode files before taking the domain write lock. Recheck access and limits under the lock.
   const { inspected, fingerprints } = await inspectUploads(uploads, input.attachments);
@@ -519,7 +509,7 @@ async function withProposal<T>(
       grant,
       scope,
       input,
-      () => simulateProposal(tx, grant.id, scope, access, input, inspected, garminRoutes),
+      () => simulateProposal(tx, grant.id, scope, access, input, inspected),
       fingerprints,
     );
   });

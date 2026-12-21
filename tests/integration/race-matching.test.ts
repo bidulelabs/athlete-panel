@@ -24,10 +24,12 @@ import { analysis, upload } from '../../plugins/race-analysis/service';
 import { ownerMatches, saveMatches } from '../../plugins/race-analysis/race-links';
 import { syntheticGpx } from '../fixtures/race-analysis';
 
-const provider = vi.hoisted(() => vi.fn<(id: string) => Promise<string | null>>());
+const provider = vi.hoisted(() =>
+  vi.fn<typeof import('../../plugins/garmin/public/server').downloadGarminRaceFile>(),
+);
 vi.mock('../../plugins/garmin/public/server', async (original) => ({
   ...(await original<typeof import('../../plugins/garmin/public/server')>()),
-  readGarminActivityRoute: provider,
+  downloadGarminRaceFile: provider,
 }));
 const date = '2024-06-02';
 const races = [randomUUID(), randomUUID()],
@@ -35,6 +37,8 @@ const races = [randomUUID(), randomUUID()],
   second = races[1]!;
 const key = () => ({ idempotencyKey: randomUUID() });
 const track = syntheticGpx({ km: 12, count: 125 });
+const originalFile = { name: 'original.gpx', bytes: Buffer.from(track) };
+const cacheRows = () => connection()`select activity_id,gpx from activity_records.routes`;
 async function recording(
   time: string,
   provider: 'apple-health' | 'garmin' = 'garmin',
@@ -123,7 +127,7 @@ beforeAll(async () => {
 });
 afterAll(closeDatabase);
 beforeEach(async () => {
-  provider.mockReset().mockResolvedValue(track);
+  provider.mockReset().mockResolvedValue(originalFile);
   await connection()`truncate race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,activity_records.routes`;
   for (const [i, id] of races.entries()) {
     await mutate({
@@ -163,7 +167,12 @@ describe('race recording links', () => {
       applyProposal({ ...proposal, reviewedContextDigest: undefined }),
     ).rejects.toMatchObject({ code: 'confirmation_required' });
     expect((await loadWorkspace()).raceLinks).toHaveLength(0);
+    expect(provider).not.toHaveBeenCalled();
+    expect(await cacheRows()).toHaveLength(1); // only the pre-existing Apple Health route
     const applied = await applyProposal(proposal);
+    expect((await cacheRows()).map((r) => r.activity_id).sort()).toEqual(
+      rows.map((r) => r.candidates[0]!.id).sort(),
+    );
     expect((await applyProposal(proposal)).id).toBe(applied.id);
     expect(provider).toHaveBeenCalledTimes(1);
     const state = await loadWorkspace();
@@ -344,9 +353,10 @@ describe('race recording links', () => {
     const proposal = await checked(token, (await raceMatchesForToken(token)).races);
     provider.mockImplementationOnce(async () => {
       await revokeGrant({ id: grant.id });
-      return track;
+      return originalFile;
     });
     await expect(applyProposal(proposal)).rejects.toMatchObject({ code: 'invalid_grant' });
+    expect(await cacheRows()).toHaveLength(1);
     expect((await loadWorkspace()).raceLinks).toHaveLength(0);
     expect(await connection()`select id from race_analysis.assets`).toHaveLength(0);
   });
@@ -358,7 +368,49 @@ describe('race recording links', () => {
     await expect(applyProposal(proposal)).rejects.toMatchObject({ code: 'no_route' });
     expect((await loadWorkspace()).raceLinks).toHaveLength(0);
     expect(await connection()`select id from race_analysis.assets`).toHaveLength(0);
+    provider.mockClear();
     await saveMatches({ ...key(), commands: rows.map((r) => choice(r)) });
+    expect(provider).not.toHaveBeenCalled();
+    expect(await cacheRows()).toHaveLength(1);
+    expect((await loadWorkspace()).raceLinks).toHaveLength(2);
+  });
+  it('downloads only the two confirmed Garmin runs in sequence and rolls back both caches when validation fails', async () => {
+    const evening = await recording('19:59');
+    const [morning, night] = await ownerMatches({ raceIds: races });
+    const secondRun = night!.candidates.find((c) => c.id === evening)!;
+    const commands = [
+      choice(morning!, 'provider'),
+      {
+        ...choice(night!, 'provider'),
+        activityId: evening,
+        expectedActivityRevision: secondRun.revision,
+      },
+    ];
+    const short = Buffer.from(
+      '<gpx><trk><trkseg><trkpt lat="45" lon="6"/><trkpt lat="45.00001" lon="6"/></trkseg></trk></gpx>',
+    );
+    let firstFinished = false;
+    provider
+      .mockImplementationOnce(async () => {
+        await new Promise((resolve) => setImmediate(resolve));
+        firstFinished = true;
+        return originalFile;
+      })
+      .mockImplementationOnce(async () => {
+        expect(firstFinished).toBe(true);
+        return { name: 'short.gpx', bytes: short };
+      });
+    await expect(saveMatches({ ...key(), commands })).rejects.toMatchObject({
+      code: 'short_track',
+    });
+    expect(provider.mock.calls.map(([id]) => id)).toEqual(
+      commands.map((c) => 'private-source-' + c.activityId),
+    );
+    expect(await cacheRows()).toHaveLength(1);
+    expect((await loadWorkspace()).raceLinks).toHaveLength(0);
+    expect(await connection()`select id from race_analysis.assets`).toHaveLength(0);
+    await saveMatches({ ...key(), commands });
+    expect(await cacheRows()).toHaveLength(3);
     expect((await loadWorkspace()).raceLinks).toHaveLength(2);
   });
   it('keeps the existing course and legacy review facts on GPX upload, unlink, failure and undo', async () => {
@@ -411,6 +463,8 @@ describe('race recording links', () => {
       { ...key(), commands: [command] },
       { name: 'recorded.gpx', bytes: Buffer.from(track) },
     );
+    expect(provider).not.toHaveBeenCalled();
+    expect(await cacheRows()).toHaveLength(1);
     const updated = (await ownerMatches({ raceIds: [first] }))[0]!;
     const result = await saveMatches({
       ...key(),

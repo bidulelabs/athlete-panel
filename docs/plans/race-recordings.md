@@ -12,3 +12,12 @@ Runs on 2026-12-21 used synthetic data on an isolated local database, an indepen
 - An early rerun exposed a missing provider field on a recording created by the initial development build. The parser now accepts an unknown provider on that older record. The previously seeded workspace reopened successfully.
 
 The PR records the final check counts. The verification scope excludes live provider behavior, a production restore, deployment and real athlete data.
+
+## Confirmed Garmin imports
+
+The follow-up to [PR #456](https://github.com/bidulelabs/athlete-panel/pull/456) replaces the earlier activity details request with Garmin's [documented original file download](https://github.com/garmin/connect-personal-api-python#downloading-activity-files). The owner requested downloads only for confirmed race recordings. Regular sync, matching searches and past effort proposals use local data for route decisions. Previously saved GPX files are retained.
+
+- [Archive tests](../../tests/unit/garmin-route.test.ts) cover synthetic FIT and GPX originals, integrity, unsafe names, size checks and unsupported files. The [transport tests](../../tests/unit/garmin.test.ts) cover binary responses, 401 retry, 429 cooldown and rejection of the old endpoint.
+- [Garmin integration](../../tests/integration/garmin.test.ts) exercised the real client against intercepted HTTP responses, including an uncached token, account-qualified activity ID, owner confirmation, normalized GPX, undo and reuse with imports paused. The fixture has 30 source points. The rendered route is resampled, so the test checks source point count and distance independently.
+- [Matching integration](../../tests/integration/race-matching.test.ts) covers owner approval, grant revocation during retrieval, ordered downloads and rollback of both activity caches on a failed second track. [Past effort integration](../../tests/integration/agent-race-efforts.test.ts) covers local reuse and refusal to fetch missing tracks.
+- Local verification passed 2,409 unit tests and 870 integration tests, the production build and the desktop and phone matching workflow in both themes. The PR reports the broader browser run. No live Garmin credentials, real records or production services were used.

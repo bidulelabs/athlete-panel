@@ -4,7 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- Open **Ride recordings** on a linked cycling workout in Calendar or Training plans to [compare Garmin and Trainer](features/activity-summary.md#workout-ride-recordings), link both sources or remove one. Run the normal plugin upgrade to refresh the Activity Records version and reload the web app. Existing combined rides need no reimport.
+- Open **Ride recordings** on a linked cycling workout in Calendar or Training plans to [compare Garmin and Trainer](features/activity-summary.md#workout-ride-recordings), link both sources or remove one. Run the normal plugin upgrade to refresh the Activity Records and Training versions and reload the web app. Existing combined rides need no reimport.
 
 ## v0.18.0 (2026-12-21)
 

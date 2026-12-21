@@ -65,7 +65,7 @@ for (const theme of ['light', 'dark']) {
       action: 'workout.link',
       id,
       expectedRevision: 1,
-      activityId: trainer,
+      activityId: theme === 'light' ? trainer : watch,
     });
     const open = async () => {
       await page.goto('/calendar?date=' + date + '&workout=' + id);
@@ -74,7 +74,7 @@ for (const theme of ['light', 'dark']) {
     await open();
     const dialog = page.getByRole('dialog', { name: 'Ride recordings' });
     const picker = dialog.getByLabel('Second recording');
-    await picker.selectOption(watch);
+    await picker.selectOption(theme === 'light' ? watch : trainer);
     await expect(dialog.getByText('190 W avg')).toBeVisible();
     await expect(dialog.getByText('152 bpm avg')).toBeVisible();
     await dialog.getByText('View Garmin recording').click();

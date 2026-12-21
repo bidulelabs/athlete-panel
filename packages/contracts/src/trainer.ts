@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { activitySchema, revisionSchema, timestampSchema } from './domain';
+import { dateSchema, activitySchema, revisionSchema, timestampSchema } from './domain';
 
 // Offsets use the active ride clock. Omitted seconds are not zero BPM.
 export const maxTrainerSamples = 18000;
@@ -45,3 +45,27 @@ export const trainerCandidatesSchema = z.array(
   z.object({ trainer: candidate, watch: candidate, linkedElsewhere: z.boolean() }),
 );
 export const trainerCardioSchema = z.object({ heartSamples });
+
+export const rideSourcesInput = z
+  .object({ workout: reference, date: dateSchema.optional() })
+  .strict();
+export const rideSourcesOutput = z.object({
+  primary: activitySchema,
+  choices: z.array(
+    z.object({
+      activity: activitySchema,
+      state: z.enum(['linked', 'suggested', 'available', 'separate']),
+      conflict: z.string().nullable(),
+      canKeepGarmin: z.boolean(),
+    }),
+  ),
+});
+export const rideSourceDecision = z
+  .object({
+    workout: reference,
+    trainer: reference,
+    garmin: reference,
+    action: z.enum(['combine', 'keep-separate', 'remove-garmin', 'remove-trainer']),
+    idempotencyKey: z.uuid(),
+  })
+  .strict();

@@ -30,6 +30,7 @@ export const pages = [
 export const slots = [
 {...{"id":"welcome","kind":"workspace","title":"Welcome setup"},kind:"workspace" as const,pluginId:"athlete",component:Contributions1["welcome"]},
 {...{"id":"trainer-sync","kind":"workspace","title":"Pending trainer rides"},kind:"workspace" as const,pluginId:"activity-records",component:Contributions2["trainer-sync"]},
+{...{"id":"ride-sources","kind":"workout-actions","title":"Ride recordings"},kind:"workout-actions" as const,pluginId:"activity-records",component:Contributions2["ride-sources"]},
 {...{"id":"todays-workouts","kind":"navigation-fact","title":"Today's workouts"},kind:"navigation-fact" as const,pluginId:"calendar",component:Contributions3["todays-workouts"]},
 {...{"id":"offline-calendar","kind":"workspace","title":"Offline calendar"},kind:"workspace" as const,pluginId:"calendar",component:Contributions3["offline-calendar"]},
 {...{"id":"last-sync","kind":"navigation-fact","title":"Last sync"},kind:"navigation-fact" as const,pluginId:"garmin",component:Contributions4["last-sync"]},

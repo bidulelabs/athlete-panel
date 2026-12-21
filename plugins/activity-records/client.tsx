@@ -43,11 +43,12 @@ import { logCompleteness, logSentence, type LogCompleteness } from './log-comple
 import { activityMetricSummary } from './summary';
 import { useActivitiesInRange } from './use-activities-in-range';
 import { ActivityMetrics, ActivitySportControl, DownloadActivityRoute } from './public/client';
+import { RideSourcesAction } from './ride-sources-dialog';
 import { TrainerSync } from './trainer-sync';
 import { TrainerMatches } from './trainer-matches';
 import './client.css';
 
-export const contributions = { 'trainer-sync': TrainerSync };
+export const contributions = { 'trainer-sync': TrainerSync, 'ride-sources': RideSourcesAction };
 
 type Row = { kind: 'import'; activity: ActivityRecord } | { kind: 'manual'; workout: Workout };
 const rowDate = (row: Row) =>

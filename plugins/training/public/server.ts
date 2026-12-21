@@ -19,5 +19,5 @@ export {
 } from '../calendar-read';
 export { recentChanges } from '../history-read';
 export { autoLinkImportedActivities } from '../automatic-linking';
-export { reconcileImportedCompletion } from '../imported-completion';
+export { relinkRide, reconcileImportedCompletion } from '../imported-completion';
 export { findRaceEvent } from '../race-events';

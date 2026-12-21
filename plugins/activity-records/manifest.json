@@ -2,7 +2,7 @@
   "id": "activity-records",
   "name": "Activity history",
   "description": "Normalized activities and health history",
-  "version": "2.11.0",
+  "version": "2.12.0",
   "hostApi": "^1.5.0",
   "dependencies": {
     "training": "^2.37.0"
@@ -40,6 +40,11 @@
       "id": "trainer-sync",
       "kind": "workspace",
       "title": "Pending trainer rides"
+    },
+    {
+      "id": "ride-sources",
+      "kind": "workout-actions",
+      "title": "Ride recordings"
     }
   ]
 }

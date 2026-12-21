@@ -20,7 +20,7 @@ import { addDays, formatDateInTimeZone } from '../training/public/shared';
 import { reconcileTrainerMatches } from './trainer-reconciliation';
 
 const contracts = operationContracts['activity-records'];
-function requireOwner(context: OperationContext) {
+export function requireOwner(context: OperationContext) {
   assert(
     context.actor === 'owner' && !context.demoSessionHash,
     'forbidden',

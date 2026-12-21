@@ -26462,6 +26462,430 @@
           }
         }
       },
+      "ride-sources": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "workout": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "expectedRevision": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "expectedRevision"
+              ],
+              "additionalProperties": false
+            },
+            "date": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          "required": [
+            "workout"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "primary": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "choices": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "activity": {
+                    "$ref": "#/$defs/__schema0"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "linked",
+                      "suggested",
+                      "available",
+                      "separate"
+                    ]
+                  },
+                  "conflict": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "canKeepGarmin": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "activity",
+                  "state",
+                  "conflict",
+                  "canKeepGarmin"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "primary",
+            "choices"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "revision": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "provider": {
+                  "type": "string",
+                  "enum": [
+                    "garmin",
+                    "apple-health",
+                    "trainer"
+                  ]
+                },
+                "externalId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                "sport": {
+                  "$ref": "#/$defs/__schema1"
+                },
+                "sportSubgroup": {
+                  "$ref": "#/$defs/__schema2"
+                },
+                "sportResolution": {
+                  "$ref": "#/$defs/__schema3"
+                },
+                "importedSport": {
+                  "type": "object",
+                  "properties": {
+                    "sport": {
+                      "$ref": "#/$defs/__schema1"
+                    },
+                    "sportSubgroup": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "sportResolution": {
+                      "$ref": "#/$defs/__schema3"
+                    }
+                  },
+                  "required": [
+                    "sport"
+                  ],
+                  "additionalProperties": false
+                },
+                "garminActivityType": {
+                  "type": "object",
+                  "properties": {
+                    "typeKey": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "typeId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\d+$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "parentTypeId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\d+$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "typeKey",
+                    "typeId",
+                    "parentTypeId"
+                  ],
+                  "additionalProperties": false
+                },
+                "appleHealth": {
+                  "type": "object",
+                  "properties": {
+                    "recordingSource": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    },
+                    "workoutType": {
+                      "$ref": "#/$defs/__schema1"
+                    },
+                    "routeAvailable": {
+                      "type": "boolean"
+                    },
+                    "estimatedElevationMeters": {
+                      "$ref": "#/$defs/__schema4"
+                    }
+                  },
+                  "required": [
+                    "recordingSource",
+                    "workoutType",
+                    "routeAvailable",
+                    "estimatedElevationMeters"
+                  ],
+                  "additionalProperties": false
+                },
+                "averagePowerWatts": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "trainerPartial": {
+                  "type": "boolean"
+                },
+                "garminRouteAvailable": {
+                  "type": "boolean"
+                },
+                "trainingStressScore": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "intensityFactor": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "normalizedPowerWatts": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "startedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "localDate": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "dateSource": {
+                  "type": "string",
+                  "enum": [
+                    "provider",
+                    "inferred"
+                  ]
+                },
+                "durationSeconds": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "distanceMeters": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "elevationMeters": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "elevationLossMeters": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "averageHeartRateBpm": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxHeartRateBpm": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "heartRateZoneSeconds": {
+                  "anyOf": [
+                    {
+                      "minItems": 5,
+                      "maxItems": 5,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/__schema4"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "provenance": {
+                  "type": "object",
+                  "properties": {
+                    "sourceAccountId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "source": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    },
+                    "restingHeartRateMayBeMinimum": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "sourceAccountId",
+                    "source"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "id",
+                "revision",
+                "provider",
+                "externalId",
+                "title",
+                "sport",
+                "startedAt",
+                "localDate",
+                "dateSource",
+                "durationSeconds",
+                "distanceMeters",
+                "elevationMeters",
+                "averageHeartRateBpm"
+              ],
+              "additionalProperties": false
+            },
+            "__schema1": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "__schema2": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema1"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "__schema3": {
+              "type": "string",
+              "enum": [
+                "resolved",
+                "unresolved"
+              ]
+            },
+            "__schema4": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "change-ride-sources": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "workout": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "trainer": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "garmin": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "combine",
+                "keep-separate",
+                "remove-garmin",
+                "remove-trainer"
+              ]
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "required": [
+            "workout",
+            "trainer",
+            "garmin",
+            "action",
+            "idempotencyKey"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "expectedRevision": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "expectedRevision"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "ok"
+          ],
+          "additionalProperties": false
+        }
+      },
       "resolve-ride": {
         "input": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",

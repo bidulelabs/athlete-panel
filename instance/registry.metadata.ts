@@ -97,12 +97,12 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.11.0",
+    "version": "2.12.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.11.0",
+      "version": "2.12.0",
       "hostApi": "^1.5.0",
       "dependencies": {
         "training": "^2.37.0"
@@ -129,6 +129,11 @@ export const registry = [
           "id": "trainer-sync",
           "kind": "workspace",
           "title": "Pending trainer rides"
+        },
+        {
+          "id": "ride-sources",
+          "kind": "workout-actions",
+          "title": "Ride recordings"
         }
       ],
       "schema": "activity_records",

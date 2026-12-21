@@ -41,3 +41,29 @@ export function reconcileImportedCompletion(
     },
   };
 }
+
+// A paired ride still has one completion. Preserve its log and only move the
+// source pointer and the measurements owned by the recording.
+export function relinkRide(workout: Workout, activity: Activity): EntityChange {
+  const completion = workout.completion;
+  if (!completion?.activityId || workout.sport !== 'cycling' || !canLinkSport(workout, activity))
+    fail('INVALID_LINK', 'Choose a compatible cycling recording.');
+  return {
+    entity: 'workout',
+    id: workout.id,
+    before: workout,
+    after: {
+      ...workout,
+      revision: workout.revision + 1,
+      completion: {
+        ...completion,
+        source: activity.provider,
+        activityId: activity.id,
+        linkMethod: 'manual',
+        performedDate: activity.localDate,
+        durationSeconds: activity.durationSeconds,
+        distanceMeters: activity.distanceMeters,
+      },
+    },
+  };
+}

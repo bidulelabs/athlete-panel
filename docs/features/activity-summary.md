@@ -17,6 +17,20 @@ A [Trainer ride](trainer-control.md) is a cycling activity. The owner can review
 
 [Trainer integration tests](../../tests/integration/trainer-ride.test.ts) cover both decisions, midnight matches and Apple Health corrections and withdrawals. [Garmin tests](../../tests/integration/garmin.test.ts) cover distance and sport changes. The new [Activity Records migration](../../plugins/activity-records/migrations/007-trainer.sql) stores private samples and review decisions.
 
+### Workout ride recordings
+
+[Request #458](https://github.com/bidulelabs/athlete-panel/issues/458) extends the existing pair decision to Calendar and Training plans. Link the first cycling recording using the normal workout flow. In the workout details, select **Ride recordings** to inspect both originals, including a pair combined in Activities. Select a different date to find a missed recording or refresh after a delayed sync. Suggested matches use the same overlap rule. A manual selection needs explicit confirmation even when start times coincide.
+
+| Action | Expected outcome |
+| --- | --- |
+| Link both recordings starting from Garmin or Trainer | A single Trainer completion supplies recorded totals, including any gaps filled by Garmin. Preserve the existing status, notes, effort and log files. |
+| Keep separate | Both activities still count. Suppress the suggestion and retain the option to combine by hand. |
+| Unlink one source | Keep the other source and the log. Both activities are visible separately. Keeping Garmin requires a compatible workout sport and no other paired watch on the Trainer ride. |
+| Select a recording already used elsewhere | Explain the conflict. Do not silently move a recording or replace another watch. |
+| Repeat or retry a decision | Check the workout and both recording revisions under the write lock. Reject stale or incompatible choices and replay identical requests once. |
+
+The private owner operations `ride-sources` (read) and `change-ride-sources` (write) use the [Trainer contracts](../../packages/contracts/src/trainer.ts). They require a workout ID and revision. Writes include both source IDs, their revisions, the decision and a retry key. Existing links remain valid. See the [decision](../decisions/052-workout-ride-sources.md), [integration coverage](../../tests/integration/trainer-ride.test.ts) and [browser checks](../../tests/e2e/ride-sources.spec.ts).
+
 ## Intended behavior
 
 Specification status: approved scope. Requirement source: [issue #75](https://github.com/bidulelabs/athlete-panel/issues/75) and the owner's request to implement it on 2026-11-02.

@@ -15,6 +15,7 @@ import {
   resolveRide,
   rideCardio,
 } from '../../plugins/activity-records/trainer';
+import { rideSources, changeRideSources } from '../../plugins/activity-records/ride-sources';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import { activityIdsInRange } from '../../plugins/activity-records/public/server';
 import { importAppleBatch } from '../../plugins/apple-health/import';
@@ -416,4 +417,144 @@ it('supplements a linked partial ride from Apple Health only after review and su
   expect(replay.activities).toHaveLength(2);
   expect(replay.activities.find((a) => a.id === saved.id)?.averageHeartRateBpm).toBe(145);
   expect(await rideMatches(period, owner)).toEqual([]);
+});
+
+describe('Workout ride recordings', () => {
+  const ref = (id: string, expectedRevision = 1) => ({ id, expectedRevision });
+  async function setup(garminFirst: boolean) {
+    const id = randomUUID();
+    const saved = await saveRide({ ...input(), heartSamples: [] }, owner);
+    const trainer = (await loadWorkspace()).activities[0]!;
+    const garmin = {
+      ...trainer,
+      id: randomUUID(),
+      provider: 'garmin' as const,
+      externalId: 'watch',
+      averageHeartRateBpm: 141,
+      averagePowerWatts: 171,
+      distanceMeters: 4200,
+      trainingStressScore: 15,
+      durationSeconds: 605,
+    };
+    await transaction((tx) => recordsRepository.save('activity', garmin, tx));
+    await mutate({
+      commands: [
+        {
+          action: 'workout.create',
+          values: {
+            id,
+            title: 'Indoor',
+            sport: 'cycling',
+            schedule: { kind: 'independent', date },
+          },
+        },
+      ],
+      idempotencyKey: randomUUID(),
+    });
+    await mutate({
+      commands: [
+        { action: 'workout.link', ...ref(id), activityId: garminFirst ? garmin.id : saved.id },
+      ],
+      idempotencyKey: randomUUID(),
+    });
+    await mutate({
+      commands: [
+        {
+          action: 'workout.complete',
+          ...ref(id, 2),
+          values: { status: 'completed', performedDate: date, notes: 'Stay steady', rpe: 6 },
+        },
+      ],
+      idempotencyKey: randomUUID(),
+    });
+    return {
+      workout: ref(id, 3),
+      trainer: ref(saved.id),
+      garmin: ref(garmin.id),
+      action: 'combine',
+      idempotencyKey: randomUUID(),
+    };
+  }
+  it.each([true, false])(
+    'keeps the log when either source was linked first, Garmin first %s',
+    async (first) => {
+      const req = await setup(first);
+      const review = await rideSources({ workout: req.workout }, owner);
+      expect(review.choices[0]?.state).toBe('suggested');
+      await changeRideSources(req, owner);
+      await changeRideSources(req, owner);
+      const s = await loadWorkspace();
+      expect(s.activities).toHaveLength(1);
+      expect(s.activities[0]).toMatchObject({
+        durationSeconds: 600,
+        distanceMeters: 4200,
+        averagePowerWatts: 198,
+        averageHeartRateBpm: 141,
+        trainingStressScore: 15,
+      });
+      expect(s.workouts[0]?.completion).toMatchObject({
+        activityId: req.trainer.id,
+        distanceMeters: 4200,
+        notes: 'Stay steady',
+        rpe: 6,
+      });
+      const workout = ref(req.workout.id, 4);
+      const combined = await rideSources({ workout }, owner);
+      expect(combined.primary.averageHeartRateBpm).toBeNull();
+      expect(combined.choices[0]).toMatchObject({
+        state: 'linked',
+        activity: { id: req.garmin.id, averagePowerWatts: 171 },
+      });
+      await changeRideSources(
+        {
+          ...req,
+          workout,
+          action: first ? 'remove-trainer' : 'remove-garmin',
+          idempotencyKey: randomUUID(),
+        },
+        owner,
+      );
+      const after = await loadWorkspace();
+      expect(after.activities).toHaveLength(2);
+      expect(after.workouts[0]?.completion).toMatchObject({
+        activityId: first ? req.garmin.id : req.trainer.id,
+        notes: 'Stay steady',
+        rpe: 6,
+        distanceMeters: first ? 4200 : null,
+      });
+      expect((await rideSources({ workout: ref(workout.id, 5) }, owner)).choices[0]?.state).toBe(
+        'separate',
+      );
+    },
+  );
+  it('protects links on other workouts and stale reviews', async () => {
+    const req = await setup(false);
+    const id = randomUUID();
+    await mutate({
+      commands: [
+        {
+          action: 'workout.create',
+          values: {
+            id,
+            title: 'Other ride',
+            sport: 'cycling',
+            schedule: { kind: 'independent', date: '2026-03-17' },
+          },
+        },
+      ],
+      idempotencyKey: randomUUID(),
+    });
+    await mutate({
+      commands: [{ action: 'workout.link', ...ref(id), activityId: req.garmin.id }],
+      idempotencyKey: randomUUID(),
+    });
+    expect((await rideSources({ workout: req.workout }, owner)).choices[0]?.conflict).toContain(
+      'Other ride',
+    );
+    await expect(changeRideSources(req, owner)).rejects.toThrow('Other ride');
+    await expect(
+      changeRideSources({ ...req, workout: ref(req.workout.id) }, owner),
+    ).rejects.toThrow('Reopen');
+    expect((await loadWorkspace()).activities).toHaveLength(2);
+  });
 });

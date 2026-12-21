@@ -4,7 +4,7 @@ import { persistAndAudit } from '../../instance/commit';
 import { applyCommands } from './engine';
 import { automaticActivityMatches } from './activity-matching';
 
-/** Match first imports under the domain lock. Deferred jobs also supply their durable start time. */
+/** Match the eligible first imports under the domain lock. */
 export async function autoLinkImportedActivities(
   tx: Transaction,
   dates: string | readonly string[],
@@ -16,21 +16,11 @@ export async function autoLinkImportedActivities(
     records: 'linked',
     activityDates: typeof dates === 'string' ? [dates] : dates,
   });
-  // Manual associations and sport edits while this scan was pending are explicit decisions.
-  // Newly inserted IDs cannot have associations before their import jobs began. Keep that
-  // lower bound across retries; the activity's performed date or matching job start is unsafe.
-  const prior = importsStartedAt
-    ? await tx<{ id: string }[]>`
-    select distinct case when change->>'entity'='activity' then change->>'id'
-      else coalesce(change->'after'->'completion'->>'activityId', change->'before'->'completion'->>'activityId') end as id
-    from host.changes, lateral jsonb_array_elements(changes) as change
-    where created_at >= ${importsStartedAt} and
-      ((change->>'entity'='workout' and (change->'after'->'completion'->>'activityId'=any(${activityIds}) or
-       change->'before'->'completion'->>'activityId'=any(${activityIds})))
-       or (actor='owner' and change->>'entity'='activity' and change->>'id'=any(${activityIds})))`
-    : [];
-  const excluded = new Set(prior.map((row) => row.id));
-  const eligible = new Set(activityIds.filter((id) => !excluded.has(id)));
+  const eligible = new Set(
+    importsStartedAt
+      ? await eligibleImportedActivityIds(tx, activityIds, importsStartedAt)
+      : activityIds,
+  );
   const commands = automaticActivityMatches(state, eligible);
   // Each association is independently reviewable and undoable; imported facts aren't in this audit.
   let current = state;
@@ -40,4 +30,24 @@ export async function autoLinkImportedActivities(
     current = result.state;
   }
   return commands.length;
+}
+
+export async function eligibleImportedActivityIds(
+  tx: Transaction,
+  activityIds: string[],
+  importsStartedAt: Date,
+) {
+  // Manual associations and sport edits while this scan was pending are explicit decisions.
+  // Newly inserted IDs cannot have associations before their import jobs began. Keep that
+  // lower bound across retries; the activity's performed date or matching job start is unsafe.
+  const prior = await tx<{ id: string }[]>`
+    select distinct case when change->>'entity'='activity' then change->>'id'
+      else coalesce(change->'after'->'completion'->>'activityId', change->'before'->'completion'->>'activityId') end as id
+    from host.changes, lateral jsonb_array_elements(changes) as change
+    where created_at >= ${importsStartedAt} and
+      ((change->>'entity'='workout' and (change->'after'->'completion'->>'activityId'=any(${activityIds}) or
+       change->'before'->'completion'->>'activityId'=any(${activityIds})))
+       or (actor='owner' and change->>'entity'='activity' and change->>'id'=any(${activityIds})))`;
+  const excluded = new Set(prior.map((row) => row.id));
+  return activityIds.filter((id) => !excluded.has(id));
 }

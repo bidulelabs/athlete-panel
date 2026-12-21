@@ -8,7 +8,7 @@ Show recorded activity duration and distance with their measurement coverage. Le
 
 ## Trainer and watch recordings
 
-A [Trainer ride](trainer-control.md) is a cycling activity. The owner can review average power, heart rate and recorded zone time in its details. Activity Records compares the selected period's rides against Garmin and Apple Health cycling activities. A candidate needs start times within ten minutes and overlap of at least half the shorter recorded duration. These thresholds suggest a review only.
+A [Trainer ride](trainer-control.md) is a cycling activity. The owner can review average power, heart rate and recorded zone time in its details. Activity Records compares the selected period's rides against Garmin and Apple Health cycling activities. A candidate needs start times within ten minutes and overlap of at least half the shorter recorded duration. These thresholds identify possible matches for review. Automatic linking uses the stricter conditions below.
 
 - **Combine rides** counts the pair once in the workspace, charts and activity history. Trainer supplies duration and all its known measurements. The watch supplies only missing values. Both original identities survive importer retries. A watch already linked to another workout must be unlinked first.
 - **Keep separate** retains two activities and dismisses that pair. Both actions check the revisions, require owner access and tolerate repeat submission.
@@ -30,6 +30,23 @@ A [Trainer ride](trainer-control.md) is a cycling activity. The owner can review
 | Repeat or retry a decision | Check the workout and both recording revisions under the write lock. Reject stale or incompatible choices and replay identical requests once. |
 
 The private owner operations `ride-sources` (read) and `change-ride-sources` (write) use the [Trainer contracts](../../packages/contracts/src/trainer.ts). They require a workout ID and revision. Writes include both source IDs, their revisions, the decision and a retry key. Existing links remain valid. See the [decision](../decisions/052-workout-ride-sources.md), [integration coverage](../../tests/integration/trainer-ride.test.ts) and [browser checks](../../tests/e2e/ride-sources.spec.ts).
+
+#### Automatic linking and Undo
+
+The owner requested automatic pairing and recovery in [PR #459](https://github.com/bidulelabs/athlete-panel/pull/459). One recording must already be linked to a cycling workout. A completed Garmin scan can supply the second recording. A late Trainer save can also join a workout already linked to Garmin. If Trainer specifies a workout, it must be that workout.
+
+| Check | Automatic link requires |
+| --- | --- |
+| Source and sport | One Garmin cycling activity and one Trainer cycling activity, both with positive durations. |
+| Start times | At most five minutes apart, including across midnight. |
+| Duration difference | At most 10% of Trainer's duration in either direction. |
+| Time together | The two recorded intervals overlap by at least 90% of the shorter duration. |
+| Ambiguity | Each recording has only one plausible counterpart using the broader ten-minute and half-duration review thresholds. |
+| Ownership | No conflicting workout, other paired recording or prior decision on this pair. |
+
+A private workspace notification shows the workout and the recording that will remain after **Undo**. The notice survives reload and a closed browser. Dismiss it to keep the pair. **Ride recordings → Undo automatic link** remains available. Undo keeps both activities, restores the first source and its link method, retains subsequent log edits and marks the pair **Kept separate**. Source corrections still apply to the original data. A stale action requires a fresh review.
+
+The owner operations `ride-link-notices` and `dismiss-ride-link` use the [ride contracts](../../packages/contracts/src/trainer.ts). Undo uses the same revision-checked removal as manual review. Run `pnpm db:migrate` for [migration 008](../../plugins/activity-records/migrations/008-automatic-ride-links.sql) when upgrading the app and worker together. Previous decisions remain unchanged. No historical sweep runs. [Threshold tests](../../tests/unit/ride-matching.test.ts) · [Garmin job tests](../../tests/integration/garmin.test.ts) · [Verification](../plans/workout-ride-sources.md)
 
 ## Intended behavior
 

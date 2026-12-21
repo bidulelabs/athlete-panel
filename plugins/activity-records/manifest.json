@@ -22,7 +22,8 @@
     "migrations/004-activity-routes.sql",
     "migrations/005-apple-workout-sports.sql",
     "migrations/006-apple-sport-aliases.sql",
-    "migrations/007-trainer.sql"
+    "migrations/007-trainer.sql",
+    "migrations/008-automatic-ride-links.sql"
   ],
   "services": [],
   "jobs": [],
@@ -45,6 +46,11 @@
       "id": "ride-sources",
       "kind": "workout-actions",
       "title": "Ride recordings"
+    },
+    {
+      "id": "ride-link-notice",
+      "kind": "workspace",
+      "title": "Automatic ride links"
     }
   ]
 }

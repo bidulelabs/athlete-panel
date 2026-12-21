@@ -134,6 +134,11 @@ export const registry = [
           "id": "ride-sources",
           "kind": "workout-actions",
           "title": "Ride recordings"
+        },
+        {
+          "id": "ride-link-notice",
+          "kind": "workspace",
+          "title": "Automatic ride links"
         }
       ],
       "schema": "activity_records",
@@ -144,7 +149,8 @@ export const registry = [
         "migrations/004-activity-routes.sql",
         "migrations/005-apple-workout-sports.sql",
         "migrations/006-apple-sport-aliases.sql",
-        "migrations/007-trainer.sql"
+        "migrations/007-trainer.sql",
+        "migrations/008-automatic-ride-links.sql"
       ],
       "services": [],
       "jobs": [],
@@ -201,16 +207,16 @@ export const registry = [
   {
     "path": "plugins/garmin",
     "enabled": true,
-    "version": "2.9.0",
+    "version": "2.10.0",
     "manifest": {
       "id": "garmin",
       "name": "Garmin import",
       "description": "Personal API activities and health imports",
-      "version": "2.9.0",
+      "version": "2.10.0",
       "hostApi": "^1.10.0",
       "dependencies": {
-        "activity-records": "^2.7.0",
-        "training": "^2.14.0"
+        "activity-records": "^2.12.0",
+        "training": "^2.40.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -631,4 +637,4 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="0cea171ba4c0620e29b350056240a78c061bc10613c612a28ddec8e8aae3b4f3";
+export const schemaSignature="adcf7327899e611f120ecc6e98d52d72f70a2bfdd460520ba3a44399ab98edea";

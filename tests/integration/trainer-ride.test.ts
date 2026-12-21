@@ -17,7 +17,13 @@ import {
   resolveRide,
   rideCardio,
 } from '../../plugins/activity-records/trainer';
-import { rideSources, changeRideSources } from '../../plugins/activity-records/ride-sources';
+import { pairImportedGarminRides } from '../../plugins/activity-records/public/server';
+import {
+  rideSources,
+  changeRideSources,
+  rideLinkNotices,
+  dismissRideLink,
+} from '../../plugins/activity-records/ride-sources';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import { activityIdsInRange } from '../../plugins/activity-records/public/server';
 import { importAppleBatch } from '../../plugins/apple-health/import';
@@ -618,6 +624,44 @@ describe('Workout ride recordings', () => {
       await libraryOperations['workout-files']({ workoutIds: [id], preparationOnly: false }, owner),
     ).toMatchObject([{ workoutId: id, file: image, usage: 'log' }]);
   });
+  it('preserves manual links and log edits made after automatic pairing and refuses stale Undo', async () => {
+    const req = await setup(false);
+    await transaction((tx) => pairImportedGarminRides(tx, date, [req.garmin.id]));
+    expect(() => rideLinkNotices({}, { actor: 'agent' })).toThrow();
+    expect(() => dismissRideLink({}, { actor: 'agent' })).toThrow();
+    const [notice] = await rideLinkNotices({}, owner);
+    const undo = { ...req, workout: notice!.workout, action: 'remove-garmin' };
+    await mutate({
+      commands: [
+        {
+          action: 'workout.complete',
+          ...notice!.workout,
+          values: {
+            status: 'completed',
+            performedDate: date,
+            notes: 'Revised after linking',
+            rpe: 7,
+          },
+        },
+      ],
+      idempotencyKey: randomUUID(),
+    });
+    await expect(changeRideSources(undo, owner)).rejects.toMatchObject({ code: 'STALE_REVISION' });
+    const [updated] = await rideLinkNotices({}, owner);
+    await changeRideSources(
+      { ...undo, workout: updated!.workout, idempotencyKey: randomUUID() },
+      owner,
+    );
+    expect((await loadWorkspace()).workouts[0]?.completion).toMatchObject({
+      source: 'trainer',
+      linkMethod: 'manual',
+      notes: 'Revised after linking',
+      rpe: 7,
+      distanceMeters: null,
+    });
+    expect(await rideLinkNotices({}, owner)).toHaveLength(0);
+  });
+
   it('protects links on other workouts and stale reviews', async () => {
     const req = await setup(false);
     const id = randomUUID();
@@ -642,6 +686,9 @@ describe('Workout ride recordings', () => {
     expect((await rideSources({ workout: req.workout }, owner)).choices[0]?.conflict).toContain(
       'Other ride',
     );
+    const result = await transaction((tx) => pairImportedGarminRides(tx, date, [req.garmin.id]));
+    expect(result.linked).toBe(0);
+    expect(await rideLinkNotices({}, owner)).toEqual([]);
     await expect(changeRideSources(req, owner)).rejects.toThrow('Other ride');
     await expect(
       changeRideSources({ ...req, workout: ref(req.workout.id) }, owner),

@@ -18,6 +18,6 @@ export {
   withRecordedCompletions,
 } from '../calendar-read';
 export { recentChanges } from '../history-read';
-export { autoLinkImportedActivities } from '../automatic-linking';
+export { autoLinkImportedActivities, eligibleImportedActivityIds } from '../automatic-linking';
 export { relinkRide, reconcileImportedCompletion } from '../imported-completion';
 export { findRaceEvent } from '../race-events';

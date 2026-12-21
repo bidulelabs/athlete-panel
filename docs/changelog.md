@@ -4,7 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- Open **Ride recordings** on a linked cycling workout in Calendar or Training plans to [compare Garmin and Trainer](features/activity-summary.md#workout-ride-recordings), link both sources or remove one. Run the normal plugin upgrade to refresh the Activity Records and Training versions and reload the web app. Existing combined rides need no reimport.
+- Athlete Panel can [link Garmin and Trainer automatically](features/activity-summary.md#automatic-linking-and-undo) when both recordings clearly match one workout. Use **Undo** in the notification or **Ride recordings** in Calendar and Training plans. Ambiguous rides stay available for review. Run `pnpm db:migrate` for Activity Records migration 008 and upgrade the web app and worker together. Existing combined rides need no reimport.
 
 ## v0.18.0 (2026-12-21)
 

@@ -46,6 +46,16 @@ export const trainerCandidatesSchema = z.array(
 );
 export const trainerCardioSchema = z.object({ heartSamples });
 
+const originalRideSource = z.enum(['trainer', 'garmin']);
+export const rideLinkNotice = z.object({
+  noticeId: z.uuid(),
+  workout: reference,
+  trainer: reference,
+  garmin: reference,
+  title: z.string(),
+  date: dateSchema,
+  original: originalRideSource,
+});
 export const rideSourcesInput = z
   .object({ workout: reference, date: dateSchema.optional() })
   .strict();
@@ -57,6 +67,7 @@ export const rideSourcesOutput = z.object({
       state: z.enum(['linked', 'suggested', 'available', 'separate']),
       conflict: z.string().nullable(),
       canKeepGarmin: z.boolean(),
+      original: originalRideSource.optional(),
     }),
   ),
 });

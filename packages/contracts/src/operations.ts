@@ -9,6 +9,7 @@ import {
   trainerRideSchema,
   trainerMatchSchema,
   rideSourcesInput,
+  rideLinkNotice,
   rideSourcesOutput,
   rideSourceDecision,
   trainerCandidatesSchema,
@@ -212,6 +213,14 @@ export const operationContracts = {
       ),
       readOnly: true,
     },
+    'ride-link-notices': {
+      ...operation(z.object({}).strict(), z.array(rideLinkNotice)),
+      readOnly: true,
+    },
+    'dismiss-ride-link': operation(
+      z.object({ noticeId: z.uuid(), idempotencyKey: z.uuid() }).strict(),
+      ok,
+    ),
     'ride-sources': { ...operation(rideSourcesInput, rideSourcesOutput), readOnly: true },
     'change-ride-sources': operation(rideSourceDecision, ok),
     'resolve-ride': operation(trainerMatchSchema, ok),

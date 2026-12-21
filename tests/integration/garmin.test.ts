@@ -14,6 +14,13 @@ import {
 import { loadWorkspace } from '../../instance/services';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import { setActivitySport } from '../../plugins/activity-records/set-sport';
+import {
+  changeRideSources,
+  dismissRideLink,
+  rideLinkNotices,
+  rideSources,
+} from '../../plugins/activity-records/ride-sources';
+import { pairImportedGarminRides } from '../../plugins/activity-records/public/server';
 import { resolveRide, saveRide } from '../../plugins/activity-records/trainer';
 import { mutate, undoChange } from '../../plugins/training/service';
 import {
@@ -89,7 +96,7 @@ describe('durable Garmin worker with synthetic Personal API', () => {
     await migrate();
   });
   beforeEach(async () => {
-    await connection()`truncate race_analysis.reference_efforts, race_analysis.courses, race_analysis.assets, activity_records.routes, host.jobs, agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals, agent_bridge.planning_reads,host.grants, host.changes, host.idempotency, athlete.records, training.records, activity_records.records, garmin.coverage, garmin.scan_state, garmin.scheduler, garmin.activity_matches`;
+    await connection()`truncate activity_records.trainer_matches,activity_records.trainer_rides,race_analysis.reference_efforts, race_analysis.courses, race_analysis.assets, activity_records.routes, host.jobs, agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals, agent_bridge.planning_reads,host.grants, host.changes, host.idempotency, athlete.records, training.records, activity_records.records, garmin.coverage, garmin.scan_state, garmin.scheduler, garmin.activity_matches`;
     await connection()`delete from host.settings where key in ('garmin','garminToken','maintenance')`;
     activities = [activityRow()];
     sleepRows = [];
@@ -1596,6 +1603,158 @@ describe('durable Garmin worker with synthetic Personal API', () => {
     await runGarminJob(job!);
     return job!;
   }
+  const owner = { actor: 'owner' } as const;
+  async function recordTrainer(id: string) {
+    const wasEnabled = await readRuntimePluginEnabled('trainer-control');
+    await setPluginActivation({ id: 'trainer-control', enabled: true });
+    try {
+      return await saveRide(
+        {
+          idempotencyKey: randomUUID(),
+          workout: { id, expectedRevision: 1 },
+          title: 'Indoor test',
+          startedAt: day + 'T06:00:00Z',
+          durationSeconds: 3600,
+          partial: false,
+          averagePowerWatts: 210,
+          heartSamples: [],
+        },
+        owner,
+      );
+    } finally {
+      await setPluginActivation({ id: 'trainer-control', enabled: wasEnabled });
+    }
+  }
+
+  it.each(['trainer', 'garmin'] as const)(
+    'automatically combines one ride with %s first and remembers Undo',
+    async (first) => {
+      await bootstrap();
+      const id = await plannedRide(first === 'garmin');
+      if (first === 'trainer') expect((await recordTrainer(id)).link).toBe('linked');
+      await takeStep();
+      expect(await rideLinkNotices({}, owner)).toEqual([]);
+      await takeStep();
+      await matchStep();
+      if (first === 'garmin') expect((await recordTrainer(id)).link).toBe('linked');
+      const state = await loadWorkspace();
+      expect(state.activities).toHaveLength(1);
+      expect(state.activities[0]).toMatchObject({
+        provider: 'trainer',
+        distanceMeters: 20000,
+        averagePowerWatts: 210,
+      });
+      const [notice] = await rideLinkNotices({}, owner);
+      expect(notice).toMatchObject({ original: first, workout: { id } });
+      expect(state.workouts[0]?.completion).toMatchObject({
+        source: 'trainer',
+        activityId: notice!.trainer.id,
+        distanceMeters: 20000,
+      });
+      if (first === 'garmin') {
+        expect(state.workouts[0]?.completion).toMatchObject({ notes: 'Keep my notes', rpe: 6 });
+        await dismissRideLink({ noticeId: notice!.noticeId, idempotencyKey: randomUUID() }, owner);
+        expect(await rideLinkNotices({}, owner)).toEqual([]);
+        expect((await rideSources({ workout: notice!.workout }, owner)).choices).toMatchObject([
+          { original: 'garmin', state: 'linked' },
+        ]);
+      }
+      const { workout, trainer, garmin } = notice!;
+      const undo = {
+        workout,
+        trainer,
+        garmin,
+        action: first === 'trainer' ? 'remove-garmin' : 'remove-trainer',
+        idempotencyKey: randomUUID(),
+      };
+      await changeRideSources(undo, owner);
+      await changeRideSources(undo, owner);
+      expect(await rideLinkNotices({}, owner)).toEqual([]);
+      const after = await loadWorkspace();
+      expect(after.activities).toHaveLength(2);
+      expect(after.workouts[0]?.completion).toMatchObject({
+        source: first,
+        activityId: notice![first].id,
+        linkMethod: 'automatic',
+        distanceMeters: first === 'trainer' ? null : 20000,
+      });
+      if (first === 'garmin')
+        expect(after.workouts[0]?.completion).toMatchObject({ notes: 'Keep my notes', rpe: 6 });
+      await transaction((tx) => pairImportedGarminRides(tx, day, [garmin.id]));
+      activities = [activityRow({ duration: 3650 })];
+      await scheduleCursor({ phase: 'recent-activities' });
+      await takeStep();
+      await takeStep();
+      expect((await loadWorkspace()).activities).toHaveLength(2);
+      expect(
+        (
+          await rideSources(
+            { workout: { id, expectedRevision: (await loadWorkspace()).workouts[0]!.revision } },
+            owner,
+          )
+        ).choices[0]?.state,
+      ).toBe('separate');
+    },
+  );
+
+  it('holds ambiguous duplicates on separate pages for review even with another cycling workout', async () => {
+    await bootstrap();
+    const id = await plannedRide();
+    await recordTrainer(id);
+    const other = await plannedRide();
+    let page = 0;
+    blockActivity = async () =>
+      response(page < 2 ? [activityRow({ activityId: String(301 + page++) })] : []);
+    await takeStep();
+    await takeStep();
+    await takeStep();
+    await matchStep();
+    expect(await rideLinkNotices({}, owner)).toEqual([]);
+    const state = await loadWorkspace();
+    expect(state.activities).toHaveLength(3);
+    expect(state.workouts.find((w) => w.id === other)?.completion).toBeNull();
+    expect(state.workouts.find((w) => w.id === id)?.completion?.source).toBe('trainer');
+  });
+
+  it('does not assign a near miss to another workout on the same day', async () => {
+    await bootstrap();
+    const id = await plannedRide();
+    await recordTrainer(id);
+    const other = await plannedRide();
+    activities = [activityRow({ duration: 3200 })];
+    await takeStep();
+    await takeStep();
+    await matchStep();
+    const state = await loadWorkspace();
+    expect(state.activities).toHaveLength(2);
+    expect(state.workouts.find((w) => w.id === other)?.completion).toBeNull();
+    expect(await rideLinkNotices({}, owner)).toEqual([]);
+  });
+
+  it('respects a Keep separate decision while matching is pending', async () => {
+    await bootstrap();
+    const id = await plannedRide();
+    const ride = await recordTrainer(id);
+    await takeStep();
+    const current = await loadWorkspace();
+    const w = current.workouts[0]!;
+    const watch = current.activities.find((a) => a.provider === 'garmin')!;
+    await changeRideSources(
+      {
+        workout: { id, expectedRevision: w.revision },
+        trainer: { id: ride.id, expectedRevision: 1 },
+        garmin: { id: watch.id, expectedRevision: 1 },
+        action: 'keep-separate',
+        idempotencyKey: randomUUID(),
+      },
+      owner,
+    );
+    await takeStep();
+    await matchStep();
+    expect((await loadWorkspace()).activities).toHaveLength(2);
+    expect(await rideLinkNotices({}, owner)).toEqual([]);
+  });
+
   it('matches newly discovered older sessions during initial history, without reenrolling stored rows', async () => {
     await bootstrap();
     const date = '2015-04-12'; // Older than both the recent window and the health-history boundary.

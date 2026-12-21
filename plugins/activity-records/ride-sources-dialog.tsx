@@ -99,6 +99,45 @@ function Contributions({
     </section>
   );
 }
+function LinkedActions({
+  choice,
+  busy,
+  save,
+}: {
+  choice: Choice;
+  busy: boolean;
+  save: (action: 'remove-trainer' | 'remove-garmin') => void;
+}) {
+  return (
+    <>
+      {choice.original && (
+        <strong>
+          Linked automatically · {choice.original === 'trainer' ? 'Trainer' : 'Garmin'} was linked
+          first
+        </strong>
+      )}
+      <p>Unlink one source to keep the other on this workout. Both rides will count separately.</p>
+      <div className="dialog-actions">
+        <Button variant="outline" disabled={busy} onClick={() => save('remove-garmin')}>
+          {choice.original === 'trainer' ? 'Undo automatic link' : 'Unlink Garmin'}
+        </Button>
+        <Button
+          variant="outline"
+          disabled={busy || !choice.canKeepGarmin}
+          onClick={() => save('remove-trainer')}
+        >
+          {choice.original === 'garmin' ? 'Undo automatic link' : 'Unlink Trainer'}
+        </Button>
+      </div>
+      {!choice.canKeepGarmin && (
+        <p>
+          Garmin cannot be the only source. Check the workout sport and other linked recordings.
+        </p>
+      )}
+    </>
+  );
+}
+
 function Compare({
   workout,
   primary,
@@ -142,34 +181,7 @@ function Compare({
         <>
           <Contributions trainer={trainer} garmin={garmin} linked={linked} />
           {linked ? (
-            <>
-              <p>
-                Unlink one source to keep the other on this workout. Both rides will count
-                separately.
-              </p>
-              <div className="dialog-actions">
-                <Button
-                  variant="outline"
-                  disabled={action.busy}
-                  onClick={() => save('remove-garmin')}
-                >
-                  Unlink Garmin
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={action.busy || !choice.canKeepGarmin}
-                  onClick={() => save('remove-trainer')}
-                >
-                  Unlink Trainer
-                </Button>
-              </div>
-              {!choice.canKeepGarmin && (
-                <p>
-                  Garmin cannot be the only source. Check the workout sport and other linked
-                  recordings.
-                </p>
-              )}
-            </>
+            <LinkedActions choice={choice} busy={action.busy} save={save} />
           ) : (
             <>
               {choice.state !== 'suggested' && (

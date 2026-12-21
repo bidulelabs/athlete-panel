@@ -17,6 +17,8 @@ import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { applyCommands, DomainError, effectiveDate } from '../training/public/server';
 import { addDays, formatDateInTimeZone } from '../training/public/shared';
+import { possibleRideMatch } from './ride-matching';
+import { pairSavedTrainer } from './automatic-ride-links';
 import { reconcileTrainerMatches } from './trainer-reconciliation';
 
 const contracts = operationContracts['activity-records'];
@@ -27,6 +29,23 @@ export function requireOwner(context: OperationContext) {
     'Trainer recordings are private.',
     403,
   );
+}
+
+function rideMetrics(ride: TrainerRide) {
+  const heart = ride.heartSamples.map(([, bpm]) => bpm);
+  return {
+    averageHeartRateBpm: heart.length
+      ? Math.round(heart.reduce((a, b) => a + b, 0) / heart.length)
+      : null,
+    maxHeartRateBpm: heart.length ? Math.max(...heart) : null,
+    averagePowerWatts: ride.averagePowerWatts,
+    distanceMeters: null,
+    elevationMeters: null,
+    elevationLossMeters: null,
+    normalizedPowerWatts: null,
+    intensityFactor: null,
+    trainingStressScore: null,
+  };
 }
 
 async function storeRide(
@@ -42,20 +61,7 @@ async function storeRide(
   const state = await loadWorkspace(tx, undefined, { records: 'linked' });
   const workout = state.workouts.find((w) => w.id === ride.workout?.id && w.sport === 'cycling');
   const id = randomUUID();
-  const heart = ride.heartSamples.map(([, bpm]) => bpm);
-  const metrics = {
-    averageHeartRateBpm: heart.length
-      ? Math.round(heart.reduce((a, b) => a + b, 0) / heart.length)
-      : null,
-    maxHeartRateBpm: heart.length ? Math.max(...heart) : null,
-    averagePowerWatts: ride.averagePowerWatts,
-    distanceMeters: null,
-    elevationMeters: null,
-    elevationLossMeters: null,
-    normalizedPowerWatts: null,
-    intensityFactor: null,
-    trainingStressScore: null,
-  };
+  const metrics = rideMetrics(ride);
   const activity = activitySchema.parse({
     id,
     revision: 1,
@@ -75,6 +81,8 @@ async function storeRide(
   await persistChanges([{ entity: 'activity', id, before: null, after: activity }], tx);
   await tx`insert into activity_records.trainer_rides(activity_id,heart_samples,metrics)
    values(${id},${tx.json(ride.heartSamples)},${tx.json(metrics)})`;
+  if (await pairSavedTrainer(tx, activity, state.workouts, ride.workout?.id))
+    return { id, link: 'linked' };
   if (!ride.workout || (workout && !effectiveDate(workout, state.plans)))
     return { id, link: 'independent' };
   if (
@@ -140,22 +148,6 @@ export function rideCardio(body: unknown, context: OperationContext) {
     assert(row, 'NOT_FOUND', 'Ride not found.', 404);
     return { heartSamples: row.heart_samples };
   });
-}
-
-export function possibleRideMatch(trainer: Activity, watch: Activity) {
-  if (
-    trainer.provider !== 'trainer' ||
-    watch.provider === 'trainer' ||
-    trainer.sport !== 'cycling' ||
-    watch.sport !== 'cycling'
-  )
-    return false;
-  const a = Date.parse(trainer.startedAt) / 1000,
-    b = Date.parse(watch.startedAt) / 1000;
-  const short = Math.min(trainer.durationSeconds ?? 0, watch.durationSeconds ?? 0);
-  const overlap =
-    Math.min(a + (trainer.durationSeconds ?? 0), b + (watch.durationSeconds ?? 0)) - Math.max(a, b);
-  return Math.abs(a - b) <= 600 && short > 0 && overlap >= short * 0.5;
 }
 
 function rideCandidate(

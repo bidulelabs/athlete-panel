@@ -31,20 +31,10 @@ for (const theme of ['dark', 'light']) {
         action: 'period.create',
         values: {
           id: phaseId,
-          name: 'Endurance',
-          role: 'build',
+          name: 'Summit taper',
+          role: 'taper',
           startDate: '2021-10-04',
-          endDate: '2021-10-17',
-        },
-      });
-      await send({
-        action: 'workout.create',
-        values: {
-          id: workoutId,
-          sport: 'running',
-          title: 'Hill session',
-          durationSeconds: 3000,
-          schedule: { kind: 'plan', planId: id, day: 9 },
+          endDate: '2021-10-16',
         },
       });
       await send({
@@ -55,6 +45,27 @@ for (const theme of ['dark', 'light']) {
           date: '2021-10-17',
           priority: 'A',
           kind: 'race',
+        },
+      });
+      // Sunday belongs to the final plan week even before any workouts are written.
+      await page.goto(`/plans?focus=${id}&week=2`);
+      await page
+        .locator('.volume-figure')
+        .getByRole('link', { name: /^Summit trail,/ })
+        .click();
+      await expect(tab('Overview')).toHaveAttribute('aria-selected', 'true');
+      await page.getByRole('link', { name: `Open plan · ${title} · Week 2 ↗` }).click();
+      await expect(page.getByRole('heading', { name: 'Week 2 of 2' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Week workouts' })).toBeVisible();
+      await expect(page.locator('.plan-race')).toContainText('Summit trail');
+      await send({
+        action: 'workout.create',
+        values: {
+          id: workoutId,
+          sport: 'running',
+          title: 'Hill session',
+          durationSeconds: 3000,
+          schedule: { kind: 'plan', planId: id, day: 9 },
         },
       });
       await page.goto(`/plans?focus=${id}&week=1`);
@@ -133,7 +144,11 @@ for (const theme of ['dark', 'light']) {
       await expect(page.locator('#plan-phases')).toBeFocused();
       const addPhase = button('Add phase');
       await expect(addPhase).toBeInViewport({ ratio: 1 });
-      await addPhase.click({ trial: true });
+      await addPhase.click();
+      const newPhase = page.getByRole('dialog', { name: 'Add a phase' });
+      await expect(newPhase.getByLabel('First day')).toHaveValue('2021-10-17');
+      await page.keyboard.press('Escape');
+      await expect(newPhase).toBeHidden();
       await page
         .getByRole('button', { name: /^Edit target for the week/ })
         .first()

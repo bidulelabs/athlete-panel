@@ -18,7 +18,17 @@ export function planPhases(plan: Plan, plans: readonly Plan[], periods: readonly
     .sort((a, b) => a.startDate.localeCompare(b.startDate));
 }
 
-export function planSections(phases: readonly Period[], plan: Plan, weeks: readonly number[]) {
+export function nextPhaseStart(start: string, phases: readonly Period[]) {
+  const last = phases.at(-1);
+  return last ? addDays(last.endDate, 1) : start;
+}
+
+export function planSections(
+  phases: readonly Period[],
+  plan: Plan,
+  weeks: readonly number[],
+  next?: string,
+) {
   const sections: Array<{ phase: Period | null; weeks: number[] }> = [];
   let nextPhase = 0;
   for (const week of weeks) {
@@ -26,7 +36,9 @@ export function planSections(phases: readonly Period[], plan: Plan, weeks: reado
     while (firstDay && phases[nextPhase] && phases[nextPhase]!.startDate <= firstDay)
       sections.push({ phase: phases[nextPhase++]!, weeks: [] });
     const last = sections.at(-1);
-    const insideLast = last && (last.phase === null || firstDay! <= last.phase.endDate);
+    const insideLast =
+      last &&
+      (last.phase === null || (firstDay! <= last.phase.endDate && (!next || firstDay! < next)));
     if (insideLast) last.weeks.push(week);
     else sections.push({ phase: null, weeks: [week] });
   }

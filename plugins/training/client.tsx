@@ -64,6 +64,8 @@ import { PlanWorkspace, usePlanFocus } from './plan-workspace';
 import { daysFrom } from './phase-targets';
 import {
   movePhase,
+  nextPhaseStart,
+  nextPlanStart,
   phaseWeekRows,
   planPhases,
   planPhasesOnMove,
@@ -436,6 +438,7 @@ function PlanDetails({
     phases,
     plan,
     weeks.map(({ week }) => week),
+    nextPlanStart(plan, data.plans),
   );
   return (
     <Modal
@@ -522,11 +525,7 @@ function PlanDetails({
             <h3>Workouts</h3>
             <span>Weeks from the plan’s first day</span>
             {plan.startDate && (
-              <AddPhaseButton
-                defaultStartDate={
-                  phases.length ? addDays(phases.at(-1)!.endDate, 1) : plan.startDate
-                }
-              />
+              <AddPhaseButton defaultStartDate={nextPhaseStart(plan.startDate, phases)} />
             )}
           </div>
           {!weeks.length ? (

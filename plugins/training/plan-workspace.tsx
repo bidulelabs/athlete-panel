@@ -24,7 +24,7 @@ import { CompletionEditor, WorkoutEditor, WorkoutInspector, useInspectedWorkout 
 import { todayInTimeZone } from './dates';
 import { activePlan } from './season-timeline-positions';
 import { sortPlans } from './plan-order';
-import { nextPlanStart, planPhases } from './plan-phases';
+import { nextPhaseStart, nextPlanStart, planPhases } from './plan-phases';
 import { planVolume, planWeekNumber, type PlanWeek } from './plan-volume';
 import { PhasePlanner, TrainingTimeline } from './plan-chart';
 import { AddPhaseButton } from './phases';
@@ -139,7 +139,7 @@ export function PlanWorkspace({
     selectedDay.workouts.find((w) => w.id === picked?.id) ?? selectedDay.workouts[0];
   const localToday = weeks[todayWeek - 1]?.days.find((d) => d.date === today);
   // Pin the initial choice so completing a session never replaces its receipt with the next workout.
-  if (!picked || Math.ceil(picked.day / 7) !== week)
+  if (picked?.planId !== plan.id || Math.ceil(picked.day / 7) !== week)
     setPicked({ planId: plan.id, day: selectedDay.day, id: selectedSession?.id });
   function pick(day: number, id?: string) {
     setPicked({ planId: plan.id, day, id });
@@ -271,7 +271,7 @@ export function PlanWorkspace({
         <section id="plan-phases" aria-label="Phases and targets" tabIndex={-1} ref={phasePanel}>
           <div className="season-line">
             <h2>Phases &amp; targets</h2>
-            <AddPhaseButton defaultStartDate={current.date ?? start} />
+            <AddPhaseButton defaultStartDate={nextPhaseStart(start, phases)} />
           </div>
           <PhasePlanner
             phases={phases}

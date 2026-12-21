@@ -868,6 +868,42 @@ test('a long plan keeps the same scale, gaps, partial durations and a single cha
   expect(writes()).toBe(0);
 });
 
+test('a shared phase stops at the next plan while later workouts stay visible', async ({
+  page,
+}) => {
+  const { data, writes } = await preview(page);
+  const plan = data.plans[0]!;
+  data.plans[2]!.startDate = '2030-10-28';
+  data.profile!.weekStartsOnPreference = 'monday';
+  const range = { min: 7200, max: 10800 };
+  data.periods.push(
+    periodSchema.parse({
+      id: calendarId(606),
+      revision: 1,
+      role: 'build',
+      name: 'Shared build',
+      startDate: '2030-10-21',
+      endDate: '2030-11-03',
+      weeklyDurationSeconds: { firstWeek: range, lastWeek: range },
+    }),
+  );
+  await page.goto(`/plans?focus=${plan.id}&week=1`);
+  const target = page.getByRole('button', { name: /^Target / });
+  await expect(target).toBeVisible();
+  await page.getByRole('button', { name: 'Next plan week' }).click();
+  await expect(page.getByRole('heading', { name: 'Week 2 of 2' })).toBeVisible();
+  await expect(page.locator('.week-dates')).not.toContainText('Shared build');
+  await expect(target).toHaveCount(0);
+  await expect(page.locator('.week-status')).toContainText('0 of 3 complete');
+  await openPlanDetails(page, plan.title);
+  const week = page.getByRole('button', { name: 'Week 2', exact: true });
+  await expect(week).toBeVisible();
+  const phase = page.getByRole('group', { name: 'Shared build phase' });
+  await expect(phase.getByRole('button', { name: 'Week 1', exact: true })).toBeVisible();
+  await expect(phase.getByRole('button', { name: 'Week 2', exact: true })).toHaveCount(0);
+  expect(writes()).toBe(0);
+});
+
 test('the current week links directly to the workout, targets and selected Calendar dates', async ({
   page,
 }) => {

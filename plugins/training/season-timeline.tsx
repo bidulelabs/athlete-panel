@@ -136,6 +136,7 @@ export function SeasonTimeline({
               className="season-mark"
               type={onRace ? 'button' : undefined}
               role={onRace ? undefined : 'img'}
+              tabIndex={onRace ? undefined : 0}
               onClick={onRace ? () => onRace(mark.id) : undefined}
               title={`${mark.title} · ${dateLabel(mark.date, dateWithYear)}`}
               aria-label={`${mark.title}, ${dateLabel(mark.date, { weekday: 'short', ...shortDate })}${mark.priority ? `, ${racePriorityLabels[mark.priority]}` : ''}`}

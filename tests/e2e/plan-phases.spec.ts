@@ -30,6 +30,7 @@ async function workspaceState(page: Page, from: string) {
   expect(response.ok()).toBe(true);
   const { state } = await response.json();
   return state as {
+    events: Array<{ id: string; revision: number }>;
     plans: Array<{ id: string; revision: number }>;
     periods: Array<{ id: string; revision: number; startDate: string; endDate: string }>;
   };
@@ -328,7 +329,9 @@ test('moving a plan offers to move its own phases and names the shared ones', as
 test('Plans draws the phases of the active plan, today and the races on one timeline', async ({
   page,
 }, info) => {
-  const today = new Date().toISOString().slice(0, 10);
+  // Keep the new plan's start after the demo plan, which starts on this week's Monday.
+  const today = addDays(new Date().toISOString().slice(0, 10), 7);
+  await page.clock.setFixedTime(new Date(`${today}T12:00:00Z`));
   const title = `E2E timeline ${info.project.name} ${Date.now()}`;
   const planId = randomUUID();
   const buildId = randomUUID();
@@ -401,11 +404,8 @@ test('Plans draws the phases of the active plan, today and the races on one time
     await expect(page).toHaveURL(new RegExp('phase=' + taperId));
   } finally {
     const state = await workspaceState(page, addDays(today, -3));
-    const events = (
-      await (await page.request.get(`/api/workspace?from=${today}&to=${addDays(today, 60)}`)).json()
-    ).state.events as Array<{ id: string; revision: number }>;
     await mutate(page, [
-      ...events
+      ...state.events
         .filter((event) => event.id === raceId)
         .map((event) => ({
           action: 'event.delete',

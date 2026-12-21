@@ -256,6 +256,10 @@ for (const editor of ['terrain', 'preparation']) {
       await button(page, 'Save ' + editor).click();
       await expect(selector(page)).toBeDisabled();
       await tab(page, 'Season planner').click();
+      const pin = page.locator('.season-mark[role="img"]').first();
+      await expect(pin).toHaveAttribute('tabindex', '0');
+      await pin.focus();
+      await expect(pin).toBeFocused();
       await page.getByRole('button', { name: /^Upcoming / }).click();
       await expect(button(page, next)).toBeDisabled();
       await expect(button(page, 'Add a race')).toBeDisabled();

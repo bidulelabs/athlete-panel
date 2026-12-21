@@ -59,3 +59,11 @@ Weekly volume and Timeline now share one axis. Plan weeks retain their own start
 - The production build and `pnpm check` passed, including both type checks and 2,398 unit tests. ESLint reported 465 warnings and no errors. All 861 isolated integration tests passed.
 - The two browser suites passed 100 cases in desktop Chromium and emulated mobile Chrome. After adjusting the scroll position to clear the phone header, 14 affected cases passed again on the final build.
 - Two synthetic plans, three views, four widths (320, 390, 768 and 1,440 CSS pixels) and both themes produced 48 captures with no page overflow. Final viewport checks at all four widths in both themes confirmed that **Add phase** remains reachable and the date list includes all six nearby races and four phases.
+
+### PR review follow-up
+
+- The weekly summary and plan details stop assigning phases when the next plan starts. Written workouts stay in their original plan. The [week tests](../../tests/unit/plan-volume.test.ts) cover shared phases, the Sunday after a Saturday taper, recorded time and the last schedulable day.
+- [Race analysis](../../plugins/race-analysis/manifest.json) declares Training as a dependency and uses [Training’s public entry](../../plugins/training/public/shared.ts) to find the displayed week. Training still checks for the optional race link before offering navigation.
+- Both phase editors use the same starting date. Changing plans clears the prior selection. Timeline markers retain keyboard focus access during saves and only reconnect the resize observer when the track changes.
+- The production build and `pnpm check` passed with 2,402 unit tests, both type checks and 465 existing lint warnings. The isolated integration suite passed all 861 tests.
+- Twelve focused browser cases passed in desktop Chromium and emulated mobile Chrome, including the return from a Sunday race in both themes. In a wider run, 108 of 110 cases passed. The [active plan timeline test](../../tests/e2e/plan-phases.spec.ts) selected the demo plan at the start of the week on both layouts. Both cases passed after moving the browser clock one week ahead.

@@ -29,7 +29,7 @@ import {
 } from 'lucide-react';
 import { useId, type CSSProperties } from 'react';
 import { useMarkerLanes } from '../training/public/client';
-import { activePlan, daysFrom } from '../training/public/shared';
+import { planWeekForDate } from '../training/public/shared';
 import {
   stationArrivals,
   adjustedEstimate,
@@ -41,29 +41,12 @@ import { nutritionIsWritten, strategyNeedsReview } from './race-plan-form';
 import type { RaceDestination } from './race-tabs';
 import { useRaceAnalysis } from './use-analysis';
 
-function raceWeekLink(data: WorkspaceState, date: string) {
-  const plan = activePlan(data.plans, date);
-  if (!plan?.startDate) return null;
-  const week = Math.floor(daysFrom(plan.startDate, date) / 7) + 1;
-  if (week > Math.ceil(3660 / 7)) return null;
-  const covered =
-    data.workouts.some(
-      (w) =>
-        w.schedule.kind === 'plan' &&
-        w.schedule.planId === plan.id &&
-        Math.ceil(w.schedule.day / 7) >= week,
-    ) || data.periods.some((p) => p.startDate <= date && date <= p.endDate);
-  return covered
-    ? { title: plan.title, week, href: `/plans?focus=${plan.id}&week=${week}&tab=week` }
-    : null;
-}
-
 export function RaceWeek({ data, date }: { data: WorkspaceState; date: string }) {
-  const link = raceWeekLink(data, date);
+  const link = planWeekForDate(data, date);
   return link ? (
-    <a href={link.href}>
+    <a href={`/plans?focus=${link.plan.id}&week=${link.week}&tab=week`}>
       <CalendarDays size={14} />
-      Open plan · {link.title} · Week {link.week} ↗
+      Open plan · {link.plan.title} · Week {link.week} ↗
     </a>
   ) : (
     <a href={calendarAddressForDate(date)}>

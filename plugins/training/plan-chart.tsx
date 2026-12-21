@@ -185,6 +185,8 @@ function RaceMarkers({ races, width }: { races: Timeline['raceMarks']; width: nu
         return (
           <Tag
             key={r.id}
+            role={canOpenRace ? undefined : 'img'}
+            tabIndex={canOpenRace ? undefined : 0}
             aria-label={label}
             title={label}
             href={canOpenRace ? `/races?race=${r.id}&tab=overview` : undefined}

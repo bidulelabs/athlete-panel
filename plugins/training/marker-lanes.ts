@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 // Each position is a percentage along the date or distance axis.
 // Reserve space for the current race and its date first. The fourth row
@@ -33,16 +33,14 @@ export function markerLanes(
 }
 
 export function useMarkerLanes(positions: number[], preferredIndex = -1) {
-  const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const node = ref.current;
+  const ref = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
     const measure = () => setWidth(node.clientWidth);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  });
+  }, []);
   return { ref, ...markerLanes(positions, width, preferredIndex) };
 }

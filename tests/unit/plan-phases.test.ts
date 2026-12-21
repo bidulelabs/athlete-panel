@@ -13,6 +13,7 @@ import { boundedContext } from '../../plugins/agent-bridge/proposal-validation';
 import { mondayOf } from '../../plugins/training/dates';
 import {
   movePhase,
+  nextPhaseStart,
   phaseWeekRows,
   planPhases,
   planPhasesOnMove,
@@ -245,6 +246,21 @@ describe('phases in a plan', () => {
     expect(planSections([midWeek], plan(1, '2026-10-19'), [1, 2])).toEqual([
       { phase: null, weeks: [1] },
       { phase: midWeek, weeks: [2] },
+    ]);
+  });
+
+  it('starts a new phase after the last visible one or on the plan start', () => {
+    const start = '2026-10-19';
+    expect(nextPhaseStart(start, [])).toBe(start);
+    expect(nextPhaseStart(start, [phase(5, start, '2026-10-31')])).toBe('2026-11-01');
+  });
+
+  it('keeps later written weeks outside a phase shared with the next plan', () => {
+    const start = '2026-10-19';
+    const shared = phase(5, start, '2026-11-15');
+    expect(planSections([shared], plan(1, start), [1, 2], '2026-10-26')).toEqual([
+      { phase: shared, weeks: [1] },
+      { phase: null, weeks: [2] },
     ]);
   });
 

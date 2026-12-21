@@ -173,7 +173,8 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false) {
   const h = historicalScope(scope),
     p = planningScope(scope);
   if (p?.logOnly) return 'Workout logging';
-  if (!h || !h.includePerformedExercises || h.categories.length !== 4) return 'Customized';
+  if (h?.raceMatching || !h || !h.includePerformedExercises || h.categories.length !== 4)
+    return 'Customized';
   if (!p) return h.includeFollowUp || h.includeNotes ? 'Customized' : 'Analyse';
   if (!p.allowEventCreation || !p.allowPhaseChanges || !p.allowWorkoutLogs || !p.allowStrengthLogs)
     return 'Customized';

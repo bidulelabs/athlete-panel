@@ -221,8 +221,14 @@ describe('Garmin Personal transport', () => {
     }
     expect(mock).not.toHaveBeenCalled();
   });
-  it('reads the details of one activity and nothing else under activity-service', async () => {
-    const { fetcher, mock } = transport([reply(token()), reply({ geoPolylineDTO: {} })]);
+  it('keeps downloads binary and allows only the official numeric activity path', async () => {
+    const bytes = Buffer.from([80, 75, 0, 255, 1]);
+    const { fetcher, mock } = transport([
+      reply(token()),
+      reply('expired', 401),
+      reply(token()),
+      new Response(bytes),
+    ]);
     const client = createGarminClient({
       apiKey: 'key',
       credentialGeneration: 1,
@@ -230,21 +236,59 @@ describe('Garmin Personal transport', () => {
       now: () => NOW,
       requestIntervalMs: 0,
     });
-    await expect(
-      client.get('/activity-service/activity/9007199254740993123/details', { maxChartSize: 2000 }),
-    ).resolves.toEqual({ geoPolylineDTO: {} });
-    expect(String((mock.mock.calls as unknown as [URL][])[1]![0])).toBe(
-      'https://personal.connectapi.garmin.com/activity-service/activity/9007199254740993123/details?maxChartSize=2000',
+    for (const id of ['', '0', '1/extra', '../1', '1?x=1', 'https://example.com'])
+      await expect(client.downloadActivity(id)).rejects.toMatchObject({
+        code: 'invalid_configuration',
+      });
+    for (const route of [
+      '/activity-service/activity/1/details',
+      '/download-service/files/activity/1',
+    ])
+      await expect(client.get(route)).rejects.toMatchObject({ code: 'invalid_configuration' });
+    expect(mock).not.toHaveBeenCalled();
+    await expect(client.downloadActivity('9007199254740993123')).resolves.toEqual(bytes);
+    expect(mock).toHaveBeenCalledTimes(4);
+    expect(String((mock.mock.calls as unknown as [URL][])[3]![0])).toBe(
+      'https://personal.connectapi.garmin.com/download-service/files/activity/9007199254740993123',
     );
-    for (const refused of [
-      '/activity-service/activity/abc/details',
-      '/activity-service/activity/1/details/extra',
-      '/activity-service/activity/1',
-      '/activity-service/activity/1/split',
-    ]) {
-      await expect(client.get(refused)).rejects.toMatchObject({ code: 'invalid_configuration' });
-    }
+  });
+  it('observes Retry-After for queued downloads and resumes when the delay expires', async () => {
+    let now = NOW;
+    const { fetcher, mock } = transport([
+      reply(token()),
+      reply('private', 429, { 'Retry-After': '60' }),
+      new Response('ok'),
+    ]);
+    const client = createGarminClient({
+      apiKey: 'key',
+      credentialGeneration: 1,
+      fetch: fetcher,
+      now: () => now,
+      requestIntervalMs: 0,
+    });
+    const first = client.downloadActivity('1');
+    const second = client.downloadActivity('2');
+    for (const request of [first, second])
+      await expect(request).rejects.toMatchObject({ code: 'rate_limited', retryAfterMs: 60000 });
     expect(mock).toHaveBeenCalledTimes(2);
+    now += 60001;
+    await expect(client.downloadActivity('2')).resolves.toEqual(Buffer.from('ok'));
+  });
+  it('enforces download limits on the response body and the declared length', async () => {
+    const { fetcher } = transport([
+      reply(token()),
+      new Response('x', { headers: { 'content-length': '999999999' } }),
+      new Response(Buffer.alloc(11 * 1024 * 1024)),
+    ]);
+    const client = createGarminClient({
+      apiKey: 'key',
+      credentialGeneration: 1,
+      fetch: fetcher,
+      now: () => NOW,
+      requestIntervalMs: 0,
+    });
+    for (const id of ['1', '2'])
+      await expect(client.downloadActivity(id)).rejects.toMatchObject({ code: 'invalid_payload' });
   });
   it('honors cancellation before sending and bounds in-flight requests', async () => {
     const abort = new AbortController();

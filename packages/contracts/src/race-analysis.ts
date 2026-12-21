@@ -10,7 +10,7 @@ import {
 import { sportGroup } from './sports';
 
 const referenceSports = ['running', 'hiking'];
-export const isRunningOrHiking = (activity: Activity) =>
+export const isRunningOrHiking = (activity: Pick<Activity, 'sport'>) =>
   referenceSports.includes(sportGroup(activity.sport)?.typeKey ?? activity.sport);
 export const hasRunningOrHikingRoute = (activity: Activity) =>
   activity.appleHealth?.routeAvailable === true && isRunningOrHiking(activity);

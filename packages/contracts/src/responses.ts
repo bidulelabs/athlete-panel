@@ -1,3 +1,4 @@
+import { raceLinkSchema } from './race-matching';
 import { z } from 'zod';
 import {
   coachingDecisionSchema,
@@ -47,6 +48,7 @@ const changesForWorkout = (workout: typeof workoutSchema) =>
     change('racePlan', racePlanSchema),
     change('rehearsal', rehearsalSchema),
     change('raceScenario', raceScenarioSchema),
+    change('raceLink', raceLinkSchema),
     change('raceReview', raceReviewSchema),
     change('injury', injurySchema),
     change('activity', activitySchema),

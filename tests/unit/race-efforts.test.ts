@@ -194,7 +194,7 @@ describe('activities a past effort can come from', () => {
     expect(hasRunningOrHikingRoute(garminRun())).toBe(false);
   });
 
-  it('lists Garmin and Apple Health routes together and no activity without a route', () => {
+  it('lists saved Garmin and Apple Health runs even if Garmin no longer advertises GPS', () => {
     const listed = routeActivitiesOf(
       [
         garminRun({ id: '00000000-0000-4000-8000-0000000000a1' }),
@@ -204,7 +204,7 @@ describe('activities a past effort can come from', () => {
       ],
       access({ from: '2026-11-01', to: null }),
     ).map(({ id }) => id.slice(-2));
-    expect(listed.sort()).toEqual(['a1', 'a4']);
+    expect(listed.sort()).toEqual(['a1', 'a2', 'a4']);
   });
 
   const access = (planning: { from: string; to: string | null }, history: unknown = null) =>

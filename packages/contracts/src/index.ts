@@ -1,3 +1,4 @@
+export * from './race-matching';
 export * from './domain';
 export * from './trainer';
 export * from './workout-files';

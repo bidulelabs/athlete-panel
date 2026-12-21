@@ -7,7 +7,6 @@ import {
 } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
-import { AppError } from '../../packages/host/src/errors';
 import { migrate } from '../../packages/host/src/migrations';
 import { recentChanges } from '../../plugins/training/history-read';
 import { mutate, undoChange } from '../../plugins/training/service';
@@ -31,7 +30,7 @@ import { courseReferences, syntheticGpx } from '../fixtures/race-analysis';
 
 const raceAnalysis = vi.hoisted(() => ({ enabled: true, garminEnabled: true }));
 const garminRoute = vi.hoisted(() => ({
-  read: vi.fn<(externalId: string) => Promise<string | null>>(),
+  read: vi.fn(),
 }));
 vi.mock('../../packages/host/src/plugins', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../packages/host/src/plugins')>();
@@ -47,7 +46,7 @@ vi.mock('../../packages/host/src/plugins', async (importOriginal) => {
 });
 vi.mock('../../plugins/garmin/public/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../plugins/garmin/public/server')>()),
-  readGarminActivityRoute: garminRoute.read,
+  downloadGarminRaceFile: garminRoute.read,
 }));
 vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
@@ -67,7 +66,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   raceAnalysis.enabled = true;
   raceAnalysis.garminEnabled = true;
-  garminRoute.read.mockReset().mockResolvedValue(runGpx('garmin'));
+  garminRoute.read.mockReset();
   await connection()`truncate race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,activity_records.routes`;
   await owner([
     race(raceId, 'Synthetic mountain race', '2027-06-20'),
@@ -908,8 +907,10 @@ describe('after submission', () => {
 });
 
 describe('Garmin routes', () => {
-  it('lists a Garmin run with a route next to the others and leaves out one without', async () => {
-    const garmin = await importGarminRun();
+  it('only offers Garmin runs with a saved track, alongside Apple Health routes', async () => {
+    const garmin = await importGarminRun({ garminRouteAvailable: false });
+    await transaction((tx) => saveActivityRoute(tx, garmin, runGpx('garmin')));
+    await importGarminRun();
     await importGarminRun({ garminRouteAvailable: false });
     await importGarminRun({ sport: 'cycling' });
     const apple = await importActivity({ localDate: '2026-11-21' });
@@ -917,10 +918,14 @@ describe('Garmin routes', () => {
     expect(context.routeActivities?.map(({ id }) => id)).toEqual([apple, garmin]);
   });
 
-  it('reads the route from Garmin once, when the effort is proposed, and keeps a copy for the apply', async () => {
-    const activityId = await importGarminRun({ externalId: '9007199254740993123' });
+  it('uses a saved Garmin route for the proposal and apply without any new download', async () => {
+    const activityId = await importGarminRun({
+      externalId: '9007199254740993123',
+      garminRouteAvailable: false,
+    });
+    await transaction((tx) => saveActivityRoute(tx, activityId, runGpx('garmin')));
     const proposal = await submit((await grantWithRace()).token, [createEffort(activityId)]);
-    expect(garminRoute.read).toHaveBeenCalledExactlyOnceWith('9007199254740993123');
+    expect(garminRoute.read).not.toHaveBeenCalled();
     const [stored] =
       await connection()`select gpx from activity_records.routes where activity_id=${activityId}`;
     expect(stored!.gpx).toBe(runGpx('garmin'));
@@ -931,7 +936,7 @@ describe('Garmin routes', () => {
       activityTitle: 'Synthetic Garmin run',
     });
     await applyReviewed(proposal);
-    expect(garminRoute.read).toHaveBeenCalledTimes(1);
+    expect(garminRoute.read).not.toHaveBeenCalled();
     const added = (await effortRows()).find((row) => row.title === 'Ridge run in November')!;
     expect(Buffer.from(added.source).toString()).toBe(runGpx('garmin'));
   });
@@ -943,15 +948,13 @@ describe('Garmin routes', () => {
     expect(garminRoute.read).not.toHaveBeenCalled();
   });
 
-  it('refuses a Garmin activity that has no polyline, whether Garmin flagged it or not', async () => {
+  it('requires a saved route even when the activity list advertises GPS', async () => {
     const { token } = await grantWithRace();
     const flagged = await importGarminRun();
-    garminRoute.read.mockResolvedValue(null);
     await expect(submit(token, [createEffort(flagged)])).rejects.toMatchObject({
       code: 'no_route',
     });
     const unflagged = await importGarminRun({ garminRouteAvailable: false });
-    garminRoute.read.mockClear();
     await expect(submit(token, [createEffort(unflagged)])).rejects.toMatchObject({
       code: 'no_route',
     });
@@ -1011,23 +1014,31 @@ describe('Garmin routes', () => {
     expect(garminRoute.read).not.toHaveBeenCalled();
   });
 
-  it('asks Garmin once for an activity named in several efforts', async () => {
+  it('rejects duplicate saved routes without requesting an activity file', async () => {
     const activityId = await importGarminRun();
+    await transaction((tx) => saveActivityRoute(tx, activityId, runGpx('held')));
     await expect(
       submit((await grantWithRace()).token, [
         createEffort(activityId),
         createEffort(activityId, { title: 'Same run, second cut' }),
       ]),
     ).rejects.toMatchObject({ code: 'duplicate_reference' });
-    expect(garminRoute.read).toHaveBeenCalledTimes(1);
+    expect(garminRoute.read).not.toHaveBeenCalled();
   });
 
-  it('passes on the refusal when Garmin cannot be reached, and stores nothing', async () => {
+  it('cannot trigger a download or a cache write from an effort preflight', async () => {
     const activityId = await importGarminRun();
-    garminRoute.read.mockRejectedValue(new AppError('garmin_unavailable', 'Try again later.', 502));
+    const { token } = await grantWithRace();
+    const { contextDigest } = await contextForToken(token);
     await expect(
-      submit((await grantWithRace()).token, [createEffort(activityId)]),
-    ).rejects.toMatchObject({ code: 'garmin_unavailable', status: 502 });
+      preflightProposal(token, {
+        idempotencyKey: randomUUID(),
+        contextDigest,
+        commands: [createEffort(activityId)],
+        summary: 'Check',
+      }),
+    ).rejects.toMatchObject({ code: 'no_route' });
+    expect(garminRoute.read).not.toHaveBeenCalled();
     expect(await connection()`select gpx from activity_records.routes`).toHaveLength(0);
     expect(await proposalCount()).toBe(0);
   });

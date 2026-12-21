@@ -6,6 +6,10 @@ Use the documentation link for the version you installed. Each release page incl
 
 - Athlete Panel can [link Garmin and Trainer automatically](features/activity-summary.md#automatic-linking-and-undo) when both recordings clearly match one workout. Use **Undo** in the notification or **Ride recordings** in Calendar and Training plans. Ambiguous rides stay available for review. Run `pnpm db:migrate` for Activity Records migration 008 and upgrade the web app and worker together. Existing combined rides need no reimport.
 
+- **Garmin** downloads a track only when you confirm **Import from Garmin** for a past race or apply a proposal that includes the import. The saved GPX can be reused for race matching and past efforts. Assistants can only propose past efforts from routes already stored locally. Saved tracks remain available even if a later Garmin sync drops the GPS flag. See the [upgrade steps](development.md#race-recording-upgrade).
+
+- In **Races**, use [Find matching activities](features/race-matching.md) to review up to 20 races, link recordings and save routes separately from official courses. An open review follows the latest selection until you save it. A recording can belong to only one race. You can also authorize an assistant to suggest links for selected races. Existing connections keep their permissions. Follow the [coordinated upgrade](development.md#race-recording-upgrade), refresh the CLI and connect again only if you want to share matching access.
+
 ## v0.18.0 (2026-12-21)
 
 Season opens on your current training week. You can compare planned and recorded time, jump from a race to its training week, and review what a new Full coaching connection will share.

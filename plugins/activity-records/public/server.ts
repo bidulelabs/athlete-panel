@@ -9,6 +9,7 @@ export { reconcileTrainerMatches } from '../trainer-reconciliation';
 export { activeImportedActivitiesByField, importedActivitiesById };
 export {
   listActivitiesWithRoute,
+  savedActivityRouteIds,
   readActivityRoute,
   saveActivityRoute,
   removeActivityRoutes,

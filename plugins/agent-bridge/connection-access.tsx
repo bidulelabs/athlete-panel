@@ -10,6 +10,7 @@ import {
   assistantAccess,
   assistantProfiles,
   describeAgentAccess,
+  describeRaceMatching,
   effectiveProfile,
   includesAgentDate,
   injuryActions,
@@ -118,6 +119,7 @@ export function ConnectionAccess({
   weekStartsOn,
   errors,
   racesToPrepare,
+  pastRaces = [],
   requestedLog,
   publicDemo = false,
 }: {
@@ -126,6 +128,7 @@ export function ConnectionAccess({
   weekStartsOn: 0 | 1;
   errors: Record<string, string>;
   racesToPrepare: readonly TrainingEvent[];
+  pastRaces?: readonly TrainingEvent[];
   requestedLog?: RequestedWorkoutLog;
 }) {
   const [shareHistory, setShareHistory] = useState(!requestedLog);
@@ -141,6 +144,9 @@ export function ConnectionAccess({
     preset === 'Full coaching'
       ? racesToPrepare.slice(0, MAX_RACES_PER_CONNECTION).map((race) => race.id)
       : [];
+  const [past, setPast] = useState<string[]>([]);
+  const [links, setLinks] = useState(false);
+  const [routes, setRoutes] = useState(false);
   const [raceIds, setRaceIds] = useState(() => defaultRaces(profile));
   const chosenRaces = racesToPrepare.filter((race) => raceIds.includes(race.id));
   const [logRange, setLogRange] = useState(
@@ -154,6 +160,9 @@ export function ConnectionAccess({
   function choose(next: AssistantProfile) {
     setSpecial(false);
     setProfile(next);
+    setPast([]);
+    setLinks(false);
+    setRoutes(false);
     setRights(recommendedPermissions(next, publicDemo));
     setFiles([]);
     setSelected(Object.keys(categories) as Category[]);
@@ -185,6 +194,8 @@ export function ConnectionAccess({
   });
   const p = scope.planning,
     h = scope.history;
+  if (h && selected.includes('activities') && past.length)
+    h.raceMatching = { raceIds: past, propose: links, importRoutes: links && routes };
   const proposalDates = p && (p.to === null ? 'Today and all future dates' : agentDateLabel(p));
   const effective = effectiveProfile(scope, publicDemo);
   const customized = effective === 'Customized';
@@ -364,6 +375,51 @@ export function ConnectionAccess({
           </summary>
           <details>
             <summary>Shared data</summary>
+            {history && selected.includes('activities') && pastRaces.length > 0 && (
+              <fieldset>
+                <legend>Match past races</legend>
+                <p>
+                  Share candidate times, sports, distance, ascent and matching evidence for up to 20
+                  races. Manually logged runs and hikes require training history too. GPS
+                  coordinates and source files stay private.
+                </p>
+                {pastRaces.map((r) => (
+                  <label key={r.id} className="checkbox-row">
+                    <Checkbox
+                      checked={past.includes(r.id)}
+                      disabled={!past.includes(r.id) && past.length >= 20}
+                      onCheckedChange={(v) =>
+                        setPast((old) =>
+                          v === true ? [...old, r.id] : old.filter((id) => id !== r.id),
+                        )
+                      }
+                    />
+                    {r.title} · {r.date}
+                  </label>
+                ))}
+                {past.length > 0 && (
+                  <>
+                    <label className="checkbox-row">
+                      <Checkbox
+                        checked={links}
+                        onCheckedChange={(v) => {
+                          setLinks(v === true);
+                          setRoutes(false);
+                        }}
+                      />
+                      Allow link, relink and unlink proposals for these races
+                    </label>
+                    {links && (
+                      <label className="checkbox-row">
+                        <Checkbox checked={routes} onCheckedChange={(v) => setRoutes(v === true)} />
+                        Allow recorded route imports. Applying a proposal may request the track from
+                        Garmin or copy it from Apple Health.
+                      </label>
+                    )}
+                  </>
+                )}
+              </fieldset>
+            )}
             {planning && (
               <label className="checkbox-row">
                 <Checkbox
@@ -529,8 +585,13 @@ export function ConnectionAccess({
                     : 'Weight logging only.'
                   : 'You approve every change.'}
               </p>
+            ) : h?.raceMatching?.propose ? (
+              <p>Race recording proposals only. You approve every change.</p>
             ) : (
               <p>Read only. No proposals.</p>
+            )}
+            {h?.raceMatching && (
+              <p>{describeRaceMatching(h.raceMatching, eventTitlesById(pastRaces))}</p>
             )}
             {h?.includePerformedExercises && <p>Shares recorded strength loads and repetitions.</p>}
             {p?.includeCoachingHistory && (
@@ -604,9 +665,11 @@ export function ConnectionAccess({
         </p>
         <details>
           <summary>Access details</summary>
-          {describeAgentAccess(scope, eventTitlesById(racesToPrepare)).map((line) => (
-            <p key={line}>{line}</p>
-          ))}
+          {describeAgentAccess(scope, eventTitlesById([...racesToPrepare, ...pastRaces])).map(
+            (line) => (
+              <p key={line}>{line}</p>
+            ),
+          )}
         </details>
       </section>
       <p className="form-footnote">

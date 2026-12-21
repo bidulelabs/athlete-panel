@@ -59,8 +59,23 @@ export async function pairImportedGarminRides(tx: Transaction, day: string, ids:
   );
   // Don't let ordinary same-day matching assign an ambiguous duplicate to a
   // different planned ride while the athlete is deciding.
+  // A pair the owner already separated no longer makes a ride ambiguous.
+  const decisions = await matches(
+    tx,
+    incoming.map((w) => w.id),
+  );
+  const separated = new Set(
+    decisions.filter((p) => !p.combined).map((p) => p.trainer_id + ':' + p.watch_id),
+  );
   for (const watch of incoming)
-    if (trainers.some((t) => completed.has(t.id) && possibleRideMatch(t, watch)))
+    if (
+      trainers.some(
+        (t) =>
+          completed.has(t.id) &&
+          !separated.has(t.id + ':' + watch.id) &&
+          possibleRideMatch(t, watch),
+      )
+    )
       held.add(watch.id);
   for (const { trainer, watch } of uniqueRideMatches(nearby)) {
     const w = completed.get(trainer.id);

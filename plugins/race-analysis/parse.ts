@@ -326,3 +326,31 @@ export function parseTrack(file: UploadedFile, purpose: 'course' | 'reference'):
     );
   }
 }
+
+// Keep only validated route geometry. Source filenames, GPX metadata and FIT
+// sensor streams are not part of the private activity route or the race asset.
+export function recordingGpx(file: UploadedFile): string {
+  const { points } = parseTrack(file, 'reference');
+  const xml = [
+    '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Athlete Panel" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>',
+  ];
+  let segment = points[0]!.segment;
+  for (const point of points) {
+    if (point.segment !== segment) {
+      xml.push('</trkseg><trkseg>');
+      segment = point.segment;
+    }
+    xml.push(`<trkpt lat="${point.latitude.toFixed(8)}" lon="${point.longitude.toFixed(8)}">`);
+    if (point.elevation !== null) xml.push(`<ele>${point.elevation.toFixed(3)}</ele>`);
+    if (point.time !== null) xml.push(`<time>${new Date(point.time).toISOString()}</time>`);
+    xml.push('</trkpt>');
+  }
+  xml.push('</trkseg></trk></gpx>');
+  const gpx = xml.join('');
+  assert(
+    Buffer.byteLength(gpx) <= raceFileLimit,
+    'file_size',
+    'The recorded track exceeds 10 MiB.',
+  );
+  return gpx;
+}

@@ -36,6 +36,7 @@ export const typeLabels: Record<string, string> = {
   period: 'Phase',
   racePlan: 'Race plan',
   rehearsal: 'Fueling rehearsal',
+  raceLink: 'Race recording',
   raceScenario: 'Race scenario',
 };
 export const changeAction = (change: EntityChange) =>

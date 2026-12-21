@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { raceFileLimit } from '@athlete-panel/contracts';
 import JSONBigInt from 'json-bigint';
 
 export const GARMIN_ORIGIN = 'https://personal.connectapi.garmin.com';
@@ -112,9 +113,38 @@ function tokenExpiration(token: string, now: number): number {
 }
 
 const allowedGet =
-  /^(?:\/activitylist-service\/activities\/search\/activities|\/activity-service\/activity\/\d+\/details|\/sleep-service\/sleep\/dailySleepSummariesByDate|\/usersummary-service\/v2\/dailysummaries|\/hrv-service\/hrv\/daily\/\d{4}-\d{2}-\d{2}\/\d{4}-\d{2}-\d{2}|\/usersummary-service\/stats\/(?:steps|stress)\/daily\/\d{4}-\d{2}-\d{2}\/\d{4}-\d{2}-\d{2}|\/wellness-service\/wellness\/bodyBattery\/reports\/daily)$/;
+  /^(?:\/activitylist-service\/activities\/search\/activities|\/sleep-service\/sleep\/dailySleepSummariesByDate|\/usersummary-service\/v2\/dailysummaries|\/hrv-service\/hrv\/daily\/\d{4}-\d{2}-\d{2}\/\d{4}-\d{2}-\d{2}|\/usersummary-service\/stats\/(?:steps|stress)\/daily\/\d{4}-\d{2}-\d{2}\/\d{4}-\d{2}-\d{2}|\/wellness-service\/wellness\/bodyBattery\/reports\/daily)$/;
 
-export function createGarminClient(options: GarminClientOptions): GarminReader {
+async function readText(response: Response) {
+  const text = await response.text();
+  return text.trim() || null;
+}
+
+// Bound the body even for chunked responses or a missing/incorrect length header.
+async function readArchive(response: Response) {
+  const limit = raceFileLimit + 64 * 1024;
+  if (!response.body) return null;
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    if (Number(response.headers.get('content-length')) <= limit) {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) return size ? Buffer.concat(chunks, size) : null;
+        size += value.byteLength;
+        if (size > limit) break;
+        chunks.push(value);
+      }
+    }
+    await reader.cancel();
+    throw new GarminError('invalid_payload', 'Garmin returned an oversized archive.');
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export function createGarminClient(options: GarminClientOptions) {
   const apiKey = options.apiKey.trim();
   const generation = String(options.credentialGeneration);
   const interval = options.requestIntervalMs ?? 1100;
@@ -142,12 +172,13 @@ export function createGarminClient(options: GarminClientOptions): GarminReader {
   // Serializing complete calls avoids duplicate refreshes and overlapping requests per client.
   let queue = Promise.resolve();
 
-  async function request(
+  async function request<T>(
     path: string,
     method: 'GET' | 'POST',
     authorization: string,
+    read: (response: Response) => Promise<T>,
     query?: GarminQuery,
-  ): Promise<string | null> {
+  ): Promise<T | null> {
     if (options.signal?.aborted) throw new GarminError('aborted', 'Garmin request was cancelled.');
     const wait = interval - (now() - lastRequest);
     if (wait > 0) await delay(wait, options.signal);
@@ -169,7 +200,12 @@ export function createGarminClient(options: GarminClientOptions): GarminReader {
         method,
         headers: {
           Authorization: authorization,
-          Accept: method === 'POST' ? '*/*' : 'application/json',
+          Accept:
+            method === 'POST'
+              ? '*/*'
+              : read === readArchive
+                ? 'application/x-zip-compressed, application/zip, application/octet-stream'
+                : 'application/json',
         },
         redirect: 'error',
         signal: controller.signal,
@@ -200,8 +236,7 @@ export function createGarminClient(options: GarminClientOptions): GarminReader {
         );
       }
       if (response.status === 204) return null;
-      const text = await response.text();
-      return text.trim() || null;
+      return await read(response);
     } catch (error) {
       if (error instanceof GarminError) throw error;
       if (timedOut)
@@ -229,7 +264,7 @@ export function createGarminClient(options: GarminClientOptions): GarminReader {
       return token.accessToken;
     token = null;
     if (force) await options.tokenCache?.clear?.(generation);
-    const raw = await request(GARMIN_TOKEN_PATH, 'POST', `ApiKey ${apiKey}`);
+    const raw = await request(GARMIN_TOKEN_PATH, 'POST', `ApiKey ${apiKey}`, readText);
     if (!raw) throw new GarminError('invalid_payload', 'Garmin returned an empty access token.');
     token = {
       credentialGeneration: generation,
@@ -242,32 +277,49 @@ export function createGarminClient(options: GarminClientOptions): GarminReader {
     return raw;
   }
 
+  let downloadRetryAt = 0;
+  function authorizedGet<T>(
+    path: string,
+    read: (response: Response) => Promise<T>,
+    query?: GarminQuery,
+  ) {
+    const operation = queue.then(async () => {
+      const remaining = downloadRetryAt - now();
+      if (read === readArchive && remaining > 0) {
+        throw new GarminError('rate_limited', 'Garmin rate limit reached.', 429, remaining, true);
+      }
+      const send = (bearer: string) => request(path, 'GET', 'Bearer ' + bearer, read, query);
+      const bearer = await obtainToken();
+      try {
+        return await send(bearer);
+      } catch (error) {
+        if (!(error instanceof GarminError) || error.status !== 401) throw error;
+        return send(await obtainToken(true));
+      }
+    });
+    queue = operation.then(
+      () => undefined,
+      (error: unknown) => {
+        if (error instanceof GarminError && error.code === 'rate_limited')
+          downloadRetryAt = now() + (error.retryAfterMs ?? 60_000);
+      },
+    );
+    return operation;
+  }
   return {
-    get(path, query) {
+    async get(path: string, query?: GarminQuery) {
       if (!allowedGet.test(path))
-        return Promise.reject(
-          new GarminError(
-            'invalid_configuration',
-            'This Garmin endpoint is not allowed by the import plugin.',
-          ),
+        throw new GarminError(
+          'invalid_configuration',
+          'This Garmin endpoint is not allowed by the import plugin.',
         );
-      const operation = queue.then(async () => {
-        let bearer = await obtainToken();
-        let response: string | null;
-        try {
-          response = await request(path, 'GET', `Bearer ${bearer}`, query);
-        } catch (error) {
-          if (!(error instanceof GarminError) || error.status !== 401) throw error;
-          bearer = await obtainToken(true);
-          response = await request(path, 'GET', `Bearer ${bearer}`, query);
-        }
-        return response === null ? null : parseGarminJson(response);
-      });
-      queue = operation.then(
-        () => undefined,
-        () => undefined,
-      );
-      return operation;
+      const text = await authorizedGet(path, readText, query);
+      return text === null ? null : parseGarminJson(text);
+    },
+    async downloadActivity(id: string) {
+      if (!/^[1-9][0-9]*$/.test(id))
+        throw new GarminError('invalid_configuration', 'Invalid Garmin activity number.');
+      return authorizedGet('/download-service/files/activity/' + id, readArchive);
     },
   };
 }

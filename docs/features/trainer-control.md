@@ -98,7 +98,7 @@ The owner can review [possible duplicates](activity-summary.md#trainer-and-watch
 
 ### Upgrading Trainer
 
-Follow the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout) with a verified backup. For a source installation, rebuild and run `pnpm db:migrate` to apply [Activity Records migration 007](../../plugins/activity-records/migrations/007-trainer.sql) and refresh the plugin composition. Restart web and worker together and reload open tabs. This step also applies when Trainer is disabled.
+Follow the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout) with a verified backup. For a source installation, rebuild and run `pnpm db:migrate` to apply Activity Records migrations [007](../../plugins/activity-records/migrations/007-trainer.sql) and [008](../../plugins/activity-records/migrations/008-automatic-ride-links.sql) and refresh the coordinated plugin composition. Migration 008 preserves the first source for automatic linking and Undo. Restart web and worker together and reload open tabs. This step also applies when Trainer is disabled.
 
 ## Acceptance scenarios
 

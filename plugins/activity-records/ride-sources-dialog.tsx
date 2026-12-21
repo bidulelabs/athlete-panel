@@ -160,6 +160,7 @@ function Compare({
           workout: ref(workout),
           trainer: ref(trainer),
           garmin: ref(garmin),
+          expectedState: choice.state,
           action: decision,
           idempotencyKey: requestId(),
         }),

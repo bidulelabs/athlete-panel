@@ -479,6 +479,7 @@ describe('Workout ride recordings', () => {
       workout: ref(id, 3),
       trainer: ref(saved.id),
       garmin: ref(garmin.id),
+      expectedState: 'suggested',
       action: 'combine',
       idempotencyKey: randomUUID(),
     };
@@ -517,6 +518,7 @@ describe('Workout ride recordings', () => {
         {
           ...req,
           workout,
+          expectedState: 'linked',
           action: first ? 'remove-trainer' : 'remove-garmin',
           idempotencyKey: randomUUID(),
         },
@@ -609,6 +611,7 @@ describe('Workout ride recordings', () => {
         workout: current,
         trainer: ref(saved.id),
         garmin: ref(watch.id, 3),
+        expectedState: 'linked',
         action: 'remove-trainer',
         idempotencyKey: randomUUID(),
       },
@@ -630,7 +633,12 @@ describe('Workout ride recordings', () => {
     expect(() => rideLinkNotices({}, { actor: 'agent' })).toThrow();
     expect(() => dismissRideLink({}, { actor: 'agent' })).toThrow();
     const [notice] = await rideLinkNotices({}, owner);
-    const undo = { ...req, workout: notice!.workout, action: 'remove-garmin' };
+    const undo = {
+      ...req,
+      workout: notice!.workout,
+      expectedState: 'linked',
+      action: 'remove-garmin',
+    };
     await mutate({
       commands: [
         {
@@ -660,6 +668,29 @@ describe('Workout ride recordings', () => {
       distanceMeters: null,
     });
     expect(await rideLinkNotices({}, owner)).toHaveLength(0);
+  });
+
+  it('rejects a stale second tab after Keep separate and permits a fresh intentional link', async () => {
+    const req = await setup(false);
+    const review = async () =>
+      (await rideSources({ workout: req.workout }, owner)).choices[0]!.state;
+    const stale = { ...req, expectedState: await review() };
+    expect(stale.expectedState).toBe('suggested');
+    await changeRideSources(
+      {
+        ...req,
+        expectedState: await review(),
+        action: 'keep-separate',
+        idempotencyKey: randomUUID(),
+      },
+      owner,
+    );
+    await expect(changeRideSources(stale, owner)).rejects.toMatchObject({ code: 'STALE_REVISION' });
+    const expectedState = await review();
+    expect(expectedState).toBe('separate');
+    expect((await loadWorkspace()).activities).toHaveLength(2);
+    await changeRideSources({ ...req, expectedState, idempotencyKey: randomUUID() }, owner);
+    expect((await loadWorkspace()).activities).toHaveLength(1);
   });
 
   it('protects links on other workouts and stale reviews', async () => {

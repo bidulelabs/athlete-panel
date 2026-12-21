@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link2, X } from 'lucide-react';
 import type { OperationOutput } from '@athlete-panel/contracts';
 import {
@@ -38,6 +38,7 @@ function NoticeCard({ notice }: { notice: Notice }) {
               trainer,
               garmin,
               workout,
+              expectedState: 'linked',
               action: original === 'trainer' ? 'remove-garmin' : 'remove-trainer',
               idempotencyKey: requestId(),
             }),
@@ -74,6 +75,7 @@ function NoticeCard({ notice }: { notice: Notice }) {
 export function RideLinkNotice() {
   const { publicDemo, disconnected, request, read, refresh } = useWorkspace();
   const [notice, setNotice] = useState<Notice>();
+  const lastId = useRef<string | undefined>(undefined);
   const enabled = !publicDemo && !disconnected;
   useEffect(() => {
     if (!enabled) return;
@@ -83,9 +85,11 @@ export function RideLinkNotice() {
       try {
         const [item] = await request('activity-records', 'ride-link-notices', {});
         if (!active) return;
+        const changed = lastId.current !== item?.noticeId;
+        lastId.current = item?.noticeId;
         setNotice(item);
         // A worker can finish while this page stays open. Refresh counts as well.
-        if (background && item?.noticeId !== notice?.noticeId) await refresh();
+        if (background && changed) await refresh();
       } catch {
         // Keep an existing notice actionable. The durable decision survives a failed read.
       }
@@ -96,6 +100,6 @@ export function RideLinkNotice() {
       active = false;
       window.clearInterval(timer);
     };
-  }, [enabled, request, read, refresh, notice?.noticeId]);
+  }, [enabled, request, read, refresh]);
   return enabled && notice ? <NoticeCard key={notice.noticeId} notice={notice} /> : null;
 }

@@ -207,7 +207,7 @@ The commands below use the original developer workflow. Run the connection comma
 pnpm agent connect
 ```
 
-The command opens the owner approval page. Sign in if necessary and check that the prefilled code matches the terminal. If the field is empty, enter the code from the terminal. Choose Analyse for history alone, Plan to add training proposals, or Full coaching to include follow-up, preferences and decision history. General approvals default to Full coaching with all history through today, proposals from today onward and one week of access. Select **Connect assistant** after reviewing the summary. **Customize permissions** includes historical categories, injury dates, memory, and independent history and planning notes. [Full coaching](features/adaptive-coaching.md#intended-behavior) includes both sets of private notes, a separate one-year injury period, file proposals on private instances and the next five eligible races with all advanced options. Review race selection under **Prepare a race**. A planning connection can opt out of history in **Shared data**. Injury management ends no later than today. Expanding existing access requires fresh approval. The CLI saves the credential automatically and reports success. No token is copied into the terminal or model conversation. Agent workspace → Connected agents shows access, expiration and Disconnect.
+The command opens the owner approval page. Sign in if necessary and check that the prefilled code matches the terminal. If the field is empty, enter the code from the terminal. Choose Analyse for history alone, Plan to add training proposals, or Full coaching to include follow-up, preferences and decision history. General approvals default to Full coaching with all history through today, proposals from today onward and one week of access. Select **Connect assistant** after reviewing the summary. **Customize permissions** includes historical categories, injury dates, memory, and independent history and planning notes. [Full coaching](features/adaptive-coaching.md#intended-behavior) includes both sets of private notes, a separate one-year injury period, file proposals on private instances and the next five eligible races with all advanced options. Review future race selection under **Prepare a race**. Choose past races separately under **Customize permissions → Shared data**. This matching permission starts off in every preset. A planning connection can opt out of history in **Shared data**. Injury management ends no later than today. Expanding existing access requires fresh approval. The CLI saves the credential automatically and reports success. No token is copied into the terminal or model conversation. Agent workspace → Connected agents shows access, expiration and Disconnect.
 
 The instance defaults to the previously configured URL, then `APP_ORIGIN`, then `http://127.0.0.1:3000`. For a different instance or a terminal without a browser:
 
@@ -226,7 +226,7 @@ pnpm agent propose --check --file /secure/proposal.json
 pnpm agent propose --file /secure/proposal.json
 ```
 
-Configuration defaults to `~/.config/athlete-panel/agent.json`; `ATHLETE_PANEL_AGENT_CONFIG` selects another path. Credentials and exported files are atomically saved with mode 0600 and are not encrypted on the local filesystem. Keep context/proposal files outside Git. Runtime command schemas are documented in the [generated reference](reference/contracts.json). The grant permits only its explicitly approved historical and/or planning capabilities. Historical-only access cannot submit proposals. The owner reviews/applies the exact proposal in the app; there is no CLI apply command or SQL grant.
+Configuration defaults to `~/.config/athlete-panel/agent.json`; `ATHLETE_PANEL_AGENT_CONFIG` selects another path. Credentials and exported files are atomically saved with mode 0600 and are not encrypted on the local filesystem. Keep context/proposal files outside Git. Runtime command schemas are documented in the [generated reference](reference/contracts.json). The grant permits only its explicitly approved historical and/or planning capabilities. History alone cannot authorize training edits. Selected race recording links have an [independent proposal permission](features/race-matching.md#agent-workspace). The owner reviews/applies the exact proposal in the app; there is no CLI apply command or SQL grant.
 
 For a proposal with new workout files, append `--attach /secure/circuit.pdf` to both proposal commands above. Repeat the flag for each file. Use the exact basename in the proposal's `upload` field. [Proposal format and permission](ai-agents.md#workout-attachments)
 
@@ -324,7 +324,20 @@ The profile gains the optional `thresholdSources`, the source (`tested`, `device
 
 #### Agent Garmin routes upgrade
 
-An assistant can propose a past effort from a Garmin run or hike, released in Garmin 2.9, Race analysis 1.31, Activity records 2.11 and Agent Bridge 2.38 with contracts 2.56. Upgrade the application and CLI together through the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the new plugin versions in the stored composition; no new SQL migration. The Garmin plugin may now read `/activity-service/activity/{activityId}/details`, only when such a proposal is made and only after the race, the number of efforts and the activity dates have been checked; the request is made before the proposal takes the database write lock, so a Garmin token refresh cannot block it. Activities gain the optional `garminRouteAvailable`, set from the activity list, so a Garmin activity imported before the upgrade is offered after the owner refreshes its dates with **Refresh date range** and **Activities**. No context digest changes. Older parsers read every stored activity and proposal, so the previous version can be restored without a matching backup.
+Garmin 2.9 introduced the optional `garminRouteAvailable` field. For activities synced before that release, use **Refresh date range** with **Activities** for the relevant dates to update the availability flag. This refresh leaves recorded tracks alone. Follow the [race recording upgrade](#race-recording-upgrade) for the current route import and past effort behavior.
+
+#### Race recording upgrade
+
+Upgrade Garmin 2.10, Activity Records 2.12, Training 2.40, Race analysis 1.32 and Agent Bridge 2.39 together with contracts 2.57. The frozen lockfile includes `yauzl` for in-memory processing of Garmin activity downloads. Only an owner-confirmed race import can fetch a missing Garmin route. Past effort proposals now require a local route. Existing saved tracks remain usable. Use the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout). Run the usual composition migration, rebuild and restart the web and worker services and refresh the standalone CLI. No new SQL migration or backfill is required. Existing grants are unchanged. Restore the matching pre-upgrade backup if reverting after writing recording decisions, matching grants or proposals.
+
+For a matching connection use the following in a checkout, with a private output directory. In a standalone installation use the [external CLI](#external-agent-cli) with the approved origin. Read [the command fields and approval rules](ai-agents.md#match-past-races) first.
+
+```sh
+pnpm agent race-matches --out /secure/matches.json
+pnpm agent propose --check --file /secure/links.json
+pnpm agent propose --file /secure/links.json
+pnpm agent race-matches --out /secure/decisions.json
+```
 
 #### Race gear upgrade
 

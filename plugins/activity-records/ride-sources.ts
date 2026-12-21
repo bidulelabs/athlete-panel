@@ -109,11 +109,13 @@ export function changeRideSources(body: unknown, context: OperationContext) {
       );
       const pairs = await matches(tx, ids);
       const removing = input.action === 'remove-trainer' || input.action === 'remove-garmin';
-      const combined = pairs.some(
-        (m) => m.trainer_id === trainer.id && m.watch_id === watch.id && m.combined,
-      );
+      const pair = pairs.find((m) => m.trainer_id === trainer.id && m.watch_id === watch.id);
+      // Keeping a pair separate changes neither activity revision nor the workout.
+      const current = choiceState(pair, possibleRideMatch(trainer, watch));
       assert(
-        removing === combined && (!removing || id === trainer.id),
+        input.expectedState === current &&
+          removing === (current === 'linked') &&
+          (!removing || id === trainer.id),
         'STALE_REVISION',
         'Review the current pair.',
         409,

@@ -59,12 +59,13 @@ export const rideLinkNotice = z.object({
 export const rideSourcesInput = z
   .object({ workout: reference, date: dateSchema.optional() })
   .strict();
+const ridePairState = z.enum(['linked', 'suggested', 'available', 'separate']);
 export const rideSourcesOutput = z.object({
   primary: activitySchema,
   choices: z.array(
     z.object({
       activity: activitySchema,
-      state: z.enum(['linked', 'suggested', 'available', 'separate']),
+      state: ridePairState,
       conflict: z.string().nullable(),
       canKeepGarmin: z.boolean(),
       original: originalRideSource.optional(),
@@ -76,6 +77,7 @@ export const rideSourceDecision = z
     workout: reference,
     trainer: reference,
     garmin: reference,
+    expectedState: ridePairState,
     action: z.enum(['combine', 'keep-separate', 'remove-garmin', 'remove-trainer']),
     idempotencyKey: z.uuid(),
   })

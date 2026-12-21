@@ -1,4 +1,10 @@
 import {
+  raceSelectionForMatches,
+  raceMatchesSchema,
+  saveMatchesSchema,
+  matchesSavedSchema,
+} from './race-matching';
+import {
   proposalApplyInputSchema,
   proposalReviewRequestSchema,
   proposalReviewSchema,
@@ -54,6 +60,7 @@ import {
   raceReferenceUpdateSchema,
   raceReferenceRemoveSchema,
   raceMutationResultSchema,
+  raceAssetSchema,
   raceReviewStartSchema,
   racePastEffortsToCopySchema,
   raceCopyFromSchema,
@@ -301,6 +308,15 @@ export const operationContracts = {
     },
   },
   'race-analysis': {
+    'recorded-route': {
+      ...operation(raceSelectionSchema, raceAssetSchema.nullable()),
+      readOnly: true,
+    },
+    'match-candidates': {
+      ...operation(raceSelectionForMatches, raceMatchesSchema),
+      readOnly: true,
+    },
+    'save-matches': operation(saveMatchesSchema, matchesSavedSchema),
     analysis: { ...operation(raceSelectionSchema, raceAnalysisSchema), readOnly: true },
     'course-waypoints': {
       ...operation(raceSelectionSchema, courseWaypointsSchema),

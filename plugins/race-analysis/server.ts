@@ -1,4 +1,6 @@
-import { raceFileLimit } from '@athlete-panel/contracts';
+import { ownerMatches, saveMatches, readRecordedAsset } from './race-links';
+import { readSnapshot } from '../../packages/host/src/db';
+import { raceSelectionSchema, raceFileLimit } from '@athlete-panel/contracts';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 import { assert } from '../../packages/host/src/errors';
 import {
@@ -25,6 +27,11 @@ const ownerOperation =
   };
 export default {
   operations: {
+    'match-candidates': ownerOperation(ownerMatches),
+    'save-matches': ownerOperation(saveMatches),
+    'recorded-route': ownerOperation((body) =>
+      readSnapshot((tx) => readRecordedAsset(raceSelectionSchema.parse(body).raceId, tx)),
+    ),
     analysis: ownerOperation(analysis),
     'course-waypoints': ownerOperation(courseWaypoints),
     settings: ownerOperation(settings),
@@ -36,6 +43,13 @@ export default {
     'copy-from-race-undo': ownerOperation(undoCopyFromRace),
   },
   uploads: {
+    recording: {
+      maxBytes: raceFileLimit,
+      handle: async (file, metadata, context) => {
+        assert(context.actor === 'owner', 'owner_required', 'Owner session required.', 403);
+        return saveMatches(metadata, file);
+      },
+    },
     track: {
       maxBytes: raceFileLimit,
       handle: async (file, metadata, context) => {

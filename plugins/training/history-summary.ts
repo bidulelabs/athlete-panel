@@ -32,6 +32,7 @@ export const entityNames: Partial<Record<EntityChange['entity'], string>> = {
   racePlan: 'race plan',
   rehearsal: 'fueling rehearsal',
   raceScenario: 'race scenario',
+  raceLink: 'race recording',
   raceReview: 'race review',
 };
 const readable = (key: string) =>

@@ -15,6 +15,9 @@ import {
   agentConnectionStatusSchema,
   historyQuerySchema,
   historyResponseSchema,
+  agentRaceMatchesSchema,
+  saveMatchesSchema,
+  matchesSavedSchema,
   raceUploadInputSchema,
   raceMutationResultSchema,
 } from '../packages/contracts/src';
@@ -47,6 +50,11 @@ const output =
       ),
       note: 'Generated from runtime schemas. Custom refinements additionally apply at runtime.',
       uploads: {
+        'race-analysis/recording': {
+          metadata: toJsonSchema(saveMatchesSchema),
+          result: toJsonSchema(matchesSavedSchema),
+          file: 'One GPX recording up to 10 MiB for one race with route set to manual.',
+        },
         'race-analysis/track': {
           metadata: toJsonSchema(raceUploadInputSchema),
           result: toJsonSchema(raceMutationResultSchema),
@@ -58,6 +66,7 @@ const output =
         action: toJsonSchema(onboardingActionSchema, { unrepresentable: 'any' }),
       },
       commands: toJsonSchema(commandsSchema, { unrepresentable: 'any' }),
+      agentRaceMatches: toJsonSchema(agentRaceMatchesSchema),
       agentProposal: toJsonSchema(proposalSubmissionSchema, { unrepresentable: 'any' }),
       agentCommands: toJsonSchema(agentProposalCommandsSchema, { unrepresentable: 'any' }),
       workspace: toJsonSchema(workspaceStateSchema, { unrepresentable: 'any' }),

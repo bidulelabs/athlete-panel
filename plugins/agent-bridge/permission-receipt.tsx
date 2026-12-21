@@ -13,6 +13,7 @@ import {
 import {
   agentDateLabel,
   describeAgentAccess,
+  describeRaceMatching,
   effectiveProfile,
   historicalScope,
   planningScope,
@@ -142,7 +143,14 @@ export function PermissionReceipt({
                 Propose changes
               </dt>
               <dd>
-                {periodLabel(planning)}
+                {!planning && history?.raceMatching?.propose
+                  ? 'Race recording links only'
+                  : periodLabel(planning)}
+                {history?.raceMatching && (
+                  <span className="permission-receipt-caption">
+                    {describeRaceMatching(history.raceMatching, eventTitlesById(data.events))}
+                  </span>
+                )}
                 {planning?.workoutFiles && (
                   <span className="permission-receipt-caption">
                     Workout file proposals · {planning.workoutFiles.shared.length} selected library{' '}
@@ -191,7 +199,7 @@ export function PermissionReceipt({
       <footer className="permission-receipt-footer">
         <p>
           <ShieldCheck size={16} aria-hidden="true" />
-          {planning
+          {planning || history?.raceMatching?.propose
             ? 'Review proposals in Agent workspace. Only you can apply them.'
             : 'This connection allows history analysis only.'}
         </p>

@@ -79,6 +79,6 @@ export function finalize(
         : null;
     }
   }
-  const checked = validateWorkspace(state);
+  const checked = validateWorkspace(state, initial);
   return { state: checked, changes: structuredClone(changes) };
 }

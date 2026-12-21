@@ -32,6 +32,7 @@ export function handleEvent(
       state.racePlans = state.racePlans.filter((racePlan) => racePlan.eventId !== command.id);
       deleteRehearsalsWithoutRaceOrSession(state);
       deleteScenariosWithoutRace(state);
+      state.raceLinks = state.raceLinks.filter((link) => link.eventId !== command.id);
       deleteReviewsWithoutRace(state);
       break;
     }

@@ -61,6 +61,8 @@ export async function standaloneAgent(origin: string) {
   expect(await asset('references/equipment-selection.md')).toContain('Check quantity');
   const schemas = JSON.parse(await asset('contracts.json'));
   expect(JSON.stringify(schemas.agentCommands)).toContain('equipmentPreferences.update');
+  expect(schemas.agentRaceMatches.properties.races).toBeDefined();
+  expect(JSON.stringify(schemas.agentCommands)).toContain('raceLink.set');
   expect(schemas.agentProposal.properties.commands).toBeDefined();
   expect(schemas.agentCommands.items).toBeDefined();
   const home = await mkdtemp(join(tmpdir(), 'athlete-panel-standalone-'));

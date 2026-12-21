@@ -244,6 +244,9 @@ export const proposalReviewSchema = z.object({
       }),
     )
     .optional(),
+  unmatchedRaces: z
+    .array(z.object({ title: z.string(), date: dateSchema, reason: z.string() }))
+    .optional(),
   coachingHistoryChanged: z.boolean().optional(),
   changedLessonRaces: z.array(z.object({ eventId: z.string(), raceTitle: z.string() })).optional(),
   raceScenarioOutcomes: z.array(raceScenarioOutcomeSchema).optional(),

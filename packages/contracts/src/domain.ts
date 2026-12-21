@@ -1,3 +1,9 @@
+import {
+  raceLinkSchema,
+  raceLinkCommandSchema,
+  matchingGrantSchema,
+  type RaceLink,
+} from './race-matching';
 import { z } from 'zod';
 import {
   equipmentPreferencesSchema,
@@ -1533,6 +1539,7 @@ export const workspaceStateSchema = z
     racePlans: z.array(racePlanSchema).default([]),
     rehearsals: z.array(rehearsalSchema).default([]),
     raceScenarios: z.array(raceScenarioSchema).default([]),
+    raceLinks: z.array(raceLinkSchema).default([]),
     raceReviews: z.array(raceReviewSchema).default([]),
     injuries: z.array(injurySchema),
     activities: z.array(activitySchema),
@@ -1550,6 +1557,7 @@ export const emptyWorkspace = (): WorkspaceState => ({
   racePlans: [],
   rehearsals: [],
   raceScenarios: [],
+  raceLinks: [],
   raceReviews: [],
   injuries: [],
   activities: [],
@@ -2024,6 +2032,7 @@ export const agentProposalCommandsSchema = z
     z.discriminatedUnion('action', [
       ...agentCommandSchema.options,
       ...raceEffortCommandSchema.options,
+      raceLinkCommandSchema,
     ]),
   )
   .min(1)
@@ -2036,6 +2045,7 @@ export const storedAgentProposalCommandsSchema = z
     z.discriminatedUnion('action', [
       ...storedAgentCommandSchema.options,
       ...raceEffortCommandSchema.options,
+      raceLinkCommandSchema,
     ]),
   )
   .min(1)
@@ -2190,6 +2200,7 @@ export type EntityKind =
   | 'racePlan'
   | 'rehearsal'
   | 'raceScenario'
+  | 'raceLink'
   | 'raceReview'
   | 'injury'
   | 'activity'
@@ -2204,6 +2215,7 @@ export type Entity =
   | RacePlan
   | Rehearsal
   | RaceScenario
+  | RaceLink
   | RaceReview
   | Injury
   | Activity
@@ -2418,6 +2430,7 @@ export const historyScopeSchema = z
       .max(4)
       .refine((v) => new Set(v).size === v.length, 'Choose each category once.'),
     weekStartsOn: z.union([z.literal(0), z.literal(1)]),
+    raceMatching: matchingGrantSchema.optional(),
   })
   .strict()
   .superRefine(orderedDates);
@@ -2535,6 +2548,12 @@ const joinedRaceTitles = (
     : raceIds.length === 1
       ? 'the selected race'
       : `the ${raceIds.length} selected races`;
+export function describeRaceMatching(
+  matching: NonNullable<HistoryScope['raceMatching']>,
+  raceTitles: Readonly<Record<string, string>>,
+) {
+  return `Past race matching for ${joinedRaceTitles(matching.raceIds, raceTitles)}. Candidate summaries shared. Link proposals ${matching.propose ? 'allowed' : 'off'}. Provider route imports ${matching.importRoutes ? 'allowed on owner application' : 'off'}.`;
+}
 export function describeAgentAccess(
   scope: GrantScope,
   raceTitles: Readonly<Record<string, string>> = {},
@@ -2544,6 +2563,7 @@ export function describeAgentAccess(
   return [
     ...(history
       ? [
+          ...(history.raceMatching ? [describeRaceMatching(history.raceMatching, raceTitles)] : []),
           ...(history.includePerformedExercises && history.categories.includes('training')
             ? ['Share performed strength exercises, loads and repetitions.']
             : []),
@@ -2606,7 +2626,9 @@ export function describeAgentAccess(
             : []),
           `Race scenarios: ${planning.allowRaceScenarios === true ? 'shared, with the effort, weather and weather note of the race plan, and the assistant can propose new ones (never applied to the plan)' : 'not shared, and none can be proposed'}.`,
         ]
-      : ['Proposal submission is not permitted.']),
+      : history?.raceMatching?.propose
+        ? ['Only race recording proposals are permitted.']
+        : ['Proposal submission is not permitted.']),
     'Applying training changes requires your review and explicit approval in Athlete Panel.',
   ];
 }

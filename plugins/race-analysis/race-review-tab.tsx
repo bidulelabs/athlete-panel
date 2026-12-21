@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Flag } from 'lucide-react';
 import {
   Button,
@@ -42,7 +42,8 @@ import {
 import { clockTime } from './presentation';
 
 const longDate = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } as const;
-function useRaceDayRead(raceDate: string) {
+function useRaceDayRead(raceDate: string, matchedId: string | null) {
+  const sequence = useRef(0);
   const [state, setState] = useState<{
     activities: Activity[];
     pendingProposals: number;
@@ -51,6 +52,7 @@ function useRaceDayRead(raceDate: string) {
     error: string | null;
   } | null>(null);
   const load = useCallback(async () => {
+    const request = ++sequence.current;
     setState(null);
     try {
       const response = await fetch(`/api/workspace?from=${raceDate}&to=${addDays(raceDate, 1)}`, {
@@ -63,6 +65,7 @@ function useRaceDayRead(raceDate: string) {
         (importFailed) => ({ importFailed, importCheckFailed: false }),
         () => ({ importFailed: false, importCheckFailed: true }),
       );
+      if (sequence.current !== request) return;
       setState({
         activities: envelope.state.activities.filter((activity) => activity.localDate === raceDate),
         pendingProposals: envelope.proposals.filter((proposal) => proposal.status === 'pending')
@@ -71,6 +74,7 @@ function useRaceDayRead(raceDate: string) {
         error: null,
       });
     } catch {
+      if (sequence.current !== request) return;
       setState({
         activities: [],
         pendingProposals: 0,
@@ -82,7 +86,7 @@ function useRaceDayRead(raceDate: string) {
   }, [raceDate]);
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, matchedId]);
   return { state, reload: load };
 }
 
@@ -153,12 +157,14 @@ function PlannedFacts({
 }
 
 function StartPanel({
+  matchedId,
   race,
   planned,
   courseName,
   activities,
   onStart,
 }: {
+  matchedId?: string | null;
   race: RaceAnalysis['race'];
   planned: PlannedRace | null;
   courseName: string | undefined;
@@ -192,7 +198,8 @@ function StartPanel({
         <NativeSelect
           name="activity"
           disabled={action.busy || activities.state === null}
-          defaultValue=""
+          key={activities.state === null ? 'loading' : (matchedId ?? 'unmatched')}
+          defaultValue={found.some((a) => a.id === matchedId) ? (matchedId ?? '') : ''}
         >
           <option value="">No activity</option>
           {found.map((activity) => (
@@ -211,7 +218,7 @@ function StartPanel({
         </p>
       )}
       <ErrorMessage error={action.error} />
-      <Button type="submit" disabled={action.busy}>
+      <Button type="submit" disabled={action.busy || (!!matchedId && activities.state === null)}>
         {action.busy ? 'Starting…' : planned ? 'Start the review' : 'Record result only'}
       </Button>
       {planned && (
@@ -241,8 +248,9 @@ export function RaceReviewTab({
   }) {
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const review = data.raceReviews.find((candidate) => candidate.eventId === race.id);
+  const link = data.raceLinks.find((l) => l.eventId === race.id);
   const raceDate = review?.raceDate ?? race.date;
-  const activities = useRaceDayRead(raceDate);
+  const activities = useRaceDayRead(raceDate, link?.activityId ?? null);
   const [editing, setEditing] = useState<false | 'result' | 'activity'>(false);
   const currentCourseId = course?.id ?? null;
   const header = (
@@ -311,6 +319,7 @@ export function RaceReviewTab({
       <div className="race-analysis">
         {header}
         <StartPanel
+          matchedId={link?.activityId}
           race={race}
           planned={freeze()}
           courseName={course?.filename}
@@ -326,6 +335,12 @@ export function RaceReviewTab({
   return (
     <div className="race-analysis">
       {header}
+      {link && link.activityId !== (review.activity?.id ?? null) && (
+        <p role="status">
+          The current race recording differs from this saved review. Edit the result to change the
+          review’s watch activity.
+        </p>
+      )}
       <ReviewComparisonView
         review={review}
         comparison={reviewComparison(review, activities.state?.activities ?? [])}

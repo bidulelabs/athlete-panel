@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { activitySchema } from '@athlete-panel/contracts';
+import { rankCandidate } from '../../plugins/race-analysis/match-candidates';
+import { analyzeTrack } from '../../plugins/race-analysis/geometry';
+import { parseTrack } from '../../plugins/race-analysis/parse';
+import { syntheticGpx } from '../fixtures/race-analysis';
+
+const recording = activitySchema.parse({
+  id: '11300000-0000-4000-8000-000000000001',
+  revision: 1,
+  provider: 'garmin',
+  externalId: 'synthetic',
+  title: 'Synthetic watch activity',
+  sport: 'running',
+  startedAt: '2024-06-01T22:10:00Z',
+  localDate: '2024-06-02',
+  dateSource: 'provider',
+  durationSeconds: 6000,
+  distanceMeters: 12000,
+  elevationMeters: 300,
+  averageHeartRateBpm: null,
+});
+const course = analyzeTrack(
+  parseTrack(
+    { name: 'synthetic.gpx', bytes: Buffer.from(syntheticGpx({ km: 12, ascent: 300 })) },
+    'course',
+  ),
+);
+
+describe('recording evidence', () => {
+  it('uses the local start on the other side of midnight and ignores the finish date', () => {
+    const match = rankCandidate(
+      { ...recording, durationSeconds: 90000 },
+      'Europe/Paris',
+      '00:10',
+      null,
+      false,
+    );
+    expect(match.score).toBe(40);
+    expect(match.reasons).toContain('0 min from planned start');
+    expect(match.routeAvailable).toBe(false);
+  });
+  it('keeps missing values unknown, including for manual completions', () => {
+    const match = rankCandidate(
+      {
+        ...recording,
+        provider: 'manual',
+        startedAt: null,
+        distanceMeters: null,
+        elevationMeters: null,
+      },
+      'UTC',
+      '00:10',
+      course,
+      false,
+    );
+    expect(match).toMatchObject({
+      score: 0,
+      startedAt: null,
+      distanceMeters: null,
+      elevationMeters: null,
+      reasons: ['Same local day', 'running'],
+    });
+  });
+  it('compares measurements, uses available start proximity and explains conflicts', () => {
+    const race = rankCandidate(recording, 'UTC', null, course, false, true);
+    const warmup = rankCandidate(
+      { ...recording, distanceMeters: 1250, elevationMeters: 0 },
+      'UTC',
+      null,
+      course,
+      true,
+      false,
+    );
+    expect(race.score).toBeGreaterThan(warmup.score);
+    expect(warmup.reasons).toEqual(
+      expect.arrayContaining([
+        'Already linked elsewhere',
+        'Start differs from course',
+        '100% climbing difference',
+      ]),
+    );
+    expect(race.reasons).toContain('Near course start');
+  });
+});

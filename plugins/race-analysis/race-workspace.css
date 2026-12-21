@@ -370,3 +370,48 @@ button.stop-line:hover,
     margin-right: 22px;
   }
 }
+
+.match-body,
+.match-row {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.match-row {
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.match-row legend,
+.match-body legend {
+  font-weight: 600;
+  padding-block: 0.5rem;
+}
+.match-candidate {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  line-height: 1.55;
+  cursor: pointer;
+}
+.match-candidate small {
+  display: block;
+  color: var(--muted);
+}
+.match-candidate input {
+  margin-top: 0.3rem;
+  accent-color: var(--accent);
+}
+.match-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.match-summary > :is(figure, section, div) {
+  flex: 1 0 100%;
+  min-width: 0;
+}

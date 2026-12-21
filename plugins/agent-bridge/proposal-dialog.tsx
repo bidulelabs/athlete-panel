@@ -16,6 +16,7 @@ import {
 } from '@athlete-panel/ui';
 import {
   coachingDecisionLabels,
+  recordedRouteLabel,
   proposalReviewSchema,
   type ProposalReview,
   type ProposalDetails,
@@ -366,12 +367,67 @@ export function ProposalDialog({
           </section>
         )}
         <section aria-label="Proposed edits">
-          <ProposalBrowser
-            changes={displayChanges}
-            namesById={namesById}
-            plannedLoad={review?.plannedLoad ?? null}
-            onFilterChange={setFiltered}
-          />
+          {proposal.changes.some((c) => c.entity === 'raceLink') ? (
+            <section className="proposal-recordings" aria-label="Race recording changes">
+              <p>
+                Only recording links change. Courses, results, review snapshots and source
+                activities stay as they are.
+              </p>
+              {proposal.changes.map((c) => {
+                if (c.entity !== 'raceLink' || !c.after) return null;
+                const old = c.before;
+                const saved = data.raceReviews.find(
+                  (r) => r.eventId === c.after?.eventId,
+                )?.activity;
+                return (
+                  <article key={c.id}>
+                    <h3>
+                      {c.after.title} ·{' '}
+                      {dateLabel(c.after.date, { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </h3>
+                    <p>
+                      Before ·{' '}
+                      {old
+                        ? (old.recording ?? 'No activity')
+                        : saved
+                          ? 'Review recording from ' + dateTimeLabel(saved.startedAt)
+                          : 'No activity'}{' '}
+                      · {recordedRouteLabel(old?.route?.source)}
+                    </p>
+                    <p>
+                      After · {c.after.recording ?? 'Unlinked'} ·{' '}
+                      {c.after.route
+                        ? old?.route?.assetId === c.after.route.assetId
+                          ? 'Keep route'
+                          : 'Import ' + recordedRouteLabel(c.after.route.source)
+                        : 'No recorded route'}
+                    </p>
+                  </article>
+                );
+              })}
+              {review?.unmatchedRaces?.map((row, i) => (
+                <p key={i}>
+                  {row.title} · {row.date} · {row.reason} · No change
+                </p>
+              ))}
+              <p>
+                Reject the proposal to request a different selection.
+                {proposal.changes.some(
+                  (c) =>
+                    c.entity === 'raceLink' &&
+                    c.after?.route &&
+                    c.after.route.assetId !== c.before?.route?.assetId,
+                ) && ' If a track import fails, request a link-only proposal.'}
+              </p>
+            </section>
+          ) : (
+            <ProposalBrowser
+              changes={displayChanges}
+              namesById={namesById}
+              plannedLoad={review?.plannedLoad ?? null}
+              onFilterChange={setFiltered}
+            />
+          )}
         </section>
       </div>
       <div className="proposal-review-footer">
@@ -446,7 +502,9 @@ export function ProposalDialog({
             />
             {review?.applicability === 'review-required'
               ? 'I have reviewed the changed context and still want to apply these exact edits.'
-              : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
+              : proposal.changes[0]?.entity === 'raceLink'
+                ? 'I have reviewed the recording and route changes and want to apply them.'
+                : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
           </label>
         )}
         <ErrorMessage error={action.error} />
@@ -518,7 +576,9 @@ export function ProposalDialog({
                 <CheckCircle2 size={16} />
                 {action.busy
                   ? 'Applying…'
-                  : `Apply all ${changeCount} change${changeCount === 1 ? '' : 's'}`}
+                  : changeCount === 1 && proposal.changes[0]?.entity === 'raceLink'
+                    ? 'Apply change'
+                    : `Apply all ${changeCount} change${changeCount === 1 ? '' : 's'}`}
               </Button>
             </>
           ) : (

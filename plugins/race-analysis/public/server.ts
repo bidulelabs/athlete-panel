@@ -93,3 +93,5 @@ export async function readRaceScenarioOutcomes(
 }
 
 export { checkRaceEfforts, applyRaceEfforts, createdEffortActivityIds } from '../agent-efforts';
+
+export { agentMatches, simulateRaceLinks, storeRecordedRoutes } from '../race-links';

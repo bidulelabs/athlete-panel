@@ -766,3 +766,18 @@
 .connection-access .checkbox-row {
   min-height: 44px;
 }
+
+.proposal-recordings {
+  display: grid;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.proposal-recordings article {
+  display: grid;
+  gap: 6px;
+  border-block: 1px solid var(--line);
+  padding-block: 14px;
+}
+.proposal-recordings > p {
+  color: var(--muted);
+}

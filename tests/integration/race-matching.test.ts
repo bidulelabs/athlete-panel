@@ -1,0 +1,435 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { activitySchema, type MatchRow, type RaceLinkCommand } from '@athlete-panel/contracts';
+import { isolatedDatabaseUrl } from '../support/test-database';
+import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
+import { migrate } from '../../packages/host/src/migrations';
+import { recordsRepository } from '../../plugins/activity-records/repository';
+import { saveActivityRoute } from '../../plugins/activity-records/public/server';
+import { mutate, undoChange } from '../../plugins/training/service';
+import { loadWorkspace } from '../../instance/services';
+import {
+  applyProposal,
+  createGrant,
+  contextForToken,
+  preflightProposal,
+  reviewProposal,
+  submitProposal,
+  raceMatchesForToken,
+  revokeGrant,
+  rejectProposal,
+} from '../../plugins/agent-bridge/service';
+import { freezePlan } from '../../plugins/race-analysis/race-review';
+import { analysis, upload } from '../../plugins/race-analysis/service';
+import { ownerMatches, saveMatches } from '../../plugins/race-analysis/race-links';
+import { syntheticGpx } from '../fixtures/race-analysis';
+
+const provider = vi.hoisted(() => vi.fn<(id: string) => Promise<string | null>>());
+vi.mock('../../plugins/garmin/public/server', async (original) => ({
+  ...(await original<typeof import('../../plugins/garmin/public/server')>()),
+  readGarminActivityRoute: provider,
+}));
+const date = '2024-06-02';
+const races = [randomUUID(), randomUUID()],
+  first = races[0]!,
+  second = races[1]!;
+const key = () => ({ idempotencyKey: randomUUID() });
+const track = syntheticGpx({ km: 12, count: 125 });
+async function recording(
+  time: string,
+  provider: 'apple-health' | 'garmin' = 'garmin',
+  distance = 12000,
+) {
+  const id = randomUUID(),
+    a = activitySchema.parse({
+      id,
+      revision: 1,
+      provider,
+      externalId: 'private-source-' + id,
+      title: 'Private watch name',
+      sport: 'running',
+      startedAt: date + 'T' + time + ':00Z',
+      localDate: date,
+      dateSource: 'provider',
+      durationSeconds: 4000,
+      distanceMeters: distance,
+      elevationMeters: null,
+      averageHeartRateBpm: null,
+      ...(provider === 'garmin'
+        ? { garminRouteAvailable: true }
+        : {
+            appleHealth: {
+              recordingSource: 'Watch',
+              workoutType: 'running',
+              routeAvailable: true,
+              estimatedElevationMeters: null,
+            },
+          }),
+    });
+  await transaction(async (tx) => {
+    await recordsRepository.save('activity', a, tx);
+    if (provider === 'apple-health') await saveActivityRoute(tx, id, track);
+  });
+  return id;
+}
+const authorize = (propose = true, importRoutes = true, raceIds = races) =>
+  createGrant({
+    version: 2,
+    label: 'Match synthetic races',
+    history: {
+      from: date,
+      to: date,
+      includeNotes: false,
+      weekStartsOn: 1,
+      categories: ['activities'],
+      raceMatching: { raceIds, propose, importRoutes },
+    },
+    planning: null,
+  });
+function choice(row: MatchRow, route: RaceLinkCommand['route'] = 'none'): RaceLinkCommand {
+  const candidate = row.candidates[0]!;
+  return {
+    action: 'raceLink.set',
+    operation: row.recording ? 'relink' : 'link',
+    raceId: row.raceId,
+    matchDigest: row.matchDigest,
+    expectedRaceRevision: row.expectedRaceRevision,
+    expectedLinkRevision: row.expectedLinkRevision,
+    activityId: candidate.id,
+    expectedActivityRevision: candidate.revision,
+    route,
+  };
+}
+const draft = async (token: string, rows: MatchRow[]) => ({
+  ...key(),
+  commands: rows.map((r) => choice(r, 'provider')),
+  summary: 'Match historical races',
+  contextDigest: (await raceMatchesForToken(token)).contextDigest,
+});
+async function checked(token: string, rows: MatchRow[]) {
+  const input = await draft(token, rows);
+  await preflightProposal(token, input);
+  const { id, digest } = await submitProposal(token, input);
+  expect((await submitProposal(token, input)).id).toBe(id);
+  const review = await reviewProposal({ id, digest });
+  expect(review.conflicts).toEqual([]);
+  return { id, digest, ...key(), reviewedContextDigest: review.currentContextDigest };
+}
+beforeAll(async () => {
+  await closeDatabase();
+  process.env.DATABASE_URL = isolatedDatabaseUrl();
+  process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
+  await migrate();
+});
+afterAll(closeDatabase);
+beforeEach(async () => {
+  provider.mockReset().mockResolvedValue(track);
+  await connection()`truncate race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,activity_records.routes`;
+  for (const [i, id] of races.entries()) {
+    await mutate({
+      ...key(),
+      commands: [
+        {
+          action: 'event.create',
+          values: { id, date, title: 'Synthetic race ' + i, kind: 'race' },
+        },
+      ],
+    });
+    await mutate({
+      ...key(),
+      commands: [
+        {
+          action: 'racePlan.create',
+          values: { eventId: id, courseId: null, startTime: i ? '20:00' : '07:00' },
+        },
+      ],
+    });
+  }
+  await recording('06:20', 'garmin', 1500);
+  await recording('07:00');
+  await recording('20:00', 'apple-health');
+});
+describe('race recording links', () => {
+  it('ranks without provider requests, applies an acknowledged batch exactly once and restores both links', async () => {
+    const { token } = await authorize();
+    const rows = (await raceMatchesForToken(token)).races;
+    expect(rows.map((r) => r.candidates[0]!.startedAt?.slice(11, 16))).toEqual(['07:00', '20:00']);
+    expect(JSON.stringify(rows)).not.toMatch(
+      /private-source|Private watch|\.gpx|latitude|longitude/,
+    );
+    const proposal = await checked(token, rows);
+    expect(provider).not.toHaveBeenCalled();
+    await expect(
+      applyProposal({ ...proposal, reviewedContextDigest: undefined }),
+    ).rejects.toMatchObject({ code: 'confirmation_required' });
+    expect((await loadWorkspace()).raceLinks).toHaveLength(0);
+    const applied = await applyProposal(proposal);
+    expect((await applyProposal(proposal)).id).toBe(applied.id);
+    expect(provider).toHaveBeenCalledTimes(1);
+    const state = await loadWorkspace();
+    expect(state.raceLinks).toHaveLength(2);
+    expect(state.raceReviews).toHaveLength(0);
+    expect(state.activities).toHaveLength(3);
+    expect((await raceMatchesForToken(token)).decisions[0]?.status).toBe('applied');
+    await undoChange({ id: applied.id, ...key() });
+    expect((await raceMatchesForToken(token)).decisions[0]?.status).toBe('undone');
+    expect((await loadWorkspace()).raceLinks).toEqual([]);
+    expect((await loadWorkspace()).activities).toHaveLength(3);
+  });
+  it('limits manual sessions to shared training history and allows match-only access without planning', async () => {
+    const id = randomUUID();
+    await mutate({
+      ...key(),
+      commands: [
+        {
+          action: 'workout.create',
+          values: {
+            id,
+            title: 'Private manual run',
+            sport: 'running',
+            schedule: { kind: 'independent', date },
+          },
+        },
+        {
+          action: 'workout.complete',
+          id,
+          expectedRevision: 1,
+          values: {
+            performedDate: date,
+            status: 'completed',
+            durationSeconds: 3710,
+            distanceMeters: 11900,
+          },
+        },
+      ],
+    });
+    const { token } = await authorize(false, false);
+    await expect(contextForToken(token)).rejects.toMatchObject({ code: 'forbidden' });
+    const read = await raceMatchesForToken(token);
+    expect(read.capabilities).toMatchObject({ read: true, propose: false, importRoutes: false });
+    expect(JSON.stringify(read.races)).not.toContain(id);
+    const shared = await createGrant({
+      version: 2,
+      label: 'Include manual runs',
+      planning: null,
+      history: {
+        from: date,
+        to: date,
+        includeNotes: false,
+        weekStartsOn: 1,
+        categories: ['activities', 'training'],
+        raceMatching: { raceIds: [first], propose: false, importRoutes: false },
+      },
+    });
+    const visible = (await raceMatchesForToken(shared.token)).races[0]!;
+    expect(visible.candidates.find((c) => c.id === id)).toMatchObject({
+      provider: 'manual',
+      startedAt: null,
+      routeAvailable: false,
+      distanceMeters: 11900,
+    });
+    expect(JSON.stringify(visible)).not.toContain('Private manual run');
+    const row = (await ownerMatches({ raceIds: [first] }))[0]!;
+    const manual = row.candidates.find((c) => c.id === id)!;
+    await saveMatches({
+      ...key(),
+      commands: [{ ...choice(row), activityId: id, expectedActivityRevision: manual.revision }],
+    });
+    expect((await loadWorkspace()).raceLinks[0]).toMatchObject({
+      provider: 'manual',
+      activityId: id,
+    });
+    expect((await raceMatchesForToken(token)).races[0]).toMatchObject({
+      activityId: null,
+      recording: 'Recording unavailable',
+    });
+    expect(provider).not.toHaveBeenCalled();
+  });
+  it('keeps old grants unchanged and distinguishes grant expiry from a pending proposal deadline', async () => {
+    const old = await createGrant({
+      version: 2,
+      label: 'Existing coaching access',
+      history: {
+        from: date,
+        to: date,
+        weekStartsOn: 1,
+        includeNotes: true,
+        categories: ['activities', 'training', 'health', 'context'],
+      },
+      planning: { from: date, to: null, includeNotes: true, allowEventCreation: true },
+    });
+    expect((await contextForToken(old.token)).capabilities.raceMatching).toMatchObject({
+      read: false,
+      propose: false,
+      importRoutes: false,
+    });
+    await expect(raceMatchesForToken(old.token)).rejects.toMatchObject({ code: 'forbidden' });
+    const { token, grant } = await authorize();
+    const [row] = (await raceMatchesForToken(token)).races;
+    const proposal = await checked(token, [row!]);
+    expect(
+      (await reviewProposal({ id: proposal.id, digest: proposal.digest })).unmatchedRaces,
+    ).toEqual([{ title: 'Synthetic race 1', date, reason: 'Skipped' }]);
+    await connection()`update host.grants set expires_at=now()-interval '1 hour' where id=${grant.id}`;
+    await expect(raceMatchesForToken(token)).rejects.toMatchObject({ code: 'invalid_grant' });
+    expect(provider).not.toHaveBeenCalled();
+    await applyProposal(proposal);
+    expect((await loadWorkspace()).raceLinks.map((l) => l.eventId)).toEqual([first]);
+    expect(provider).toHaveBeenCalledOnce();
+  });
+  it('blocks stale submissions and preserves a saved course when explicitly used as a recording', async () => {
+    await upload(
+      { name: 'old-watch.gpx', bytes: Buffer.from(track) },
+      { raceId: first, expectedRevision: 0, purpose: 'course', ...key() },
+    );
+    const course = await analysis({ raceId: first });
+    const { token } = await authorize();
+    const matches = await raceMatchesForToken(token);
+    const input = await draft(token, matches.races);
+    await expect(
+      preflightProposal(token, { ...input, contextDigest: '0'.repeat(64) }),
+    ).rejects.toMatchObject({ code: 'stale_context' });
+    const row = (await ownerMatches({ raceIds: [first] }))[0]!;
+    await saveMatches({ ...key(), commands: [{ ...choice(row), route: 'course' }] });
+    expect((await loadWorkspace()).raceLinks[0]?.route).toMatchObject({
+      assetId: course.course!.id,
+      source: 'course',
+    });
+    expect(await analysis({ raceId: first })).toEqual(course);
+    expect(provider).not.toHaveBeenCalled();
+  });
+  it('rejects uncertain matches, read-only grants, hidden races and undelegated route imports', async () => {
+    const rows = await ownerMatches({ raceIds: races });
+    for (const grant of [
+      await authorize(false, false),
+      await authorize(true, false),
+      await authorize(true, true, [first]),
+    ]) {
+      await expect(
+        preflightProposal(grant.token, await draft(grant.token, rows)),
+      ).rejects.toMatchObject({ code: 'forbidden' });
+    }
+    await recording('07:00');
+    const { token } = await authorize();
+    const tied = (await raceMatchesForToken(token)).races;
+    expect(tied[0]?.ambiguous).toBe(true);
+    await expect(preflightProposal(token, await draft(token, tied))).rejects.toMatchObject({
+      code: 'ambiguous_match',
+    });
+    expect(provider).not.toHaveBeenCalled();
+  });
+  it('rejects a stale owner or agent selection, revocation and rejected batches without touching providers', async () => {
+    const { token, grant } = await authorize();
+    const rows = (await raceMatchesForToken(token)).races;
+    const rejected = await checked(token, rows);
+    await rejectProposal({ id: rejected.id });
+    await expect(applyProposal(rejected)).rejects.toThrow();
+    const stale = await checked(token, rows);
+    const input = { ...key(), commands: [choice(rows[0]!)] };
+    const applied = await saveMatches(input);
+    expect(await saveMatches(input)).toEqual(applied);
+    await expect(saveMatches({ ...input, ...key() })).rejects.toMatchObject({
+      code: 'stale_context',
+    });
+    await expect(applyProposal(stale)).rejects.toMatchObject({ code: 'stale_context' });
+    const next = await checked(token, (await raceMatchesForToken(token)).races);
+    await revokeGrant({ id: grant.id });
+    await expect(applyProposal(next)).rejects.toThrow();
+    await expect(raceMatchesForToken(token)).rejects.toThrow();
+    expect(provider).not.toHaveBeenCalled();
+    expect((await loadWorkspace()).raceLinks).toHaveLength(1);
+  });
+  it('rechecks revocation after a Garmin download without holding the write lock', async () => {
+    const { token, grant } = await authorize();
+    const proposal = await checked(token, (await raceMatchesForToken(token)).races);
+    provider.mockImplementationOnce(async () => {
+      await revokeGrant({ id: grant.id });
+      return track;
+    });
+    await expect(applyProposal(proposal)).rejects.toMatchObject({ code: 'invalid_grant' });
+    expect((await loadWorkspace()).raceLinks).toHaveLength(0);
+    expect(await connection()`select id from race_analysis.assets`).toHaveLength(0);
+  });
+  it('rolls back both rows if the second route fails and permits a fresh link-only selection', async () => {
+    const { token } = await authorize();
+    const rows = (await raceMatchesForToken(token)).races.reverse();
+    const proposal = await checked(token, rows);
+    provider.mockResolvedValue(null);
+    await expect(applyProposal(proposal)).rejects.toMatchObject({ code: 'no_route' });
+    expect((await loadWorkspace()).raceLinks).toHaveLength(0);
+    expect(await connection()`select id from race_analysis.assets`).toHaveLength(0);
+    await saveMatches({ ...key(), commands: rows.map((r) => choice(r)) });
+    expect((await loadWorkspace()).raceLinks).toHaveLength(2);
+  });
+  it('keeps the existing course and legacy review facts on GPX upload, unlink, failure and undo', async () => {
+    await upload(
+      { name: 'official.gpx', bytes: Buffer.from(track) },
+      { raceId: first, expectedRevision: 0, purpose: 'course', ...key() },
+    );
+    const course = await analysis({ raceId: first });
+    const prior = (await ownerMatches({ raceIds: [first] }))[0]!.candidates[1]!;
+    await mutate({
+      ...key(),
+      commands: [
+        {
+          action: 'raceReview.create',
+          values: {
+            eventId: first,
+            raceDate: date,
+            planned: freezePlan(
+              (await loadWorkspace()).racePlans.find((p) => p.eventId === first)!,
+              null,
+              [],
+              [],
+              new Date(),
+              null,
+            ),
+            activity: {
+              id: prior.id,
+              startedAt: prior.startedAt,
+              durationSeconds: prior.durationSeconds,
+              distanceMeters: prior.distanceMeters,
+              elevationGainMeters: null,
+              averageHeartRate: null,
+            },
+          },
+        },
+      ],
+    });
+    const before = await loadWorkspace();
+    const row = (await ownerMatches({ raceIds: [first] }))[0]!;
+    expect(row.activityId).toBe(prior.id);
+    const command = { ...choice(row), route: 'manual' };
+    await expect(
+      saveMatches(
+        { ...key(), commands: [command] },
+        { name: 'bad.gpx', bytes: Buffer.from('bad') },
+      ),
+    ).rejects.toThrow();
+    expect((await loadWorkspace()).raceLinks).toEqual([]);
+    await saveMatches(
+      { ...key(), commands: [command] },
+      { name: 'recorded.gpx', bytes: Buffer.from(track) },
+    );
+    const updated = (await ownerMatches({ raceIds: [first] }))[0]!;
+    const result = await saveMatches({
+      ...key(),
+      commands: [
+        {
+          ...choice(updated),
+          operation: 'unlink',
+          activityId: null,
+          expectedActivityRevision: null,
+        },
+      ],
+    });
+    expect((await ownerMatches({ raceIds: [first] }))[0]!.activityId).toBeNull();
+    await undoChange({ ...key(), id: result.id });
+    const after = await loadWorkspace();
+    expect(after.raceLinks[0]!.route?.source).toBe('manual');
+    expect(after.raceReviews).toEqual(before.raceReviews);
+    expect(await analysis({ raceId: first })).toEqual(course);
+    expect(after.racePlans).toEqual(before.racePlans);
+    expect(after.raceLinks[0]!.eventId).not.toBe(second);
+  });
+});

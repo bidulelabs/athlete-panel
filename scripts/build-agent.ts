@@ -4,7 +4,11 @@ import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { z } from 'zod';
 import { registry } from '../instance/registry.metadata';
-import { agentProposalCommandsSchema, proposalSubmissionSchema } from '../packages/contracts/src';
+import {
+  agentRaceMatchesSchema,
+  agentProposalCommandsSchema,
+  proposalSubmissionSchema,
+} from '../packages/contracts/src';
 import { readPackageVersion } from './lib/release-data';
 
 const root = resolve(import.meta.dirname, '..');
@@ -81,6 +85,7 @@ async function generate() {
     .replace('{{SHA256}}', sha256);
   const options = { reused: 'ref', unrepresentable: 'any' } as const;
   const contracts = {
+    agentRaceMatches: z.toJSONSchema(agentRaceMatchesSchema, options),
     agentProposal: z.toJSONSchema(proposalSubmissionSchema, options),
     agentCommands: z.toJSONSchema(agentProposalCommandsSchema, options),
   };

@@ -6,6 +6,8 @@ import {
   agentConnectionIdSchema,
   agentConnectionStartSchema,
   agentConnectionStatusSchema,
+  historicalScope,
+  type GrantScope,
   grantScopeSchema,
   planningScope,
   scopeFromGrant,
@@ -116,6 +118,28 @@ export async function inspectConnection(body: unknown, context?: OperationContex
   });
 }
 
+export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
+  const h = historicalScope(scope),
+    rights = h?.raceMatching;
+  if (!h || !rights) return;
+  assert(
+    h.categories.includes('activities') && !planningScope(scope)?.logOnly && !isPublicDemo(),
+    'invalid_scope',
+    'Choose activity history in a private connection outside workout logging.',
+    400,
+  );
+  const today = todayInTimeZone((await loadProfile(tx))?.timezone);
+  for (const id of rights.raceIds) {
+    const race = await findRaceEvent(id, tx);
+    assert(
+      race && race.date <= today && race.date <= h.to && (!h.from || race.date >= h.from),
+      'invalid_race',
+      'Select past races covered by activity history.',
+      400,
+    );
+  }
+}
+
 export async function assertUpcomingRaces(raceIds: readonly string[], tx: Transaction) {
   const today = todayInTimeZone((await loadProfile(tx))?.timezone);
   const races = await Promise.all(raceIds.map((raceId) => findRaceEvent(raceId, tx)));
@@ -176,6 +200,7 @@ export async function approveConnection(body: unknown, context?: OperationContex
     );
     const scope = scopeFromGrant(input),
       id = randomUUID();
+    await validateMatchGrant(scope, tx);
     await assertInjuryPeriod(planningScope(scope), tx);
     await validateSelection(tx, planningScope(scope));
     const raceIds = planningScope(scope)?.raceIds;

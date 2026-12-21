@@ -21,6 +21,7 @@ export const collections = {
   racePlan: 'racePlans',
   rehearsal: 'rehearsals',
   raceScenario: 'raceScenarios',
+  raceLink: 'raceLinks',
   raceReview: 'raceReviews',
   injury: 'injuries',
   activity: 'activities',
@@ -103,6 +104,26 @@ export function assertReferences(state: WorkspaceState): void {
     scenarioCountByRace.set(scenario.eventId, scenarioCount);
   }
   assertRaceReviewReferences(state);
+  const linkedRaces = new Set<string>(),
+    raceActivities = new Set<string>();
+  for (const link of state.raceLinks) {
+    if (!state.events.some((e) => e.id === link.eventId && e.kind === 'race'))
+      fail('NOT_FOUND', 'A recording needs its race.');
+    if (linkedRaces.has(link.eventId) || (link.activityId && raceActivities.has(link.activityId)))
+      fail('ALREADY_LINKED', 'Each recording can belong to only one race.');
+    linkedRaces.add(link.eventId);
+    if (link.activityId) raceActivities.add(link.activityId);
+  }
+  // Preserve old duplicate review snapshots, but never let a new link or undo
+  // consume an activity still claimed by a review without an explicit decision.
+  for (const review of state.raceReviews) {
+    if (
+      !linkedRaces.has(review.eventId) &&
+      review.activity &&
+      raceActivities.has(review.activity.id)
+    )
+      fail('ALREADY_LINKED', 'The recording is already linked to another race.');
+  }
   const linkedActivities = new Set<string>();
   for (const workout of state.workouts) {
     const activityId = workout.completion?.activityId;

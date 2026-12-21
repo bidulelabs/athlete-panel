@@ -1,5 +1,6 @@
 export { inspectFile, selectedFiles, saveOriginal } from '../file-library';
 export { markFileChanges } from '../file-links';
+export { finalize as finalizeRaceLinks } from '../engine/finalize';
 export { applyCommands, validateWorkspace, DomainError } from '../engine';
 export { effectiveDate } from '../dates';
 export {

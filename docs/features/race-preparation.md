@@ -164,6 +164,8 @@ Requirement source: [issue #124](https://github.com/bidulelabs/athlete-panel/iss
 
 #### Review tab
 
+[Race recording links](race-matching.md) can precede a review. The watch selector defaults to the matched activity when available. Starting a review remains an explicit choice. A changed link leaves the saved plan, result and watch snapshot intact, and the review flags a different activity.
+
 - **Races** has a **Review** tab, last, shown from the race date on or when the race already has a review. Times are wall-clock times in the timezone saved with the review, and so is the date the plan was frozen.
 - Before the first review, a course mismatch shows **Course added after the plan** for a first upload or **Plan written for an earlier course** for a replacement. **Open Preparation** leads to **Mark as reviewed** even for a plan with only a target or gear. Confirmation records the current course without adding strategy. With no course, the start preview reads **No course**. A later change leaves an existing review frozen.
 - With a plan on the current course, the tab shows what will be kept (planned finish with its range, number of aid stations on the course and their minutes of stops, effort and weather, course) and a **Watch activity of the race** choice listing the Garmin activities of the race day, read by the tab itself because the workspace only loads 21 days. **Start the review** freezes the plan in one `raceReview.create` command: the adjusted estimate, the arrival at each aid station and at the finish as **Race day** shows them, and one fueling line per product with the servings planned over the moving time. A race without a plan offers **Record result only**, which stores `planned: null`.

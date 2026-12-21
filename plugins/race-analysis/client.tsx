@@ -57,6 +57,7 @@ import { adjustedEstimate, stationArrivals } from './race-day';
 import { effortAndWeatherText, finishTime, elevationLabel, terrainNames } from './presentation';
 import { PlanRace, RaceWeek, RaceOverview, Stops, arrivalText } from './race-overview';
 import { daysToRaceText } from './race-season';
+import { MatchDialog, RecordingSummary } from './match-dialog';
 import './race-analysis.css';
 import './race-workspace.css';
 
@@ -640,6 +641,7 @@ function SelectedRace({
   return (
     <>
       {hero}
+      {selectedRace.date <= today && tab !== 'season' && <RecordingSummary raceId={raceId} />}
       <Tabs
         value={tab}
         onValueChange={(next) => {
@@ -857,6 +859,7 @@ export default function RacePage(props: PluginPageProps) {
     races.find((race) => race.id === raceId) ??
     races.find((race) => race.date >= today) ??
     races.at(-1);
+  const [matching, setMatching] = useState(false);
   const [addingRace, setAddingRace] = useState(false);
   const confirm = useConfirm();
   const [savedEvent, setSavedEvent] = useState<{ title: string; date: string } | null>(null);
@@ -948,6 +951,15 @@ export default function RacePage(props: PluginPageProps) {
             <Button asChild variant="ghost">
               <a href={calendarAddressForDate(selected.date)}>Open calendar</a>
             </Button>
+            {races.some((r) => r.date <= today) && (
+              <Button
+                variant="outline"
+                disabled={switchingDisabled}
+                onClick={() => setMatching(true)}
+              >
+                Find matching activities
+              </Button>
+            )}
             <Button variant="outline" disabled={switchingDisabled} onClick={addRace}>
               Add a race
             </Button>
@@ -988,6 +1000,15 @@ export default function RacePage(props: PluginPageProps) {
             Give it a title and a date. It will appear here, ready for a GPX course.
           </EmptyState>
         </>
+      )}
+      {matching && selected && (
+        <MatchDialog
+          races={races.filter((r) => r.date <= today).reverse()}
+          selected={
+            selected.date <= today ? selected.id : races.filter((r) => r.date <= today).at(-1)!.id
+          }
+          onClose={() => setMatching(false)}
+        />
       )}
       {addingRace && (
         <ContextEditor

@@ -14,6 +14,9 @@ import { readActivityRoute, saveActivityRoute } from '../plugins/activity-record
 import { readGarminActivityRoute } from '../plugins/garmin/public/server';
 import {
   applyRaceEfforts,
+  agentMatches,
+  simulateRaceLinks,
+  storeRecordedRoutes,
   checkRaceEfforts,
   createdEffortActivityIds,
   readRaceCourseSummary,
@@ -130,3 +133,16 @@ export const applyRaceEffortsOrRefuse = async (
 };
 
 export const isRaceAnalysisEnabled = () => isDeployedPluginEnabled('race-analysis');
+
+export function readRaceMatches(...args: Parameters<typeof agentMatches>) {
+  assertRaceAnalysisEnabled();
+  return agentMatches(...args);
+}
+export function checkRaceLinks(...args: Parameters<typeof simulateRaceLinks>) {
+  assertRaceAnalysisEnabled();
+  return simulateRaceLinks(...args);
+}
+export function writeRecordedRoutes(...args: Parameters<typeof storeRecordedRoutes>) {
+  assertRaceAnalysisEnabled();
+  return storeRecordedRoutes(...args);
+}

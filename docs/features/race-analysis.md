@@ -24,6 +24,10 @@ An agent connected for the race can propose past efforts from the owner's import
 
 Global terrain, section overrides and the section ends preview their effects before saving. Moving between tabs of the race retains the draft and its original revision. Other views use saved values. Changing race asks once about both course and preparation drafts. Leaving the workspace follows the [shared draft guard](shared-ui.md). Failed/stale saves retain the draft and its original revision through reload; a retry cannot silently overwrite another tab's changes. Adding, editing, removing or copying reference efforts in the same tab, including undoing a copy, keeps a terrain draft saveable only when it was current just before that change. A draft already stale stays stale. **Discard changes** and **Use saved effort** explicitly reset an edit to the current values. Upload drafts require explicit selection of the newly reviewed saved version before retrying. A successful course replacement resets the sections to the suggestion and drops section-specific overrides but retains the overall terrain and reference efforts; a reference change keeps both the sections and their overrides. The illustrative terrain effect remains explained even without an estimate.
 
+### Recorded routes
+
+For the track actually taken, use [Find matching activities](race-matching.md). It can link an activity without GPS, attach a validated GPX or save a provider track. The recorded asset has its own view. It never replaces the organizer's course or adds an effort to the predictor.
+
 ## Acceptance scenarios
 
 | Situation | Expected result | Verification |

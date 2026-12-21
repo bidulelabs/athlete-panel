@@ -11,7 +11,12 @@ import {
   dateTimeLabel,
   useWorkspace,
 } from '@athlete-panel/ui';
-import { planningScope, type InboxQuery, type ProposalSummary } from '@athlete-panel/contracts';
+import {
+  historicalScope,
+  planningScope,
+  type InboxQuery,
+  type ProposalSummary,
+} from '@athlete-panel/contracts';
 import {
   firstPage,
   total,
@@ -439,7 +444,9 @@ export function ProposalInbox({ onApplied }: { onApplied: (receipt: ProposalRece
         <EmptyState title="No proposals awaiting review" icon={<FileCheck2 size={26} />}>
           {envelope.grants.some(
             (grant) =>
-              !grant.revoked && Date.parse(grant.expiresAt) > Date.now() && planningScope(grant),
+              !grant.revoked &&
+              Date.parse(grant.expiresAt) > Date.now() &&
+              (planningScope(grant) || historicalScope(grant)?.raceMatching?.propose),
           )
             ? 'Ask your agent to propose a training adjustment.'
             : 'Connect an agent with proposal access to suggest training changes.'}

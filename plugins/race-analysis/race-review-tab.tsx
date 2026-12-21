@@ -153,12 +153,14 @@ function PlannedFacts({
 }
 
 function StartPanel({
+  matchedId,
   race,
   planned,
   courseName,
   activities,
   onStart,
 }: {
+  matchedId?: string | null;
   race: RaceAnalysis['race'];
   planned: PlannedRace | null;
   courseName: string | undefined;
@@ -192,7 +194,8 @@ function StartPanel({
         <NativeSelect
           name="activity"
           disabled={action.busy || activities.state === null}
-          defaultValue=""
+          key={activities.state === null ? 'loading' : 'ready'}
+          defaultValue={found.some((a) => a.id === matchedId) ? (matchedId ?? '') : ''}
         >
           <option value="">No activity</option>
           {found.map((activity) => (
@@ -241,6 +244,7 @@ export function RaceReviewTab({
   }) {
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const review = data.raceReviews.find((candidate) => candidate.eventId === race.id);
+  const link = data.raceLinks.find((l) => l.eventId === race.id);
   const raceDate = review?.raceDate ?? race.date;
   const activities = useRaceDayRead(raceDate);
   const [editing, setEditing] = useState<false | 'result' | 'activity'>(false);
@@ -311,6 +315,7 @@ export function RaceReviewTab({
       <div className="race-analysis">
         {header}
         <StartPanel
+          matchedId={link?.activityId}
           race={race}
           planned={freeze()}
           courseName={course?.filename}
@@ -326,6 +331,12 @@ export function RaceReviewTab({
   return (
     <div className="race-analysis">
       {header}
+      {link && link.activityId !== (review.activity?.id ?? null) && (
+        <p role="status">
+          The current race recording differs from this saved review. Edit the result to change the
+          review’s watch activity.
+        </p>
+      )}
       <ReviewComparisonView
         review={review}
         comparison={reviewComparison(review, activities.state?.activities ?? [])}

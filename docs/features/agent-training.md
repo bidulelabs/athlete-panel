@@ -296,6 +296,10 @@ For trail, mountain and ultra training, the coach uses the athlete’s own metho
 
 Review the draft for unsupported restrictions, accidental repetition, progression, feasibility and consistency with the evidence. Correct it before technical validation. With the proposal, briefly explain in conversation what changed, what repeats deliberately and why. A move without prescription changes or a log alone skips coaching.
 
+### Selected past races
+
+[Race matching](race-matching.md#agent-workspace) is a separate opt-in under history. It can allow scoped candidate reads and race recording proposals with no planning permission. Even Full coaching excludes matching by default. Follow the [CLI workflow](../ai-agents.md#match-past-races) for the matching digest, provider consent and owner decision. Agent credentials cannot apply, reject or undo a batch.
+
 ## Acceptance scenarios
 
 - An agent starting in an empty directory can fetch the matching files, pair, read permitted context, validate and submit a proposal, then disconnect. Both the [demo](../../tests/e2e/workspace.spec.ts) and [private](../../tests/e2e/agent-connect.spec.ts) browser tests run the downloaded file with an isolated home.
@@ -517,7 +521,7 @@ Proposed edits are grouped by calendar week, starting on the profile's first day
 
 Requirement source: the owner approved and requested implementation on 2026-10-31; choices and verification are in the [execution record](../plans/historical-agent-review.md). [ADR 016](../decisions/016-historical-agent-access.md) records the permission and consistency decision.
 
-A version-2 grant contains optional independent `history` and `planning` capabilities, with at least one enabled. Historical categories are activities, health, training and current profile/context. Each capability has independent notes permission, enabled by default only for Full coaching. The browser displays the combined access when both capabilities are selected. Historical-only connections cannot retrieve planning context or submit proposals. Historical access cannot authorize proposal sources or results outside planning dates. Applying the exact reviewed proposal always requires the owner in Agent workspace.
+A version-2 grant contains optional independent `history` and `planning` capabilities, with at least one enabled. Historical categories are activities, health, training and current profile/context. Each capability has independent notes permission, enabled by default only for Full coaching. The browser displays the combined access when both capabilities are selected. Historical access alone grants no planning context or training proposals. Only the [explicit matching permission](race-matching.md#agent-workspace) allows an independent proposal about selected race recordings. Training proposal sources and results remain bounded by planning dates. Applying the exact reviewed proposal always requires the owner in Agent workspace.
 
 Dates are inclusive calendar dates. The [access contract](../../packages/contracts/src/domain.ts) requires both keys in each enabled capability. `history.from: null` means no start date and `planning.to: null` means no end date. A null capability still grants nothing. Explicit date pairs must be ordered. The general scopes have no maximum span. Logging-only grants retain their one-year maximum and require a last day. The resolved profile week boundary is captured at approval, including browser resolution of Automatic; subsequent profile changes do not rewrite that grant's boundary.
 
@@ -557,7 +561,7 @@ New historical coverage records expose `hasCompletedScan` instead of the live la
 
 | Situation | Required result | Verification |
 | --- | --- | --- |
-| Historical-only or legacy connection | No proposal authority from history; no new history authority from a legacy grant | Historical integration tests |
+| Historical-only or legacy connection | No training proposal authority from history. Only explicit race matching rights can add recording proposals. A legacy grant has no new history authority | Historical integration tests |
 | Both capabilities with different dates/categories/notes | Each read/source/result respects its own capability | Historical integration tests |
 | Long history, leap day, partial month/week | Complete periods across scan boundaries using the captured week start | Historical unit tests |
 | Concurrent correction, deletion, plan move or coverage update | Stale review/cursor rejected; no silent missing/duplicate page | Historical integration tests |
@@ -584,7 +588,7 @@ The [approval profiles](adaptive-coaching.md) control which capabilities are act
 
 Approval fixes the shared calendar day. A later import for an earlier day is visible in a new historical review. Subsequent days fall within planning alone. Full coaching keeps its previous one-year injury management default even when sharing all history. The separate injury period is selected and editable by default for Full coaching. Revocation, expiry and the public demo’s one-hour maximum are unchanged.
 
-One “Customize permissions” disclosure contains history categories and independent history/proposal note permissions. Both start enabled for Full coaching. The summary explicitly says that planning also reads existing profile, goals, availability, zones (and, with a race to prepare, the nutrition profile: products, carry capacity, preferences, hourly amounts you take and aim for), training, events, injuries, activities and health within its proposal dates. A historical category exclusion does not exclude the same category from separately approved planning dates. Current profile/settings remain current context. Historical reads cannot authorize copying or changing a source outside the proposal scope. Analyse always includes history and cannot submit proposals. Planning profiles can disable history under **Shared data**. The resolved week start, expiry and mandatory owner review remain visible.
+One “Customize permissions” disclosure contains history categories and independent history/proposal note permissions. Both start enabled for Full coaching. The summary explicitly says that planning also reads existing profile, goals, availability, zones (and, with a race to prepare, the nutrition profile: products, carry capacity, preferences, hourly amounts you take and aim for), training, events, injuries, activities and health within its proposal dates. A historical category exclusion does not exclude the same category from separately approved planning dates. Current profile/settings remain current context. Historical reads cannot authorize copying or changing a source outside the proposal scope. Analyse includes history and starts read-only. Adding the separate race link permission makes the connection Customized. Planning profiles can disable history under **Shared data**. The resolved week start, expiry and mandatory owner review remain visible.
 
 The approval form configures the two existing version-2 capabilities independently. The CLI reads prior facts through the historical commands and proposed-date records through planning context, retaining the latter's digest for submission.
 

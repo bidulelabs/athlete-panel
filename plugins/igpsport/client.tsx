@@ -16,7 +16,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { IgpsportConnectionForm } from './connection-form';
 import { FitFileImport } from './fit-import';
 import { IgpsportOnboarding } from './onboarding-contribution';
-import { authModeLabel, connectionLabel, runLabel } from './page-status';
+import { connectionLabel, credentialLabel, runLabel, unimportedLabel } from './page-status';
 import './page.css';
 
 export const contributions = {
@@ -25,6 +25,7 @@ export const contributions = {
 
 function ImportSummary({ status, zone }: { status: IgpsportStatus; zone?: string }) {
   const run = runLabel(status);
+  const unimported = unimportedLabel(status);
   return (
     <section className="igpsport-section" aria-labelledby="igpsport-connection">
       <h2 id="igpsport-connection">Connection and sync</h2>
@@ -35,7 +36,7 @@ function ImportSummary({ status, zone }: { status: IgpsportStatus; zone?: string
         </div>
         <div>
           <dt>Credential kept</dt>
-          <dd>{status.connected ? authModeLabel(status) : 'None'}</dd>
+          <dd>{credentialLabel(status)}</dd>
         </div>
         <div>
           <dt>Last sync</dt>
@@ -62,6 +63,7 @@ function ImportSummary({ status, zone }: { status: IgpsportStatus; zone?: string
       </dl>
       {status.syncing && <p role="status">A sync is queued or running.</p>}
       {run && <p>Last run · {run}</p>}
+      {unimported && <p className="igpsport-attention">{unimported}</p>}
       <ErrorMessage error={status.error} />
       {status.lastRun?.issues.length ? (
         <details>
@@ -188,13 +190,11 @@ export default function IgpsportPage({ data, request, refresh }: PluginPageProps
               <h2 id="igpsport-connect">Connect the account</h2>
               <IgpsportConnectionForm
                 request={request}
-                onConnected={async (passwordRetained) => {
+                onConnected={async () => {
                   await fetchStatus();
                   await refresh();
                   setNotice(
-                    passwordRetained
-                      ? 'Connected. iGPSPORT issued no refresh token, so your password is stored encrypted on this server.'
-                      : 'Connected with a refresh token. Your password was not stored.',
+                    'Connected. Your password is stored encrypted on this server so sync can sign in again. Keep the worker running.',
                   );
                 }}
               />

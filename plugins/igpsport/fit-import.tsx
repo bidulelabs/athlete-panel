@@ -1,12 +1,12 @@
 'use client';
 
 import { igpsportFileImportSchema, raceFileLimit } from '@athlete-panel/contracts';
-import { Button, ErrorMessage, dateLabel, responseErrorCode } from '@athlete-panel/ui';
-import { useId, useRef, useState } from 'react';
+import { Field, Input, dateLabel, responseErrorCode } from '@athlete-panel/ui';
+import { useId, useState } from 'react';
 
 type Outcome = { name: string; message: string; failed: boolean };
 
-/** Imports one original FIT. Kept separate from sync so it works when signed out. */
+/** Imports one original FIT. Kept separate from sync so it works with no account at all. */
 async function uploadFit(file: File): Promise<string> {
   const form = new FormData();
   form.set('file', file);
@@ -37,8 +37,6 @@ async function uploadFit(file: File): Promise<string> {
 export function FitFileImport({ onImported }: { onImported: () => Promise<void> | void }) {
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
   const id = useId();
   return (
     <section className="igpsport-section" aria-labelledby={`${id}-heading`}>
@@ -49,48 +47,50 @@ export function FitFileImport({ onImported }: { onImported: () => Promise<void> 
         the account endpoints change. A ride already imported by sync is matched by its recording
         identity instead of being duplicated.
       </p>
-      <input
-        ref={input}
-        type="file"
-        accept=".fit,application/octet-stream"
-        multiple
-        disabled={busy}
-        aria-label="Choose FIT files to import"
-        onChange={async (event) => {
-          const files = [...(event.target.files ?? [])];
-          event.target.value = '';
-          if (!files.length) return;
-          setBusy(true);
-          setError(null);
-          setOutcomes([]);
-          const results: Outcome[] = [];
-          for (const file of files) {
-            if (file.size === 0 || file.size > raceFileLimit) {
-              results.push({
-                name: file.name,
-                message: 'Choose a non-empty file up to 10 MiB.',
-                failed: true,
-              });
+      <Field
+        label="Original FIT files"
+        hint="Up to 10 MiB each. Re-importing a ride you already have changes nothing."
+        className="igpsport-files"
+      >
+        <Input
+          type="file"
+          accept=".fit,application/octet-stream"
+          multiple
+          disabled={busy}
+          onChange={async (event) => {
+            const files = [...(event.target.files ?? [])];
+            event.target.value = '';
+            if (!files.length) return;
+            setBusy(true);
+            setOutcomes([]);
+            const results: Outcome[] = [];
+            for (const file of files) {
+              if (file.size === 0 || file.size > raceFileLimit) {
+                results.push({
+                  name: file.name,
+                  message: 'Choose a non-empty file up to 10 MiB.',
+                  failed: true,
+                });
+                setOutcomes([...results]);
+                continue;
+              }
+              try {
+                results.push({ name: file.name, message: await uploadFit(file), failed: false });
+              } catch (failure) {
+                results.push({
+                  name: file.name,
+                  message: failure instanceof Error ? failure.message : 'This file was refused.',
+                  failed: true,
+                });
+              }
               setOutcomes([...results]);
-              continue;
             }
-            try {
-              results.push({ name: file.name, message: await uploadFit(file), failed: false });
-            } catch (failure) {
-              results.push({
-                name: file.name,
-                message: failure instanceof Error ? failure.message : 'This file was refused.',
-                failed: true,
-              });
-            }
-            setOutcomes([...results]);
-          }
-          setBusy(false);
-          await onImported();
-        }}
-      />
+            setBusy(false);
+            await onImported();
+          }}
+        />
+      </Field>
       {busy && <p role="status">Importing rides…</p>}
-      <ErrorMessage error={error} />
       {outcomes.length > 0 && (
         <ul className="igpsport-outcomes">
           {outcomes.map((outcome, index) => (
@@ -101,14 +101,6 @@ export function FitFileImport({ onImported }: { onImported: () => Promise<void> 
           ))}
         </ul>
       )}
-      <Button
-        variant="outline"
-        disabled={busy}
-        onClick={() => input.current?.click()}
-        type="button"
-      >
-        Choose FIT files
-      </Button>
     </section>
   );
 }

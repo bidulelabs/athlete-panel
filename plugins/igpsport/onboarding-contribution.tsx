@@ -36,8 +36,8 @@ export function IgpsportOnboarding({
       <ErrorMessage error={error} />
       {status?.connected ? (
         <p>
-          Rides import automatically. Open <a href="/igpsport">iGPSPORT</a> to sync now or to
-          import FIT files from the computer.
+          Rides import automatically. Open <a href="/igpsport">iGPSPORT</a> to sync now or to import
+          FIT files from the computer.
         </p>
       ) : (
         <IgpsportConnectionForm

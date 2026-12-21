@@ -5,6 +5,7 @@ export { PublicDemoContext } from './markdown-content';
 import { Alert } from './index';
 import { useWorkspaceNavigation } from './provider';
 import { BackToSettings } from './settings-link';
+import { importPagePaths } from './workspace-groups';
 import {
   WorkspaceFrame,
   NavigationIcon,
@@ -696,9 +697,7 @@ export function WorkspaceApp({
                 </>
               ) : currentPage ? (
                 <>
-                  {hasSettings && (path === '/garmin' || path === '/apple-health') && (
-                    <BackToSettings sources />
-                  )}
+                  {hasSettings && importPagePaths.includes(path) && <BackToSettings sources />}
                   <currentPage.component
                     data={workspaceValue.data}
                     refresh={refresh}

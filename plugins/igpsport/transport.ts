@@ -1,18 +1,22 @@
 import { raceFileLimit } from '@athlete-panel/contracts';
 
 /**
- * iGPSPORT publishes no self-service API. These hosts and paths are read from
- * the community OpenAPI description of the site and mobile app
- * (https://github.com/kamikadzem22/igpsport-unoffical-api) and are therefore
- * unversioned: treat every failure as expected and keep it legible, so the
- * owner can fall back to importing original FIT files by hand.
+ * iGPSPORT publishes no self-service API. Its official OpenAPI is granted only to
+ * a company by email, and its OAuth server mandates client authentication that no
+ * self-hosted instance can obtain, so this plugin calls the same account route the
+ * iGPSPORT web application calls. The paths below are unversioned and have already
+ * moved host once: treat every failure as expected and keep it legible, so the
+ * owner can fall back to importing original FIT files over USB.
  */
-export const IGPSPORT_OAUTH_ORIGIN = 'https://oauth.en.igpsport.com';
 export const IGPSPORT_API_ORIGIN = 'https://prod.en.igpsport.com';
-export const IGPSPORT_WEB_ORIGIN = 'https://i.igpsport.com';
 
-/** Only what reading rides needs. The published app also asks for user, device and identity scopes. */
-export const IGPSPORT_SCOPE = 'activity.api offline_access';
+/** Published front-end constant naming the web client. Not a secret and not a credential. */
+export const IGPSPORT_APP_ID = 'igpsport-web';
+
+/** The login route issues no refresh token, so a session lasts only as long as its token. */
+const DEFAULT_SESSION_SECONDS = 3600;
+/** Renew before the provider's own clock expires the token. */
+const RENEW_BEFORE_MS = 60_000;
 
 /** Hosts allowed to serve an original FIT file named by the provider's download URL. */
 const downloadHosts = /(?:^|\.)(?:igpsport\.com|aliyuncs\.com|myqcloud\.com)$/;
@@ -21,7 +25,7 @@ export type IgpsportErrorCode =
   | 'invalid_configuration'
   | 'invalid_payload'
   | 'credentials_rejected'
-  | 'refresh_unavailable'
+  | 'credentials_missing'
   | 'forbidden'
   | 'rate_limited'
   | 'upstream_error'
@@ -45,12 +49,8 @@ export class IgpsportError extends Error {
   }
 }
 
-export type IgpsportSession = {
-  accessToken: string;
-  refreshToken: string | null;
-  expiresAt: number;
-  memberId: string | null;
-};
+/** A signed-in session. There is no refresh token on this route; the password mints the next one. */
+export type IgpsportSession = { accessToken: string; expiresAt: number };
 export type IgpsportCredentials = { account: string; password: string | null };
 export type IgpsportClientOptions = {
   credentials: IgpsportCredentials;
@@ -63,6 +63,7 @@ export type IgpsportClientOptions = {
   signal?: AbortSignal;
   requestIntervalMs?: number;
   timeoutMs?: number;
+  downloadTimeoutMs?: number;
 };
 
 const object = (value: unknown): Record<string, unknown> =>
@@ -76,6 +77,31 @@ export function parseIgpsportJson(text: string): unknown {
   } catch {
     throw new IgpsportError('invalid_payload', 'iGPSPORT returned invalid JSON.');
   }
+}
+
+/**
+ * Every gateway answer is wrapped in `{code, message, data}`, and a rejected request
+ * can arrive as HTTP 200 with a non-zero code. Returns `data`, or raises `whenRefused`.
+ * The provider's own message is never passed on: it is an unvalidated response body.
+ */
+export function igpsportData(payload: unknown, whenRefused: IgpsportError): unknown {
+  const body = object(payload);
+  const code = body.code ?? body.Code;
+  if (code !== undefined && code !== null && Number(code) !== 0) throw whenRefused;
+  const data = body.data ?? body.Data;
+  if (data === undefined) throw new IgpsportError('invalid_payload', 'iGPSPORT returned no data.');
+  return data;
+}
+
+/**
+ * The gateway mirrors HTTP status codes inside its envelope, so a token it has
+ * stopped accepting can arrive as HTTP 200 with `code: 401`. Reading that here is
+ * what lets an authorized call renew the session instead of failing the whole run.
+ */
+export function envelopeStatus(payload: unknown): number | null {
+  const raw = object(payload).code ?? object(payload).Code;
+  const code = Number(raw);
+  return raw !== undefined && raw !== null && Number.isInteger(code) ? code : null;
 }
 
 export function retryAfterMilliseconds(value: string | null, now: number): number | null {
@@ -103,7 +129,7 @@ const wait = (milliseconds: number, signal?: AbortSignal) =>
   });
 
 /** Bound the body even for a chunked response or a missing length header. */
-async function readBoundedBytes(response: Response, limit: number): Promise<Buffer> {
+export async function readBoundedBytes(response: Response, limit: number): Promise<Buffer> {
   if (!response.body) throw new IgpsportError('invalid_payload', 'iGPSPORT returned no file.');
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -127,18 +153,17 @@ async function readBoundedBytes(response: Response, limit: number): Promise<Buff
   }
 }
 
-/** Paths this plugin may call, per origin. Anything else is a programming error. */
-const allowed: Record<string, RegExp> = {
-  [IGPSPORT_OAUTH_ORIGIN]: /^\/connect\/token$/,
-  [IGPSPORT_WEB_ORIGIN]: /^\/Activity\/ActivityList$/,
-  [IGPSPORT_API_ORIGIN]:
-    /^\/service\/web-gateway\/web-analyze\/activity\/(?:queryActivityDetail|getDownloadUrl)\/[1-9][0-9]{0,18}$/,
-};
+/** Paths this plugin may call. Anything else is a programming error, not a provider change. */
+const rideId = String.raw`[1-9][0-9]{0,18}`;
+export const allowedPaths = new RegExp(
+  String.raw`^/service/(?:auth/account/login|web-gateway/web-analyze/activity/(?:queryMyActivity|(?:queryActivityDetail|getDownloadUrl)/${rideId}))$`,
+);
 
 export function createIgpsportClient(options: IgpsportClientOptions) {
   const account = options.credentials.account.trim();
   const interval = options.requestIntervalMs ?? 800;
   const timeoutMs = options.timeoutMs ?? 20_000;
+  const downloadTimeoutMs = options.downloadTimeoutMs ?? 120_000;
   if (!account || !Number.isFinite(interval) || interval < 0 || timeoutMs <= 0)
     throw new IgpsportError('invalid_configuration', 'iGPSPORT request settings are invalid.');
   const fetcher = options.fetch ?? globalThis.fetch;
@@ -148,32 +173,25 @@ export function createIgpsportClient(options: IgpsportClientOptions) {
   let lastRequest = Number.NEGATIVE_INFINITY;
   let queue = Promise.resolve();
 
-  async function send(
-    origin: string,
-    path: string,
-    init: { method: 'GET' | 'POST'; headers: Record<string, string>; body?: string },
-    query?: Record<string, string | number>,
-  ): Promise<Response> {
-    const pattern = allowed[origin];
-    if (!pattern?.test(path))
-      throw new IgpsportError(
-        'invalid_configuration',
-        'This iGPSPORT endpoint is not allowed by the import plugin.',
-      );
+  type RequestInput = {
+    method: 'GET' | 'POST';
+    headers: Record<string, string>;
+    body?: string;
+    redirect?: RequestRedirect;
+    timeoutMs?: number;
+  };
+
+  /** Spaces requests, then reads the body while the request deadline is still armed. */
+  async function perform<T>(
+    url: URL,
+    init: RequestInput,
+    read: (response: Response) => Promise<T>,
+  ): Promise<T> {
     if (options.signal?.aborted)
       throw new IgpsportError('aborted', 'iGPSPORT request was cancelled.');
     const pause = interval - (now() - lastRequest);
     if (pause > 0) await delay(pause, options.signal);
-    const url = new URL(path, origin);
-    for (const [key, value] of Object.entries(query ?? {}))
-      url.searchParams.set(key, String(value));
-    return request(url, init);
-  }
-
-  async function request(
-    url: URL,
-    init: { method: 'GET' | 'POST'; headers: Record<string, string>; body?: string },
-  ): Promise<Response> {
+    const { timeoutMs: deadline = timeoutMs, ...request } = init;
     const controller = new AbortController();
     let timedOut = false;
     const cancel = () => controller.abort();
@@ -181,40 +199,15 @@ export function createIgpsportClient(options: IgpsportClientOptions) {
     const timer = setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, timeoutMs);
-    lastRequest = now();
+    }, deadline);
     try {
       const response = await fetcher(url, {
-        ...init,
         redirect: 'error',
+        ...request,
         signal: controller.signal,
       });
-      if (!response.ok) {
-        if (response.status === 400 || response.status === 401)
-          throw new IgpsportError(
-            'credentials_rejected',
-            'iGPSPORT rejected the sign-in. Enter the account and password again.',
-            response.status,
-          );
-        if (response.status === 403)
-          throw new IgpsportError('forbidden', 'iGPSPORT denied access to this data.', 403);
-        if (response.status === 429)
-          throw new IgpsportError(
-            'rate_limited',
-            'iGPSPORT rate limit reached. Sync will retry later.',
-            429,
-            retryAfterMilliseconds(response.headers.get('Retry-After'), now()) ?? 60_000,
-            true,
-          );
-        throw new IgpsportError(
-          'upstream_error',
-          'iGPSPORT could not complete this request.',
-          response.status,
-          null,
-          response.status >= 500,
-        );
-      }
-      return response;
+      if (!response.ok) throw failure(response);
+      return await read(response);
     } catch (error) {
       if (error instanceof IgpsportError) throw error;
       if (timedOut)
@@ -225,79 +218,136 @@ export function createIgpsportClient(options: IgpsportClientOptions) {
     } finally {
       clearTimeout(timer);
       options.signal?.removeEventListener('abort', cancel);
+      // Spacing is measured from the end of the previous call, so a slow download
+      // does not make the next request arrive early.
+      lastRequest = now();
     }
   }
 
+  function failure(response: Response): IgpsportError {
+    const { status } = response;
+    // Only the file download allows a redirect to surface; following it would leave
+    // the allowed hosts behind, so it is reported instead.
+    if (status >= 300 && status < 400)
+      return new IgpsportError(
+        'download_host_rejected',
+        'The iGPSPORT ride file moved to another host. Import the FIT file over USB.',
+        status,
+      );
+    if (status === 400 || status === 401)
+      return new IgpsportError(
+        'credentials_rejected',
+        'iGPSPORT rejected the sign-in. Enter the account and password again.',
+        status,
+      );
+    if (status === 403)
+      return new IgpsportError('forbidden', 'iGPSPORT denied access to this data.', 403);
+    if (status === 429)
+      return new IgpsportError(
+        'rate_limited',
+        'iGPSPORT rate limit reached. Sync will retry later.',
+        429,
+        retryAfterMilliseconds(response.headers.get('Retry-After'), now()) ?? 60_000,
+        true,
+      );
+    return new IgpsportError(
+      'upstream_error',
+      'iGPSPORT could not complete this request.',
+      status,
+      null,
+      status >= 500,
+    );
+  }
+
+  function send(
+    path: string,
+    init: RequestInput,
+    query?: Record<string, string | number>,
+    /** Set for a call that carries a bearer token, so a rejected session is noticed. */
+    bearer = false,
+  ): Promise<unknown> {
+    if (!allowedPaths.test(path))
+      throw new IgpsportError(
+        'invalid_configuration',
+        'This iGPSPORT endpoint is not allowed by the import plugin.',
+      );
+    const url = new URL(path, IGPSPORT_API_ORIGIN);
+    for (const [key, value] of Object.entries(query ?? {}))
+      url.searchParams.set(key, String(value));
+    return perform(url, init, async (response) => {
+      const payload = parseIgpsportJson(await response.text());
+      if (bearer && envelopeStatus(payload) === 401)
+        throw new IgpsportError(
+          'credentials_rejected',
+          'iGPSPORT no longer accepts this session.',
+          401,
+        );
+      return payload;
+    });
+  }
+
   function readSession(payload: unknown): IgpsportSession {
-    const body = object(payload);
-    const accessToken = body.access_token;
-    const refreshToken = body.refresh_token;
-    const lifetime = Number(body.expires_in);
+    const data = object(
+      igpsportData(
+        payload,
+        new IgpsportError(
+          'credentials_rejected',
+          'iGPSPORT rejected the sign-in. Check the account and password.',
+          null,
+        ),
+      ),
+    );
+    const accessToken = data.access_token ?? data.accessToken;
+    const lifetime = Number(data.expires_in ?? data.expiresIn);
     if (typeof accessToken !== 'string' || accessToken.length < 16 || accessToken.length > 8192)
       throw new IgpsportError('invalid_payload', 'iGPSPORT returned no usable access token.');
-    const memberId = body.memberId;
     return {
       accessToken,
-      refreshToken:
-        typeof refreshToken === 'string' && refreshToken.length >= 16 ? refreshToken : null,
-      // Without a documented lifetime, assume a short one and renew early.
-      expiresAt: now() + (Number.isFinite(lifetime) && lifetime > 60 ? lifetime : 3600) * 1000,
-      memberId:
-        typeof memberId === 'string' || typeof memberId === 'number' ? String(memberId) : null,
+      expiresAt:
+        now() +
+        (Number.isFinite(lifetime) && lifetime > 60 ? lifetime : DEFAULT_SESSION_SECONDS) * 1000,
     };
   }
 
-  async function token(form: Record<string, string>): Promise<IgpsportSession> {
-    const response = await send(IGPSPORT_OAUTH_ORIGIN, '/connect/token', {
+  /**
+   * Signs in with the account password. The response carries no refresh token, so
+   * this is the only way to mint a session and it runs again whenever one expires.
+   */
+  async function signIn(password: string): Promise<IgpsportSession> {
+    const payload = await send('/service/auth/account/login', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Accept: 'application/json',
-      },
-      body: new URLSearchParams(form).toString(),
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ appId: IGPSPORT_APP_ID, username: account, password }),
     });
-    const minted = readSession(parseIgpsportJson(await response.text()));
+    const minted = readSession(payload);
     session = minted;
     await options.onSession?.(minted);
     return minted;
   }
 
-  const signIn = (password: string) =>
-    token({
-      grant_type: 'password',
-      username: account,
-      password,
-      scope: IGPSPORT_SCOPE,
-    });
-
   async function authorization(force = false): Promise<string> {
-    if (!force && session && session.expiresAt - now() > 60_000) return session.accessToken;
-    const refreshToken = session?.refreshToken;
-    if (refreshToken) {
-      try {
-        return (await token({ grant_type: 'refresh_token', refresh_token: refreshToken }))
-          .accessToken;
-      } catch (error) {
-        // A rejected refresh token is only recoverable with a stored password.
-        if (!(error instanceof IgpsportError) || error.code !== 'credentials_rejected') throw error;
-      }
-    }
+    if (!force && session && session.expiresAt - now() > RENEW_BEFORE_MS)
+      return session.accessToken;
     const { password } = options.credentials;
     if (!password)
       throw new IgpsportError(
-        'refresh_unavailable',
-        'The iGPSPORT session expired and no password is stored. Reconnect iGPSPORT.',
+        'credentials_missing',
+        'The iGPSPORT password stored on this server could not be read. Connect iGPSPORT again.',
       );
     return (await signIn(password)).accessToken;
   }
 
+  /** Serializes calls and renews the session once when the provider rejects the token. */
   function authorized<T>(run: (bearer: string) => Promise<T>): Promise<T> {
     const operation = queue.then(async () => {
       const bearer = await authorization();
       try {
         return await run(bearer);
       } catch (error) {
-        if (!(error instanceof IgpsportError) || error.status !== 401) throw error;
+        const rejected =
+          error instanceof IgpsportError &&
+          (error.status === 401 || error.code === 'credentials_rejected');
+        if (!rejected) throw error;
         return run(await authorization(true));
       }
     });
@@ -314,41 +364,40 @@ export function createIgpsportClient(options: IgpsportClientOptions) {
   });
 
   return {
-    /** Signs in once with the owner's password and returns the minted session. */
     signIn,
     session: () => session,
+    /** One page of the owner's own rides, newest first. */
     listRides(page: number, pageSize: number) {
       if (!Number.isInteger(page) || page < 1 || !Number.isInteger(pageSize) || pageSize < 1)
         throw new IgpsportError('invalid_configuration', 'Invalid iGPSPORT page request.');
-      return authorized(async (bearer) => {
-        const response = await send(
-          IGPSPORT_WEB_ORIGIN,
-          '/Activity/ActivityList',
+      return authorized((bearer) =>
+        send(
+          '/service/web-gateway/web-analyze/activity/queryMyActivity',
           { method: 'GET', headers: headers(bearer) },
-          { pageindex: page, pageSize },
-        );
-        return parseIgpsportJson(await response.text());
-      });
+          { pageNo: page, pageSize, sort: 1, reqType: 0 },
+          true,
+        ),
+      );
     },
-    rideDetail(rideId: string) {
-      return authorized(async (bearer) => {
-        const response = await send(
-          IGPSPORT_API_ORIGIN,
-          `/service/web-gateway/web-analyze/activity/queryActivityDetail/${rideId}`,
+    rideDetail(id: string) {
+      return authorized((bearer) =>
+        send(
+          `/service/web-gateway/web-analyze/activity/queryActivityDetail/${id}`,
           { method: 'GET', headers: headers(bearer) },
-        );
-        return parseIgpsportJson(await response.text());
-      });
+          undefined,
+          true,
+        ),
+      );
     },
-    downloadLink(rideId: string) {
-      return authorized(async (bearer) => {
-        const response = await send(
-          IGPSPORT_API_ORIGIN,
-          `/service/web-gateway/web-analyze/activity/getDownloadUrl/${rideId}`,
+    downloadLink(id: string) {
+      return authorized((bearer) =>
+        send(
+          `/service/web-gateway/web-analyze/activity/getDownloadUrl/${id}`,
           { method: 'GET', headers: headers(bearer) },
-        );
-        return parseIgpsportJson(await response.text());
-      });
+          undefined,
+          true,
+        ),
+      );
     },
     /** Fetches the original FIT from the provider-named URL, with no credentials attached. */
     async downloadFit(href: string): Promise<Buffer> {
@@ -366,15 +415,19 @@ export function createIgpsportClient(options: IgpsportClientOptions) {
       )
         throw new IgpsportError(
           'download_host_rejected',
-          'iGPSPORT offered the ride file from an unexpected host. Import the FIT file by hand.',
+          'iGPSPORT offered the ride file from an unexpected host. Import the FIT file over USB.',
         );
-      const pause = interval - (now() - lastRequest);
-      if (pause > 0) await delay(pause, options.signal);
-      const response = await request(url, {
-        method: 'GET',
-        headers: { Accept: 'application/octet-stream' },
-      });
-      return readBoundedBytes(response, raceFileLimit);
+      return perform(
+        url,
+        {
+          method: 'GET',
+          headers: { Accept: 'application/octet-stream' },
+          // A redirect would leave the allowed hosts behind, so it is refused, not followed.
+          redirect: 'manual',
+          timeoutMs: downloadTimeoutMs,
+        },
+        (response) => readBoundedBytes(response, raceFileLimit),
+      );
     },
   };
 }

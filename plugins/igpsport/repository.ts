@@ -1,42 +1,32 @@
 import {
-  igpsportAuthModeSchema,
   igpsportRunSchema,
   type IgpsportConnection,
   type IgpsportRun,
   type IgpsportStatus,
 } from '@athlete-panel/contracts';
 import { z } from 'zod';
-import {
-  connection,
-  readTransaction,
-  type Transaction,
-} from '../../packages/host/src/db';
+import { connection, readTransaction, type Transaction } from '../../packages/host/src/db';
 import { decrypt, encrypt } from '../../packages/host/src/crypto';
 import type { IgpsportSession } from './transport';
 
 /**
- * Credentials live in the encrypted host setting, never in this plugin's schema,
- * so a dump of `igpsport.*` carries no secret. `authMode` records whether the
- * owner's password had to be kept: with a refresh token it is discarded.
+ * The account password and the minted session live in the encrypted host setting,
+ * never in this plugin's schema, so a dump of `igpsport.*` carries no credential.
+ * `generation` changes on every connect, so a session or job left over from a
+ * previous credential is ignored instead of being written back.
  */
 const configurationSchema = z
   .object({
     generation: z.string(),
     account: z.string().min(3).max(255),
-    authMode: igpsportAuthModeSchema,
-    encryptedPassword: z.string().optional(),
+    encryptedPassword: z.string(),
     encryptedSession: z.string().optional(),
   })
   .strict();
 export type Configuration = z.infer<typeof configurationSchema>;
 
 const sessionSchema = z
-  .object({
-    accessToken: z.string().min(16),
-    refreshToken: z.string().min(16).nullable(),
-    expiresAt: z.number().finite(),
-    memberId: z.string().nullable(),
-  })
+  .object({ accessToken: z.string().min(16), expiresAt: z.number().finite() })
   .strict();
 
 export async function getConfiguration(
@@ -67,8 +57,8 @@ export function readStoredSession(config: Configuration): IgpsportSession | null
   }
 }
 
+/** Null when the stored password cannot be decrypted, which stops sync instead of looping. */
 export function readStoredPassword(config: Configuration): string | null {
-  if (!config.encryptedPassword) return null;
   try {
     return decrypt(config.encryptedPassword);
   } catch {
@@ -89,7 +79,6 @@ export async function storeSession(tx: Transaction, generation: string, session:
 
 type ConnectionRow = {
   account_label: string | null;
-  auth_mode: string | null;
   paused: boolean;
   last_sync_at: Date | null;
   imported_from: string | null;
@@ -98,6 +87,11 @@ type ConnectionRow = {
   last_error: string | null;
 };
 
+const connectionColumns = (sql: Transaction | ReturnType<typeof connection>) =>
+  sql<ConnectionRow[]>`
+    select account_label,paused,last_sync_at,imported_from::text,imported_to::text,
+      last_run,last_error from igpsport.connection where singleton`;
+
 function parseRun(value: unknown): IgpsportRun | null {
   return value === null || value === undefined ? null : igpsportRunSchema.parse(value);
 }
@@ -105,26 +99,24 @@ function parseRun(value: unknown): IgpsportRun | null {
 export async function readIgpsportConnection(
   sql: Transaction | ReturnType<typeof connection> = connection(),
 ): Promise<IgpsportConnection> {
-  const [row] = await sql<ConnectionRow[]>`
-    select account_label,auth_mode,paused,last_sync_at,imported_from::text,imported_to::text,
-      last_run,last_error from igpsport.connection where singleton`;
+  const [row] = await connectionColumns(sql);
   const [config] = await sql<
     { value: unknown }[]
   >`select value from host.settings where key='igpsport'`;
   return {
     connected: Boolean(config),
     accountLabel: row?.account_label ?? null,
-    authMode: igpsportAuthModeSchema.nullable().parse(row?.auth_mode ?? null),
     paused: row?.paused ?? false,
     lastSyncAt: row?.last_sync_at?.toISOString() ?? null,
   };
 }
 
 export async function connectionStatus(tx: Transaction): Promise<IgpsportStatus> {
-  const [row] = await tx<ConnectionRow[]>`
-    select account_label,auth_mode,paused,last_sync_at,imported_from::text,imported_to::text,
-      last_run,last_error from igpsport.connection where singleton`;
-  const [rides] = await tx<{ count: number }[]>`select count(*)::int from igpsport.rides`;
+  const [row] = await connectionColumns(tx);
+  const [rides] = await tx<{ imported: number; unimported: number }[]>`
+    select count(*) filter (where activity_id is not null)::int as imported,
+      count(*) filter (where activity_id is null)::int as unimported
+    from igpsport.rides`;
   const [pending] = await tx<{ count: number }[]>`
     select count(*)::int from host.jobs
     where plugin_id='igpsport' and status in ('queued','running')`;
@@ -132,7 +124,8 @@ export async function connectionStatus(tx: Transaction): Promise<IgpsportStatus>
     ...(await readIgpsportConnection(tx)),
     importedFrom: row?.imported_from ?? null,
     importedTo: row?.imported_to ?? null,
-    knownRides: rides?.count ?? 0,
+    knownRides: rides?.imported ?? 0,
+    unimportedRides: rides?.unimported ?? 0,
     syncing: (pending?.count ?? 0) > 0,
     lastRun: parseRun(row?.last_run),
     error: row?.last_error ?? null,
@@ -141,14 +134,9 @@ export async function connectionStatus(tx: Transaction): Promise<IgpsportStatus>
 
 export const status = () => readTransaction(connectionStatus);
 
-export async function markConnected(
-  tx: Transaction,
-  accountLabel: string,
-  authMode: IgpsportStatus['authMode'],
-) {
+export async function markConnected(tx: Transaction, accountLabel: string) {
   await tx`update igpsport.connection
-    set account_label=${accountLabel},auth_mode=${authMode},paused=false,last_error=null
-    where singleton`;
+    set account_label=${accountLabel},paused=false,last_error=null where singleton`;
 }
 
 export async function setPaused(tx: Transaction, paused: boolean) {
@@ -175,50 +163,66 @@ export async function recordRun(
 
 export type RideIdentity = {
   ride_id: string;
-  activity_id: string;
+  activity_id: string | null;
   fit_identity: string | null;
   fit_digest: string | null;
   local_date: string | null;
+  attempts: number;
   issue: string | null;
 };
 
-export async function rideIdentities(tx: Transaction, rideIds: string[]) {
-  if (!rideIds.length) return new Map<string, RideIdentity>();
-  const rows = await tx<RideIdentity[]>`
-    select ride_id,activity_id,fit_identity,fit_digest,local_date::text,issue
-    from igpsport.rides where ride_id=any(${rideIds}::text[])`;
-  return new Map(rows.map((row) => [row.ride_id, row]));
+export async function rideIdentity(tx: Transaction, rideId: string) {
+  const [row] = await tx<RideIdentity[]>`
+    select ride_id,activity_id,fit_identity,fit_digest,local_date::text,attempts,issue
+    from igpsport.rides where ride_id=${rideId}`;
+  return row ?? null;
 }
 
 /** Resolves the ride a recording already belongs to, whatever route imported it. */
 export async function rideByFitIdentity(tx: Transaction, fitIdentity: string | null) {
   if (!fitIdentity) return null;
   const [row] = await tx<RideIdentity[]>`
-    select ride_id,activity_id,fit_identity,fit_digest,local_date::text,issue
+    select ride_id,activity_id,fit_identity,fit_digest,local_date::text,attempts,issue
     from igpsport.rides where fit_identity=${fitIdentity}`;
   return row ?? null;
 }
 
-export async function knownRideIds(tx: Transaction, rideIds: string[]) {
+/**
+ * Rides sync no longer needs to fetch: already imported, or attempted as often as
+ * the policy allows. Excluding the second group would retry a permanently broken
+ * ride on every run and never reach the rest of the history.
+ */
+export async function settledRideIds(tx: Transaction, rideIds: string[], maxAttempts: number) {
   const rows = rideIds.length
     ? await tx<{ ride_id: string }[]>`
-        select ride_id from igpsport.rides where ride_id=any(${rideIds}::text[]) and issue is null`
+        select ride_id from igpsport.rides
+        where ride_id=any(${rideIds}::text[])
+          and (activity_id is not null or attempts>=${maxAttempts})`
     : [];
   return new Set(rows.map((row) => row.ride_id));
 }
 
 export async function saveRideIdentity(
   tx: Transaction,
-  record: Omit<RideIdentity, 'issue'> & { issue?: string | null },
+  record: Omit<RideIdentity, 'attempts' | 'issue'>,
 ) {
-  await tx`insert into igpsport.rides(ride_id,activity_id,fit_identity,fit_digest,local_date,issue)
+  await tx`insert into igpsport.rides(ride_id,activity_id,fit_identity,fit_digest,local_date,
+      attempts,issue)
     values(${record.ride_id},${record.activity_id},${record.fit_identity},${record.fit_digest},
-      ${record.local_date}::date,${record.issue ?? null})
-    on conflict(ride_id) do update set fit_identity=excluded.fit_identity,
-      fit_digest=excluded.fit_digest,local_date=excluded.local_date,issue=excluded.issue`;
+      ${record.local_date}::date,0,null)
+    on conflict(ride_id) do update set activity_id=excluded.activity_id,
+      fit_identity=excluded.fit_identity,fit_digest=excluded.fit_digest,
+      local_date=excluded.local_date,attempts=0,issue=null`;
 }
 
-/** Re-keys a ride that was imported by hand before sync learned its provider id. */
+/** Counts one spent attempt and keeps the reason, so the page can name the ride. */
+export async function recordRideFailure(tx: Transaction, rideId: string, issue: string) {
+  await tx`insert into igpsport.rides(ride_id,attempts,issue)
+    values(${rideId},1,${issue})
+    on conflict(ride_id) do update set attempts=igpsport.rides.attempts+1,issue=excluded.issue`;
+}
+
+/** Re-keys a ride that was imported over USB before sync learned its provider id. */
 export async function forgetRideId(tx: Transaction, rideId: string) {
   await tx`delete from igpsport.rides where ride_id=${rideId}`;
 }
@@ -228,7 +232,7 @@ export async function clearRides(tx: Transaction) {
 }
 
 export async function resetConnectionState(tx: Transaction) {
-  await tx`update igpsport.connection set account_label=null,auth_mode=null,paused=false,
+  await tx`update igpsport.connection set account_label=null,paused=false,
     last_sync_at=null,imported_from=null,imported_to=null,last_run=null,last_error=null
     where singleton`;
 }

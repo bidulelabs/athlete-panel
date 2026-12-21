@@ -17,19 +17,11 @@ import {
   saveActivityRoute,
   type StoredImportedActivity,
 } from '../activity-records/public/server';
-import {
-  autoLinkImportedActivities,
-  reconcileImportedCompletion,
-} from '../training/public/server';
+import { autoLinkImportedActivities, reconcileImportedCompletion } from '../training/public/server';
 import { effectiveDate } from '../training/public/shared';
 import { readFitFacts, trackGpx } from './fit';
 import { normalizeRide, type ImportedActivity, type RideSummary } from './normalize';
-import {
-  forgetRideId,
-  rideByFitIdentity,
-  rideIdentities,
-  saveRideIdentity,
-} from './repository';
+import { forgetRideId, rideByFitIdentity, rideIdentity, saveRideIdentity } from './repository';
 
 export class RideImportError extends Error {
   constructor(public readonly reason: string) {
@@ -38,12 +30,9 @@ export class RideImportError extends Error {
   }
 }
 
-/** Identity of the exact bytes, so re-downloading an unchanged ride writes nothing. */
-export function fitDigest(bytes: Uint8Array, identity: string | null): string {
-  return createHash('sha256')
-    .update(identity ?? '')
-    .update(Buffer.from(bytes))
-    .digest('hex');
+/** Identity of the exact bytes, so re-reading an unchanged ride writes nothing. */
+export function fitDigest(bytes: Uint8Array): string {
+  return createHash('sha256').update(Buffer.from(bytes)).digest('hex');
 }
 
 function linkedWorkouts(workouts: readonly Workout[]) {
@@ -75,42 +64,56 @@ function nextActivity(
   );
 }
 
-/** `rideId` is null for a FIT the owner imported by hand; the file supplies its own key. */
+/** `rideId` is null for a FIT the owner imported over USB; the file supplies its own key. */
 export type RideFile = {
   ride: { rideId: string | null; title: string | null };
   bytes: Uint8Array;
 };
 
-/** A provider ride id is numeric; a hand-imported file gets a `file:` key instead. */
+/** A provider ride id is numeric; a ride imported over USB gets a `file:` key instead. */
 export function isProviderRideId(value: string): boolean {
   return /^[1-9][0-9]{0,18}$/.test(value);
 }
 
-/** Stable key for a FIT imported by hand, so re-uploading it changes nothing. */
-export function manualRideId(fileIdentity: string | null, digest: string): string {
-  return `file:${fileIdentity ?? digest}`;
+/** Stable key for a FIT imported over USB, so re-uploading it changes nothing. */
+export function manualRideId(fileIdentity: string): string {
+  return `file:${fileIdentity}`;
 }
 
 /**
- * Imports one original FIT file as the ride's activity. Re-importing the same
- * bytes is a no-op, and a ride already linked to a planned workout keeps its
- * link unless the recorded sport stopped being compatible.
+ * Imports one original FIT file as the ride's activity. Re-importing the same bytes
+ * is a no-op, the same recording arriving by the other route resolves to the one
+ * activity, and a ride already linked to a planned workout keeps its link unless the
+ * recorded sport stopped being compatible.
  */
+/**
+ * Finds the ride this recording already belongs to, under either import route, and
+ * the key it should be stored under. A row that only records failed attempts carries
+ * no activity, so the recording identity still decides: without that, retrying a ride
+ * the owner imported over USB meanwhile would start a second activity for it. The
+ * provider's own id wins once sync learns it.
+ */
+async function resolveRide(tx: Transaction, requested: string, fileIdentity: string) {
+  const byRideId = await rideIdentity(tx, requested);
+  const existing = byRideId?.activity_id
+    ? byRideId
+    : ((await rideByFitIdentity(tx, fileIdentity)) ?? byRideId);
+  const rideKey = existing && isProviderRideId(existing.ride_id) ? existing.ride_id : requested;
+  return { existing, rideKey, id: existing?.activity_id ?? randomUUID() };
+}
+
 export async function importRideFile(
   tx: Transaction,
   { ride, bytes }: RideFile,
 ): Promise<IgpsportFileImport> {
   const facts = readFitFacts(bytes);
-  const digest = fitDigest(bytes, facts.fileIdentity);
-  const requested = ride.rideId ?? manualRideId(facts.fileIdentity, digest);
-  const identities = await rideIdentities(tx, [requested]);
-  // The same recording may already be here under the other import route.
-  const existing =
-    identities.get(requested) ?? (await rideByFitIdentity(tx, facts.fileIdentity)) ?? undefined;
-  // Prefer the provider's own id once sync learns it.
-  const rideKey = existing && isProviderRideId(existing.ride_id) ? existing.ride_id : requested;
-  const effective: RideSummary = { ...ride, rideId: rideKey };
-  const id = existing?.activity_id ?? randomUUID();
+  const digest = fitDigest(bytes);
+  const { existing, rideKey, id } = await resolveRide(
+    tx,
+    ride.rideId ?? manualRideId(facts.fileIdentity),
+    facts.fileIdentity,
+  );
+  const effective: RideSummary = { rideId: rideKey, title: ride.title };
   const stored = await importedActivitiesById(tx, 'igpsport', [id]);
   const previous = stored.get(id);
   const before = previous?.deleted === false ? previous.activity : null;
@@ -154,7 +157,6 @@ export async function importRideFile(
     fit_identity: facts.fileIdentity,
     fit_digest: digest,
     local_date: next.localDate,
-    issue: null,
   });
   if (!before && !unchanged) {
     const dates = new Set(

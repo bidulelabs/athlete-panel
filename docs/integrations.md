@@ -1,4 +1,4 @@
-# Garmin and Apple Health
+# Garmin, Apple Health and iGPSPORT
 
 ## Garmin integration
 
@@ -25,3 +25,25 @@ Garmin imports are read-only. Regular sync reads activity summaries. To save a t
 ## Apple Health integration
 
 Choose **Add Apple Health** under **Settings → Activity sources** or during welcome setup to connect the free [Sync for Health](https://apps.apple.com/app/sync-for-health/id6819742018) iPhone app (requires **iOS 26+** and an **HTTPS** address the iPhone can reach). Apple Watch workouts appear in Calendar and Activities alongside Garmin rides. A new recording links automatically when there is one compatible workout and one compatible recording on that day. When a route is included, download its GPX from the activity details or pick it directly as a past effort in [Race analysis](features/race-analysis.md). [iPhone setup and import behavior](features/apple-health-import.md)
+
+## iGPSPORT integration
+
+**This is the one integration that keeps a provider password on your server.** iGPSPORT publishes no API a self-hosted instance can obtain: its official OpenAPI is granted to companies by email, Strava now requires a paid subscription to create an API application, and the iGPSPORT OAuth server requires a client secret that cannot be obtained legitimately. The remaining route is the account login the iGPSPORT web application itself uses, which returns an access token and no refresh token. Keeping sync running therefore needs the account password, encrypted on the server, to sign in again. Read the decision before connecting. [Why the password is stored](decisions/052-igpsport-stored-credential.md)
+
+The plugin ships disabled. Add `igpsport` to `instance/composition.json` and follow the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation) to enable it; the owner decides whether to run it at all.
+
+1. **Use a password unique to iGPSPORT.** Anyone who reaches your server or its backups, and the `ENCRYPTION_KEY` protecting them, can act on the connected account.
+2. Choose **Add iGPSPORT** under **Settings → Activity sources** or during welcome setup, enter the account and password, and accept that the password stays on the server. Without that acceptance nothing is sent and nothing is stored.
+3. Keep the worker running. A first pass walks the whole ride history, and later passes watch the newest rides.
+
+**Importing original FIT files over USB needs no account at all**, and keeps working whatever happens to the unofficial endpoints. Power the computer off, connect it over USB and choose rides from its `iGPSPORT/Activities` folder on the **iGPSPORT** page. A ride already imported by sync is matched by its recording identity instead of being duplicated, whichever route brought it first.
+
+| Imported data | Available in Athlete Panel |
+| ------------- | -------------------------- |
+| Rides | Sport, recorded date and time, duration, distance, ascent and descent, average and maximum heart rate, average and normalized power, training stress score and intensity factor |
+| Device | The recording computer's own name, read from the file |
+| Track | The GPS track, saved privately for race matching and past efforts |
+
+Second-by-second power, heart rate and cadence are not imported yet, although the downloaded files carry them. There is no health or sleep data: iGPSPORT exposes none.
+
+The endpoints are unofficial, unversioned and have already moved host once, so account import can stop working without notice. Failures are reported on the **iGPSPORT** page with the ride they concern and never block the USB route. **Disconnect** erases the stored password and stops sync while imported rides and their routes stay. [Field mappings, failure behavior and verification limits](features/igpsport-import.md)

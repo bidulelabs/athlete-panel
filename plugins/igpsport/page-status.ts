@@ -6,19 +6,20 @@ export function connectionLabel(status: IgpsportStatus): string {
   return status.accountLabel ?? 'Connected';
 }
 
-export function authModeLabel(status: IgpsportStatus): string {
-  switch (status.authMode) {
-    case 'refresh-token':
-      return 'Refresh token · no password stored';
-    case 'stored-password':
-      return 'Password stored on this server';
-    default:
-      return 'Unknown';
-  }
+/** States plainly what the server keeps, because connecting always keeps the password. */
+export function credentialLabel(status: IgpsportStatus): string {
+  return status.connected ? 'Account password, encrypted on this server' : 'None';
 }
 
 export function runLabel(status: IgpsportStatus): string | null {
   const run = status.lastRun;
   if (!run) return null;
   return `${run.imported} imported · ${run.updated} updated · ${run.skipped} unchanged · ${run.failed} failed`;
+}
+
+/** Rides sync listed but could not import. Each one can still be imported over USB. */
+export function unimportedLabel(status: IgpsportStatus): string | null {
+  const { unimportedRides } = status;
+  if (!unimportedRides) return null;
+  return `${unimportedRides} ${unimportedRides === 1 ? 'ride' : 'rides'} could not be imported from the account. Import those over USB below.`;
 }

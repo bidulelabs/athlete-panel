@@ -24,6 +24,12 @@ const sources = [
     path: '/apple-health',
     description: 'Apple Watch workouts and optional routes from Sync for Health on iPhone.',
   },
+  {
+    id: 'igpsport',
+    path: '/igpsport',
+    description:
+      'Rides from an iGPSPORT bike computer, by account sync or from original FIT files over USB.',
+  },
 ] satisfies { id: ActivityProvider; path: string; description: string }[];
 
 export function ActivitySourceOptions({

@@ -47,12 +47,7 @@ import {
   appleHeartRateZonesSchema,
   appleRecordingSourceSchema,
 } from './apple-health';
-import {
-  igpsportAccountSchema,
-  igpsportConnectResultSchema,
-  igpsportPasswordSchema,
-  igpsportStatusSchema,
-} from './igpsport';
+import { igpsportAccountSchema, igpsportPasswordSchema, igpsportStatusSchema } from './igpsport';
 import {
   raceFileLimit,
   raceAnalysisSchema,
@@ -217,11 +212,12 @@ export const operationContracts = {
         .object({
           account: igpsportAccountSchema,
           password: igpsportPasswordSchema,
-          // The owner accepts a stored password only when no refresh token is issued.
-          allowStoredPassword: z.boolean().default(false),
+          // The account route issues no refresh token, so connecting always keeps the
+          // password at rest. The owner states that acceptance on every connect.
+          allowStoredPassword: z.boolean(),
         })
         .strict(),
-      igpsportConnectResultSchema,
+      igpsportStatusSchema,
     ),
     sync: operation(z.object({}).strict(), z.object({ id: z.uuid(), status: z.string() })),
     pause: operation(z.object({ paused: z.boolean() }).strict(), z.object({ paused: z.boolean() })),

@@ -5,7 +5,7 @@
 | Guide | What you will find |
 | --- | --- |
 | [Install and run](install.md) | Run it on your computer, install it on a Linux server, configuration, backups |
-| [Garmin and Apple Health](integrations.md) | Connect your Garmin account or your Apple Watch workouts |
+| [Garmin, Apple Health and iGPSPORT](integrations.md) | Connect your Garmin account, your Apple Watch workouts or an iGPSPORT bike computer |
 | [AI agents](ai-agents.md) | Let an agent propose changes that you review and apply |
 | [Features and sports](features.md) | Everything the app does today, and how sport planning works |
 | [Privacy and security](privacy-and-security.md) | Where your data lives, what is encrypted, what an agent can see |
@@ -38,6 +38,7 @@
 | [Race preparation](features/race-preparation.md) | One plan per race: target, briefing and pacing by course section, proposed by an agent and reviewed by the owner |
 | [Garmin import and health](features/garmin-import.md)      | Authentication, normalized records, history traversal, coverage and limits                           |
 | [Apple Health workout import](features/apple-health-import.md) | iPhone pairing, workout sync, source selection and GPX download |
+| [iGPSPORT ride import](features/igpsport-import.md) | Account sync and USB FIT import for an iGPSPORT bike computer, the stored credential and its limits |
 | [Activity summary and details](features/activity-summary.md) | Correct a recording’s sport, review recorded duration/distance and see filtered totals |
 | [Health history](features/health-history.md) | Recent health review, date presets and independent Calendar navigation |
 | [Charts](features/charts.md) | Volume and climbing against the plan, training load and recovery over one period, with exact values |

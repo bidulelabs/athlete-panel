@@ -5,9 +5,9 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 
 /**
- * The account and password exist only in this mounted form. The server keeps the
- * password at rest only when iGPSPORT issues no refresh token and the owner
- * allowed it here; otherwise it is discarded once the session is minted.
+ * The account and password exist only in this mounted form until it is submitted.
+ * iGPSPORT's account route issues no refresh token, so the server then keeps the
+ * password encrypted to sign in again; the owner states that acceptance here.
  */
 export function IgpsportConnectionForm({
   request,
@@ -16,7 +16,7 @@ export function IgpsportConnectionForm({
   submitLabel = 'Connect iGPSPORT',
 }: {
   request: PluginPageProps['request'];
-  onConnected: (passwordRetained: boolean) => void | Promise<void>;
+  onConnected: () => void | Promise<void>;
   onBusy?: (busy: boolean) => void;
   submitLabel?: string;
 }) {
@@ -39,14 +39,10 @@ export function IgpsportConnectionForm({
         onBusy?.(true);
         setError(null);
         try {
-          const result = await request('igpsport', 'connect', {
-            account,
-            password,
-            allowStoredPassword,
-          });
+          await request('igpsport', 'connect', { account, password, allowStoredPassword });
           setPassword('');
           setVisible(false);
-          await onConnected(result.passwordRetained);
+          await onConnected();
         } catch (failure) {
           setError(
             failure instanceof Error
@@ -97,8 +93,8 @@ export function IgpsportConnectionForm({
           </Button>
         </div>
         <p className="form-footnote">
-          Use a password unique to iGPSPORT. Anyone who reaches this server can act on the
-          connected account.
+          Use a password unique to iGPSPORT, reused nowhere else. Anyone who reaches this server or
+          its backups can act on the connected account.
         </p>
       </div>
       <label className="igpsport-consent" htmlFor={`${id}-allow`}>
@@ -108,13 +104,14 @@ export function IgpsportConnectionForm({
           onCheckedChange={(checked) => setAllow(checked === true)}
         />
         <span>
-          Keep the password on this server if iGPSPORT issues no refresh token. Without it, sync
-          stops when the session expires and you reconnect by hand.
+          Keep this password on the server, encrypted, so sync can sign in again. iGPSPORT issues no
+          refresh token, so there is no alternative. <strong>Disconnect</strong> erases it, and
+          importing FIT files over USB needs no password at all.
         </span>
       </label>
       <ErrorMessage error={error} />
       <div className="igpsport-form-actions">
-        <Button type="submit" disabled={busy || !account || !password}>
+        <Button type="submit" disabled={busy || !account || !password || !allowStoredPassword}>
           {busy ? 'Connecting…' : submitLabel}
         </Button>
       </div>

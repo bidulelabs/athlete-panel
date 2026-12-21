@@ -65,7 +65,8 @@ const subSportsBySport: Record<string, Record<string, string>> = {
 
 /** The catalog key a FIT sport/sub-sport pair names, or the raw value when unknown. */
 export function fitSportKey(sport: string | null, subSport: string | null): string {
-  if (!sport || sport === 'generic') return subSport && subSport !== 'generic' ? subSport : 'unknown';
+  if (!sport || sport === 'generic')
+    return subSport && subSport !== 'generic' ? subSport : 'unknown';
   const specific = subSport && subSport !== 'generic' ? subSportsBySport[sport]?.[subSport] : null;
   return specific ?? sportGroupKeys[sport] ?? sport;
 }

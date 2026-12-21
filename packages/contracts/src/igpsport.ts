@@ -1,23 +1,14 @@
 import { z } from 'zod';
 import { dateSchema, timestampSchema } from './domain';
 
-/**
- * How the server keeps the iGPSPORT session alive after the owner signs in once.
- * `refresh-token` keeps no password; `stored-password` is only reached when the
- * provider returns no refresh token and the owner accepts storing the password.
- */
-export const igpsportAuthModeSchema = z.enum(['refresh-token', 'stored-password']);
-export type IgpsportAuthMode = z.infer<typeof igpsportAuthModeSchema>;
-
 export const igpsportAccountSchema = z.string().trim().min(3).max(255);
-/** Never logged, never returned to a client and never kept once a refresh token works. */
+/** Never logged, never returned to a client and never included in an error. */
 export const igpsportPasswordSchema = z.string().min(1).max(256);
 
 export const igpsportConnectionSchema = z
   .object({
     connected: z.boolean(),
     accountLabel: z.string().max(255).nullable(),
-    authMode: igpsportAuthModeSchema.nullable(),
     paused: z.boolean(),
     lastSyncAt: timestampSchema.nullable(),
   })
@@ -42,16 +33,14 @@ export const igpsportStatusSchema = igpsportConnectionSchema
     importedFrom: dateSchema.nullable(),
     importedTo: dateSchema.nullable(),
     knownRides: count,
+    /** Rides sync listed but could not import; each one can still be imported over USB. */
+    unimportedRides: count,
     syncing: z.boolean(),
     lastRun: igpsportRunSchema.nullable(),
     error: z.string().max(400).nullable(),
   })
   .strict();
 export type IgpsportStatus = z.infer<typeof igpsportStatusSchema>;
-
-export const igpsportConnectResultSchema = z
-  .object({ status: igpsportStatusSchema, passwordRetained: z.boolean() })
-  .strict();
 
 /** Result of importing one original FIT file, by sync or by owner upload. */
 export const igpsportFileImportSchema = z

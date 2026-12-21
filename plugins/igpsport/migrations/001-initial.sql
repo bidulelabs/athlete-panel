@@ -1,11 +1,10 @@
 CREATE SCHEMA IF NOT EXISTS igpsport;
 
--- Owner-visible import state. Credentials never live here; they stay in the
--- encrypted host setting so a dump of this schema carries no secret.
+-- Owner-visible import state. The account password never lives here; it stays in
+-- the encrypted host setting, so a dump of this schema carries no credential.
 CREATE TABLE igpsport.connection (
   singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
   account_label text,
-  auth_mode text CHECK (auth_mode IN ('refresh-token', 'stored-password')),
   paused boolean NOT NULL DEFAULT false,
   last_sync_at timestamptz,
   imported_from date,
@@ -19,14 +18,16 @@ INSERT INTO igpsport.connection (singleton) VALUES (true) ON CONFLICT DO NOTHING
 -- recovers the same record instead of creating a duplicate.
 CREATE TABLE igpsport.rides (
   ride_id text PRIMARY KEY,
-  activity_id uuid NOT NULL UNIQUE,
-  -- Device identity of the recording (serial number and creation time). It is
-  -- stable across copies of the same file, so a ride imported by hand and the
-  -- same ride fetched by sync resolve to one activity.
+  -- Null while a listed ride could not be imported; the row then only records the
+  -- attempts already spent, so sync stops retrying it and the page can report it.
+  activity_id uuid UNIQUE,
+  -- Identity of the recording itself, stable across copies of the same file, so a
+  -- ride imported over USB and the same ride fetched by sync resolve to one activity.
   fit_identity text,
   fit_digest text,
   local_date date,
   imported_at timestamptz NOT NULL DEFAULT now(),
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   issue text
 );
 CREATE INDEX igpsport_rides_local_date ON igpsport.rides (local_date);

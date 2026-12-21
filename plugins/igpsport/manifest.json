@@ -1,7 +1,7 @@
 {
   "id": "igpsport",
   "name": "iGPSPORT import",
-  "description": "Rides and original FIT files from an iGPSPORT bike computer account",
+  "description": "Rides and original FIT files from an iGPSPORT bike computer",
   "version": "1.0.0",
   "hostApi": "^1.10.0",
   "dependencies": {
@@ -13,21 +13,18 @@
     {
       "path": "/igpsport",
       "title": "iGPSPORT",
-      "icon": "Plug"
+      "icon": "Bike"
     }
   ],
-  "migrations": [
-    "migrations/001-initial.sql"
-  ],
+  "migrations": ["migrations/001-initial.sql"],
   "services": [],
-  "jobs": [
-    "igpsport-sync"
-  ],
+  "jobs": ["igpsport-sync"],
   "capabilities": [
-    "network:oauth.en.igpsport.com",
     "network:prod.en.igpsport.com",
-    "network:i.igpsport.com",
-    "secret:igpsport-session"
+    "network:*.igpsport.com",
+    "network:*.aliyuncs.com",
+    "network:*.myqcloud.com",
+    "secret:igpsport-account-password"
   ],
   "server": "server.ts",
   "schema": "igpsport",

@@ -5,7 +5,7 @@ import {
   type IgpsportStatus,
 } from '@athlete-panel/contracts';
 import { canonical, encrypt } from '../../packages/host/src/crypto';
-import { connection, transaction, type Transaction } from '../../packages/host/src/db';
+import { transaction, type Transaction } from '../../packages/host/src/db';
 import { AppError, RateLimitError, assert } from '../../packages/host/src/errors';
 import { enqueue, type Job } from '../../packages/host/src/jobs';
 import { importRideFile, RideImportError } from './import';
@@ -13,30 +13,33 @@ import {
   clearConfiguration,
   connectionStatus,
   getConfiguration,
-  knownRideIds,
   markConnected,
   readStoredPassword,
   readStoredSession,
   recordError,
+  recordRideFailure,
   recordRun,
   resetConnectionState,
   saveConfiguration,
   sealSession,
   setPaused,
+  settledRideIds,
   status,
   storeSession,
   type Configuration,
 } from './repository';
 import {
   MAX_PAGES_PER_RUN,
+  MAX_RIDE_ATTEMPTS,
   MAX_RIDES_PER_RUN,
   nextCursor,
-  parseDownloadUrl,
   parseRideList,
   parseSyncCursor,
+  rideFitLink,
+  rideLabel,
   RIDE_PAGE_SIZE,
   SYNC_WAIT_HOURS_BY_FAILURES,
-  type SyncCursor,
+  type RideRow,
 } from './sync';
 import { createIgpsportClient, IgpsportError, type IgpsportClient } from './transport';
 
@@ -66,32 +69,35 @@ function ownerError(error: unknown): never {
   throw error;
 }
 
+/**
+ * Signs in once to prove the credential, then keeps the account password encrypted
+ * for later sign-ins. The account route issues no refresh token, so there is no
+ * credential that could replace the password; the owner accepts that on every
+ * connect and can remove it again with Disconnect.
+ */
 export async function connect(body: unknown) {
   const input = operationContracts.igpsport.connect.input.parse(body);
+  assert(
+    input.allowStoredPassword,
+    'password_required',
+    'iGPSPORT issues no refresh token, so keeping the import running needs your account password stored, encrypted, on this server. Accept that to continue, or import FIT files over USB instead.',
+    409,
+  );
   const generation = randomUUID();
   const probe = createIgpsportClient({
     credentials: { account: input.account, password: input.password },
   });
   const session = await probe.signIn(input.password).catch(ownerError);
-  // With a refresh token the password is never written anywhere.
-  const keepPassword = session.refreshToken === null;
-  assert(
-    !keepPassword || input.allowStoredPassword,
-    'password_required',
-    'iGPSPORT issued no refresh token for this account, so keeping the sync running needs the password stored on this server. Connect again and accept that to continue.',
-    409,
-  );
   const config: Configuration = {
     generation,
     account: input.account.trim(),
-    authMode: keepPassword ? 'stored-password' : 'refresh-token',
+    encryptedPassword: encrypt(input.password),
     encryptedSession: sealSession(session),
-    ...(keepPassword ? { encryptedPassword: encrypt(input.password) } : {}),
   };
   return transaction(async (tx) => {
     await saveConfiguration(tx, config);
-    await markConnected(tx, config.account, config.authMode);
-    // Preserve ride identities so reconnecting never re-imports known rides.
+    await markConnected(tx, config.account);
+    // Ride identities are preserved, so reconnecting never re-imports known rides.
     await tx`update host.jobs set status='cancelled',lease_owner=null,lease_until=null
       where plugin_id='igpsport' and status in ('queued','paused','disabled')`;
     await enqueue(
@@ -101,7 +107,7 @@ export async function connect(body: unknown) {
       { cursor: { page: 1, mode: 'history' }, generation },
       20,
     );
-    return { status: await connectionStatus(tx), passwordRetained: keepPassword };
+    return connectionStatus(tx);
   });
 }
 
@@ -139,7 +145,7 @@ export async function pause(body: unknown) {
   });
 }
 
-/** Removes the credentials and stops sync. Imported rides and their routes stay. */
+/** Removes the stored credential and stops sync. Imported rides and their routes stay. */
 export async function disconnect(body: unknown) {
   operationContracts.igpsport.disconnect.input.parse(body ?? {});
   return transaction(async (tx) => {
@@ -155,29 +161,33 @@ function emptyRun(): Omit<IgpsportRun, 'finishedAt'> {
   return { imported: 0, updated: 0, skipped: 0, failed: 0, issues: [] };
 }
 
+/** Every download and import this run has already spent, successful or not. */
+const spent = (run: Omit<IgpsportRun, 'finishedAt'>) => run.imported + run.updated + run.failed;
+
 async function importOneRide(
   client: IgpsportClient,
-  ride: { rideId: string; title: string | null },
+  ride: RideRow,
   run: Omit<IgpsportRun, 'finishedAt'>,
   dates: string[],
 ) {
   try {
-    const href = parseDownloadUrl(await client.downloadLink(ride.rideId));
-    const bytes = await client.downloadFit(href);
+    const bytes = await client.downloadFit(await rideFitLink(client, ride.rideId));
     const result = await transaction((tx) => importRideFile(tx, { ride, bytes }));
     dates.push(result.localDate);
     if (result.outcome === 'imported') run.imported++;
     else if (result.outcome === 'updated') run.updated++;
     else run.skipped++;
   } catch (error) {
-    // A rate limit stops the whole run; one unreadable ride must not.
+    // A rate limit or an unreachable provider stops the whole run; one unreadable ride must not.
     if (error instanceof IgpsportError && error.retryable) throw error;
     run.failed++;
     const message =
       error instanceof RideImportError || error instanceof IgpsportError
         ? error.message
-        : 'This ride could not be imported. Import its FIT file by hand.';
-    if (run.issues.length < 10) run.issues.push(`Ride ${ride.rideId}: ${message}`);
+        : 'This ride could not be imported. Import its FIT file over USB.';
+    if (run.issues.length < 10) run.issues.push(`${rideLabel(ride)}: ${message}`.slice(0, 400));
+    // Counting the attempt keeps a permanently broken ride from blocking the history.
+    await transaction((tx) => recordRideFailure(tx, ride.rideId, message.slice(0, 400)));
   }
 }
 
@@ -219,39 +229,52 @@ export async function runIgpsportJob(job: Job) {
   const client = clientFor(config);
   const run = emptyRun();
   const dates: string[] = [];
+  let pagesCompleted = 0;
   let pagesRead = 0;
   let reachedEnd = false;
   let failure: string | null = null;
   try {
-    while (pagesRead < MAX_PAGES_PER_RUN && run.imported + run.updated < MAX_RIDES_PER_RUN) {
-      const page = parseRideList(await client.listRides(cursor.page + pagesRead, RIDE_PAGE_SIZE));
+    while (pagesRead < MAX_PAGES_PER_RUN && spent(run) < MAX_RIDES_PER_RUN) {
+      const page = parseRideList(
+        await client.listRides(cursor.page + pagesCompleted, RIDE_PAGE_SIZE),
+      );
       pagesRead++;
-      if (page.rides.length < RIDE_PAGE_SIZE) reachedEnd = true;
-      const known = await transaction((tx) =>
-        knownRideIds(
+      const lastPage = page.rides.length < RIDE_PAGE_SIZE;
+      const settled = await transaction((tx) =>
+        settledRideIds(
           tx,
           page.rides.map((ride) => ride.rideId),
+          MAX_RIDE_ATTEMPTS,
         ),
       );
-      const pending = page.rides.filter((ride) => !known.has(ride.rideId));
-      // A recent pass stops at the first fully known page; history keeps walking.
+      const pending = page.rides.filter((ride) => !settled.has(ride.rideId));
+      // A recent pass stops at the first page that needs nothing; history keeps walking.
       if (cursor.mode === 'recent' && !pending.length) {
         reachedEnd = true;
         break;
       }
+      let attempted = 0;
       for (const ride of pending) {
-        if (run.imported + run.updated >= MAX_RIDES_PER_RUN) break;
+        if (spent(run) >= MAX_RIDES_PER_RUN) break;
         await importOneRide(client, ride, run, dates);
+        attempted++;
       }
-      if (reachedEnd) break;
+      // Leaving rides behind on this page means the next run starts on it again.
+      if (attempted < pending.length) break;
+      pagesCompleted++;
+      if (lastPage) {
+        reachedEnd = true;
+        break;
+      }
     }
   } catch (error) {
     if (!(error instanceof IgpsportError)) throw error;
     failure = error.message;
-    if (!error.retryable && error.code !== 'rate_limited') reachedEnd = true;
+    // Only a failure that retrying could fix leaves the job queued.
+    if (!error.retryable) reachedEnd = true;
   }
   dates.sort();
-  const settled = nextCursor(cursor, pagesRead, reachedEnd);
+  const settledCursor = nextCursor(cursor, pagesCompleted, reachedEnd);
   await transaction(async (tx) => {
     if (!(await stillOurs(tx, job, config.generation))) return;
     if (run.imported || run.updated || run.skipped || run.failed)
@@ -264,7 +287,7 @@ export async function runIgpsportJob(job: Job) {
     await recordError(tx, failure);
     const more = !reachedEnd;
     await tx`update host.jobs set status=${more ? 'queued' : 'done'},attempts=0,error=null,
-      payload=${tx.json({ cursor: settled, generation: config.generation } as never)},
+      payload=${tx.json({ cursor: settledCursor, generation: config.generation } as never)},
       next_run_at=now(),lease_owner=null,lease_until=null,updated_at=now()
       where id=${job.id} and status='running' and lease_owner=${job.lease_owner}`;
   });
@@ -298,4 +321,3 @@ export async function scheduleSync() {
 }
 
 export const readStatus = (): Promise<IgpsportStatus> => status();
-export { connection as igpsportConnection };

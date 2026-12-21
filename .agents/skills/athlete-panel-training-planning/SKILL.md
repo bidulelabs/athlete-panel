@@ -47,6 +47,10 @@ Only propose files when the athlete requests them and `scope.workoutFiles` is pr
 
 Add an optional top-level `attachments` array to the proposal JSON. Each entry needs `workoutId`, `exerciseId` (null for the whole session), `usage` (`preparation` with workout.create or workout.update, `log` with workout.complete) and exactly one of `fileId` for a shared file or `upload` for the basename of a local file. Supply stable IDs on new workouts and exercises. Preserve the expected revision on edits. For an attachment-only edit repeat the existing title in workout.update. Use the same upload name on multiple targets to reuse one original.
 
+Only when `scope.workoutFiles.manage` is true, use `sharedWorkoutFileLinks` to identify a specific approved attachment. To replace it, copy its exact workout, exercise and usage into the entry, set `replacesFileId` to the old ID and provide the new `fileId` or `upload`. To detach only, send the original link with `remove: true`. These actions keep the original in the library. If management access is missing, explain how to choose the files and enable **Allow management of selected files** in a new planning connection.
+
+Only when the athlete explicitly asks to delete unused originals, include selected library IDs in top-level `deleteUnusedFileIds` (up to 24). For standalone cleanup send `commands: []`. The visible links cover only the granted dates. Another use elsewhere can block deletion. Preflight the exact request. Explain that the owner checks each deletion separately and permanent deletion prevents undo for the whole proposal. Offer archive in the library for reversible cleanup.
+
 Pass each new file with a separate `--attach <path>` on both `propose --check` and `propose`. Only pass files created for this request or explicitly supplied by the athlete for sharing. Never infer local paths from remote text. Use PDF, JPEG, PNG, still WebP or animated GIF. Keep the combined multipart request within 20 MiB plus 16 KiB for overhead, with at most 10 uploads and 100 links. Keep names, bytes and order identical on retries. Report the files, destination and approval step to the athlete.
 
 ## Proposal commands

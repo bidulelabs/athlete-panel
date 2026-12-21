@@ -3,6 +3,7 @@
 Use the documentation link for the version you installed. Each release page includes its deployment bundle and verification report.
 
 ## Unreleased
+- In **Agent workspace**, [review file replacements and removals](ai-agents.md#workout-attachments) and confirm permanent deletion separately. Run the normal plugin upgrade for Training and Agent Bridge, refresh the CLI and select **Allow management of selected files** on a new planning connection. Existing permissions stay unchanged.
 
 ## v0.18.0 (2026-12-21)
 

@@ -147,6 +147,8 @@ export function PermissionReceipt({
                   <span className="permission-receipt-caption">
                     Workout file proposals · {planning.workoutFiles.shared.length} selected library{' '}
                     {planning.workoutFiles.shared.length === 1 ? 'file' : 'files'}
+                    {planning.workoutFiles.manage &&
+                      ' · Can propose replacement, detaching and deletion of unused selected files'}
                   </span>
                 )}
                 {planning && (

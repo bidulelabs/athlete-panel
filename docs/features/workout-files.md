@@ -17,6 +17,8 @@ An athlete can take a circuit PDF to the gym, check a movement from a picture or
 
 On private instances, new Full coaching connections allow file proposals by default. Plan and single-workout logging connections require the owner to enable the permission. The owner can select up to 24 active library items when approving the connection. The assistant sees their metadata and can suggest links to workouts or exercises. New files stay private to the pending proposal until approval. The owner sees the origin, preview, workout, date, exercise position and use before confirming all file placements. Undo detaches the new links and leaves accepted originals in the library.
 
+For [managed files](agent-training.md#managing-selected-files), the owner can authorize replacement or detachment on a single workout or exercise. During review, the owner can independently approve permanent deletion of each unused original. Deleting any original disables undo for that proposal. Archive in the library to keep a reversible copy.
+
 ## Acceptance scenarios
 
 | Action | Expected result | Verification |
@@ -30,6 +32,7 @@ On private instances, new Full coaching connections allow file proposals by defa
 | Open an unseen workout offline | Read a two-page PDF, zoom and operate a GIF. Recover missing downloads after interrupted storage. | [Offline tests](../../tests/e2e/offline-calendar.spec.ts) |
 | Try an unauthenticated download or use files in the public demo | Access denied. The shared demo has no library controls. | [Workspace tests](../../tests/e2e/workspace.spec.ts) |
 | Propose a circuit PDF and a shared squat image | The owner previews both. Applying requires explicit confirmation. Rejecting discards the pending upload. | [Browser tests](../../tests/e2e/agent-connect.spec.ts) · [Integration tests](../../tests/integration/agent-files.test.ts) |
+| Replace a shared image, detach a log or delete an unused PDF | Other uses remain. Review and application block deletion if a use remains. Only a separate owner confirmation can delete an original. | [Management tests](../../tests/integration/agent-files.test.ts) |
 | Restore a matched encrypted backup | Workout, archived original, thumbnail and links match the source. | [Operations tests](../../tests/integration/operations.test.ts) |
 
 ## Observed implementation
@@ -40,7 +43,7 @@ The [editors](../../plugins/training/files-ui.tsx) send local files sequentially
 
 ## Contracts and constraints
 
-During the [coordinated upgrade](../development.md#workout-files-upgrade), run `pnpm db:migrate` to apply Training migration `004-workout-files.sql` and Agent Bridge migration `007-proposal-files.sql` when enabled. This refreshes the installed composition for Training 2.39.0, Calendar 2.11.0 and Agent Bridge 2.37.0.
+During the [coordinated upgrade](../development.md#workout-files-upgrade), run `pnpm db:migrate` to apply Training migration `004-workout-files.sql` and Agent Bridge migration `007-proposal-files.sql` when enabled. File management updates Training to 2.40.0 and Agent Bridge to 2.39.0 with contracts 2.57.0. It needs no additional SQL migration. Refresh the installed composition and CLI together.
 
 The [contracts](../../packages/contracts/src/workout-files.ts) describe the picker, use list, attachment metadata, archive and deletion. The host checks owner authentication, deployment state and mutation origin. [ADR 047](../decisions/047-workout-files.md) covers storage and access. The public reader contains application code. Private bytes travel through the authenticated download route and stay out of the service worker cache.
 

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { exerciseIdSchema } from './domain';
 
+export const fileCleanupActor = 'agent-file-cleanup';
 export const workoutFileLimit = 20 * 1024 * 1024;
 export const workoutFileTypes = [
   'application/pdf',

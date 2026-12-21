@@ -60,7 +60,7 @@ const upload = async (name: string) =>
   libraryFileSchema.parse(await libraryUpload.handle({ ...gif, name }, key(), owner));
 const files = () =>
   ops['workout-files']({ workoutIds: [workoutId], preparationOnly: false }, owner);
-const grant = (shared?: { id: string; revision: number }[]) =>
+const grant = (shared?: { id: string; revision: number }[], manage = false) =>
   createGrant({
     label: 'File test',
     version: 2,
@@ -69,7 +69,7 @@ const grant = (shared?: { id: string; revision: number }[]) =>
       from: date,
       to: date,
       allowWorkoutLogs: true,
-      ...(shared ? { workoutFiles: { shared } } : {}),
+      ...(shared ? { workoutFiles: { shared, ...(manage ? { manage: true } : {}) } } : {}),
     },
   });
 async function draft(token: string) {
@@ -368,3 +368,172 @@ it.each(['reject', 'revoke', 'expire', 'replace'])(
     expect(await connection()`select id from training.files`).toHaveLength(0);
   },
 );
+
+const refOf = ({ id, revision }: { id: string; revision: number }) => ({ id, revision });
+const update = {
+  action: 'workout.update',
+  id: workoutId,
+  expectedRevision: 1,
+  values: { title: create.values.title },
+};
+async function currentReview({ id, digest }: { id: string; digest: string }) {
+  const review = await reviewProposal({ id, digest });
+  expect(review.conflicts).toEqual([]);
+  return {
+    review,
+    apply: { id, digest, ...key(), reviewedContextDigest: review.currentContextDigest },
+  };
+}
+
+it('limits managed links to selected files and dates, including another use on an undated plan', async () => {
+  const primary = await upload('original.gif'),
+    next = await upload('new.gif'),
+    secret = await upload('private.gif');
+  const planId = randomUUID(),
+    other = randomUUID();
+  const link = { ...target, exerciseId, fileId: primary.id };
+  await mutate({
+    ...key(),
+    commands: [
+      create,
+      { action: 'plan.create', values: { id: planId, title: 'Private plan', startDate: null } },
+      {
+        ...create,
+        values: { ...create.values, id: other, schedule: { kind: 'plan', planId, day: 1 } },
+      },
+    ],
+    fileEdits: [
+      { ...link, remove: false },
+      { ...link, workoutId: other, remove: false },
+      { ...target, fileId: secret.id, remove: false },
+    ],
+  });
+  const shared = [primary, next].map(refOf);
+  const swap = { ...link, fileId: next.id, replacesFileId: primary.id };
+  const old = await grant(shared);
+  expect(await contextForToken(old.token)).not.toHaveProperty('sharedWorkoutFileLinks');
+  const oldInput = { ...(await draft(old.token)), commands: [update], attachments: [swap] };
+  await expect(submitProposal(old.token, oldInput)).rejects.toMatchObject({ code: 'forbidden' });
+  const { token } = await grant(shared, true);
+  const context = await contextForToken(token);
+  expect(context.sharedWorkoutFileLinks).toEqual([link]);
+  expect(JSON.stringify(context)).not.toContain(secret.id);
+  const request = { ...(await draft(token)), commands: [update], attachments: [swap] };
+  await expect(
+    submitProposal(token, { ...request, attachments: [{ ...swap, replacesFileId: secret.id }] }),
+  ).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(
+    submitProposal(token, { ...request, deleteUnusedFileIds: [primary.id] }),
+  ).rejects.toMatchObject({ code: 'file_in_use' });
+  const { review, apply } = await currentReview(await submitProposal(token, request));
+  expect(review.attachments).toMatchObject([
+    { previous: primary, file: next, exerciseName: 'Squat', usage: 'preparation' },
+  ]);
+  const result = await applyProposal({ ...apply, confirmedWorkoutFiles: true });
+  expect(await ops['file-uses']({ id: primary.id }, owner)).toMatchObject([{ workoutId: other }]);
+  expect(await ops['file-uses']({ id: next.id }, owner)).toMatchObject([{ workoutId, exerciseId }]);
+  expect(await files()).toHaveLength(2);
+  await undoChange({ id: result.id, ...key() });
+  expect(await ops['file-uses']({ id: primary.id }, owner)).toHaveLength(2);
+});
+
+it('keeps the original through failed and rejected PDF swaps and allows skipping permanent deletion', async () => {
+  const pdf = await PDFDocument.create();
+  pdf.addPage();
+  const document = { name: 'guide.pdf', bytes: Buffer.from(await pdf.save()) };
+  const old = await upload('original.gif');
+  await mutate({
+    ...key(),
+    commands: [create],
+    fileEdits: [{ ...target, fileId: old.id, remove: false }],
+  });
+  const { token } = await grant([refOf(old)], true);
+  const input = {
+    ...(await draft(token)),
+    commands: [update],
+    attachments: [{ ...target, upload: document.name, replacesFileId: old.id }],
+    deleteUnusedFileIds: [old.id],
+  };
+  await expect(
+    submitProposal(token, input, [{ ...document, bytes: Buffer.from('bad') }]),
+  ).rejects.toMatchObject({ code: 'invalid_file' });
+  const rejected = await submitProposal(token, input, [document]);
+  await rejectProposal({ id: rejected.id });
+  expect(await files()).toMatchObject([{ file: old }]);
+  const { review, apply } = await currentReview(
+    await submitProposal(token, { ...input, ...key() }, [document]),
+  );
+  expect(review.fileDeletes).toEqual([{ ...old, remainingUses: 0 }]);
+  expect(review.attachments).toMatchObject([{ previous: old, file: { name: document.name } }]);
+  await expect(applyProposal({ ...apply, confirmedFileDeletes: [old.id] })).rejects.toMatchObject({
+    code: 'confirmation_required',
+  });
+  await applyProposal({ ...apply, confirmedWorkoutFiles: true });
+  expect(await files()).toMatchObject([{ file: { name: document.name } }]);
+  expect((await downloadFile(false)(old.id, owner)).bytes).toEqual(gif.bytes);
+});
+
+it('detaches an exercise log and explicitly deletes only the selected unused original', async () => {
+  const old = await upload('report.gif');
+  const link = { ...target, fileId: old.id, usage: 'log', exerciseId };
+  await mutate({ ...key(), commands: [create, complete], fileEdits: [{ ...link, remove: false }] });
+  const { token } = await grant([refOf(old)], true);
+  const expectedRevision = (await loadWorkspace()).workouts[0]!.revision;
+  const input = {
+    ...(await draft(token)),
+    commands: [{ ...complete, expectedRevision }],
+    attachments: [{ ...link, remove: true }],
+    deleteUnusedFileIds: [old.id],
+  };
+  const { review, apply } = await currentReview(await submitProposal(token, input));
+  expect(review.attachments).toMatchObject([
+    { remove: true, exerciseName: 'Squat', usage: 'log', file: old },
+  ]);
+  const result = await applyProposal({
+    ...apply,
+    confirmedWorkoutFiles: true,
+    confirmedFileDeletes: [old.id],
+  });
+  expect(await files()).toEqual([]);
+  await expect(downloadFile(false)(old.id, owner)).rejects.toMatchObject({ code: 'not_found' });
+  await expect(undoChange({ ...key(), id: result.id })).rejects.toMatchObject({
+    code: 'undo_unavailable',
+  });
+});
+
+it('requires explicit selection for cleanup alone and rejects new uses after review', async () => {
+  const old = await upload('unused.gif'),
+    other = await upload('keep.gif');
+  const { token } = await grant([old, other].map(refOf), true);
+  const request = {
+    ...(await draft(token)),
+    commands: [],
+    attachments: undefined,
+    deleteUnusedFileIds: [old.id],
+  };
+  const { apply } = await currentReview(await submitProposal(token, request));
+  for (const confirmedFileDeletes of [undefined, [other.id]]) {
+    await expect(applyProposal({ ...apply, confirmedFileDeletes })).rejects.toMatchObject({
+      code: 'confirmation_required',
+    });
+  }
+  await mutate({
+    ...key(),
+    commands: [create],
+    fileEdits: [{ ...target, fileId: old.id, remove: false }],
+  });
+  await expect(applyProposal({ ...apply, confirmedFileDeletes: [old.id] })).rejects.toMatchObject({
+    code: 'file_in_use',
+  });
+  const clean = await currentReview(
+    await submitProposal(token, {
+      ...request,
+      ...key(),
+      contextDigest: (await contextForToken(token)).contextDigest,
+      deleteUnusedFileIds: [other.id],
+    }),
+  );
+  await applyProposal({ ...clean.apply, confirmedFileDeletes: [other.id] });
+  await expect(downloadFile(false)(other.id, owner)).rejects.toMatchObject({ code: 'not_found' });
+  expect(await files()).toMatchObject([{ file: old }]);
+});

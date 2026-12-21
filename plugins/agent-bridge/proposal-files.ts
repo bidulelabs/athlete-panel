@@ -5,6 +5,9 @@ import {
   workoutFileLimit,
   type PlanningScope,
   type ProposalFiles,
+  type FileEdit,
+  type WorkspaceState,
+  includesAgentDate,
   type ProposalReview,
   type Workout,
   type EntityChange,
@@ -14,7 +17,13 @@ import { readTransaction, type Transaction } from '../../packages/host/src/db';
 import { AppError, assert } from '../../packages/host/src/errors';
 import { isPublicDemo } from '../../packages/host/src/public-demo';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
-import { inspectFile, selectedFiles, saveOriginal } from '../training/public/server';
+import { effectiveDate } from '../training/public/shared';
+import {
+  inspectFile,
+  selectedFiles,
+  selectedFileLinks,
+  saveOriginal,
+} from '../training/public/server';
 import { unexpired } from './revisions';
 
 export type ProposalUpload = { name: string; bytes: Buffer };
@@ -93,31 +102,62 @@ async function sharedForLinks(tx: Transaction, access: Selection, ids: string[])
   return shared;
 }
 
+export async function sharedFileContext(
+  tx: Transaction,
+  scope: PlanningScope,
+  state: WorkspaceState,
+) {
+  if (!scope.workoutFiles) return {};
+  const sharedWorkoutFiles = await selectedFiles(tx, scope.workoutFiles.shared);
+  if (!scope.workoutFiles.manage) return { sharedWorkoutFiles };
+  const links = await selectedFileLinks(
+    tx,
+    sharedWorkoutFiles.map((f) => f.id),
+  );
+  const sharedWorkoutFileLinks = visibleLinks(links, scope, state);
+  return { sharedWorkoutFiles, sharedWorkoutFileLinks };
+}
+
+function visibleLinks(
+  links: Omit<FileEdit, 'remove'>[],
+  scope: PlanningScope,
+  state: WorkspaceState,
+) {
+  const workouts = new Map(state.workouts.map((w) => [w.id, w]));
+  return links.filter((link) => {
+    const w = workouts.get(link.workoutId);
+    if (!w) return false;
+    return link.usage === 'log'
+      ? scope.allowWorkoutLogs && includesAgentDate(scope, w.completion?.performedDate)
+      : !scope.logOnly && includesAgentDate(scope, effectiveDate(w, state.plans));
+  });
+}
+
 export async function prepareFiles(
   tx: Transaction,
   scope: PlanningScope,
   grantId: string,
+  before: WorkspaceState,
   drafts: Draft[] | undefined,
   uploads: UploadInspection['inspected'],
+  deleteUnusedFileIds?: string[],
 ) {
   if (uploads instanceof AppError) throw uploads;
-  if (!drafts && !uploads.length) return;
-  const access = requireFileAccess(scope);
-  assert(drafts, 'invalid_upload', 'Specify a workout target for every file.');
-  await sharedForLinks(
-    tx,
-    access,
-    drafts.flatMap((d) => ('fileId' in d ? [d.fileId] : [])),
-  );
+  if (!drafts && !uploads.length && !deleteUnusedFileIds) return;
+  requireFileAccess(scope);
   if (uploads.length) await checkPendingBudget(tx, grantId, uploads);
-  const files: ProposalFiles = { links: [], uploads: [] };
+  const files: ProposalFiles = {
+    links: [],
+    uploads: [],
+    ...(deleteUnusedFileIds ? { deleteUnusedFileIds } : {}),
+  };
   const staged = [];
   for (const { name, bytes, type, thumbnail, digest } of uploads) {
     const file = { id: randomUUID(), name, type, size: bytes.length, digest };
     files.uploads.push(file);
     staged.push({ id: file.id, type, original: bytes, thumbnail });
   }
-  for (const draft of drafts) {
+  for (const draft of drafts ?? []) {
     const { workoutId, exerciseId, usage } = draft;
     const fileId =
       'fileId' in draft ? draft.fileId : files.uploads.find((f) => f.name === draft.upload)?.id;
@@ -128,24 +168,85 @@ export async function prepareFiles(
       'Workout logging permission is required.',
       403,
     );
-    assert(
-      !files.links.some(
-        (l) =>
-          l.workoutId === workoutId &&
-          l.exerciseId === exerciseId &&
-          l.usage === usage &&
-          l.fileId === fileId,
-      ),
-      'duplicate_attachment',
-      'Attach a file once per target.',
-    );
-    files.links.push({ workoutId, exerciseId, usage, fileId });
+    files.links.push({
+      workoutId,
+      exerciseId,
+      usage,
+      fileId,
+      ...('remove' in draft ? { remove: draft.remove } : {}),
+      ...('replacesFileId' in draft && draft.replacesFileId
+        ? { replacesFileId: draft.replacesFileId }
+        : {}),
+    });
   }
+  await validateFiles(tx, scope, files, before);
   return { files, staged };
 }
 
-export function fileEdits(files?: ProposalFiles) {
-  return files?.links.map((link) => ({ ...link, remove: false })) ?? [];
+export function fileEdits(files?: ProposalFiles): FileEdit[] {
+  return (
+    files?.links.flatMap(({ replacesFileId, remove, ...link }) => [
+      ...(replacesFileId ? [{ ...link, fileId: replacesFileId, remove: true }] : []),
+      { ...link, remove: !!remove },
+    ]) ?? []
+  );
+}
+function linkKey({ fileId, workoutId, exerciseId, usage }: Omit<FileEdit, 'remove'>) {
+  return JSON.stringify([fileId, workoutId, exerciseId, usage]);
+}
+
+async function validateFiles(
+  tx: Transaction,
+  scope: PlanningScope,
+  files: ProposalFiles,
+  before: WorkspaceState,
+) {
+  const access = requireFileAccess(scope);
+  const edits = fileEdits(files);
+  const removals = new Set(edits.filter((e) => e.remove).map(linkKey));
+  const cleanup = files.deleteUnusedFileIds ?? [];
+  assert(
+    access.manage || (!removals.size && !cleanup.length),
+    'forbidden',
+    'Approve management of selected files first.',
+    403,
+  );
+  assert(
+    new Set(edits.map(linkKey)).size === edits.length,
+    'duplicate_attachment',
+    'Choose each file once per target.',
+  );
+  const shared = await sharedForLinks(tx, access, [
+    ...cleanup,
+    ...edits.map((e) => e.fileId).filter((id) => !files.uploads.some((u) => u.id === id)),
+  ]);
+  if (!removals.size && !cleanup.length) return { shared };
+  const links = await selectedFileLinks(
+    tx,
+    shared.map((f) => f.id),
+  );
+  const existing = new Set(visibleLinks(links, scope, before).map(linkKey));
+  assert(
+    [...removals].every((key) => existing.has(key)),
+    'unavailable_file',
+    'The selected attachment changed. Check its location.',
+    409,
+  );
+  const fileDeletes = shared
+    .filter((f) => cleanup.includes(f.id))
+    .map((f) => {
+      const remainingUses =
+        links.filter((l) => l.fileId === f.id && !removals.has(linkKey(l))).length +
+        edits.filter((e) => e.fileId === f.id && !e.remove).length;
+      assert(
+        !remainingUses,
+        'file_in_use',
+        'This file is still used. Propose the attachment changes without deletion.',
+        409,
+      );
+      return { ...f, remainingUses };
+    });
+  return { shared, fileDeletes };
 }
 
 async function checkPendingBudget(tx: Transaction, grantId: string, uploads: ProposalUpload[]) {
@@ -177,14 +278,9 @@ export async function reviewFiles(
   scope: PlanningScope,
   files: ProposalFiles,
   changes: EntityChange[],
-): Promise<NonNullable<ProposalReview['attachments']>> {
-  const access = requireFileAccess(scope);
-  const uploadIds = files.uploads.map((f) => f.id);
-  const shared = await sharedForLinks(
-    tx,
-    access,
-    files.links.map((l) => l.fileId).filter((id) => !uploadIds.includes(id)),
-  );
+  before: WorkspaceState,
+): Promise<Pick<ProposalReview, 'attachments' | 'fileDeletes'>> {
+  const { shared, fileDeletes } = await validateFiles(tx, scope, files, before);
   const rows =
     await tx`select id,media_type,octet_length(original) as size from agent_bridge.proposal_files where proposal_id=${proposalId}`;
   assert(
@@ -195,38 +291,43 @@ export async function reviewFiles(
     'A proposed upload is missing. Request a new proposal.',
     409,
   );
-  return files.links.map(({ fileId, ...target }) => {
-    const change = changes.find((c) => c.entity === 'workout' && c.id === target.workoutId);
-    assert(change?.after, 'invalid_target', 'The proposed workout is unavailable.', 409);
-    const workout = change.after as Workout;
-    const workoutDate =
-      target.usage === 'log'
-        ? (workout.completion?.performedDate ?? null)
-        : (change.afterEffectiveDate ?? null);
-    const index =
-      workout.exercises?.findIndex((e, i) => strengthExerciseId(e, i) === target.exerciseId) ?? -1;
-    const exercise = workout.exercises?.[index];
-    const upload = files.uploads.find((u) => u.id === fileId);
-    const file = upload
-      ? {
-          id: fileId,
-          name: upload.name,
-          type: upload.type,
-          size: upload.size,
-          archived: false,
-          revision: 1,
-        }
-      : shared.find((f) => f.id === fileId)!;
-    return {
-      ...target,
-      file,
-      workoutTitle: workout.title,
-      workoutDate,
-      exerciseNumber: index < 0 ? null : index + 1,
-      exerciseName: exercise?.name ?? null,
-      source: upload ? 'upload' : 'library',
-    };
-  });
+  const attachments: ProposalReview['attachments'] = files.links.map(
+    ({ fileId, replacesFileId, ...target }) => {
+      const change = changes.find((c) => c.entity === 'workout' && c.id === target.workoutId);
+      assert(change?.after, 'invalid_target', 'The proposed workout is unavailable.', 409);
+      const workout = change.after as Workout;
+      const workoutDate =
+        target.usage === 'log'
+          ? (workout.completion?.performedDate ?? null)
+          : (change.afterEffectiveDate ?? null);
+      const index =
+        workout.exercises?.findIndex((e, i) => strengthExerciseId(e, i) === target.exerciseId) ??
+        -1;
+      const exercise = workout.exercises?.[index];
+      const upload = files.uploads.find((u) => u.id === fileId);
+      const file = upload
+        ? {
+            id: fileId,
+            name: upload.name,
+            type: upload.type,
+            size: upload.size,
+            archived: false,
+            revision: 1,
+          }
+        : shared.find((f) => f.id === fileId)!;
+      return {
+        ...target,
+        ...(replacesFileId ? { previous: shared.find((f) => f.id === replacesFileId)! } : {}),
+        file,
+        workoutTitle: workout.title,
+        workoutDate,
+        exerciseNumber: index < 0 ? null : index + 1,
+        exerciseName: exercise?.name ?? null,
+        source: upload ? 'upload' : 'library',
+      };
+    },
+  );
+  return { attachments, ...(fileDeletes?.length ? { fileDeletes } : {}) };
 }
 
 export async function acceptUploads(

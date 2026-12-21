@@ -219,12 +219,9 @@ export async function evaluateProposal(
     markFileChanges(before, result.changes, commands, fileEdits(workoutFiles));
     assertBounded(result.changes, before, result.state, context.scope, commands);
     if (workoutFiles)
-      review.attachments = await reviewFiles(
-        tx,
-        proposal.id,
-        context.scope,
-        workoutFiles,
-        result.changes,
+      Object.assign(
+        review,
+        await reviewFiles(tx, proposal.id, context.scope, workoutFiles, result.changes, before),
       );
     assert(
       canonical(result.changes) === canonical(changes),

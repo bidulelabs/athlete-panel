@@ -63,6 +63,7 @@ export type AccessOptions = {
   planning: Pick<PlanningScope, 'from' | 'to'>;
   today: string;
   injuries?: Range;
+  manageFiles?: boolean;
   sharedFiles?: NonNullable<PlanningScope['workoutFiles']>['shared'];
   logOnly?: RequestedWorkoutLog['action'];
   races?: Pick<
@@ -88,6 +89,7 @@ export function assistantAccess({
   today,
   injuries,
   sharedFiles,
+  manageFiles,
   logOnly,
   races,
 }: AccessOptions): Extract<GrantScope, { version: 2 }> {
@@ -142,7 +144,14 @@ export function assistantAccess({
             allowPhaseChanges: r.phases,
             allowWorkoutLogs: r.logs,
             allowStrengthLogs: r.logs || r.loads,
-            ...(r.workoutFiles ? { workoutFiles: { shared: sharedFiles ?? [] } } : {}),
+            ...(r.workoutFiles
+              ? {
+                  workoutFiles: {
+                    shared: sharedFiles ?? [],
+                    ...(manageFiles && sharedFiles?.length ? { manage: true as const } : {}),
+                  },
+                }
+              : {}),
             includeFollowUp: r.followUp,
             allowFeedback: r.followUp && r.logs && r.feedback,
             ...(r.followUp && range

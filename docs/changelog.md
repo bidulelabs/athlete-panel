@@ -4,26 +4,29 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-### Season
+## v0.18.0 (2026-12-21)
 
-- [Training plans](features/training-workspace.md#training-plan-overview-and-review) opens on the current training week. Review today’s workouts, compare planned and recorded time, or open the week in Calendar. The **Training timeline** combines weekly volume, phases and race dates. Choose a week with the pointer or arrow keys. Expand **Week workouts** to plan or move sessions, or **Phases & targets** to adjust the block.
-- Select the plan title to switch plans or create one. **Plan actions** holds plan details, recent changes and the file library where available.
-- Workouts written beyond the next plan’s start stay visible without that plan’s targets. A race in the last training week links back to that week even if the taper ends before race day. **Add phase** starts after the last phase, or on the plan’s first day.
-- [Races](features/race-preparation.md#season-block) adds a season planner and a trail overview with estimated arrivals and links between the elevation profile, course and training week. Nearby races have separate touch targets and station edits return to the course. Both pages keep the existing navigation and themes. No upgrade steps are required.
+Season opens on your current training week. You can compare planned and recorded time, jump from a race to its training week, and review what a new Full coaching connection will share.
 
-### Races
+### Training plans and races
 
-- [Course edits](features/race-analysis.md) stay with the race when you switch tabs. Save a Preparation draft before editing the same plan elsewhere. You can now confirm a first course before starting [Review](features/race-preparation.md#review-tab), even with only a target or gear saved. Road races copy briefings only. The race selector includes the year, same-day pins stack, and saving a goal or another event links to its calendar date. Review separates planned and taken servings and omits comparisons for result-only entries. No upgrade steps are needed.
+- In [Training plans](https://github.com/bidulelabs/athlete-panel/blob/v0.18.0/docs/features/training-workspace.md#training-plan-overview-and-review), review or log today’s sessions and open the week in Calendar. Choose a week on the **Training timeline** with the pointer or arrow keys. Expand **Week workouts** to plan or move sessions, or **Phases & targets** to adjust the block.
+- Select the plan title to switch plans or create one. **Plan actions** holds plan details, recent changes and the file library when available. Workouts scheduled beyond the next plan’s start stay visible in the original plan without inheriting the new plan’s targets. New phases start after the last phase or on the plan’s first day.
+- The [Season planner](https://github.com/bidulelabs/athlete-panel/blob/v0.18.0/docs/features/race-preparation.md#season-block) separates races that fall close together. Open a race from the timeline or return to its training week, even when the taper ends before race day. The trail overview connects the elevation profile, estimated arrivals and training week. After editing a station, you return to the course.
+- [Course edits](https://github.com/bidulelabs/athlete-panel/blob/v0.18.0/docs/features/race-analysis.md) stay with the race when you switch tabs. You can confirm a first course when you’ve only saved a goal or gear. Save a Preparation draft before editing the same plan elsewhere. Road races copy briefings only.
+- The race selector now includes the year. On the [Review tab](https://github.com/bidulelabs/athlete-panel/blob/v0.18.0/docs/features/race-preparation.md#review-tab), you can distinguish planned nutrition from what you consumed. Comparisons appear only when the necessary data is available.
 
-### Workouts and activities
+### Workouts and coaching
 
-- [Activities and the Trainer ride summary](features/activity-summary.md#trainer-and-watch-recordings) now show **Combine rides** and **Keep separate** when a Garmin or Apple Health recording matches a Trainer ride. The duplicate check previously failed when it found a match. Existing rides can be reviewed after the update without importing them again. No migration is needed.
+- When a Garmin or Apple Health recording matches a Trainer ride, [Activities and the Trainer ride summary](https://github.com/bidulelabs/athlete-panel/blob/v0.18.0/docs/features/activity-summary.md#trainer-and-watch-recordings) now offer **Combine rides** and **Keep separate**. You can review existing rides without importing them again.
+- **New [Full coaching connections](https://github.com/bidulelabs/athlete-panel/blob/v0.18.0/docs/ai-agents.md#propose-training-changes) share private notes by default.** Injury management covers the past year. All advanced race options start enabled for the next five eligible races. On private instances, assistants can propose new PDFs and images. You still choose which existing library files to share. Review **Customize permissions** and **Prepare a race** before approving.
+- An assistant connected to a race can [propose a past effort](https://github.com/bidulelabs/athlete-panel/blob/v0.18.0/docs/ai-agents.md#prepare-a-race-with-an-assistant) from a Garmin run or hike with a GPS track, as it can with Apple Health. Keep Garmin connected and imports active. The app reads the track when the assistant proposes the effort.
 
-### Agent access and coaching
+### Upgrade steps
 
-- New [Full coaching connections](ai-agents.md#propose-training-changes) include private notes, a separate one-year period for injury management, PDF and image proposals on private instances, and the next five eligible races with all advanced race options. Review **Customize permissions** and **Prepare a race** before connecting. Existing connections keep their access and may appear as **Customized**. Reconnect to add permissions. No migration is needed.
-
-- An assistant connected to a race can now propose a past effort from a Garmin run or hike, not only from Apple Health. Garmin activities with a GPS track join the list of runs and hikes it can choose from; the track is read from Garmin when the effort is proposed, so the Garmin import must be connected and not paused, and a treadmill or indoor activity without a track is refused. A Garmin activity imported earlier appears after you run **Refresh date range** with **Activities** on its dates. Update the training skills from your instance or checkout. During the [coordinated upgrade](development.md#agent-garmin-routes-upgrade), run `pnpm db:migrate` to record the new Garmin, Race analysis, Activity records and Agent Bridge versions in the stored composition. There is no new SQL migration, and nothing changes in saved data.
+1. Follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/v0.18.0/docs/development.md#coordinated-upgrades-and-plugin-activation) or [local update](https://github.com/bidulelabs/athlete-panel/blob/v0.18.0/docs/development.md#updating-a-local-checkout). For source installations, rebuild and run `pnpm db:migrate` before restarting web and worker together. This records the new Garmin, Race analysis, Activity records and Agent Bridge versions. There is no new SQL migration.
+2. Update the CLI and training skills from your instance or checkout. Existing connections keep their access and may appear as **Customized**. Reconnect only if you want to grant the new defaults.
+3. To use [previously imported Garmin activities](https://github.com/bidulelabs/athlete-panel/blob/v0.18.0/docs/development.md#agent-garmin-routes-upgrade) for race estimates, choose **Refresh date range** and select **Activities** for the relevant dates.
 
 ## v0.17.0 (2026-12-20)
 

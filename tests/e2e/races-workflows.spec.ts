@@ -255,6 +255,12 @@ for (const editor of ['terrain', 'preparation']) {
     try {
       await button(page, 'Save ' + editor).click();
       await expect(selector(page)).toBeDisabled();
+      await tab(page, 'Season planner').click();
+      const pin = page.locator('.season-mark[role="img"]').first();
+      await expect(pin).toHaveAttribute('tabindex', '0');
+      await pin.focus();
+      await expect(pin).toBeFocused();
+      await page.getByRole('button', { name: /^Upcoming / }).click();
       await expect(button(page, next)).toBeDisabled();
       await expect(button(page, 'Add a race')).toBeDisabled();
     } finally {
@@ -263,6 +269,7 @@ for (const editor of ['terrain', 'preparation']) {
     await expect(selector(page)).toBeEnabled();
     await expect(button(page, next)).toBeEnabled();
     await expect(button(page, 'Add a race')).toBeEnabled();
+    await tab(page, terrain ? 'Course' : 'Preparation').click();
     if (terrain) await expect(button(page, '4 Rocky')).toHaveAttribute('aria-pressed', 'true');
     else await expect(target).toHaveValue('Easy start');
   });
@@ -444,7 +451,7 @@ test('three annual editions have distinct visible and accessible labels and cale
     });
     await expect(option).toContainText(name);
     await selector(page).selectOption(id);
-    await expect(page.getByRole('link', { name: 'Open calendar' })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: 'Open calendar', exact: true })).toHaveAttribute(
       'href',
       '/calendar?date=' + year + '-03-08',
     );
@@ -516,7 +523,9 @@ test('same-day pins retain separate keyboard targets and a shared date', async (
   const first = await race(page, baseURL!, { date: day, title: 'Main ' + suffix, priority: 'A' });
   await race(page, baseURL!, { date: day, title: 'Warmup ' + suffix });
   await page.goto('/races?race=' + first);
-  const marks = page.getByRole('img', { name: new RegExp(suffix) });
+  await tab(page, 'Season planner').click();
+  const timeline = page.locator('.season-timeline-track');
+  const marks = timeline.getByRole('button', { name: new RegExp(suffix) });
   await expect(marks).toHaveCount(2);
   const [a, b] = await Promise.all([marks.nth(0).boundingBox(), marks.nth(1).boundingBox()]);
   expect(a!.x).toBeCloseTo(b!.x);
@@ -525,10 +534,9 @@ test('same-day pins retain separate keyboard targets and a shared date', async (
   await page.keyboard.press('Tab');
   await expect(marks.last()).toBeFocused();
   await capture(page, 'same-day');
-  await expect(page.getByRole('img', { name: new RegExp('Main ' + suffix) })).toHaveAttribute(
-    'data-selected',
-    'true',
-  );
+  await expect(
+    timeline.getByRole('button', { name: new RegExp('Main ' + suffix) }),
+  ).toHaveAttribute('data-selected', 'true');
 });
 
 test('fueling rows distinguish unknown, zero and fractional servings at narrow widths', async ({

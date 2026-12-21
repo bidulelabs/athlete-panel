@@ -89,3 +89,46 @@ export function seasonTimeline({
     },
   };
 }
+
+// Use whole plan weeks as the chart scale, even if a new plan starts midweek.
+// A race immediately after a final phase belongs at the finish boundary.
+export function planWeekTimeline({
+  phases,
+  races,
+  firstDay,
+  weekCount,
+  end,
+  next,
+  today,
+}: {
+  phases: readonly Period[];
+  races: readonly TimelineRace[];
+  firstDay: string;
+  weekCount: number;
+  end: string;
+  next?: string;
+  today: string;
+}) {
+  const lastDay = addDays(firstDay, 7 * weekCount - 1);
+  const clipped = next && next <= end ? addDays(next, -1) : end;
+  const timeline = seasonTimeline({
+    phases: phases
+      .map((phase) => (phase.endDate > clipped ? { ...phase, endDate: clipped } : phase))
+      .filter((phase) => phase.startDate <= phase.endDate),
+    races: races.filter((race) => race.date <= clipped),
+    firstDay,
+    lastDay,
+    today,
+    weekStart: firstDay,
+  });
+  if (lastDay === end && phases.at(-1)?.endDate === end) {
+    const following = addDays(end, 1);
+    if (!next || following < next) {
+      for (const race of races) {
+        if (race.date === following)
+          timeline.raceMarks.push({ ...race, priority: race.priority, left: 100 });
+      }
+    }
+  }
+  return timeline;
+}

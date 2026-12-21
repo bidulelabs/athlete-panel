@@ -1,3 +1,4 @@
+import { openPlanActions } from './plan-picker';
 import { navigate } from './navigation';
 import { createRace, ownerCommand } from './race-helpers';
 import { randomUUID } from 'node:crypto';
@@ -25,12 +26,17 @@ for (const theme of ['dark', 'light']) {
       ['Add workout', 'Workout title'],
       ['Create plan', 'Plan title'],
     ] as const) {
-      if (name === 'Create plan') await navigate(page, 'Training plans', true);
+      if (name === 'Create plan') {
+        await navigate(page, 'Training plans', true);
+        await openPlanActions(page);
+      }
       const opener = button(page, name);
       await opener.press('Enter');
       await expect(field(page, title)).toBeFocused();
       await page.keyboard.press('Escape');
-      await expect(opener).toBeFocused();
+      await expect(
+        name === 'Create plan' ? button(page, 'Plan actions').or(opener) : opener,
+      ).toBeFocused();
     }
   });
 
@@ -400,6 +406,7 @@ test('UX-02 browser Back protects dated entries, completion and plan drafts', as
         .getByRole('button', { name: /^Add to/ })
         .click();
     }
+    if (item === 'Create plan') await openPlanActions(page);
     await button(page, item).click();
     const input = page.getByLabel(label, { exact: true });
     await input.fill('Keep my ' + item);

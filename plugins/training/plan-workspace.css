@@ -1,0 +1,958 @@
+.plans-page:has(.plan-workspace) {
+  max-width: 1180px;
+  margin: auto;
+}
+.plan-workspace {
+  margin-bottom: 36px;
+}
+.volume-key,
+.volume-key span,
+.week-navigation > div,
+.session-state,
+.session-tools,
+.schedule-day header,
+.phase-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.volume-key {
+  gap: 16px;
+  font-size: 12px;
+}
+.volume-key span:before {
+  content: '';
+  width: 16px;
+  height: 2px;
+  background: var(--accent);
+}
+.volume-key span:last-child:before {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--recorded);
+}
+.volume-chart {
+  position: relative;
+  display: flex;
+  height: clamp(142px, 13vw, 190px);
+}
+.volume-tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-bottom: 1px dashed var(--line);
+  text-indent: -42px;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 0;
+}
+.volume-week {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: block;
+  color: var(--muted);
+  background: none;
+  border-radius: 6px 6px 0 0;
+}
+.volume-week:hover {
+  background: var(--hover);
+}
+.volume-week[aria-pressed='true'] {
+  color: var(--accent-ink);
+  font-weight: 700;
+  background: var(--accent-soft);
+}
+.volume-week svg,
+.volume-bar,
+.volume-week i {
+  position: absolute;
+  pointer-events: none;
+}
+.volume-week svg {
+  inset: 0 auto auto 50%;
+  height: 100%;
+  width: 100%;
+  z-index: 1;
+  stroke: var(--accent);
+  stroke-width: 2;
+  overflow: visible;
+}
+.volume-bar {
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 52%;
+  max-width: 48px;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--recorded) 69%, transparent);
+}
+.volume-week i,
+.phase-range i {
+  left: 50%;
+  border: 2px solid var(--accent);
+  background: var(--surface);
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  transform: translate(-50%, 50%);
+  z-index: 2;
+}
+.volume-week[aria-pressed='true'] i {
+  background: var(--accent);
+  outline: 2px solid var(--accent-line);
+  border-color: var(--surface);
+}
+.volume-number {
+  position: absolute;
+  top: 100%;
+  padding: 5px 0;
+  min-height: 30px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 12px;
+}
+.plan-workspace [data-role='taper'] {
+  --phase-color: var(--fact-race);
+}
+.plan-workspace [data-role='recovery'] {
+  --phase-color: var(--recorded);
+}
+.plan-workspace :is([data-role='base'], [data-role='peak'], [data-role='build']) {
+  --phase-color: var(--fact-goal);
+}
+.schedule-day {
+  border-top: 1px solid var(--line);
+}
+.schedule-day header {
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.schedule-day header[data-today] {
+  color: var(--accent-ink);
+}
+.agenda .schedule-day {
+  display: grid;
+  grid-template-columns: 68px 1fr;
+  align-items: baseline;
+  padding: 5px 0;
+}
+.schedule-item {
+  min-width: 0;
+  width: 100%;
+  padding: 12px 10px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  line-height: 1.45;
+  font-size: 13px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+.schedule-item:hover,
+.phase-option:hover,
+.day-picker button:hover {
+  background: var(--hover);
+}
+.schedule-item > svg {
+  color: var(--fact-goal);
+}
+.session-state {
+  font-size: 12px;
+  text-transform: capitalize;
+  color: var(--muted);
+  gap: 4px;
+}
+.session-state[data-status='completed'],
+.schedule-item[data-status='completed'] > svg {
+  color: var(--recorded);
+}
+.session-detail {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.session-detail h3 {
+  margin: 12px 0 4px;
+  font-size: 22px;
+  letter-spacing: -0.035em;
+}
+.session-detail p {
+  margin-block: 12px;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.session-tools {
+  margin: 14px 0;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.session-tools button {
+  font-size: 12px;
+  padding: 8px;
+}
+.session-detail .inspector-completion {
+  position: static;
+  background: none;
+}
+.session-detail .completion-actions {
+  flex-wrap: wrap;
+}
+.session-intervals {
+  display: flex;
+  align-items: end;
+  gap: 3px;
+  height: 72px;
+  margin: 18px 0;
+  border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0 calc(25% - 1px),
+    var(--line) calc(25% - 1px) 25%
+  );
+}
+.session-intervals span {
+  min-width: 0;
+  height: 40%;
+  background: var(--fact-goal);
+  border-radius: 3px 3px 0 0;
+}
+.session-intervals [data-kind='work'] {
+  height: 90%;
+  background: var(--accent);
+}
+.session-intervals [data-kind='recovery'] {
+  height: 25%;
+  background: var(--fact-workout);
+}
+.weekly-schedule .season-split {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+}
+.weekly-schedule .session-intervals {
+  height: 128px;
+}
+.weekly-schedule {
+  container-type: inline-size;
+}
+.weekly-schedule .schedule-days,
+.day-picker {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0 24px;
+}
+.weekly-schedule .schedule-day {
+  border-top: 2px solid transparent;
+}
+.weekly-schedule .schedule-day[data-drag] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.weekly-schedule .schedule-day header {
+  padding-left: 6px;
+}
+.weekly-schedule .schedule-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  min-height: 145px;
+  margin-bottom: 6px;
+  background: color-mix(in srgb, var(--fact-goal) 12%, transparent);
+}
+.weekly-schedule .schedule-item[draggable='true'] {
+  cursor: grab;
+}
+.weekly-schedule .session-state {
+  margin-top: auto;
+}
+.weekly-schedule .schedule-item[data-status='completed'] {
+  background: color-mix(in srgb, var(--recorded) 13%, transparent);
+}
+.weekly-schedule .schedule-item[data-status='rest'] {
+  background: var(--surface-raised);
+}
+.schedule-days .schedule-item[aria-pressed='true'],
+.phase-option[aria-pressed='true'],
+.day-picker button[aria-pressed='true'],
+.weekly-schedule .schedule-item[aria-pressed='true'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.day-picker button {
+  font-size: 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 8px 0;
+}
+.day-picker button[aria-pressed='true'] {
+  color: var(--accent-ink);
+}
+.day-picker i {
+  width: 60%;
+  height: 4px;
+  border-radius: 2px;
+}
+.day-picker i[data-filled='true'] {
+  background: var(--fact-workout);
+}
+.day-picker i[data-done='true'] {
+  background: var(--recorded);
+}
+.phase-planner {
+  grid-template-columns: minmax(200px, 1fr) minmax(0, 2.4fr);
+}
+.phase-option {
+  margin-top: 8px;
+  padding: 16px 10px;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.phase-option span {
+  flex: 1;
+  border-left: 5px solid var(--phase-color);
+  padding-left: 12px;
+}
+.phase-comparison {
+  display: grid;
+  grid-template-columns: 100px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.phase-comparison > button {
+  text-align: left;
+  font-weight: 600;
+}
+.phase-comparison .week-target {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.phase-range {
+  position: relative;
+  height: 5px;
+  background: var(--surface-raised);
+  margin: 0 12px;
+}
+.phase-range span,
+.phase-range i {
+  position: absolute;
+}
+.phase-range span {
+  height: 14px;
+  top: -5px;
+  background: var(--fact-goal);
+  border-radius: 2px;
+  min-width: 3px;
+  opacity: 0.65;
+}
+.phase-range i {
+  bottom: 50%;
+  background: var(--text);
+  border: 1px solid var(--surface);
+}
+@media (max-width: 1030px) {
+  .weekly-schedule .season-split,
+  .phase-planner {
+    grid-template-columns: 1fr;
+  }
+  .weekly-schedule .schedule-item {
+    padding-inline: 6px;
+  }
+  .weekly-schedule .schedule-day header {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+}
+@media (max-width: 760px) {
+  .agenda .schedule-day {
+    grid-template-columns: 48px 1fr;
+  }
+  .schedule-item {
+    gap: 6px;
+    padding: 10px 6px;
+  }
+  .session-state {
+    font-size: 11px;
+  }
+  .weekly-schedule .schedule-item {
+    min-height: 44px;
+    display: grid;
+    padding: 12px;
+  }
+  .weekly-schedule .session-state {
+    margin: auto 0;
+  }
+  .session-detail button,
+  .schedule-day button,
+  .phase-planner button,
+  .weekly-schedule button {
+    min-height: 44px;
+  }
+  .session-detail .completion-actions button {
+    flex: auto;
+  }
+  .phase-option {
+    min-height: 52px;
+    padding-block: 10px;
+  }
+}
+.weekly-schedule .schedule-item small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.phase-planner .plans-phase {
+  border: none;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  margin-top: 0;
+  padding-block: 0;
+  padding-right: 0;
+}
+@media (max-width: 1030px) {
+  .phase-planner .plans-phase {
+    border-left: none;
+    border-top: 1px solid var(--line);
+    padding: 16px 0 0;
+  }
+}
+/* When the sidebar leaves too little room for seven readable columns,
+   keep all drop targets visible in rows. Phones have a separate day picker. */
+@container (max-width: 720px) {
+  .weekly-schedule .schedule-days {
+    grid-template-columns: 1fr;
+  }
+  .weekly-schedule .schedule-day {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-items: start;
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
+    gap: 12px;
+  }
+  .weekly-schedule .schedule-day header {
+    min-height: 44px;
+  }
+  .weekly-schedule .schedule-item {
+    display: grid;
+    min-height: 44px;
+    padding: 8px 12px;
+    align-items: center;
+  }
+  .weekly-schedule .session-state {
+    margin-top: 0;
+  }
+}
+
+.volume-week:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+.volume-gap {
+  position: absolute;
+  bottom: 6px;
+  left: 0;
+  right: 0;
+  font-size: 12px;
+}
+.move-days button {
+  min-height: 44px;
+}
+.move-days {
+  display: grid;
+  gap: 4px;
+}
+.move-days > button:not(:last-child) {
+  justify-content: space-between;
+}
+.volume-note {
+  font-size: 13px;
+  color: var(--muted);
+}
+.plan-range {
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.plan-range small,
+.plan-range details {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: normal;
+}
+.plan-range summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+@media (max-width: 760px) {
+  .plan-range summary {
+    min-height: 44px;
+    padding-block: 12px;
+  }
+  .plan-workspace .schedule-item {
+    white-space: normal;
+  }
+  .plan-workspace .day-picker {
+    gap: 2px;
+  }
+}
+
+.plan-toolbar,
+.week-navigation,
+.week-status,
+.week-volume,
+.plan-today,
+.volume-figure footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.plan-toolbar {
+  flex-wrap: nowrap;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.plan-toolbar .plan-title {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 620;
+  min-width: 0;
+}
+.plan-title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-toolbar > button:last-child,
+.volume-pages button {
+  min-height: 44px;
+  min-width: 44px;
+}
+.plan-actions[data-slot] {
+  width: 214px;
+  padding: 6px;
+}
+.plan-actions > button[data-slot] {
+  justify-content: flex-start;
+  width: 100%;
+  gap: 10px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 14px;
+}
+.plan-actions > button[data-slot]:hover,
+.plan-title:hover {
+  background: var(--hover);
+}
+.week-navigation {
+  margin-top: 18px;
+}
+.week-navigation h2 {
+  font-size: clamp(32px, 3vw, 40px);
+  font-weight: 680;
+  letter-spacing: -0.05em;
+  line-height: 1.15;
+}
+.week-navigation h2 span {
+  color: var(--muted);
+  font-size: 0.58em;
+  font-weight: 510;
+  letter-spacing: -0.035em;
+}
+.week-navigation button {
+  height: 36px;
+  min-width: 36px;
+  padding-inline: 9px;
+}
+.week-navigation [aria-current='date'] {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-ink);
+}
+.week-dates,
+.week-status span,
+.week-tools,
+.volume-pages,
+.plan-workspace :is(.week-dates, .week-volume, .week-status, footer) button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.week-dates,
+.week-volume,
+.week-status,
+.volume-pages,
+.volume-figure footer {
+  color: var(--muted);
+  font-size: 13px;
+}
+.week-dates {
+  gap: 10px;
+  min-height: 36px;
+  font-size: 15px;
+}
+.plan-workspace :is(.week-dates, .week-volume, .week-status, footer) button {
+  min-height: 34px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.week-dates button {
+  color: var(--fact-goal);
+}
+.week-volume {
+  margin-top: 16px;
+  gap: 0 12px;
+}
+.volume-reading {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.volume-reading strong,
+.volume-reading b {
+  color: var(--text);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  font-size: 18px;
+}
+.volume-reading :first-child {
+  font-size: 26px;
+  letter-spacing: -0.04em;
+}
+.volume-reading strong,
+.week-status span svg {
+  color: var(--recorded);
+}
+.week-progress {
+  height: 7px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  border-radius: 8px;
+  margin: 12px 0 4px;
+}
+.week-progress div {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--recorded);
+}
+.week-status {
+  min-height: 36px;
+}
+.week-tools button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.week-status button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.volume-figure footer button[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.plan-today {
+  background: var(--surface-raised);
+  padding: 12px 16px;
+  border-radius: 9px;
+  margin: 12px 0 24px;
+  gap: 12px;
+}
+.plan-today > div {
+  flex: 1;
+  min-width: min(212px, 100%);
+}
+.plan-today small {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 13px;
+}
+.plan-today [data-variant='unstyled'] {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  text-align: left;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.plan-today [data-variant='unstyled'] svg,
+.week-status svg,
+.week-dates svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.plan-today > :is(a, button)[data-slot] {
+  height: 44px;
+  padding-inline: 16px;
+}
+.plan-workspace
+  :is(.week-status, .week-volume, .week-dates, footer, .plan-today)
+  button[data-variant='unstyled']:hover,
+.volume-figure footer button:last-child {
+  color: var(--accent-ink);
+}
+.plan-workspace .plan-today a[data-variant='unstyled']:hover {
+  color: var(--accent-ink);
+}
+.plan-workspace .plan-today a[data-variant='default'] {
+  color: var(--ui-primary-foreground);
+}
+#plan-phases,
+#plan-workouts {
+  scroll-margin-top: 16px;
+}
+@media (max-width: 760px) {
+  #plan-phases,
+  #plan-workouts {
+    scroll-margin-top: 72px;
+  }
+}
+.volume-figure {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.volume-figure .season-line {
+  margin: 0;
+  gap: 6px;
+}
+.volume-figure .season-line h2 {
+  font-size: 19px;
+}
+.volume-pages {
+  justify-content: center;
+}
+.volume-plot {
+  margin: 14px 4px 0 44px;
+}
+.volume-chart {
+  margin: 10px 0 38px;
+}
+.volume-chart[data-timed='false'] {
+  height: 32px;
+  border-bottom: 1px dashed var(--line);
+}
+.volume-week[aria-pressed='true'] .volume-number {
+  background: var(--accent-soft);
+  border-radius: 0 0 6px 6px;
+}
+.volume-week[aria-pressed='true'] .volume-bar {
+  background: var(--recorded);
+}
+.volume-week[aria-current='date'] .volume-number::after {
+  content: '';
+  position: absolute;
+  bottom: 1px;
+  left: calc(50% - 2px);
+  background: var(--accent);
+  height: 5px;
+  width: 5px;
+  border-radius: 50%;
+}
+.volume-phases {
+  position: relative;
+  height: 44px;
+}
+.volume-phases button {
+  position: absolute;
+  height: 100%;
+  border-radius: 6px;
+  border-inline: 1px solid var(--surface);
+  background: color-mix(in srgb, var(--phase-color) 16%, transparent);
+  color: color-mix(in srgb, var(--phase-color) 65%, var(--text));
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+}
+.volume-phases button:is([data-role='base'], [data-role='peak']) {
+  --phase-color: var(--muted);
+}
+.volume-phases button:hover {
+  background: color-mix(in srgb, var(--phase-color) 26%, transparent);
+}
+.volume-phases span,
+.timeline-mark span span {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  padding-inline: 5px;
+}
+.volume-figure footer {
+  margin-top: 8px;
+}
+.timeline-marks {
+  position: relative;
+  container-type: inline-size;
+}
+.timeline-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  height: 44px;
+  width: 44px;
+  transform: translateX(-50%);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.timeline-mark b {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  font-size: 11px;
+}
+.timeline-mark > span {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  white-space: pre;
+}
+.timeline-mark > span:not([data-single]) {
+  visibility: hidden;
+  pointer-events: none;
+  background: var(--surface);
+  border-radius: 4px;
+  padding: 4px;
+}
+.timeline-mark:is(:focus-visible, :hover) {
+  z-index: 3;
+}
+.timeline-mark:is(:focus-visible, :hover) > span {
+  visibility: visible;
+}
+.timeline-mark [data-side='left'] {
+  right: calc(50% + 13px);
+}
+.timeline-mark [data-side='right'] {
+  left: calc(50% + 13px);
+}
+.race-guide {
+  position: absolute;
+  top: -22px;
+  bottom: 0;
+  border-right: 1px dashed var(--accent);
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  .plan-toolbar {
+    padding-block: 3px;
+  }
+  .plan-toolbar .plan-title {
+    font-size: 15px;
+  }
+  .week-navigation {
+    margin-top: 12px;
+    gap: 4px;
+  }
+  .week-navigation h2 {
+    font-size: clamp(23px, 7vw, 30px);
+  }
+  .week-navigation > div {
+    gap: 3px;
+  }
+  .week-navigation button {
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+  .week-dates {
+    font-size: 14px;
+  }
+  .week-volume {
+    margin-top: 4px;
+  }
+  .week-progress {
+    margin-top: 5px;
+  }
+  .week-status span {
+    min-height: 30px;
+  }
+  .volume-chart {
+    height: 128px;
+  }
+  .volume-chart[data-timed='false'] {
+    height: 44px;
+  }
+  .volume-reading {
+    font-size: 14px;
+  }
+  .volume-reading :first-child {
+    font-size: 22px;
+  }
+  .week-status {
+    gap: 0 6px;
+    font-size: 12px;
+  }
+  .plan-workspace
+    :is(.week-dates, .week-volume, .week-status, footer, .week-tools, .plan-today)
+    [data-slot='button'] {
+    min-height: 44px;
+  }
+  .plan-today {
+    margin: 8px 0 18px;
+    padding: 12px;
+    gap: 8px;
+  }
+  .plan-today [data-variant='unstyled'] {
+    font-size: 14px;
+  }
+  .plan-today > :is(a, button)[data-slot] {
+    width: 100%;
+  }
+  .volume-figure {
+    padding-top: 16px;
+  }
+  .volume-figure .season-line h2 {
+    font-size: 17px;
+  }
+  .volume-key {
+    font-size: 11px;
+    gap: 8px;
+  }
+  .volume-key span {
+    gap: 4px;
+  }
+  .volume-plot {
+    margin-left: 34px;
+    margin-top: 8px;
+  }
+  .volume-number,
+  .volume-tick {
+    font-size: 11px;
+  }
+  .volume-tick {
+    text-indent: -34px;
+  }
+  .volume-figure footer {
+    font-size: 12px;
+    gap: 0 8px;
+  }
+}

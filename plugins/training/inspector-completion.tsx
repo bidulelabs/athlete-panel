@@ -212,7 +212,8 @@ export function InspectorCompletion({
   const footer = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = footer.current!;
-    const inspector = element.closest<HTMLElement>('.inspector')!;
+    const inspector = element.closest<HTMLElement>('.inspector');
+    if (!inspector) return;
     const measure = () =>
       inspector.style.setProperty('--completion-height', element.offsetHeight + 'px');
     measure();

@@ -42,13 +42,22 @@ type FigureProps = {
   onSelect: (index: number) => void;
   units: string;
 };
+export function nearestCoursePoint(track: TrackAnalysis, value: number) {
+  let best = 0;
+  track.points.forEach((p, i) => {
+    if (Math.abs(p.distanceMeters - value) < Math.abs(track.points[best]!.distanceMeters - value))
+      best = i;
+  });
+  return best;
+}
 export function CourseRoute({
   track,
   selected,
   onSelect,
   units,
   stretch,
-}: FigureProps & { stretch: Stretch | null }) {
+  stations = [],
+}: FigureProps & { stretch: Stretch | null; stations?: number[] }) {
   const [fullScreen, setFullScreen] = useState(false);
   const coordinates = useMemo(() => routeCoordinates(track.points), [track.points]);
   const baseMap = useBaseMap(track.points);
@@ -147,6 +156,24 @@ export function CourseRoute({
       <text x={last.x} y={last.y + 19} textAnchor="middle">
         Finish
       </text>
+      {stations.map((meters, i) => {
+        if (meters > track.distanceMeters) return null;
+        const position = coordinates[nearestCoursePoint(track, meters)]!;
+        return (
+          <g key={i} pointerEvents="none">
+            <circle
+              cx={position.x}
+              cy={position.y}
+              r="8"
+              fill="var(--surface)"
+              stroke="var(--text)"
+            />
+            <text x={position.x} y={position.y + 3} textAnchor="middle">
+              {i + 1}
+            </text>
+          </g>
+        );
+      })}
       <circle
         data-testid="route-selection"
         cx={chosen.x}
@@ -252,14 +279,7 @@ export function ElevationProfile({
   const maximum = heights.length
     ? Math.max(minimum + 100, Math.ceil(Math.max(...heights) / 100) * 100)
     : 100;
-  const nearestIndex = (value: number) => {
-    let best = 0;
-    track.points.forEach((p, i) => {
-      if (Math.abs(p.distanceMeters - value) < Math.abs(track.points[best]!.distanceMeters - value))
-        best = i;
-    });
-    return best;
-  };
+  const nearestIndex = (value: number) => nearestCoursePoint(track, value);
   const extendWithKeyboard = (event: KeyboardEvent<HTMLInputElement>) => {
     if (!event.shiftKey) return;
     const lastIndex = track.points.length - 1;

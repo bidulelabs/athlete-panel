@@ -191,11 +191,21 @@ A linked workout shows its sport and completion status together. Below the plann
 
 Activity popups lead with a compact measurement grid, then local start time and source. The heart-rate zone chart uses aligned horizontal bars with explicit durations and percentages. Apple Health charts put BPM ranges below zone labels and show coverage of elapsed time above the bars. **More details** opens UTC and advanced metrics within the same dialog.
 
+### Season workspace
+
+Keep the existing sidebar, mobile navigation and Training plans / Races links. The plan title opens **Your plans** in a popover or phone bottom sheet. Keep switching separate from opening plan details. Put secondary tools under **Plan actions**.
+
+Lead with the week number, dates, current phase and previous, Today and next controls. Show recorded and planned time, a thin progress bar when comparable, and session status in text. Place today’s workouts and the primary Calendar link on one raised row. Stack the link below the sessions on phones. Keep **Week workouts** and **Phases & targets** collapsed until requested. The expanded schedule uses seven columns where space allows and seven day buttons with the selected day’s list on a phone.
+
+Use one **Training timeline** with an orange planned line, teal recorded bars and a fixed scale across pages. Align race dates and phase bands to the same axis. Highlight the selected column, mark the current week with a dot and make the entire column through the numeral one keyboard and pointer target. Leave gaps where data is missing. Provide selected dates and totals in text.
+
+Races keeps its native selector, visible Season and Race card labels, dates, distinct plan and calendar links, an orange primary action and wrapping tabs. Four facts wrap to two columns on phones. Divide related panels with rules and stack them when they become too narrow. Keep the selected aid station above the course with the same route position after editing.
+
 ### Training plan review
 
 Use compact, full-width plan rows for discovery, with bounded description previews and wrapping metadata. A shared dialog contains the complete plan: a distinct action toolbar, rendered Markdown at 14px/1.7 with a 70ch maximum measure, and flat week/day groups. Every week is a band with a **Week N** toggle and only the week holding today starts open. Week bands use the raised surface; dates occupy a small desktop rail and move above sessions on phones. Workout titles lead, factual summaries support, and Edit stays separate from inspection. Phone plan dialogs use a scrollable bottom sheet with a fixed title/close region and 44px controls. The existing workout Sheet can layer over a plan at every viewport; calendar inspector behavior remains responsive as before.
 
-The season timeline (Races and the top of Plans) is one 14px track: phase bands in neutral, taper and recovery tints, race pins above it with their priority letter and a framed accent column for the current week with a small **Today** label under it. Pins and bands carry accessible names and the pins take focus; a short date shows beside a pin on hover or focus. Stack races on the same day vertically at the same date, reserving room above the track for each focusable pin. The timeline stays on phones, with the legend wrapping.
+Use blue for build, orange for taper and teal for recovery. In the full season dates view and Season planner use a 30px band, a framed accent column for **Today** and a separate underline for the selected week. Place race pins at their dates with a visible priority, a short date on hover or focus and 44px targets. Stack nearby pins in up to three rows and keep the selected race visible. Offer every date and phase in an expandable list with full-size actions. Apply the same spacing to course pins and retain the station table.
 
 Recent changes is a secondary header action. Use the shared `HistorySheet` also used by Agent Bridge, full width on phones, with a persistent title/close region and a scrolling flat list. Each entry leads with its action and item name, followed by timestamp and count. Details expand in place; Undo sits separately and requires confirmation. Undo errors stay below the fixed header while entries scroll. Each plugin supplies its final description; the shared panel does not infer a history limit. Controls keep 44px touch targets and use the paired surface, text and border tokens.
 

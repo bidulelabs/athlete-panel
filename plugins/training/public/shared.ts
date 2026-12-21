@@ -4,6 +4,7 @@ export { unitFieldText, unitFieldTextKeepingTyped } from '../unit-field';
 export * from '../equipment';
 export * from '../summary';
 export * from '../phase-targets';
+export { planWeekForDate } from '../plan-volume';
 export { matchingDate } from '../activity-matching';
 export { recordedExerciseResultsText, strengthLoadChanges } from '../strength-loads';
 export * from '../workout-review';

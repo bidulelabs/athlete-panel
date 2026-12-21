@@ -1,3 +1,4 @@
+import { openPlanDetails } from './plan-picker';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import {
@@ -542,7 +543,7 @@ test.describe('installed live smart trainer control', () => {
 
       // Verify undated Training plan launch as well
       await page.goto('/plans');
-      await page.getByRole('button', { name: `Open ${planTitle}`, exact: true }).click();
+      await openPlanDetails(page, planTitle);
       await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
       await page.getByRole('button', { name: 'Ride on trainer' }).click();
       await expect(page).toHaveURL(/\/trainer\?workout=/);

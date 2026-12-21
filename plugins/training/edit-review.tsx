@@ -189,11 +189,12 @@ export function useEditReview(
     const result = await write(payload);
     // A dismissed editor must never close a newer draft or announce its result there.
     if (!form.current?.isConnected) return;
-    if (original && onSaved) {
-      const change = result.changes.find(
-        (item) => item.id === original.id && item.entity === 'workout',
-      );
-      onSaved(change?.entity === 'workout' && change.after ? change.after : original, result.id);
+    if (onSaved) {
+      const first = payload.commands[0];
+      const id = original?.id ?? (first?.action === 'workout.create' ? first.values.id : undefined);
+      const change = result.changes.find((item) => item.id === id && item.entity === 'workout');
+      const saved = change?.entity === 'workout' ? change.after : original;
+      if (saved) onSaved(saved, result.id);
     }
     onClose();
   }

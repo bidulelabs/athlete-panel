@@ -1,12 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Flag, Upload } from 'lucide-react';
+import { Flag, Upload, Layers, ChevronDown, CalendarDays, FileText } from 'lucide-react';
 import {
   Button,
   EmptyState,
   ErrorMessage,
-  Field,
   NativeSelect,
   PageHeader,
   Skeleton,
@@ -17,7 +16,7 @@ import {
   calendarAddressForDate,
   dateLabel,
   distance,
-  localDate,
+  duration,
   useAction,
   useConfirm,
   useDraftNavigation,
@@ -28,7 +27,7 @@ import {
 import { racePriorityLabels, type RaceAnalysis, type RacePlan } from '@athlete-panel/contracts';
 import { ContextEditor } from '../athlete/public/client';
 import { todayInTimeZone } from '../training/public/shared';
-import { CourseRoute, ElevationProfile } from './course-figures';
+import { CourseRoute, ElevationProfile, nearestCoursePoint } from './course-figures';
 import { stretchWithin, type Stretch } from './cursor-stats';
 import { UploadDialog } from './upload-dialog';
 import { NextRaceEntry } from './next-race-entry';
@@ -49,21 +48,34 @@ import {
   type PreparationSection,
   type RaceDestination,
 } from './race-tabs';
-import { racesInSeasonBlock } from './race-season';
-import { SeasonBlock } from './season-block';
+import { SeasonPlanner } from './season-block';
 import { useRaceAction, useRaceAnalysis } from './use-analysis';
 import { estimateCourse } from './estimate';
 import { SectionList } from './section-list';
 import { endsOf, sectionsFromEnds, type SectionDraft } from './section-layout';
-import { adjustedEstimate } from './race-day';
+import { adjustedEstimate, stationArrivals } from './race-day';
 import { effortAndWeatherText, finishTime, elevationLabel, terrainNames } from './presentation';
+import { PlanRace, RaceWeek, RaceOverview, Stops, arrivalText } from './race-overview';
+import { daysToRaceText } from './race-season';
 import './race-analysis.css';
+import './race-workspace.css';
 
+function revealStation() {
+  requestAnimationFrame(() => {
+    const target = document.querySelector<HTMLElement>('.race-workspace .course-stop');
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'start' });
+  });
+}
+type CourseCursor = { index: number } | { meters: number };
 type TerrainDraft = SectionDraft & { terrain: number; revision: number };
 type EditorChange = (dirty: boolean, busy: boolean) => void;
 type ReferenceChange = (fromRevision: number, toRevision: number) => void;
 const dateWithYear = { day: 'numeric', month: 'short', year: 'numeric' } as const;
 function AnalysisView({
+  cursor,
+  onCursor,
+  onRaceDay,
   value,
   request,
   reload,
@@ -76,6 +88,9 @@ function AnalysisView({
   onReferenceChanged,
   onEditorChange,
 }: {
+  cursor: CourseCursor;
+  onCursor: (cursor: CourseCursor) => void;
+  onRaceDay: (stationId?: string) => void;
   value: RaceAnalysis;
   request: PluginPageProps['request'];
   reload: () => Promise<RaceAnalysis | null>;
@@ -88,8 +103,7 @@ function AnalysisView({
   onReferenceChanged: ReferenceChange;
   onEditorChange: EditorChange;
 }) {
-  const [selected, setSelected] = useState(0),
-    [upload, setUpload] = useState<'course' | 'reference' | null>(null);
+  const [upload, setUpload] = useState<'course' | 'reference' | null>(null);
   const [notice, setNotice] = useState('');
   const { busy, error, setError, run } = useRaceAction(reload);
   const dirty = draft !== null;
@@ -116,7 +130,27 @@ function AnalysisView({
   const estimate = preview.estimate;
   const displayPace = (estimate?.paceSecondsPerKm ?? 0) * (units === 'imperial' ? 1.609344 : 1);
   const lastPointIndex = (track?.points.length ?? 1) - 1;
-  const chosen = Math.min(selected, lastPointIndex);
+  const chosen =
+    'index' in cursor
+      ? Math.min(lastPointIndex, cursor.index)
+      : track
+        ? nearestCoursePoint(track, cursor.meters)
+        : 0;
+  const setSelected = (index: number) => onCursor({ index });
+  const day = stationArrivals(
+    adjustedEstimate(estimate, racePlan ?? { weatherPercent: 0, effortPercent: 0 }),
+    sections,
+    racePlan ?? { stations: [], startTime: null, finishCutoff: null },
+  );
+  const arrival = day.stations.find(
+    (item) =>
+      !item.beyondCourse &&
+      track &&
+      ('meters' in cursor
+        ? item.station.distanceMeters === cursor.meters
+        : nearestCoursePoint(track, item.station.distanceMeters) === chosen),
+  );
+  const stop = arrival?.station;
   const [stretch, setStretch] = useState<Stretch | null>(null);
   const stretchOnCourse = stretchWithin(stretch, lastPointIndex);
   const onSaved = async (fromRevision: number, toRevision: number) => {
@@ -190,88 +224,131 @@ function AnalysisView({
         </EmptyState>
       ) : (
         <>
-          <div className="race-overview">
-            <section className="race-estimate" aria-label="Finish estimate">
-              <div className="race-kicker">
-                {draft ? 'Preview · unsaved changes' : 'Your estimated finish time'}
-              </div>
-              {estimate ? (
-                <>
-                  <strong className="race-finish">{finishTime(estimate.seconds)}</strong>
-                  <p className="race-range">
-                    Planning range {finishTime(estimate.lowSeconds)}–
-                    {finishTime(estimate.highSeconds)}
+          {stop && arrival && (
+            <section className="course-stop" tabIndex={-1}>
+              <header className="season-line">
+                <div>
+                  <h3>{stop.name}</h3>
+                  <p>
+                    {distance(stop.distanceMeters, units)} ·{' '}
+                    {racePlan?.startTime ? 'Arrival' : 'Elapsed'} {arrivalText(arrival)} · Stop{' '}
+                    {duration(stop.stopSeconds)}
                   </p>
-                  {effortAndWeatherText(racePlan) && (
-                    <p className="race-hint">Before effort and weather</p>
-                  )}
-                  <p className="race-hint">
-                    From {estimate.referenceCount} of your past efforts · moving time
-                  </p>
-                </>
-              ) : (
-                <>
-                  <h2 className="race-estimate-empty">A few past efforts will make this yours</h2>
-                  {preview.estimateReasons.map((reason) => (
-                    <p className="race-hint" key={reason}>
-                      {reason}
-                    </p>
-                  ))}
-                  <Button variant="outline" onClick={() => setUpload('reference')}>
-                    Add a past effort
-                  </Button>
-                </>
-              )}
-              <dl className="race-metrics">
-                <div>
-                  <dt>Distance</dt>
-                  <dd>{distance(track.distanceMeters, units)}</dd>
                 </div>
-                <div>
-                  <dt>Smoothed climbing</dt>
-                  <dd>{elevationLabel(track.ascentMeters, units)}</dd>
-                </div>
-                <div>
-                  <dt>Terrain</dt>
-                  <dd>
-                    {terrain} / 5 <small>{terrainNames[terrain - 1]}</small>
-                  </dd>
-                </div>
-              </dl>
-              <details className="race-measurement-note">
-                <summary>Why does climbing differ from the GPX?</summary>
-                <p>
-                  Raw gain: {elevationLabel(track.rawAscentMeters, units)}. We sample height every
-                  25 m, then take a median over five points to reduce GPS spikes. These measurements
-                  are approximate; no external elevation service is used.
-                </p>
-              </details>
+                <Button variant="outline" onClick={() => onRaceDay(stop.id)}>
+                  Edit station
+                </Button>
+              </header>
+              {draft && <p>Preview with unsaved course edits</p>}
+              {stop.action && <p>{stop.action}</p>}
+              <p>
+                {[stop.water && 'Water', stop.food, stop.dropBag.length > 0 && 'Drop bag']
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
             </section>
-            <CourseRoute
-              track={track}
-              selected={chosen}
-              onSelect={setSelected}
-              units={units}
-              stretch={stretchOnCourse}
-            />
-          </div>
-          {track.warnings.length > 0 && (
-            <div className="race-data-notice" role="status">
-              {track.warnings.map((warning) => (
-                <p key={warning}>{warning}</p>
-              ))}
-            </div>
           )}
-          <ElevationProfile
-            track={track}
-            selected={chosen}
-            onSelect={setSelected}
-            units={units}
-            estimate={estimate}
-            sections={sections}
-            stretch={stretchOnCourse}
-            onStretch={setStretch}
-          />
+          <div className="season-split course-explorer">
+            <div>
+              {' '}
+              <CourseRoute
+                track={track}
+                stations={day.stations.map((item) => item.station.distanceMeters)}
+                selected={chosen}
+                onSelect={setSelected}
+                units={units}
+                stretch={stretchOnCourse}
+              />
+              {track.warnings.length > 0 && (
+                <div className="race-data-notice" role="status">
+                  {track.warnings.map((warning) => (
+                    <p key={warning}>{warning}</p>
+                  ))}
+                </div>
+              )}
+              <ElevationProfile
+                track={track}
+                selected={chosen}
+                onSelect={setSelected}
+                units={units}
+                estimate={estimate}
+                sections={sections}
+                stretch={stretchOnCourse}
+                onStretch={setStretch}
+              />
+            </div>
+            <aside>
+              {draft && <p className="race-notice">Arrival times reflect unsaved course edits.</p>}
+              <Stops
+                day={day}
+                plan={racePlan}
+                units={units}
+                onDay={() => onRaceDay()}
+                selected={stop?.distanceMeters ?? -1}
+                onStation={(meters) => {
+                  onCursor({ meters });
+                  setStretch(null);
+                  revealStation();
+                }}
+              />
+            </aside>
+          </div>
+          <section className="race-estimate" aria-label="Finish estimate">
+            <div className="race-kicker">
+              {draft ? 'Preview · unsaved changes' : 'Your estimated finish time'}
+            </div>
+            {estimate ? (
+              <>
+                <strong className="race-finish">{finishTime(estimate.seconds)}</strong>
+                <p className="race-range">
+                  Planning range {finishTime(estimate.lowSeconds)}–
+                  {finishTime(estimate.highSeconds)}
+                </p>
+                {effortAndWeatherText(racePlan) && (
+                  <p className="race-hint">Before effort and weather</p>
+                )}
+                <p className="race-hint">
+                  From {estimate.referenceCount} of your past efforts · moving time
+                </p>
+              </>
+            ) : (
+              <>
+                <h2 className="race-estimate-empty">A few past efforts will make this yours</h2>
+                {preview.estimateReasons.map((reason) => (
+                  <p className="race-hint" key={reason}>
+                    {reason}
+                  </p>
+                ))}
+                <Button variant="outline" onClick={() => setUpload('reference')}>
+                  Add a past effort
+                </Button>
+              </>
+            )}
+            <dl className="race-metrics">
+              <div>
+                <dt>Distance</dt>
+                <dd>{distance(track.distanceMeters, units)}</dd>
+              </div>
+              <div>
+                <dt>Smoothed climbing</dt>
+                <dd>{elevationLabel(track.ascentMeters, units)}</dd>
+              </div>
+              <div>
+                <dt>Terrain</dt>
+                <dd>
+                  {terrain} / 5 <small>{terrainNames[terrain - 1]}</small>
+                </dd>
+              </div>
+            </dl>
+            <details className="race-measurement-note">
+              <summary>Why does climbing differ from the GPX?</summary>
+              <p>
+                Raw gain: {elevationLabel(track.rawAscentMeters, units)}. We sample height every 25
+                m, then take a median over five points to reduce GPS spikes. These measurements are
+                approximate; no external elevation service is used.
+              </p>
+            </details>
+          </section>
           <section className="race-terrain" aria-labelledby="race-terrain-title">
             <div>
               <h2 id="race-terrain-title">How technical is the terrain?</h2>
@@ -434,6 +511,9 @@ function AnalysisView({
   );
 }
 function SelectedRace({
+  selector,
+  chooseRace,
+  switchingDisabled,
   raceId,
   onPreparationChange,
   onCourseChange,
@@ -441,6 +521,9 @@ function SelectedRace({
   undoing,
   ...props
 }: PluginPageProps & {
+  selector: React.ReactNode;
+  chooseRace: (id: string, season?: boolean) => Promise<void>;
+  switchingDisabled: boolean;
   raceId: string;
   onPreparationChange: EditorChange;
   onCourseChange: EditorChange;
@@ -462,9 +545,25 @@ function SelectedRace({
     todayInTimeZone(props.data.profile?.timezone),
     hasReview,
   );
-  const tabs = raceTabsFor(selectedRace, reviewIsOpen);
+  const today = todayInTimeZone(props.data.profile?.timezone);
+  const [cursor, onCursor] = useState<CourseCursor>({ index: 0 });
+  const [station, setStation] = useState<string>();
+  const raceTabs = raceTabsFor(selectedRace, reviewIsOpen);
+  // A direct course link or calendar shortcut still opens Course. The top-level route starts on Overview.
+  const [landing] = useState(
+    () => typeof window === 'undefined' || !new URLSearchParams(window.location.search).has('race'),
+  );
+  const tabs = useMemo(
+    () =>
+      roadRace
+        ? ([...raceTabs, 'season'] as const)
+        : landing
+          ? (['overview', ...raceTabs, 'season'] as const)
+          : ([...raceTabs, 'overview', 'season'] as const),
+    [roadRace, raceTabs, landing],
+  );
   const [chosenTab, setTab] = useTabInAddress(tabs, renamedRaceTabs);
-  const tab = tabOrFirst(tabs, chosenTab);
+  const tab = tabs.some((t) => t === chosenTab) ? chosenTab : tabs[0];
   const [opening] = useState(() =>
     openingFromSearch(typeof window === 'undefined' ? '' : window.location.search),
   );
@@ -484,9 +583,14 @@ function SelectedRace({
   }, []);
   const go = (destination: RaceDestination) => {
     const target = destinationOpening(destination);
-    setTab(tabOrFirst(tabs, target.tab));
+    setStation(undefined);
+    setTab(tabOrFirst(raceTabs, target.tab));
     if (target.section) setPreparationSection(target.section);
     setCardOpen(target.card);
+    if (!target.section && (tab === 'overview' || tab === 'season'))
+      requestAnimationFrame(() =>
+        document.querySelector('.race-workspace .season-hero')?.scrollIntoView({ block: 'start' }),
+      );
   };
   const reviewDraft = () => {
     go('preparation');
@@ -495,24 +599,38 @@ function SelectedRace({
       targetInput.current?.scrollIntoView({ block: 'center' });
     });
   };
+  const hero = (
+    <div className="season-hero">
+      {selector}
+      {value && !roadRace && tab !== 'season' && (
+        <Button aria-label="Race card" disabled={undoing.busy} onClick={() => go('race-card')}>
+          <FileText size={16} />
+          <span>Race card</span>
+        </Button>
+      )}
+    </div>
+  );
   if (!value)
     return (
-      <div className="race-analysis">
-        <PageHeader title="Course analysis" />
-        {error ? (
-          <div role="alert">
-            <p>{error}</p>
-            <Button variant="outline" onClick={() => void reload()}>
-              Try again
-            </Button>
-          </div>
-        ) : (
-          <div role="status" aria-label="Loading course analysis">
-            <Skeleton className="race-loading" />
-            <p>Loading course analysis…</p>
-          </div>
-        )}
-      </div>
+      <>
+        {hero}
+        <div className="race-analysis">
+          <PageHeader title="Course analysis" />
+          {error ? (
+            <div role="alert">
+              <p>{error}</p>
+              <Button variant="outline" onClick={() => void reload()}>
+                Try again
+              </Button>
+            </div>
+          ) : (
+            <div role="status" aria-label="Loading course analysis">
+              <Skeleton className="race-loading" />
+              <p>Loading course analysis…</p>
+            </div>
+          )}
+        </div>
+      </>
     );
   const racePlan = props.data.racePlans.find((candidate) => candidate.eventId === value.race.id);
   const estimateWithEffortAndWeather = adjustedEstimate(value.estimate, {
@@ -520,128 +638,199 @@ function SelectedRace({
     weatherPercent: racePlan?.weatherPercent ?? 0,
   });
   return (
-    <Tabs
-      value={tab}
-      onValueChange={(next) => {
-        undoing.setError(null);
-        setTab(next as typeof tab);
-        setCardOpen(false);
-      }}
-    >
-      <TabsList className="workspace-tabs race-tabs" aria-label="Race views">
-        {!roadRace && (
-          <TabsTrigger value="course" disabled={undoing.busy}>
-            Course
-          </TabsTrigger>
-        )}
-        <TabsTrigger value="preparation" disabled={undoing.busy}>
-          Preparation
-        </TabsTrigger>
-        {!roadRace && (
-          <TabsTrigger value="race-day" disabled={undoing.busy} onClick={() => setCardOpen(false)}>
-            Race day
-          </TabsTrigger>
-        )}
-        {reviewIsOpen && (
-          <TabsTrigger value="review" disabled={undoing.busy}>
-            Review
-          </TabsTrigger>
-        )}
-      </TabsList>
-      <TabsContent value={tab}>
-        {(tab === 'course' || courseDraft) && (
-          <div hidden={tab !== 'course'}>
-            <AnalysisView
-              draft={courseDraft}
-              setDraft={setCourseDraft}
-              onEditorChange={onCourseChange}
-              onReferenceChanged={keepDraftAfterReferenceChange}
+    <>
+      {hero}
+      <Tabs
+        value={tab}
+        onValueChange={(next) => {
+          undoing.setError(null);
+          setStation(undefined);
+          setTab(next as typeof tab);
+          setCardOpen(false);
+        }}
+      >
+        <div className="season-nav">
+          <TabsList className="workspace-tabs race-tabs" aria-label="Race views">
+            {!roadRace && (
+              <TabsTrigger value="overview" disabled={undoing.busy}>
+                Overview
+              </TabsTrigger>
+            )}
+            {!roadRace && (
+              <TabsTrigger value="course" disabled={undoing.busy}>
+                Course
+              </TabsTrigger>
+            )}
+            <TabsTrigger value="preparation" disabled={undoing.busy}>
+              Preparation
+            </TabsTrigger>
+            {!roadRace && (
+              <TabsTrigger
+                value="race-day"
+                disabled={undoing.busy}
+                onClick={() => setCardOpen(false)}
+              >
+                Race day
+              </TabsTrigger>
+            )}
+            {reviewIsOpen && (
+              <TabsTrigger value="review" disabled={undoing.busy}>
+                Review
+              </TabsTrigger>
+            )}
+            <TabsTrigger
+              aria-label="Season planner"
+              className="season-planner-tab"
+              value="season"
+              disabled={undoing.busy}
+            >
+              <Layers size={15} />
+              <span>
+                Season<span className="season-full-label"> planner</span>
+              </span>
+            </TabsTrigger>
+          </TabsList>
+        </div>
+        <TabsContent value={tab}>
+          {tab === 'overview' && (
+            <RaceOverview
               value={value}
-              request={props.request}
-              reload={reload}
-              loading={loading}
-              loadError={error}
+              plan={racePlan}
               units={props.data.profile?.units ?? 'metric'}
-              racePlan={racePlan}
-            />
-          </div>
-        )}
-        {tab === 'race-day' ? (
-          cardOpen ? (
-            <RaceCard
-              preparationDirty={preparationDirty}
-              race={value.race}
-              course={value.course}
-              sections={value.sections}
-              estimate={estimateWithEffortAndWeather}
-              data={props.data}
-              request={props.request}
-              onOpenTab={go}
-            />
-          ) : (
-            <RaceDay
-              onReviewDraft={preparationDirty ? reviewDraft : undefined}
-              race={value.race}
-              course={value.course}
-              sections={value.sections}
-              estimate={estimateWithEffortAndWeather}
-              estimateReasons={value.estimateReasons}
-              data={props.data}
-              request={props.request}
-              onOpenCourse={() => go('course')}
-              onOpenNutrition={() => go('nutrition')}
-              onOpenCard={() => go('race-card')}
-            />
-          )
-        ) : tab === 'review' ? (
-          <RaceReviewTab
-            race={value.race}
-            course={value.course}
-            sections={value.sections}
-            estimate={value.estimate}
-            revision={value.revision}
-            data={props.data}
-            request={props.request}
-            refresh={props.refresh}
-            reloadAnalysis={reload}
-            onOpenTab={go}
-          />
-        ) : null}
-        <div hidden={tab !== 'preparation'}>
-          <Preparation
-            onEditorChange={onPreparationChange}
-            onReferenceChanged={keepDraftAfterReferenceChange}
-            targetInput={targetInput}
-            canStartReview={reviewIsOpen && !hasReview}
-            race={value.race}
-            course={value.course}
-            data={props.data}
-            request={props.request}
-            reload={reload}
-            undoing={undoing}
-            visible={tab === 'preparation'}
-            roadRace={roadRace}
-          />
-          {!roadRace && (
-            <PreparationSections
-              onReviewDraft={preparationDirty ? reviewDraft : undefined}
-              analysis={value}
-              estimateWithEffortAndWeather={estimateWithEffortAndWeather}
-              data={props.data}
-              request={props.request}
-              reload={reload}
-              openSection={preparationSection}
-              onToggle={(section, open) =>
-                setPreparationSection((current) =>
-                  open ? section : current === section ? null : current,
-                )
-              }
               onOpen={go}
+              onGear={() => {
+                go('race-day');
+                requestAnimationFrame(() =>
+                  document.getElementById('race-gear-title')?.scrollIntoView({ block: 'center' }),
+                );
+              }}
+              onCourse={(meters) => {
+                onCursor({ meters });
+                go('course');
+              }}
             />
           )}
-        </div>
-      </TabsContent>
-    </Tabs>
+          {tab === 'season' && (
+            <SeasonPlanner
+              data={props.data}
+              selectedRace={selectedRace}
+              course={value.course}
+              today={today}
+              disabled={switchingDisabled}
+              onSelect={(id) => void chooseRace(id, true)}
+              onOpen={(destination) => {
+                if (destination === 'overview') setTab('overview');
+                else go(destination);
+              }}
+            />
+          )}
+
+          {(tab === 'course' || courseDraft) && (
+            <div hidden={tab !== 'course'}>
+              <AnalysisView
+                cursor={cursor}
+                onCursor={onCursor}
+                onRaceDay={(id) => {
+                  go('race-day');
+                  setStation(id);
+                }}
+                draft={courseDraft}
+                setDraft={setCourseDraft}
+                onEditorChange={onCourseChange}
+                onReferenceChanged={keepDraftAfterReferenceChange}
+                value={value}
+                request={props.request}
+                reload={reload}
+                loading={loading}
+                loadError={error}
+                units={props.data.profile?.units ?? 'metric'}
+                racePlan={racePlan}
+              />
+            </div>
+          )}
+          {tab === 'race-day' ? (
+            cardOpen ? (
+              <RaceCard
+                preparationDirty={preparationDirty}
+                race={value.race}
+                course={value.course}
+                sections={value.sections}
+                estimate={estimateWithEffortAndWeather}
+                data={props.data}
+                request={props.request}
+                onOpenTab={go}
+              />
+            ) : (
+              <RaceDay
+                initialStation={station}
+                onStationReturn={(meters) => {
+                  if (meters != null) onCursor({ meters });
+                  go('course');
+                  revealStation();
+                }}
+                onReviewDraft={preparationDirty ? reviewDraft : undefined}
+                race={value.race}
+                course={value.course}
+                sections={value.sections}
+                estimate={estimateWithEffortAndWeather}
+                estimateReasons={value.estimateReasons}
+                data={props.data}
+                request={props.request}
+                onOpenCourse={() => go('course')}
+                onOpenNutrition={() => go('nutrition')}
+                onOpenCard={() => go('race-card')}
+              />
+            )
+          ) : tab === 'review' ? (
+            <RaceReviewTab
+              race={value.race}
+              course={value.course}
+              sections={value.sections}
+              estimate={value.estimate}
+              revision={value.revision}
+              data={props.data}
+              request={props.request}
+              refresh={props.refresh}
+              reloadAnalysis={reload}
+              onOpenTab={go}
+            />
+          ) : null}
+          <div hidden={tab !== 'preparation'}>
+            <Preparation
+              onEditorChange={onPreparationChange}
+              onReferenceChanged={keepDraftAfterReferenceChange}
+              targetInput={targetInput}
+              canStartReview={reviewIsOpen && !hasReview}
+              race={value.race}
+              course={value.course}
+              data={props.data}
+              request={props.request}
+              reload={reload}
+              undoing={undoing}
+              visible={tab === 'preparation'}
+              roadRace={roadRace}
+            />
+            {!roadRace && (
+              <PreparationSections
+                onReviewDraft={preparationDirty ? reviewDraft : undefined}
+                analysis={value}
+                estimateWithEffortAndWeather={estimateWithEffortAndWeather}
+                data={props.data}
+                request={props.request}
+                reload={reload}
+                openSection={preparationSection}
+                onToggle={(section, open) =>
+                  setPreparationSection((current) =>
+                    open ? section : current === section ? null : current,
+                  )
+                }
+                onOpen={go}
+              />
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
+    </>
   );
 }
 function useRaceEditor(pinRace: () => void) {
@@ -657,6 +846,7 @@ function useRaceEditor(pinRace: () => void) {
 }
 
 export default function RacePage(props: PluginPageProps) {
+  const today = todayInTimeZone(props.data.profile?.timezone);
   const races = props.data.events
     .filter((event) => event.kind === 'race')
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -665,7 +855,7 @@ export default function RacePage(props: PluginPageProps) {
   );
   const selected =
     races.find((race) => race.id === raceId) ??
-    races.find((race) => race.date >= localDate()) ??
+    races.find((race) => race.date >= today) ??
     races.at(-1);
   const [addingRace, setAddingRace] = useState(false);
   const confirm = useConfirm();
@@ -684,7 +874,7 @@ export default function RacePage(props: PluginPageProps) {
   };
   const undoing = useAction();
   const switchingDisabled = undoing.busy || preparation.busy || course.busy;
-  const chooseRace = async (chosenRaceId: string) => {
+  const chooseRace = async (chosenRaceId: string, season = false) => {
     if (switchingDisabled || chosenRaceId === selected?.id) return;
     const edits = [course.dirty && 'course changes', preparation.dirty && 'preparation']
       .filter(Boolean)
@@ -697,57 +887,72 @@ export default function RacePage(props: PluginPageProps) {
     undoing.setError(null);
     setSavedEvent(null);
     setRaceId(chosenRaceId);
-    window.history.replaceState(window.history.state, '', `/races?race=${chosenRaceId}`);
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `/races?race=${chosenRaceId}${season ? '&tab=season' : ''}`,
+    );
   };
-  const today = todayInTimeZone(props.data.profile?.timezone);
-  const seasonRaces = racesInSeasonBlock(props.data.events, today);
-  return (
-    <div>
-      {seasonRaces.length > 0 && (
-        <SeasonBlock
-          races={seasonRaces}
-          plans={props.data.plans}
-          racePlans={props.data.racePlans}
-          phases={props.data.periods}
-          today={today}
-          selectedId={selected?.id}
+  const selector = selected && (
+    <div className="race-selector">
+      <div className="season-picker">
+        <h1>{selected.title}</h1>
+        <ChevronDown size={20} />
+        <NativeSelect
+          aria-label="Race"
+          value={selected?.id ?? ''}
           disabled={switchingDisabled}
-          onSelect={(id) => void chooseRace(id)}
-        />
-      )}
-      {races.length > 0 && (
-        <div className="race-selector">
-          <Field label="Race">
-            <NativeSelect
-              value={selected?.id ?? ''}
-              disabled={switchingDisabled}
-              onChange={(event) => void chooseRace(event.target.value)}
+          onChange={(event) =>
+            void chooseRace(
+              event.target.value,
+              new URLSearchParams(window.location.search).get('tab') === 'season',
+            )
+          }
+        >
+          {races.map((race) => (
+            <option
+              key={race.id}
+              value={race.id}
+              aria-label={
+                race.priority
+                  ? `${race.title} · ${dateLabel(race.date, dateWithYear)} · ${racePriorityLabels[race.priority]}`
+                  : undefined
+              }
             >
-              {races.map((race) => (
-                <option
-                  key={race.id}
-                  value={race.id}
-                  aria-label={
-                    race.priority
-                      ? `${race.title} · ${dateLabel(race.date, dateWithYear)} · ${racePriorityLabels[race.priority]}`
-                      : undefined
-                  }
-                >
-                  {race.title} · {dateLabel(race.date, dateWithYear)}
-                  {race.priority && ` · ${race.priority}`}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Button variant="outline" disabled={switchingDisabled} onClick={addRace}>
-            Add a race
-          </Button>
-          <Button asChild variant="ghost">
-            <a href={selected ? calendarAddressForDate(selected.date) : '/calendar'}>
-              Open calendar
-            </a>
-          </Button>
-        </div>
+              {race.title} · {dateLabel(race.date, dateWithYear)}
+              {race.priority && ` · ${race.priority}`}
+            </option>
+          ))}
+        </NativeSelect>
+      </div>
+      <div className="season-meta">
+        <span>
+          <CalendarDays size={15} />
+          {dateLabel(selected.date, { ...dateWithYear, weekday: 'short' })}
+        </span>
+        <span>{isRoadRace(selected) ? 'Road' : 'Trail'}</span>
+        {selected.priority && <span>{racePriorityLabels[selected.priority]}</span>}
+        <strong>
+          {selected.date < today ? 'Past race' : daysToRaceText(today, selected.date)}
+        </strong>
+        <RaceWeek data={props.data} date={selected.date} />
+      </div>
+    </div>
+  );
+  return (
+    <div className="season-workspace race-workspace">
+      {selected && (
+        <header className="season-tools">
+          <strong>Races</strong>
+          <div>
+            <Button asChild variant="ghost">
+              <a href={calendarAddressForDate(selected.date)}>Open calendar</a>
+            </Button>
+            <Button variant="outline" disabled={switchingDisabled} onClick={addRace}>
+              Add a race
+            </Button>
+          </div>
+        </header>
       )}
       <div aria-live="polite">
         {savedEvent && (
@@ -761,6 +966,9 @@ export default function RacePage(props: PluginPageProps) {
       </div>
       {selected ? (
         <SelectedRace
+          selector={selector}
+          chooseRace={chooseRace}
+          switchingDisabled={switchingDisabled}
           onPreparationChange={preparation.onChange}
           onCourseChange={course.onChange}
           preparationDirty={preparation.dirty}
@@ -798,11 +1006,18 @@ export default function RacePage(props: PluginPageProps) {
     </div>
   );
 }
-function RaceCourseLink({ data, selection }: PluginPageProps & { selection?: ExtensionSelection }) {
+function RaceCourseLink({
+  data,
+  selection,
+  request,
+  refresh,
+}: PluginPageProps & { selection?: ExtensionSelection }) {
   const race =
-    selection?.kind === 'event'
+    selection?.kind === 'event' || selection?.kind === 'plan-race'
       ? data.events.find((event) => event.id === selection.id && event.kind === 'race')
       : undefined;
+  if (race && selection?.kind === 'plan-race')
+    return <PlanRace data={data} request={request} refresh={refresh} race={race} />;
   return race ? (
     <Button asChild variant="outline">
       <a href={`/races?race=${race.id}`}>

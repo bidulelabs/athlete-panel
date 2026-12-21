@@ -1,3 +1,4 @@
+import { openPlanActions, openPlanDetails, expectPlanAbsent } from './plan-picker';
 import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 
@@ -48,12 +49,13 @@ test('lower week 3 of a four-week build, then reset it to calculated', async ({ 
   const name = `Build ${Date.now()}`;
   await signIn(page);
   await page.goto('/plans');
+  await openPlanActions(page);
   await page.getByRole('button', { name: 'Create plan' }).click();
   const planForm = page.getByRole('dialog', { name: 'Create a training plan' });
   await planForm.getByLabel('Plan title').fill(title);
   await planForm.getByLabel('Start date').fill(start);
   await planForm.getByRole('button', { name: 'Create plan' }).click();
-  await page.getByRole('button', { name: `Open ${title}` }).click();
+  await openPlanDetails(page, title);
   const plan = page.getByRole('dialog', { name: title });
   await addFourWeekBuild(page, plan, name, start);
 
@@ -99,7 +101,7 @@ test('lower week 3 of a four-week build, then reset it to calculated', async ({ 
   await expectChartsTargets(page, start, ['8h–10h', '9h–11h', '6h–8h', '11h–13h']);
 
   await page.goto('/plans');
-  await page.getByRole('button', { name: `Open ${title}` }).click();
+  await openPlanDetails(page, title);
   await week(3)
     .getByRole('button', { name: /^Reset target for the week of .* to calculated$/ })
     .click();
@@ -127,5 +129,5 @@ test('lower week 3 of a four-week build, then reset it to calculated', async ({ 
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
   await plan.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
-  await expect(page.getByRole('button', { name: `Open ${title}` })).toHaveCount(0);
+  await expectPlanAbsent(page, title);
 });

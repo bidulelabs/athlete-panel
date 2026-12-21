@@ -4,6 +4,13 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+### Season
+
+- [Training plans](features/training-workspace.md#training-plan-overview-and-review) opens on the current training week. Review today’s workouts, compare planned and recorded time, or open the week in Calendar. The **Training timeline** combines weekly volume, phases and race dates. Choose a week with the pointer or arrow keys. Expand **Week workouts** to plan or move sessions, or **Phases & targets** to adjust the block.
+- Select the plan title to switch plans or create one. **Plan actions** holds plan details, recent changes and the file library where available.
+- Workouts written beyond the next plan’s start stay visible without that plan’s targets. A race in the last training week links back to that week even if the taper ends before race day. **Add phase** starts after the last phase, or on the plan’s first day.
+- [Races](features/race-preparation.md#season-block) adds a season planner and a trail overview with estimated arrivals and links between the elevation profile, course and training week. Nearby races have separate touch targets and station edits return to the course. Both pages keep the existing navigation and themes. No upgrade steps are required.
+
 ### Races
 
 - [Course edits](features/race-analysis.md) stay with the race when you switch tabs. Save a Preparation draft before editing the same plan elsewhere. You can now confirm a first course before starting [Review](features/race-preparation.md#review-tab), even with only a target or gear saved. Road races copy briefings only. The race selector includes the year, same-day pins stack, and saving a goal or another event links to its calendar date. Review separates planned and taken servings and omits comparisons for result-only entries. No upgrade steps are needed.

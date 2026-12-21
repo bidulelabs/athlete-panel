@@ -1,3 +1,4 @@
+import { openPlanHistory } from './plan-picker';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { courseRace, syntheticGpx } from '../fixtures/race-analysis';
@@ -140,7 +141,7 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByLabel('Target', { exact: true })).toHaveValue('Under 8 hours');
 
     await page.goto('/plans');
-    await page.getByRole('button', { name: 'Recent changes', exact: true }).click();
+    await openPlanHistory(page);
     await expect(
       page
         .getByRole('dialog', { name: 'Recent changes' })

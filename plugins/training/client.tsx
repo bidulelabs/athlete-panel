@@ -8,7 +8,6 @@ import {
   type Workout,
 } from '@athlete-panel/contracts';
 import {
-  AddButton,
   Button,
   calendarAddressForDate,
   dateLabel,
@@ -22,6 +21,13 @@ import {
   markdownToPlainText,
   Modal,
   PageHeader,
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  Sheet,
+  SheetTrigger,
+  SheetContent,
+  SheetTitle,
   requestId,
   SportIcon,
   startOfWeek,
@@ -33,21 +39,33 @@ import {
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import { ChevronDown, ChevronRight, Copy, Edit3, Layers, Moon, Plus, Trash2 } from 'lucide-react';
-import { Fragment, useState, type ReactNode } from 'react';
+import {
+  BookOpen,
+  Ellipsis,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Edit3,
+  Layers,
+  Moon,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+import { Fragment, useState, useRef, type ReactNode } from 'react';
 
 import { mutate, WorkoutEditor, WorkoutInspector, useInspectedWorkout } from './editors';
 import { addDays, todayInTimeZone } from './dates';
 import { planDeleteQuestion } from './delete-questions';
 import { planWeeks, plannedDuration, weekToOpen } from './plan-workouts';
-import { sortPlans } from './plan-order';
 import { prescriptionPreview } from './prescription';
 import { TrainingHistory } from './history';
 import { AddPhaseButton, PhaseBlock } from './phases';
-import { PlanTimeline } from './plan-timeline';
+import { PlanWorkspace, usePlanFocus } from './plan-workspace';
 import { daysFrom } from './phase-targets';
 import {
   movePhase,
+  nextPhaseStart,
+  nextPlanStart,
   phaseWeekRows,
   planPhases,
   planPhasesOnMove,
@@ -106,16 +124,19 @@ function PlanEditor({
   plan,
   defaultStartDate = '',
   defaultTitle = '',
+  onCreated,
   onClose,
 }: {
   plan?: Plan;
   defaultStartDate?: string;
   defaultTitle?: string;
+  onCreated: (id: string) => void;
   onClose: () => void;
 }) {
   const { data, request } = useWorkspace();
   const action = useAction();
   const [key] = useState(requestId);
+  const [newId] = useState(requestId);
   const [startDate, setStartDate] = useState(plan?.startDate ?? defaultStartDate);
   const [dirty, setDirty] = useState(false);
   useDraftNavigation(() => dirty, action.busy);
@@ -158,12 +179,15 @@ function PlanEditor({
                         expectedRevision: plan.revision,
                         values,
                       }
-                    : { action: 'plan.create', values },
+                    : { action: 'plan.create', values: { ...values, id: newId } },
                   ...movedPhases,
                 ],
                 key,
               ),
-            onClose,
+            () => {
+              onClose();
+              if (!plan) onCreated(newId);
+            },
           );
         }}
       >
@@ -414,6 +438,7 @@ function PlanDetails({
     phases,
     plan,
     weeks.map(({ week }) => week),
+    nextPlanStart(plan, data.plans),
   );
   return (
     <Modal
@@ -423,6 +448,13 @@ function PlanDetails({
       title={plan.title}
       onClose={onClose}
       closeLabel="Close training plan"
+      afterClose={() => {
+        // A resize can replace the original popover trigger with a sheet trigger.
+        if (document.activeElement === document.body)
+          document
+            .querySelector<HTMLButtonElement>('.plans-page .plan-title')
+            ?.focus({ preventScroll: true });
+      }}
       focusHeading
     >
       <div className="plans-dialog-scroll">
@@ -493,11 +525,7 @@ function PlanDetails({
             <h3>Workouts</h3>
             <span>Weeks from the plan’s first day</span>
             {plan.startDate && (
-              <AddPhaseButton
-                defaultStartDate={
-                  phases.length ? addDays(phases.at(-1)!.endDate, 1) : plan.startDate
-                }
-              />
+              <AddPhaseButton defaultStartDate={nextPhaseStart(plan.startDate, phases)} />
             )}
           </div>
           {!weeks.length ? (
@@ -564,7 +592,167 @@ function PlanDetails({
   );
 }
 
+function PlanLibrary({
+  selection,
+  onDetails,
+  onCreate,
+}: {
+  selection: ReturnType<typeof usePlanFocus>;
+  onDetails: (id: string) => void;
+  onCreate: () => void;
+}) {
+  const { plans, plan, choose } = selection;
+  const [open, setOpen] = useState(false);
+  const { data, isMobile } = useWorkspace();
+  const [query, search] = useState('');
+  const after = useRef<(() => void) | null>(null);
+  const matching = plans.filter((item) =>
+    item.title.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  function closeThen(fn: () => void) {
+    after.current = fn;
+    setOpen(false);
+  }
+  function restore() {
+    const next = after.current;
+    after.current = null;
+    search('');
+    if (next) requestAnimationFrame(next);
+  }
+  const trigger = (
+    <Button variant="unstyled" className="plan-title" aria-label={`Your plans, ${plan?.title}`}>
+      <span>{plan?.title}</span> <ChevronDown size={16} />
+    </Button>
+  );
+  const library = (
+    <div className="plans-list">
+      {plans.length > 5 && (
+        <Input
+          type="search"
+          aria-label="Search plans"
+          placeholder="Search plans"
+          value={query}
+          onChange={(event) => search(event.target.value)}
+        />
+      )}
+      <div className="library-rows">
+        {matching.map((item) => (
+          <div
+            key={item.id}
+            className="plans-list-row"
+            data-current={item.id === plan?.id || undefined}
+          >
+            <Button
+              variant="unstyled"
+              className="plans-list-copy"
+              aria-label={`Switch to ${item.title}`}
+              aria-current={item.id === plan?.id || undefined}
+              onClick={() =>
+                closeThen(() => {
+                  if (item.id !== plan?.id) choose(item.id, 0, true);
+                })
+              }
+            >
+              <strong>{item.title}</strong>
+              {item.id === plan?.id && <span className="plan-current">Selected</span>}
+              {item.description && (
+                <span className="plans-list-description">
+                  {markdownToPlainText(item.description)}
+                </span>
+              )}
+              <PlanMeta
+                plan={item}
+                workouts={data.workouts.filter(
+                  (w) => w.schedule.kind === 'plan' && w.schedule.planId === item.id,
+                )}
+              />
+            </Button>
+            <Button
+              variant="ghost"
+              aria-label={`Open ${item.title}`}
+              onClick={() => closeThen(() => onDetails(item.id))}
+            >
+              Details <ChevronRight size={14} />
+            </Button>
+          </div>
+        ))}
+        {!matching.length && <p role="status">No matching plans.</p>}
+      </div>
+      <Button variant="outline" onClick={() => closeThen(onCreate)}>
+        <Plus size={15} />
+        Create plan
+      </Button>
+    </div>
+  );
+  return isMobile ? (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>{trigger}</SheetTrigger>
+      <SheetContent
+        side="bottom"
+        className="plan-library"
+        onOpenAutoFocus={(event) => {
+          // Start on the active plan without raising the phone keyboard for search.
+          const current = (event.target as HTMLElement).querySelector<HTMLButtonElement>(
+            '.plans-list-copy[aria-current="true"]',
+          );
+          if (current) {
+            event.preventDefault();
+            current.focus();
+          }
+        }}
+        aria-describedby={undefined}
+        onCloseAutoFocus={restore}
+      >
+        <SheetTitle>Your plans</SheetTitle>
+        {library}
+      </SheetContent>
+    </Sheet>
+  ) : (
+    <Popover modal open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent
+        className="plan-library"
+        aria-label="Your plans"
+        align="start"
+        collisionPadding={14}
+        onCloseAutoFocus={restore}
+      >
+        <h2>Your plans</h2>
+        {library}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function PlanActions({ onDetails, onCreate }: { onDetails: () => void; onCreate: () => void }) {
+  const [open, setOpen] = useState(false);
+  function closeThen(action: () => void) {
+    setOpen(false);
+    requestAnimationFrame(action);
+  }
+  return (
+    <Popover modal open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="Plan actions" title="Plan actions">
+          <Ellipsis />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="plan-actions" aria-label="Plan actions">
+        <Button variant="ghost" onClick={() => closeThen(onDetails)}>
+          <BookOpen /> Plan details
+        </Button>
+        <TrainingHistory />
+        <LibraryButton />
+        <Button variant="ghost" onClick={() => closeThen(onCreate)}>
+          <Plus /> Create plan
+        </Button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export default function TrainingPage({ data }: PluginPageProps) {
+  const selection = usePlanFocus();
   const [newPlanFromAddress, setNewPlanFromAddress] = useState(() => {
     const address =
       typeof window === 'undefined' ? null : new URLSearchParams(window.location.search);
@@ -582,17 +770,34 @@ export default function TrainingPage({ data }: PluginPageProps) {
   const selected = data.plans.find((plan) => plan.id === selectedId);
   return (
     <div className="plans-page">
-      <PageHeader
-        title="Training plans"
-        description="Build a block, schedule it, and adjust as you go."
-        actions={
-          <>
-            <LibraryButton />
-            <TrainingHistory />
-            <AddButton onClick={() => setEditing('new')}>Create plan</AddButton>
-          </>
-        }
-      />
+      {selection.plan ? (
+        <header className="plan-toolbar">
+          <h1 className="sr-only">Training plans</h1>
+          <PlanLibrary
+            selection={selection}
+            onDetails={setSelectedId}
+            onCreate={() => setEditing('new')}
+          />
+          <PlanActions
+            onDetails={() => setSelectedId(selection.plan!.id)}
+            onCreate={() => setEditing('new')}
+          />
+        </header>
+      ) : (
+        <PageHeader
+          title="Training plans"
+          description="Build a block, schedule it, and adjust as you go."
+          actions={
+            <>
+              <LibraryButton />
+              <TrainingHistory />
+              <Button onClick={() => setEditing('new')}>
+                <Plus size={16} /> Create plan
+              </Button>
+            </>
+          }
+        />
+      )}
       {!data.plans.length ? (
         <EmptyState
           icon={<Layers size={26} />}
@@ -607,53 +812,14 @@ export default function TrainingPage({ data }: PluginPageProps) {
           Organize workouts into a plan. Set its start date whenever you’re ready.
         </EmptyState>
       ) : (
-        <>
-          <PlanTimeline />
-          <section className="plans-list" aria-label="Training plans">
-            <div className="plans-list-heading">
-              <h2>Your plans</h2>
-              <span>
-                {data.plans.length} {data.plans.length === 1 ? 'plan' : 'plans'}
-              </span>
-            </div>
-            {sortPlans(data.plans, todayInTimeZone(data.profile?.timezone)).map((plan) => (
-              <Button
-                variant="unstyled"
-                className="plans-list-row"
-                key={plan.id}
-                aria-label={`Open ${plan.title}`}
-                onClick={() => setSelectedId(plan.id)}
-              >
-                <span className="plans-list-copy">
-                  <strong>{plan.title}</strong>
-                  {plan.description && (
-                    <span className="plans-list-description">
-                      {markdownToPlainText(plan.description)}
-                    </span>
-                  )}
-                  <PlanMeta
-                    plan={plan}
-                    workouts={data.workouts.filter(
-                      (workout) =>
-                        workout.schedule.kind === 'plan' && workout.schedule.planId === plan.id,
-                    )}
-                  />
-                </span>
-                <span className="plans-open-label">
-                  View plan
-                  <ChevronRight size={17} />
-                </span>
-              </Button>
-            ))}
-          </section>
-        </>
+        <PlanWorkspace key={selection.plan?.id} selection={selection} onEdit={setEditing} />
       )}
       {selected && (
         <PlanDetails
           key={selected.id}
           plan={selected}
           onClose={() => {
-            if (window.location.search)
+            if (new URLSearchParams(window.location.search).has('plan'))
               window.history.replaceState(window.history.state, '', window.location.pathname);
             setSelectedId(null);
           }}
@@ -662,6 +828,7 @@ export default function TrainingPage({ data }: PluginPageProps) {
       )}
       {editing && (
         <PlanEditor
+          onCreated={(id) => selection.choose(id, 0, true)}
           plan={editing === 'new' ? undefined : editing}
           defaultStartDate={newPlanFromAddress?.startDate}
           defaultTitle={newPlanFromAddress?.title}

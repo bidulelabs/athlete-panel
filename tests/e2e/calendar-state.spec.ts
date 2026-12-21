@@ -1,3 +1,4 @@
+import { openPlanDetails } from './plan-picker';
 import { goToCalendarDate } from './calendar-picker';
 import { test, expect, type Page } from '@playwright/test';
 import { activitySchema, workoutSchema } from '@athlete-panel/contracts';
@@ -253,7 +254,7 @@ for (const entry of ['Calendar', 'Training plans'] as const) {
     const { requests, fail } = await preview(page, calendar ? 'automatic' : 'manual');
     if (!calendar) {
       await page.goto('/plans');
-      await page.getByRole('button', { name: 'Open Winter base' }).click();
+      await openPlanDetails(page, 'Winter base');
     }
     await page.getByRole('button', { name: 'Open Steady endurance ride', exact: true }).click();
     const inspector = page.getByRole('complementary', { name: 'Workout details' });

@@ -6,6 +6,7 @@ import {
   Button,
   Checkbox,
   dateLabel,
+  duration,
   ErrorMessage,
   Field,
   Input,
@@ -159,7 +160,15 @@ function WeekTargetEditor({
   );
 }
 
-export function WeekTarget({ phase, weekStart }: { phase: Period; weekStart: string }) {
+export function WeekTarget({
+  phase,
+  weekStart,
+  planned,
+}: {
+  phase: Period;
+  weekStart: string;
+  planned?: { seconds: number | null; missing: number };
+}) {
   const { data, request } = useWorkspace();
   const action = useAction();
   const [editing, setEditing] = useState(false);
@@ -171,9 +180,34 @@ export function WeekTarget({ phase, weekStart }: { phase: Period; weekStart: str
     .map((field) => targets[field.name] && targetRangeLabelInUnit(targets[field.name]!, field))
     .filter(Boolean)
     .join(' · ');
+  const range = targets.weeklyDurationSeconds;
+  const seconds = planned && !planned.missing ? planned.seconds : null;
+  const delta =
+    range && seconds !== null ? seconds - Math.min(range.max, Math.max(range.min, seconds)) : null;
   return (
     <div className="week-target">
-      <span>{targetLabel ? `Target ${targetLabel}` : 'No target'}</span>
+      {planned && range ? (
+        <div className="plan-range">
+          <span>
+            {duration(range.min)}–{duration(range.max)}
+          </span>
+          {delta !== null && (
+            <small>
+              {delta === 0
+                ? 'Within planned range'
+                : `${Math.abs(delta) < 60 ? '<1m' : duration(Math.abs(delta))} ${delta > 0 ? 'above' : 'below'} planned range`}
+            </small>
+          )}
+          {fields.some((f) => f.name !== 'weeklyDurationSeconds' && targets[f.name]) && (
+            <details>
+              <summary>More targets</summary>
+              {targetLabel}
+            </details>
+          )}
+        </div>
+      ) : (
+        <span>{targetLabel ? `Target ${targetLabel}` : 'No target'}</span>
+      )}
       {edited && <Badge variant="secondary">Edited</Badge>}
       <Button
         variant="ghost"

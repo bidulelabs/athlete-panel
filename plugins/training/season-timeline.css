@@ -1,19 +1,19 @@
 .season-timeline {
   --season-track: color-mix(in srgb, var(--text) 5%, transparent);
-  --season-base: color-mix(in srgb, var(--text) 14%, transparent);
+  --season-base: color-mix(in srgb, var(--fact-goal) 25%, transparent);
   --season-taper: color-mix(in srgb, var(--fact-race) 38%, transparent);
-  --season-recovery: color-mix(in srgb, var(--success) 32%, transparent);
+  --season-recovery: color-mix(in srgb, var(--recorded) 32%, transparent);
   margin: 16px 12px 0;
 }
 .season-timeline-track {
   position: relative;
-  height: 14px;
-  --mark-spacing: 30px;
-  margin-top: calc(52px + var(--extra-rows) * var(--mark-spacing));
+  height: 30px;
+  --mark-spacing: 46px;
+  margin: 16px 0 8px;
   border-radius: 3px;
   background: var(--season-track);
 }
-.season-timeline-track > span {
+.season-timeline-track > .season-band {
   position: absolute;
   top: 0;
   height: 100%;
@@ -21,18 +21,18 @@
   padding: 0 4px;
   border-right: 2px solid var(--surface);
   box-sizing: border-box;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 14px;
+  line-height: 30px;
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
   background: var(--season-base);
 }
-.season-timeline-track > span[data-role='taper'] {
+.season-timeline-track > .season-band[data-role='taper'] {
   background: var(--season-taper);
 }
-.season-timeline-track > span[data-role='recovery'] {
+.season-timeline-track > .season-band[data-role='recovery'] {
   background: var(--season-recovery);
 }
 .season-timeline-track > em {
@@ -46,45 +46,46 @@
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   pointer-events: none;
 }
-.season-timeline-track > i {
+.season-timeline-track > .season-mark {
   position: absolute;
-  bottom: 0;
+  bottom: calc(100% + var(--mark-row) * var(--mark-spacing));
+  height: 44px;
+  width: 44px;
+  padding: 0;
+  justify-content: center;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  transform: translateX(-50%);
+  /* Keep the pin faces in one stacking context above all connecting lines. */
+  margin-left: -22px;
   font-style: normal;
 }
-.season-timeline-track > i[data-stacked] {
-  bottom: calc(28px + var(--mark-row) * var(--mark-spacing));
+.season-timeline-track[data-pins] {
+  margin-top: calc(46px + var(--extra-rows) * var(--mark-spacing));
 }
-.season-timeline-track > i[data-stacked]::after {
-  display: none;
-}
-.season-timeline-track > i:hover,
-.season-timeline-track > i:focus-visible {
-  z-index: 1;
-}
-.season-timeline-track > i:focus-visible {
+.season-timeline-track > .season-mark:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 4px;
 }
-.season-timeline-track > i::after {
+.season-timeline-track > .season-mark::after {
   content: '';
   width: 2px;
-  height: 26px;
+  position: absolute;
+  top: 33px;
+  pointer-events: none;
+  height: calc(11px + var(--mark-row) * var(--mark-spacing));
   background: var(--fact-race);
 }
-.season-timeline-track > i[data-selected]::after {
+.season-timeline-track > .season-mark[data-selected]::after {
   background: var(--accent);
 }
-.season-timeline-track > i::before {
+.season-timeline-track > .season-mark::before {
   content: attr(data-date);
   position: absolute;
-  z-index: 1;
-  top: 2px;
+  z-index: 3;
+  top: 10px;
   left: calc(50% + 16px);
   padding: 2px 6px;
   border: 1px solid var(--line);
@@ -97,17 +98,18 @@
   opacity: 0;
   pointer-events: none;
 }
-.season-timeline-track > i[data-edge='end']::before {
+.season-timeline-track > .season-mark[data-edge='end']::before {
   left: auto;
   right: calc(50% + 16px);
 }
-.season-timeline-track > i:hover::before,
-.season-timeline-track > i:focus-visible::before {
+.season-timeline-track > .season-mark:hover::before,
+.season-timeline-track > .season-mark:focus-visible::before {
   opacity: 1;
 }
-.season-timeline-track > i b {
+.season-timeline-track > .season-mark b {
   display: grid;
   place-items: center;
+  z-index: 1;
   min-width: 22px;
   height: 22px;
   border: 1px solid var(--line);
@@ -117,19 +119,19 @@
   font-weight: 600;
   color: var(--muted);
 }
-.season-timeline-track > i b[data-priority='none'] {
+.season-timeline-track > .season-mark b[data-priority='none'] {
   border-color: var(--muted);
   border-style: dashed;
 }
-.season-timeline-track > i b[data-priority='A'],
-.season-timeline-track > i b[data-priority='B'] {
+.season-timeline-track > .season-mark b[data-priority='A'],
+.season-timeline-track > .season-mark b[data-priority='B'] {
   border-color: color-mix(in srgb, var(--fact-race) 55%, transparent);
   color: var(--fact-race);
 }
-.season-timeline-track > i b[data-priority='A'] {
+.season-timeline-track > .season-mark b[data-priority='A'] {
   background: color-mix(in srgb, var(--fact-race) 14%, var(--surface));
 }
-.season-timeline-track > i[data-selected] b {
+.season-timeline-track > .season-mark[data-selected] b {
   border-color: var(--accent-line);
   color: var(--accent-ink);
 }
@@ -209,4 +211,63 @@
   .plan-timeline {
     padding: 16px;
   }
+}
+.season-timeline {
+  margin-inline: 18px;
+}
+.selected-week {
+  position: absolute;
+  bottom: -6px;
+  height: 4px;
+  pointer-events: none;
+  background: var(--fact-goal);
+  border-radius: 3px;
+}
+.season-timeline-legend .selected-key:before {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  border-bottom: 3px solid var(--fact-goal);
+  margin-right: 6px;
+}
+.timeline-index {
+  font-size: 13px;
+  margin-top: 4px;
+}
+.timeline-index summary {
+  color: var(--muted);
+  cursor: pointer;
+  padding: 11px 0;
+  min-height: 44px;
+}
+.timeline-index :is(button, p) {
+  display: block;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--line);
+  min-height: 44px;
+  padding: 10px 0;
+}
+.timeline-index button:hover {
+  color: var(--accent-ink);
+}
+.season-band:focus-visible {
+  z-index: 2;
+}
+.timeline-tick {
+  position: absolute;
+  height: 6px;
+  bottom: -6px;
+  border-left: 1px solid var(--muted);
+  pointer-events: none;
+}
+.season-timeline-track > .season-band {
+  cursor: default;
+}
+.season-timeline-track > button.season-band {
+  cursor: pointer;
+}
+.season-timeline-track > button.season-band:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
 }

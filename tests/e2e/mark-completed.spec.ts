@@ -1,3 +1,4 @@
+import { openPlanHistory } from './plan-picker';
 import { randomInt, randomUUID } from 'node:crypto';
 import type { Workout } from '@athlete-panel/contracts';
 import { expect, test, type Page } from '@playwright/test';
@@ -242,7 +243,7 @@ test('a refused save can be retried on a past strength workout and undone in his
   await expect(error).toHaveCount(0);
   expect((await run.read()).completion?.distanceMeters).toBeNull();
   await page.goto('/plans');
-  await page.getByRole('button', { name: 'Recent changes', exact: true }).click();
+  await openPlanHistory(page);
   await page
     .locator('.training-history-entry')
     .filter({ hasText: title })

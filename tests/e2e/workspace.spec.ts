@@ -1,3 +1,4 @@
+import { openPlanActions, openPlanDetails } from './plan-picker';
 import { navigate } from './navigation';
 import { checkPublicDemo } from '../../scripts/lib/check-public-demo';
 import { randomUUID } from 'node:crypto';
@@ -302,6 +303,7 @@ test('a plan opens with sessions beyond the displayed calendar dates', async ({ 
   const planTitle = `E2E ${info.project.name} block ${Date.now()}`;
   await login(page);
   await navigate(page, 'Training plans');
+  await openPlanActions(page);
   await page.getByRole('button', { name: 'Create plan', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Plan title').fill(planTitle);
@@ -309,8 +311,9 @@ test('a plan opens with sessions beyond the displayed calendar dates', async ({ 
   await dialog.getByLabel('Description').fill('Synthetic browser test plan.');
   await dialog.getByRole('button', { name: 'Create plan', exact: true }).click();
   await expect(dialog).not.toBeVisible();
-  const row = page.getByRole('button', { name: `Open ${planTitle}`, exact: true });
-  await row.click();
+  await expect(page.getByRole('button', { name: `Your plans, ${planTitle}` })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add first workout' })).toBeVisible();
+  await openPlanDetails(page, planTitle);
   const plan = page.getByRole('dialog', { name: planTitle, exact: true });
   await plan.getByRole('button', { name: 'Add workout', exact: true }).click();
   const workoutEditor = page.getByRole('dialog', { name: 'Add workout', exact: true });
@@ -323,7 +326,7 @@ test('a plan opens with sessions beyond the displayed calendar dates', async ({ 
     plan.getByRole('button', { name: `Open ${planTitle} session`, exact: true }),
   ).toBeVisible();
   await page.reload();
-  await row.click();
+  await openPlanDetails(page, planTitle);
   await expect(
     plan.getByRole('button', { name: `Open ${planTitle} session`, exact: true }),
   ).toBeVisible();
@@ -576,6 +579,7 @@ test('workout file privacy and public demo restrictions', async ({ page, request
   );
   await page.goto('/plans');
   await expect(page.getByRole('heading', { name: 'Training plans', exact: true })).toBeVisible();
+  await openPlanActions(page);
   const button = page.getByRole('button', { name: 'File library', exact: true });
   if (demo) {
     await expect(button).toHaveCount(0);
@@ -763,6 +767,7 @@ for (const theme of ['light', 'dark']) {
       );
       await login(page);
       await page.goto('/plans');
+      await openPlanActions(page);
       await page.getByRole('button', { name: 'File library', exact: true }).click();
       const modal = page.getByRole('dialog', { name: 'File library' });
       const search = randomUUID().slice(0, 8);

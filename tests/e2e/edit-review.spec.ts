@@ -1,3 +1,4 @@
+import { openPlanDetails } from './plan-picker';
 import { randomUUID } from 'node:crypto';
 import { test as base, expect, type Page } from '@playwright/test';
 import type { Workout } from '@athlete-panel/contracts';
@@ -331,7 +332,7 @@ for (const plan of [false, true]) {
         values: { ...workout, sport: 'running', schedule },
       });
       await page.goto(plan ? '/plans' : '/calendar');
-      if (plan) await button(page, 'Open ' + name).click();
+      if (plan) await openPlanDetails(page, name);
       const card = button(page, 'Open ' + workout.title);
       await card.click();
       await button(page, 'Edit').click();

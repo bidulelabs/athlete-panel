@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Flag, Plus, Printer } from 'lucide-react';
 import {
   Badge,
@@ -264,6 +264,8 @@ function StationRow({
 }
 
 export function RaceDay({
+  initialStation,
+  onStationReturn,
   race,
   course,
   sections,
@@ -277,15 +279,20 @@ export function RaceDay({
   onReviewDraft,
 }: Pick<PluginPageProps, 'data' | 'request'> &
   Pick<RaceAnalysis, 'race' | 'course' | 'sections' | 'estimate' | 'estimateReasons'> & {
+    initialStation?: string;
+    onStationReturn?: (meters?: number) => void;
     onOpenCourse: () => void;
     onOpenNutrition: () => void;
     onOpenCard: () => void;
     onReviewDraft?: () => void;
   }) {
   const action = useAction();
+  const savedPosition = useRef<number | undefined>(undefined);
   const editsDisabled = action.busy || !!onReviewDraft;
   const confirm = useConfirm();
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(
+    onReviewDraft ? null : (initialStation ?? null),
+  );
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const courseId = course?.id ?? null;
   const units = data.profile?.units ?? 'metric';
@@ -487,10 +494,14 @@ export function RaceDay({
           units={units}
           products={products}
           courseWaypoints={course ? { raceId: race.id, request } : null}
-          onSave={async (station) =>
-            saveRacePlan({ stations: stationsAfterSave(stations, station) })
-          }
-          onClose={() => setEditing(null)}
+          onSave={async (station) => {
+            await saveRacePlan({ stations: stationsAfterSave(stations, station) });
+            savedPosition.current = station.distanceMeters;
+          }}
+          onClose={() => {
+            setEditing(null);
+            if (initialStation === editing) onStationReturn?.(savedPosition.current);
+          }}
         />
       )}
     </div>

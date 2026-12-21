@@ -16,3 +16,4 @@ export { FileLibrary } from '../files-ui';
 export { FileReaderContext, downloadWorkoutFile, FileTile } from '../file-viewer';
 export { WorkoutReviewPanel } from '../workout-review-panel';
 export { SeasonTimeline } from '../season-timeline';
+export { useMarkerLanes } from '../marker-lanes';

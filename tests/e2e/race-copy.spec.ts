@@ -402,7 +402,7 @@ test('Mark as reviewed, the other tabs and the race selector wait while Undo run
   });
   const markAsReviewed = page.getByRole('button', { name: 'Mark as reviewed', exact: true });
   await expect(markAsReviewed).toBeEnabled();
-  const otherTabs = ['Course', 'Race day'].map((name) =>
+  const otherTabs = ['Overview', 'Course', 'Race day', 'Season planner'].map((name) =>
     page.getByRole('tab', { name, exact: true }),
   );
   const raceSelector = page.getByRole('combobox', { name: 'Race', exact: true });
@@ -412,9 +412,6 @@ test('Mark as reviewed, the other tabs and the race selector wait while Undo run
   for (const tab of otherTabs) await expect(tab).toBeDisabled();
   await expect(raceSelector).toBeDisabled();
   await expect(addRace).toBeDisabled();
-  await expect(
-    page.getByRole('list', { name: 'Races of the season' }).getByRole('button').first(),
-  ).toBeDisabled();
 
   finishUndo();
   await expect(page.getByText('Copy undone.', { exact: true })).toBeVisible();
@@ -424,7 +421,7 @@ test('Mark as reviewed, the other tabs and the race selector wait while Undo run
   for (const tab of otherTabs) await expect(tab).toBeEnabled();
   await expect(raceSelector).toBeEnabled();
   await expect(addRace).toBeEnabled();
-  await otherTabs[1]!.click();
+  await page.getByRole('tab', { name: 'Race day', exact: true }).click();
   await expect(
     page.getByRole('status').getByText('This plan needs review', { exact: true }),
   ).toBeVisible();

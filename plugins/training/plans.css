@@ -431,3 +431,91 @@
 .phase-dates input {
   min-width: 0;
 }
+
+.plan-title {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 10px;
+  cursor: pointer;
+  min-height: 44px;
+  letter-spacing: inherit;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.plan-title svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.plan-library[data-slot] {
+  width: min(440px, calc(100vw - 28px));
+  display: flex;
+  flex-direction: column;
+  max-height: min(72dvh, var(--radix-popover-content-available-height, 80dvh));
+  padding: 16px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  z-index: 90;
+}
+.plan-library h2 {
+  font-size: 18px;
+  font-weight: 650;
+}
+.plan-library .plans-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.library-rows {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.plan-library .plans-list-row {
+  gap: 6px;
+  flex-direction: row;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 0;
+}
+.plan-library .plans-list-row[data-current] {
+  background: var(--accent-soft);
+}
+.plan-library .plans-list-copy {
+  display: block;
+  flex: 1;
+  padding: 10px;
+  text-align: left;
+  white-space: normal;
+  height: auto;
+}
+.plan-library .plans-list-copy > strong {
+  font-size: 14px;
+}
+.plan-library .plans-list-description {
+  font-size: 12px;
+  margin-top: 3px;
+}
+.plan-library .plans-meta {
+  margin-top: 5px;
+}
+.plan-library button {
+  min-height: 44px;
+  cursor: pointer;
+}
+.plan-library button:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+}
+.plan-current {
+  font-size: 12px;
+  color: var(--accent-ink);
+}
+@media (max-width: 760px) {
+  .plan-library[data-slot] {
+    width: 100%;
+    border-radius: 16px 16px 0 0;
+    padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+  }
+}

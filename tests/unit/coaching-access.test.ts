@@ -36,16 +36,83 @@ function options(profile: AssistantProfile) {
   };
 }
 it.each(['Analyse', 'Plan', 'Full coaching'] as const)(
-  'expands and recognizes %s without notes',
+  'expands and recognizes the recommended %s permissions',
   (profile) => {
     const scope = agentAccessSchema.parse(assistantAccess(options(profile)));
     expect(effectiveProfile(scope)).toBe(profile);
-    expect(scope.history?.includeNotes).toBe(false);
-    expect(scope.planning?.includeNotes).toBe(profile === 'Analyse' ? undefined : false);
+    const full = profile === 'Full coaching';
+    expect(scope.history?.includeNotes).toBe(full);
+    expect(scope.planning?.includeNotes).toBe(profile === 'Analyse' ? undefined : full);
+    expect(scope.planning?.workoutFiles).toEqual(full ? { shared: [] } : undefined);
+    for (const key of [
+      'raceIds',
+      'includeRaceLessons',
+      'includeRehearsals',
+      'allowNutritionChanges',
+      'allowRaceScenarios',
+    ])
+      expect(scope.planning ?? {}).not.toHaveProperty(key);
     expect(!!scope.planning?.injuryManagement).toBe(profile === 'Full coaching');
     expect(!!scope.planning).toBe(profile !== 'Analyse');
   },
 );
+it('only includes advanced race permissions for selected races and honors each opt-out', () => {
+  const full = options('Full coaching');
+  const races = { raceIds: [randomUUID()] };
+  const withRaces = agentAccessSchema.parse(assistantAccess({ ...full, races }));
+  expect(effectiveProfile(withRaces)).toBe('Full coaching');
+  expect(withRaces.planning).toMatchObject({
+    ...races,
+    includeRehearsals: true,
+    includeRaceLessons: true,
+    allowNutritionChanges: true,
+    allowRaceScenarios: true,
+  });
+  const plan = assistantAccess({ ...options('Plan'), races });
+  for (const key of [
+    'includeRaceLessons',
+    'allowNutritionChanges',
+    'allowRaceScenarios',
+  ] as const) {
+    const customized = assistantAccess({
+      ...full,
+      races,
+      rights: { ...full.rights, [key]: false },
+    });
+    expect(customized.planning).not.toHaveProperty(key);
+    expect(effectiveProfile(customized)).toBe('Customized');
+    expect(plan.planning).not.toHaveProperty(key);
+  }
+  expect(assistantAccess({ ...full, races: { raceIds: [] } })).toEqual(assistantAccess(full));
+});
+it('distinguishes Full coaching from older grants, opt-outs and the public demo', () => {
+  const full = options('Full coaching');
+  for (const key of ['historyNotes', 'planningNotes', 'workoutFiles'] as const) {
+    const scope = assistantAccess({ ...full, rights: { ...full.rights, [key]: false } });
+    expect(effectiveProfile(scope)).toBe('Customized');
+  }
+  const old = assistantAccess({
+    ...full,
+    rights: { ...full.rights, historyNotes: false, planningNotes: false, workoutFiles: false },
+  });
+  const saved = agentAccessSchema.parse(old);
+  expect(saved).toEqual(old);
+  expect(effectiveProfile(saved)).toBe('Customized');
+  const demo = assistantAccess({ ...full, rights: recommendedPermissions('Full coaching', true) });
+  expect(demo.planning).not.toHaveProperty('workoutFiles');
+  expect(effectiveProfile(demo, true)).toBe('Full coaching');
+});
+it('never adds general permissions to a single workout request', () => {
+  for (const logOnly of ['workout.complete', 'workout.logStrengthLoads'] as const) {
+    const scope = agentAccessSchema.parse(
+      assistantAccess({ ...options('Full coaching'), logOnly }),
+    );
+    expect(scope.history).toBeNull();
+    expect(scope.planning?.includeNotes).toBe(false);
+    expect(scope.planning).not.toHaveProperty('workoutFiles');
+    expect(effectiveProfile(scope)).toBe('Workout logging');
+  }
+});
 it('lets only Full coaching change goals and heart rate settings, and shows a grant without it as customized', () => {
   for (const profile of ['Plan', 'Full coaching'] as const)
     expect(assistantAccess(options(profile)).planning?.allowProfileChanges).toBe(

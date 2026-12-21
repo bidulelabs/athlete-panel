@@ -34,7 +34,7 @@ function ConnectionRow({
   now: number;
   onRevoked: (id: string) => void;
 }) {
-  const { request, data } = useWorkspace();
+  const { request, data, publicDemo } = useWorkspace();
   const action = useAction();
   const confirm = useConfirm();
   const history = historicalScope(grant);
@@ -42,7 +42,7 @@ function ConnectionRow({
   const expired = Date.parse(grant.expiresAt) <= now;
   const active = !grant.revoked && !expired;
   const state = grant.revoked ? 'Disconnected' : expired ? 'Expired' : 'Active';
-  const capability = effectiveProfile(grant);
+  const capability = effectiveProfile(grant, publicDemo);
   const revoke = async () => {
     if (grant.demoSample) return;
     if (

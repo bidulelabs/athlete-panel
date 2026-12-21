@@ -12,7 +12,7 @@ export const assistantProfiles = {
   Analyse: 'Review my training and answer questions.',
   Plan: 'Analyse my training and propose workouts, programs and goals.',
   'Full coaching':
-    'Manage training, track injuries, propose injury deletion and remember my preferences.',
+    'Share private notes, manage training, track injuries, propose injury deletion and remember my preferences.',
 };
 export type AssistantProfile = keyof typeof assistantProfiles;
 export const injuryActions = {
@@ -22,7 +22,7 @@ export const injuryActions = {
   resolve: 'Mark resolved',
   delete: 'Delete injuries',
 };
-export function recommendedPermissions(profile: AssistantProfile) {
+export function recommendedPermissions(profile: AssistantProfile, publicDemo = false) {
   const planning = profile !== 'Analyse';
   const full = profile === 'Full coaching';
   return {
@@ -38,8 +38,12 @@ export function recommendedPermissions(profile: AssistantProfile) {
     phases: planning,
     logs: planning,
     loads: planning,
-    historyNotes: false,
-    planningNotes: false,
+    historyNotes: full,
+    planningNotes: full,
+    workoutFiles: full && !publicDemo,
+    includeRaceLessons: full,
+    allowNutritionChanges: full,
+    allowRaceScenarios: full,
     followUp: full,
     feedback: full,
     create: full,
@@ -59,6 +63,7 @@ export type AccessOptions = {
   planning: Pick<PlanningScope, 'from' | 'to'>;
   today: string;
   injuries?: Range;
+  sharedFiles?: NonNullable<PlanningScope['workoutFiles']>['shared'];
   logOnly?: RequestedWorkoutLog['action'];
   races?: Pick<
     PlanningScope,
@@ -82,6 +87,7 @@ export function assistantAccess({
   planning,
   today,
   injuries,
+  sharedFiles,
   logOnly,
   races,
 }: AccessOptions): Extract<GrantScope, { version: 2 }> {
@@ -95,6 +101,9 @@ export function assistantAccess({
         logOnly,
         allowWorkoutLogs: logOnly === 'workout.complete',
         allowStrengthLogs: true,
+        ...(logOnly === 'workout.complete' && r.workoutFiles && sharedFiles
+          ? { workoutFiles: { shared: sharedFiles } }
+          : {}),
       },
     };
   const start = history && injuryStart(history);
@@ -133,6 +142,7 @@ export function assistantAccess({
             allowPhaseChanges: r.phases,
             allowWorkoutLogs: r.logs,
             allowStrengthLogs: r.logs || r.loads,
+            ...(r.workoutFiles ? { workoutFiles: { shared: sharedFiles ?? [] } } : {}),
             includeFollowUp: r.followUp,
             allowFeedback: r.followUp && r.logs && r.feedback,
             ...(r.followUp && range
@@ -147,28 +157,31 @@ export function assistantAccess({
                   },
                 }
               : {}),
-            ...races,
+            ...(races?.raceIds?.length
+              ? {
+                  includeRehearsals: true,
+                  ...(r.includeRaceLessons ? { includeRaceLessons: true } : {}),
+                  ...(r.allowNutritionChanges ? { allowNutritionChanges: true } : {}),
+                  ...(r.allowRaceScenarios ? { allowRaceScenarios: true } : {}),
+                  ...races,
+                }
+              : {}),
           },
   };
 }
-export function effectiveProfile(scope: GrantScope) {
+export function effectiveProfile(scope: GrantScope, publicDemo = false) {
   const h = historicalScope(scope),
     p = planningScope(scope);
   if (p?.logOnly) return 'Workout logging';
-  if (
-    !h ||
-    !h.includePerformedExercises ||
-    h.categories.length !== 4 ||
-    h.includeNotes ||
-    p?.includeNotes ||
-    p?.workoutFiles ||
-    p?.raceIds
-  )
-    return 'Customized';
-  if (!p) return h.includeFollowUp ? 'Customized' : 'Analyse';
+  if (!h || !h.includePerformedExercises || h.categories.length !== 4) return 'Customized';
+  if (!p) return h.includeFollowUp || h.includeNotes ? 'Customized' : 'Analyse';
   if (!p.allowEventCreation || !p.allowPhaseChanges || !p.allowWorkoutLogs || !p.allowStrengthLogs)
     return 'Customized';
   if (
+    !h.includeNotes &&
+    !p.includeNotes &&
+    !p.workoutFiles &&
+    !p.raceIds &&
     !p.includeCoachingHistory &&
     !p.allowCoachingDecision &&
     !p.allowProfileChanges &&
@@ -179,7 +192,15 @@ export function effectiveProfile(scope: GrantScope) {
   )
     return 'Plan';
   const range = p.injuryManagement;
-  return p.includeCoachingHistory &&
+  return h.includeNotes &&
+    p.includeNotes &&
+    (publicDemo ? !p.workoutFiles : p.workoutFiles?.shared.length === 0) &&
+    (!p.raceIds ||
+      (p.includeRehearsals &&
+        p.includeRaceLessons &&
+        p.allowNutritionChanges &&
+        p.allowRaceScenarios)) &&
+    p.includeCoachingHistory &&
     p.allowCoachingDecision &&
     p.includeCoachingPreferences &&
     p.includeEquipmentPreferences &&

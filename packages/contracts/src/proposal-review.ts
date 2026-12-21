@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   coachingDecisionSchema,
-  agentProposalCommandsSchema,
+  submissionCommandList,
   agentScopeSchema,
   dateSchema,
   idSchema,
@@ -91,7 +91,7 @@ export type ProposalFiles = z.infer<typeof proposalFilesSchema>;
 export const proposalSubmissionSchema = z
   .object({
     coachingDecision: coachingDecisionSchema.optional(),
-    commands: agentProposalCommandsSchema,
+    commands: submissionCommandList,
     deleteUnusedFileIds: cleanupIds.optional(),
     attachments: z.array(proposedAttachmentSchema).min(1).max(100).optional(),
     summary: z.string().min(1).max(500),
@@ -267,6 +267,9 @@ export const proposalReviewSchema = z.object({
         exerciseNumber: z.number().int().positive().nullable(),
       }),
     )
+    .optional(),
+  unmatchedRaces: z
+    .array(z.object({ title: z.string(), date: dateSchema, reason: z.string() }))
     .optional(),
   coachingHistoryChanged: z.boolean().optional(),
   changedLessonRaces: z.array(z.object({ eventId: z.string(), raceTitle: z.string() })).optional(),

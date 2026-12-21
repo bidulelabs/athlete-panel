@@ -1,10 +1,10 @@
-# 051. Separate attachment changes from permanent file deletion
+# 053. Separate attachment changes from permanent file deletion
 
 ## Record
 
 Status: proposed
 Recorded on: 2026-12-21
-Status basis: [Issue #457](https://github.com/bidulelabs/athlete-panel/issues/457) asks for reviewed replacement and cleanup of selected originals.
+Status basis: [Issue #457](https://github.com/bidulelabs/athlete-panel/issues/457) asks for reviewed replacement and cleanup of selected originals. [PR #460](https://github.com/bidulelabs/athlete-panel/pull/460) implements this design and its [verification record](../plans/agent-file-management.md) documents the checks. The permission and deletion policy awaits maintainer acceptance.
 
 ## Context
 

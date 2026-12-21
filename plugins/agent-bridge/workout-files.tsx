@@ -146,7 +146,12 @@ export function ProposedFiles({
               {workoutDate && <div>{dateLabel(workoutDate)}</div>}
               <p>
                 {usage === 'log' ? 'Workout log' : 'Preparation'}
-                {exerciseName ? ' · ' + exerciseName + ' (#' + exerciseNumber + ')' : ''}
+                {exerciseId && exerciseNumber === null
+                  ? ' · Removed exercise' +
+                    (exerciseName ? ' · ' + exerciseName : ' · ' + exerciseId)
+                  : exerciseName
+                    ? ' · ' + exerciseName + ' (#' + exerciseNumber + ')'
+                    : ''}
               </p>
               <small>
                 {remove

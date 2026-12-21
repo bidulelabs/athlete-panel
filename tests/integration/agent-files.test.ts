@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
 import { beforeAll, beforeEach, afterAll, it, expect } from 'vitest';
-import { libraryFileSchema } from '@athlete-panel/contracts';
+import {
+  agentProposalCommandsSchema,
+  storedAgentProposalCommandsSchema,
+  proposalSubmissionSchema,
+  libraryFileSchema,
+} from '@athlete-panel/contracts';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -525,6 +530,8 @@ it('requires explicit selection for cleanup alone and rejects new uses after rev
   await expect(applyProposal({ ...apply, confirmedFileDeletes: [old.id] })).rejects.toMatchObject({
     code: 'file_in_use',
   });
+  expect((await downloadFile(false)(old.id, owner)).bytes).toEqual(gif.bytes);
+  expect(await files()).toMatchObject([{ file: old }]);
   const clean = await currentReview(
     await submitProposal(token, {
       ...request,
@@ -536,4 +543,103 @@ it('requires explicit selection for cleanup alone and rejects new uses after rev
   await applyProposal({ ...clean.apply, confirmedFileDeletes: [other.id] });
   await expect(downloadFile(false)(other.id, owner)).rejects.toMatchObject({ code: 'not_found' });
   expect(await files()).toMatchObject([{ file: old }]);
+});
+
+it.each(['workout', 'plan'])(
+  'rejects cleanup before approval when a duplicated %s inherits preparation files',
+  async (kind) => {
+    const file = await upload('copy.gif');
+    const planId = randomUUID();
+    const link = { ...target, exerciseId, fileId: file.id };
+    const source =
+      kind === 'plan'
+        ? [
+            { action: 'plan.create', values: { id: planId, title: 'Source', startDate: date } },
+            { ...create, values: { ...create.values, schedule: { kind: 'plan', planId, day: 1 } } },
+          ]
+        : [create];
+    await mutate({ ...key(), commands: source, fileEdits: [{ ...link, remove: false }] });
+    const { token } = await grant([refOf(file)], true);
+    const duplicate =
+      kind === 'plan'
+        ? {
+            action: 'plan.duplicate',
+            id: planId,
+            expectedRevision: 1,
+            values: { title: 'Copy', startDate: date },
+          }
+        : {
+            action: 'workout.duplicate',
+            id: workoutId,
+            expectedRevision: 1,
+            values: { schedule: { kind: 'independent', date } },
+          };
+    const request = {
+      ...(await draft(token)),
+      commands: [duplicate, update],
+      attachments: [{ ...link, remove: true }],
+    };
+    const cleanup = { ...request, deleteUnusedFileIds: [file.id] };
+    await expect(preflightProposal(token, cleanup)).rejects.toMatchObject({ code: 'file_in_use' });
+    await expect(submitProposal(token, cleanup)).rejects.toMatchObject({ code: 'file_in_use' });
+    const { apply } = await currentReview(await submitProposal(token, { ...request, ...key() }));
+    await applyProposal({ ...apply, confirmedWorkoutFiles: true });
+    const uses = await ops['file-uses']({ id: file.id }, owner);
+    expect(uses).toMatchObject([
+      { workoutId: expect.not.stringMatching(workoutId), exerciseId, usage: 'preparation' },
+    ]);
+    expect((await downloadFile(false)(file.id, owner)).bytes).toEqual(gif.bytes);
+  },
+);
+
+it('identifies a retained log file by its removed exercise without disclosing its label to the agent', async () => {
+  const file = await upload('report.gif');
+  const log = { ...target, usage: 'log', fileId: file.id };
+  const link = { ...log, exerciseId };
+  await mutate({
+    ...key(),
+    commands: [create, complete],
+    fileEdits: [
+      { ...link, remove: false },
+      { ...log, remove: false },
+    ],
+  });
+  const revision = async () => (await loadWorkspace()).workouts[0]!.revision;
+  await mutate({
+    ...key(),
+    commands: [
+      {
+        ...update,
+        expectedRevision: await revision(),
+        values: { exercises: [{ id: randomUUID(), name: 'Bench press' }] },
+      },
+    ],
+  });
+  const { token } = await grant([refOf(file)], true);
+  const context = await contextForToken(token);
+  expect(context.sharedWorkoutFileLinks).toContainEqual(link);
+  const input = {
+    ...(await draft(token)),
+    commands: [{ ...complete, expectedRevision: await revision() }],
+    attachments: [{ ...link, remove: true }],
+  };
+  const { review, apply } = await currentReview(await submitProposal(token, input));
+  expect(review.attachments).toMatchObject([
+    { remove: true, exerciseName: 'Squat', exerciseNumber: null, exerciseId, file },
+  ]);
+  await applyProposal({ ...apply, confirmedWorkoutFiles: true });
+  expect(await files()).toMatchObject([{ file, usage: 'log', exerciseId: null }]);
+});
+
+it('allows an empty command list only with explicit proposal cleanup', () => {
+  const input = { ...key(), commands: [], summary: 'Cleanup', contextDigest: 'a'.repeat(64) };
+  expect(agentProposalCommandsSchema.safeParse([]).success).toBe(false);
+  expect(storedAgentProposalCommandsSchema.safeParse([]).success).toBe(false);
+  expect(proposalSubmissionSchema.safeParse(input).success).toBe(false);
+  expect(proposalSubmissionSchema.safeParse({ ...input, deleteUnusedFileIds: [] }).success).toBe(
+    false,
+  );
+  expect(
+    proposalSubmissionSchema.safeParse({ ...input, deleteUnusedFileIds: [randomUUID()] }).success,
+  ).toBe(true);
 });

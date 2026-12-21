@@ -22,6 +22,7 @@ import {
   inspectFile,
   selectedFiles,
   selectedFileLinks,
+  inheritedFileUses,
   saveOriginal,
 } from '../training/public/server';
 import { unexpired } from './revisions';
@@ -114,7 +115,10 @@ export async function sharedFileContext(
     tx,
     sharedWorkoutFiles.map((f) => f.id),
   );
-  const sharedWorkoutFileLinks = visibleLinks(links, scope, state);
+  // The stored log label belongs to the owner review, not the agent's planning read.
+  const sharedWorkoutFileLinks = visibleLinks(links, scope, state).map(
+    ({ fileId, workoutId, exerciseId, usage }) => ({ fileId, workoutId, exerciseId, usage }),
+  );
   return { sharedWorkoutFiles, sharedWorkoutFileLinks };
 }
 
@@ -133,11 +137,13 @@ function visibleLinks(
   });
 }
 
+type FileSimulation = { changes: EntityChange[]; workoutCopies: ReadonlyMap<string, string> };
 export async function prepareFiles(
   tx: Transaction,
   scope: PlanningScope,
   grantId: string,
   before: WorkspaceState,
+  simulation: FileSimulation,
   drafts: Draft[] | undefined,
   uploads: UploadInspection['inspected'],
   deleteUnusedFileIds?: string[],
@@ -179,7 +185,7 @@ export async function prepareFiles(
         : {}),
     });
   }
-  await validateFiles(tx, scope, files, before);
+  await validateFiles(tx, scope, files, before, simulation);
   return { files, staged };
 }
 
@@ -200,6 +206,7 @@ async function validateFiles(
   scope: PlanningScope,
   files: ProposalFiles,
   before: WorkspaceState,
+  simulation: FileSimulation,
 ) {
   const access = requireFileAccess(scope);
   const edits = fileEdits(files);
@@ -232,10 +239,12 @@ async function validateFiles(
     'The selected attachment changed. Check its location.',
     409,
   );
+  const inherited = inheritedFileUses(links, simulation.changes, simulation.workoutCopies);
   const fileDeletes = shared
     .filter((f) => cleanup.includes(f.id))
     .map((f) => {
       const remainingUses =
+        (inherited.get(f.id) ?? 0) +
         links.filter((l) => l.fileId === f.id && !removals.has(linkKey(l))).length +
         edits.filter((e) => e.fileId === f.id && !e.remove).length;
       assert(
@@ -246,7 +255,10 @@ async function validateFiles(
       );
       return { ...f, remainingUses };
     });
-  return { shared, fileDeletes };
+  const names = new Map(
+    links.filter((l) => removals.has(linkKey(l))).map((l) => [linkKey(l), l.exerciseName]),
+  );
+  return { shared, fileDeletes, names };
 }
 
 async function checkPendingBudget(tx: Transaction, grantId: string, uploads: ProposalUpload[]) {
@@ -277,10 +289,11 @@ export async function reviewFiles(
   proposalId: string,
   scope: PlanningScope,
   files: ProposalFiles,
-  changes: EntityChange[],
+  simulation: FileSimulation,
   before: WorkspaceState,
 ): Promise<Pick<ProposalReview, 'attachments' | 'fileDeletes'>> {
-  const { shared, fileDeletes } = await validateFiles(tx, scope, files, before);
+  const { changes } = simulation;
+  const { shared, fileDeletes, names } = await validateFiles(tx, scope, files, before, simulation);
   const rows =
     await tx`select id,media_type,octet_length(original) as size from agent_bridge.proposal_files where proposal_id=${proposalId}`;
   assert(
@@ -304,6 +317,8 @@ export async function reviewFiles(
         workout.exercises?.findIndex((e, i) => strengthExerciseId(e, i) === target.exerciseId) ??
         -1;
       const exercise = workout.exercises?.[index];
+      const savedName =
+        target.remove && target.exerciseId ? names?.get(linkKey({ ...target, fileId })) : null;
       const upload = files.uploads.find((u) => u.id === fileId);
       const file = upload
         ? {
@@ -322,7 +337,7 @@ export async function reviewFiles(
         workoutTitle: workout.title,
         workoutDate,
         exerciseNumber: index < 0 ? null : index + 1,
-        exerciseName: exercise?.name ?? null,
+        exerciseName: savedName ?? exercise?.name ?? null,
         source: upload ? 'upload' : 'library',
       };
     },

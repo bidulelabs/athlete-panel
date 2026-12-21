@@ -149,6 +149,13 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
               weekStartsOn={weekStartsOn}
               errors={fieldErrors}
               racesToPrepare={racesToPrepare}
+              pastRaces={
+                !publicDemo && envelope.plugins.some((p) => p.id === 'race-analysis' && p.enabled)
+                  ? data.events
+                      .filter((e) => e.kind === 'race' && e.date <= today)
+                      .sort((a, b) => b.date.localeCompare(a.date))
+                  : []
+              }
             />
             <p className="form-footnote">
               This connection request expires on {dateTimeLabel(connection.expiresAt)}. You can

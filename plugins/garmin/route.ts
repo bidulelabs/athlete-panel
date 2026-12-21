@@ -1,42 +1,41 @@
-import { knownNumber, object } from './normalize';
+import { crc32 } from 'node:zlib';
+import { fromBufferPromise } from 'yauzl';
+import { raceFileLimit } from '@athlete-panel/contracts';
+import type { UploadedFile } from '../../packages/plugin-sdk/src';
 
-type RoutePoint = {
-  latitude: number;
-  longitude: number;
-  elevation: number | null;
-  time: number | null;
-};
-
-const signedNumber = (value: unknown) =>
-  typeof value === 'number' || (typeof value === 'string' && /^-?\d+(?:\.\d+)?$/.test(value))
-    ? Number(value)
-    : NaN;
-
-function routePoint(value: unknown): RoutePoint | null {
-  const point = object(value);
-  const latitude = signedNumber(point.lat);
-  const longitude = signedNumber(point.lon);
-  if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) return null;
-  const altitude = signedNumber(point.altitude);
-  return {
-    latitude,
-    longitude,
-    elevation: Number.isFinite(altitude) ? altitude : null,
-    time: knownNumber(point.time, 8.64e15),
-  };
-}
-
-export function garminRouteGpx(payload: unknown) {
-  const polyline = object(object(payload).geoPolylineDTO).polyline;
-  const points = (Array.isArray(polyline) ? polyline : []).flatMap(
-    (value) => routePoint(value) ?? [],
-  );
-  if (points.length < 2) return null;
-  const timed = points.every((point) => point.time !== null);
-  const lines = points.map((point) => {
-    const elevation = point.elevation === null ? '' : `<ele>${point.elevation.toFixed(3)}</ele>`;
-    const time = timed ? `<time>${new Date(point.time!).toISOString()}</time>` : '';
-    return `<trkpt lat="${point.latitude.toFixed(8)}" lon="${point.longitude.toFixed(8)}">${elevation}${time}</trkpt>`;
-  });
-  return `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Athlete Panel" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>${lines.join('')}</trkseg></trk></gpx>`;
+// Garmin returns one original activity in a ZIP. Never extract paths or retain
+// the archive, its filename, or unrelated sensor files.
+export async function extractGarminActivity(archive: Buffer): Promise<UploadedFile | null> {
+  const zip = await fromBufferPromise(archive, { strictFileNames: true, validateEntrySizes: true });
+  try {
+    if (zip.entryCount !== 1) return null;
+    for await (const entry of zip.eachEntry()) {
+      const ext = /^[^/\\]+\.(fit|gpx)$/i.exec(entry.fileName)?.[1]?.toLowerCase();
+      const kind = (entry.externalFileAttributes >>> 16) & 0xf000;
+      if (
+        !ext ||
+        entry.fileName.includes('\0') ||
+        (kind && kind !== 0x8000) ||
+        entry.isEncrypted() ||
+        !entry.canDecodeFileData() ||
+        entry.uncompressedSize < 1 ||
+        entry.uncompressedSize > raceFileLimit
+      )
+        return null;
+      const stream = await zip.openReadStreamPromise(entry);
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of stream) {
+        size += chunk.length;
+        if (size > entry.uncompressedSize) return null;
+        chunks.push(chunk);
+      }
+      const bytes = Buffer.concat(chunks, size);
+      if (size !== entry.uncompressedSize || crc32(bytes) !== entry.crc32) return null;
+      return { name: 'activity.' + ext, bytes };
+    }
+    return null;
+  } finally {
+    zip.close();
+  }
 }

@@ -23,10 +23,15 @@ import { markFileChanges, deleteUnusedOriginal } from '../training/public/server
 import { withMemory } from './coaching-memory';
 import { revisionFields, revisionFor, supersede, unexpired } from './revisions';
 import { validateZwiftRequirements, zwiftValidator } from './zwift-requirements';
+import { withRecordedRoutes } from '../../instance/recorded-route';
 import { persistAndAudit } from '../../instance/commit';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
+  historicalScope,
+  agentRaceMatchesSchema,
+  raceLinkContextSchema,
+  type MatchRow,
   proposalSubmissionSchema,
   rejectProposalsSchema,
   grantScopeSchema,
@@ -43,9 +48,13 @@ import {
   proposalExpiresAt,
   raceEffortProposalActor,
   fileCleanupActor,
-  storedAgentProposalCommandsSchema,
 } from '../../packages/contracts/src';
-import { connection, transaction, type Transaction } from '../../packages/host/src/db';
+import {
+  connection,
+  readTransaction,
+  transaction,
+  type Transaction,
+} from '../../packages/host/src/db';
 import { canonical, digest, randomToken } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { loadWorkspace } from '../../instance/services';
@@ -55,15 +64,17 @@ import { idempotent, undoChange } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
 import { planningSelection } from './connection-periods';
 import { recentHealthAndWeeklyAverages } from './health-weeks';
-import { assertInjuryPeriod, assertUpcomingRaces } from './connections';
+import { assertInjuryPeriod, assertUpcomingRaces, validateMatchGrant } from './connections';
 import { proposalBaseline, rememberPlanningRead } from './planning-reads';
 import {
   isRaceAnalysisEnabled,
   raceCourseBaselines,
   readRaceCourseIfEnabled,
   readRaceCoursesInDateOrder,
+  checkRaceLinks,
+  readRaceMatches,
+  writeRecordedRoutes,
   applyRaceEffortsOrRefuse,
-  readGarminRoutesForEfforts,
   readRaceEffortOutcomesOrRefuse,
 } from '../../instance/race-context';
 import {
@@ -80,7 +91,7 @@ import {
   assertKnownProducts,
   assertBounded,
 } from './proposal-validation';
-import { evaluateProposal, reviewProposal } from './proposal-review';
+import { evaluateProposal, reviewProposal, storedProposalCommands } from './proposal-review';
 import { readDraftedScenarioOutcomes, withStoredRaceScenarios } from './race-scenario-drafts';
 
 export async function createGrant(body: unknown) {
@@ -91,6 +102,7 @@ export async function createGrant(body: unknown) {
   const expiresAt = new Date(Date.now() + input.expiresInHours * 3600000).toISOString();
   const planning = planningScope(scope);
   await transaction(async (tx) => {
+    await validateMatchGrant(scope, tx);
     await assertInjuryPeriod(planning, tx);
     await validateSelection(tx, planning);
     if (planning?.allowRaceScenarios) await assertUpcomingRaces(planning.raceIds!, tx);
@@ -116,6 +128,53 @@ export async function grantForToken(
   assert(grant, 'invalid_grant', 'This agent grant is expired or revoked.', 401);
   return grant;
 }
+function matchCapabilities(access: GrantScope) {
+  const grant = historicalScope(access)?.raceMatching;
+  const available = !!grant && isRaceAnalysisEnabled();
+  return {
+    read: available,
+    propose: available && !!grant?.propose,
+    importRoutes: available && !!grant?.importRoutes,
+    reason: !isRaceAnalysisEnabled()
+      ? 'Race analysis is disabled.'
+      : !grant
+        ? 'Select past races and activity history in Connect.'
+        : !grant.propose
+          ? 'Read only. Approve link proposals to submit matches.'
+          : !grant.importRoutes
+            ? 'Track import is off. Propose links without a route.'
+            : null,
+  };
+}
+
+const matchContextDigest = (grantId: string, rows: MatchRow[]) =>
+  digest(canonical({ grantId, matches: rows.map((r) => r.matchDigest) }));
+
+export async function raceMatchesForToken(token: string) {
+  return readTransaction(async (tx) => {
+    const grant = await grantForToken(token, tx);
+    const access = grantScopeSchema.parse(grant.scope);
+    const capabilities = matchCapabilities(access);
+    const races = await readRaceMatches(tx, access);
+    const decisions = await tx`
+      select p.id,case
+        when c.undone_at is not null then 'undone'
+        when p.status='pending' and not (${unexpired(tx, false, true)}) then 'expired'
+        else p.status end as status
+      from host.proposals p left join host.changes c on c.id=(p.result->>'id')::uuid
+      where p.grant_id=${grant.id} and p.commands->0->>'action'='raceLink.set'
+      order by p.created_at desc limit 50`;
+    await grantForToken(token, tx);
+    return agentRaceMatchesSchema.parse({
+      capabilities,
+      races,
+      decisions,
+      contextDigest: matchContextDigest(grant.id, races),
+      expiresAt: new Date(grant.expires_at).toISOString(),
+    });
+  });
+}
+
 export async function contextForToken(token: string) {
   const candidate = await grantForToken(token, connection());
   return transaction(async (tx) => {
@@ -142,7 +201,10 @@ export async function contextForToken(token: string) {
       : undefined;
     return {
       version: 1,
-      capabilities: { zwiftWorkouts: Boolean(await zwiftValidator(tx)) },
+      capabilities: {
+        zwiftWorkouts: Boolean(await zwiftValidator(tx)),
+        raceMatching: matchCapabilities(access),
+      },
       scope,
       ...(await sharedFileContext(tx, scope, state)),
       context: {
@@ -222,15 +284,47 @@ function applyCommandsWithoutNamingOtherPhases(...args: Parameters<typeof applyC
 async function simulateProposal(
   tx: Transaction,
   grantId: string,
-  scope: NonNullable<ReturnType<typeof planningScope>>,
+  scope: ReturnType<typeof planningScope>,
   access: GrantScope,
   input: Submission,
   uploads: UploadInspection['inspected'],
-  garminRoutes: ReadonlyMap<string, string>,
 ) {
+  const { trainingCommands, raceEffortCommands, links } = splitRaceEffortCommands(input.commands);
+  assert(
+    !links.length ||
+      (links.length === input.commands.length &&
+        !input.attachments &&
+        !input.deleteUnusedFileIds &&
+        !input.coachingDecision &&
+        !input.requirements),
+    'mixed_race_links',
+    'Submit race links in their own proposal.',
+    400,
+  );
+  if (links.length) {
+    const result = await checkRaceLinks(tx, links, access);
+    assert(
+      input.contextDigest === matchContextDigest(grantId, result.rows),
+      'stale_context',
+      'Refresh race-matches and review the selection again.',
+      409,
+    );
+    const linkContext = raceLinkContextSchema.parse({
+      kind: 'raceLinks',
+      scope: historicalScope(access)?.raceMatching,
+      digest: input.contextDigest,
+    });
+    return {
+      result,
+      linkContext,
+      commands: links,
+      raceScenarioOutcomes: [],
+      raceEffortOutcomes: [],
+    };
+  }
+  assert(scope, 'forbidden', 'This connection has no training proposal permission.', 403);
   const before = await loadWorkspace(tx, planningSelection(scope)),
     { context } = await withMemory(tx, scope, boundedContext(before, scope));
-  const { trainingCommands, raceEffortCommands } = splitRaceEffortCommands(input.commands);
   assert(
     raceEffortCommands.length === 0 ||
       (trainingCommands.length === 0 && !input.deleteUnusedFileIds),
@@ -289,8 +383,10 @@ async function simulateProposal(
       409,
     );
   }
+  const workoutCopies = new Map<string, string>();
   const result = commands.length
     ? applyCommandsWithoutNamingOtherPhases(before, commands, {
+        workoutCopies,
         actor: 'agent',
         preserveUnreportedEquipment: scope.allowWorkoutLogs === true,
       })
@@ -358,6 +454,7 @@ async function simulateProposal(
     scope,
     grantId,
     before,
+    { changes: result.changes, workoutCopies },
     input.attachments,
     uploads,
     input.deleteUnusedFileIds,
@@ -374,7 +471,6 @@ async function simulateProposal(
     raceEffortCommandsToStore,
     access,
     tx,
-    garminRoutes,
   );
   return {
     result,
@@ -392,7 +488,7 @@ async function withProposal<T>(
   run: (
     tx: Transaction,
     grant: Awaited<ReturnType<typeof grantForToken>>,
-    scope: NonNullable<ReturnType<typeof planningScope>>,
+    scope: ReturnType<typeof planningScope>,
     input: Submission,
     simulate: () => ReturnType<typeof simulateProposal>,
     fingerprints: UploadInspection['fingerprints'],
@@ -400,14 +496,7 @@ async function withProposal<T>(
 ) {
   const candidate = await grantForToken(token, connection());
   const input = proposalSubmissionSchema.parse(body);
-  const { trainingCommands, raceEffortCommands } = splitRaceEffortCommands(input.commands);
-  const garminRoutes =
-    trainingCommands.length === 0 && raceEffortCommands.length > 0
-      ? await readGarminRoutesForEfforts(
-          raceEffortCommands,
-          grantScopeSchema.parse(candidate.scope),
-        )
-      : new Map<string, string>();
+  const { links } = splitRaceEffortCommands(input.commands);
   if (uploads.length) requireFileAccess(planningScope(grantScopeSchema.parse(candidate.scope)));
   // Decode files before taking the domain write lock. Recheck access and limits under the lock.
   const { inspected, fingerprints } = await inspectUploads(uploads, input.attachments);
@@ -416,9 +505,9 @@ async function withProposal<T>(
       access = grantScopeSchema.parse(grant.scope),
       scope = planningScope(access);
     assert(
-      scope,
+      scope || (links.length && historicalScope(access)?.raceMatching?.propose),
       'forbidden',
-      'This connection has no training proposal permission. Approve planning access in the browser.',
+      'This connection has no permission to submit these proposals.',
       403,
     );
     assert(
@@ -432,7 +521,7 @@ async function withProposal<T>(
       grant,
       scope,
       input,
-      () => simulateProposal(tx, grant.id, scope, access, input, inspected, garminRoutes),
+      () => simulateProposal(tx, grant.id, scope, access, input, inspected),
       fingerprints,
     );
   });
@@ -466,7 +555,7 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
       },
       async () => {
         const revision = await revisionFor(tx, grant.id, input);
-        const { result, snapshot, commands, prepared } = await simulate();
+        const { result, snapshot, commands, prepared, linkContext } = await simulate();
         const requirements = {
           ...(prepared ? { workoutFiles: prepared.files } : {}),
           ...(input.requirements ? { requirements: input.requirements } : {}),
@@ -485,7 +574,7 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
             summary: input.summary,
           }),
         );
-        await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,proposal_title,replaces,predecessors) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json({ ...requirements, version: input.requirements ? 4 : 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never)},${proposalDigest},${revision.title},${revision.replaces}::uuid[],${revision.predecessors}::uuid[])`;
+        await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,proposal_title,replaces,predecessors) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json(linkContext ?? ({ ...requirements, version: input.requirements ? 4 : 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never))},${proposalDigest},${revision.title},${revision.replaces}::uuid[],${revision.predecessors}::uuid[])`;
         if (prepared) await stageFiles(tx, id, prepared.staged);
         if (input.coachingDecision)
           await tx`insert into agent_bridge.coaching_decisions(proposal_id,decision) values(${id},${tx.json(input.coachingDecision)})`;
@@ -520,7 +609,7 @@ function assertCurrentReview(review: ProposalReview, reviewedContextDigest: stri
 
 export async function applyProposal(body: unknown, context?: OperationContext) {
   const input = proposalApplyInputSchema.parse(body);
-  return transaction(async (tx) => {
+  return withRecordedRoutes(async (tx, downloaded) => {
     await requireDemoOwnership(tx, 'proposal', [input.id], context?.demoSessionHash);
     return idempotent(tx, input.idempotencyKey, { operation: 'apply', ...input }, async () => {
       const { proposal, result, review, workoutCopies, workoutFiles } = await evaluateProposal(
@@ -552,9 +641,19 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         'Confirm the deletion of each injury in the proposal.',
         400,
       );
-      const { raceEffortCommands } = splitRaceEffortCommands(
-        storedAgentProposalCommandsSchema.parse(proposal.commands),
+      const { raceEffortCommands, links } = splitRaceEffortCommands(
+        storedProposalCommands(proposal),
       );
+      if (links.length) {
+        assert(
+          input.reviewedContextDigest &&
+            review.currentContextDigest === input.reviewedContextDigest,
+          'confirmation_required',
+          'Review and confirm these race links first.',
+          409,
+        );
+        await writeRecordedRoutes(tx, links, result.changes, downloaded);
+      }
       if (raceEffortCommands.length > 0)
         await applyRaceEffortsOrRefuse(
           raceEffortCommands,

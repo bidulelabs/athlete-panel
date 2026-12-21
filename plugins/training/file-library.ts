@@ -98,8 +98,8 @@ export async function selectedFiles(tx: Transaction, refs: { id: string; revisio
 export async function selectedFileLinks(tx: Transaction, ids: string[]) {
   if (!ids.length) return [];
   return tx<
-    Omit<FileEdit, 'remove'>[]
-  >`select file_id as "fileId", workout_id as "workoutId",exercise_id as "exerciseId",usage
+    (Omit<FileEdit, 'remove'> & { exerciseName: string | null })[]
+  >`select file_id as "fileId", workout_id as "workoutId",exercise_id as "exerciseId",exercise_name as "exerciseName",usage
     from training.workout_files where file_id=any(${ids}::uuid[]) order by workout_id,exercise_id,usage,file_id`;
 }
 

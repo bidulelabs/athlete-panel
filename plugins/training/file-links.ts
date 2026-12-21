@@ -158,6 +158,39 @@ function applyLinkEdits(next: Link[], after: Workout | null, edits: FileEdit[]) 
   }
 }
 
+// Copies inherit the original preparation links before any edits in this batch.
+// Keep the simulation and the actual write on the same path, including copies of copies.
+function baseLinks(id: string, copies: ReadonlyMap<string, string>, before: Map<string, Link[]>) {
+  let source = id;
+  while (copies.has(source)) source = copies.get(source)!;
+  const links = before.get(source) ?? [];
+  return source === id ? links : links.filter((l) => l.usage === 'preparation');
+}
+
+export function inheritedFileUses(
+  links: (Link & { workoutId: string })[],
+  changes: EntityChange[],
+  copies: ReadonlyMap<string, string>,
+) {
+  const uses = new Map<string, number>();
+  if (!copies.size) return uses;
+  const before = new Map<string, Link[]>();
+  for (const link of links) {
+    const list = before.get(link.workoutId) ?? [];
+    list.push(link);
+    before.set(link.workoutId, list);
+  }
+  for (const change of changes) {
+    if (change.entity !== 'workout' || !copies.has(change.id)) continue;
+    const inherited = retained(
+      baseLinks(change.id, copies, before),
+      change.after as Workout | null,
+    );
+    for (const link of inherited) uses.set(link.fileId, (uses.get(link.fileId) ?? 0) + 1);
+  }
+  return uses;
+}
+
 export type WorkoutFileChanges = {
   workoutCopies?: Map<string, string>;
   fileEdits?: FileEdit[];
@@ -191,13 +224,7 @@ export async function syncFileLinks(
     const { id } = change;
     const after = change.after as Workout | null;
     const previous = before.get(id) ?? [];
-    let source = id;
-    while (copies.has(source)) source = copies.get(source)!;
-    const base =
-      source === id
-        ? previous
-        : (before.get(source) ?? []).filter((l) => l.usage === 'preparation');
-    const next = retained(base, after);
+    const next = retained(baseLinks(id, copies, before), after);
     protectLoggedRows(change.before as Workout | null, after, next);
     applyLinkEdits(
       next,

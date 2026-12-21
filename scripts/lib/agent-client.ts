@@ -13,6 +13,7 @@ import {
   describeAgentAccess,
   agentConnectionStatusSchema,
   dateSchema,
+  historicalScope,
   planningScope,
   type RequestedWorkoutLog,
 } from '../../packages/contracts/src';
@@ -262,7 +263,11 @@ async function connect(
           return;
         }
       }
-      if (planningScope(status.grant))
+      if (historicalScope(status.grant)?.raceMatching)
+        console.log(
+          'Use race-matches to inspect approved past races, permissions and decisions. Use its contextDigest for a separate raceLink.set proposal.',
+        );
+      if (planningScope(status.grant) || historicalScope(status.grant)?.raceMatching)
         console.log(
           release
             ? `Read ${origin}/agent-setup/planning.md before proposing changes. Use --url ${origin} for every command.`
@@ -309,6 +314,7 @@ function printHelp() {
     [
       `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
       `${command} context --out <file>`,
+      `${command} race-matches [--out <file>] (approved past races, ranking evidence, route permissions and proposal decisions)`,
       `${command} propose [--check] --file <file> [--attach <path> ...]`,
       `${command} history --out <overview.json> (monthly overview, all pages with automatic review tracking)`,
       `${command} history discover|summary|records|context [--from YYYY-MM-DD --to YYYY-MM-DD] [--period month|week] [--category activities|health|workouts|plans|notes|events|injuries|coverage] [--sport <group> --subgroup <type>] [--metric <metric>] [--review-file <file>] [--after-file <file>] [--limit 1..200] [--record-id <uuid> --section steps|exercises|performedExercises] [--page | --all] [--restart] [--out <file>]`,
@@ -411,9 +417,14 @@ export async function runAgentCli(args: string[]) {
   if (values.help || !action) return printHelp();
   if (
     (action === 'history' ? positionals.length > 2 : positionals.length !== 1) ||
-    !['connect', release ? 'disconnect' : 'configure', 'context', 'propose', 'history'].includes(
-      action,
-    )
+    ![
+      'connect',
+      release ? 'disconnect' : 'configure',
+      'context',
+      'race-matches',
+      'propose',
+      'history',
+    ].includes(action)
   )
     throw new Error(`Unknown command. See ${command} --help.`);
   if (

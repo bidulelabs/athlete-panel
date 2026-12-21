@@ -4,7 +4,13 @@ import { syntheticGpx } from '../fixtures/race-analysis';
 import { addReferences, createRace, ownerCommand, signIn, uploadCourse } from './race-helpers';
 
 const raceDate = '2026-01-10';
-const watchActivityId = randomUUID();
+let watchActivityId: string;
+test.beforeEach(() => {
+  watchActivityId = randomUUID();
+});
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'wait' });
+});
 const station = (
   name: string,
   distanceMeters: number,
@@ -553,7 +559,6 @@ test('shows what was not reached after a stop and the margin to a cutoff', async
   await expect(page.locator('.race-review-station', { hasText: 'La Combe' })).toContainText(
     'Not reached',
   );
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('shows each state of the comparison with its exact text', async ({ page, baseURL }) => {
@@ -650,7 +655,6 @@ test('shows each state of the comparison with its exact text', async ({ page, ba
 
   await page.setViewportSize({ width: 320, height: 700 });
   expect(await fitsWidth(page)).toBe(true);
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('says the Garmin import failed only for a window that covers the race day', async ({
@@ -698,7 +702,6 @@ test('a missing Garmin plugin is no failed import, a failing coverage read is a 
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
   await expect(page.getByText(/No watch activity on/)).toHaveCount(0);
   await expect(page.getByText('The activities of race day could not be loaded')).toHaveCount(0);
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('keeps the activities of race day when only the Garmin coverage read fails', async ({
@@ -719,7 +722,6 @@ test('keeps the activities of race day when only the Garmin coverage read fails'
   await expect(page.getByText('The Garmin import could not be checked')).toBeVisible();
   await expect(page.getByText('No activity linked')).toBeVisible();
   await expect(page.getByText('The activities of race day could not be loaded')).toHaveCount(0);
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('shows a failed Garmin import for the race day even when another activity was recorded', async ({
@@ -742,7 +744,6 @@ test('shows a failed Garmin import for the race day even when another activity w
   await openReview(page, raceId);
   await expect(page.getByText('No activity linked')).toBeVisible();
   await expect(page.getByText('The Garmin import failed for 10 Jan')).toHaveCount(0);
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('names the provider of the linked activity in the revised notice', async ({
@@ -765,7 +766,6 @@ test('names the provider of the linked activity in the revised notice', async ({
   await openReview(page, raceId);
   await expect(page.getByText(/after a re-import from Apple Health\./)).toBeVisible();
   await expect(page.getByText(/from Garmin/)).toHaveCount(0);
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('tells no activity linked from no activity on the day', async ({ page, baseURL }) => {
@@ -785,7 +785,6 @@ test('tells no activity linked from no activity on the day', async ({ page, base
   await openReview(page, raceId);
   await expect(page.getByText('No watch activity on 10 Jan')).toBeVisible();
   await expect(page.getByText('No activity linked')).toHaveCount(0);
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('Link an activity names its window and chooses the only activity of the day', async ({
@@ -827,7 +826,6 @@ test('Link an activity names its window and chooses the only activity of the day
   await page.getByRole('button', { name: 'Link an activity' }).click();
   await expect(watchChoice).not.toHaveValue(watchActivityId);
   await expect(watchChoice).not.toHaveValue('');
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('Use the watch times fills the start and the finish of the chosen activity', async ({
@@ -874,7 +872,6 @@ test('Use the watch times fills the start and the finish of the chosen activity'
     finishedAt: { dayOffset: 0, time: finishedAt },
     outcome: 'finished',
   });
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('"Use the watch times" keeps the finish you typed when the activity has no duration', async ({
@@ -906,7 +903,6 @@ test('"Use the watch times" keeps the finish you typed when the activity has no 
   expect((await savedReviews(page, raceId))[0]).toMatchObject({
     finishedAt: { dayOffset: 0, time: '12:00' },
   });
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('says a missed cutoff is unknown when the station has none, and offers station times only with stations', async ({
@@ -952,7 +948,6 @@ test('says a missed cutoff is unknown when the station has none, and offers stat
     page.getByText('Arrived 08:20, and the cutoff of this station is unknown.'),
   ).toBeVisible();
   await expect(page.getByText(/cutoff null/)).toHaveCount(0);
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('does not call the watch activity removed or missing while race day cannot be loaded', async ({
@@ -978,7 +973,6 @@ test('does not call the watch activity removed or missing while race day cannot 
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByText('The activities of race day could not be loaded')).toHaveCount(0);
   await expect(page.getByText('The linked activity no longer exists')).toHaveCount(0);
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('a review without a plan shows the watch time on its own while the total stays unknown', async ({
@@ -1257,5 +1251,4 @@ test('result-only review shows entered times without a fictional comparison', as
   await expect(facts).not.toContainText(/plan 0m|Unknown · you entered/);
   await expect(page.getByText('An assistant proposal is waiting')).toBeVisible();
   await expect(page.getByText(/frozen copy of the plan/)).toHaveCount(0);
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });

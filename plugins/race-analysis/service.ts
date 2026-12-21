@@ -162,6 +162,7 @@ export async function storeAsset(
     track: ReturnType<typeof analyzeTrack>;
   },
   tx: Transaction,
+  assetId: string = randomUUID(),
 ) {
   const [usage] =
     await tx`select coalesce(sum(octet_length(source)),0) as bytes from race_analysis.assets`;
@@ -170,7 +171,6 @@ export async function storeAsset(
     'storage_limit',
     'Race-file storage has reached 512 MiB. Ask the instance operator to review retained files before importing more.',
   );
-  const assetId = randomUUID();
   await tx`insert into race_analysis.assets(id,race_id,filename,format,source,sha256,analysis) values(${assetId},${asset.raceId},${asset.file.name},${asset.format},${Buffer.from(asset.file.bytes)},${asset.fingerprint},${tx.json(asset.track)})`;
   return assetId;
 }

@@ -1,3 +1,4 @@
+import { raceLinkSchema } from './race-matching';
 import { z } from 'zod';
 import { raceCopyActor, raceEffortProposalActor } from './race-analysis';
 import { fileCleanupActor } from './workout-files';
@@ -49,6 +50,7 @@ const changesForWorkout = (workout: typeof workoutSchema) =>
     change('racePlan', racePlanSchema),
     change('rehearsal', rehearsalSchema),
     change('raceScenario', raceScenarioSchema),
+    change('raceLink', raceLinkSchema),
     change('raceReview', raceReviewSchema),
     change('injury', injurySchema),
     change('activity', activitySchema),

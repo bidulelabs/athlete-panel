@@ -140,6 +140,34 @@ For CLI use, include `attachments` alongside the commands. Replace labels in ang
 
 Add `--attach circuit.pdf` to both `propose --check` and `propose`. Each path must be explicitly supplied to the CLI. One upload can serve multiple targets. See [workout file proposals](features/agent-training.md#workout-file-proposals) for limits and permissions.
 
+## Match past races
+
+Ask your assistant to “Match last month's races, explain uncertain matches and prepare links for the clear ones.” In **Connect → Customize permissions → Shared data → Match past races**, keep activities shared and select individual races. Include training history to match manually logged sessions. The default allows candidate search only. Tick **Allow link, relink and unlink proposals** if you want changes to review. Enable **Allow recorded route imports** only if you want the server to request a Garmin track or copy an Apple Health route when you apply. You can start from **Analyse** and leave future training private.
+
+Searching, checking and submitting a proposal use local data. Only your approval of a route import can request a missing Garmin file. The server saves the track with the activity and reuses it for later matches. A [past effort proposal](features/agent-training.md#past-efforts) can use an existing track. If the track is missing, confirm the race import first and ask your assistant to refresh its context.
+
+The assistant uses [the matching CLI commands](development.md#race-recording-upgrade). The standalone command is `node athlete-panel.mjs --url https://training.example race-matches` with your instance's origin. The response includes `capabilities`, an explanation of unavailable actions, the selected races, the matching `contextDigest` and recent proposal decisions. The assistant compares evidence, calls out conflicts and omits uncertain rows. Resolve a tie yourself in **Races**. No GPX or coordinates go to the assistant.
+
+For each clear selection, copy `raceId`, `expectedRaceRevision`, `expectedLinkRevision` and `matchDigest` from its row. Use the candidate's internal `id` and `revision` for `activityId` and `expectedActivityRevision`. An example command with synthetic placeholders follows.
+
+```json
+{
+  "action": "raceLink.set",
+  "operation": "link",
+  "raceId": "<race UUID>",
+  "expectedRaceRevision": 1,
+  "expectedLinkRevision": 0,
+  "matchDigest": "<row digest>",
+  "activityId": "<recording UUID>",
+  "expectedActivityRevision": 1,
+  "route": "none"
+}
+```
+
+Use `relink` to replace an existing decision. Use `unlink` with both activity fields null and `route` set to `none` to detach it. Choose `keep` only for an existing track on the same activity, or `provider` for an authorized import. The assistant submits only these commands with a summary, a fresh UUID idempotency key and the matching digest from the same search. Preflight the exact file with `propose --check`, then submit with `propose`. Repeat the same key and file for a retry.
+
+Review the before and after decisions and skipped rows in **Agent workspace → Proposals**. Acknowledge and apply the entire batch, or reject it and request changes. If a track fails, nothing is saved. You can ask for a new link-only proposal. The assistant can rerun `race-matches` to check the latest 50 matching decisions from this grant. Only you can apply, reject or undo. See [race recordings](features/race-matching.md) for the owner workflow.
+
 ## Prepare a race with an assistant
 
 Open **Races**, choose the race, and select **Open Agent workspace** on **Preparation**. The setup guide in **Connect your agent** names the race when it’s eligible. With suggestions allowed and Race analysis enabled, **Races to prepare** lets you check up to five upcoming races, including races today. **Full coaching** selects the next five eligible races or all of them if fewer are available. Change the selection under **Prepare a race**. All three **Advanced race options** start on for Full coaching. **Plan** starts with no races and the advanced options off. The agent can also propose recovery sessions after the last race.

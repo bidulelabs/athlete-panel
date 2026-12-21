@@ -162,7 +162,7 @@ function checkUndoAgainstLaterChanges(state: WorkspaceState, changes: EntityChan
     409,
   );
   try {
-    validateWorkspace(restoredState);
+    validateWorkspace(restoredState, state);
   } catch (error) {
     if (error instanceof DomainError && error.code === 'NOT_FOUND')
       throw new AppError('undo_conflict', `${error.message} No records were changed.`, 409);

@@ -5,11 +5,13 @@ import { fileEdits, reviewFiles } from './proposal-files';
 import { withMemory } from './coaching-memory';
 import { readDraftedScenarioOutcomes } from './race-scenario-drafts';
 import { splitRaceEffortCommands } from './race-efforts';
-import { readRaceEffortOutcomesOrRefuse } from '../../instance/race-context';
+import { checkRaceLinks, readRaceEffortOutcomesOrRefuse } from '../../instance/race-context';
 import { validateZwiftRequirements } from './zwift-requirements';
 import { plannedLoadOfProposal } from './proposal-week-load';
 import {
   grantScopeSchema,
+  raceLinkContextSchema,
+  historicalScope,
   planningScope,
   storedAgentProposalCommandsSchema,
   entityChangeSchema,
@@ -106,6 +108,15 @@ function contextChanges(
 }
 
 /** Both owner review and application evaluate the same immutable proposal under the domain lock. */
+// Standalone lists remain nonempty. Only a validated cleanup proposal may omit edits.
+export function storedProposalCommands(proposal: { commands: unknown; context: unknown }) {
+  if (Array.isArray(proposal.commands) && !proposal.commands.length) {
+    const context = proposalContextSchema.parse(proposal.context);
+    if ('workoutFiles' in context && context.workoutFiles?.deleteUnusedFileIds?.length) return [];
+  }
+  return storedAgentProposalCommandsSchema.parse(proposal.commands);
+}
+
 export async function evaluateProposal(
   tx: Transaction,
   input: { id: string; digest: string },
@@ -152,11 +163,54 @@ export async function evaluateProposal(
       'proposal_expired',
       'This proposal expired after seven days. Request a replacement.',
     );
-  const context = proposalContextSchema.parse(proposal.context);
-  const { trainingCommands: commands, raceEffortCommands } = splitRaceEffortCommands(
-    storedAgentProposalCommandsSchema.parse(proposal.commands),
-  );
+  const {
+    trainingCommands: commands,
+    raceEffortCommands,
+    links,
+  } = splitRaceEffortCommands(storedProposalCommands(proposal));
   const changes = entityChangeSchema.array().parse(proposal.changes);
+  if (links.length) {
+    const context = raceLinkContextSchema.parse(proposal.context);
+    const access = grantScopeSchema.parse(proposal.scope);
+    verifyContent({ ...proposal, context });
+    assert(
+      !commands.length &&
+        !raceEffortCommands.length &&
+        canonical(context.scope) === canonical(historicalScope(access)?.raceMatching),
+      'out_of_scope',
+      'The stored race proposal no longer matches its grant.',
+      403,
+    );
+    try {
+      const checked = await checkRaceLinks(tx, links, access, changes);
+      assert(
+        canonical(checked.changes) === canonical(changes),
+        'proposal_changed',
+        'The recording edits differ from the reviewed proposal.',
+        409,
+      );
+      const matches = checked.rows;
+      review.unmatchedRaces = matches
+        .filter((m) => !links.some((l) => l.raceId === m.raceId))
+        .map((m) => ({
+          title: m.title,
+          date: m.date,
+          reason: !m.candidates.length
+            ? 'No candidates'
+            : m.ambiguous
+              ? 'Choose manually'
+              : 'Skipped',
+        }));
+      review.currentContextDigest = digest(
+        canonical({ changes, unmatched: review.unmatchedRaces }),
+      );
+      return { proposal, result: checked, review, workoutCopies, workoutFiles: undefined };
+    } catch (error) {
+      if (!(error instanceof AppError) && !(error instanceof DomainError)) throw error;
+      return blocked('conflict', error.code, error.message, error.status);
+    }
+  }
+  const context = proposalContextSchema.parse(proposal.context);
   assert(
     canonical(context.scope) === canonical(planningScope(grantScopeSchema.parse(proposal.scope))),
     'out_of_scope',
@@ -221,7 +275,14 @@ export async function evaluateProposal(
     if (workoutFiles)
       Object.assign(
         review,
-        await reviewFiles(tx, proposal.id, context.scope, workoutFiles, result.changes, before),
+        await reviewFiles(
+          tx,
+          proposal.id,
+          context.scope,
+          workoutFiles,
+          { changes: result.changes, workoutCopies },
+          before,
+        ),
       );
     assert(
       canonical(result.changes) === canonical(changes),

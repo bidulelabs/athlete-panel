@@ -1,0 +1,443 @@
+'use client';
+import { useRef, useState } from 'react';
+import {
+  activityProviderLabel,
+  matchesSavedSchema,
+  raceFileLimit,
+  recordedRouteLabel,
+  responseError,
+  type MatchCandidate,
+  type MatchRow,
+  type OwnerMatchCommand,
+  type RaceAsset,
+  type RaceLink,
+  type TrainingEvent,
+} from '@athlete-panel/contracts';
+import {
+  Button,
+  Checkbox,
+  Field,
+  Input,
+  Modal,
+  NativeSelect,
+  distance,
+  duration,
+  dateLabel,
+  useWorkspace,
+} from '@athlete-panel/ui';
+import { CourseRoute } from './course-figures';
+import { elevationLabel } from './presentation';
+
+const raceDate = (date: string) =>
+  dateLabel(date, { day: 'numeric', month: 'short', year: 'numeric' });
+const providerName = (provider: MatchCandidate['provider']) =>
+  provider === 'manual' ? 'Manual' : activityProviderLabel(provider);
+const startTime = (instant: string | null, timezone?: string) =>
+  instant
+    ? new Date(instant).toLocaleTimeString('en-GB', {
+        timeZone: timezone ?? 'UTC',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : 'Time unknown';
+
+type Choice = { id: string; route: OwnerMatchCommand['route'] };
+const skip: Choice = { id: 'skip', route: 'none' };
+function command(row: MatchRow, choice: Choice): OwnerMatchCommand {
+  const selected = row.candidates.find((c) => c.id === choice.id);
+  return {
+    action: 'raceLink.set',
+    operation: choice.id === 'unlink' ? 'unlink' : row.recording || row.route ? 'relink' : 'link',
+    raceId: row.raceId,
+    expectedLinkRevision: row.expectedLinkRevision,
+    expectedRaceRevision: row.expectedRaceRevision,
+    matchDigest: row.matchDigest,
+    activityId: selected?.id ?? null,
+    expectedActivityRevision: selected?.revision ?? null,
+    route: choice.route,
+  };
+}
+async function manualUpload(file: File, payload: unknown) {
+  const form = new FormData();
+  form.set('file', file);
+  form.set('metadata', JSON.stringify(payload));
+  const response = await fetch('/api/plugins/race-analysis/uploads/recording', {
+    method: 'POST',
+    body: form,
+  });
+  const body: unknown = await response.json();
+  if (!response.ok) throw new Error(responseError(body, 'Unable to upload the recording.'));
+  matchesSavedSchema.parse(body);
+}
+
+function CandidateList({
+  row,
+  choice,
+  choose,
+  setFile,
+  allowUpload,
+}: {
+  row: MatchRow;
+  choice: Choice;
+  choose: (choice: Choice) => void;
+  setFile: (file?: File) => void;
+  allowUpload: boolean;
+}) {
+  const { data } = useWorkspace();
+  const units = data.profile?.units ?? 'metric';
+  const selected = row.candidates.find((c) => c.id === choice.id);
+  const options = [
+    { id: 'skip', label: 'Skip this race' },
+    ...(row.recording || row.route
+      ? [{ id: 'unlink', label: 'Unlink recording and detach its route' }]
+      : []),
+    ...(allowUpload ? [{ id: 'manual', label: 'GPX without a watch activity' }] : []),
+    ...(row.hasCourse ? [{ id: 'course', label: 'Use a recorded copy of the saved course' }] : []),
+  ];
+  return (
+    <fieldset className="match-row">
+      <legend>
+        {row.title} · {raceDate(row.date)}
+      </legend>
+      <p>
+        Current · {row.recording ?? 'No activity'} · {recordedRouteLabel(row.route)}
+      </p>
+      {row.hasReview && <p>The saved review keeps its own watch snapshot.</p>}
+      {row.candidates.length === 0 ? (
+        <p>No compatible recording found. Check the activity import or add a GPX.</p>
+      ) : (
+        row.ambiguous && <p>Check the time and distance. There is no clear match.</p>
+      )}
+      {row.candidates.map((c) => (
+        <label key={c.id} className="match-candidate">
+          <input
+            type="radio"
+            name={row.raceId}
+            disabled={c.conflict}
+            checked={choice.id === c.id}
+            onChange={() =>
+              choose({ id: c.id, route: row.activityId === c.id && row.route ? 'keep' : 'none' })
+            }
+          />
+          <span>
+            <strong>
+              {providerName(c.provider)} · {startTime(c.startedAt, data.profile?.timezone)}
+            </strong>{' '}
+            · {duration(c.durationSeconds)} · {distance(c.distanceMeters, units)} ·{' '}
+            {c.elevationMeters === null
+              ? 'Ascent unknown'
+              : elevationLabel(c.elevationMeters, units) + ' ascent'}{' '}
+            · {c.routeAvailable ? 'Route available' : 'No provider route'}
+            <small>
+              {row.activityId === c.id && 'Current recording · '}
+              {c.reasons.join(' · ')}
+            </small>
+          </span>
+        </label>
+      ))}
+      {options.map((o) => (
+        <label className="checkbox-row" key={o.id}>
+          <input
+            type="radio"
+            name={row.raceId}
+            checked={choice.id === o.id}
+            onChange={() =>
+              choose({ id: o.id, route: o.id === 'manual' || o.id === 'course' ? o.id : 'none' })
+            }
+          />
+          {o.label}
+        </label>
+      ))}
+      {selected && (
+        <Field label="Recorded route">
+          <NativeSelect
+            value={choice.route}
+            onChange={(event) =>
+              choose({ ...choice, route: event.target.value as Choice['route'] })
+            }
+          >
+            <option value="none">Link only, no route</option>
+            {row.activityId === selected.id && row.route && (
+              <option value="keep">Keep saved recording route</option>
+            )}
+            {selected.routeAvailable && (
+              <option value="provider">Import from {providerName(selected.provider)}</option>
+            )}
+            {allowUpload && <option value="manual">Upload GPX</option>}
+            {row.hasCourse && (
+              <option value="course">Use a recorded copy of the saved course</option>
+            )}
+          </NativeSelect>
+        </Field>
+      )}
+      {choice.route === 'manual' && (
+        <Field label="Recorded GPX file">
+          <Input type="file" accept=".gpx" onChange={(e) => setFile(e.currentTarget.files?.[0])} />
+        </Field>
+      )}
+    </fieldset>
+  );
+}
+
+export function MatchDialog({
+  races,
+  selected,
+  onClose,
+}: {
+  races: TrainingEvent[];
+  selected: string;
+  onClose: () => void;
+}) {
+  const { request, refresh, data } = useWorkspace();
+  const [ids, setIds] = useState([selected]),
+    [rows, setRows] = useState<MatchRow[]>([]),
+    [choices, setChoices] = useState<Record<string, Choice>>({});
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [preview, setPreview] = useState(false),
+    [file, setFile] = useState<File>();
+  const attempt = useRef(''),
+    [saved, setSaved] = useState(false);
+  const chosen = rows.filter((r) => (choices[r.raceId] ?? skip).id !== 'skip');
+  const commands = chosen.map((row) => command(row, choices[row.raceId]!));
+  const manual = commands.some((c) => c.route === 'manual');
+  const units = data.profile?.units ?? 'metric';
+  async function run(work: () => Promise<void>) {
+    setError('');
+    setBusy(true);
+    try {
+      await work();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Request failed. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function search() {
+    await run(async () => {
+      const found = await request('race-analysis', 'match-candidates', { raceIds: ids });
+      setRows(found);
+      setChoices({});
+      setFile(undefined);
+      setPreview(false);
+    });
+  }
+  async function save() {
+    await run(async () => {
+      if (!saved) {
+        const payload = { idempotencyKey: attempt.current, commands };
+        if (manual && file) await manualUpload(file, payload);
+        else await request('race-analysis', 'save-matches', payload);
+        setSaved(true);
+      }
+      await refresh();
+      onClose();
+    });
+  }
+  return (
+    <Modal
+      open
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      title={preview ? 'Review recording changes' : 'Find matching activities'}
+      className="race-dialog"
+      blockDismiss={busy}
+      description={
+        preview
+          ? 'Check each recording and route before saving. Skipped races stay unchanged.'
+          : 'Find runs and hikes on the race date. Select one race to upload a GPX.'
+      }
+    >
+      <div className="dialog-body race-form">
+        <fieldset className="match-body" disabled={busy}>
+          {!rows.length ? (
+            <>
+              <legend>Choose up to 20 races</legend>
+              {races.map((r) => (
+                <label key={r.id} className="checkbox-row">
+                  <Checkbox
+                    checked={ids.includes(r.id)}
+                    disabled={!ids.includes(r.id) && ids.length >= 20}
+                    onCheckedChange={(v) =>
+                      setIds((old) =>
+                        v === true ? [...old, r.id] : old.filter((id) => id !== r.id),
+                      )
+                    }
+                  />
+                  {r.title} · {raceDate(r.date)}
+                </label>
+              ))}
+            </>
+          ) : preview ? (
+            <>
+              <legend className="sr-only">Recording decisions</legend>
+              {rows.map((r) => {
+                const choice = choices[r.raceId] ?? skip;
+                const selected = r.candidates.find((c) => c.id === choice.id);
+                return (
+                  <section key={r.raceId} className="match-row">
+                    <strong>
+                      {r.title} · {raceDate(r.date)}
+                    </strong>
+                    {choice.id === 'skip' ? (
+                      <p>Skipped · no change</p>
+                    ) : (
+                      <>
+                        <p>
+                          Before · {r.recording ?? 'No activity'} · {recordedRouteLabel(r.route)}
+                        </p>
+                        <p>
+                          After ·{' '}
+                          {selected
+                            ? [
+                                providerName(selected.provider),
+                                startTime(selected.startedAt, data.profile?.timezone),
+                                distance(selected.distanceMeters, units),
+                              ].join(' · ')
+                            : 'No activity'}{' '}
+                          ·{' '}
+                          {choice.route === 'none'
+                            ? 'No recorded route'
+                            : choice.route === 'manual'
+                              ? file?.name
+                              : choice.route === 'provider'
+                                ? 'Import ' + providerName(selected!.provider) + ' track'
+                                : choice.route === 'keep'
+                                  ? 'Keep route'
+                                  : 'Use course copy'}
+                        </p>
+                      </>
+                    )}
+                  </section>
+                );
+              })}
+              <p>
+                Your course, activity, plan, review and result stay unchanged. You can undo
+                recording changes in History.
+              </p>
+            </>
+          ) : (
+            rows.map((row) => (
+              <CandidateList
+                key={row.raceId}
+                row={row}
+                choice={choices[row.raceId] ?? skip}
+                allowUpload={rows.length === 1}
+                setFile={setFile}
+                choose={(choice) => {
+                  setChoices({ ...choices, [row.raceId]: choice });
+                  setFile(undefined);
+                }}
+              />
+            ))
+          )}
+        </fieldset>
+        {error && <p role="alert">{error}</p>}
+        <div className="dialog-actions">
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          {!!rows.length && !saved && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                setError('');
+                if (preview) {
+                  if (manual) setFile(undefined);
+                  setPreview(false);
+                } else setRows([]);
+              }}
+            >
+              {preview ? 'Change selection' : 'Choose races'}
+            </Button>
+          )}
+          {!rows.length ? (
+            <Button disabled={busy || !ids.length} onClick={search}>
+              {busy ? 'Searching…' : 'Find recordings'}
+            </Button>
+          ) : preview ? (
+            <Button disabled={busy} onClick={save}>
+              {saved ? 'Reload saved links' : busy ? 'Saving…' : 'Confirm changes'}
+            </Button>
+          ) : (
+            <Button
+              disabled={
+                busy ||
+                !chosen.length ||
+                (manual && (!file || !file.size || file.size > raceFileLimit))
+              }
+              onClick={() => {
+                attempt.current = crypto.randomUUID();
+                setPreview(true);
+                setError('');
+              }}
+            >
+              Review changes ({chosen.length})
+            </Button>
+          )}
+        </div>
+        {manual && file && (!file.size || file.size > raceFileLimit) && (
+          <p role="alert">Choose a non-empty GPX up to 10 MiB.</p>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+export function RecordingSummary({ raceId }: { raceId: string }) {
+  const { data } = useWorkspace();
+  const link = data.raceLinks.find((l) => l.eventId === raceId);
+  if (!link || (!link.recording && !link.route)) return null;
+  return <RecordedRoute key={link.id + '-' + link.revision} link={link} />;
+}
+
+function RecordedRoute({ link }: { link: RaceLink }) {
+  const { data, request } = useWorkspace();
+  const [asset, setAsset] = useState<RaceAsset | null>(null),
+    [point, setPoint] = useState(0),
+    [error, setError] = useState('');
+  const units = data.profile?.units ?? 'metric';
+  return (
+    <section className="race-analysis match-summary">
+      <strong>Recorded · {link.recording ?? 'GPX'}</strong>
+      {link.route && (
+        <Button
+          variant="link"
+          onClick={async () => {
+            if (asset) {
+              setAsset(null);
+              return;
+            }
+            try {
+              setError('');
+              setAsset(await request('race-analysis', 'recorded-route', { raceId: link.eventId }));
+            } catch {
+              setError('Could not load the recording. Try again.');
+            }
+          }}
+        >
+          {asset ? 'Hide recorded route' : 'View recorded route'}
+        </Button>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {asset && asset.id === link.route?.assetId && (
+        <>
+          <p>
+            {distance(asset.analysis.distanceMeters, units)} ·{' '}
+            {elevationLabel(asset.analysis.ascentMeters, units)} ascent{' '}
+            {asset.analysis.hasGaps && ' · Incomplete track'}
+          </p>
+          <CourseRoute
+            track={asset.analysis}
+            selected={point}
+            onSelect={setPoint}
+            units={units}
+            stretch={null}
+          />
+        </>
+      )}
+    </section>
+  );
+}

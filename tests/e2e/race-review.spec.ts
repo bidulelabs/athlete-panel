@@ -4,7 +4,10 @@ import { syntheticGpx } from '../fixtures/race-analysis';
 import { addReferences, createRace, ownerCommand, signIn, uploadCourse } from './race-helpers';
 
 const raceDate = '2026-01-10';
-const watchActivityId = randomUUID();
+let watchActivityId: string;
+test.beforeEach(() => {
+  watchActivityId = randomUUID();
+});
 const station = (
   name: string,
   distanceMeters: number,

@@ -18,7 +18,7 @@ Draft for review against [issue #449](https://github.com/bidulelabs/athlete-pane
 
 ### Garmin track retention
 
-**Import from Garmin** fetches a missing recording only when the owner confirms the selected race or applies an approved link proposal. A race label on a watch activity alone never starts a download. The server checks the [original activity archive](garmin-import.md) and saves a GPX with the activity in the same transaction as the immutable race copy. An existing activity route can be reused while Garmin sync is paused. Unlink and undo change the association and retain the saved track. Manual GPX uploads and copies of the course remain race assets only.
+**Import from Garmin** fetches a missing recording only when the owner confirms the selected race or applies an approved link proposal. A race label on a watch activity alone never starts a download. The server checks the [original activity archive](garmin-import.md) and saves a GPX with the activity in the same transaction as the immutable race copy. An existing activity route remains available while Garmin sync is paused and after a refresh drops the GPS flag. Unlink and undo change the association and retain the saved track. Manual GPX uploads and copies of the course remain race assets only.
 
 A missing track, unsupported original format or rate limit stops the batch. Retry after the indicated delay, choose **Link only, no route** or upload a GPX for one race. Agents can use saved tracks for authorized past effort analysis without receiving GPS coordinates.
 
@@ -53,6 +53,9 @@ The [agent instructions](../ai-agents.md#match-past-races) cover the standalone 
 | Situation | Expected result | Verification |
 | --- | --- | --- |
 | Morning and evening starts, a warm-up, a duplicate and missing measurements | Separate rankings, no automatic tie selection and no invented zero values | [Scoring tests](../../tests/unit/race-matching.test.ts) and [integration tests](../../tests/integration/race-matching.test.ts) |
+| Two same-day reviews claim one watch recording | Creation, edits and undo reject new conflicts. Older duplicates can be repaired | [Recording tests](../../tests/integration/race-matching.test.ts) |
+| Garmin refresh loses the GPS flag after import | Matching and past efforts reuse the saved route without another download | [Garmin](../../tests/integration/garmin.test.ts) and [past efforts](../../tests/integration/agent-race-efforts.test.ts) |
+| An open Review tab during a link, late upload, relink or unlink | The selector follows the latest decision until the owner saves the review | [Browser workflow](../../tests/e2e/race-matching.spec.ts) |
 | Preexisting course and review, invalid GPX, replacement and unlink | Old snapshots and course survive. A failed upload writes nothing. Undo restores the previous route | [Legacy fixture](../../tests/integration/race-matching.test.ts) |
 | Read-only, hidden race, restricted manual history or disallowed import | No out-of-scope candidate details or provider request. Matching works without planning rights | [Grant checks](../../tests/integration/race-matching.test.ts) |
 | Rejection, stale selection, duplicate Apply, failed second track or revocation during retrieval | Neither partial writes nor duplicate activities. Both changes undo together | [Proposal tests](../../tests/integration/race-matching.test.ts) |
@@ -60,7 +63,7 @@ The [agent instructions](../ai-agents.md#match-past-races) cover the standalone 
 
 ## Observed implementation
 
-[Matching](../../plugins/race-analysis/match-candidates.ts) reads the selected dates and reuses a saved review activity until the owner records an explicit choice. An empty decision suppresses that fallback after unlinking. [Race links](../../plugins/race-analysis/race-links.ts) store provenance, source revision, label and optional asset reference. A deleted or inaccessible activity is shown as unavailable. A new review can preselect the matched watch. An existing review retains its snapshot and displays a discrepancy when its activity differs.
+[Matching](../../plugins/race-analysis/match-candidates.ts) reads the selected dates and reuses a saved review activity until the owner records an explicit choice. An empty decision suppresses that fallback after unlinking. [Race links](../../plugins/race-analysis/race-links.ts) store provenance, source revision, label and optional asset reference. A deleted or inaccessible activity is shown as unavailable. An open, unsaved review reloads the race-day activities and follows the latest link, including a late upload or an unlink. Creating, editing or restoring a review cannot give two races the same recording. Older duplicate review links remain readable and can be corrected. An existing review retains its snapshot and displays a discrepancy when its activity differs.
 
 [Agent Bridge](../../plugins/agent-bridge/service.ts) checks scoped reads and submissions. [Review](../../plugins/agent-bridge/proposal-review.ts) repeats validation under the application lock. [Provider retrieval](../../instance/recorded-route.ts) reuses the local Apple Health or cached Garmin route, or reads Garmin through its existing Personal API. Uncached requests run outside the write lock and the entire action is validated again before commit. No provider writes or browser sign-ins are required.
 

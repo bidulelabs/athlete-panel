@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { activitySchema, type MatchRow, type RaceLinkCommand } from '@athlete-panel/contracts';
+import {
+  activitySchema,
+  type MatchRow,
+  type RaceLinkCommand,
+  type RaceReview,
+} from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
@@ -19,7 +24,7 @@ import {
   revokeGrant,
   rejectProposal,
 } from '../../plugins/agent-bridge/service';
-import { freezePlan } from '../../plugins/race-analysis/race-review';
+import { freezePlan, reviewActivity } from '../../plugins/race-analysis/race-review';
 import { analysis, upload } from '../../plugins/race-analysis/service';
 import { ownerMatches, saveMatches } from '../../plugins/race-analysis/race-links';
 import { syntheticGpx } from '../fixtures/race-analysis';
@@ -153,7 +158,69 @@ beforeEach(async () => {
   await recording('07:00');
   await recording('20:00', 'apple-health');
 });
+async function addReview(eventId: string, activity: RaceReview['activity']) {
+  const id = randomUUID();
+  const plan = (await loadWorkspace()).racePlans.find((p) => p.eventId === eventId)!;
+  await mutate({
+    ...key(),
+    commands: [
+      {
+        action: 'raceReview.create',
+        values: {
+          id,
+          eventId,
+          raceDate: date,
+          planned: freezePlan(plan, null, [], [], new Date(), null),
+          activity,
+        },
+      },
+    ],
+  });
+  return id;
+}
+const editReview = (id: string, activity: RaceReview['activity']) =>
+  mutate({
+    ...key(),
+    commands: [{ action: 'raceReview.update', id, expectedRevision: 1, values: { activity } }],
+  });
 describe('race recording links', () => {
+  it('rejects duplicate watch claims on review creation, edit and undo', async () => {
+    const watch = reviewActivity((await loadWorkspace()).activities[0]!);
+    const id = await addReview(first, watch);
+    await expect(addReview(second, watch)).rejects.toMatchObject({ code: 'ALREADY_LINKED' });
+    const other = await addReview(second, null);
+    await expect(editReview(other, watch)).rejects.toMatchObject({ code: 'ALREADY_LINKED' });
+    const released = await editReview(id, null);
+    await editReview(other, watch);
+    await expect(undoChange({ ...key(), id: released.id })).rejects.toMatchObject({
+      code: 'ALREADY_LINKED',
+    });
+    expect((await loadWorkspace()).raceReviews.filter((r) => r.activity)).toMatchObject([
+      { id: other },
+    ]);
+  });
+
+  it('keeps unchanged historical duplicates readable and allows repair', async () => {
+    const watch = reviewActivity((await loadWorkspace()).activities[0]!);
+    await addReview(first, watch);
+    const other = await addReview(second, null);
+    await connection()`update training.records set data = jsonb_set(data,'{activity}',${connection().json(watch)}) where id=${other}`;
+    await mutate({
+      ...key(),
+      commands: [
+        {
+          action: 'event.update',
+          id: first,
+          expectedRevision: 1,
+          values: { title: 'Updated race' },
+        },
+      ],
+    });
+    expect((await loadWorkspace()).raceReviews.filter((r) => r.activity)).toHaveLength(2);
+    await editReview(other, null);
+    expect((await loadWorkspace()).raceReviews.filter((r) => r.activity)).toHaveLength(1);
+  });
+
   it('ranks without provider requests, applies an acknowledged batch exactly once and restores both links', async () => {
     const { token } = await authorize();
     const rows = (await raceMatchesForToken(token)).races;

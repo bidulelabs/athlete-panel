@@ -21,3 +21,10 @@ The follow-up to [PR #456](https://github.com/bidulelabs/athlete-panel/pull/456)
 - [Garmin integration](../../tests/integration/garmin.test.ts) exercised the real client against intercepted HTTP responses, including an uncached token, account-qualified activity ID, owner confirmation, normalized GPX, undo and reuse with imports paused. The fixture has 30 source points. The rendered route is resampled, so the test checks source point count and distance independently.
 - [Matching integration](../../tests/integration/race-matching.test.ts) covers owner approval, grant revocation during retrieval, ordered downloads and rollback of both activity caches on a failed second track. [Past effort integration](../../tests/integration/agent-race-efforts.test.ts) covers local reuse and refusal to fetch missing tracks.
 - Local verification passed 2,409 unit tests and 870 integration tests, the production build and the desktop and phone matching workflow in both themes. The PR reports the broader browser run. No live Garmin credentials, real records or production services were used.
+
+## Follow-up verification for PR #456
+
+- A [browser regression](../../tests/e2e/race-matching.spec.ts) reproduced the empty selector after linking from an open Review tab. The desktop rerun passed in light and dark themes for a first link, late upload, replacement, unlink and preservation of the saved review.
+- [Recording tests](../../tests/integration/race-matching.test.ts) verified that creating, editing and undoing a review cannot claim another race's recording. A fixture with two older duplicate snapshots remained editable and could be repaired.
+- The [Garmin worker test](../../tests/integration/garmin.test.ts) reproduced a missing track after a summary refresh without the GPS flag. The rerun confirmed one download in total after confirmation, undo, refresh, pause and reuse. [Agent past efforts](../../tests/integration/agent-race-efforts.test.ts) also reused the saved GPX without the flag.
+- The production build and `pnpm check` passed, including 2,409 unit tests. The PR records the full integration and browser results for this revision.

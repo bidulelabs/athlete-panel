@@ -52,7 +52,32 @@ function assertRehearsalReferences(state: WorkspaceState): void {
     seenEventAndWorkoutKeys.add(eventAndWorkoutKey);
   }
 }
-export function assertReferences(state: WorkspaceState): void {
+function assertRaceRecordingReferences(state: WorkspaceState, previous?: WorkspaceState): void {
+  const linkedRaces = new Set<string>(),
+    raceActivities = new Set<string>();
+  for (const link of state.raceLinks) {
+    if (!state.events.some((e) => e.id === link.eventId && e.kind === 'race'))
+      fail('NOT_FOUND', 'A recording needs its race.');
+    if (linkedRaces.has(link.eventId) || (link.activityId && raceActivities.has(link.activityId)))
+      fail('ALREADY_LINKED', 'Each recording can belong to only one race.');
+    linkedRaces.add(link.eventId);
+    if (link.activityId) raceActivities.add(link.activityId);
+  }
+  // Explicit decisions (including unlink) override the review snapshot. Preserve
+  // legacy duplicates only while every effective claim remains unchanged.
+  const prior = new Map(previous?.raceReviews.map((r) => [r.eventId, r.activity?.id]));
+  for (const link of previous?.raceLinks ?? []) prior.delete(link.eventId);
+  const reviewClaims = new Map<string, boolean>();
+  for (const { eventId, activity } of state.raceReviews) {
+    if (!activity || linkedRaces.has(eventId)) continue;
+    const unchanged = !previous || prior.get(eventId) === activity.id;
+    const existing = reviewClaims.get(activity.id);
+    if (raceActivities.has(activity.id) || (existing !== undefined && !(existing && unchanged)))
+      fail('ALREADY_LINKED', 'The recording is already linked to another race.');
+    reviewClaims.set(activity.id, unchanged);
+  }
+}
+export function assertReferences(state: WorkspaceState, previous?: WorkspaceState): void {
   const ids = new Set<string>();
   for (const { value } of allEntities(state)) {
     if (ids.has(value.id)) fail('INVALID_STATE', 'Entity IDs must be unique.', { id: value.id });
@@ -104,26 +129,7 @@ export function assertReferences(state: WorkspaceState): void {
     scenarioCountByRace.set(scenario.eventId, scenarioCount);
   }
   assertRaceReviewReferences(state);
-  const linkedRaces = new Set<string>(),
-    raceActivities = new Set<string>();
-  for (const link of state.raceLinks) {
-    if (!state.events.some((e) => e.id === link.eventId && e.kind === 'race'))
-      fail('NOT_FOUND', 'A recording needs its race.');
-    if (linkedRaces.has(link.eventId) || (link.activityId && raceActivities.has(link.activityId)))
-      fail('ALREADY_LINKED', 'Each recording can belong to only one race.');
-    linkedRaces.add(link.eventId);
-    if (link.activityId) raceActivities.add(link.activityId);
-  }
-  // Preserve old duplicate review snapshots, but never let a new link or undo
-  // consume an activity still claimed by a review without an explicit decision.
-  for (const review of state.raceReviews) {
-    if (
-      !linkedRaces.has(review.eventId) &&
-      review.activity &&
-      raceActivities.has(review.activity.id)
-    )
-      fail('ALREADY_LINKED', 'The recording is already linked to another race.');
-  }
+  assertRaceRecordingReferences(state, previous);
   const linkedActivities = new Set<string>();
   for (const workout of state.workouts) {
     const activityId = workout.completion?.activityId;
@@ -139,9 +145,9 @@ export function assertReferences(state: WorkspaceState): void {
     linkedActivities.add(activityId);
   }
 }
-export function validateWorkspace(state: unknown): WorkspaceState {
+export function validateWorkspace(state: unknown, previous?: WorkspaceState): WorkspaceState {
   const parsed = workspaceStateSchema.parse(state);
-  assertReferences(parsed);
+  assertReferences(parsed, previous);
   return parsed;
 }
 export function bucket(workout: Workout, state: WorkspaceState): string {

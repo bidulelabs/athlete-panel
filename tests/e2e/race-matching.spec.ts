@@ -4,6 +4,7 @@ import { standaloneAgent } from '../support/agent-cli';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import postgres from 'postgres';
+import { syntheticDay } from '../fixtures/historical';
 import { syntheticGpx } from '../fixtures/race-analysis';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { signIn, ownerCommand, uploadCourse } from './race-helpers';
@@ -12,6 +13,65 @@ const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice
 test.afterAll(() => sql.end());
 
 for (const theme of ['light', 'dark']) {
+  test(
+    'an open Review follows the confirmed watch until the review is saved in ' + theme,
+    async ({ page, baseURL }, info) => {
+      await signIn(page, theme);
+      const id = randomUUID();
+      const day = (theme === 'light' ? 1 : 2) + (info.project.name === 'mobile' ? 2 : 0);
+      const date = '2024-03-0' + day;
+      await ownerCommand(page, baseURL!, {
+        action: 'event.create',
+        values: { id, date, title: 'Ridge ' + id.slice(0, 8), kind: 'race' },
+      });
+      const addRun = async (title: string, km: number) => {
+        const run = {
+          ...syntheticDay(date, day).activities[0]!,
+          id: randomUUID(),
+          externalId: randomUUID(),
+          title,
+          distanceMeters: km * 1000,
+        };
+        await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${run.id},1,${sql.json(run)})`;
+        return run.id;
+      };
+      const first = await addRun('Early recording', 12);
+      await page.goto('/races?race=' + id);
+      await page.getByRole('tab', { name: 'Review', exact: true }).click();
+      const watch = page.getByLabel('Watch activity of the race');
+      await expect(watch).toContainText('Early recording');
+      await expect(watch).toHaveValue('');
+      const change = async (name: RegExp) => {
+        await page.getByRole('button', { name: 'Find matching activities' }).click();
+        const modal = page.getByRole('dialog');
+        await modal.getByRole('button', { name: 'Find recordings' }).click();
+        await modal.getByRole('radio', { name }).check();
+        await modal.getByRole('button', { name: 'Review changes (1)' }).click();
+        await modal.getByRole('button', { name: 'Confirm changes' }).click();
+        await expect(modal).toHaveCount(0);
+      };
+      await change(/12(?:\.0+)?\s*km/);
+      await expect(watch).toHaveValue(first);
+      const second = await addRun('Late upload', 24);
+      await change(/24(?:\.0+)?\s*km/);
+      await expect(watch).toHaveValue(second);
+      await change(/Unlink recording/);
+      await expect(watch).toBeEnabled();
+      await expect(watch).toHaveValue('');
+      await change(/24(?:\.0+)?\s*km/);
+      await expect(watch).toHaveValue(second);
+      await page.getByRole('button', { name: 'Record result only' }).click();
+      await expect(page.getByRole('button', { name: 'Edit result' })).toBeVisible();
+      await change(/12(?:\.0+)?\s*km/);
+      await expect(page.getByText(/current race recording differs/)).toBeVisible();
+      const response = await page.request.get('/api/workspace?from=' + date + '&to=' + date);
+      const { state } = await response.json();
+      expect(state.raceReviews).toContainEqual(
+        expect.objectContaining({ eventId: id, activity: expect.objectContaining({ id: second }) }),
+      );
+    },
+  );
+
   test('match GPX and approve an agent unlink in ' + theme, async ({ page, baseURL }, info) => {
     await signIn(page, theme);
     const id = randomUUID(),

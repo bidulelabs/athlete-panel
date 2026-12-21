@@ -1936,7 +1936,7 @@ describe('durable Garmin worker with synthetic Personal API', () => {
               expectedRaceRevision: row!.expectedRaceRevision,
               expectedLinkRevision: row!.expectedLinkRevision,
               activityId: run!.id,
-              expectedActivityRevision: run!.revision,
+              expectedActivityRevision: row!.candidates[0]!.revision,
               route: 'provider',
             },
           ],
@@ -1969,7 +1969,20 @@ describe('durable Garmin worker with synthetic Personal API', () => {
       expect(asset!.analysis.pointCount).toBe(30);
       expect(asset!.analysis.distanceMeters).toBeCloseTo(3225, -1);
       await undoChange({ id: result.id, idempotencyKey: randomUUID() });
+      activities = [
+        activityRow({
+          activityType: { typeKey: 'running' },
+          startTimeGMT: date + ' 06:00:00',
+          startTimeLocal: date + ' 08:00:00',
+        }),
+      ];
+      await scheduleCursor({ phase: 'recent-activities' });
+      await takeStep();
+      expect((await loadWorkspace()).activities[0]!.garminRouteAvailable).toBeUndefined();
       await pause({ paused: true });
+      expect(await ownerMatches({ raceIds: [raceId] })).toMatchObject([
+        { candidates: [{ id: run!.id, routeAvailable: true }] },
+      ]);
       await confirm();
       expect(routeRequests()).toHaveLength(1);
       expect(await connection()`select activity_id,gpx from activity_records.routes`).toEqual(

@@ -40,6 +40,15 @@ export async function removeActivityRoutes(tx: Transaction, ids: string[]) {
   if (ids.length) await tx`delete from activity_records.routes where activity_id=any(${ids})`;
 }
 
+export async function savedActivityRouteIds(tx: Transaction, ids: string[]) {
+  if (!ids.length) return new Set<string>();
+  const rows = await tx<{ activity_id: string }[]>`
+    select activity_id from activity_records.routes where activity_id=any(${ids})`;
+  return new Set(rows.map(({ activity_id }) => activity_id));
+}
+
+// Garmin's availability hint can disappear on refresh. Only the local GPX
+// determines eligibility for reuse in a past effort.
 export async function listActivitiesWithRoute(
   tx: Transaction,
   dates: readonly { from: string | null; to: string | null }[],
@@ -48,7 +57,7 @@ export async function listActivitiesWithRoute(
     select data from activity_records.records
     where kind='activity' and not deleted
     and (data->'appleHealth'->>'routeAvailable'='true' or
-      (data->>'garminRouteAvailable'='true' and exists (
+      (data->>'provider'='garmin' and exists (
         select 1 from activity_records.routes where activity_id=records.id
       )))
     and exists (

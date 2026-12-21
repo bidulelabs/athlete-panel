@@ -214,7 +214,7 @@ function StartPanel({
         </p>
       )}
       <ErrorMessage error={action.error} />
-      <Button type="submit" disabled={action.busy}>
+      <Button type="submit" disabled={action.busy || (!!matchedId && activities.state === null)}>
         {action.busy ? 'Starting…' : planned ? 'Start the review' : 'Record result only'}
       </Button>
       {planned && (

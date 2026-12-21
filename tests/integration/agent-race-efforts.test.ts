@@ -908,7 +908,7 @@ describe('after submission', () => {
 
 describe('Garmin routes', () => {
   it('only offers Garmin runs with a saved track, alongside Apple Health routes', async () => {
-    const garmin = await importGarminRun();
+    const garmin = await importGarminRun({ garminRouteAvailable: false });
     await transaction((tx) => saveActivityRoute(tx, garmin, runGpx('garmin')));
     await importGarminRun();
     await importGarminRun({ garminRouteAvailable: false });
@@ -919,7 +919,10 @@ describe('Garmin routes', () => {
   });
 
   it('uses a saved Garmin route for the proposal and apply without any new download', async () => {
-    const activityId = await importGarminRun({ externalId: '9007199254740993123' });
+    const activityId = await importGarminRun({
+      externalId: '9007199254740993123',
+      garminRouteAvailable: false,
+    });
     await transaction((tx) => saveActivityRoute(tx, activityId, runGpx('garmin')));
     const proposal = await submit((await grantWithRace()).token, [createEffort(activityId)]);
     expect(garminRoute.read).not.toHaveBeenCalled();

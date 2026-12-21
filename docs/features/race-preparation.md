@@ -164,7 +164,7 @@ Requirement source: [issue #124](https://github.com/bidulelabs/athlete-panel/iss
 
 #### Review tab
 
-[Race recording links](race-matching.md) can precede a review. The watch selector defaults to the matched activity when available. Starting a review remains an explicit choice. A changed link leaves the saved plan, result and watch snapshot intact, and the review flags a different activity.
+[Race recording links](race-matching.md) can precede a review. Before the review starts, linking or changing the recording refreshes the watch list and selects the matched activity when available. Unlinking clears the selection. Starting a review remains an explicit choice. A changed link leaves the saved plan, result and watch snapshot intact, and the review flags a different activity.
 
 - **Races** has a **Review** tab, last, shown from the race date on or when the race already has a review. Times are wall-clock times in the timezone saved with the review, and so is the date the plan was frozen.
 - Before the first review, a course mismatch shows **Course added after the plan** for a first upload or **Plan written for an earlier course** for a replacement. **Open Preparation** leads to **Mark as reviewed** even for a plan with only a target or gear. Confirmation records the current course without adding strategy. With no course, the start preview reads **No course**. A later change leaves an existing review frozen.

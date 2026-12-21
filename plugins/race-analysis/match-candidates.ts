@@ -17,7 +17,7 @@ import { assert } from '../../packages/host/src/errors';
 import { findRaceEvent } from '../training/public/server';
 import { loadProfile, loadWorkspace } from '../../instance/services';
 import { todayInTimeZone } from '../training/public/shared';
-import { readActivityRoute } from '../activity-records/public/server';
+import { readActivityRoute, savedActivityRouteIds } from '../activity-records/public/server';
 import { readAsset, readCourse } from './repository';
 import { parseTrack } from './parse';
 import { groundDistance } from './geometry';
@@ -101,8 +101,7 @@ function associations(state: WorkspaceState) {
 // Never contact a provider to score candidates. A broken cached track must not prevent a link.
 async function nearby(tx: Transaction, activity: Activity, course: TrackAnalysis | null) {
   const start = course?.points[0];
-  if (!start || (!hasRunningOrHikingRoute(activity) && !hasRunningOrHikingGarminRoute(activity)))
-    return;
+  if (!start) return;
   const cached = await readActivityRoute(tx, activity.id);
   if (!cached?.gpx) return;
   try {
@@ -119,6 +118,7 @@ async function candidatesForRace(
   state: WorkspaceState,
   race: { id: string; date: string },
   linked: Map<string, string | null>,
+  savedRoutes: ReadonlySet<string>,
   track: TrackAnalysis | null,
   start: string | null,
   shareTraining: boolean,
@@ -162,9 +162,17 @@ async function candidatesForRace(
   for (const activity of state.activities) {
     if (activity.localDate !== race.date || !isRunningOrHiking(activity)) continue;
     const conflict = conflictFor(activity.id);
-    candidates.push(
-      rankCandidate(activity, zone, start, track, conflict, await nearby(tx, activity, track)),
+    const saved = savedRoutes.has(activity.id);
+    const candidate = rankCandidate(
+      activity,
+      zone,
+      start,
+      track,
+      conflict,
+      saved ? await nearby(tx, activity, track) : undefined,
     );
+    if (activity.provider === 'garmin' && saved) candidate.routeAvailable = true;
+    candidates.push(candidate);
   }
   candidates.sort(
     (a, b) =>
@@ -218,6 +226,12 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
     activityDates: [...dates],
   });
   const linked = associations(state);
+  const savedRoutes = await savedActivityRouteIds(
+    tx,
+    state.activities
+      .filter((activity) => dates.has(activity.localDate) && isRunningOrHiking(activity))
+      .map((activity) => activity.id),
+  );
   const rows: MatchRow[] = [];
   for (const race of races) {
     const link = state.raceLinks.find((l) => l.eventId === race.id);
@@ -231,6 +245,7 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
       state,
       race,
       linked,
+      savedRoutes,
       track,
       plan?.startTime ?? null,
       !history || history.categories.includes('training'),

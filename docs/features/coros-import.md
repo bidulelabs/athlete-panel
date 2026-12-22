@@ -18,7 +18,7 @@ Open **COROS import** in the sidebar.
 
 The history is read in 28-day windows from the earliest date, then the last 30 days on each **Sync now** and after each connection. While a sync runs, the button turns and a line says whether it is queued, importing which window, retrying or finished, with the number of activities and health days. **Last job** shows the latest run, even when it was a different kind.
 
-An activity keeps one identity across sources: a FIT file replaces the API summary that starts at the same time, give or take 2 seconds, and a later API summary never overwrites a FIT file. Health metrics reported by both the MCP and the Training Hub are kept once, the MCP value winning.
+An activity keeps one identity across sources: a FIT file replaces the API summary that starts at the same time, give or take 2 seconds, and a later API summary never overwrites a FIT file. One FIT file stands for one API activity, the nearest: another one within those 2 seconds is a second device and is kept. Health metrics reported by both the MCP and the Training Hub are kept once, the MCP value winning.
 
 A reply COROS sends in a shape or wording this plugin cannot read fails the import with an error, and nothing from that window is saved. An empty period is not an error.
 

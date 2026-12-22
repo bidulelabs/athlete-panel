@@ -517,6 +517,37 @@ export function uniqueHealth(records: ImportedHealthRecord[]) {
 }
 
 /**
+ * The stored record each import updates, by external id: its exact match, or the same activity
+ * from the other source, nearest start first. A record stands for one import only: two starts
+ * seconds apart within one source are two devices, and both must stay.
+ */
+function matchStored(activities: ImportedActivity[], records: Activity[]) {
+  const byExternalId = new Map(records.map((record) => [record.externalId, record]));
+  const matches = new Map<string, Activity>();
+  const taken = new Set<string>();
+  const match = (externalId: string, record: Activity) => {
+    matches.set(externalId, record);
+    taken.add(record.id);
+  };
+  for (const { externalId } of activities) {
+    const exact = byExternalId.get(externalId);
+    if (exact) match(externalId, exact);
+  }
+  const neighbours = activities
+    .flatMap((imported) =>
+      neighbouringExternalIds(imported.externalId).map((id, rank) => ({ imported, id, rank })),
+    )
+    .sort((a, b) => a.rank - b.rank);
+  for (const { imported, id } of neighbours) {
+    const record = byExternalId.get(id);
+    if (!record || taken.has(record.id) || matches.has(imported.externalId)) continue;
+    if ((record.provenance?.source === 'fit') !== (imported.provenance?.source === 'fit'))
+      match(imported.externalId, record);
+  }
+  return matches;
+}
+
+/**
  * Upserts COROS facts. A FIT upload is the most detailed source for an activity, so the API
  * summary never overwrites an activity that came from a FIT file.
  */
@@ -537,24 +568,9 @@ export async function persistImports(
   const activityIds: string[] = [];
   const created: string[] = [];
   const createdDates = new Set<string>();
-  const importedIds = new Set(activities.map((item) => item.externalId));
-  const stored = (externalId: string) =>
-    state.activities.find((record) => record.externalId === externalId);
-  /**
-   * The same activity from the other source, unless this import holds its exact match. Within
-   * one source, two starts seconds apart are two devices.
-   */
-  const otherSource = (imported: ImportedActivity) =>
-    neighbouringExternalIds(imported.externalId)
-      .filter((id) => !importedIds.has(id))
-      .map(stored)
-      .find(
-        (record) =>
-          record &&
-          (record.provenance?.source === 'fit') !== (imported.provenance?.source === 'fit'),
-      );
+  const stored = matchStored(activities, state.activities);
   for (const imported of activities) {
-    const old = stored(imported.externalId) ?? otherSource(imported);
+    const old = stored.get(imported.externalId);
     if (old?.provenance?.source === 'fit' && imported.provenance?.source !== 'fit') {
       activityIds.push(old.id);
       continue;

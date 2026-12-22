@@ -665,6 +665,32 @@ describe('COROS imports of one activity from two sources', () => {
       'From the watch',
     ]);
   });
+
+  it.each([
+    ['nearest first', [1, 2]],
+    ['nearest last', [2, 1]],
+  ])('takes one device only for the FIT file, %s', async (_case, shifts) => {
+    const devices = shifts.map((shift) =>
+      run('activities', `Device ${shift}`, 3600, RUN_START + shift),
+    );
+    const titles = async () => (await storedActivities()).map(({ title }) => title).sort();
+    await save(run('fit', 'From the watch'));
+    await save(...devices);
+    expect(await titles()).toEqual(['Device 2', 'From the watch']);
+    await save(...devices);
+    expect(await titles()).toEqual(['Device 2', 'From the watch']);
+  });
+
+  it('brings back the second device once the API lists the first one', async () => {
+    const [watch, bike] = [1, 2].map((shift) =>
+      run('activities', `Device ${shift}`, 3600, RUN_START + shift),
+    );
+    await save(run('fit', 'From the watch'));
+    await save(bike!);
+    expect(await storedActivities()).toHaveLength(1);
+    await save(watch!, bike!);
+    expect(await storedActivities()).toHaveLength(2);
+  });
 });
 
 const tokenRequests = vi.fn();
